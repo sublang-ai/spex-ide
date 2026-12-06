@@ -348,4 +348,4 @@ When the app release workflow's notes assembly runs over an isolated tagged chec
 [2]: https://www.electronjs.org/docs/latest/tutorial/asar-archives "Electron ASAR archives"
 [3]: https://www.electron.build/ "electron-builder documentation"
 [4]: https://www.electronjs.org/docs/latest/api/app "Electron app API"
-[5]: https://github.com/sublang-ai/spex/blob/cli-v7.0.0-beta.2/specs/packages/storage.md#storage-2 "Spex storage-2"
+[5]: https://github.com/sublang-ai/spex/blob/cli-v7.0.0/specs/packages/storage.md#storage-2 "Spex storage-2"
