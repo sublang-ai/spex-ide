@@ -2637,22 +2637,37 @@ test("space-60: a pick of a local-only clone whose write of home.yaml fails afte
   const { key, clone } = await addFolder(home, home.projectDir);
   const sessionId = await runTurn(home, key, "Before the pick");
   const name = basename(home.projectDir);
-  const target = clonePath(home.dataDir, hostKey(host, `ada/${name}-spex`));
+  const moved = hostKey(host, `ada/${name}-spex`);
+  const target = clonePath(home.dataDir, moved);
   const homeBytes = readFileSync(Home.file(home.dataDir));
   const { failed } = failHomeWrite(home);
-  const { said } = await consoleErrors(async () => {
-    await home.client.expectOk("space.pick", { repository: key, choice: { kind: "create", instance: host.url, name } });
-    // The pick lands at the stand-in, then reaches its move.
-    for (let waited = 0; !failed() && waited < 30_000; waited += 50) await sleep(50);
-    await sleep(300);
-  });
-  assert.ok(failed(), "the write of home.yaml was reached");
-  assert.ok(said.some((line) => line.includes(`${key} stays where it lies`)), said.join("\n"));
-  assert.ok(!said.some((line) => line.includes("did not move back")), "the clone moved back");
-  assert.deepEqual(readFileSync(Home.file(home.dataDir)), homeBytes, "home.yaml is left as it was");
-  assert.ok(existsSync(join(clone, "sessions", `${sessionId}.json`)), "the clone is back under the personal records folder, its session with it");
-  assert.ok(!existsSync(target), "nothing is left under the instance's folder");
-  assert.ok((await home.client.expectOk("session.list", {})).some((session) => session.id === sessionId && session.projectId === key));
+  const client = clientAt(home, host);
+  const holds = holdingFetch(client.fetchImpl);
+  client.fetchImpl = holds.fetch;
+  // The pick starts a sync even after its move rolls back. Hold that
+  // sync's read of the picked repository before Check can move it again.
+  const check = holds.hold((path) => failed() && host.script.repositories.some(
+    (repository) => repository.path === `${name}-spex` && path === `/api/v1/host/repositories/${repository.id}`,
+  ));
+  const from = home.client.mark();
+  try {
+    const { said } = await consoleErrors(async () => {
+      await home.client.expectOk("space.pick", { repository: key, choice: { kind: "create", instance: host.url, name } });
+      await check.reached;
+    });
+    assert.ok(failed(), "the write of home.yaml was reached");
+    assert.ok(said.some((line) => line.includes(`${key} stays where it lies`)), said.join("\n"));
+    assert.ok(!said.some((line) => line.includes("did not move back")), "the clone moved back");
+    assert.deepEqual(readFileSync(Home.file(home.dataDir)), homeBytes, "home.yaml is left as it was");
+    assert.ok(existsSync(join(clone, "sessions", `${sessionId}.json`)), "the clone is back under the personal records folder, its session with it");
+    assert.ok(!existsSync(target), "nothing is left under the instance's folder");
+    assert.ok((await home.client.expectOk("session.list", {})).some((session) => session.id === sessionId && session.projectId === key));
+  } finally {
+    check.release();
+  }
+  await home.client.waitRepository(from, moved, (repository) => repository.sync.phase === "done");
+  assert.equal(Home.load(home.dataDir).keyForFolder(home.projectDir), moved, "the next sync moves the pair");
+  assert.ok(existsSync(join(target, "sessions", `${sessionId}.json`)), "the next sync moves the session with its clone");
 });
 
 test("space-60: where the filesystem folds case, a sync of a repository renamed by case alone whose write of home.yaml fails after the rename puts the clone back under its former spelling", { skip: asRoot || (foldsCase ? false : "the scratch filesystem tells case apart") }, async (t) => {
