@@ -5,8 +5,10 @@
 
 ## Status
 
-Completed. Commit `c8ac41b4` delivered the candidate and is an ancestor of the published [app beta.15](https://github.com/sublang-ai/spex/releases/tag/app-v0.9.0-beta.15).
-This adoption changed the source candidate. Existing user installations and environment selections were outside its deliverables.
+Completed.
+Commit `c8ac41b4` delivered the candidate and is an ancestor of the published [app beta.15](https://github.com/sublang-ai/spex/releases/tag/app-v0.9.0-beta.15).
+This adoption changed the source candidate.
+Existing user installations and environment selections were outside its deliverables.
 
 ## Intent
 
