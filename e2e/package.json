@@ -18,7 +18,7 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.10.2",
     "@playwright/test": "^1.62.1",
-    "@sublang/spex": "7.0.0-beta.2",
+    "@sublang/spex": "7.0.0",
     "@sublang/spex-core": "*",
     "@types/node": "^26.4.0",
     "@types/ws": "^8.18.0",
