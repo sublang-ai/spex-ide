@@ -5,7 +5,8 @@
 
 ## Status
 
-Completed. [PR #256](https://github.com/sublang-ai/spex/pull/256) integrated the bounded runner and Space state changes after [the six checks on its final head](https://github.com/sublang-ai/spex/actions/runs/40264656485) passed.
+Completed.
+[PR #256](https://github.com/sublang-ai/spex/pull/256) integrated the bounded runner and Space state changes after [the six checks on its final head](https://github.com/sublang-ai/spex/actions/runs/40264656485) passed.
 
 ## Intent
 

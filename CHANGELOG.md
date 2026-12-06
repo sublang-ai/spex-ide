@@ -4,8 +4,8 @@
 # Changelog
 
 All notable changes to the Spex app — the desktop and server shells over
-one core and one interface — are documented in this file. The scaffold
-CLI keeps its own changelog under `packages/cli`.
+one core and one interface — are documented in this file. The CLI and its
+library have separate [release notes in the Spex repository](https://github.com/sublang-ai/spex/releases?q=cli-v).
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
@@ -1719,7 +1719,7 @@ source; run source with `npm ci` and `npm start` (desktop) or
   Chromium against a real core with substitute agents, including an
   accessibility scan of every surface in both themes.
 
-[Unreleased]: https://github.com/sublang-ai/spex/compare/app-v0.8.0...HEAD
+[Unreleased]: https://github.com/sublang-ai/spex-ide/compare/app-v0.8.0...HEAD
 [0.8.0]: https://github.com/sublang-ai/spex/compare/app-v0.7.0...app-v0.8.0
 [0.7.0]: https://github.com/sublang-ai/spex/compare/app-v0.6.1...app-v0.7.0
 [0.6.1]: https://github.com/sublang-ai/spex/compare/app-v0.6.0...app-v0.6.1
