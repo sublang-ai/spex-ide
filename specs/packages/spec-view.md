@@ -613,5 +613,5 @@ When the data-plane suite parses a fixture tree holding `packages/tools.md` whos
 
 ## References
 
-[1]: https://github.com/sublang-ai/spex/blob/cli-v7.0.0-beta.2/specs/packages/scaffold.md#scaffold-26 "Spex scaffold-26"
-[2]: https://github.com/sublang-ai/spex/blob/cli-v7.0.0-beta.2/specs/packages/environments.md#environments-41 "Spex environments-41"
+[1]: https://github.com/sublang-ai/spex/blob/cli-v7.0.0/specs/packages/scaffold.md#scaffold-26 "Spex scaffold-26"
+[2]: https://github.com/sublang-ai/spex/blob/cli-v7.0.0/specs/packages/environments.md#environments-41 "Spex environments-41"
