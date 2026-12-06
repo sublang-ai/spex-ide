@@ -5,7 +5,8 @@
 
 ## Status
 
-Completed. [PR #280](https://github.com/sublang-ai/spex/pull/280) integrated the controls and the final head `7c919856` passed all six checks.
+Completed.
+[PR #280](https://github.com/sublang-ai/spex/pull/280) integrated the controls and the final head `7c919856` passed all six checks.
 
 ## Intent
 

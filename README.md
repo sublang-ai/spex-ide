@@ -3,9 +3,7 @@
 
 # Spex: the spec-first IDE
 
-[![npm version](https://img.shields.io/npm/v/@sublang/spex)](https://www.npmjs.com/package/@sublang/spex)
-[![Node.js](https://img.shields.io/node/v/@sublang/spex)](https://nodejs.org/)
-[![CI](https://github.com/sublang-ai/spex/actions/workflows/ci.yml/badge.svg)](https://github.com/sublang-ai/spex/actions/workflows/ci.yml)
+[![CI](https://github.com/sublang-ai/spex-ide/actions/workflows/ci.yml/badge.svg)](https://github.com/sublang-ai/spex-ide/actions/workflows/ci.yml)
 
 *Specs are the source.*
 
@@ -52,14 +50,14 @@ Follow [Start using Spex](docs/getting-started.md) to open a project,
 install a spec package, use its skills and playbooks, and author and
 publish a workflow of your own.
 
-Install the standalone CLI with Node.js 22.15 or later:
+Install the [standalone CLI](https://www.npmjs.com/package/@sublang/spex) with Node.js 22.15 or later:
 
 ```sh
 npm install -g @sublang/spex
 ```
 
-The guide's package commands use CLI 5.0 and need no running app.
-Its IDE controls follow current source and are newer than app 0.9.0-beta.24.
+The CLI's package commands work without a running app. The IDE guide
+describes the controls in this source revision.
 
 To sync project records between your computers, see the [getting started guide](docs/getting-started.md#optionally-sync-project-records).
 
@@ -84,17 +82,17 @@ Internal Behavior, and Verification
 [DR-000](specs/decisions/000-spec-structure-format.md)).
 It also installs a managed specs section in the instruction file of each
 chosen agent: `CLAUDE.md`, `AGENTS.md`, or `GEMINI.md`
-([scaffold-5](specs/packages/scaffold.md#scaffold-5)).
+([scaffold-5](https://github.com/sublang-ai/spex/blob/main/specs/packages/scaffold.md#scaffold-5)).
 `spex lint` checks layout, sections, IDs, citations, records, and the map
-([lint-3](specs/packages/lint.md#lint-3)).
+([lint-3](https://github.com/sublang-ai/spex/blob/main/specs/packages/lint.md#lint-3)).
 `--update` needs a clean `specs/` tree, refreshes Spex-owned files, and
 prints an agent prompt for the judgment work, including migration of a
-spex 0.x tree ([scaffold-11](specs/packages/scaffold.md#scaffold-11),
-[scaffold-26](specs/packages/scaffold.md#scaffold-26)).
+spex 0.x tree ([scaffold-11](https://github.com/sublang-ai/spex/blob/main/specs/packages/scaffold.md#scaffold-11),
+[scaffold-26](https://github.com/sublang-ai/spex/blob/main/specs/packages/scaffold.md#scaffold-26)).
 The instruction files the scaffold installs tell agents to run
 `npx @sublang/spex lint`, or `spex lint` where the CLI is installed
 (`npm install -g @sublang/spex`)
-([scaffold-56](specs/packages/scaffold.md#scaffold-56)).
+([scaffold-56](https://github.com/sublang-ai/spex/blob/main/specs/packages/scaffold.md#scaffold-56)).
 
 **2. Develop through playbook workflows that keep the specs in sync.**
 Use the built-ins, typically `/decide` to record a decision and `/code` to
@@ -102,19 +100,32 @@ implement an intent under review, or compile your own workflow from prose
 in the IDE with the [`slc`](https://github.com/sublang-ai/slc) it ships.
 
 **3. Work in the Spex IDE**, where specs, playbook runs and compilation, and
-the intent Dashboard live together. Desktop downloads are available on
-[GitHub Releases](https://github.com/sublang-ai/spex/releases): a macOS
-M-series DMG (open it and drag Spex.app to Applications) and a Windows
-x86-64 per-user installer for 64-bit Intel/AMD PCs (no WSL required).
-Each release includes SHA-256 checksums. These builds are unsigned and the macOS app is not notarized;
-the operating system may require approval before opening.
+the intent Dashboard live together.
+
+### Desktop downloads
+
+App releases published before the split remain in the [original release archive](https://github.com/sublang-ai/spex/releases).
+[App 0.9.0-beta.27](https://github.com/sublang-ai/spex/releases/tag/app-v0.9.0-beta.27)
+includes both installers and their SHA-256 checksums. Subsequent app releases
+publish to [Spex IDE releases](https://github.com/sublang-ai/spex-ide/releases).
+
+On macOS with Apple silicon, open the DMG and drag Spex.app to Applications.
+On Windows with an Intel or AMD x64 processor, run the per-user installer.
+The beta.27 macOS app and DMG are signed and notarized. Its Windows installer
+is unsigned, so Windows may ask for approval. Each release's notes give the
+signing details for its downloads.
 Desktop and server hosts require a filesystem with private POSIX
 permissions or supported private Windows ACLs.
-To run from source:
+
+### Run from source
+
+For a published app version, follow **Run from source** on its release page
+to clone the matching repository and check out its tag. To work from the
+new IDE repository once it is available, clone its main branch:
 
 ```sh
-git clone https://github.com/sublang-ai/spex.git
-cd spex
+git clone https://github.com/sublang-ai/spex-ide.git
+cd spex-ide
 npm ci
 npm start
 ```
@@ -158,7 +169,7 @@ Monolithic schema-7 sessions remain readable; continuing one requires explicit
 session store. The [storage guide](docs/storage.md#migration-and-definitions)
 describes the retained originals and migration boundaries.
 
-**Skills you can install without Spex.** The [`skills/`](skills) folder
+**Skills you can install without Spex.** The [`skills/`](https://github.com/sublang-ai/spex/tree/main/skills) folder
 ships Agent Skills for any coding agent: `skill-atlas` maps the skills
 you have installed — which call which, what each step reads, writes,
 runs and asks — and lets you sort them into pipeline phases on a local
@@ -171,7 +182,7 @@ English and Simplified Chinese, and the atlas's page shows a skill in
 the reader's language wherever the skill ships in it.
 Install one with
 `npx skills add sublang-ai/spex --skill skill-atlas`
-([about the skills](docs/skills.md)).
+([about the skills](https://github.com/sublang-ai/spex/blob/main/docs/skills.md)).
 
 **Guards protect a behavior you cannot afford to break.** A guard is a
 test item that `spex verify` carries out, together with the files under
@@ -194,13 +205,13 @@ report lists what the result assumes.
 `spex verify` needs Java 11 or later and a proof system, a `tlapm`
 executable named by `SPEX_TLAPM`, which Spex does not download; without
 it a guard's result is `Inconclusive`. Nothing else in Spex needs either
-([guards in the CLI guide](packages/cli/README.md#guards-protect-critical-behavior-on-every-change)).
+([guard authoring and verification](https://github.com/sublang-ai/spex/blob/main/skills/guard/SKILL.md)).
 
 **Playbooks come in packages.** A project's `spex.yaml` lists the
 packages it adds — specs with the skills and playbooks made from them —
 from a registry, a Git repository or a folder in the project, and
 `spex.lock` records the exact versions installed
-([package format](specs/packages/environments.md)). Their skills reach
+([package format](https://github.com/sublang-ai/spex/blob/main/specs/packages/environments.md#environments-1)). Their skills reach
 every agent Spex runs: a project folder's `.claude/skills` for Claude
 Code and `.agents/skills` for Codex, Gemini CLI, Kimi Code and OpenCode,
 and, for your global packages, the same folders in your home folder.
@@ -235,7 +246,7 @@ or the optional [HTTP guide](https://spex.sublang.ai/llms.txt) for automation.
 Registry search lists public packages. For a known public or private
 package, type its `org/name` on **Add… → Registry** with a version such
 as `1.2.3` or `^1.2.3`. Private packages need a sign-in with access. The
-[`spex` command line](packages/cli/README.md) does the same from a
+[`spex` command line](https://www.npmjs.com/package/@sublang/spex) does the same from a
 terminal, with no app running.
 
 **Optional project sync.** Sign in to a Space to sync your personal settings
@@ -249,8 +260,7 @@ never through a remote URL, and this computer's sign-in stays in
 ([git-host](specs/packages/git-host.md),
 [DR-246](specs/decisions/246-remove-groups-and-team-servers-from-the-clients.md)).
 
-App releases on [GitHub Releases](https://github.com/sublang-ai/spex/releases)
-(`app-v*` tags) build both native desktop downloads from the tagged source;
+New app releases (`app-v*` tags) build both [desktop downloads](#desktop-downloads) from the tagged source;
 a failed platform build prevents publication. Source remains available:
 check out the tag and run the commands above.
 The clone commands above follow current `main`;
@@ -270,7 +280,7 @@ default, and prints an SSH tunnel line; a public bind needs
 npm run start:server     # prints http://127.0.0.1:8137/?token=...
 ```
 
-The [`spex` CLI](packages/cli/README.md) needs no server. It adds,
+The [`spex` CLI](https://github.com/sublang-ai/spex) needs no server. It adds,
 installs and publishes spec packages on a folder's own files, which the
 server reads at its next use when the folder is one of its projects.
 
@@ -328,7 +338,6 @@ permissions, workflow questions, Codex's access-to-Spex prompt, and OS grants.
 | Path | Purpose |
 | --- | --- |
 | [`specs/`](specs) | Source of truth for this repository; start at the [spec map](specs/map.md) |
-| [`scaffold/`](scaffold), [`packages/cli`](packages/cli) | Shipped templates and the npm CLI |
 | [`packages/core`](packages/core), [`packages/ui`](packages/ui) | Headless service and protocol-only web UI |
 | [`apps/desktop`](apps/desktop) | Electron shell, specified in [app-shell](specs/packages/app-shell.md) |
 | [`apps/server`](apps/server) | Server shell for remote browser access, specified in [server-shell](specs/packages/server-shell.md) |
@@ -336,20 +345,38 @@ permissions, workflow questions, Codex's access-to-Spex prompt, and OS grants.
 
 For development: `npm ci`, `npm run build`, then `npm run test:affected` runs
 the suites reached by your changes, including untracked files. Run
-`npm run prepush` before pushing for build, type, catalog, spec and guard
-checks. The guard check and the CLI's guard tests run TLC, so they need
-Java 11 or later, and the TLA+ proof system named by `SPEX_TLAPM` for the
-proofs to be checked. Pull requests use the same affected-suite selection;
+`npm run prepush` before pushing for build, type, catalog and spec checks. Pull requests use the same affected-suite selection;
 full platform checks, browser journeys and native browser acceptance gate
 app releases or run on explicit request. There are no nightly checks or
-duplicate runs after merging. CLI releases validate the CLI across platforms.
+duplicate runs after merging.
 For a focused browser investigation, `npm run e2e` drives the served UI in
 Chromium (after a one-time `npx playwright install chromium`). Maintainers use the
 [release smoke checklist](docs/release-smoke.md).
 
+### Try a local CLI change
+
+With dependencies installed in both checkouts, run these commands from
+`spex-ide`. The example assumes the CLI checkout is at `../spex`. It packs
+your working tree, then gives the temporary package the CLI version selected
+by the IDE's `npm ci` so that its workspaces use your changes.
+
+```sh
+stage=$(mktemp -d)
+cli_version=$(cd packages/core && node -p "require('@sublang/spex/package.json').version")
+(cd ../spex && npm run build && npm pack --silent --pack-destination "$stage")
+tar -xzf "$stage"/*.tgz -C "$stage"
+(cd "$stage/package" && npm pkg set "version=$cli_version" && npm pack --silent --pack-destination "$stage")
+npm install --no-save "$stage/sublang-spex-$cli_version.tgz"
+npm run check:dependencies
+```
+
+`--no-save` keeps the manifests and lockfile intact while npm reads the
+locked dependency tree. Run `npm ci` in the IDE checkout to restore the
+published CLI.
+
 Contributions are welcome through
-[issues](https://github.com/sublang-ai/spex/issues),
-[pull requests](https://github.com/sublang-ai/spex/pulls), and
+[issues](https://github.com/sublang-ai/spex-ide/issues),
+[pull requests](https://github.com/sublang-ai/spex-ide/pulls), and
 [Discord](https://discord.gg/XxTPjNqy9g).
 
 Licensed under [Apache-2.0](LICENSE).
