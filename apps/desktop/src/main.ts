@@ -131,7 +131,7 @@ function installApplicationMenu(): void {
         {
           label: i18n._("Spex on GitHub"),
           click: () =>
-            void shell.openExternal("https://github.com/sublang-ai/spex"),
+            void shell.openExternal("https://github.com/sublang-ai/spex-ide"),
         },
       ],
     },

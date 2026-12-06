@@ -16,30 +16,34 @@ line. Public packages need no account to browse or install. Publishing
 and private packages need a registry sign-in, separate from any Space
 sign-in. Syncing a project's records is optional.
 
-The command-line workflows use Spex CLI 5.0, installed with
-`npm install -g @sublang/spex` and Node.js 22.15 or later. The IDE controls
-follow current source and are newer than desktop app 0.9.0-beta.24;
-use the source setup below for those controls.
+The command-line workflows use the Spex CLI, installed with
+`npm install -g @sublang/spex` and Node.js 22.15 or later. This guide
+describes the IDE at this source revision.
 
 ## Open the IDE and a project
+
+For desktop installers published before the split, use the
+[original app releases](https://github.com/sublang-ai/spex/releases).
+[App 0.9.0-beta.27](https://github.com/sublang-ai/spex/releases/tag/app-v0.9.0-beta.27)
+includes the macOS Apple silicon DMG, the Windows x64 installer and checksums.
+New releases publish to [Spex IDE releases](https://github.com/sublang-ai/spex-ide/releases).
+Use the guide at your download's release tag for the controls in that version.
+See [desktop downloads](../README.md#desktop-downloads) for platform details.
 
 Use Git and Node.js 22.19 or later. Source builds also need Xcode Command
 Line Tools on macOS, or Python 3, `make`, and `g++` on Linux. Native
 Windows uses the bundled Node SQLite and skips that native-module rebuild.
-The first installation and launch need the network:
+To build a published app, follow **Run from source** on its release page
+to clone the repository and check out its tag. To build from the new IDE
+repository once it is available, use the commands below. The first
+installation and launch need the network.
 
 ```sh
-git clone --depth=1 https://github.com/sublang-ai/spex.git
-cd spex
+git clone --depth=1 https://github.com/sublang-ai/spex-ide.git
+cd spex-ide
 npm ci
 npm start
 ```
-
-Desktop downloads are also available on
-[GitHub Releases](https://github.com/sublang-ai/spex/releases): the macOS
-M-series DMG or the Windows x86-64 installer. Those releases currently
-have earlier controls; use the documentation at their release tag.
-See the [README](../README.md#getting-started) for platform details.
 
 Choose **Add a local project** for an existing Git repository, or expand
 **Create a new project…** and keep the specs scaffold enabled. **Open the
@@ -129,7 +133,7 @@ same.
 
 ## Use the CLI
 
-Spex CLI 5.0 manages the same package files as the IDE without a running
+The Spex CLI manages the same package files as the IDE without a running
 app. Install it with Node.js 22.15 or later, then run `spex` in your
 project's folder:
 
@@ -164,47 +168,10 @@ destination for one invocation.
 `spex login --space <url>` signs in to a Space instead, and
 `spex whoami --space <url>` reports that Space account. The two sign-ins
 are separate, and signing out of one keeps the other. See the
-[CLI guide](../packages/cli/README.md) for every command, sign-in and exit
+[CLI guide](https://www.npmjs.com/package/@sublang/spex) for commands, sign-in and exit
 codes.
 
-Where a project keeps guards, which protect a critical behavior on every
-change:
-
-```sh
-spex verify             # check that each guard's protected behavior still holds
-spex approve <guard>    # record your approval of a guard's items and files
-```
-
-A guard is a test item that `spex verify` carries out, together with
-the files under `guards/<its ID>/` that say how. The item lists
-permitted and forbidden cases of one rule in plain words, and the
-guard's translations, two or more drafted independently, write its
-items in TLA+: the rule, and a model of what the items say each event
-gives. `spex verify` has TLC, the model checker of the TLA+ tools, check
-that model completely for the values the guard declares, and the TLA+
-proof system prove, for any values, that the model keeps the rule and
-that the translations agree, from proofs an agent writes beside each
-translation. It then tests your real code on a copy: through a
-JavaScript module it causes every step of the model once, or through
-probes, small files of your tests in your code's own language, it runs
-your tests and reads what the probes recorded. TLC walks every sequence
-of records through the model, and your code must give the model's
-effect at each; the report says how much of the model the records
-reached. A passing guard reads `Model proved, code tested`: the model is
-proved, your code is tested, and the report's `assumes` lines say what
-that result rests on.
-
-`spex verify` needs Java 11 or later, from `JAVA_HOME` or else the
-`java` on your path, and downloads the one TLC it pins on its first
-run; no other command needs Java. It also needs the TLA+ proof system:
-set `SPEX_TLAPM` to a `tlapm` executable, which Spex does not download.
-Without it the proofs are not accepted and a guard's result is
-`Inconclusive`, though your code is still tested.
-`spex verify --keep <folder>` leaves every file it gave TLC and the
-proof system, with the command lines, so you can run each step again
-without Spex. Both commands need no sign-in and call no language model. The CLI guide's
-[Guards](../packages/cli/README.md#guards-protect-critical-behavior-on-every-change)
-section describes them.
+Use the CLI to verify project guards and review a guard’s protected cases before recording your approval. [Guard authoring and verification](https://github.com/sublang-ai/spex/blob/main/skills/guard/SKILL.md)
 
 ## Try a spec-first task
 
@@ -270,7 +237,7 @@ pass `--spec specs/packages/<name>.md` and name the package
 address, and one the package cannot carry is dropped with a warning.
 `--description` and `--license` override what it reads. To write a
 folder by hand, follow the
-[package format](../specs/packages/environments.md#environments-1).
+[package format](https://github.com/sublang-ai/spex/blob/main/specs/packages/environments.md#environments-1).
 
 Check what will be published, then publish it:
 
