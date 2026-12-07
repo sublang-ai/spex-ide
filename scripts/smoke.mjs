@@ -203,8 +203,8 @@ try {
   const changes = status.stdout.split("\n").filter(Boolean);
   if (changes.length > 0 && !allowDirty) {
     throw new Error(
-      "the working tree has uncommitted changes, which the build, the " +
-        "lint and the CLI user pass would test while the fresh install " +
+      "the working tree has uncommitted changes, which the build and " +
+        "the lint would test while the fresh install " +
         "tests HEAD; commit or stash them, or pass --allow-dirty:\n" +
         changes.map((line) => `  ${line}`).join("\n"),
     );
@@ -240,9 +240,6 @@ try {
       if (handOff) rmSync(dirname(handOff), { recursive: true, force: true });
     }
   }
-  // The CLI as a new user gets it: pack the real tarball, install it
-  // into an isolated prefix, and walk the README journeys (fresh
-  // scaffold, lint, --lang, --update, legacy detection) via the bin.
   // The live desktop smoke as the new user would run it: the clone's
   // own driver, in the clone, flipping and restoring the clone's
   // native module, its app on this machine's signed-in agents.

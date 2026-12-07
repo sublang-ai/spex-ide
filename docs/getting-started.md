@@ -28,15 +28,22 @@ For desktop installers published before the split, use the
 includes the macOS Apple silicon DMG, the Windows x64 installer and checksums.
 New releases publish to [Spex IDE releases](https://github.com/sublang-ai/spex-ide/releases).
 Use the guide at your download's release tag for the controls in that version.
-See [desktop downloads](../README.md#desktop-downloads) for platform details.
+
+On macOS with Apple silicon, open the DMG and drag Spex.app to
+Applications. On Windows with an Intel or AMD x64 processor, run the
+per-user installer. The beta.27 macOS app and DMG are signed and
+notarized. Its Windows installer is unsigned, so Windows may ask for
+approval. Each release's notes give the signing details for its
+downloads.
 
 Use Git and Node.js 22.19 or later. Source builds also need Xcode Command
 Line Tools on macOS, or Python 3, `make`, and `g++` on Linux. Native
 Windows uses the bundled Node SQLite and skips that native-module rebuild.
 To build a published app, follow **Run from source** on its release page
-to clone the repository and check out its tag. To build from the new IDE
-repository once it is available, use the commands below. The first
-installation and launch need the network.
+to clone the repository and check out its tag. To build current `main`,
+use the commands below. The first installation and launch need the
+network; [Run Spex IDE from source](running.md) has the details, and the
+server shell for use from another machine.
 
 ```sh
 git clone --depth=1 https://github.com/sublang-ai/spex-ide.git
@@ -50,6 +57,8 @@ Choose **Add a local project** for an existing Git repository, or expand
 Academy example** opens the included sample. Configure your Git name and
 email before creating projects or running workflows that commit changes.
 
+Sign in a coding agent first: run `claude` or `codex` once in a
+terminal, or set `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`.
 Open **Settings → Agents**. Choose the Captain's adapter and model, save,
 and follow its readiness instructions. Check the players your playbooks
 use too. Coding-agent sign-in is separate from Space sign-in. Captain
