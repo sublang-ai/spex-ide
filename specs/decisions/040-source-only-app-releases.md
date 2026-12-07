@@ -7,7 +7,7 @@
 
 Accepted (2026-09-02) on the owner's direction.
 Amends [DR-002](002-desktop-app-architecture.md), [DR-033](033-remote-gui-serving.md).
-Amended by [DR-079](079-the-core-speaks-the-homes-language.md), [DR-086](086-tests-in-tiers.md), [DR-087](087-beta-app-releases.md), [DR-184](184-native-desktop-tag-packages.md), [DR-199](199-release-gated-full-validation.md), [DR-220](220-tags-own-release-versions.md).
+Amended by [DR-079](079-the-core-speaks-the-homes-language.md), [DR-086](086-tests-in-tiers.md), [DR-087](087-beta-app-releases.md), [DR-184](184-native-desktop-tag-packages.md), [DR-199](199-release-gated-full-validation.md), [DR-220](220-tags-own-release-versions.md), [DR-255](255-two-repositories-spex-and-spex-ide.md).
 
 ## Context
 
@@ -23,7 +23,7 @@ Amended by [DR-079](079-the-core-speaks-the-homes-language.md), [DR-086](086-tes
 - An `app-v<version>` tag releases the app — the desktop and server shells over one core and interface, one version across both, taken from the tag ([DR-220](220-tags-own-release-versions.md)) — as a GitHub release carrying its notes and the run-from-source instructions, beside the sources GitHub attaches to any release; native downloads join it ([DR-184](184-native-desktop-tag-packages.md)).
 - Amends [DR-002](002-desktop-app-architecture.md): the app is distributed through GitHub Releases.
 - Amends [DR-033](033-remote-gui-serving.md): the server shell ships in the same release.
-- The app's changelog is the repository root `CHANGELOG.md`, in Keep a Changelog form, distinct from the CLI's under `packages/cli`.
+- The app's changelog is the repository root `CHANGELOG.md`, in Keep a Changelog form; the CLI's is kept with the CLI, in `spex` ([DR-255](255-two-repositories-spex-and-spex-ide.md)).
 
 ### The gates
 
