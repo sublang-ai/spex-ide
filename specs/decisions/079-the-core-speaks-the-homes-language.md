@@ -26,7 +26,7 @@ Amended by [DR-083](083-a-finished-operations-words-keep-their-language.md).
   The core changes language the moment the choice is set, and a start reads the stored choice before its store loads ([DR-083](083-a-finished-operations-words-keep-their-language.md)).
 - **A change re-reads live state.** The core re-derives and broadcasts the states it caches, and a page re-reads what it holds, so every phrase of live state the core composed reads in the new language; a record already written keeps the language it was written in, and what a finished operation composed keeps its language until that operation runs again ([DR-083](083-a-finished-operations-words-keep-their-language.md)).
 - **Tests speak English**: the core's test harness starts the service with English system languages, so no host's locale colours a run.
-- **Node 22 everywhere.** Every package declares the floor, the scaffold CLI included, raising [DR-040](040-source-only-app-releases.md)'s; the CLI's next release is a major.
+- **Node 22 everywhere.** Every package declares the floor, raising [DR-040](040-source-only-app-releases.md)'s.
 - This extends [DR-078](078-the-interface-speaks-the-readers-language.md) to the prose the core authors; everything else in it stands.
 
 Considered and declined:
@@ -39,4 +39,4 @@ Considered and declined:
 - The `localization` package names the core a speaking package and states the re-read on change; core-service gains the item and its test; the desktop shell passes the OS's languages to the core it embeds.
 - The page phrases pipeline stage names itself, recognizes a withheld read by its kind rather than its reason's words, and re-reads the config, readiness, the Space and diagnostics when the choice changes.
 - A served page whose browser language is Chinese, on a host whose system is not, reads Chinese chrome and English core prose until the reader chooses 简体中文.
-- The scaffold CLI's changelog notes the floor; [DR-040](040-source-only-app-releases.md)'s run-from-source line and the release notes say Node 22.
+- [DR-040](040-source-only-app-releases.md)'s run-from-source line and the release notes say Node 22.
