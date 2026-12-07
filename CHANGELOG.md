@@ -15,56 +15,6 @@ source; run source with `npm ci` and `npm start` (desktop) or
 
 ## [Unreleased]
 
-### Fixed
-
-- Inline citations in a playbook's GEARS open and focus their target item, with the same preview as other spec citations.
-
-- A run no longer slows as saved conversations accumulate. Each time the running conversation saved a step, the app read every saved conversation again, twice over, and queued one such read per save; on Windows one long saved conversation cost minutes per step. The app's own saves now read nothing, another program's change reads that conversation alone, changes arriving during a read share the next one, and a conversation unchanged since it was last read is not validated again ([#393](https://github.com/sublang-ai/spex/issues/393)).
-
-- Agent chips show the version behind a selected model alias, including Opus 5.5. A session still shows the model its latest matching call reported.
-
-- Projects created in the Chinese interface now have Chinese specs free of translation hash comments, including `meta.md`.
-
-- Native Windows moves records at first sign-in, at a project's first sync to a Space, when a Space renames or moves the records, and when a placement is left or followed. Spex's file watcher previously blocked these moves. A move blocked by another program leaves the records in place and names the project with Retry.
-
-- Native Windows reloads a changed configuration where the folder holding it is reached through a short 8.3 name, as a temporary folder often is; the change was read as a file of another name and ignored before.
-
-- Native Windows reaches a Space's Git with the credential the Space brokers, so a personal project opens, its records sync and a Git source at a Space installs there; the app's own path, holding backslashes, was refused before. The credential's temporary file is created readable by you alone, whatever its folder grants others.
-
-- Native Windows removes a project's records, cleans up after a join or a new project's first commit fails, and keeps one mirror when two of its own fetches of a Git source meet; Git's read-only files, and Spex's own watching of a project's records, refused these before. A removal refused, such as while another program holds a file of the project's records open, leaves the project as it was. Replacing or removing installed packages no longer empties the folders their links point to, such as the app's own playbook engine.
-
-- Native Windows adds packages in any project folder, and starts and keeps writing after another tool, such as the Codex sandbox, grants itself read access to the Spex home; Spex still creates its storage owner-only, as on macOS ([DR-223](specs/decisions/223-windows-storage-checks-what-macos-checks.md)). Playbook 18.1.4 applies the same rule to its sessions and machine identity ([DR-241](specs/decisions/241-reviewable-builtin-gears.md)).
-
-- A playbook run that ends in a failure its workflow declares reads "failed" on its card, with the workflow's own reason beside it; it read "done" before, and only the Captain's reply said otherwise ([DR-231](specs/decisions/231-a-failure-terminal-reads-failed.md)).
-
-- Agent process discovery no longer consumes the shutdown grace between SIGTERM and SIGKILL.
-
-- Browser setup keeps Retry visible when long diagnostics expand, and narrow spec outlines leave room for their package identifiers beside item counts.
-
-### Changed
-
-- **Breaking:** conversations are saved as Playbook 20 saves them: one manifest file beside an append-only replay log, so a long conversation is a handful of files instead of thousands, and opening, checking and syncing it cost time in proportion to its size ([DR-254](specs/decisions/254-sessions-are-a-manifest-and-a-replay-log.md)). Conversations saved by an earlier release are no longer shown, their files unchanged, and the next sync takes a synced one out of the project's Git while its files stay on every device that syncs through the app. To get one back, quit Spex and every other host using the home, snapshot the home, upgrade them all, then convert on each device with `npx @sublang/playbook@20 sessions upgrade --recursive ~/.spex`, as [Converting earlier sessions](docs/storage.md#converting-earlier-sessions) describes.
-
-- Installing a package copies its files into `.spex/packages/` instead of hard-linking them from the Spex home, as npm does; the home's `store/` stays a cache of verified files, checked again each time one is copied out. Installed files are ordinary writable files and share nothing between projects. The first start after this update reinstalls each project's packages once as copies, downloading nothing it already holds ([DR-251](specs/decisions/251-installs-copy-from-the-store.md)).
-
-- Space lists your own projects. Choose a Space to sync a project's records, then sign in on another device to open it there. Each IDE uses one core. [DR-246](specs/decisions/246-remove-groups-and-team-servers-from-the-clients.md)
-
-- Resuming a Claude conversation without choosing a model leaves the choice to Claude Code: it keeps the conversation's model unless `ANTHROPIC_MODEL` is set.
-
-- The built-in `/code` reviews a whole task once, after its last step, instead of after every step, so a task of several steps costs one review; a review that has not settled after three rounds stops and says so instead of running on. A long session no longer slows down as it grows, and a run you stop while Captain is thinking reads as stopped rather than as a fault to report.
-
-- Built-in GEARS now presents requirements, actions and verification items for human review. The app requires Playbook `^20.0.0`, Cligent `^0.40.0` and slc `^0.24.0`, and stages `sublang/playbooks` 20.0.0. New full compilations emit the same GEARS form. App upgrades select their newer bundled playbooks in the global environment automatically, including across major versions ([DR-241](specs/decisions/241-reviewable-builtin-gears.md)).
-
-- App and CLI release versions now come from their tags; CI prepares matching workspace/lock metadata, generates notes when no exact-version section exists, and verifies the final artifacts without a version-only PR ([DR-220](specs/decisions/220-tags-own-release-versions.md)).
-
-- Mac desktop downloads require Developer ID signatures, Accepted Apple notarization and stapled tickets on both the App and DMG, verified before publication; Windows signing status and the two-platform release gate are unchanged ([DR-219](specs/decisions/219-developer-id-macos-downloads.md)).
-
-- App beta.26 alone uses the owner-authorized limited release gate: green PR checks on the identical tree and both native packaged compiler checks. Unrelated full UI checks were not passed; prior runtime acceptance is reused. All other app tags retain full validation.
-
-- Fork beta.24 rebases the native desktop changes onto official `e1cc06f1`, retaining upstream Git-source bytes/LF behavior and project navigation. Conflicting unreleased decision and test-item IDs are reassigned without changing official IDs. See [the verification record](docs/releases/0.9.0-beta.24-fork-latest-rebase.md).
-
-- Desktop and server builds adopt registry-published Cligent 0.36.2 and Playbook 18.1.1 with checksum-locked shared runtimes; app tags no longer consume local vendor archives.
-
 ### Added
 
 - Fresh agent configs and new players use Claude Fable 5.2 with Opus 5.5 subagents or GPT-6 Astra with GPT-6.1 Sol subagents on their direct providers. Custom routes keep provider-selected models. The bundled compiler receives the selected subagent and independent Claude Ultracode setting.
@@ -382,7 +332,34 @@ source; run source with `npm ci` and `npm start` (desktop) or
   17.7.0" with one **Update**, which resolves it again. `environment.get`
   and `environment.state` carry it as the optional
   `builtinUpdate: { shipped, locked }`; the protocol version is unchanged.
+
 ### Changed
+
+- The IDE has its own repository, [`sublang-ai/spex-ide`](https://github.com/sublang-ai/spex-ide), which holds the earlier history and the `app-v*` tags. The `spex` command line and its library stay in [`sublang-ai/spex`](https://github.com/sublang-ai/spex): the app takes `@sublang/spex` 7.0.0 from npm at a locked version instead of building it in the same checkout. New app releases publish from this repository, and earlier release pages stay where they were ([DR-255](specs/decisions/255-two-repositories-spex-and-spex-ide.md)).
+
+- The README is a short introduction. Running from source and on a server, files and browser tools, and development are under [`docs/`](docs).
+
+- **Breaking:** conversations are saved as Playbook 20 saves them: one manifest file beside an append-only replay log, so a long conversation is a handful of files instead of thousands, and opening, checking and syncing it cost time in proportion to its size ([DR-254](specs/decisions/254-sessions-are-a-manifest-and-a-replay-log.md)). Conversations saved by an earlier release are no longer shown, their files unchanged, and the next sync takes a synced one out of the project's Git while its files stay on every device that syncs through the app. To get one back, quit Spex and every other host using the home, snapshot the home, upgrade them all, then convert on each device with `npx @sublang/playbook@20 sessions upgrade --recursive ~/.spex`, as [Converting earlier sessions](docs/storage.md#converting-earlier-sessions) describes.
+
+- Installing a package copies its files into `.spex/packages/` instead of hard-linking them from the Spex home, as npm does; the home's `store/` stays a cache of verified files, checked again each time one is copied out. Installed files are ordinary writable files and share nothing between projects. The first start after this update reinstalls each project's packages once as copies, downloading nothing it already holds ([DR-251](specs/decisions/251-installs-copy-from-the-store.md)).
+
+- Space lists your own projects. Choose a Space to sync a project's records, then sign in on another device to open it there. Each IDE uses one core. [DR-246](specs/decisions/246-remove-groups-and-team-servers-from-the-clients.md)
+
+- Resuming a Claude conversation without choosing a model leaves the choice to Claude Code: it keeps the conversation's model unless `ANTHROPIC_MODEL` is set.
+
+- The built-in `/code` reviews a whole task once, after its last step, instead of after every step, so a task of several steps costs one review; a review that has not settled after three rounds stops and says so instead of running on. A long session no longer slows down as it grows, and a run you stop while Captain is thinking reads as stopped rather than as a fault to report.
+
+- Built-in GEARS now presents requirements, actions and verification items for human review. The app requires Playbook `^20.0.0`, Cligent `^0.40.0` and slc `^0.24.0`, and stages `sublang/playbooks` 20.0.0. New full compilations emit the same GEARS form. App upgrades select their newer bundled playbooks in the global environment automatically, including across major versions ([DR-241](specs/decisions/241-reviewable-builtin-gears.md)).
+
+- App and CLI release versions now come from their tags; CI prepares matching workspace/lock metadata, generates notes when no exact-version section exists, and verifies the final artifacts without a version-only PR ([DR-220](specs/decisions/220-tags-own-release-versions.md)).
+
+- Mac desktop downloads require Developer ID signatures, Accepted Apple notarization and stapled tickets on both the App and DMG, verified before publication; Windows signing status and the two-platform release gate are unchanged ([DR-219](specs/decisions/219-developer-id-macos-downloads.md)).
+
+- App beta.26 alone uses the owner-authorized limited release gate: green PR checks on the identical tree and both native packaged compiler checks. Unrelated full UI checks were not passed; prior runtime acceptance is reused. All other app tags retain full validation.
+
+- Fork beta.24 rebases the native desktop changes onto official `e1cc06f1`, retaining upstream Git-source bytes/LF behavior and project navigation. Conflicting unreleased decision and test-item IDs are reassigned without changing official IDs. See [the verification record](docs/releases/0.9.0-beta.24-fork-latest-rebase.md).
+
+- Desktop and server builds adopt registry-published Cligent 0.36.2 and Playbook 18.1.1 with checksum-locked shared runtimes; app tags no longer consume local vendor archives.
 
 - Package environments are complete in their root folder: `spex.yaml`,
   `spex.lock` and the ignored `.spex/` installation. A project's root is
@@ -697,13 +674,13 @@ source; run source with `npm ci` and `npm start` (desktop) or
 - `npm run smoke` no longer re-runs the unit, integration and journey
   suites — CI's run on the tagged commit is that evidence — and never
   flips the developer tree's native module: its stages are the build,
-  the spec lint, the fresh install and the CLI user pass, and the
+  the spec lint and the fresh install, and the
   desktop renders inside the fresh clone, so `--desktop` is gone
   ([DR-086](specs/decisions/086-tests-in-tiers.md)).
 - `npm run e2e:live` is now `npm run regression`.
 - `npm run smoke` refuses a working tree with uncommitted changes —
   the release records under `docs/releases/` aside — unless
-  `--allow-dirty` is given, since its build, lint and CLI pass read the
+  `--allow-dirty` is given, since its build and lint read the
   working tree while the fresh install clones the last commit; the
   fresh install launches the server shell as the README does, with only
   `SPEX_HOME` set and an ephemeral port.
@@ -873,6 +850,30 @@ source; run source with `npm ci` and `npm start` (desktop) or
   4.1 and 4.2 no longer connect to this app.
 
 ### Fixed
+
+- Inline citations in a playbook's GEARS open and focus their target item, with the same preview as other spec citations.
+
+- A run no longer slows as saved conversations accumulate. Each time the running conversation saved a step, the app read every saved conversation again, twice over, and queued one such read per save; on Windows one long saved conversation cost minutes per step. The app's own saves now read nothing, another program's change reads that conversation alone, changes arriving during a read share the next one, and a conversation unchanged since it was last read is not validated again ([#393](https://github.com/sublang-ai/spex/issues/393)).
+
+- Agent chips show the version behind a selected model alias, including Opus 5.5. A session still shows the model its latest matching call reported.
+
+- Projects created in the Chinese interface now have Chinese specs free of translation hash comments, including `meta.md`.
+
+- Native Windows moves records at first sign-in, at a project's first sync to a Space, when a Space renames or moves the records, and when a placement is left or followed. Spex's file watcher previously blocked these moves. A move blocked by another program leaves the records in place and names the project with Retry.
+
+- Native Windows reloads a changed configuration where the folder holding it is reached through a short 8.3 name, as a temporary folder often is; the change was read as a file of another name and ignored before.
+
+- Native Windows reaches a Space's Git with the credential the Space brokers, so a personal project opens, its records sync and a Git source at a Space installs there; the app's own path, holding backslashes, was refused before. The credential's temporary file is created readable by you alone, whatever its folder grants others.
+
+- Native Windows removes a project's records, cleans up after a join or a new project's first commit fails, and keeps one mirror when two of its own fetches of a Git source meet; Git's read-only files, and Spex's own watching of a project's records, refused these before. A removal refused, such as while another program holds a file of the project's records open, leaves the project as it was. Replacing or removing installed packages no longer empties the folders their links point to, such as the app's own playbook engine.
+
+- Native Windows adds packages in any project folder, and starts and keeps writing after another tool, such as the Codex sandbox, grants itself read access to the Spex home; Spex still creates its storage owner-only, as on macOS ([DR-223](specs/decisions/223-windows-storage-checks-what-macos-checks.md)). Playbook 18.1.4 applies the same rule to its sessions and machine identity ([DR-241](specs/decisions/241-reviewable-builtin-gears.md)).
+
+- A playbook run that ends in a failure its workflow declares reads "failed" on its card, with the workflow's own reason beside it; it read "done" before, and only the Captain's reply said otherwise ([DR-231](specs/decisions/231-a-failure-terminal-reads-failed.md)).
+
+- Agent process discovery no longer consumes the shutdown grace between SIGTERM and SIGKILL.
+
+- Browser setup keeps Retry visible when long diagnostics expand, and narrow spec outlines leave room for their package identifiers beside item counts.
 
 - Opening Space during a long run no longer stalls the run or freezes the
   window. Reading Space now fetches each saved conversation's files in one
@@ -1272,12 +1273,12 @@ source; run source with `npm ci` and `npm start` (desktop) or
   here", the mark reserved for the families that never sync; a tracked
   kind with nothing committed yet now reads "Not yet shared" (space-23).
 - Creating a project from the palette scaffolds with the app's own
-  CLI — the checkout's `packages/cli` on the app's own Node — instead
-  of fetching `@sublang/spex` from the npm registry through `npx`, so
+  CLI — the installed `@sublang/spex` on the app's own Node — instead
+  of fetching it from the npm registry through `npx`, so
   Create works offline, pays no download and generates exactly what the
   app ships ([DR-096](specs/decisions/096-the-app-supplies-the-scaffold.md)).
-  Only a checkout without a built CLI still runs the registry's, and a
-  failed scaffold names the command that ran.
+  A failed scaffold names the command that ran, and Create is refused,
+  naming the package, where its entry is missing.
 - A project whose `origin` remote is not on GitHub, such as one at
   `gitlab.com`, was told in its Overview and on the Dashboard that it had
   no GitHub origin remote and should add one. Its guidance now says issues
