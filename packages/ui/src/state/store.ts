@@ -556,6 +556,9 @@ export interface AppState extends AttachmentState {
     projectId: string,
     path: string,
   ): Promise<{ markdown: string; version: string }>;
+  /** One file of a guard by its path from the project's root
+   * (guards.read, spec-view-71). */
+  readGuardFile(projectId: string, path: string): Promise<string>;
   /** Replace one file under the token its read handed out — none
    * overwrites (spec-view-47). */
   writeSpec(
@@ -2290,6 +2293,14 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
         path,
       });
       return { markdown: reply.markdown, version: reply.version };
+    },
+
+    async readGuardFile(projectId: string, path: string): Promise<string> {
+      const reply = await getClient().command("guards.read", {
+        projectId,
+        path,
+      });
+      return reply.text;
     },
 
     async writeSpec(

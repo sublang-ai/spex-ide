@@ -41,6 +41,9 @@ msgid "— seeds a sample project"
 msgstr "— seeds a sample project"
 
 #. list separator
+#. list separator
+#. list separator
+#: src/components/SpecItemRows.tsx
 #: src/components/SpecView.tsx
 msgid ", "
 msgstr ", "
@@ -188,6 +191,15 @@ msgstr "{count, plural, one {# file} other {# files}}"
 msgid "{count, plural, one {# file} other {# files}} · the session's file, its transcript and, where this computer ran it, provider hints"
 msgstr "{count, plural, one {# file} other {# files}} · the session's file, its transcript and, where this computer ran it, provider hints"
 
+#: src/components/SpecView.tsx
+msgid "{count, plural, one {# guard} other {# guards}}"
+msgstr "{count, plural, one {# guard} other {# guards}}"
+
+#. a package's guard count in words, then each standing's count
+#: src/components/SpecView.tsx
+msgid "{count, plural, one {# guard} other {# guards}}: {standings}"
+msgstr "{count, plural, one {# guard} other {# guards}}: {standings}"
+
 #: src/components/SpecGraph.tsx
 #: src/components/SpecView.tsx
 msgid "{count, plural, one {# item} other {# items}}"
@@ -321,6 +333,11 @@ msgstr "{count, plural, one {The same failure # time in this turn} other {The sa
 msgid "{count} {group} items"
 msgstr "{count} {group} items"
 
+#. how many of a package's guards stand so, as in '1 changed since approval'
+#: src/components/SpecView.tsx
+msgid "{count} {standing}"
+msgstr "{count} {standing}"
+
 #: src/components/ForgeItemRow.tsx
 msgid "{count} more labels: {rest}"
 msgstr "{count} more labels: {rest}"
@@ -370,6 +387,11 @@ msgstr "{from} cites {to} {count, plural, one {# time} other {# times}}"
 #: src/components/SpecView.tsx
 msgid "{group} ({count})"
 msgstr "{group} ({count})"
+
+#. a guard named in a chip's title: its ID, then its standing
+#: src/components/SpecItemRows.tsx
+msgid "{guard} — {standing}"
+msgstr "{guard} — {standing}"
 
 #. what failed, then what the agent said about it
 #: src/lib/failure-catalogue.ts
@@ -525,6 +547,11 @@ msgstr "{path} · removed"
 #: src/components/SpecView.tsx
 msgid "{path} is not in the tree"
 msgstr "{path} is not in the tree"
+
+#. a guard's counts of permitted and forbidden cases
+#: src/components/SpecItemRows.tsx
+msgid "{permitted} permitted · {forbidden} forbidden"
+msgstr "{permitted} permitted · {forbidden} forbidden"
 
 #: src/components/MachineCard.tsx
 msgid "{playbookId} machine drawing"
@@ -1033,6 +1060,11 @@ msgstr "Add to Up next"
 msgid "Add…"
 msgstr "Add…"
 
+#. an input of a guard was added since its approval
+#: src/components/SpecItemRows.tsx
+msgid "added"
+msgstr "added"
+
 #. authoring state chip, at most 14 characters: the compiled playbook is added to the packages of the page it was made on, so it runs there
 #: src/lib/drafts.ts
 msgid "Added"
@@ -1303,9 +1335,19 @@ msgstr "Apply"
 msgid "Applying…"
 msgstr "Applying…"
 
+#. guard block row label: how the guard stands against its approval record
+#: src/components/SpecItemRows.tsx
+msgid "approval"
+msgstr "approval"
+
 #: src/components/ApprovalInbox.tsx
 msgid "Approve once"
 msgstr "Approve once"
+
+#. a guard's standing: its inputs match its approval record
+#: src/lib/spec-view-model.ts
+msgid "approved"
+msgstr "approved"
 
 #: src/state/reducer.ts
 msgid "Approved once; native execution is reported separately."
@@ -1458,6 +1500,11 @@ msgstr "binary file · {size}"
 #: src/components/PlaybookCard.tsx
 msgid "Bind {role}"
 msgstr "Bind {role}"
+
+#. guard block row label: the binding through which the code is tested
+#: src/components/SpecItemRows.tsx
+msgid "binding"
+msgstr "binding"
 
 #: src/components/SettingsSurface.tsx
 msgid "bound to no role yet"
@@ -1620,6 +1667,11 @@ msgstr "Canceled {age}"
 msgid "Cancelling browser setup…"
 msgstr "Cancelling browser setup…"
 
+#. a guard's standing: a part of it cannot be read
+#: src/lib/spec-view-model.ts
+msgid "cannot be read"
+msgstr "cannot be read"
+
 #. the agent that routes the Boss's message to a playbook
 #. the agent that routes the Boss's message to a playbook
 #. the session's controlling agent, by name
@@ -1654,6 +1706,11 @@ msgstr "Captain is working. Wait for the turn to finish."
 msgid "Captain is working…"
 msgstr "Captain is working…"
 
+#. guard block row label: the guard's permitted and forbidden cases
+#: src/components/SpecItemRows.tsx
+msgid "cases"
+msgstr "cases"
+
 #. a failure's way back: open this agent's row in Settings
 #: src/components/RunView.tsx
 msgid "Change {agent} in Settings"
@@ -1663,6 +1720,11 @@ msgstr "Change {agent} in Settings"
 #: src/components/AgentCards.tsx
 msgid "Change model"
 msgstr "Change model"
+
+#. an input of a guard changed since its approval
+#: src/components/SpecItemRows.tsx
+msgid "changed"
+msgstr "changed"
 
 #. draft state chip, at most 14 characters: the source changed after the last compile
 #: src/lib/drafts.ts
@@ -1684,6 +1746,11 @@ msgstr "Changed for this conversation"
 #: src/lib/space.ts
 msgid "Changed here and at {name}"
 msgstr "Changed here and at {name}"
+
+#. a guard's standing: an input changed, was added or is gone since its approval
+#: src/lib/spec-view-model.ts
+msgid "changed since approval"
+msgstr "changed since approval"
 
 #: src/lib/failure-catalogue.ts
 msgid "Changed the repository in a step that changes nothing"
@@ -2325,6 +2392,8 @@ msgid "Copied {what}"
 msgstr "Copied {what}"
 
 #. the copy control, just after it copied
+#. the copy control, just after it copied
+#: src/components/SpecItemRows.tsx
 #: src/components/SpecView.tsx
 msgid "Copied ✓"
 msgstr "Copied ✓"
@@ -2342,6 +2411,8 @@ msgid "Copies the Captain's adapter, model, effort, subagent model, subagent eff
 msgstr "Copies the Captain's adapter, model, effort, subagent model, subagent effort, fast mode, Ultracode, browser, and permissions"
 
 #. copy the command to the clipboard
+#. copy the command to the clipboard
+#: src/components/SpecItemRows.tsx
 #: src/components/SpecView.tsx
 msgid "Copy"
 msgstr "Copy"
@@ -2350,6 +2421,7 @@ msgstr "Copy"
 msgid "Copy {id}"
 msgstr "Copy {id}"
 
+#: src/components/SpecItemRows.tsx
 #: src/components/SpecView.tsx
 msgid "Copy command {command}"
 msgstr "Copy command {command}"
@@ -2360,6 +2432,8 @@ msgid "copy failed"
 msgstr "copy failed"
 
 #. the command could not be copied
+#. the command could not be copied
+#: src/components/SpecItemRows.tsx
 #: src/components/SpecView.tsx
 msgid "Copy failed"
 msgstr "Copy failed"
@@ -3282,6 +3356,11 @@ msgstr "For publishing and private packages"
 msgid "For this conversation, from the next message"
 msgstr "For this conversation, from the next message"
 
+#. a guard case's kind: the behavior must not happen
+#: src/components/SpecItemRows.tsx
+msgid "forbidden"
+msgstr "forbidden"
+
 #: src/components/AgentCards.tsx
 msgid "Found a sign-in or key; whether it works is checked on your first task."
 msgstr "Found a sign-in or key; whether it works is checked on your first task."
@@ -3444,6 +3523,74 @@ msgstr "Global"
 #: src/lib/shortcuts.ts
 msgid "Go to Dashboard, Projects, Playbooks, Space, Settings"
 msgstr "Go to Dashboard, Projects, Playbooks, Space, Settings"
+
+#. an input of a guard is gone since its approval
+#: src/components/SpecItemRows.tsx
+msgid "gone"
+msgstr "gone"
+
+#. chip on a guard item's row: this test item is a guard; keep as short as the English
+#: src/components/SpecItemRows.tsx
+msgid "Guard"
+msgstr "Guard"
+
+#: src/components/SpecItemRows.tsx
+msgid "Guard {id}"
+msgstr "Guard {id}"
+
+#. chip: a part of the guard cannot be read; keep as short as the English
+#: src/components/SpecItemRows.tsx
+msgid "Guard broken"
+msgstr "Guard broken"
+
+#. chip: the guard's inputs changed since its approval; keep as short as the English
+#: src/components/SpecItemRows.tsx
+msgid "Guard changed"
+msgstr "Guard changed"
+
+#. a guard item's chip: the rule it guards, then its standing
+#: src/components/SpecItemRows.tsx
+msgid "Guard of {rule} — {standing}"
+msgstr "Guard of {rule} — {standing}"
+
+#. a guard item's chip where the guard names no rule that could be read
+#: src/components/SpecItemRows.tsx
+msgid "Guard, no rule read — {standing}"
+msgstr "Guard, no rule read — {standing}"
+
+#. chip on a rule's row: a guard checks this item; keep as short as the English
+#: src/components/SpecItemRows.tsx
+msgid "Guarded"
+msgstr "Guarded"
+
+#. row label over the guards checking this rule
+#: src/components/SpecItemRows.tsx
+msgid "guarded by"
+msgstr "guarded by"
+
+#. a rule's guard chip: each guard naming it, with its standing
+#: src/components/SpecItemRows.tsx
+msgid "Guarded by {guards}"
+msgstr "Guarded by {guards}"
+
+#. lens narrowing the outline to rules and guard items
+#: src/components/SpecView.tsx
+msgid "Guarded only"
+msgstr "Guarded only"
+
+#. row label over the rule this guard item checks
+#: src/components/SpecItemRows.tsx
+msgid "guards"
+msgstr "guards"
+
+#. outline row: label of the package's guard count
+#: src/components/SpecView.tsx
+msgid "Guards"
+msgstr "Guards"
+
+#: src/components/SpecItemRows.tsx
+msgid "Guards of {id}"
+msgstr "Guards of {id}"
 
 #. a delegation line: the Captain gave this call to the named player
 #: src/components/CallLines.tsx
@@ -3814,6 +3961,11 @@ msgstr "Keep this computer's"
 msgid "kept at {space}"
 msgstr "kept at {space}"
 
+#. guard block row label: the defects kept as patches the guard must catch
+#: src/components/SpecItemRows.tsx
+msgid "kept faults"
+msgstr "kept faults"
+
 #: src/components/SettingsSurface.tsx
 msgid "Keyboard shortcuts"
 msgstr "Keyboard shortcuts"
@@ -4020,7 +4172,9 @@ msgstr "Minimum citations per pair"
 msgid "missing stages: {stages}"
 msgstr "missing stages: {stages}"
 
+#. guard block row label: the guard's translations into TLA+
 #. the model field of a tuning editor
+#: src/components/SpecItemRows.tsx
 #: src/components/TuningField.tsx
 msgid "model"
 msgstr "model"
@@ -4316,6 +4470,15 @@ msgstr "No role uses {name} yet."
 msgid "No roles still name an official Claude model."
 msgstr "No roles still name an official Claude model."
 
+#: src/components/SpecView.tsx
+msgid "no rule or guard item here"
+msgstr "no rule or guard item here"
+
+#. a guard whose rule could not be read
+#: src/components/SpecItemRows.tsx
+msgid "no rule read"
+msgstr "no rule read"
+
 #. draft state chip, at most 14 characters: nothing written to the draft's source file yet
 #: src/lib/drafts.ts
 msgid "No source"
@@ -4333,6 +4496,11 @@ msgstr "No source yet — the agent writes <0>{path}</0> here as you talk."
 #: src/components/CaptainHome.tsx
 msgid "No specs yet"
 msgstr "No specs yet"
+
+#. a guard case whose steps could not be read
+#: src/components/SpecItemRows.tsx
+msgid "no steps read"
+msgstr "no steps read"
 
 #. the title of an artifact's language mark on the Packages tab: it has no text in the wanted language, so another stands
 #: src/components/PackageArtifacts.tsx
@@ -4384,6 +4552,16 @@ msgstr "Not a Spex file"
 #: src/lib/space.ts
 msgid "Not a Spex folder"
 msgstr "Not a Spex folder"
+
+#. a guard's standing: it has no approval record
+#: src/lib/spec-view-model.ts
+msgid "not approved"
+msgstr "not approved"
+
+#. chip: the guard has no approval record; keep as short as the English
+#: src/components/SpecItemRows.tsx
+msgid "Not approved"
+msgstr "Not approved"
 
 #. a Sync tab's incoming section before any check
 #. a Sync tab's incoming section before any check
@@ -4777,6 +4955,10 @@ msgid "Opened {id}"
 msgstr "Opened {id}"
 
 #: src/components/SpecView.tsx
+msgid "Opened {path}"
+msgstr "Opened {path}"
+
+#: src/components/SpecView.tsx
 msgid "Opened the decision records"
 msgstr "Opened the decision records"
 
@@ -4937,6 +5119,11 @@ msgstr "Path to an existing Git repository"
 #: src/components/AgentEditor.tsx
 msgid "Permission mode"
 msgstr "Permission mode"
+
+#. a guard case's kind: the behavior is allowed
+#: src/components/SpecItemRows.tsx
+msgid "permitted"
+msgstr "permitted"
 
 #: src/components/CaptainHome.tsx
 msgid "Pick a project first ({keys})"
@@ -5125,6 +5312,11 @@ msgstr "Projects and sessions"
 #: src/components/PlayerPane.tsx
 msgid "Prompt"
 msgstr "Prompt"
+
+#. guard block row label: the guard's proof files
+#: src/components/SpecItemRows.tsx
+msgid "proofs"
+msgstr "proofs"
 
 #. a step: a player writes its own design proposal
 #. a step: a player writes its own design proposal
@@ -5726,6 +5918,7 @@ msgstr "resume tokens for this computer's agent conversations; they work nowhere
 
 #. act: load the transcript again
 #. read the record again
+#. read the record again
 #. read the registry publishing names again
 #. read the specs tree again
 #. run the stopped step again
@@ -6263,6 +6456,10 @@ msgstr "Show in folder"
 #: src/components/CompileBand.tsx
 msgid "Show log"
 msgstr "Show log"
+
+#: src/components/SpecView.tsx
+msgid "Show only rules and guard items"
+msgstr "Show only rules and guard items"
 
 #: src/components/NavRail.tsx
 msgid "Show sessions in {project}"
