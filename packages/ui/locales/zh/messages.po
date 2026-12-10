@@ -41,6 +41,9 @@ msgid "— seeds a sample project"
 msgstr "— 生成一个示例项目"
 
 #. list separator
+#. list separator
+#. list separator
+#: src/components/SpecItemRows.tsx
 #: src/components/SpecView.tsx
 msgid ", "
 msgstr "、"
@@ -188,6 +191,15 @@ msgstr "{count, plural, other {# 个文件}}"
 msgid "{count, plural, one {# file} other {# files}} · the session's file, its transcript and, where this computer ran it, provider hints"
 msgstr "{count, plural, other {# 个文件}} · 会话文件、对话记录，以及本机运行过它时的服务商提示"
 
+#: src/components/SpecView.tsx
+msgid "{count, plural, one {# guard} other {# guards}}"
+msgstr "{count, plural, other {# 个守卫}}"
+
+#. a package's guard count in words, then each standing's count
+#: src/components/SpecView.tsx
+msgid "{count, plural, one {# guard} other {# guards}}: {standings}"
+msgstr "{count, plural, other {# 个守卫}}：{standings}"
+
 #: src/components/SpecGraph.tsx
 #: src/components/SpecView.tsx
 msgid "{count, plural, one {# item} other {# items}}"
@@ -321,6 +333,11 @@ msgstr "{count, plural, other {本轮中同一失败出现 # 次}}"
 msgid "{count} {group} items"
 msgstr "{count} 个{group}条目"
 
+#. how many of a package's guards stand so, as in '1 changed since approval'
+#: src/components/SpecView.tsx
+msgid "{count} {standing}"
+msgstr "{count} 个{standing}"
+
 #: src/components/ForgeItemRow.tsx
 msgid "{count} more labels: {rest}"
 msgstr "另有 {count} 个标签：{rest}"
@@ -370,6 +387,11 @@ msgstr "{from} 引用 {to} {count} 次"
 #: src/components/SpecView.tsx
 msgid "{group} ({count})"
 msgstr "「{group}」{count} 条"
+
+#. a guard named in a chip's title: its ID, then its standing
+#: src/components/SpecItemRows.tsx
+msgid "{guard} — {standing}"
+msgstr "{guard} — {standing}"
 
 #. what failed, then what the agent said about it
 #: src/lib/failure-catalogue.ts
@@ -525,6 +547,11 @@ msgstr "{path} · 已移除"
 #: src/components/SpecView.tsx
 msgid "{path} is not in the tree"
 msgstr "{path} 不在规约树中"
+
+#. a guard's counts of permitted and forbidden cases
+#: src/components/SpecItemRows.tsx
+msgid "{permitted} permitted · {forbidden} forbidden"
+msgstr "{permitted} 个允许 · {forbidden} 个禁止"
 
 #: src/components/MachineCard.tsx
 msgid "{playbookId} machine drawing"
@@ -1033,6 +1060,11 @@ msgstr "加入“接下来”"
 msgid "Add…"
 msgstr "添加…"
 
+#. an input of a guard was added since its approval
+#: src/components/SpecItemRows.tsx
+msgid "added"
+msgstr "新增"
+
 #. authoring state chip, at most 14 characters: the compiled playbook is added to the packages of the page it was made on, so it runs there
 #: src/lib/drafts.ts
 msgid "Added"
@@ -1303,9 +1335,19 @@ msgstr "应用"
 msgid "Applying…"
 msgstr "应用中…"
 
+#. guard block row label: how the guard stands against its approval record
+#: src/components/SpecItemRows.tsx
+msgid "approval"
+msgstr "批准"
+
 #: src/components/ApprovalInbox.tsx
 msgid "Approve once"
 msgstr "仅允许此次"
+
+#. a guard's standing: its inputs match its approval record
+#: src/lib/spec-view-model.ts
+msgid "approved"
+msgstr "已批准"
 
 #: src/state/reducer.ts
 msgid "Approved once; native execution is reported separately."
@@ -1458,6 +1500,11 @@ msgstr "二进制文件 · {size}"
 #: src/components/PlaybookCard.tsx
 msgid "Bind {role}"
 msgstr "绑定 {role}"
+
+#. guard block row label: the binding through which the code is tested
+#: src/components/SpecItemRows.tsx
+msgid "binding"
+msgstr "绑定"
 
 #: src/components/SettingsSurface.tsx
 msgid "bound to no role yet"
@@ -1620,6 +1667,11 @@ msgstr "{age}取消"
 msgid "Cancelling browser setup…"
 msgstr "正在取消浏览器设置…"
 
+#. a guard's standing: a part of it cannot be read
+#: src/lib/spec-view-model.ts
+msgid "cannot be read"
+msgstr "无法读取"
+
 #. the agent that routes the Boss's message to a playbook
 #. the agent that routes the Boss's message to a playbook
 #. the session's controlling agent, by name
@@ -1654,6 +1706,11 @@ msgstr "Captain 正在工作。请等待本轮结束。"
 msgid "Captain is working…"
 msgstr "Captain 工作中…"
 
+#. guard block row label: the guard's permitted and forbidden cases
+#: src/components/SpecItemRows.tsx
+msgid "cases"
+msgstr "用例"
+
 #. a failure's way back: open this agent's row in Settings
 #: src/components/RunView.tsx
 msgid "Change {agent} in Settings"
@@ -1663,6 +1720,11 @@ msgstr "在设置中修改 {agent}"
 #: src/components/AgentCards.tsx
 msgid "Change model"
 msgstr "更改模型"
+
+#. an input of a guard changed since its approval
+#: src/components/SpecItemRows.tsx
+msgid "changed"
+msgstr "已更改"
 
 #. draft state chip, at most 14 characters: the source changed after the last compile
 #: src/lib/drafts.ts
@@ -1684,6 +1746,11 @@ msgstr "已为此会话更改"
 #: src/lib/space.ts
 msgid "Changed here and at {name}"
 msgstr "这里和 {name} 都有更改"
+
+#. a guard's standing: an input changed, was added or is gone since its approval
+#: src/lib/spec-view-model.ts
+msgid "changed since approval"
+msgstr "批准后已更改"
 
 #: src/lib/failure-catalogue.ts
 msgid "Changed the repository in a step that changes nothing"
@@ -2325,6 +2392,8 @@ msgid "Copied {what}"
 msgstr "已复制 {what}"
 
 #. the copy control, just after it copied
+#. the copy control, just after it copied
+#: src/components/SpecItemRows.tsx
 #: src/components/SpecView.tsx
 msgid "Copied ✓"
 msgstr "已复制 ✓"
@@ -2342,6 +2411,8 @@ msgid "Copies the Captain's adapter, model, effort, subagent model, subagent eff
 msgstr "复制 Captain 的适配器、模型、思考强度、子代理模型、子代理思考强度、快速模式、Ultracode、浏览器和权限"
 
 #. copy the command to the clipboard
+#. copy the command to the clipboard
+#: src/components/SpecItemRows.tsx
 #: src/components/SpecView.tsx
 msgid "Copy"
 msgstr "复制"
@@ -2350,6 +2421,7 @@ msgstr "复制"
 msgid "Copy {id}"
 msgstr "复制 {id}"
 
+#: src/components/SpecItemRows.tsx
 #: src/components/SpecView.tsx
 msgid "Copy command {command}"
 msgstr "复制命令 {command}"
@@ -2360,6 +2432,8 @@ msgid "copy failed"
 msgstr "复制失败"
 
 #. the command could not be copied
+#. the command could not be copied
+#: src/components/SpecItemRows.tsx
 #: src/components/SpecView.tsx
 msgid "Copy failed"
 msgstr "复制失败"
@@ -3282,6 +3356,11 @@ msgstr "用于发布和私有规约包"
 msgid "For this conversation, from the next message"
 msgstr "仅限本对话，从下一条消息起生效"
 
+#. a guard case's kind: the behavior must not happen
+#: src/components/SpecItemRows.tsx
+msgid "forbidden"
+msgstr "禁止"
+
 #: src/components/AgentCards.tsx
 msgid "Found a sign-in or key; whether it works is checked on your first task."
 msgstr "找到了登录或 key；是否有效，会在第一个任务里验证。"
@@ -3444,6 +3523,74 @@ msgstr "全局"
 #: src/lib/shortcuts.ts
 msgid "Go to Dashboard, Projects, Playbooks, Space, Settings"
 msgstr "前往仪表盘、项目、规程、Space、设置"
+
+#. an input of a guard is gone since its approval
+#: src/components/SpecItemRows.tsx
+msgid "gone"
+msgstr "已移除"
+
+#. chip on a guard item's row: this test item is a guard; keep as short as the English
+#: src/components/SpecItemRows.tsx
+msgid "Guard"
+msgstr "守卫"
+
+#: src/components/SpecItemRows.tsx
+msgid "Guard {id}"
+msgstr "守卫 {id}"
+
+#. chip: a part of the guard cannot be read; keep as short as the English
+#: src/components/SpecItemRows.tsx
+msgid "Guard broken"
+msgstr "守卫损坏"
+
+#. chip: the guard's inputs changed since its approval; keep as short as the English
+#: src/components/SpecItemRows.tsx
+msgid "Guard changed"
+msgstr "守卫已改"
+
+#. a guard item's chip: the rule it guards, then its standing
+#: src/components/SpecItemRows.tsx
+msgid "Guard of {rule} — {standing}"
+msgstr "{rule} 的守卫 — {standing}"
+
+#. a guard item's chip where the guard names no rule that could be read
+#: src/components/SpecItemRows.tsx
+msgid "Guard, no rule read — {standing}"
+msgstr "守卫，未读到规则 — {standing}"
+
+#. chip on a rule's row: a guard checks this item; keep as short as the English
+#: src/components/SpecItemRows.tsx
+msgid "Guarded"
+msgstr "已守卫"
+
+#. row label over the guards checking this rule
+#: src/components/SpecItemRows.tsx
+msgid "guarded by"
+msgstr "守卫"
+
+#. a rule's guard chip: each guard naming it, with its standing
+#: src/components/SpecItemRows.tsx
+msgid "Guarded by {guards}"
+msgstr "守卫：{guards}"
+
+#. lens narrowing the outline to rules and guard items
+#: src/components/SpecView.tsx
+msgid "Guarded only"
+msgstr "仅守卫"
+
+#. row label over the rule this guard item checks
+#: src/components/SpecItemRows.tsx
+msgid "guards"
+msgstr "所守规则"
+
+#. outline row: label of the package's guard count
+#: src/components/SpecView.tsx
+msgid "Guards"
+msgstr "守卫"
+
+#: src/components/SpecItemRows.tsx
+msgid "Guards of {id}"
+msgstr "{id} 的守卫"
 
 #. a delegation line: the Captain gave this call to the named player
 #: src/components/CallLines.tsx
@@ -3814,6 +3961,11 @@ msgstr "保留本机的"
 msgid "kept at {space}"
 msgstr "保存在 {space}"
 
+#. guard block row label: the defects kept as patches the guard must catch
+#: src/components/SpecItemRows.tsx
+msgid "kept faults"
+msgstr "留存缺陷"
+
 #: src/components/SettingsSurface.tsx
 msgid "Keyboard shortcuts"
 msgstr "键盘快捷键"
@@ -4020,7 +4172,9 @@ msgstr "每对关系的最少引用数"
 msgid "missing stages: {stages}"
 msgstr "缺少阶段：{stages}"
 
+#. guard block row label: the guard's translations into TLA+
 #. the model field of a tuning editor
+#: src/components/SpecItemRows.tsx
 #: src/components/TuningField.tsx
 msgid "model"
 msgstr "模型"
@@ -4316,6 +4470,15 @@ msgstr "还没有角色使用 {name}。"
 msgid "No roles still name an official Claude model."
 msgstr "所有角色均已不再指定 Claude 官方模型。"
 
+#: src/components/SpecView.tsx
+msgid "no rule or guard item here"
+msgstr "此处没有规则或守卫条目"
+
+#. a guard whose rule could not be read
+#: src/components/SpecItemRows.tsx
+msgid "no rule read"
+msgstr "未读到规则"
+
 #. draft state chip, at most 14 characters: nothing written to the draft's source file yet
 #: src/lib/drafts.ts
 msgid "No source"
@@ -4333,6 +4496,11 @@ msgstr "还没有源文 — 在你交谈的过程中，智能体会把 <0>{path}
 #: src/components/CaptainHome.tsx
 msgid "No specs yet"
 msgstr "还没有规约"
+
+#. a guard case whose steps could not be read
+#: src/components/SpecItemRows.tsx
+msgid "no steps read"
+msgstr "未读到步骤"
 
 #. the title of an artifact's language mark on the Packages tab: it has no text in the wanted language, so another stands
 #: src/components/PackageArtifacts.tsx
@@ -4384,6 +4552,16 @@ msgstr "非 Spex 文件"
 #: src/lib/space.ts
 msgid "Not a Spex folder"
 msgstr "非 Spex 文件夹"
+
+#. a guard's standing: it has no approval record
+#: src/lib/spec-view-model.ts
+msgid "not approved"
+msgstr "未批准"
+
+#. chip: the guard has no approval record; keep as short as the English
+#: src/components/SpecItemRows.tsx
+msgid "Not approved"
+msgstr "未批准"
 
 #. a Sync tab's incoming section before any check
 #. a Sync tab's incoming section before any check
@@ -4777,6 +4955,10 @@ msgid "Opened {id}"
 msgstr "已打开 {id}"
 
 #: src/components/SpecView.tsx
+msgid "Opened {path}"
+msgstr "已打开 {path}"
+
+#: src/components/SpecView.tsx
 msgid "Opened the decision records"
 msgstr "已打开决策记录"
 
@@ -4937,6 +5119,11 @@ msgstr "已有 Git 仓库路径"
 #: src/components/AgentEditor.tsx
 msgid "Permission mode"
 msgstr "权限模式"
+
+#. a guard case's kind: the behavior is allowed
+#: src/components/SpecItemRows.tsx
+msgid "permitted"
+msgstr "允许"
 
 #: src/components/CaptainHome.tsx
 msgid "Pick a project first ({keys})"
@@ -5125,6 +5312,11 @@ msgstr "项目与会话"
 #: src/components/PlayerPane.tsx
 msgid "Prompt"
 msgstr "提示词"
+
+#. guard block row label: the guard's proof files
+#: src/components/SpecItemRows.tsx
+msgid "proofs"
+msgstr "证明"
 
 #. a step: a player writes its own design proposal
 #. a step: a player writes its own design proposal
@@ -5726,6 +5918,7 @@ msgstr "本机智能体对话的续接令牌；在别处无效"
 
 #. act: load the transcript again
 #. read the record again
+#. read the record again
 #. read the registry publishing names again
 #. read the specs tree again
 #. run the stopped step again
@@ -6263,6 +6456,10 @@ msgstr "在文件夹中显示"
 #: src/components/CompileBand.tsx
 msgid "Show log"
 msgstr "显示日志"
+
+#: src/components/SpecView.tsx
+msgid "Show only rules and guard items"
+msgstr "只显示规则和守卫条目"
 
 #: src/components/NavRail.tsx
 msgid "Show sessions in {project}"

@@ -43,22 +43,27 @@ import {
   ancestorKeys,
   buildCitationModel,
   buildDirTree,
+  buildGuardIndex,
   buildItemIndex,
   citationSummary,
   fileCounts,
   fileKeyOf,
   headingLine,
   initialSpecViewState,
+  isGuarded,
   isRecordPath,
-  itemMatches,
+  itemShown,
   linkItemTargets,
   linksAsText,
+  narrowedFiles,
   normalizeSpecViewState,
   recordForHref,
   relativeReadTime,
   searchDigest,
   treeCounts,
   visibleFileItems,
+  worstStanding,
+  guardStanding,
   GROUP_DEFINITION,
   GROUP_NAME,
   GROUP_ORDER,
@@ -66,6 +71,8 @@ import {
   GROUP_WORD,
   MAX_GRAPH_WIDTH,
   MIN_GRAPH_WIDTH,
+  STANDING_PHRASE,
+  GUARD_STANDING_ORDER,
   type CitationModel,
   type ItemLocation,
   type SpecDirNode,
@@ -79,8 +86,10 @@ import { RecordRow } from "./RecordRow.js";
 import { Rich } from "./Rich.js";
 import {
   citationsDomId,
+  guardRowsDomId,
   itemDomId,
   SpecItemRows,
+  GUARD_TONE,
   GROUP_CHIP,
   GROUP_TEXT,
   LINK_CLASS,
@@ -100,6 +109,13 @@ const DIVIDER_PX = 17;
 
 /** The package's counts in one cell, each a labeled tally that names
  * its own group, so no heading stands over them (spec-view-2). */
+/** The selection's tinted fill is darker than the paper, so in the
+ * light theme the text a package row carries on it — the group counts,
+ * the rollup, the guard count and the intent — drops one step to hold
+ * its 4.5:1 floor there (DR-010 §7, spec-view-42); the dark fill
+ * already clears it. */
+const SELECTED_ROW_TEXT =
+  "not-dark:[&_.text-neutral-500]:text-neutral-600 not-dark:[&_.text-sky-700]:text-sky-800 not-dark:[&_.text-lime-700]:text-lime-800 not-dark:[&_.text-teal-700]:text-teal-800 not-dark:[&_.text-amber-700]:text-amber-800";
 const COUNTS_CELL = "flex shrink-0 justify-end gap-1 whitespace-nowrap text-xs tabular-nums @md:gap-2";
 /** The cross-package rollup, labeled as the counts are (spec-view-19). */
 const ROLLUP_CELL =
@@ -220,6 +236,10 @@ export interface SpecViewProps {
   /** Back on a record with an origin hands that origin to the host,
    * which returns to the surface and its invoking control. */
   onReturn?: (origin: RecordOrigin) => void;
+  /** Fetch one file of a guard (guards.read), by its path from the
+   * project's root (spec-view-71); absent, a guard's files are named
+   * but not opened. */
+  onReadGuardFile?: (path: string) => Promise<string>;
 }
 
 /** Where a record was requested from (spec-view-57): the surface, the
@@ -292,6 +312,15 @@ function originOf(source: LinkSource): JumpOrigin | undefined {
 function fileDomId(key: string): string {
   return `specv-file-${key}`;
 }
+
+/** A guard's file standing over the specs as plain text
+ * (spec-view-71). */
+type GuardFileState = {
+  path: string;
+  loading: boolean;
+  text?: string;
+  error?: string;
+};
 
 type ReaderState = {
   record: SpecRecordInfo;
@@ -388,6 +417,14 @@ export function SpecView(props: SpecViewProps) {
     return undefined;
   }, [refresh, readLanded, props.error]);
   const [reader, setReader] = useState<ReaderState | null>(null);
+  // A guard's file standing over the specs, and the link that opened it
+  // (spec-view-71).
+  const [guardFile, setGuardFile] = useState<GuardFileState | null>(null);
+  const guardBackRef = useRef<HTMLButtonElement | null>(null);
+  const guardReturnId = useRef<string | null>(null);
+  // An item whose guard chip was activated: once expanded, its guard
+  // rows take focus (spec-view-68).
+  const [pendingGuards, setPendingGuards] = useState<string>();
   // The decision records' list, standing over the specs like the
   // reader; its filter and each record's summary from map.md
   // (spec-view-7).
@@ -443,13 +480,42 @@ export function SpecView(props: SpecViewProps) {
   // Backlinks and cross-file per-file citation rollups (SPECV-19).
   const citations = useMemo(() => buildCitationModel(tree.files), [tree]);
   const totals = useMemo(() => treeCounts(tree.files), [tree]);
+  // Which items are rules and guard items, and each guard's standing
+  // (DR-260, spec-view-68).
+  const guardIndex = useMemo(
+    () => buildGuardIndex(tree.guards, itemIndex),
+    [tree, itemIndex],
+  );
+  const guardCount = guardIndex.guards.length;
+  // The lens stands only while the tree holds a guard (spec-view-72).
+  const guardedOnly = viewState.guardedOnly && guardCount > 0;
+  const guardedOf = useCallback(
+    (id: string) => isGuarded(guardIndex, id),
+    [guardIndex],
+  );
+  const lens = {
+    filters: viewState.filters,
+    search: viewState.search,
+    guardedOnly,
+  };
   // The unresolved slot is held on every row only where some package
   // has one, so a clean tree spends no width on it (spec-view-19).
   const anyUnresolved = citations.unresolved.size > 0;
   const searching = viewState.search.trim().length > 0;
+  // A search and the lens narrow the outline alike: packages holding
+  // nothing shown leave it, those holding something auto-expand
+  // (spec-view-5, spec-view-72).
+  const narrowing = searching || guardedOnly;
   const search = useMemo(
     () => searchDigest(tree.files, viewState),
     [tree, viewState.search, viewState.filters], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const narrowed = useMemo(
+    () =>
+      narrowing
+        ? narrowedFiles(tree.files, lens, guardedOf)
+        : new Set<string>(),
+    [tree, narrowing, viewState.search, viewState.filters, guardedOnly, guardedOf], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const revealedFiles = useMemo(() => {
     const keys = new Set<string>();
@@ -539,6 +605,30 @@ export function SpecView(props: SpecViewProps) {
   }, [pendingJump, setFlashId]);
 
   useEffect(() => {
+    if (!pendingGuards) return;
+    const element = document.getElementById(guardRowsDomId(pendingGuards));
+    if (element && typeof element.scrollIntoView === "function") {
+      element.scrollIntoView({ block: "nearest" });
+    }
+    element?.focus({ preventScroll: true });
+    setPendingGuards(undefined);
+  }, [pendingGuards]);
+
+  // The guard file's reader takes focus on its Back and hands it back
+  // to the invoking link when it closes (spec-view-71, DR-010 §6).
+  const guardFilePath = guardFile?.path;
+  useEffect(() => {
+    if (guardFilePath) {
+      guardBackRef.current?.focus();
+      return;
+    }
+    const returnId = guardReturnId.current;
+    if (!returnId) return;
+    guardReturnId.current = null;
+    document.getElementById(returnId)?.focus();
+  }, [guardFilePath]);
+
+  useEffect(() => {
     if (!pendingCitations) return;
     const element = document.getElementById(citationsDomId(pendingCitations));
     if (element && typeof element.scrollIntoView === "function") {
@@ -551,19 +641,19 @@ export function SpecView(props: SpecViewProps) {
   // Chevron overrides are search-scoped: they die with the search so a
   // cleared box restores the persisted expansion untouched.
   useEffect(() => {
-    if (searching) return;
+    if (narrowing) return;
     setSearchOverrides((current) => (current.size > 0 ? new Map() : current));
-  }, [searching]);
+  }, [narrowing]);
 
   /** A file is effectively expanded while searching when it has
    * matches or reveals, unless a chevron overrode that (computed —
    * expandedFiles is not mutated, so clearing the search restores the
    * prior expansion). */
   function isFileExpanded(key: string): boolean {
-    if (searching) {
+    if (narrowing) {
       const override = searchOverrides.get(key);
       if (override !== undefined) return override;
-      return search.fileKeys.has(key) || revealedFiles.has(key);
+      return narrowed.has(key) || revealedFiles.has(key);
     }
     return expandedFiles.has(key);
   }
@@ -574,7 +664,7 @@ export function SpecView(props: SpecViewProps) {
     const opening = !isFileExpanded(key);
     // Collapsing a package ends the reading excursion (spec-view-6).
     if (!opening) setJumpOrigins([]);
-    if (searching) {
+    if (narrowing) {
       const next = new Map(searchOverrides);
       next.set(key, opening);
       setSearchOverrides(next);
@@ -603,6 +693,50 @@ export function SpecView(props: SpecViewProps) {
       });
     }
     setPendingCitations(id);
+  }
+
+  /** A guard chip's activation: the item opens onto its guard rows
+   * (spec-view-68). */
+  function openGuards(id: string) {
+    if (!expandedItems.has(id)) {
+      onViewState({
+        ...viewState,
+        expandedItems: [...viewState.expandedItems, id],
+      });
+    }
+    setPendingGuards(id);
+  }
+
+  /** The `Guarded only` lens (spec-view-72). */
+  function toggleGuardedOnly() {
+    onViewState({ ...viewState, guardedOnly: !guardedOnly });
+  }
+
+  /** Read a guard's file over the specs (spec-view-71); a Retry keeps
+   * the original invoker. */
+  function openGuardFile(path: string, returnFocusId?: string) {
+    const read = props.onReadGuardFile;
+    if (!read) return;
+    if (returnFocusId) guardReturnId.current = returnFocusId;
+    setLiveNote(i18n._("Opened {path}", { path }));
+    setGuardFile({ path, loading: true });
+    read(path)
+      .then((text) =>
+        setGuardFile((current) =>
+          current?.path === path ? { path, loading: false, text } : current,
+        ),
+      )
+      .catch((cause: Error) =>
+        setGuardFile((current) =>
+          current?.path === path
+            ? {
+                path,
+                loading: false,
+                error: cause.message || i18n._("could not read the file"),
+              }
+            : current,
+        ),
+      );
   }
 
   /** Every group back on, from the hidden-groups line (spec-view-4). */
@@ -667,9 +801,7 @@ export function SpecView(props: SpecViewProps) {
   function revealTarget(targetId: string): boolean {
     const loc = itemIndex.get(targetId);
     if (!loc) return false;
-    const hidden =
-      !viewState.filters[loc.group] ||
-      (searching && !itemMatches(loc.item, viewState.search));
+    const hidden = !itemShown(loc.item, lens, guardedOf);
     if (hidden) {
       setRevealed((current) => new Set(current).add(targetId));
     }
@@ -681,7 +813,7 @@ export function SpecView(props: SpecViewProps) {
       return next;
     });
     // A chevron-collapsed file reopens for the landing.
-    if (searching && searchOverrides.get(loc.fileKey) === false) {
+    if (narrowing && searchOverrides.get(loc.fileKey) === false) {
       const next = new Map(searchOverrides);
       next.set(loc.fileKey, true);
       setSearchOverrides(next);
@@ -691,7 +823,7 @@ export function SpecView(props: SpecViewProps) {
       // While searching, file expansion is computed from matches and
       // reveals — expandedFiles is never written mid-search.
       expandedFiles:
-        searching || expandedFiles.has(loc.fileKey)
+        narrowing || expandedFiles.has(loc.fileKey)
           ? viewState.expandedFiles
           : [...viewState.expandedFiles, loc.fileKey],
       expandedItems: expandedItems.has(targetId)
@@ -752,7 +884,7 @@ export function SpecView(props: SpecViewProps) {
   // (spec-view-6).
   useEffect(() => {
     setJumpOrigins([]);
-  }, [graphSelection, viewState.search]);
+  }, [graphSelection, viewState.search, guardedOnly]);
 
   // Alt+Left and the pointer's back button walk back too, while there
   // is somewhere to return to (spec-view-6).
@@ -761,7 +893,7 @@ export function SpecView(props: SpecViewProps) {
   const popRef = useRef(popJumpOrigin);
   popRef.current = popJumpOrigin;
   const returnHeld = useRef(false);
-  returnHeld.current = Boolean(reader || recordsOpen || editor);
+  returnHeld.current = Boolean(reader || recordsOpen || editor || guardFile);
   const canReturn = jumpOrigins.length > 0;
   useEffect(() => {
     if (!canReturn) return;
@@ -1430,7 +1562,54 @@ export function SpecView(props: SpecViewProps) {
       ) : null}
     </div>
   ) : null;
-  const overlay = readerView ?? recordsView;
+  // A guard's file over the specs as plain text, behind Back
+  // (spec-view-71); it edits nothing.
+  const guardFileView = guardFile ? (
+    <div
+      className="relative mx-auto flex w-full min-h-0 max-w-3xl flex-1 flex-col gap-3 p-6"
+      data-testid="guard-file-reader"
+    >
+      <div>
+        <button
+          ref={guardBackRef}
+          type="button"
+          data-testid="guard-file-back"
+          onClick={() => setGuardFile(null)}
+          className="rounded-md border border-neutral-300 px-2.5 py-1 text-xs text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
+        >
+          {i18n._("← Back to specs")}
+        </button>
+      </div>
+      <h1 className="break-all font-mono text-base font-semibold">{guardFile.path}</h1>
+      {guardFile.loading ? (
+        <div className="text-sm text-neutral-500">
+          {i18n._("reading {id}…", { id: guardFile.path })}
+        </div>
+      ) : guardFile.error !== undefined ? (
+        <div className="flex items-center gap-3 rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
+          <span className="min-w-0 flex-1">{guardFile.error}</span>
+          <button
+            type="button"
+            data-testid="guard-file-retry"
+            onClick={() => openGuardFile(guardFile.path)}
+            className="rounded-md border border-red-300 px-2 py-0.5 text-xs hover:bg-red-100 dark:border-red-800 dark:hover:bg-red-900"
+          >
+            {i18n._({ id: "Retry", comment: "read the record again" })}
+          </button>
+        </div>
+      ) : (
+        <pre
+          data-testid="guard-file-text"
+          tabIndex={0}
+          aria-label={guardFile.path}
+          className="min-h-0 flex-1 overflow-auto rounded border border-neutral-200 bg-white p-3 font-mono text-xs whitespace-pre dark:border-neutral-800 dark:bg-neutral-900"
+        >
+          {guardFile.text}
+        </pre>
+      )}
+    </div>
+  ) : null;
+  const overlay = guardFileView ?? readerView ?? recordsView;
 
   // A legacy layout — user/dev/test group directories or a
   // compositions/ collection — renders migration guidance instead of
@@ -1475,8 +1654,8 @@ export function SpecView(props: SpecViewProps) {
     const key = file.key;
     const expanded = isFileExpanded(key);
     const counts = fileCounts(file);
-    const items = visibleFileItems(file, viewState, revealed);
-    const dimmed = searching && !expanded;
+    const items = visibleFileItems(file, lens, revealed, guardedOf);
+    const dimmed = narrowing && !expanded;
     const selected = graphSelection === key;
     const allIds = file.items.map((item) => item.id);
     const allExpanded =
@@ -1493,6 +1672,33 @@ export function SpecView(props: SpecViewProps) {
     const fileCites = citations.rollups.get(key);
     const rollup = fileCites
       ? citationSummary(fileCites.out, fileCites.in)
+      : undefined;
+    // The guards whose rule or guard item the package holds, toned by
+    // the worst standing among them (spec-view-73).
+    const fileGuards = guardIndex.perFile.get(key) ?? [];
+    const fileStanding = worstStanding(fileGuards);
+    const guardSays = fileGuards.length
+      ? i18n._({
+          id: "{count, plural, one {# guard} other {# guards}}: {standings}",
+          values: {
+            count: fileGuards.length,
+            standings: GUARD_STANDING_ORDER.flatMap((standing) => {
+              const count = fileGuards.filter(
+                (guard) => guardStanding(guard) === standing,
+              ).length;
+              return count > 0
+                ? [
+                    i18n._({
+                      id: "{count} {standing}",
+                      values: { count, standing: STANDING_PHRASE[standing]() },
+                      comment: "how many of a package's guards stand so, as in '1 changed since approval'",
+                    }),
+                  ]
+                : [];
+            }).join(i18n._({ id: ", ", comment: "list separator" })),
+          },
+          comment: "a package's guard count in words, then each standing's count",
+        })
       : undefined;
     const unresolved = citations.unresolved.get(key) ?? 0;
     const unresolvedSays = i18n._(
@@ -1525,7 +1731,7 @@ export function SpecView(props: SpecViewProps) {
             expanded ? "sticky z-[1]" : ""
           } ${dimmed ? "opacity-50" : ""} ${
             selected
-              ? "bg-neutral-200 ring-1 ring-inset ring-neutral-700 dark:bg-neutral-800 dark:ring-neutral-300"
+              ? `bg-neutral-200 ring-1 ring-inset ring-neutral-700 dark:bg-neutral-800 dark:ring-neutral-300 ${SELECTED_ROW_TEXT}`
               : expanded
                 ? "bg-neutral-50 hover:bg-neutral-100 dark:bg-neutral-950 dark:hover:bg-neutral-900"
                 : "hover:bg-neutral-100 dark:hover:bg-neutral-900"
@@ -1592,7 +1798,7 @@ export function SpecView(props: SpecViewProps) {
               </span>
             ) : null}
           </button>
-          {searching && !search.fileKeys.has(key) && selected ? (
+          {narrowing && !narrowed.has(key) && selected ? (
             <span
               data-testid={`retained-${key}`}
               className="shrink-0 rounded-full bg-white px-1.5 py-0.5 text-xs text-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
@@ -1648,6 +1854,27 @@ export function SpecView(props: SpecViewProps) {
               </span>
             ) : null}
           </span>
+          {fileStanding && guardSays ? (
+            // After the rollup, labeled as it is (spec-view-73): muted
+            // where every guard is approved, else its worst standing's
+            // tone.
+            <span
+              data-testid={`guard-count-${key}`}
+              data-standing={fileStanding}
+              aria-label={guardSays}
+              title={guardSays}
+              className={`shrink-0 whitespace-nowrap text-xs tabular-nums ${
+                fileStanding === "approved"
+                  ? "text-neutral-500 dark:text-neutral-400"
+                  : GUARD_TONE[fileStanding]
+              }`}
+            >
+              {tally(
+                i18n._({ id: "Guards", comment: "outline row: label of the package's guard count" }),
+                fileGuards.length,
+              )}
+            </span>
+          ) : null}
           {/* Never yields: a package whose only citations name absent
               items must not look uncited (spec-view-19, spec-view-1). */}
           {anyUnresolved ? (
@@ -1816,12 +2043,18 @@ export function SpecView(props: SpecViewProps) {
               onBodyLinkClick={onBodyLinkClick}
               onBodyLinkPreview={onBodyLinkPreview}
               preview={preview}
+              guards={guardCount > 0 ? guardIndex : undefined}
+              guardedOnly={guardedOnly}
+              onOpenGuards={openGuards}
+              onOpenGuardFile={props.onReadGuardFile ? openGuardFile : undefined}
             />
             {items.length === 0 ? (
               <div className="text-xs text-neutral-500">
                 {searching
                   ? i18n._("no items match the search")
-                  : i18n._("no items in active groups")}
+                  : guardedOnly
+                    ? i18n._("no rule or guard item here")
+                    : i18n._("no items in active groups")}
               </div>
             ) : null}
           </div>
@@ -1836,17 +2069,17 @@ export function SpecView(props: SpecViewProps) {
   // package on screen (spec-view-6). Group filters are a lens on item
   // kinds instead, so they leave every package standing.
   const fileMatches = (file: SpecFileInfo): boolean =>
-    !searching ||
-    search.fileKeys.has(file.key) ||
+    !narrowing ||
+    narrowed.has(file.key) ||
     file.key === graphSelection ||
     file.items.some((item) => revealed.has(item.id));
   const dirMatches = (dir: SpecDirNode): boolean =>
-    !searching ||
+    !narrowing ||
     dir.files.some(fileMatches) ||
     dir.dirs.some(dirMatches);
 
   const renderDir = (dir: SpecDirNode, label?: string): ReactNode => {
-    const open = searching || !collapsedDirs.has(dir.path);
+    const open = narrowing || !collapsedDirs.has(dir.path);
     return (
       <li key={dir.path}>
         <button
@@ -2151,6 +2384,31 @@ export function SpecView(props: SpecViewProps) {
                   </button>
                 );
               })}
+              {guardCount > 0 ? (
+                // The lens on what is guarded (spec-view-72): ink while
+                // pressed, as the selection wears (DR-013).
+                <button
+                  type="button"
+                  data-testid="filter-guarded"
+                  aria-pressed={guardedOnly}
+                  title={i18n._("Show only rules and guard items")}
+                  onClick={toggleGuardedOnly}
+                  className={`flex items-center gap-1.5 rounded border px-1.5 py-0.5 text-xs ${
+                    guardedOnly
+                      ? "border-neutral-700 bg-neutral-200 font-medium text-neutral-800 dark:border-neutral-300 dark:bg-neutral-800 dark:text-neutral-100"
+                      : "border-neutral-300 text-neutral-500 dark:border-neutral-700 dark:text-neutral-400"
+                  }`}
+                >
+                  <Icon name="shield" className="h-3.5 w-3.5 shrink-0" />
+                  <span>{i18n._({ id: "Guarded only", comment: "lens narrowing the outline to rules and guard items" })}</span>
+                  <span
+                    aria-label={i18n._("{count, plural, one {# guard} other {# guards}}", { count: guardCount })}
+                    className="tabular-nums"
+                  >
+                    {guardCount.toLocaleString(i18n.locale)}
+                  </span>
+                </button>
+              ) : null}
               <input
                 type="search"
                 value={viewState.search}

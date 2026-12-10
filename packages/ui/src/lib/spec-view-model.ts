@@ -10,6 +10,8 @@
 import type {
   SpecFileInfo,
   SpecGroup,
+  SpecGuardInfo,
+  SpecGuardValue,
   SpecItemInfo,
   SpecRecordInfo,
 } from "@sublang/spex-core/protocol";
@@ -102,6 +104,9 @@ export interface SpecViewState {
   /** The graph pane's share of the split, as a fraction of the
    * surface's width (spec-view-20). */
   graphWidth: number;
+  /** The `Guarded only` lens: the outline narrowed to rules and guard
+   * items (spec-view-72); off at first. */
+  guardedOnly: boolean;
   /** The whole-file editor standing for this project, draft included
    * (spec-view-51). */
   editor?: SpecEditorState;
@@ -137,6 +142,7 @@ export const initialSpecViewState: SpecViewState = {
   expandedItems: [],
   graph: true,
   graphWidth: 1 / 3,
+  guardedOnly: false,
 };
 
 /** Coerce a possibly-stale persisted view state to the current shape.
@@ -154,6 +160,7 @@ export function normalizeSpecViewState(value: unknown): SpecViewState {
     expandedItems?: unknown;
     graph?: unknown;
     graphWidth?: unknown;
+    guardedOnly?: unknown;
     editor?: unknown;
   };
   const strings = (entry: unknown): entry is string[] =>
@@ -179,6 +186,10 @@ export function normalizeSpecViewState(value: unknown): SpecViewState {
     state.graphWidth <= MAX_GRAPH_WIDTH
       ? state.graphWidth
       : initialSpecViewState.graphWidth;
+  // The lens joined later still; an earlier state takes it off
+  // (spec-view-72).
+  const guardedOnly =
+    typeof state.guardedOnly === "boolean" ? state.guardedOnly : false;
   // An editor of the wrong shape is dropped rather than rendered
   // (spec-view-51): a draft is never worth a crash, and nothing
   // persisted this shape before the editor existed.
@@ -186,10 +197,17 @@ export function normalizeSpecViewState(value: unknown): SpecViewState {
   if (
     graph !== state.graph ||
     graphWidth !== state.graphWidth ||
+    guardedOnly !== state.guardedOnly ||
     editor !== state.editor
   ) {
     const { editor: _dropped, ...rest } = value as SpecViewState;
-    return { ...rest, graph, graphWidth, ...(editor ? { editor } : {}) };
+    return {
+      ...rest,
+      graph,
+      graphWidth,
+      guardedOnly,
+      ...(editor ? { editor } : {}),
+    };
   }
   return value as SpecViewState;
 }
@@ -572,20 +590,31 @@ export function itemMatches(item: SpecItemInfo, query: string): boolean {
   );
 }
 
+/** Whether an item stands under the group filters, the search and
+ * the `Guarded only` lens together (spec-view-4, spec-view-5,
+ * spec-view-72); `guarded` answers for the lens. */
+export function itemShown(
+  item: SpecItemInfo,
+  state: Pick<SpecViewState, "filters" | "search"> & { guardedOnly?: boolean },
+  guarded: (id: string) => boolean = () => true,
+): boolean {
+  if (!state.filters[item.group]) return false;
+  if (state.guardedOnly && !guarded(item.id)) return false;
+  return itemMatches(item, state.search);
+}
+
 /** Items of one file that render under the active filters, search,
- * and force-reveals (citation jumps bypass a toggled-off group
+ * lens and force-reveals (citation jumps bypass a toggled-off group
  * filter, DR-011). Document order is preserved. */
 export function visibleFileItems(
   file: SpecFileInfo,
-  state: Pick<SpecViewState, "filters" | "search">,
+  state: Pick<SpecViewState, "filters" | "search"> & { guardedOnly?: boolean },
   revealed: ReadonlySet<string>,
+  guarded?: (id: string) => boolean,
 ): SpecItemInfo[] {
-  const searching = state.search.trim().length > 0;
-  return file.items.filter((item) => {
-    if (revealed.has(item.id)) return true;
-    if (!state.filters[item.group]) return false;
-    return !searching || itemMatches(item, state.search);
-  });
+  return file.items.filter(
+    (item) => revealed.has(item.id) || itemShown(item, state, guarded),
+  );
 }
 
 /** Search digest: how many filter-visible items match, and which
@@ -607,6 +636,173 @@ export function searchDigest(
     }
   }
   return { count, fileKeys };
+}
+
+/** The packages a narrowing outline keeps and auto-expands — a search,
+ * the `Guarded only` lens, or both (spec-view-5, spec-view-72): those
+ * holding an item every active narrowing shows. */
+export function narrowedFiles(
+  files: SpecFileInfo[],
+  state: Pick<SpecViewState, "filters" | "search"> & { guardedOnly?: boolean },
+  guarded: (id: string) => boolean,
+): Set<string> {
+  const fileKeys = new Set<string>();
+  for (const file of files) {
+    if (file.items.some((item) => itemShown(item, state, guarded))) {
+      fileKeys.add(file.key);
+    }
+  }
+  return fileKeys;
+}
+
+// ---------------------------------------------------------------------------
+// Guards (DR-260): which items are rules and guard items, each guard's
+// standing, and the counts the package rows carry. The view says what
+// the files say and never that a guard passes.
+// ---------------------------------------------------------------------------
+
+/** A guard's standing (spec-view-68): a problem breaks it whatever its
+ * approval says, and an approval the library could not judge is a
+ * part that could not be read. */
+export type GuardStanding = "approved" | "changed" | "none" | "broken";
+
+/** Worst first (spec-view-68). */
+export const GUARD_STANDING_ORDER: readonly GuardStanding[] = [
+  "broken",
+  "changed",
+  "none",
+  "approved",
+];
+
+export function guardStanding(guard: SpecGuardInfo): GuardStanding {
+  if (guard.problems.length > 0) return "broken";
+  switch (guard.approval.state) {
+    case "approved":
+      return "approved";
+    case "changed":
+      return "changed";
+    case "none":
+      return "none";
+    default:
+      return "broken";
+  }
+}
+
+/** The worst standing among some guards; undefined for none. */
+export function worstStanding(
+  guards: readonly SpecGuardInfo[],
+): GuardStanding | undefined {
+  let worst: number | undefined;
+  for (const guard of guards) {
+    const rank = GUARD_STANDING_ORDER.indexOf(guardStanding(guard));
+    if (worst === undefined || rank < worst) worst = rank;
+  }
+  return worst === undefined ? undefined : GUARD_STANDING_ORDER[worst];
+}
+
+/** A guard's standing as its phrase (spec-view-69). */
+export const STANDING_PHRASE: Record<GuardStanding, () => string> = {
+  approved: () =>
+    i18n._({ id: "approved", comment: "a guard's standing: its inputs match its approval record" }),
+  changed: () =>
+    i18n._({ id: "changed since approval", comment: "a guard's standing: an input changed, was added or is gone since its approval" }),
+  none: () =>
+    i18n._({ id: "not approved", comment: "a guard's standing: it has no approval record" }),
+  broken: () =>
+    i18n._({ id: "cannot be read", comment: "a guard's standing: a part of it cannot be read" }),
+};
+
+export interface GuardIndex {
+  /** Every guard, in name order. */
+  guards: SpecGuardInfo[];
+  /** Rule item ID → the guards naming it, in name order. */
+  asRule: Map<string, SpecGuardInfo[]>;
+  /** Guard item ID → its guard. */
+  asItem: Map<string, SpecGuardInfo>;
+  /** File key → the guards whose rule or guard item it holds, each
+   * once, in name order (spec-view-73). */
+  perFile: Map<string, SpecGuardInfo[]>;
+}
+
+/** A guard's guard item's ID: the item it read, else its folder's
+ * name, which is that ID by definition. */
+export function guardItemId(guard: SpecGuardInfo): string {
+  return guard.item?.id ?? guard.name;
+}
+
+/** Index the tree's guards by the items they name (spec-view-68). */
+export function buildGuardIndex(
+  guards: readonly SpecGuardInfo[] | undefined,
+  itemIndex: Map<string, ItemLocation>,
+): GuardIndex {
+  const sorted = [...(guards ?? [])].sort((a, b) =>
+    a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
+  );
+  const asRule = new Map<string, SpecGuardInfo[]>();
+  const asItem = new Map<string, SpecGuardInfo>();
+  const perFile = new Map<string, SpecGuardInfo[]>();
+  const inFile = (id: string | undefined, guard: SpecGuardInfo) => {
+    const key = id === undefined ? undefined : itemIndex.get(id)?.fileKey;
+    if (key === undefined) return;
+    const list = perFile.get(key);
+    if (!list) perFile.set(key, [guard]);
+    else if (!list.includes(guard)) list.push(guard);
+  };
+  for (const guard of sorted) {
+    const rule = guard.rule?.id;
+    if (rule !== undefined) {
+      const list = asRule.get(rule);
+      if (list) list.push(guard);
+      else asRule.set(rule, [guard]);
+    }
+    asItem.set(guardItemId(guard), guard);
+    inFile(rule, guard);
+    inFile(guardItemId(guard), guard);
+  }
+  return { guards: sorted, asRule, asItem, perFile };
+}
+
+/** Whether a guard names the item as its rule or its guard item. */
+export function isGuarded(index: GuardIndex, id: string): boolean {
+  return index.asRule.has(id) || index.asItem.has(id);
+}
+
+/** A step's value as the guard block reads it (spec-view-70): its
+ * text, a missing one `none`, a list its values in brackets. */
+export function guardValueText(value: SpecGuardValue | undefined): string {
+  if (value === undefined || value === null) return "none";
+  if (Array.isArray(value)) {
+    return `[${value.map((entry) => guardValueText(entry)).join(", ")}]`;
+  }
+  return String(value);
+}
+
+/** One step as a code line: `take who=ann -> granted=true`
+ * (spec-view-70). */
+export function guardStepText(step: {
+  event: string;
+  params: Record<string, SpecGuardValue>;
+  effect: Record<string, SpecGuardValue>;
+}): string {
+  const pairs = (record: Record<string, SpecGuardValue>) =>
+    Object.entries(record).map(([name, value]) => `${name}=${guardValueText(value)}`);
+  const params = pairs(step.params);
+  const effect = pairs(step.effect);
+  return [
+    step.event,
+    ...params,
+    ...(effect.length > 0 ? ["->", ...effect] : []),
+  ].join(" ");
+}
+
+/** An approval input label, `item <id>` or `file <path>`, read apart
+ * (spec-view-70). */
+export function approvalInput(
+  label: string,
+): { kind: "item" | "file"; value: string } | { kind: "other"; value: string } {
+  if (label.startsWith("item ")) return { kind: "item", value: label.slice(5) };
+  if (label.startsWith("file ")) return { kind: "file", value: label.slice(5) };
+  return { kind: "other", value: label };
 }
 
 // ---------------------------------------------------------------------------

@@ -11,27 +11,37 @@
 // jump (PBLIB-22).
 
 import {
+  useState,
   type FocusEvent as ReactFocusEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
 
-import type { SpecItemInfo } from "@sublang/spex-core/protocol";
+import type { SpecGuardInfo, SpecItemInfo } from "@sublang/spex-core/protocol";
 
 import type { CitationAnchors } from "./CitationPreview.js";
 
 import {
+  approvalInput,
   citationSummary,
   groupOf,
-  itemMatches,
+  guardItemId,
+  guardStanding,
+  guardStepText,
+  itemShown,
   sectionGroup,
+  worstStanding,
   GROUP_NAME,
+  STANDING_PHRASE,
   type CitationModel,
+  type GuardIndex,
+  type GuardStanding,
   type ItemLocation,
   type SpecGroup,
   type SpecViewState,
 } from "../lib/spec-view-model.js";
 import { i18n } from "../i18n.js";
+import { Icon } from "./Icon.js";
 import { Markdown } from "./Markdown.js";
 
 // Group colors keep DR-011's three hues under DR-015's section-kind
@@ -52,6 +62,74 @@ export const GROUP_TEXT: Record<SpecGroup, string> = {
 };
 
 export const LINK_CLASS = "text-brand-600 hover:underline dark:text-brand-300";
+
+/** A guard's standing in the status tones (DR-260, DR-010 §8): ink
+ * where its inputs match its approval, the amber of a notice where it
+ * waits for a person, the red of a failure where a part cannot be
+ * read — text steps that clear 4.5:1 on either theme's surface
+ * (spec-view-68, spec-view-77). */
+export const GUARD_TONE: Record<GuardStanding, string> = {
+  approved: "text-neutral-800 dark:text-neutral-200",
+  changed: "text-amber-700 dark:text-amber-300",
+  none: "text-amber-700 dark:text-amber-300",
+  broken: "text-red-700 dark:text-red-300",
+};
+
+/** The chip's outline in its tone. */
+const GUARD_CHIP_BORDER: Record<GuardStanding, string> = {
+  approved: "border-neutral-700 dark:border-neutral-300",
+  changed: "border-amber-700 dark:border-amber-300",
+  none: "border-amber-700 dark:border-amber-300",
+  broken: "border-red-700 dark:border-red-300",
+};
+
+/** The chip's word (spec-view-68): `Guarded` on a rule and `Guard` on
+ * a guard item while approved, else the standing's short words. */
+function chipWord(standing: GuardStanding, rule: boolean): string {
+  switch (standing) {
+    case "approved":
+      return rule
+        ? i18n._({ id: "Guarded", comment: "chip on a rule's row: a guard checks this item; keep as short as the English" })
+        : i18n._({ id: "Guard", comment: "chip on a guard item's row: this test item is a guard; keep as short as the English" });
+    case "changed":
+      return i18n._({ id: "Guard changed", comment: "chip: the guard's inputs changed since its approval; keep as short as the English" });
+    case "none":
+      return i18n._({ id: "Not approved", comment: "chip: the guard has no approval record; keep as short as the English" });
+    case "broken":
+      return i18n._({ id: "Guard broken", comment: "chip: a part of the guard cannot be read; keep as short as the English" });
+  }
+}
+
+/** A guard's entry in a chip's name: its ID and its standing. */
+function guardNamed(guard: SpecGuardInfo): string {
+  return i18n._({
+    id: "{guard} — {standing}",
+    values: { guard: guard.name, standing: STANDING_PHRASE[guardStanding(guard)]() },
+    comment: "a guard named in a chip's title: its ID, then its standing",
+  });
+}
+
+/** The last segment of a path from the project's root. */
+function fileName(path: string): string {
+  return path.slice(path.lastIndexOf("/") + 1);
+}
+
+/** The DOM id of an expanded item's guard rows, where its chip hands
+ * focus (spec-view-68). */
+export function guardRowsDomId(id: string, prefix = "specv"): string {
+  return `${prefix}-guards-${id}`;
+}
+
+/** The DOM id of a link to a guard's file, where focus returns from
+ * its reader (spec-view-71). */
+export function guardFileDomId(
+  id: string,
+  slot: string,
+  path: string,
+  prefix = "specv",
+): string {
+  return `${prefix}-guardfile-${id}-${slot}-${path}`;
+}
 
 /** A row's DOM id, scoped by its host: the spec view owns one outline
  * per surface, while two Playbooks cards can hold open item lists at
@@ -101,6 +179,10 @@ export function SpecItemRows({
   onEditItem,
   editFailure,
   onOpenCitations,
+  guards,
+  guardedOnly,
+  onOpenGuards,
+  onOpenGuardFile,
 }: {
   items: SpecItemInfo[];
   /** DOM-id scope for the rows; the spec view keeps the default. */
@@ -143,10 +225,23 @@ export function SpecItemRows({
   /** Open an item onto its citation block, where the host offers the
    * summary card (spec-view-60); without it the summary is a hint. */
   onOpenCitations?: (id: string) => void;
+  /** The tree's guards, where the host reads them (spec-view-68);
+   * without them no row carries a chip or a guard row. */
+  guards?: GuardIndex;
+  /** The `Guarded only` lens, for the "shown despite filter" mark
+   * (spec-view-72). */
+  guardedOnly?: boolean;
+  /** Open an item onto its guard rows (spec-view-68). */
+  onOpenGuards?: (id: string) => void;
+  /** Open a guard's file in the reader, focus returning to the link
+   * with the DOM id given (spec-view-71); without it file names are
+   * plain text. */
+  onOpenGuardFile?: (path: string, returnFocusId: string) => void;
 }) {
   if (items.length === 0) return null;
   const query = search ?? "";
-  const searching = query.trim().length > 0;
+  const guardedOf = (id: string) =>
+    guards ? guards.asRule.has(id) || guards.asItem.has(id) : false;
   const rows: ReactNode[] = [];
   let previousSection: string | undefined;
   let previousTopic: string | undefined;
@@ -201,7 +296,7 @@ export function SpecItemRows({
         despiteFilter={
           filters !== undefined &&
           (revealed?.has(item.id) ?? false) &&
-          (!filters[item.group] || (searching && !itemMatches(item, query)))
+          !itemShown(item, { filters, search: query, guardedOnly }, guardedOf)
         }
         inbound={citations?.inbound.get(item.id) ?? []}
         itemIndex={itemIndex}
@@ -224,6 +319,12 @@ export function SpecItemRows({
         onOpenCitations={
           onOpenCitations ? () => onOpenCitations(item.id) : undefined
         }
+        guards={guards}
+        copiedText={copiedId}
+        copyFailedText={copyFailedId}
+        onCopyText={onCopy}
+        onOpenGuards={onOpenGuards ? () => onOpenGuards(item.id) : undefined}
+        onOpenGuardFile={onOpenGuardFile}
       />,
     );
   }
@@ -250,6 +351,12 @@ function ItemRow({
   onEdit,
   editFailure,
   onOpenCitations,
+  guards,
+  copiedText,
+  copyFailedText,
+  onCopyText,
+  onOpenGuards,
+  onOpenGuardFile,
 }: {
   item: SpecItemInfo;
   idPrefix?: string;
@@ -280,8 +387,24 @@ function ItemRow({
   editFailure?: string;
   /** Expand onto the citation block (spec-view-60). */
   onOpenCitations?: () => void;
+  guards?: GuardIndex;
+  /** The text the host last copied or failed to copy, for the guard
+   * block's command (spec-view-70). */
+  copiedText?: string;
+  copyFailedText?: string;
+  onCopyText?: (text: string) => void;
+  /** Expand onto the guard rows (spec-view-68). */
+  onOpenGuards?: () => void;
+  onOpenGuardFile?: (path: string, returnFocusId: string) => void;
 }) {
   const group = item.group;
+  // The guards naming this item as their rule, and the guard whose
+  // guard item it is (spec-view-68).
+  const ruleGuards = guards?.asRule.get(item.id) ?? [];
+  const ownGuard = guards?.asItem.get(item.id);
+  const naming = ownGuard ? [...ruleGuards, ownGuard] : ruleGuards;
+  const standing = worstStanding(naming);
+  const hasGuardRows = naming.length > 0;
   // The row keeps a muted citation summary, collapsed or expanded
   // (spec-view-3) — complete in both directions, unlike the cross-file
   // file rollup — and where the host holds the card it is the
@@ -338,6 +461,79 @@ function ItemRow({
   // A long id truncates rather than widening the row past the
   // outline pane (spec-view-55); the whole id rides the tooltip and
   // the accessible name the copy chip already carries.
+  // The chip's name says the standing in full, each guard by ID on a
+  // rule and the rule on a guard item (spec-view-68).
+  const chipName =
+    ruleGuards.length > 0
+      ? i18n._({
+          id: "Guarded by {guards}",
+          values: {
+            guards: ruleGuards
+              .map(guardNamed)
+              .join(i18n._({ id: ", ", comment: "list separator" })),
+          },
+          comment: "a rule's guard chip: each guard naming it, with its standing",
+        })
+      : ownGuard
+        ? ownGuard.rule
+          ? i18n._({
+              id: "Guard of {rule} — {standing}",
+              values: { rule: ownGuard.rule.id, standing: STANDING_PHRASE[guardStanding(ownGuard)]() },
+              comment: "a guard item's chip: the rule it guards, then its standing",
+            })
+          : i18n._({
+              id: "Guard, no rule read — {standing}",
+              values: { standing: STANDING_PHRASE[guardStanding(ownGuard)]() },
+              comment: "a guard item's chip where the guard names no rule that could be read",
+            })
+        : "";
+
+  // An in-view link to an item from a guard row, in the item's group
+  // colour, or its ID as plain text where the tree lacks it
+  // (spec-view-69, spec-view-70).
+  const itemLink = (target: string, key: string, slot: string) => {
+    const targetGroup = groupOf(itemIndex, target);
+    if (!targetGroup) {
+      return (
+        <span key={key} className="font-mono text-xs text-neutral-500">
+          {target}
+        </span>
+      );
+    }
+    return (
+      <button
+        key={key}
+        type="button"
+        data-testid={`guard-link-${item.id}-${slot}-${target}`}
+        onClick={() => onJump(`${item.id}:guard:${target}`, target, item.id)}
+        className={`-mx-1 -my-1 rounded px-1 py-1 font-mono text-xs hover:underline ${GROUP_TEXT[targetGroup]}`}
+      >
+        {target}
+      </button>
+    );
+  };
+
+  // A link to a guard's file, opening its reader (spec-view-71).
+  const fileLink = (path: string, label: string, slot: string) =>
+    onOpenGuardFile ? (
+      <button
+        key={path}
+        id={guardFileDomId(item.id, slot, path, idPrefix)}
+        type="button"
+        data-testid={`guard-file-${item.id}-${slot}-${path}`}
+        onClick={() =>
+          onOpenGuardFile(path, guardFileDomId(item.id, slot, path, idPrefix))
+        }
+        className={`-mx-1 -my-1 rounded px-1 py-1 text-left font-mono text-xs [overflow-wrap:anywhere] ${LINK_CLASS}`}
+      >
+        {label}
+      </button>
+    ) : (
+      <span key={path} className="font-mono text-xs">
+        {label}
+      </span>
+    );
+
   const chipClass = `min-w-0 max-w-40 truncate rounded px-1.5 py-0.5 font-mono text-xs font-semibold ${GROUP_CHIP[group]}`;
 
   return (
@@ -399,6 +595,25 @@ function ItemRow({
             </span>
           ) : null}
         </button>
+        {standing ? (
+          // The one at-a-glance mark of a guard (spec-view-68): a
+          // shield and a word in the standing's tone, the word yielding
+          // below 28rem while the glyph stays.
+          <button
+            type="button"
+            data-testid={`guard-chip-${item.id}`}
+            data-standing={standing}
+            aria-label={chipName}
+            title={chipName}
+            onClick={onOpenGuards}
+            className={`-my-0.5 flex shrink-0 items-center gap-1 rounded border px-1 py-0.5 text-xs font-medium ${GUARD_TONE[standing]} ${GUARD_CHIP_BORDER[standing]}`}
+          >
+            <Icon name="shield" className="h-3.5 w-3.5 shrink-0" />
+            <span data-testid={`guard-chip-word-${item.id}`} className="hidden @md:inline">
+              {chipWord(standing, ruleGuards.length > 0)}
+            </span>
+          </button>
+        ) : null}
         {hint && onOpenCitations && preview ? (
           // Its own control, so it can raise the summary card and open
           // the citation block; an at-a-glance extra that hides first
@@ -490,7 +705,7 @@ function ItemRow({
           {/* One citations block: the outbound row and the backlink
               row read down a single label column, their entries
               wrapping in the slack beside it (spec-view-19). */}
-          {item.cites.length > 0 || inbound.length > 0 ? (
+          {item.cites.length > 0 || inbound.length > 0 || hasGuardRows ? (
             <div
               id={citationsDomId(item.id, idPrefix)}
               data-testid={`citations-${item.id}`}
@@ -531,10 +746,328 @@ function ItemRow({
                   </span>
                 </div>
               ) : null}
+              {hasGuardRows ? (
+                // The guard relationship is its own rows beside the
+                // citations, in the same label column (spec-view-69).
+                <div
+                  id={guardRowsDomId(item.id, idPrefix)}
+                  data-testid={`guard-rows-${item.id}`}
+                  // The chip hands focus here (spec-view-68).
+                  tabIndex={-1}
+                  aria-label={i18n._("Guards of {id}", { id: item.id })}
+                  className="flex flex-col gap-1 rounded outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+                >
+                  {ruleGuards.length > 0 ? (
+                    <div
+                      data-testid={`guarded-by-${item.id}`}
+                      className="flex items-start gap-2"
+                    >
+                      <span className="w-20 shrink-0 text-neutral-500">
+                        {i18n._({ id: "guarded by", comment: "row label over the guards checking this rule" })}
+                      </span>
+                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        {ruleGuards.map((guard) => (
+                          <GuardEntry
+                            key={guard.name}
+                            guard={guard}
+                            link={itemLink(guardItemId(guard), guard.name, "guarded-by")}
+                          />
+                        ))}
+                      </span>
+                    </div>
+                  ) : null}
+                  {ownGuard ? (
+                    <div
+                      data-testid={`guards-row-${item.id}`}
+                      className="flex items-start gap-2"
+                    >
+                      <span className="w-20 shrink-0 text-neutral-500">
+                        {i18n._({ id: "guards", comment: "row label over the rule this guard item checks" })}
+                      </span>
+                      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                        {ownGuard.rule ? (
+                          itemLink(ownGuard.rule.id, ownGuard.rule.id, "guards")
+                        ) : (
+                          <span className="text-neutral-500">
+                            {i18n._({ id: "no rule read", comment: "a guard whose rule could not be read" })}
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
+          ) : null}
+          {ownGuard ? (
+            <GuardBlock
+              guard={ownGuard}
+              itemId={item.id}
+              itemLink={itemLink}
+              fileLink={fileLink}
+              copied={copiedText}
+              copyFailed={copyFailedText}
+              onCopy={onCopyText}
+            />
           ) : null}
         </div>
       ) : null}
     </li>
+  );
+}
+
+/** One guard in a rule's `guarded by` row: its link, its standing and
+ * its counts of cases (spec-view-69). */
+function GuardEntry({ guard, link }: { guard: SpecGuardInfo; link: ReactNode }) {
+  const standing = guardStanding(guard);
+  const permitted = guard.cases.filter((entry) => entry.kind === "permitted").length;
+  const forbidden = guard.cases.length - permitted;
+  return (
+    <span
+      data-testid={`guard-entry-${guard.name}`}
+      className="flex flex-wrap items-center gap-x-2"
+    >
+      {link}
+      <span className={GUARD_TONE[standing]}>{STANDING_PHRASE[standing]()}</span>
+      {guard.cases.length > 0 ? (
+        <span className="text-neutral-500">
+          {i18n._({
+            id: "{permitted} permitted · {forbidden} forbidden",
+            values: { permitted, forbidden },
+            comment: "a guard's counts of permitted and forbidden cases",
+          })}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+/** A labeled row of the guard block, in the citation block's label
+ * column (spec-view-70). */
+function GuardRow({
+  testId,
+  label,
+  children,
+}: {
+  testId: string;
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <div data-testid={testId} className="flex items-start gap-2">
+      <span className="w-20 shrink-0 text-neutral-500">{label}</span>
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+        {children}
+      </span>
+    </div>
+  );
+}
+
+const COPY_CONTROL_CLASS =
+  "rounded-md border border-neutral-300 px-2 py-0.5 text-xs text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800";
+
+/** The guard's own block under its guard item (spec-view-70): its
+ * approval, cases with their steps and files, each row only where it
+ * holds an entry; it edits nothing. */
+function GuardBlock({
+  guard,
+  itemId,
+  itemLink,
+  fileLink,
+  copied,
+  copyFailed,
+  onCopy,
+}: {
+  guard: SpecGuardInfo;
+  itemId: string;
+  itemLink: (target: string, key: string, slot: string) => ReactNode;
+  fileLink: (path: string, label: string, slot: string) => ReactNode;
+  copied?: string;
+  copyFailed?: string;
+  onCopy?: (text: string) => void;
+}) {
+  const [openCases, setOpenCases] = useState<ReadonlySet<number>>(new Set());
+  const standing = guardStanding(guard);
+  const command = `spex approve ${guard.name}`;
+  const kindWord = {
+    changed: () => i18n._({ id: "changed", comment: "an input of a guard changed since its approval" }),
+    added: () => i18n._({ id: "added", comment: "an input of a guard was added since its approval" }),
+    gone: () => i18n._({ id: "gone", comment: "an input of a guard is gone since its approval" }),
+  };
+  const inputs =
+    standing === "changed"
+      ? (["changed", "added", "gone"] as const).flatMap((kind) =>
+          guard.approval[kind].map((label) => ({ kind, label })),
+        )
+      : [];
+  const proofs = guard.translations.flatMap((entry) =>
+    entry.proof ? [entry.proof] : [],
+  );
+  const bindingDir = guard.binding?.path;
+  return (
+    <div
+      data-testid={`guard-block-${itemId}`}
+      aria-label={i18n._("Guard {id}", { id: guard.name })}
+      role="group"
+      className="flex flex-col gap-1 text-xs"
+    >
+      <GuardRow
+        testId={`guard-approval-${itemId}`}
+        label={i18n._({ id: "approval", comment: "guard block row label: how the guard stands against its approval record" })}
+      >
+        <span className={`font-medium ${GUARD_TONE[standing]}`}>
+          {STANDING_PHRASE[standing]()}
+        </span>
+        {inputs.map(({ kind, label }) => {
+          const input = approvalInput(label);
+          return (
+            <span
+              key={`${kind}:${label}`}
+              data-testid={`guard-input-${itemId}-${label}`}
+              className="inline-flex items-center gap-1"
+            >
+              <span className="text-neutral-500">{kindWord[kind]()}</span>
+              {input.kind === "item"
+                ? itemLink(input.value, label, "approval")
+                : input.kind === "file" && input.value.startsWith("guards/")
+                  ? fileLink(input.value, input.value, "approval")
+                  : <span className="font-mono">{input.value}</span>}
+            </span>
+          );
+        })}
+        {standing === "changed" || standing === "none" ? (
+          <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <code
+              data-testid={`guard-command-${itemId}`}
+              className="whitespace-nowrap font-mono"
+            >
+              {command}
+            </code>
+            {onCopy ? (
+              <button
+                type="button"
+                data-testid={`guard-copy-${itemId}`}
+                aria-label={i18n._("Copy command {command}", { command })}
+                onClick={() => onCopy(command)}
+                className={COPY_CONTROL_CLASS}
+              >
+                {copied === command
+                  ? i18n._({ id: "Copied ✓", comment: "the copy control, just after it copied" })
+                  : copyFailed === command
+                    ? i18n._({ id: "Copy failed", comment: "the command could not be copied" })
+                    : i18n._({ id: "Copy", comment: "copy the command to the clipboard" })}
+              </button>
+            ) : null}
+          </span>
+        ) : null}
+        {standing === "broken"
+          ? guard.problems.map((problem) => (
+              <code
+                key={problem}
+                data-testid={`guard-problem-${itemId}`}
+                className="whitespace-pre-wrap break-words font-mono text-red-700 dark:text-red-300"
+              >
+                {problem}
+              </code>
+            ))
+          : null}
+      </GuardRow>
+      {guard.cases.length > 0 ? (
+        <GuardRow
+          testId={`guard-cases-${itemId}`}
+          label={i18n._({ id: "cases", comment: "guard block row label: the guard's permitted and forbidden cases" })}
+        >
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            {guard.cases.map((entry, index) => {
+              const open = openCases.has(index);
+              return (
+                <span key={index} className="flex flex-col">
+                  <button
+                    type="button"
+                    data-testid={`guard-case-${itemId}-${index}`}
+                    aria-expanded={open}
+                    onClick={() =>
+                      setOpenCases((current) => {
+                        const next = new Set(current);
+                        if (next.has(index)) next.delete(index);
+                        else next.add(index);
+                        return next;
+                      })
+                    }
+                    className="flex items-start gap-1 self-start rounded text-left hover:bg-neutral-50 dark:hover:bg-neutral-900"
+                  >
+                    <Icon
+                      name="caretDown"
+                      className={`mt-0.5 h-3 w-3 shrink-0 text-neutral-500 transition-transform ${open ? "" : "-rotate-90"}`}
+                    />
+                    {/* The kind and the label flow as one line of text,
+                        wrapping together in a narrow pane. */}
+                    <span className="min-w-0">
+                      <span className="text-neutral-500">
+                        {entry.kind === "permitted"
+                          ? i18n._({ id: "permitted", comment: "a guard case's kind: the behavior is allowed" })
+                          : i18n._({ id: "forbidden", comment: "a guard case's kind: the behavior must not happen" })}
+                      </span>{" "}
+                      <span>{entry.label}</span>
+                    </span>
+                  </button>
+                  {open ? (
+                    <span
+                      data-testid={`guard-steps-${itemId}-${index}`}
+                      className="ml-4 flex flex-col gap-0.5 py-0.5"
+                    >
+                      {entry.steps ? (
+                        entry.steps.map((step, number) => (
+                          <code key={number} className="font-mono">
+                            {`${number + 1}. ${guardStepText(step)}`}
+                          </code>
+                        ))
+                      ) : (
+                        <span className="text-neutral-500">
+                          {i18n._({ id: "no steps read", comment: "a guard case whose steps could not be read" })}
+                        </span>
+                      )}
+                    </span>
+                  ) : null}
+                </span>
+              );
+            })}
+          </span>
+        </GuardRow>
+      ) : null}
+      {guard.translations.length > 0 ? (
+        <GuardRow
+          testId={`guard-model-${itemId}`}
+          label={i18n._({ id: "model", comment: "guard block row label: the guard's translations into TLA+" })}
+        >
+          {guard.translations.map((entry) => fileLink(entry.path, fileName(entry.path), "model"))}
+        </GuardRow>
+      ) : null}
+      {proofs.length > 0 ? (
+        <GuardRow
+          testId={`guard-proofs-${itemId}`}
+          label={i18n._({ id: "proofs", comment: "guard block row label: the guard's proof files" })}
+        >
+          {proofs.map((path) => fileLink(path, fileName(path), "proofs"))}
+        </GuardRow>
+      ) : null}
+      {guard.binding && bindingDir ? (
+        <GuardRow
+          testId={`guard-binding-${itemId}`}
+          label={i18n._({ id: "binding", comment: "guard block row label: the binding through which the code is tested" })}
+        >
+          <span className="font-mono">{guard.binding.name}</span>
+          {guard.binding.files.map((name) => fileLink(`${bindingDir}/${name}`, name, "binding"))}
+        </GuardRow>
+      ) : null}
+      {guard.faults.length > 0 ? (
+        <GuardRow
+          testId={`guard-faults-${itemId}`}
+          label={i18n._({ id: "kept faults", comment: "guard block row label: the defects kept as patches the guard must catch" })}
+        >
+          {guard.faults.map((entry) => fileLink(entry.path, fileName(entry.path), "faults"))}
+        </GuardRow>
+      ) : null}
+    </div>
   );
 }
