@@ -443,6 +443,7 @@ function WorkspaceSurface({
   const specErrors = useAppStore((state) => state.specErrors);
   const loadSpecs = useAppStore((state) => state.loadSpecs);
   const readSpecRecord = useAppStore((state) => state.readSpecRecord);
+  const readGuardFile = useAppStore((state) => state.readGuardFile);
   const writeSpec = useAppStore((state) => state.writeSpec);
   const openAcademyExample = useAppStore(
     (state) => state.openAcademyExample,
@@ -1096,6 +1097,7 @@ function WorkspaceSurface({
           error={specErrors[project.id]}
           onRefresh={() => loadSpecs(project.id)}
           onReadRecord={(path) => readSpecRecord(project.id, path)}
+          onReadGuardFile={(path) => readGuardFile(project.id, path)}
           onWriteSpec={(path, content, baseVersion) =>
             writeSpec(project.id, path, content, baseVersion)
           }
