@@ -1443,6 +1443,11 @@ msgstr "GitHub CLI 尚未登录。请运行 `gh auth login`。"
 msgid "Give this computer access, then Retry"
 msgstr "给本机访问权限，然后重试"
 
+#. Spec notice: the project's guards were not read; the library's own words follow
+#: src/guards.ts
+msgid "guards could not be read: {reason}"
+msgstr "无法读取守卫：{reason}"
+
 #. Spec notice; `H1` is the markdown top heading and both names are the file's own
 #: src/specs.ts
 msgid "H1 identifier \"{identifier}\" disagrees with basename \"{basename}\""
@@ -1835,6 +1840,11 @@ msgstr "{path} 处没有 {name} 的文件夹 — 运行 npx @sublang/spex export
 msgid "No GitHub remote — run {command} to see issues and PRs"
 msgstr "没有 GitHub 远程仓库 — 运行 {command} 即可查看 Issue 和 PR"
 
+#. Refusal: nothing readable stands at the path under guards/
+#: src/guards.ts
+msgid "no guard file at {path}"
+msgstr "{path} 处没有守卫文件"
+
 #. Refusal: no intent of this id is in the ledger
 #. Refusal: no intent of this id is in the ledger
 #. Refusal: no intent of this id is in the ledger
@@ -1966,6 +1976,11 @@ msgstr "只有已结束的意图才能从历史中移除"
 msgid "only a finished intent confirms done"
 msgstr "只有已完成的意图才能确认完成"
 
+#. Refusal; `guards/` is the directory's name and stays as it is
+#: src/guards.ts
+msgid "only files under guards/ can be read"
+msgstr "只能读取 guards/ 下的文件"
+
 #. compile phase: slc optimizes the spec items
 #: src/authoring.ts
 msgid "Optimize"
@@ -1996,6 +2011,11 @@ msgstr "解析失败：{message}"
 msgid "path {path} needs explicit rebinding"
 msgstr "路径 {path} 需要显式重新绑定"
 
+#. Refusal: the path asked for leads out of the guards/ directory
+#: src/guards.ts
+msgid "path may not escape guards/"
+msgstr "路径不能超出 guards/"
+
 #. Refusal: the path asked for leads out of the specs/ directory
 #: src/specs.ts
 msgid "path may not escape specs/"
@@ -2006,11 +2026,21 @@ msgstr "路径不得越出 specs/"
 msgid "path must be relative to specs/"
 msgstr "路径必须相对于 specs/"
 
+#. Refusal: a guard's file is named by its path from the project's root
+#: src/guards.ts
+msgid "path must be relative to the project"
+msgstr "路径必须相对于项目"
+
 #. Refusal: another project holds the folder this binding names
 #. Refusal: another project holds the folder this binding names
 #: src/store.ts
 msgid "path or alias already belongs to another project"
 msgstr "该路径或别名已属于其他项目"
+
+#. Refusal: a link made the path leave the project's guards/ directory
+#: src/guards.ts
+msgid "path resolves outside guards/"
+msgstr "路径解析后位于 guards/ 之外"
 
 #. Refusal: a link made the path leave the project
 #: src/specs.ts
@@ -2651,6 +2681,16 @@ msgstr "核心服务正在停止。"
 #: src/media-transfers.ts
 msgid "The file has not finished uploading."
 msgstr "文件尚未上传完成。"
+
+#. Refusal: a guard's file holds bytes that are not text, so it is not shown
+#: src/guards.ts
+msgid "the file is not UTF-8 text"
+msgstr "该文件不是 UTF-8 文本"
+
+#. Refusal: a guard's file is too large to show; MiB is the binary megabyte
+#: src/guards.ts
+msgid "the file is over 1 MiB"
+msgstr "该文件超过 1 MiB"
 
 #. Refusal: the applet's package is in spex.lock, but its installed files or its folder are missing here; Install is the Packages tab's control
 #: src/service.ts
