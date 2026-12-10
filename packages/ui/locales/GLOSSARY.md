@@ -108,3 +108,11 @@ Product names and the role names Playbook defines stay as authored; everything e
 | login | 登录名 | a person's account name at a Space, shown as @login; never 用户名, which is Git's user name |
 | authoring (session) | 编写（会话） | a playbook being written in a draft |
 | Queue (the capture control) | 加入队列 | |
+| guard | 守卫 | a guard of a spec item, as the CLI's Chinese skill says |
+| rule (of a guard) | 规则 | the behavior item a guard checks |
+| case (permitted / forbidden) | 用例（允许 / 禁止） | a guard's cases |
+| model | 模型 | a guard's translations, as TLC checks them |
+| proof | 证明 | |
+| binding | 绑定 | how a guard tests the project's code |
+| kept fault | 留存缺陷 | the CLI's word; a defect kept as a patch that a guard must catch |
+| approved / not approved / changed since approval | 已批准 / 未批准 / 批准后已更改 | a guard's standing |
