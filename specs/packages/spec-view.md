@@ -751,7 +751,7 @@ Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-
 
 ## References
 
-[1]: https://github.com/sublang-ai/spex/blob/cli-v7.0.0/specs/packages/scaffold.md#scaffold-26 "Spex scaffold-26"
-[2]: https://github.com/sublang-ai/spex/blob/cli-v7.0.0/specs/packages/environments.md#environments-41 "Spex environments-41"
-[3]: https://github.com/sublang-ai/spex/blob/cli-v7.0.0/specs/packages/guards.md#guards-73 "Spex guards-73"
-[4]: https://github.com/sublang-ai/spex/blob/cli-v7.0.0/specs/packages/guards.md#guards-75 "Spex guards-75"
+[1]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.1/specs/packages/scaffold.md#scaffold-26 "Spex scaffold-26"
+[2]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.1/specs/packages/environments.md#environments-41 "Spex environments-41"
+[3]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.1/specs/packages/guards.md#guards-73 "Spex guards-73"
+[4]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.1/specs/packages/guards.md#guards-75 "Spex guards-75"
