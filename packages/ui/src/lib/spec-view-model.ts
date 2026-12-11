@@ -656,9 +656,10 @@ export function narrowedFiles(
 }
 
 // ---------------------------------------------------------------------------
-// Guards (DR-260): which items are rules and guard items, each guard's
-// standing, and the counts the package rows carry. The view says what
-// the files say and never that a guard passes.
+// Guards (DR-261): which items are rules and guard items, each guard's
+// standing and check, and the counts the package rows carry. The view
+// says what the files say, the committed check record among them, and
+// runs no check.
 // ---------------------------------------------------------------------------
 
 /** A guard's standing (spec-view-68): a problem breaks it whatever its
@@ -710,6 +711,65 @@ export const STANDING_PHRASE: Record<GuardStanding, () => string> = {
     i18n._({ id: "not approved", comment: "a guard's standing: it has no approval record" }),
   broken: () =>
     i18n._({ id: "cannot be read", comment: "a guard's standing: a part of it cannot be read" }),
+};
+
+/** A guard's check (spec-view-79): what its committed check record
+ * holds of the guard as it stands. */
+export type GuardCheck =
+  | "checked"
+  | "codeChanged"
+  | "modelOnly"
+  | "modelChanged"
+  | "notChecked"
+  | "modelNotChecked";
+
+/** The tone of each check (spec-view-79): emerald where the record
+ * holds of model and code, the muted neutral where there is none,
+ * amber otherwise. */
+export const CHECK_TONE: Record<GuardCheck, "good" | "warn" | "muted"> = {
+  checked: "good",
+  codeChanged: "warn",
+  modelOnly: "warn",
+  modelChanged: "warn",
+  notChecked: "muted",
+  modelNotChecked: "warn",
+};
+
+/** A guard's check by its record's parts, or null where none is shown:
+ * a guard not read whole is `unknown` in both parts (spec-view-79). */
+export function guardCheck(guard: Pick<SpecGuardInfo, "checked">): GuardCheck | null {
+  // A core older than the check record sends none: nothing is shown.
+  const checked = guard.checked as SpecGuardInfo["checked"] | undefined;
+  if (checked === undefined) return null;
+  const { model, code } = checked;
+  if (model === "unknown") return null;
+  if (model === "changed") return "modelChanged";
+  if (model === "same") {
+    if (code === "same") return "checked";
+    if (code === "changed") return "codeChanged";
+    if (code === "none") return "modelOnly";
+    return null;
+  }
+  // model === "none"
+  if (code === "none") return "notChecked";
+  if (code === "same" || code === "changed") return "modelNotChecked";
+  return null;
+}
+
+/** A guard's check as its phrase (spec-view-79). */
+export const CHECK_PHRASE: Record<GuardCheck, () => string> = {
+  checked: () =>
+    i18n._({ id: "checked", comment: "a guard's check: its check record holds of its model and its code as they stand" }),
+  codeChanged: () =>
+    i18n._({ id: "code changed since check", comment: "a guard's check: its model is as checked, the code it depends on changed since" }),
+  modelOnly: () =>
+    i18n._({ id: "model checked only", comment: "a guard's check: its check record holds of its model and has no code part" }),
+  modelChanged: () =>
+    i18n._({ id: "model changed since check", comment: "a guard's check: its model changed since its check record was written" }),
+  notChecked: () =>
+    i18n._({ id: "not checked", comment: "a guard's check: it has no check record" }),
+  modelNotChecked: () =>
+    i18n._({ id: "model not checked", comment: "a guard's check: its check record has a code part but no model part" }),
 };
 
 export interface GuardIndex {

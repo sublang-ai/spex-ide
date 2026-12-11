@@ -3540,9 +3540,11 @@ describe("spec-view-77: guards in the spec view", () => {
     translations: [],
     faults: [],
     approval: { state: "approved", changed: [], added: [], gone: [] },
+    checked: { model: "none", code: "none", versions: null, unreadable: null },
     problems: [],
     ...partial,
   });
+  const VERSIONS = { spex: "7.0.0", tlc: "2.19", proofs: "1.6.0" };
   const take = (who: string, effect: Record<string, unknown> = {}) => ({
     event: "take",
     params: { who },
@@ -3582,6 +3584,7 @@ describe("spec-view-77: guards in the spec view", () => {
         cases: [
           { kind: "permitted", label: "shut", words: "it stays shut", steps: [] },
         ],
+        checked: { model: "same", code: "same", versions: VERSIONS, unreadable: null },
       }),
       guard({
         name: "lock-10",
@@ -3591,6 +3594,7 @@ describe("spec-view-77: guards in the spec view", () => {
           { kind: "permitted", label: "passes", words: "it passes", steps: [] },
           { kind: "forbidden", label: "stays", words: "it stays", steps: [] },
         ],
+        checked: { model: "same", code: "changed", versions: VERSIONS, unreadable: null },
       }),
       guard({
         name: "lock-11",
@@ -3644,11 +3648,13 @@ describe("spec-view-77: guards in the spec view", () => {
         item: at("gate-2", "gate", 14),
         rule: at("gate-1", "gate", 8),
         approval: { state: "none", changed: [], added: [], gone: [] },
+        checked: { model: "changed", code: "same", versions: VERSIONS, unreadable: null },
       }),
       guard({
         name: "gate-3",
         item: at("gate-3", "gate", 18),
         approval: { state: "unknown", changed: [], added: [], gone: [] },
+        checked: { model: "unknown", code: "unknown", versions: null, unreadable: null },
         problems: ["guards/bindings/nowhere: no such binding"],
       }),
     ],
@@ -3666,20 +3672,22 @@ describe("spec-view-77: guards in the spec view", () => {
     render(<Harness tree={GUARDED} />);
     open("door", "lock", "gate", "plain");
     const expectations: [string, string, string, string, string][] = [
-      ["door-1", "approved", "Guarded", "Guarded by door-2 — approved", "text-neutral-800"],
-      ["door-2", "approved", "Guard", "Guard of door-1 — approved", "text-neutral-800"],
+      // The word and tone report the approval; the name adds the
+      // check after the standing, none where it is not shown.
+      ["door-1", "approved", "Guarded", "Guarded by door-2 — approved, checked", "text-neutral-800"],
+      ["door-2", "approved", "Guard", "Guard of door-1 — approved, checked", "text-neutral-800"],
       // The worse of its two guards (spec-view-68).
       [
         "lock-4",
         "changed",
         "Guard changed",
-        "Guarded by lock-10 — approved, lock-11 — changed since approval",
+        "Guarded by lock-10 — approved, code changed since check, lock-11 — changed since approval, not checked",
         "text-amber-700",
       ],
-      ["lock-10", "approved", "Guard", "Guard of lock-4 — approved", "text-neutral-800"],
-      ["lock-11", "changed", "Guard changed", "Guard of lock-4 — changed since approval", "text-amber-700"],
-      ["gate-1", "none", "Not approved", "Guarded by gate-2 — not approved", "text-amber-700"],
-      ["gate-2", "none", "Not approved", "Guard of gate-1 — not approved", "text-amber-700"],
+      ["lock-10", "approved", "Guard", "Guard of lock-4 — approved, code changed since check", "text-neutral-800"],
+      ["lock-11", "changed", "Guard changed", "Guard of lock-4 — changed since approval, not checked", "text-amber-700"],
+      ["gate-1", "none", "Not approved", "Guarded by gate-2 — not approved, model changed since check", "text-amber-700"],
+      ["gate-2", "none", "Not approved", "Guard of gate-1 — not approved, model changed since check", "text-amber-700"],
       ["gate-3", "broken", "Guard broken", "Guard, no rule read — cannot be read", "text-red-700"],
     ];
     for (const [id, standing, word, name, tone] of expectations) {
@@ -3718,6 +3726,13 @@ describe("spec-view-77: guards in the spec view", () => {
     expect(before(first, second)).toBe(true);
     expect(first.textContent).toContain("approved");
     expect(first.textContent).toContain("1 permitted · 1 forbidden");
+    // The check after the standing, in its tone, before the counts.
+    const firstCheck = screen.getByTestId("guard-entry-check-lock-10");
+    expect(firstCheck.textContent).toBe("code changed since check");
+    expect(firstCheck.className).toContain("text-amber-700");
+    expect(first.textContent).toBe("lock-10approvedcode changed since check1 permitted · 1 forbidden");
+    expect(screen.getByTestId("guard-entry-check-lock-11").textContent).toBe("not checked");
+    expect(screen.getByTestId("guard-entry-check-lock-11").className).toContain("text-neutral-500");
     expect(second.textContent).toContain("changed since approval");
     expect(second.textContent).toContain("1 permitted · 1 forbidden");
     // The guard's link in the test group's colour.
@@ -3834,6 +3849,93 @@ describe("spec-view-77: guards in the spec view", () => {
     // A rule carries no guard block.
     expandItem("lock-4");
     expect(screen.queryByTestId("guard-block-lock-4")).toBeNull();
+  });
+
+  test("a guard item's block holds the last check row after its approval, phrased by the record's parts", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    type Checked = Guard["checked"];
+    const withCheck = (checked: Checked): SpecTreeState => ({
+      ...GUARDED,
+      guards: GUARDED.guards!.map((entry) => (entry.name === "door-2" ? { ...entry, checked } : entry)),
+    });
+    const part = (model: Checked["model"], code: Checked["code"], unreadable: string | null = null): Checked => ({
+      model,
+      code,
+      versions: model === "same" || model === "changed" ? VERSIONS : null,
+      unreadable,
+    });
+    // The phrase table (spec-view-79), as the row reads it.
+    const matrix: [Checked, string, string][] = [
+      [part("same", "same"), "checked", "text-emerald-700"],
+      [part("same", "changed"), "code changed since check", "text-amber-700"],
+      [part("same", "none"), "model checked only", "text-amber-700"],
+      [part("changed", "same"), "model changed since check", "text-amber-700"],
+      [part("changed", "none"), "model changed since check", "text-amber-700"],
+      [part("none", "none"), "not checked", "text-neutral-500"],
+      [part("none", "same"), "model not checked", "text-amber-700"],
+      [part("none", "changed"), "model not checked", "text-amber-700"],
+    ];
+    for (const [checked, phrase, tone] of matrix) {
+      const { unmount } = render(<Harness tree={withCheck(checked)} />);
+      open("door");
+      expandItem("door-2");
+      const row = screen.getByTestId("guard-check-door-2");
+      expect(row.firstElementChild?.textContent).toBe("last check");
+      // Directly after the approval row (spec-view-70).
+      expect(screen.getByTestId("guard-approval-door-2").nextElementSibling).toBe(row);
+      const said = screen.getByTestId("guard-check-phrase-door-2");
+      expect(said.textContent, `${checked.model}/${checked.code}`).toBe(phrase);
+      expect(said.className).toContain(tone);
+      // The versions of the model part, where the record holds one.
+      const versions = screen.queryByTestId("guard-check-versions-door-2");
+      if (checked.versions) expect(versions?.textContent).toBe("Spex 7.0.0 · TLC 2.19 · proofs 1.6.0");
+      else expect(versions).toBeNull();
+      expect(versions?.className ?? "text-neutral-500").toContain("text-neutral-500");
+      // `spex verify` for every phrase but checked, with its copy control.
+      if (phrase === "checked") {
+        expect(screen.queryByTestId("guard-verify-door-2")).toBeNull();
+      } else {
+        expect(screen.getByTestId("guard-verify-door-2").textContent).toBe("spex verify");
+        expect(screen.getByTestId("guard-verify-door-2").tagName.toLowerCase()).toBe("code");
+      }
+      expect(screen.queryByTestId("guard-check-unreadable-door-2")).toBeNull();
+      unmount();
+    }
+
+    // A record that cannot be read counts as none, with its cause as
+    // code; the command copies and acknowledges in words.
+    const { unmount } = render(
+      <Harness tree={withCheck(part("none", "none", "not readable as JSON"))} />,
+    );
+    open("door");
+    expandItem("door-2");
+    expect(screen.getByTestId("guard-check-phrase-door-2").textContent).toBe("not checked");
+    const unreadable = screen.getByTestId("guard-check-unreadable-door-2");
+    expect(unreadable.textContent).toBe("checked.json cannot be read:not readable as JSON");
+    expect(unreadable.querySelector("code")?.textContent).toBe("not readable as JSON");
+    fireEvent.click(screen.getByTestId("guard-verify-copy-door-2"));
+    await waitFor(() =>
+      expect(screen.getByTestId("guard-verify-copy-door-2").textContent).toBe("Copied ✓"),
+    );
+    expect(writeText).toHaveBeenCalledWith("spex verify");
+    unmount();
+
+    // A guard not read whole shows no check: no row, nothing in its
+    // `guarded by` entry.
+    render(<Harness tree={withCheck(part("unknown", "unknown"))} />);
+    open("door", "gate");
+    expandItem("door-2");
+    expect(screen.getByTestId("guard-approval-door-2")).toBeTruthy();
+    expect(screen.queryByTestId("guard-check-door-2")).toBeNull();
+    expandItem("door-1");
+    expect(screen.queryByTestId("guard-entry-check-door-2")).toBeNull();
+    expect(screen.getByTestId("guard-chip-door-1").getAttribute("aria-label")).toBe("Guarded by door-2 — approved");
+    expandItem("gate-3");
+    expect(screen.queryByTestId("guard-check-gate-3")).toBeNull();
   });
 
   test("a file's link opens the reader with its text; a fetch in flight and a failure show; Back restores focus", async () => {
@@ -3958,6 +4060,8 @@ describe("spec-view-77: guards in the spec view", () => {
       "amber-300": { light: "#ffd230", dark: "#ffd230" },
       "red-700": { light: "#c10007", dark: "#c10007" },
       "red-300": { light: "#ffa2a2", dark: "#ffa2a2" },
+      "emerald-700": { light: "#007a55", dark: "#007a55" },
+      "emerald-300": { light: "#5ee9b5", dark: "#5ee9b5" },
     };
     const SURFACE = { light: "#f7f4ef", dark: "#0a0a0a" };
     const luminance = (hex: string) => {
@@ -3977,7 +4081,7 @@ describe("spec-view-77: guards in the spec view", () => {
       theme: "light" | "dark",
     ): string => {
       const pattern = new RegExp(
-        `(^|\\s)${theme === "dark" ? "dark:" : ""}${property}-((neutral|amber|red)-(\\d+))(?=\\s|$)`,
+        `(^|\\s)${theme === "dark" ? "dark:" : ""}${property}-((neutral|amber|red|emerald)-(\\d+))(?=\\s|$)`,
         "g",
       );
       const last = [...classes.matchAll(pattern)].pop();
@@ -3993,6 +4097,15 @@ describe("spec-view-77: guards in the spec view", () => {
       (key) => screen.getByTestId(`guard-count-${key}`).className,
     );
     const lens = screen.getByTestId("filter-guarded").className;
+    // Each check's tone (spec-view-79): emerald, amber and the muted
+    // neutral, from the guarded by entries.
+    fireEvent.click(screen.getByTestId("filter-guarded"));
+    expandItem("door-1");
+    expandItem("lock-4");
+    const checks = ["door-2", "lock-10", "lock-11"].map(
+      (name) => screen.getByTestId(`guard-entry-check-${name}`).className,
+    );
+    expect(checks[0]).toContain("text-emerald-700");
     for (const theme of ["light", "dark"] as const) {
       const ground = SURFACE[theme];
       for (const chip of chips) {
@@ -4002,6 +4115,15 @@ describe("spec-view-77: guards in the spec view", () => {
       }
       for (const count of counts) {
         expect(ratio(paint(count, "text", theme), ground)).toBeGreaterThanOrEqual(4.5);
+      }
+      for (const check of checks) {
+        // The muted neutral is one class, its token the house's own in
+        // each theme.
+        const text =
+          theme === "dark" && !check.includes("dark:text-")
+            ? TOKENS[/(?:^|\s)text-(neutral-\d+)/.exec(check)![1]!]!.dark
+            : paint(check, "text", theme);
+        expect(ratio(text, ground)).toBeGreaterThanOrEqual(4.5);
       }
       // The pressed lens, its ink on its own fill.
       expect(ratio(paint(lens, "text", theme), paint(lens, "bg", theme))).toBeGreaterThanOrEqual(4.5);

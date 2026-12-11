@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// Guard coverage (spec-view-76, DR-260): a fixture project holding two
+// Guard coverage (spec-view-76, DR-261): a fixture project holding two
 // guards the installed CLI has approved, and variants of it, served
 // over the protocol by a real core — `specs.get` carrying the guards
 // the library reads beside the tree (spec-view-74), and `guards.read`
@@ -23,7 +23,7 @@ import { WebSocket } from "ws";
 
 import { CoreService } from "./service.js";
 import type { SpecGuardInfo, SpecTreeState } from "./protocol.js";
-import { GUARD_FIXTURE, seedGuardFixture } from "./testing/guard-fixture.js";
+import { GUARD_CHECK_VERSIONS, GUARD_FIXTURE, seedGuardFixture } from "./testing/guard-fixture.js";
 import { scratchDir } from "./testing/scratch.js";
 
 const posixTest = process.platform === "win32" ? test.skip : test;
@@ -37,10 +37,10 @@ interface Reply {
 
 /** A fresh project with the fixture written in, approved unless told
  * otherwise, then `change` made: a path's new text, or null to remove it. */
-function project(change: Record<string, string | Buffer | null> = {}, approve = true): string {
+function project(change: Record<string, string | Buffer | null> = {}, approve = true, check = false): string {
   const dir = scratchDir("spex-guards-");
   execFileSync("git", ["init", "-q", dir]);
-  seedGuardFixture(dir, { approve });
+  seedGuardFixture(dir, { approve, check });
   for (const [rel, text] of Object.entries(change)) {
     const abs = join(dir, ...rel.split("/"));
     if (text === null) {
@@ -99,6 +99,7 @@ const FIRST_CASES = [
 
 const BINDING = { name: "lock", path: P.binding, files: ["binding.mjs", "binding.yaml"] };
 const APPROVED = { state: "approved", changed: [], added: [], gone: [] };
+const UNCHECKED = { model: "none", code: "none", versions: null, unreadable: null };
 
 function guardOf(tree: SpecTreeState, name: string): SpecGuardInfo {
   const found = tree.guards?.find((entry) => entry.name === name);
@@ -177,9 +178,10 @@ test("specs.get carries the guards and guards.read serves their files over the p
         ],
         faults: [{ name: "grants-twice", path: P.fault }],
         approval: APPROVED,
+        checked: UNCHECKED,
         problems: [],
       },
-      "[spec-view-74] a guard carries its item, rule, cited items, cases with steps, binding with its folder's files, translations with proofs, kept faults and approval",
+      "[spec-view-74] a guard carries its item, rule, cited items, cases with steps, binding with its folder's files, translations with proofs, kept faults, approval and, with no check record, a check of none",
     );
     assert.deepEqual(
       guardOf(tree, GUARD_FIXTURE.second),
@@ -209,17 +211,48 @@ test("specs.get carries the guards and guards.read serves their files over the p
         ],
         faults: [],
         approval: APPROVED,
+        checked: UNCHECKED,
         problems: [],
       },
       "[spec-view-74] the second guard is carried whole, approved with no problem",
     );
 
+    // The check record written of the files as they stand, then the
+    // code and the model edited after it.
+    const checked = project({}, true, true);
+    for (const guard of [GUARD_FIXTURE.guard, GUARD_FIXTURE.second]) {
+      assert.deepEqual(
+        guardOf(await treeOf(checked), guard).checked,
+        { model: "same", code: "same", versions: GUARD_CHECK_VERSIONS, unreadable: null },
+        `[spec-view-74] ${guard} carries a check record that holds of its model and code, with its versions`,
+      );
+    }
+    writeFileSync(join(checked, P.src), `${readFileSync(join(checked, P.src), "utf8")}// Edited.\n`);
+    assert.deepEqual(
+      guardOf(await treeOf(checked), GUARD_FIXTURE.guard).checked,
+      { model: "same", code: "changed", versions: GUARD_CHECK_VERSIONS, unreadable: null },
+      "[spec-view-74] a code file edited since the check reads code changed",
+    );
+    writeFileSync(join(checked, P.a), GUARD_FIXTURE.translationA.replace("---- MODULE a ----", "---- MODULE a ----\n\\* Edited."));
+    assert.equal(
+      guardOf(await treeOf(checked), GUARD_FIXTURE.guard).checked.model,
+      "changed",
+      "[spec-view-74] a translation edited since the check reads model changed",
+    );
+    writeFileSync(join(checked, P.checked), "{");
+    assert.deepEqual(
+      guardOf(await treeOf(checked), GUARD_FIXTURE.guard).checked,
+      { model: "none", code: "none", versions: null, unreadable: "not readable as JSON" },
+      "[spec-view-74] a check record that cannot be read counts as none, with its cause",
+    );
+
     // An input edited after approval.
+    // The approval covers the rule and the cases' items alone.
     const edited = project();
-    writeFileSync(join(edited, P.a), GUARD_FIXTURE.translationA.replace("---- MODULE a ----", "---- MODULE a ----\n\\* Edited."));
+    writeFileSync(join(edited, P.spec), GUARD_FIXTURE.spec.replace("shall stay with its holder", "shall stay with its first holder"));
     assert.deepEqual(
       guardOf(await treeOf(edited), GUARD_FIXTURE.guard).approval,
-      { state: "changed", changed: [`file ${P.a}`], added: [], gone: [] },
+      { state: "changed", changed: [`item ${GUARD_FIXTURE.rule}`], added: [], gone: [] },
       "[spec-view-74] an edited input reads changed, naming the input",
     );
 
@@ -227,13 +260,14 @@ test("specs.get carries the guards and guards.read serves their files over the p
     const unapproved = project({ [P.approval]: null });
     const none = guardOf(await treeOf(unapproved), GUARD_FIXTURE.guard);
     assert.equal(none.approval.state, "none", "[spec-view-74] no approval record reads none");
-    assert.ok(none.approval.added.includes(`file ${P.a}`), "[spec-view-74] every input is under added");
+    assert.ok(none.approval.added.includes(`item ${GUARD_FIXTURE.rule}`), "[spec-view-74] every input is under added");
     assert.deepEqual(none.problems, []);
 
     // The guard file naming a binding that is not there.
     const unbound = project({ [P.guardFile]: GUARD_FIXTURE.guardYaml.replace("binding: lock", "binding: nowhere") }, false);
     const unknown = guardOf(await treeOf(unbound), GUARD_FIXTURE.guard);
     assert.deepEqual(unknown.approval, { state: "unknown", changed: [], added: [], gone: [] }, "[spec-view-74] a guard with a problem reads unknown");
+    assert.deepEqual(unknown.checked, { model: "unknown", code: "unknown", versions: null, unreadable: null }, "[spec-view-74] and its check unknown");
     assert.deepEqual(unknown.problems, ["guards/bindings/nowhere: no such binding"], "[spec-view-74] the problem in the library's words");
     assert.equal(unknown.binding, null, "[spec-view-74] and no binding");
     assert.deepEqual(unknown.rule, at(GUARD_FIXTURE.rule), "[spec-view-74] the items are still read");
