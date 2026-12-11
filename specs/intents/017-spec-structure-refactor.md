@@ -37,4 +37,4 @@ Implement DR-012: one-file spec packages under `specs/packages/`, cross-package 
 
 ## References
 
-[1]: https://github.com/sublang-ai/spex/blob/cli-v7.0.0/specs/packages/scaffold.md#scaffold-47 "Spex scaffold-47"
+[1]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.1/specs/packages/scaffold.md#scaffold-47 "Spex scaffold-47"
