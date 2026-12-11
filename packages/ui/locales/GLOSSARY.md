@@ -116,3 +116,8 @@ Product names and the role names Playbook defines stay as authored; everything e
 | binding | 绑定 | how a guard tests the project's code |
 | kept fault | 留存缺陷 | the CLI's word; a defect kept as a patch that a guard must catch |
 | approved / not approved / changed since approval | 已批准 / 未批准 / 批准后已更改 | a guard's standing |
+| check record | 检查记录 | a guard's committed `checked.json`, which `spex verify` writes |
+| last check | 上次检查 | the guard block's row for its check record |
+| checked / not checked | 已检查 / 未检查 | a guard's check |
+| code changed since check / model changed since check | 检查后代码已改 / 检查后模型已改 | a guard's check |
+| model checked only / model not checked | 仅模型已检查 / 模型未检查 | a guard's check |

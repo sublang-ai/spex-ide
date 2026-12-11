@@ -3167,7 +3167,7 @@ export class CoreService {
           committedAt: await readRecordCommitTimes(project.path, this.runCommand),
         });
         // The guards are read with the tree, of one moment and one
-        // refresh (spec-view-74, DR-260).
+        // refresh (spec-view-74, DR-261).
         const read = readProjectGuards(project.path);
         return {
           ...tree,
