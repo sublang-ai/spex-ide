@@ -1276,7 +1276,7 @@ Where a real core pairs a working Git repository with records at a stand-in inst
 
 ## References
 
-[1]: https://github.com/sublang-ai/spex/blob/cli-v7.0.0/specs/packages/storage.md#storage-2 "Spex storage-2"
-[2]: https://github.com/sublang-ai/spex/blob/cli-v7.0.0/specs/packages/environments.md#environments-39 "Spex environments-39"
-[3]: https://github.com/sublang-ai/spex/blob/cli-v7.0.0/specs/packages/environments.md#environments-8 "Spex environments-8"
-[4]: https://github.com/sublang-ai/spex/blob/cli-v7.0.0/specs/packages/environments.md#environments-38 "Spex environments-38"
+[1]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.1/specs/packages/storage.md#storage-2 "Spex storage-2"
+[2]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.1/specs/packages/environments.md#environments-39 "Spex environments-39"
+[3]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.1/specs/packages/environments.md#environments-8 "Spex environments-8"
+[4]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.1/specs/packages/environments.md#environments-38 "Spex environments-38"
