@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// Guards in the spec view (DR-260): read a project's guards with the
+// Guards in the spec view (DR-261): read a project's guards with the
 // CLI library's `readGuards` beside the spec tree (spec-view-74), each
-// binding carrying the names of the files in its folder, and serve one
+// binding carrying the names of the files in its folder and each guard
+// how it stands against its check record, and serve one
 // of a guard's files read-only, confined to the project's `guards/`
 // directory (guards.read, spec-view-75). Sync fs, as specs.ts: the
 // reads are small and happen on request.
@@ -46,6 +47,7 @@ export function readProjectGuards(projectPath: string): ProjectGuards {
     };
   }
   return {
+    // Each entry as the library gives it, its `checked` included.
     guards: entries.map((entry) => ({
       ...entry,
       binding:

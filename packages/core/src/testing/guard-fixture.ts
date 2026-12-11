@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// A project holding two guards (spec-view-76, spec-view-78, DR-260):
+// A project holding two guards (spec-view-76, spec-view-78, DR-261):
 // a lock one user holds while others wait, its items in
 // `specs/packages/lock.md`, the guard lock-9 on its rule lock-3 with
 // two translations, their proofs and a kept fault, and the guard
@@ -10,10 +10,13 @@
 // (`src/guards/guards-fixture.test.ts` and
 // `guards-read.integration.test.ts` in the spex repository), so the
 // library reads them whole; nothing here runs TLC or Java. Approval
-// runs the installed CLI's `spex approve`.
+// runs the installed CLI's `spex approve`; a check record, where asked
+// for, is written as `spex verify` would write it of these files
+// (guards-75 in the spex repository), without running it.
 
 import { spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { installedSpexBin } from "./installed-spex.js";
@@ -347,11 +350,13 @@ export const GUARD_FIXTURE = {
     proofB: "guards/lock-9/proofs/b_proofs.tla",
     fault: "guards/lock-9/faults/grants-twice.patch",
     approval: "guards/lock-9/approval.json",
+    checked: "guards/lock-9/checked.json",
     secondGuardFile: "guards/lock-10/guard.yaml",
     secondA: "guards/lock-10/translations/a.tla",
     secondB: "guards/lock-10/translations/b.tla",
     secondProof: "guards/lock-10/proofs/a_proofs.tla",
     secondApproval: "guards/lock-10/approval.json",
+    secondChecked: "guards/lock-10/checked.json",
   },
 } as const;
 
@@ -388,14 +393,70 @@ export function approveGuard(projectDir: string, guard: string): void {
   }
 }
 
+/** The versions a seeded check record names for its model part. */
+export const GUARD_CHECK_VERSIONS = { spex: "7.0.0", tlc: "2.19", proofs: "1.6.0" } as const;
+
+function sha256(bytes: Buffer | string): string {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+function byText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/** The digest of a map from label to digest: the SHA-256 of its JSON,
+ * keys sorted and no white space (guards-75). */
+function mapDigest(map: Record<string, string>): string {
+  const sorted: Record<string, string> = {};
+  for (const key of Object.keys(map).sort(byText)) sorted[key] = map[key] as string;
+  return sha256(Buffer.from(JSON.stringify(sorted), "utf8"));
+}
+
+/** Write `guards/<guard>/checked.json` as `spex verify` writes it of
+ * the files now in `projectDir` (guards-75): the model part over the
+ * approval record's items, the guard file, the binding's declaration,
+ * the translations and the proofs; the code part over the binding's
+ * code, which in this fixture is `src/lock.mjs` alone (its `files`
+ * name `src` and it names no `code`). Needs the guard approved. */
+export function writeCheckRecord(projectDir: string, guard: string): void {
+  const read = (rel: string): Buffer => readFileSync(join(projectDir, ...rel.split("/")));
+  const approval = JSON.parse(read(`guards/${guard}/approval.json`).toString("utf8")) as {
+    inputs: Record<string, string>;
+  };
+  const model: Record<string, string> = {};
+  for (const [label, digest] of Object.entries(approval.inputs)) {
+    if (label.startsWith("item ")) model[label] = digest;
+  }
+  model["guard.yaml"] = sha256(read(`guards/${guard}/guard.yaml`));
+  model["binding.yaml"] = sha256(read(GUARD_FIXTURE.paths.declaration));
+  for (const rel of Object.keys(guardFixtureFiles())) {
+    const match = new RegExp(`^guards/${guard}/((?:translations|proofs)/[^/]+)$`).exec(rel);
+    if (match) model[match[1] as string] = sha256(read(rel));
+  }
+  const code = mapDigest({ [GUARD_FIXTURE.paths.src]: sha256(read(GUARD_FIXTURE.paths.src)) });
+  const record = {
+    code: { sha256: code },
+    format: 1,
+    model: {
+      proofs: GUARD_CHECK_VERSIONS.proofs,
+      sha256: mapDigest(model),
+      spex: GUARD_CHECK_VERSIONS.spex,
+      tlc: GUARD_CHECK_VERSIONS.tlc,
+    },
+  };
+  writeFileSync(join(projectDir, "guards", guard, "checked.json"), `${JSON.stringify(record, null, 2)}\n`);
+}
+
 /** Write the fixture's files into `projectDir` — the spec file, the
  * code and the `guards/` folders — and, where `approve` is true (the
- * default), approve the guards written with the installed CLI. `guards`
- * names which guards' folders are written, both by default; a guard
- * left out leaves its item in the spec file as a plain test item. */
+ * default), approve the guards written with the installed CLI; where
+ * `check` is true, also write each guard's check record as of these
+ * files (`writeCheckRecord`). `guards` names which guards' folders are
+ * written, both by default; a guard left out leaves its item in the
+ * spec file as a plain test item. */
 export function seedGuardFixture(
   projectDir: string,
-  options: { approve?: boolean; guards?: readonly string[] } = {},
+  options: { approve?: boolean; check?: boolean; guards?: readonly string[] } = {},
 ): void {
   const guards = options.guards ?? [GUARD_FIXTURE.guard, GUARD_FIXTURE.second];
   const omitted = [GUARD_FIXTURE.guard, GUARD_FIXTURE.second].filter((g) => !guards.includes(g));
@@ -407,5 +468,9 @@ export function seedGuardFixture(
   }
   if (options.approve !== false) {
     for (const guard of guards) approveGuard(projectDir, guard);
+  }
+  if (options.check === true) {
+    if (options.approve === false) throw new Error("a check record is seeded only for approved guards");
+    for (const guard of guards) writeCheckRecord(projectDir, guard);
   }
 }

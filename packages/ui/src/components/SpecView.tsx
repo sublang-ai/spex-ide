@@ -481,7 +481,7 @@ export function SpecView(props: SpecViewProps) {
   const citations = useMemo(() => buildCitationModel(tree.files), [tree]);
   const totals = useMemo(() => treeCounts(tree.files), [tree]);
   // Which items are rules and guard items, and each guard's standing
-  // (DR-260, spec-view-68).
+  // (DR-261, spec-view-68).
   const guardIndex = useMemo(
     () => buildGuardIndex(tree.guards, itemIndex),
     [tree, itemIndex],
