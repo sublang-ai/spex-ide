@@ -47,6 +47,7 @@ import {
   seedDemoHistory,
   seedDemoProject,
   seedGuardFixture,
+  GUARD_CHECK_VERSIONS,
   GUARD_FIXTURE,
   seedHistorySession,
   appendHistorySession,
@@ -76,7 +77,7 @@ import {
   type ServerShellOptions,
 } from "spex-server/dist/server.js";
 
-export { canonicalOrigin, expect, GUARD_FIXTURE };
+export { canonicalOrigin, expect, GUARD_CHECK_VERSIONS, GUARD_FIXTURE };
 
 /** The live lane: the machine's real adapters and Captain (DR-020). */
 export const LIVE = process.env.SPEX_E2E_LIVE === "1";
@@ -119,7 +120,8 @@ export interface AppOptions {
    * committed (spec-view-78) — the fixture's lock package
    * `specs/packages/lock.md`, its code `src/lock.mjs`, the binding
    * `guards/bindings/lock` and the guard lock-9 on its rule lock-3,
-   * approved by the installed CLI's `spex approve`.
+   * approved by the installed CLI's `spex approve`, with its check
+   * record as `spex verify` would write it of these files.
    */
   guard?: boolean;
   /** With `project`: this many intents already worked and closed
@@ -790,7 +792,7 @@ async function arrangeApp(
   if (options.project) seedDemoProject(projectDir);
   if (options.guard) {
     if (!options.project) throw new Error("guard needs project");
-    seedGuardFixture(projectDir, { approve: true, guards: [GUARD_FIXTURE.guard] });
+    seedGuardFixture(projectDir, { approve: true, check: true, guards: [GUARD_FIXTURE.guard] });
     git(projectDir, "add", "-A");
     git(
       projectDir,

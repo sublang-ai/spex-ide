@@ -25,6 +25,7 @@ import {
   approvalInput,
   citationSummary,
   groupOf,
+  guardCheck,
   guardItemId,
   guardStanding,
   guardStepText,
@@ -32,8 +33,11 @@ import {
   sectionGroup,
   worstStanding,
   GROUP_NAME,
+  CHECK_PHRASE,
+  CHECK_TONE,
   STANDING_PHRASE,
   type CitationModel,
+  type GuardCheck,
   type GuardIndex,
   type GuardStanding,
   type ItemLocation,
@@ -63,7 +67,7 @@ export const GROUP_TEXT: Record<SpecGroup, string> = {
 
 export const LINK_CLASS = "text-brand-600 hover:underline dark:text-brand-300";
 
-/** A guard's standing in the status tones (DR-260, DR-010 §8): ink
+/** A guard's standing in the status tones (DR-261, DR-010 §8): ink
  * where its inputs match its approval, the amber of a notice where it
  * waits for a person, the red of a failure where a part cannot be
  * read — text steps that clear 4.5:1 on either theme's surface
@@ -74,6 +78,35 @@ export const GUARD_TONE: Record<GuardStanding, string> = {
   none: "text-amber-700 dark:text-amber-300",
   broken: "text-red-700 dark:text-red-300",
 };
+
+/** A guard's check in the status tones (spec-view-79): emerald where
+ * its check record holds of model and code, the muted neutral where it
+ * has none, the standing's amber otherwise — text steps that clear
+ * 4.5:1 on either theme's surface (spec-view-77). */
+export const CHECK_TONE_CLASS: Record<GuardCheck, string> = Object.fromEntries(
+  (Object.keys(CHECK_TONE) as GuardCheck[]).map((check) => [
+    check,
+    CHECK_TONE[check] === "good"
+      ? "text-emerald-700 dark:text-emerald-300"
+      : CHECK_TONE[check] === "warn"
+        ? "text-amber-700 dark:text-amber-300"
+        : "text-neutral-500",
+  ]),
+) as Record<GuardCheck, string>;
+
+/** A guard's standing as its phrase, then its check where one is shown
+ * (spec-view-68, spec-view-79). */
+function standingWithCheck(guard: SpecGuardInfo): string {
+  const standing = STANDING_PHRASE[guardStanding(guard)]();
+  const check = guardCheck(guard);
+  return check === null
+    ? standing
+    : i18n._({
+        id: "{standing}, {check}",
+        values: { standing, check: CHECK_PHRASE[check]() },
+        comment: "a guard's standing, then its check, in a chip's title",
+      });
+}
 
 /** The chip's outline in its tone. */
 const GUARD_CHIP_BORDER: Record<GuardStanding, string> = {
@@ -100,12 +133,13 @@ function chipWord(standing: GuardStanding, rule: boolean): string {
   }
 }
 
-/** A guard's entry in a chip's name: its ID and its standing. */
+/** A guard's entry in a chip's name: its ID, its standing and its
+ * check. */
 function guardNamed(guard: SpecGuardInfo): string {
   return i18n._({
     id: "{guard} — {standing}",
-    values: { guard: guard.name, standing: STANDING_PHRASE[guardStanding(guard)]() },
-    comment: "a guard named in a chip's title: its ID, then its standing",
+    values: { guard: guard.name, standing: standingWithCheck(guard) },
+    comment: "a guard named in a chip's title: its ID, then its standing and any check",
   });
 }
 
@@ -461,8 +495,8 @@ function ItemRow({
   // A long id truncates rather than widening the row past the
   // outline pane (spec-view-55); the whole id rides the tooltip and
   // the accessible name the copy chip already carries.
-  // The chip's name says the standing in full, each guard by ID on a
-  // rule and the rule on a guard item (spec-view-68).
+  // The chip's name says the standing in full and the check, each
+  // guard by ID on a rule and the rule on a guard item (spec-view-68).
   const chipName =
     ruleGuards.length > 0
       ? i18n._({
@@ -478,12 +512,12 @@ function ItemRow({
         ? ownGuard.rule
           ? i18n._({
               id: "Guard of {rule} — {standing}",
-              values: { rule: ownGuard.rule.id, standing: STANDING_PHRASE[guardStanding(ownGuard)]() },
+              values: { rule: ownGuard.rule.id, standing: standingWithCheck(ownGuard) },
               comment: "a guard item's chip: the rule it guards, then its standing",
             })
           : i18n._({
               id: "Guard, no rule read — {standing}",
-              values: { standing: STANDING_PHRASE[guardStanding(ownGuard)]() },
+              values: { standing: standingWithCheck(ownGuard) },
               comment: "a guard item's chip where the guard names no rule that could be read",
             })
         : "";
@@ -816,10 +850,11 @@ function ItemRow({
   );
 }
 
-/** One guard in a rule's `guarded by` row: its link, its standing and
- * its counts of cases (spec-view-69). */
+/** One guard in a rule's `guarded by` row: its link, its standing, its
+ * check and its counts of cases (spec-view-69). */
 function GuardEntry({ guard, link }: { guard: SpecGuardInfo; link: ReactNode }) {
   const standing = guardStanding(guard);
+  const check = guardCheck(guard);
   const permitted = guard.cases.filter((entry) => entry.kind === "permitted").length;
   const forbidden = guard.cases.length - permitted;
   return (
@@ -829,6 +864,11 @@ function GuardEntry({ guard, link }: { guard: SpecGuardInfo; link: ReactNode }) 
     >
       {link}
       <span className={GUARD_TONE[standing]}>{STANDING_PHRASE[standing]()}</span>
+      {check !== null ? (
+        <span data-testid={`guard-entry-check-${guard.name}`} data-check={check} className={CHECK_TONE_CLASS[check]}>
+          {CHECK_PHRASE[check]()}
+        </span>
+      ) : null}
       {guard.cases.length > 0 ? (
         <span className="text-neutral-500">
           {i18n._({
@@ -866,8 +906,49 @@ function GuardRow({
 const COPY_CONTROL_CLASS =
   "rounded-md border border-neutral-300 px-2 py-0.5 text-xs text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800";
 
+/** A command as code with a control that copies it and acknowledges
+ * in words (spec-view-70). */
+function CommandCopy({
+  command,
+  testId,
+  copyTestId,
+  copied,
+  copyFailed,
+  onCopy,
+}: {
+  command: string;
+  testId: string;
+  copyTestId: string;
+  copied?: string;
+  copyFailed?: string;
+  onCopy?: (text: string) => void;
+}) {
+  return (
+    <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+      <code data-testid={testId} className="whitespace-nowrap font-mono">
+        {command}
+      </code>
+      {onCopy ? (
+        <button
+          type="button"
+          data-testid={copyTestId}
+          aria-label={i18n._("Copy command {command}", { command })}
+          onClick={() => onCopy(command)}
+          className={COPY_CONTROL_CLASS}
+        >
+          {copied === command
+            ? i18n._({ id: "Copied ✓", comment: "the copy control, just after it copied" })
+            : copyFailed === command
+              ? i18n._({ id: "Copy failed", comment: "the command could not be copied" })
+              : i18n._({ id: "Copy", comment: "copy the command to the clipboard" })}
+        </button>
+      ) : null}
+    </span>
+  );
+}
+
 /** The guard's own block under its guard item (spec-view-70): its
- * approval, cases with their steps and files, each row only where it
+ * approval, its last check, cases with their steps and files, each row only where it
  * holds an entry; it edits nothing. */
 function GuardBlock({
   guard,
@@ -888,6 +969,7 @@ function GuardBlock({
 }) {
   const [openCases, setOpenCases] = useState<ReadonlySet<number>>(new Set());
   const standing = guardStanding(guard);
+  const check = guardCheck(guard);
   const command = `spex approve ${guard.name}`;
   const kindWord = {
     changed: () => i18n._({ id: "changed", comment: "an input of a guard changed since its approval" }),
@@ -936,29 +1018,14 @@ function GuardBlock({
           );
         })}
         {standing === "changed" || standing === "none" ? (
-          <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-            <code
-              data-testid={`guard-command-${itemId}`}
-              className="whitespace-nowrap font-mono"
-            >
-              {command}
-            </code>
-            {onCopy ? (
-              <button
-                type="button"
-                data-testid={`guard-copy-${itemId}`}
-                aria-label={i18n._("Copy command {command}", { command })}
-                onClick={() => onCopy(command)}
-                className={COPY_CONTROL_CLASS}
-              >
-                {copied === command
-                  ? i18n._({ id: "Copied ✓", comment: "the copy control, just after it copied" })
-                  : copyFailed === command
-                    ? i18n._({ id: "Copy failed", comment: "the command could not be copied" })
-                    : i18n._({ id: "Copy", comment: "copy the command to the clipboard" })}
-              </button>
-            ) : null}
-          </span>
+          <CommandCopy
+            command={command}
+            testId={`guard-command-${itemId}`}
+            copyTestId={`guard-copy-${itemId}`}
+            copied={copied}
+            copyFailed={copyFailed}
+            onCopy={onCopy}
+          />
         ) : null}
         {standing === "broken"
           ? guard.problems.map((problem) => (
@@ -972,6 +1039,50 @@ function GuardBlock({
             ))
           : null}
       </GuardRow>
+      {check !== null ? (
+        // What the committed check record holds of the guard as it
+        // stands, directly after its approval (spec-view-70,
+        // spec-view-79); the view runs no check.
+        <GuardRow
+          testId={`guard-check-${itemId}`}
+          label={i18n._({ id: "last check", comment: "guard block row label: what the guard's committed check record holds of it as it stands" })}
+        >
+          <span
+            data-testid={`guard-check-phrase-${itemId}`}
+            data-check={check}
+            className={`font-medium ${CHECK_TONE_CLASS[check]}`}
+          >
+            {CHECK_PHRASE[check]()}
+          </span>
+          {guard.checked.versions ? (
+            <span data-testid={`guard-check-versions-${itemId}`} className="text-neutral-500">
+              {i18n._({
+                id: "Spex {spex} · TLC {tlc} · proofs {proofs}",
+                values: guard.checked.versions,
+                comment: "the versions of Spex, the TLC model checker and the proof system that checked the guard's model; keep the product names",
+              })}
+            </span>
+          ) : null}
+          {guard.checked.unreadable !== null ? (
+            <span data-testid={`guard-check-unreadable-${itemId}`} className="inline-flex min-w-0 flex-wrap items-center gap-1">
+              <span className="text-neutral-500">
+                {i18n._({ id: "checked.json cannot be read:", comment: "the guard's check record file cannot be read; its cause follows; keep the file name" })}
+              </span>
+              <code className="whitespace-pre-wrap break-words font-mono">{guard.checked.unreadable}</code>
+            </span>
+          ) : null}
+          {check !== "checked" ? (
+            <CommandCopy
+              command="spex verify"
+              testId={`guard-verify-${itemId}`}
+              copyTestId={`guard-verify-copy-${itemId}`}
+              copied={copied}
+              copyFailed={copyFailed}
+              onCopy={onCopy}
+            />
+          ) : null}
+        </GuardRow>
+      ) : null}
       {guard.cases.length > 0 ? (
         <GuardRow
           testId={`guard-cases-${itemId}`}

@@ -388,7 +388,7 @@ msgstr "{from} cites {to} {count, plural, one {# time} other {# times}}"
 msgid "{group} ({count})"
 msgstr "{group} ({count})"
 
-#. a guard named in a chip's title: its ID, then its standing
+#. a guard named in a chip's title: its ID, then its standing and any check
 #: src/components/SpecItemRows.tsx
 msgid "{guard} — {standing}"
 msgstr "{guard} — {standing}"
@@ -621,6 +621,11 @@ msgstr "{span} ago"
 #: src/components/PlaybookStages.tsx
 msgid "{stage} not found beside this playbook's module"
 msgstr "{stage} not found beside this playbook's module"
+
+#. a guard's standing, then its check, in a chip's title
+#: src/components/SpecItemRows.tsx
+msgid "{standing}, {check}"
+msgstr "{standing}, {check}"
 
 #: src/lib/space.ts
 msgid "{state} · last synced {at}"
@@ -1788,6 +1793,16 @@ msgstr "Check agent readiness"
 msgid "Check browser"
 msgstr "Check browser"
 
+#. a guard's check: its check record holds of its model and its code as they stand
+#: src/lib/spec-view-model.ts
+msgid "checked"
+msgstr "checked"
+
+#. the guard's check record file cannot be read; its cause follows; keep the file name
+#: src/components/SpecItemRows.tsx
+msgid "checked.json cannot be read:"
+msgstr "checked.json cannot be read:"
+
 #. sync step's name: reading what the Space holds
 #: src/lib/space.ts
 msgid "Checking"
@@ -2063,6 +2078,11 @@ msgstr "Closing cancels browser setup"
 #: src/lib/space.ts
 msgid "Code"
 msgstr "Code"
+
+#. a guard's check: its model is as checked, the code it depends on changed since
+#: src/lib/spec-view-model.ts
+msgid "code changed since check"
+msgstr "code changed since check"
 
 #: src/components/AgentCards.tsx
 msgid "Codex needs an official OpenAI key."
@@ -3983,6 +4003,11 @@ msgstr "Language"
 msgid "Last active {when}"
 msgstr "Last active {when}"
 
+#. guard block row label: what the guard's committed check record holds of it as it stands
+#: src/components/SpecItemRows.tsx
+msgid "last check"
+msgstr "last check"
+
 #: src/components/CompileBand.tsx
 msgid "last output {age}"
 msgstr "last output {age}"
@@ -4183,6 +4208,16 @@ msgstr "model"
 msgid "Model (optional)"
 msgstr "Model (optional)"
 
+#. a guard's check: its model changed since its check record was written
+#: src/lib/spec-view-model.ts
+msgid "model changed since check"
+msgstr "model changed since check"
+
+#. a guard's check: its check record holds of its model and has no code part
+#: src/lib/spec-view-model.ts
+msgid "model checked only"
+msgstr "model checked only"
+
 #: src/components/ModelField.tsx
 msgid "Model ID"
 msgstr "Model ID"
@@ -4191,6 +4226,11 @@ msgstr "Model ID"
 #: src/components/ModelDiscoveryStatus.tsx
 msgid "Model list unavailable: {reason}"
 msgstr "Model list unavailable: {reason}"
+
+#. a guard's check: its check record has a code part but no model part
+#: src/lib/spec-view-model.ts
+msgid "model not checked"
+msgstr "model not checked"
 
 #: src/components/ModelDiscoveryStatus.tsx
 msgid "Models reported by the installed runtime."
@@ -4562,6 +4602,11 @@ msgstr "not approved"
 #: src/components/SpecItemRows.tsx
 msgid "Not approved"
 msgstr "Not approved"
+
+#. a guard's check: it has no check record
+#: src/lib/spec-view-model.ts
+msgid "not checked"
+msgstr "not checked"
 
 #. a Sync tab's incoming section before any check
 #. a Sync tab's incoming section before any check
@@ -6721,6 +6766,11 @@ msgstr "Specs use an older format"
 #: src/components/SpecView.tsx
 msgid "specs/ is present but holds no spec files yet."
 msgstr "specs/ is present but holds no spec files yet."
+
+#. the versions of Spex, the TLC model checker and the proof system that checked the guard's model; keep the product names
+#: src/components/SpecItemRows.tsx
+msgid "Spex {spex} · TLC {tlc} · proofs {proofs}"
+msgstr "Spex {spex} · TLC {tlc} · proofs {proofs}"
 
 #: src/components/SettingsSurface.tsx
 msgid "Spex {version} · protocol {protocol}"
