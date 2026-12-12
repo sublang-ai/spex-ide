@@ -40,4 +40,4 @@ Close the v1 build: verify the real Playbook Captain shell through the Spex pipe
 
 ## References
 
-[1]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.1/specs/packages/release.md#release-14 "Spex release-14"
+[1]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/release.md#release-14 "Spex release-14"
