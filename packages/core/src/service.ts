@@ -147,6 +147,7 @@ import {
   resolveSpecPath,
   writeSpecFile,
 } from "./specs.js";
+import { readGuardFile, readProjectGuards } from "./guards.js";
 import { ArtifactFolderBusy, canonicalFolder, checkToolchain, compilePlaybook, compilerAgentOf, ENGINE_LINKS_EXCLUDE, type CompileResult, type LineSpawner, type ToolchainRuntime } from "./compile.js";
 import { browserAgent } from "./browser.js";
 import { ApplicationMedia } from "./media.js";
@@ -3162,9 +3163,26 @@ export class CoreService {
         if (!project) {
           throw noProject(command.projectId);
         }
-        return parseSpecTree(project.path, {
+        const tree = parseSpecTree(project.path, {
           committedAt: await readRecordCommitTimes(project.path, this.runCommand),
         });
+        // The guards are read with the tree, of one moment and one
+        // refresh (spec-view-74, DR-261).
+        const read = readProjectGuards(project.path);
+        return {
+          ...tree,
+          guards: read.guards,
+          notices: read.notice === undefined ? tree.notices : [...tree.notices, read.notice],
+        };
+      }
+      case "guards.read": {
+        const project = this.store.getProject(command.projectId);
+        if (!project) {
+          throw noProject(command.projectId);
+        }
+        const read = readGuardFile(project.path, command.path);
+        if (!read.ok) throw new CoreError(read.code, read.message);
+        return { path: read.path, text: read.text };
       }
       case "specs.read": {
         const project = this.store.getProject(command.projectId);

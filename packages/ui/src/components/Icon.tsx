@@ -115,6 +115,11 @@ const PATHS: Record<string, ReactNode> = {
   ),
   list: <path d="M3 4.5h10M3 8h10M3 11.5h10" />,
   hexagon: <path d="M8 2 13.2 5v6L8 14 2.8 11V5Z" />,
+  // A shield tells a guard's rule and its guard item; the standing is
+  // in its words and tone (spec-view-68, DR-261).
+  shield: (
+    <path d="M8 2 13 4v3.8c0 3-2.1 5.2-5 6.2-2.9-1-5-3.2-5-6.2V4Z" />
+  ),
 };
 
 export type IconName = keyof typeof PATHS;

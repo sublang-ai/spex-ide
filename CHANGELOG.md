@@ -17,6 +17,8 @@ source; run source with `npm ci` and `npm start` (desktop) or
 
 ### Added
 
+- The spec view shows which rules are guarded: a shield chip on a guarded rule and its guard item, each guard's approval and last check, its cases with their steps, and its model, proofs, binding and kept faults, which open in a read-only reader. A `Guarded only` lens narrows the outline to them. Needs the CLI `8.0.0-beta.2`, which the app now locks.
+
 - Fresh agent configs and new players use Claude Fable 5.2 with Opus 5.5 subagents or GPT-6 Astra with GPT-6.1 Sol subagents on their direct providers. Custom routes keep provider-selected models. The bundled compiler receives the selected subagent and independent Claude Ultracode setting.
 
 - Claude Ultracode can be set independently of reasoning effort. Existing Claude shorthand and Codex effort settings remain compatible.
