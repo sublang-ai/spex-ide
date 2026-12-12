@@ -383,3 +383,18 @@ test("parseCommand rejects a draft registration missing its fields", () => {
     assert.match(parsed.error, /bindings/);
   }
 });
+
+test("parseCommand accepts guards.read with a project and a path (spec-view-75)", () => {
+  const parsed = parseCommand({
+    type: "guards.read",
+    id: "g1",
+    projectId: "p1",
+    path: "guards/lock-9/translations/a.tla",
+  });
+  assert.ok(parsed.ok, parsed.ok ? "" : parsed.error);
+  if (parsed.ok && parsed.command.type === "guards.read") {
+    assert.equal(parsed.command.path, "guards/lock-9/translations/a.tla");
+  }
+  assert.ok(!parseCommand({ type: "guards.read", id: "g2", projectId: "p1" }).ok);
+  assert.ok(!parseCommand({ type: "guards.read", id: "g3", projectId: "p1", path: "" }).ok);
+});

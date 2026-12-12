@@ -1395,6 +1395,14 @@ export const commandSchema = z.discriminatedUnion("type", [
     baseVersion: z.string().min(1).optional(),
   }),
   z.object({
+    type: z.literal("guards.read"),
+    id,
+    projectId: z.string().min(1),
+    /** Path relative to the project's root, inside its guards/
+     * directory, as a guard's entry names it (spec-view-75). */
+    path: z.string().min(1),
+  }),
+  z.object({
     type: z.literal("intent.queue"),
     id,
     projectId: z.string().min(1),
@@ -1705,6 +1713,9 @@ export interface CommandResults {
   "specs.read": { markdown: string; version: string; mtime: number };
   /** The token and last change of the bytes written (spec-view-47). */
   "specs.write": { version: string; mtime: number };
+  /** A guard's file, read-only, as written, with its path from the
+   * project's root (spec-view-75, DR-261). */
+  "guards.read": { path: string; text: string };
   "intent.queue": IntentInfo;
   "intent.edit": IntentInfo;
   "intent.close": IntentInfo;
@@ -2024,6 +2035,109 @@ export interface SpecTreeState {
   notices: string[];
   /** When the tree was read, ms epoch. */
   readAt: number;
+  /** The project's guards, as `readGuards` of `@sublang/spex/guards`
+   * gives them, read with the tree (spec-view-74, DR-261): none where
+   * the project has no `guards/` folder or the library threw. Optional
+   * for older cores; `specs.get` always sets it. */
+  guards?: SpecGuardInfo[];
+}
+
+// ---------------------------------------------------------------------------
+// Guards in the spec view (DR-261): the library's GuardEntry, carried
+// structurally so the interface needs no import of the library.
+// ---------------------------------------------------------------------------
+
+/** A value of a step's params or effect: a set or a list is an array. */
+export type SpecGuardValue = boolean | number | string | null | SpecGuardValue[];
+
+/** A spec item by where it stands. */
+export interface SpecGuardItemRef {
+  id: string;
+  /** Relative to the project's root, with `/`. */
+  path: string;
+  /** The 1-based line of its heading. */
+  line: number;
+}
+
+export interface SpecGuardStep {
+  event: string;
+  params: Record<string, SpecGuardValue>;
+  /** The effect fields the step states; those it leaves out are not here. */
+  effect: Record<string, SpecGuardValue>;
+}
+
+export interface SpecGuardCase {
+  kind: "permitted" | "forbidden";
+  label: string;
+  /** The case in plain words, on one line. */
+  words: string;
+  /** Its steps, or null where none are read for it. */
+  steps: SpecGuardStep[] | null;
+}
+
+export interface SpecGuardFileRef {
+  name: string;
+  /** Relative to the project's root, with `/`. */
+  path: string;
+}
+
+export interface SpecGuardTranslationRef extends SpecGuardFileRef {
+  /** Its proof file's path, or null where it has none. */
+  proof: string | null;
+}
+
+/** The binding a guard names, with the names of the files directly in
+ * its folder, in name order (spec-view-74). */
+export interface SpecGuardBindingRef extends SpecGuardFileRef {
+  files: string[];
+}
+
+export type SpecGuardApprovalState = "approved" | "changed" | "none" | "unknown";
+
+export interface SpecGuardApproval {
+  state: SpecGuardApprovalState;
+  /** Input labels — `item <id>` or `file <path>` — in order. */
+  changed: string[];
+  added: string[];
+  gone: string[];
+}
+
+/** How one part of a guard's check record stands against the guard:
+ * `same` where its digest is the guard's now, `changed` where it is
+ * another, `none` where the record holds no such part, `unknown` where
+ * the guard is not read whole (spec-view-74, spec-view-79). */
+export type SpecGuardCheckedState = "same" | "changed" | "none" | "unknown";
+
+/** What the guard's committed check record `guards/<guard>/checked.json`
+ * says of the guard as it stands, as the library compares it. */
+export interface SpecGuardChecked {
+  /** The model `spex verify` checked and proved. */
+  model: SpecGuardCheckedState;
+  /** The code the guard passed on. */
+  code: SpecGuardCheckedState;
+  /** The versions of Spex, TLC and the proof system the record names
+   * for its model part; null where it holds none. */
+  versions: { spex: string; tlc: string; proofs: string } | null;
+  /** Why the record cannot be read, where it cannot; it then counts as
+   * none. */
+  unreadable: string | null;
+}
+
+export interface SpecGuardInfo {
+  /** Its folder's name, which is its guard item's ID. */
+  name: string;
+  item: SpecGuardItemRef | null;
+  rule: SpecGuardItemRef | null;
+  cited: SpecGuardItemRef[];
+  cases: SpecGuardCase[];
+  binding: SpecGuardBindingRef | null;
+  translations: SpecGuardTranslationRef[];
+  faults: SpecGuardFileRef[];
+  approval: SpecGuardApproval;
+  /** How the guard stands against its check record (spec-view-74). */
+  checked: SpecGuardChecked;
+  /** Each error that kept a part from being read, in the library's words. */
+  problems: string[];
 }
 
 // ---------------------------------------------------------------------------

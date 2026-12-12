@@ -34,4 +34,4 @@ Apply [DR-018](../decisions/018-one-contract-per-item.md): split [[meta-21](../m
 
 ## References
 
-[1]: https://github.com/sublang-ai/spex/blob/cli-v7.0.0/specs/packages/lint.md#lint-14 "Spex lint-14"
+[1]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/lint.md#lint-14 "Spex lint-14"

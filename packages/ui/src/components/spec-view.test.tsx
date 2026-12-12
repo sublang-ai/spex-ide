@@ -263,6 +263,7 @@ function Harness({
   onWriteSpec,
   onSeedExample,
   seedError,
+  onReadGuardFile,
 }: {
   tree?: SpecTreeState;
   loading?: boolean;
@@ -278,6 +279,7 @@ function Harness({
   ) => Promise<{ version: string }>;
   onSeedExample?: () => void;
   seedError?: string;
+  onReadGuardFile?: (path: string) => Promise<string>;
 }) {
   const [viewState, setViewState] = useState(initialSpecViewState);
   return (
@@ -290,6 +292,7 @@ function Harness({
       onWriteSpec={onWriteSpec}
       onSeedExample={onSeedExample}
       seedError={seedError}
+      onReadGuardFile={onReadGuardFile}
       viewState={viewState}
       onViewState={setViewState}
     />
@@ -3485,5 +3488,645 @@ describe("spec-view-53: the editor", () => {
     // The reader mounts before its read resolves: wait for the words.
     const reader = await screen.findByTestId("record-reader");
     await within(reader).findByText(/Accepted/);
+  });
+});
+
+// Guards in the spec view (spec-view-68 to spec-view-73), verified per
+// spec-view-77: a rule with an approved guard (door), a rule with two
+// guards of which one is changed since approval (lock), a guard not
+// approved and a guard with a problem and no rule (gate), and a
+// package with no guard (plain).
+describe("spec-view-77: guards in the spec view", () => {
+  const specItem = (
+    id: string,
+    group: "external" | "test",
+    firstLine: string,
+    cites: string[] = [],
+  ): SpecTreeState["files"][number]["items"][number] => ({
+    id,
+    group,
+    section: group === "test" ? "Verification" : "External Behavior",
+    firstLine,
+    text: cites.length
+      ? `${firstLine} ${cites.map((cite) => `[[${cite}](#${cite})]`).join(" ")}`
+      : firstLine,
+    cites,
+  });
+  const pkg = (
+    key: string,
+    items: SpecTreeState["files"][number]["items"],
+  ): SpecTreeState["files"][number] => ({
+    path: `specs/packages/${key}.md`,
+    key,
+    dir: "",
+    basename: key,
+    title: key,
+    intent: `The ${key} package.`,
+    notices: [],
+    items,
+  });
+  const at = (id: string, file: string, line: number) => ({
+    id,
+    path: `specs/packages/${file}.md`,
+    line,
+  });
+  type Guard = NonNullable<SpecTreeState["guards"]>[number];
+  const guard = (partial: Partial<Guard> & { name: string }): Guard => ({
+    item: null,
+    rule: null,
+    cited: [],
+    cases: [],
+    binding: null,
+    translations: [],
+    faults: [],
+    approval: { state: "approved", changed: [], added: [], gone: [] },
+    checked: { model: "none", code: "none", versions: null, unreadable: null },
+    problems: [],
+    ...partial,
+  });
+  const VERSIONS = { spex: "7.0.0", tlc: "2.19", proofs: "1.6.0" };
+  const take = (who: string, effect: Record<string, unknown> = {}) => ({
+    event: "take",
+    params: { who },
+    effect: effect as Record<string, never>,
+  });
+
+  const GUARDED: SpecTreeState = {
+    present: true,
+    legacy: false,
+    readAt: Date.now(),
+    notices: [],
+    decisions: [],
+    intents: [],
+    files: [
+      pkg("door", [
+        specItem("door-1", "external", "The door shall stay shut while locked."),
+        specItem("door-2", "test", "The door's guard.", ["door-1"]),
+      ]),
+      pkg("lock", [
+        specItem("lock-1", "external", "The lock shall be free at first."),
+        specItem("lock-4", "external", "The lock shall pass to the first waiting user."),
+        specItem("lock-10", "test", "The lock's first guard.", ["lock-4"]),
+        specItem("lock-11", "test", "The lock's second guard.", ["lock-4"]),
+      ]),
+      pkg("gate", [
+        specItem("gate-1", "external", "The gate shall open for a key."),
+        specItem("gate-2", "test", "The gate's guard.", ["gate-1"]),
+        specItem("gate-3", "test", "A guard whose binding is gone."),
+      ]),
+      pkg("plain", [specItem("plain-1", "external", "Nothing guards this.")]),
+    ],
+    guards: [
+      guard({
+        name: "door-2",
+        item: at("door-2", "door", 12),
+        rule: at("door-1", "door", 8),
+        cases: [
+          { kind: "permitted", label: "shut", words: "it stays shut", steps: [] },
+        ],
+        checked: { model: "same", code: "same", versions: VERSIONS, unreadable: null },
+      }),
+      guard({
+        name: "lock-10",
+        item: at("lock-10", "lock", 20),
+        rule: at("lock-4", "lock", 12),
+        cases: [
+          { kind: "permitted", label: "passes", words: "it passes", steps: [] },
+          { kind: "forbidden", label: "stays", words: "it stays", steps: [] },
+        ],
+        checked: { model: "same", code: "changed", versions: VERSIONS, unreadable: null },
+      }),
+      guard({
+        name: "lock-11",
+        item: at("lock-11", "lock", 30),
+        rule: at("lock-4", "lock", 12),
+        cases: [
+          {
+            kind: "permitted",
+            label: "a second taker waits",
+            words: "ann takes, bob takes",
+            steps: [
+              take("ann", { granted: true }),
+              {
+                event: "take",
+                params: { who: "bob", note: null },
+                effect: { granted: false, waiting: ["bob", "cy"] },
+              },
+              { event: "leave", params: {}, effect: {} },
+            ],
+          },
+          {
+            kind: "forbidden",
+            label: "a second taker gets the lock",
+            words: "the lock is granted twice",
+            steps: null,
+          },
+        ],
+        binding: {
+          name: "lock",
+          path: "guards/bindings/lock",
+          files: ["binding.mjs", "binding.yaml"],
+        },
+        translations: [
+          {
+            name: "a",
+            path: "guards/lock-11/translations/a.tla",
+            proof: "guards/lock-11/translations/a_proofs.tla",
+          },
+          { name: "b", path: "guards/lock-11/translations/b.tla", proof: null },
+        ],
+        faults: [{ name: "grants-twice", path: "guards/lock-11/faults/grants-twice.patch" }],
+        approval: {
+          state: "changed",
+          changed: ["item lock-4", "file guards/lock-11/translations/a.tla"],
+          added: ["file src/lock.mjs"],
+          gone: [],
+        },
+      }),
+      guard({
+        name: "gate-2",
+        item: at("gate-2", "gate", 14),
+        rule: at("gate-1", "gate", 8),
+        approval: { state: "none", changed: [], added: [], gone: [] },
+        checked: { model: "changed", code: "same", versions: VERSIONS, unreadable: null },
+      }),
+      guard({
+        name: "gate-3",
+        item: at("gate-3", "gate", 18),
+        approval: { state: "unknown", changed: [], added: [], gone: [] },
+        checked: { model: "unknown", code: "unknown", versions: null, unreadable: null },
+        problems: ["guards/bindings/nowhere: no such binding"],
+      }),
+    ],
+  };
+
+  const A_TLA = "---- MODULE a ----\n\tVARIABLE holder\n  Init == holder = \"none\"\n====\n";
+
+  const open = (...keys: string[]) => {
+    for (const key of keys) fireEvent.click(screen.getByTestId(`file-toggle-${key}`));
+  };
+  const expandItem = (id: string) =>
+    fireEvent.click(screen.getByTestId(`item-toggle-${id}`));
+
+  test("each rule and guard item carries the chip of its standing; an unguarded row none", () => {
+    render(<Harness tree={GUARDED} />);
+    open("door", "lock", "gate", "plain");
+    const expectations: [string, string, string, string, string][] = [
+      // The word and tone report the approval; the name adds the
+      // check after the standing, none where it is not shown.
+      ["door-1", "approved", "Guarded", "Guarded by door-2 — approved, checked", "text-neutral-800"],
+      ["door-2", "approved", "Guard", "Guard of door-1 — approved, checked", "text-neutral-800"],
+      // The worse of its two guards (spec-view-68).
+      [
+        "lock-4",
+        "changed",
+        "Guard changed",
+        "Guarded by lock-10 — approved, code changed since check, lock-11 — changed since approval, not checked",
+        "text-amber-700",
+      ],
+      ["lock-10", "approved", "Guard", "Guard of lock-4 — approved, code changed since check", "text-neutral-800"],
+      ["lock-11", "changed", "Guard changed", "Guard of lock-4 — changed since approval, not checked", "text-amber-700"],
+      ["gate-1", "none", "Not approved", "Guarded by gate-2 — not approved, model changed since check", "text-amber-700"],
+      ["gate-2", "none", "Not approved", "Guard of gate-1 — not approved, model changed since check", "text-amber-700"],
+      ["gate-3", "broken", "Guard broken", "Guard, no rule read — cannot be read", "text-red-700"],
+    ];
+    for (const [id, standing, word, name, tone] of expectations) {
+      const chip = screen.getByTestId(`guard-chip-${id}`);
+      expect(chip.getAttribute("data-standing")).toBe(standing);
+      expect(chip.textContent).toBe(word);
+      expect(chip.getAttribute("aria-label")).toBe(name);
+      expect(chip.getAttribute("title")).toBe(name);
+      expect(chip.className).toContain(tone);
+      // The glyph leads; below 28rem the word yields and the glyph stays.
+      expect(chip.firstElementChild?.tagName.toLowerCase()).toBe("svg");
+      expect(screen.getByTestId(`guard-chip-word-${id}`).className).toContain("hidden @md:inline");
+      // After the item's first line.
+      expect(before(screen.getByTestId(`item-toggle-${id}`), chip)).toBe(true);
+    }
+    expect(screen.queryByTestId("guard-chip-lock-1")).toBeNull();
+    expect(screen.queryByTestId("guard-chip-plain-1")).toBeNull();
+  });
+
+  test("activating a chip expands its row and moves focus onto its guard rows", () => {
+    render(<Harness tree={GUARDED} />);
+    open("lock");
+    fireEvent.click(screen.getByTestId("guard-chip-lock-4"));
+    expect(screen.getByTestId("item-toggle-lock-4").getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(screen.getByTestId("guard-rows-lock-4"));
+  });
+
+  test("the citation block holds guarded by and guards rows beside unchanged citations", () => {
+    render(<Harness tree={GUARDED} />);
+    open("lock", "gate");
+    expandItem("lock-4");
+    const guardedBy = screen.getByTestId("guarded-by-lock-4");
+    expect(guardedBy.textContent).toContain("guarded by");
+    const first = screen.getByTestId("guard-entry-lock-10");
+    const second = screen.getByTestId("guard-entry-lock-11");
+    expect(before(first, second)).toBe(true);
+    expect(first.textContent).toContain("approved");
+    expect(first.textContent).toContain("1 permitted · 1 forbidden");
+    // The check after the standing, in its tone, before the counts.
+    const firstCheck = screen.getByTestId("guard-entry-check-lock-10");
+    expect(firstCheck.textContent).toBe("code changed since check");
+    expect(firstCheck.className).toContain("text-amber-700");
+    expect(first.textContent).toBe("lock-10approvedcode changed since check1 permitted · 1 forbidden");
+    expect(screen.getByTestId("guard-entry-check-lock-11").textContent).toBe("not checked");
+    expect(screen.getByTestId("guard-entry-check-lock-11").className).toContain("text-neutral-500");
+    expect(second.textContent).toContain("changed since approval");
+    expect(second.textContent).toContain("1 permitted · 1 forbidden");
+    // The guard's link in the test group's colour.
+    const link = screen.getByTestId("guard-link-lock-4-guarded-by-lock-11");
+    expect(link.className).toContain("text-teal-700");
+    // Citations unchanged: both guard items still cite the rule.
+    expect(screen.getByTestId("inbound-lock-4").textContent).toContain("lock-10");
+    expect(screen.getByTestId("inbound-lock-4").textContent).toContain("lock-11");
+    // The rows stand in the citation block, after its citation rows.
+    const block = screen.getByTestId("citations-lock-4");
+    expect(within(block).getByTestId("guard-rows-lock-4")).toBeTruthy();
+    expect(before(screen.getByTestId("inbound-lock-4"), guardedBy)).toBe(true);
+
+    // The guard entry jumps to its guard item.
+    fireEvent.click(link);
+    expect(document.activeElement).toBe(screen.getByTestId("item-lock-11"));
+    const guards = screen.getByTestId("guards-row-lock-11");
+    expect(guards.textContent).toContain("guards");
+    const rule = screen.getByTestId("guard-link-lock-11-guards-lock-4");
+    expect(rule.className).toContain("text-sky-700");
+    expect(screen.getByTestId("cites-lock-11").textContent).toContain("lock-4");
+    fireEvent.click(rule);
+    expect(document.activeElement).toBe(screen.getByTestId("item-lock-4"));
+
+    // A guard reading no rule says so; its block stands though it
+    // cites nothing.
+    expandItem("gate-3");
+    expect(screen.getByTestId("guards-row-gate-3").textContent).toContain("no rule read");
+    expect(screen.queryByTestId("cites-gate-3")).toBeNull();
+  });
+
+  test("a guard item's block holds its approval, cases, model, proofs, binding and kept faults", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    render(<Harness tree={GUARDED} onReadGuardFile={async () => A_TLA} />);
+    open("lock", "gate");
+    expandItem("lock-11");
+    const approval = screen.getByTestId("guard-approval-lock-11");
+    expect(approval.textContent).toContain("approval");
+    expect(approval.textContent).toContain("changed since approval");
+    // Each input by its kind in words: an item as an in-view link, a
+    // guard's file as a link to the reader, another file as text.
+    const itemInput = screen.getByTestId("guard-input-lock-11-item lock-4");
+    expect(itemInput.textContent).toBe("changedlock-4");
+    expect(within(itemInput).getByTestId("guard-link-lock-11-approval-lock-4")).toBeTruthy();
+    const fileInput = screen.getByTestId(
+      "guard-input-lock-11-file guards/lock-11/translations/a.tla",
+    );
+    expect(
+      within(fileInput).getByTestId(
+        "guard-file-lock-11-approval-guards/lock-11/translations/a.tla",
+      ),
+    ).toBeTruthy();
+    const added = screen.getByTestId("guard-input-lock-11-file src/lock.mjs");
+    expect(added.textContent).toBe("addedsrc/lock.mjs");
+    expect(added.querySelector("button")).toBeNull();
+    // The command, copied and acknowledged in words.
+    expect(screen.getByTestId("guard-command-lock-11").textContent).toBe("spex approve lock-11");
+    fireEvent.click(screen.getByTestId("guard-copy-lock-11"));
+    await waitFor(() =>
+      expect(screen.getByTestId("guard-copy-lock-11").textContent).toBe("Copied ✓"),
+    );
+    expect(writeText).toHaveBeenCalledWith("spex approve lock-11");
+
+    // Cases closed at first; open, numbered steps with params and
+    // effect, or no steps read.
+    const firstCase = screen.getByTestId("guard-case-lock-11-0");
+    expect(firstCase.getAttribute("aria-expanded")).toBe("false");
+    expect(firstCase.textContent).toContain("permitted");
+    expect(firstCase.textContent).toContain("a second taker waits");
+    expect(screen.queryByTestId("guard-steps-lock-11-0")).toBeNull();
+    fireEvent.click(firstCase);
+    expect(firstCase.getAttribute("aria-expanded")).toBe("true");
+    const steps = [...screen.getByTestId("guard-steps-lock-11-0").querySelectorAll("code")].map(
+      (code) => code.textContent,
+    );
+    expect(steps).toEqual([
+      "1. take who=ann -> granted=true",
+      "2. take who=bob note=none -> granted=false waiting=[bob, cy]",
+      "3. leave",
+    ]);
+    const secondCase = screen.getByTestId("guard-case-lock-11-1");
+    expect(secondCase.textContent).toContain("forbidden");
+    fireEvent.click(secondCase);
+    expect(screen.getByTestId("guard-steps-lock-11-1").textContent).toBe("no steps read");
+
+    // The file rows by their file names.
+    expect(screen.getByTestId("guard-model-lock-11").textContent).toBe("modela.tlab.tla");
+    expect(screen.getByTestId("guard-proofs-lock-11").textContent).toBe("proofsa_proofs.tla");
+    expect(screen.getByTestId("guard-binding-lock-11").textContent).toBe(
+      "bindinglockbinding.mjsbinding.yaml",
+    );
+    expect(screen.getByTestId("guard-faults-lock-11").textContent).toBe(
+      "kept faultsgrants-twice.patch",
+    );
+
+    // Not approved: the command, no inputs; a problem in its own words
+    // as code, and no file rows where none hold a file.
+    expandItem("gate-2");
+    expect(screen.getByTestId("guard-approval-gate-2").textContent).toContain("not approved");
+    expect(screen.getByTestId("guard-command-gate-2").textContent).toBe("spex approve gate-2");
+    expandItem("gate-3");
+    expect(screen.getByTestId("guard-approval-gate-3").textContent).toContain("cannot be read");
+    const problem = screen.getByTestId("guard-problem-gate-3");
+    expect(problem.tagName.toLowerCase()).toBe("code");
+    expect(problem.textContent).toBe("guards/bindings/nowhere: no such binding");
+    expect(screen.queryByTestId("guard-command-gate-3")).toBeNull();
+    for (const row of ["cases", "model", "proofs", "binding", "faults"]) {
+      expect(screen.queryByTestId(`guard-${row}-gate-3`)).toBeNull();
+    }
+    // A rule carries no guard block.
+    expandItem("lock-4");
+    expect(screen.queryByTestId("guard-block-lock-4")).toBeNull();
+  });
+
+  test("a guard item's block holds the last check row after its approval, phrased by the record's parts", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    type Checked = Guard["checked"];
+    const withCheck = (checked: Checked): SpecTreeState => ({
+      ...GUARDED,
+      guards: GUARDED.guards!.map((entry) => (entry.name === "door-2" ? { ...entry, checked } : entry)),
+    });
+    const part = (model: Checked["model"], code: Checked["code"], unreadable: string | null = null): Checked => ({
+      model,
+      code,
+      versions: model === "same" || model === "changed" ? VERSIONS : null,
+      unreadable,
+    });
+    // The phrase table (spec-view-79), as the row reads it.
+    const matrix: [Checked, string, string][] = [
+      [part("same", "same"), "checked", "text-emerald-700"],
+      [part("same", "changed"), "code changed since check", "text-amber-700"],
+      [part("same", "none"), "model checked only", "text-amber-700"],
+      [part("changed", "same"), "model changed since check", "text-amber-700"],
+      [part("changed", "none"), "model changed since check", "text-amber-700"],
+      [part("none", "none"), "not checked", "text-neutral-500"],
+      [part("none", "same"), "model not checked", "text-amber-700"],
+      [part("none", "changed"), "model not checked", "text-amber-700"],
+    ];
+    for (const [checked, phrase, tone] of matrix) {
+      const { unmount } = render(<Harness tree={withCheck(checked)} />);
+      open("door");
+      expandItem("door-2");
+      const row = screen.getByTestId("guard-check-door-2");
+      expect(row.firstElementChild?.textContent).toBe("last check");
+      // Directly after the approval row (spec-view-70).
+      expect(screen.getByTestId("guard-approval-door-2").nextElementSibling).toBe(row);
+      const said = screen.getByTestId("guard-check-phrase-door-2");
+      expect(said.textContent, `${checked.model}/${checked.code}`).toBe(phrase);
+      expect(said.className).toContain(tone);
+      // The versions of the model part, where the record holds one.
+      const versions = screen.queryByTestId("guard-check-versions-door-2");
+      if (checked.versions) expect(versions?.textContent).toBe("Spex 7.0.0 · TLC 2.19 · proofs 1.6.0");
+      else expect(versions).toBeNull();
+      expect(versions?.className ?? "text-neutral-500").toContain("text-neutral-500");
+      // `spex verify` for every phrase but checked, with its copy control.
+      if (phrase === "checked") {
+        expect(screen.queryByTestId("guard-verify-door-2")).toBeNull();
+      } else {
+        expect(screen.getByTestId("guard-verify-door-2").textContent).toBe("spex verify");
+        expect(screen.getByTestId("guard-verify-door-2").tagName.toLowerCase()).toBe("code");
+      }
+      expect(screen.queryByTestId("guard-check-unreadable-door-2")).toBeNull();
+      unmount();
+    }
+
+    // A record that cannot be read counts as none, with its cause as
+    // code; the command copies and acknowledges in words.
+    const { unmount } = render(
+      <Harness tree={withCheck(part("none", "none", "not readable as JSON"))} />,
+    );
+    open("door");
+    expandItem("door-2");
+    expect(screen.getByTestId("guard-check-phrase-door-2").textContent).toBe("not checked");
+    const unreadable = screen.getByTestId("guard-check-unreadable-door-2");
+    expect(unreadable.textContent).toBe("checked.json cannot be read:not readable as JSON");
+    expect(unreadable.querySelector("code")?.textContent).toBe("not readable as JSON");
+    fireEvent.click(screen.getByTestId("guard-verify-copy-door-2"));
+    await waitFor(() =>
+      expect(screen.getByTestId("guard-verify-copy-door-2").textContent).toBe("Copied ✓"),
+    );
+    expect(writeText).toHaveBeenCalledWith("spex verify");
+    unmount();
+
+    // A guard not read whole shows no check: no row, nothing in its
+    // `guarded by` entry.
+    render(<Harness tree={withCheck(part("unknown", "unknown"))} />);
+    open("door", "gate");
+    expandItem("door-2");
+    expect(screen.getByTestId("guard-approval-door-2")).toBeTruthy();
+    expect(screen.queryByTestId("guard-check-door-2")).toBeNull();
+    expandItem("door-1");
+    expect(screen.queryByTestId("guard-entry-check-door-2")).toBeNull();
+    expect(screen.getByTestId("guard-chip-door-1").getAttribute("aria-label")).toBe("Guarded by door-2 — approved");
+    expandItem("gate-3");
+    expect(screen.queryByTestId("guard-check-gate-3")).toBeNull();
+  });
+
+  test("a file's link opens the reader with its text; a fetch in flight and a failure show; Back restores focus", async () => {
+    let fail = true;
+    let release: (text: string) => void = () => {};
+    const reads: string[] = [];
+    const onReadGuardFile = (path: string) => {
+      reads.push(path);
+      if (reads.length === 1) {
+        return new Promise<string>((resolve) => {
+          release = resolve;
+        });
+      }
+      if (fail) {
+        fail = false;
+        return Promise.reject(new Error("guards/lock-11/translations/a.tla: no such file"));
+      }
+      return Promise.resolve(A_TLA);
+    };
+    render(<Harness tree={GUARDED} onReadGuardFile={onReadGuardFile} />);
+    open("lock");
+    expandItem("lock-11");
+    const path = "guards/lock-11/translations/a.tla";
+    const link = screen.getByTestId(`guard-file-lock-11-model-${path}`);
+    act(() => link.focus());
+    fireEvent.click(link);
+    const reader = screen.getByTestId("guard-file-reader");
+    expect(within(reader).getByRole("heading").textContent).toBe(path);
+    expect(reader.textContent).toContain("reading");
+    expect(document.activeElement).toBe(screen.getByTestId("guard-file-back"));
+    await act(async () => release(A_TLA));
+    const text = screen.getByTestId("guard-file-text");
+    expect(text.tagName.toLowerCase()).toBe("pre");
+    expect(text.textContent).toBe(A_TLA);
+    expect(screen.queryByTestId("reader-edit")).toBeNull();
+    fireEvent.click(screen.getByTestId("guard-file-back"));
+    expect(screen.queryByTestId("guard-file-reader")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByTestId(`guard-file-lock-11-model-${path}`));
+
+    // A failed read shows in words with a retry.
+    fireEvent.click(screen.getByTestId(`guard-file-lock-11-model-${path}`));
+    await waitFor(() =>
+      expect(screen.getByTestId("guard-file-reader").textContent).toContain("no such file"),
+    );
+    fireEvent.click(screen.getByTestId("guard-file-retry"));
+    await waitFor(() => expect(screen.getByTestId("guard-file-text").textContent).toBe(A_TLA));
+    expect(reads).toEqual([path, path, path]);
+  });
+
+  test("Guarded only narrows to rules and guard items, with the filters and the search", () => {
+    render(<Harness tree={GUARDED} />);
+    const lens = screen.getByTestId("filter-guarded");
+    expect(lens.textContent).toContain("Guarded only");
+    expect(lens.textContent).toContain("5");
+    expect(lens.getAttribute("aria-pressed")).toBe("false");
+    // After the group filters.
+    expect(before(screen.getByTestId("filter-test"), lens)).toBe(true);
+    fireEvent.click(lens);
+    expect(lens.getAttribute("aria-pressed")).toBe("true");
+    expect(lens.className).toContain("text-neutral-800");
+    // Packages holding none leave; those holding one auto-expand.
+    expect(screen.queryByTestId("file-plain")).toBeNull();
+    expect(screen.getByTestId("file-toggle-lock").getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByTestId("item-lock-4")).toBeTruthy();
+    expect(screen.queryByTestId("item-lock-1")).toBeNull();
+    // With a group filter: the rules leave, the guard items stay.
+    fireEvent.click(screen.getByTestId("filter-external"));
+    expect(screen.queryByTestId("item-lock-4")).toBeNull();
+    expect(screen.getByTestId("item-lock-11")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("filter-external"));
+    // With the search: only what both show.
+    fireEvent.change(searchInput(), { target: { value: "first" } });
+    expect(screen.getByTestId("item-lock-4")).toBeTruthy();
+    expect(screen.getByTestId("item-lock-10")).toBeTruthy();
+    expect(screen.queryByTestId("item-lock-11")).toBeNull();
+    expect(screen.queryByTestId("item-lock-1")).toBeNull();
+    expect(screen.queryByTestId("file-door")).toBeNull();
+    // Off again, and the expansion was never persisted.
+    fireEvent.change(searchInput(), { target: { value: "" } });
+    fireEvent.click(lens);
+    expect(screen.getByTestId("file-plain")).toBeTruthy();
+    expect(screen.getByTestId("file-toggle-lock").getAttribute("aria-expanded")).toBe("false");
+    cleanup();
+    render(<Harness />);
+    expect(screen.queryByTestId("filter-guarded")).toBeNull();
+  });
+
+  test("each package counts its guards after its rollup in its worst standing's tone", () => {
+    render(<Harness tree={GUARDED} />);
+    const door = screen.getByTestId("guard-count-door");
+    expect(door.textContent).toBe("Guards (1)");
+    expect(door.className).toContain("text-neutral-500");
+    expect(door.getAttribute("aria-label")).toBe("1 guard: 1 approved");
+    const lock = screen.getByTestId("guard-count-lock");
+    expect(lock.textContent).toBe("Guards (2)");
+    expect(lock.className).toContain("text-amber-700");
+    expect(lock.getAttribute("aria-label")).toBe("2 guards: 1 changed since approval, 1 approved");
+    expect(lock.getAttribute("title")).toBe(lock.getAttribute("aria-label"));
+    const gate = screen.getByTestId("guard-count-gate");
+    expect(gate.textContent).toBe("Guards (2)");
+    expect(gate.className).toContain("text-red-700");
+    expect(gate.getAttribute("aria-label")).toBe("2 guards: 1 cannot be read, 1 not approved");
+    expect(before(screen.getByTestId("rollup-lock"), lock)).toBe(true);
+    expect(screen.queryByTestId("guard-count-plain")).toBeNull();
+  });
+
+  // DR-026 §3: each guard tone, computed against the surface.
+  test("every guard tone clears its contrast floor in both themes", () => {
+    render(<Harness tree={GUARDED} />);
+    open("door", "lock", "gate");
+    fireEvent.click(screen.getByTestId("filter-guarded"));
+    // Tailwind's oklch tokens as sRGB, and the house's own.
+    const TOKENS: Record<string, { light: string; dark: string }> = {
+      "neutral-200": { light: "#e3ded5", dark: "#e3ded5" },
+      "neutral-300": { light: "#d8d2c6", dark: "#d8d2c6" },
+      "neutral-400": { light: "#a3a3a3", dark: "#a3a3a3" },
+      "neutral-500": { light: "#696969", dark: "#949494" },
+      "neutral-700": { light: "#404040", dark: "#404040" },
+      "neutral-800": { light: "#262626", dark: "#262626" },
+      "neutral-100": { light: "#efeae2", dark: "#efeae2" },
+      "amber-700": { light: "#bb4d00", dark: "#bb4d00" },
+      "amber-300": { light: "#ffd230", dark: "#ffd230" },
+      "red-700": { light: "#c10007", dark: "#c10007" },
+      "red-300": { light: "#ffa2a2", dark: "#ffa2a2" },
+      "emerald-700": { light: "#007a55", dark: "#007a55" },
+      "emerald-300": { light: "#5ee9b5", dark: "#5ee9b5" },
+    };
+    const SURFACE = { light: "#f7f4ef", dark: "#0a0a0a" };
+    const luminance = (hex: string) => {
+      const channel = (i: number) => {
+        const value = parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255;
+        return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+      };
+      return 0.2126 * channel(0) + 0.7152 * channel(1) + 0.0722 * channel(2);
+    };
+    const ratio = (a: string, b: string) => {
+      const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+      return (high + 0.05) / (low + 0.05);
+    };
+    const paint = (
+      classes: string,
+      property: "text" | "border" | "bg",
+      theme: "light" | "dark",
+    ): string => {
+      const pattern = new RegExp(
+        `(^|\\s)${theme === "dark" ? "dark:" : ""}${property}-((neutral|amber|red|emerald)-(\\d+))(?=\\s|$)`,
+        "g",
+      );
+      const last = [...classes.matchAll(pattern)].pop();
+      if (!last) throw new Error(`no ${theme} ${property} token in "${classes}"`);
+      const token = TOKENS[last[2]!];
+      if (!token) throw new Error(`unknown token ${last[2]}`);
+      return token[theme];
+    };
+    const chips = ["door-1", "lock-4", "gate-2", "gate-3"].map(
+      (id) => screen.getByTestId(`guard-chip-${id}`).className,
+    );
+    const counts = ["door", "lock", "gate"].map(
+      (key) => screen.getByTestId(`guard-count-${key}`).className,
+    );
+    const lens = screen.getByTestId("filter-guarded").className;
+    // Each check's tone (spec-view-79): emerald, amber and the muted
+    // neutral, from the guarded by entries.
+    fireEvent.click(screen.getByTestId("filter-guarded"));
+    expandItem("door-1");
+    expandItem("lock-4");
+    const checks = ["door-2", "lock-10", "lock-11"].map(
+      (name) => screen.getByTestId(`guard-entry-check-${name}`).className,
+    );
+    expect(checks[0]).toContain("text-emerald-700");
+    for (const theme of ["light", "dark"] as const) {
+      const ground = SURFACE[theme];
+      for (const chip of chips) {
+        // The word: the 4.5:1 text floor; the outline: the 3:1 floor.
+        expect(ratio(paint(chip, "text", theme), ground)).toBeGreaterThanOrEqual(4.5);
+        expect(ratio(paint(chip, "border", theme), ground)).toBeGreaterThanOrEqual(3);
+      }
+      for (const count of counts) {
+        expect(ratio(paint(count, "text", theme), ground)).toBeGreaterThanOrEqual(4.5);
+      }
+      for (const check of checks) {
+        // The muted neutral is one class, its token the house's own in
+        // each theme.
+        const text =
+          theme === "dark" && !check.includes("dark:text-")
+            ? TOKENS[/(?:^|\s)text-(neutral-\d+)/.exec(check)![1]!]!.dark
+            : paint(check, "text", theme);
+        expect(ratio(text, ground)).toBeGreaterThanOrEqual(4.5);
+      }
+      // The pressed lens, its ink on its own fill.
+      expect(ratio(paint(lens, "text", theme), paint(lens, "bg", theme))).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });

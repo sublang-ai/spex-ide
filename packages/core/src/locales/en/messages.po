@@ -1443,6 +1443,11 @@ msgstr "GitHub CLI is not authenticated. Run `gh auth login`."
 msgid "Give this computer access, then Retry"
 msgstr "Give this computer access, then Retry"
 
+#. Spec notice: the project's guards were not read; the library's own words follow
+#: src/guards.ts
+msgid "guards could not be read: {reason}"
+msgstr "guards could not be read: {reason}"
+
 #. Spec notice; `H1` is the markdown top heading and both names are the file's own
 #: src/specs.ts
 msgid "H1 identifier \"{identifier}\" disagrees with basename \"{basename}\""
@@ -1835,6 +1840,11 @@ msgstr "No folder for {name} at {path} — npx @sublang/spex export {name} [--sp
 msgid "No GitHub remote — run {command} to see issues and PRs"
 msgstr "No GitHub remote — run {command} to see issues and PRs"
 
+#. Refusal: nothing readable stands at the path under guards/
+#: src/guards.ts
+msgid "no guard file at {path}"
+msgstr "no guard file at {path}"
+
 #. Refusal: no intent of this id is in the ledger
 #. Refusal: no intent of this id is in the ledger
 #. Refusal: no intent of this id is in the ledger
@@ -1966,6 +1976,11 @@ msgstr "only a closed intent leaves history"
 msgid "only a finished intent confirms done"
 msgstr "only a finished intent confirms done"
 
+#. Refusal; `guards/` is the directory's name and stays as it is
+#: src/guards.ts
+msgid "only files under guards/ can be read"
+msgstr "only files under guards/ can be read"
+
 #. compile phase: slc optimizes the spec items
 #: src/authoring.ts
 msgid "Optimize"
@@ -1996,6 +2011,11 @@ msgstr "parse failed: {message}"
 msgid "path {path} needs explicit rebinding"
 msgstr "path {path} needs explicit rebinding"
 
+#. Refusal: the path asked for leads out of the guards/ directory
+#: src/guards.ts
+msgid "path may not escape guards/"
+msgstr "path may not escape guards/"
+
 #. Refusal: the path asked for leads out of the specs/ directory
 #: src/specs.ts
 msgid "path may not escape specs/"
@@ -2006,11 +2026,21 @@ msgstr "path may not escape specs/"
 msgid "path must be relative to specs/"
 msgstr "path must be relative to specs/"
 
+#. Refusal: a guard's file is named by its path from the project's root
+#: src/guards.ts
+msgid "path must be relative to the project"
+msgstr "path must be relative to the project"
+
 #. Refusal: another project holds the folder this binding names
 #. Refusal: another project holds the folder this binding names
 #: src/store.ts
 msgid "path or alias already belongs to another project"
 msgstr "path or alias already belongs to another project"
+
+#. Refusal: a link made the path leave the project's guards/ directory
+#: src/guards.ts
+msgid "path resolves outside guards/"
+msgstr "path resolves outside guards/"
 
 #. Refusal: a link made the path leave the project
 #: src/specs.ts
@@ -2651,6 +2681,16 @@ msgstr "The core is stopping."
 #: src/media-transfers.ts
 msgid "The file has not finished uploading."
 msgstr "The file has not finished uploading."
+
+#. Refusal: a guard's file holds bytes that are not text, so it is not shown
+#: src/guards.ts
+msgid "the file is not UTF-8 text"
+msgstr "the file is not UTF-8 text"
+
+#. Refusal: a guard's file is too large to show; MiB is the binary megabyte
+#: src/guards.ts
+msgid "the file is over 1 MiB"
+msgstr "the file is over 1 MiB"
 
 #. Refusal: the applet's package is in spex.lock, but its installed files or its folder are missing here; Install is the Packages tab's control
 #: src/service.ts
