@@ -46,6 +46,9 @@ import {
   demoScript,
   seedDemoHistory,
   seedDemoProject,
+  seedGuardFixture,
+  GUARD_CHECK_VERSIONS,
+  GUARD_FIXTURE,
   seedHistorySession,
   appendHistorySession,
   interruptDemoSession,
@@ -74,7 +77,7 @@ import {
   type ServerShellOptions,
 } from "spex-server/dist/server.js";
 
-export { canonicalOrigin, expect };
+export { canonicalOrigin, expect, GUARD_CHECK_VERSIONS, GUARD_FIXTURE };
 
 /** The live lane: the machine's real adapters and Captain (DR-020). */
 export const LIVE = process.env.SPEX_E2E_LIVE === "1";
@@ -112,6 +115,15 @@ export interface AppOptions {
    * neither "remote" nor "space" in it.
    */
   codeRemote?: boolean;
+  /**
+   * With `project`: one guard written into the demo project and
+   * committed (spec-view-78) — the fixture's lock package
+   * `specs/packages/lock.md`, its code `src/lock.mjs`, the binding
+   * `guards/bindings/lock` and the guard lock-9 on its rule lock-3,
+   * approved by the installed CLI's `spex approve`, with its check
+   * record as `spex verify` would write it of these files.
+   */
+  guard?: boolean;
   /** With `project`: this many intents already worked and closed
    * done, written into the state root before boot — a History longer
    * than one intent page with nothing run. */
@@ -778,6 +790,18 @@ async function arrangeApp(
   const dataDir = join(scratch, "state");
   const projectDir = join(scratch, "demo-project");
   if (options.project) seedDemoProject(projectDir);
+  if (options.guard) {
+    if (!options.project) throw new Error("guard needs project");
+    seedGuardFixture(projectDir, { approve: true, check: true, guards: [GUARD_FIXTURE.guard] });
+    git(projectDir, "add", "-A");
+    git(
+      projectDir,
+      "-c", "user.name=Spex Demo",
+      "-c", "user.email=demo@example.invalid",
+      "-c", "commit.gpgsign=false",
+      "commit", "-q", "-m", "guard",
+    );
+  }
   // The code's own remote, a bare path the project names before it is
   // registered, which the registration writes into `project.json`.
   let codeOrigin: string | undefined;

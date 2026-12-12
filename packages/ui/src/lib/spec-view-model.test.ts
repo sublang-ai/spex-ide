@@ -8,17 +8,33 @@
 // resolution. No DOM.
 
 import { describe, expect, test } from "vitest";
-import type { SpecFileInfo, SpecItemInfo } from "@sublang/spex-core/protocol";
+import type {
+  SpecFileInfo,
+  SpecGuardInfo,
+  SpecItemInfo,
+} from "@sublang/spex-core/protocol";
 
 import {
   ancestorKeys,
   buildCitationModel,
   buildDirTree,
+  buildGuardIndex,
   buildItemIndex,
   citationSummary,
+  guardCheck,
+  guardStanding,
+  guardStepText,
+  guardValueText,
+  initialSpecViewState,
+  narrowedFiles,
+  normalizeSpecViewState,
+  worstStanding,
   groupOf,
   linkItemTargets,
   recordForHref,
+  CHECK_PHRASE,
+  CHECK_TONE,
+  type GuardCheck,
 } from "./spec-view-model.js";
 
 function item(
@@ -267,5 +283,154 @@ describe("linkItemTargets", () => {
     expect(linkItemTargets("docs", "https://example.com")).toEqual([]);
     expect(linkItemTargets("readme", "README.md")).toEqual([]);
     expect(linkItemTargets("section", "auth.md#sign-in")).toEqual([]);
+  });
+});
+
+describe("guards: standing, index and the lens (spec-view-68, spec-view-72, spec-view-73)", () => {
+  const guard = (
+    partial: Partial<SpecGuardInfo> & { name: string },
+  ): SpecGuardInfo => ({
+    item: null,
+    rule: null,
+    cited: [],
+    cases: [],
+    binding: null,
+    translations: [],
+    faults: [],
+    approval: { state: "approved", changed: [], added: [], gone: [] },
+    checked: { model: "none", code: "none", versions: null, unreadable: null },
+    problems: [],
+    ...partial,
+  });
+  const ref = (id: string) => ({ id, path: "specs/packages/x.md", line: 1 });
+
+  test("a guard's check is phrased by its record's parts, none shown where unknown (spec-view-79)", () => {
+    type State = SpecGuardInfo["checked"]["model"];
+    const of = (model: State, code: State) =>
+      guardCheck({ checked: { model, code, versions: null, unreadable: null } });
+    const cases: [State, State, GuardCheck | null][] = [
+      ["same", "same", "checked"],
+      ["same", "changed", "codeChanged"],
+      ["same", "none", "modelOnly"],
+      ["changed", "same", "modelChanged"],
+      ["changed", "changed", "modelChanged"],
+      ["changed", "none", "modelChanged"],
+      ["none", "none", "notChecked"],
+      ["none", "same", "modelNotChecked"],
+      ["none", "changed", "modelNotChecked"],
+      ["unknown", "unknown", null],
+      ["unknown", "same", null],
+    ];
+    for (const [model, code, check] of cases) expect(of(model, code), `${model}/${code}`).toBe(check);
+    expect(CHECK_PHRASE.checked()).toBe("checked");
+    expect(CHECK_PHRASE.codeChanged()).toBe("code changed since check");
+    expect(CHECK_PHRASE.modelOnly()).toBe("model checked only");
+    expect(CHECK_PHRASE.modelChanged()).toBe("model changed since check");
+    expect(CHECK_PHRASE.notChecked()).toBe("not checked");
+    expect(CHECK_PHRASE.modelNotChecked()).toBe("model not checked");
+    expect(CHECK_TONE).toEqual({
+      checked: "good",
+      codeChanged: "warn",
+      modelOnly: "warn",
+      modelChanged: "warn",
+      notChecked: "muted",
+      modelNotChecked: "warn",
+    });
+    // A core older than the check record sends no `checked`.
+    expect(guardCheck({} as SpecGuardInfo)).toBeNull();
+  });
+
+  test("a problem breaks a guard; an unknown approval reads broken; worst first", () => {
+    const approved = guard({ name: "a-1" });
+    const changed = guard({
+      name: "a-2",
+      approval: { state: "changed", changed: ["item a-1"], added: [], gone: [] },
+    });
+    const none = guard({
+      name: "a-3",
+      approval: { state: "none", changed: [], added: [], gone: [] },
+    });
+    const unknown = guard({
+      name: "a-4",
+      approval: { state: "unknown", changed: [], added: [], gone: [] },
+    });
+    const problem = guard({ name: "a-5", problems: ["no such binding"] });
+    expect([approved, changed, none, unknown, problem].map(guardStanding)).toEqual([
+      "approved",
+      "changed",
+      "none",
+      "broken",
+      "broken",
+    ]);
+    expect(worstStanding([approved, none])).toBe("none");
+    expect(worstStanding([none, changed, approved])).toBe("changed");
+    expect(worstStanding([approved, problem])).toBe("broken");
+    expect(worstStanding([])).toBeUndefined();
+  });
+
+  test("the index names rules and guard items, counting each guard once per package", () => {
+    const files = [
+      file({
+        key: "lock",
+        items: [
+          item({ id: "lock-3" }),
+          item({ id: "lock-9", group: "test" }),
+          item({ id: "lock-10", group: "test" }),
+        ],
+      }),
+      file({ key: "other", items: [item({ id: "other-1" })] }),
+    ];
+    const index = buildGuardIndex(
+      [
+        guard({ name: "lock-9", item: ref("lock-9"), rule: ref("other-1") }),
+        guard({ name: "lock-10", item: ref("lock-10"), rule: ref("lock-3") }),
+        guard({ name: "lock-11", rule: ref("lock-3") }),
+      ],
+      buildItemIndex(files),
+    );
+    expect(index.guards.map((entry) => entry.name)).toEqual(["lock-10", "lock-11", "lock-9"]);
+    expect(index.asRule.get("lock-3")?.map((entry) => entry.name)).toEqual(["lock-10", "lock-11"]);
+    expect(index.asItem.get("lock-9")?.name).toBe("lock-9");
+    // A guard whose item was not read is keyed by its name.
+    expect(index.asItem.get("lock-11")?.name).toBe("lock-11");
+    expect(index.perFile.get("lock")?.map((entry) => entry.name)).toEqual([
+      "lock-10",
+      "lock-11",
+      "lock-9",
+    ]);
+    expect(index.perFile.get("other")?.map((entry) => entry.name)).toEqual(["lock-9"]);
+  });
+
+  test("a step reads as one code line; values as text, none, or bracketed lists", () => {
+    expect(guardValueText(null)).toBe("none");
+    expect(guardValueText(["a", ["b", 2]])).toBe("[a, [b, 2]]");
+    expect(
+      guardStepText({
+        event: "take",
+        params: { who: "ann", seen: [] },
+        effect: { granted: true },
+      }),
+    ).toBe("take who=ann seen=[] -> granted=true");
+    expect(guardStepText({ event: "leave", params: {}, effect: {} })).toBe("leave");
+  });
+
+  test("the lens narrows packages alike with the filters and the search; an older state takes it off", () => {
+    const files = [
+      file({ key: "a", items: [item({ id: "a-1" }), item({ id: "a-2", group: "test" })] }),
+      file({ key: "b", items: [item({ id: "b-1" })] }),
+    ];
+    const guarded = (id: string) => id === "a-2";
+    const state = { ...initialSpecViewState, guardedOnly: true };
+    expect([...narrowedFiles(files, state, guarded)]).toEqual(["a"]);
+    expect([
+      ...narrowedFiles(
+        files,
+        { ...state, filters: { external: true, internal: true, test: false } },
+        guarded,
+      ),
+    ]).toEqual([]);
+    expect([...narrowedFiles(files, { ...state, guardedOnly: false, search: "b-1" }, guarded)]).toEqual(["b"]);
+    const { guardedOnly: _dropped, ...older } = initialSpecViewState;
+    expect(normalizeSpecViewState(older).guardedOnly).toBe(false);
   });
 });
