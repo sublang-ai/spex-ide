@@ -154,5 +154,5 @@ The division is the package line: `spex` keeps the published `@sublang/spex` pac
 
 ## References
 
-[1]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.1/specs/packages/environments.md#environments-7 "Spex environments-7"
-[2]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.1/specs/packages/environments.md#environments-41 "Spex environments-41"
+[1]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/environments.md#environments-7 "Spex environments-7"
+[2]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/environments.md#environments-41 "Spex environments-41"

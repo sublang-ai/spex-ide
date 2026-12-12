@@ -223,9 +223,9 @@ When an integration suite on Windows hands a credential to the helper beneath a 
 
 ## References
 
-[2]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.1/specs/packages/storage.md#storage-2 "Spex storage-2"
-[3]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.1/specs/packages/storage.md#storage-19 "Spex storage-19"
-[4]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.1/specs/packages/git-host.md#git-host-40 "Spex git-host-40"
-[5]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.1/specs/packages/git-host.md#git-host-41 "Spex git-host-41"
-[6]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.1/specs/packages/environments.md#environments-13 "Spex environments-13"
-[7]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.1/specs/packages/git-host.md#git-host-1 "Spex git-host-1"
+[2]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/storage.md#storage-2 "Spex storage-2"
+[3]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/storage.md#storage-19 "Spex storage-19"
+[4]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/git-host.md#git-host-40 "Spex git-host-40"
+[5]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/git-host.md#git-host-41 "Spex git-host-41"
+[6]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/environments.md#environments-13 "Spex environments-13"
+[7]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/git-host.md#git-host-1 "Spex git-host-1"
