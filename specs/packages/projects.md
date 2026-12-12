@@ -402,9 +402,9 @@ When the test suite reads the bundled Academy example's and the repository's `sp
 ## References
 
 [1]: https://cli.github.com/manual/ "GitHub CLI manual"
-[2]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.1/specs/packages/scaffold.md#scaffold-1 "Spex scaffold-1"
-[3]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.1/specs/packages/scaffold.md#scaffold-28 "Spex scaffold-28"
-[4]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.1/specs/packages/scaffold.md#scaffold-58 "Spex scaffold-58"
-[5]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.1/specs/packages/storage.md#storage-2 "Spex storage-2"
-[6]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.1/specs/packages/environments.md#environments-26 "Spex environments-26"
-[7]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.1/specs/packages/environments.md#environments-8 "Spex environments-8"
+[2]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/scaffold.md#scaffold-1 "Spex scaffold-1"
+[3]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/scaffold.md#scaffold-28 "Spex scaffold-28"
+[4]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/scaffold.md#scaffold-58 "Spex scaffold-58"
+[5]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/storage.md#storage-2 "Spex storage-2"
+[6]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/environments.md#environments-26 "Spex environments-26"
+[7]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/environments.md#environments-8 "Spex environments-8"
