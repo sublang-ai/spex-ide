@@ -2337,7 +2337,10 @@ test("space-110: reported sign-in owns its completion and matched cancellation",
   const completionAt = home.client.messages.indexOf(success);
   assert.ok(replyAt >= second.from && completionAt > replyAt);
   assert.deepEqual(await home.client.expectOk("space.signin.cancel", { startId: second.id }), { stopped: false });
-  await home.client.waitSpace(second.from, (state) => state.signIn.phase === "idle");
+  // A broadcast assembled while the cancelled first sign-in settled can
+  // arrive after the second began and still read idle, so the state is
+  // waited for from the completion on, signed in.
+  await home.client.waitSpace(completionAt, (state) => instanceOf(state, host.url)?.signedIn === true && state.signIn.phase === "idle");
   host.script.browser = "deny";
   const denied = await begin(home);
   const refused = await fetch(denied.start.flow === "browser" ? denied.start.url : "", { redirect: "manual" });
