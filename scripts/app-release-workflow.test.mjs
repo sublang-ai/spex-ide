@@ -52,7 +52,10 @@ test("release-40: app preparation checks version, notes and runtime sources with
   const commands = prepare.steps.filter((s) => s.run && !s.if).map((s) => s.run);
   assert.equal(commands[0], "node scripts/release-version.mjs prepare --channel=app");
   assert.match(commands[1], /release-notes\.mjs notes/);
-  assert.deepEqual(commands.slice(2, 3), ["node scripts/dependency-closure.mjs --registry-only"]);
+  assert.deepEqual(commands.slice(2, 4), [
+    'node scripts/artifact-policy.mjs release-file "$(git rev-parse HEAD)" release-notes.md',
+    "node scripts/dependency-closure.mjs --registry-only",
+  ]);
   assert.equal(prepare.steps.find((s) => s.uses?.startsWith("actions/checkout@")).with["fetch-depth"], 0);
 });
 
@@ -282,4 +285,31 @@ test("release-47: package-only diagnostics check real generated-module loading b
   assert.equal(steps[at].run, "node --test packages/core/dist/compile-module-scope.integration.test.js");
   assert(at > steps.findIndex(s => s.run === "npm run build"));
   assert(at < steps.findIndex(s => s.name === "Prepare private macOS signing inputs"));
+});
+
+
+test("release-45: artifact policy gates packaging on the same notes passed to publication (release-56)", () => {
+  const prepare = workflow.jobs.prepare.steps;
+  const gate = prepare.findIndex((step) => step.run?.includes("artifact-policy.mjs release-file"));
+  const extract = prepare.findIndex((step) => step.run?.includes("release-notes.mjs notes"));
+  const upload = prepare.findIndex((step) => step.uses?.startsWith("actions/upload-artifact@"));
+  assert.ok(extract >= 0 && extract < gate && gate < upload);
+  assert.equal(prepare[gate].if, undefined);
+  assert.equal(prepare[gate].env.GH_TOKEN, "${{ github.token }}");
+  assert.equal(workflow.jobs.package.needs, "prepare");
+  const artifact = prepare[upload].with;
+  const steps = workflow.jobs.release.steps;
+  const download = steps.find((step) => step.uses?.startsWith("actions/download-artifact@") && step.with.name === artifact.name);
+  assert.equal(steps.find((step) => step.uses?.startsWith("softprops/action-gh-release@")).with.body_path, `${download.with.path}/${artifact.path}`);
+});
+
+
+test("release-59: PR and release metadata use the trusted policy workflow", () => {
+  const artifact = parse(read(".github/workflows/artifact-policy.yml"));
+  assert.ok(artifact.on.pull_request_target.types.includes("edited"));
+  assert.ok(artifact.on.pull_request_target.types.includes("closed"));
+  assert.deepEqual(artifact.on.release.types, ["published", "edited"]);
+  assert.equal(artifact.on.workflow_dispatch.inputs["release-id"].required, true);
+  assert.match(JSON.stringify(artifact.jobs), /refs\/heads\/\$\{\{ github\.event\.repository\.default_branch \}\}/);
+  assert.doesNotMatch(read(".github/workflows/ci.yml"), /types:.*edited/);
 });
