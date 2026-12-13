@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted.
+Accepted, revised (2026-12-13).
 Amended by [DR-024](024-app-supplied-agent-runtimes.md).
 
 ## Context
@@ -25,5 +25,6 @@ Amended by [DR-024](024-app-supplied-agent-runtimes.md).
 ## Consequences
 
 - A cligent upgrade alone moves Spex's compatibility policy, and no Spex change is forced by a vendor SDK release.
-- Supplying the SDKs for live and packaged runs is an app-shell concern rather than a core-dependency one: the shells supply them ([DR-024](024-app-supplied-agent-runtimes.md)), and a missing runtime surfaces in readiness and in a live session, where cligent reports it with the exact install command for it.
+- The shells supply the SDKs for live and packaged runs ([DR-024](024-app-supplied-agent-runtimes.md)).
+  Cligent determines whether a runtime can load and what repair applies.
 - No three-way version drift between Spex, Playbook, and cligent: one declaration governs, and it ships with the package that loads the runtime.
