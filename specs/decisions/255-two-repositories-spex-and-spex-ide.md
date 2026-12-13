@@ -90,7 +90,7 @@ The division is the package line: `spex` keeps the published `@sublang/spex` pac
 
 ### Checks
 
-- Each repository protects its own `main` behind one `checks` result and merges on green.
+- Each repository protects its own `main` behind the `checks` and `artifact-policy` results and merges on green.
 - `spex` has one package, so every pull request builds it and runs its tests, the spec lint and `spex verify`; its full validation is the platform matrix before a CLI release.
 - `spex-ide` keeps the selection of the suites a change reaches, among its own workspaces; documentation alone runs the spec lint of the installed CLI.
 - The cache of the pinned TLC jar stays with `spex`; the Electron and dugite caches go with `spex-ide`.

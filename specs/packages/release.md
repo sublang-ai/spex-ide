@@ -32,6 +32,7 @@ When assembling release notes, the release workflow shall use a non-empty exact-
 - the first app release from `spex-ide` takes the last app release published from `spex` as its predecessor;
 - without a published ancestor it identifies the first release on that channel's history and its source commit;
 - with no new source commits it explicitly reports the empty range;
+- generated summaries omit source branch names from GitHub merge subjects;
 - an exact-version section is optional, and existing historical sections remain unchanged.
 
 #### release-6
@@ -52,6 +53,10 @@ When the release workflow completes publishing, it shall create a GitHub release
 
 - App: `Spex App vMAJOR.MINOR.PATCH`; a beta ([DR-087](../decisions/087-beta-app-releases.md)): `Spex App vMAJOR.MINOR.PATCH-beta.N`, created as a pre-release.
 - An app release's notes point their repository-relative links at the tagged tree, so a record cited from the changelog opens from the release page.
+
+#### release-56
+
+When preparing an app release or candidate, the workflow shall require the artifact policy to verify the tagged source commit [[git-8](git.md#git-8)] and reject prohibited AI attribution [[git-7](git.md#git-7)] in the exact notes before native packaging or publication [[release-8](#release-8)].
 
 #### release-18
 
@@ -156,14 +161,26 @@ When a beta app release tag is pushed ([DR-087](../decisions/087-beta-app-releas
 
 ### Merging into Main
 
+#### release-58
+
+When a pull request opens, reopens, receives a new head, is edited or closes, the artifact policy shall check current PR titles, descriptions and introduced commits from the trusted default branch without rerunning CI:
+
+- Reject AI credit and agent-session material in PR text [[git-7](git.md#git-7)] and check each introduced commit's permitted attribution [[git-4](git.md#git-4)] [[git-7](git.md#git-7)].
+- Refresh the shared status for affected heads of `main` pull requests, including heads left by moves, closures or retargets, and use a PR-specific status for other bases.
+- Retain the repository’s native signed-commit rule for branch pushes.
+
+#### release-57
+
+When a GitHub release is published or edited, or a maintainer requests an audit on the default branch, the artifact policy shall check the current published title and notes for prohibited AI attribution [[release-56](#release-56)] and report any failure on its workflow run.
+
 #### release-29
 
-When a pull request into `main` is ready, the maintainer shall ask for a merge on green, and the repository shall merge it with a merge commit once its CI `checks` result succeeds on the pull request's head [[release-44](#release-44)], requiring no re-run for a later move of `main` ([DR-145](../decisions/145-merge-on-green.md), [DR-199](../decisions/199-release-gated-full-validation.md)):
+When a pull request into `main` is ready, the maintainer shall ask for a merge on green, and the repository shall merge it with a merge commit once its CI `checks` result and trusted `artifact-policy` [[release-58](#release-58)] status succeed on the pull request's head [[release-44](#release-44)], requiring no re-run for a later move of `main` ([DR-145](../decisions/145-merge-on-green.md), [DR-199](../decisions/199-release-gated-full-validation.md)):
 
-- `checks` is the sole required status check, with the branch not required to be up to date;
+- `checks` and `artifact-policy` are the required statuses, with the branch not required to be up to date;
 - a base branch is never deleted while a pull request still targets it;
 - a conflicting pull request merges only once the branch merges `main` and its checks pass again on that head;
-- where the repository can hold no protection, `npm run merge-on-green -- <number>` waits for the head's newest CI run and successful `checks` result, then merges naming the head it checked, refusing to act once that head moved or the gate is not green.
+- where the repository can hold no protection, `npm run merge-on-green -- <number>` waits for the head's newest CI run and successful `checks` and `artifact-policy` results, rereads the current title and body for policy compliance, and merges naming the head it checked.
 
 #### release-30
 
@@ -291,11 +308,11 @@ When the app release suite checks an adoption against manifest, lock and tagged-
 
 #### release-33
 
-When the repository-system audit reads the workflows and drives isolated Git fixtures, it shall verify that documentation-only changes run the installed CLI’s spec lint, source changes select the affected IDE workspaces, unknown paths select all [[release-34](#release-34)] [[release-43](#release-43)], and full validation includes every selected platform, the browser journeys and native acceptance; it shall verify superseding runs [[release-30](#release-30)], the single required merge result [[release-44](#release-44)] [[release-29](#release-29)], local gates [[release-35](#release-35)] [[release-32](#release-32)], resource-leak reporting [[release-51](#release-51)] and platform/version-keyed archive reuse and cache seeding [[release-49](#release-49)] [[release-50](#release-50)].
+When the repository-system audit reads the workflows and drives isolated Git fixtures, it shall verify that documentation-only changes run the installed CLI’s spec lint, source changes select the affected IDE workspaces, unknown paths select all [[release-34](#release-34)] [[release-43](#release-43)], and full validation includes every selected platform, the browser journeys and native acceptance; it shall verify superseding runs [[release-30](#release-30)], the required CI and artifact-policy results and the current PR text check [[release-44](#release-44)] [[release-29](#release-29)], local gates [[release-35](#release-35)] [[release-32](#release-32)], resource-leak reporting [[release-51](#release-51)] and platform/version-keyed archive reuse and cache seeding [[release-49](#release-49)] [[release-50](#release-50)].
 
 #### release-45
 
-When the repository-system audit reads the app release workflow and its reusable validation dependency, the suite shall verify that it invokes full validation with its channel on the exact tagged tree with identical metadata preparation [[release-16](#release-16)], without a mutable-ref override or conditional bypass, and that publication depends on successful validation, with no prior-run polling or downstream repetition of the completed suites [[release-18](#release-18)].
+When the repository-system audit reads the app release workflow and its reusable validation dependency, the suite shall verify that it invokes full validation with its channel on the exact tagged tree with identical metadata preparation [[release-16](#release-16)], without a mutable-ref override or conditional bypass, and that publication depends on successful validation, with no prior-run polling or downstream repetition of the completed suites [[release-18](#release-18)], and the artifact policy gates native packaging on verification of the tagged source and the same notes that publication consumes [[release-56](#release-56)].
 
 #### release-46
 
@@ -304,6 +321,10 @@ When release metadata and artifact checks run over isolated fixtures and native 
 #### release-47
 
 When workflow audits inspect branch verification, the suite shall assert an explicit dispatch input, validated runner-local candidate tag without pushing it, shared packaging/artifact validation and actual tag-push-only publication effects [[release-48](#release-48)].
+
+#### release-59
+
+When the repository-system audit reads the artifact workflow, it shall verify that PR metadata events run on the trusted default branch independently of ordinary CI [[release-58](#release-58)], and release publication, edits and maintainer dispatch use the release audit [[release-57](#release-57)].
 
 ## References
 

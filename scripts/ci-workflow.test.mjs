@@ -264,6 +264,7 @@ test("release-33: the merge-on-green script requires the newest CI checks gate a
   assert.match(script, /--jq "\(\$newest\)"' as \$checks \| \{head: \.headRefOid, mergeable, done: \(\(\$checks\|length\) > 0 and \(\[\$checks\[\] \| \.status\]/, "done read over the newest runs");
   assert.match(script, /green: \(any\(\$checks\[\]; \.workflowName == "CI" and \.name == "checks" and \.status == "COMPLETED" and \.conclusion == "SUCCESS"\)/, "the newest CI run's checks gate must succeed");
   assert.match(script, /and \(\[\$checks\[\] \| \.conclusion\] \| all\(\. == "SUCCESS" or \. == "SKIPPED" or \. == "NEUTRAL"\)\)/, "every other newest check green");
+  assert.match(script, /any\(\$checks\[\]; \.context == "artifact-policy" and \.status == "COMPLETED" and \.conclusion == "SUCCESS"\)/, "artifact policy must succeed");
   assert.match(script, /--jq "\(\$newest\)"' \| \.\[\] \| select\(\(\.conclusion != "SUCCESS"/, "the failing checks listed from the newest runs");
   assert.doesNotMatch(script, /\.statusCheckRollup\[\]/, "no judgment over the whole rollup");
   assert.match(script, /The head moved; run again for the new head/, "a moved head is refused");
@@ -300,14 +301,21 @@ test("release-33: the merge-on-green script judges each workflow's newest run, k
     check("journeys (ubuntu-latest)", 9973185691, "COMPLETED", "CANCELLED"),
     check("test (ubuntu-latest, 22)", 39980673777, "COMPLETED", "SUCCESS"),
     check("journeys (ubuntu-latest)", 39980673777, "COMPLETED", "SUCCESS"),
+    { __typename: "StatusContext", context: "artifact-policy", state: "SUCCESS" },
     check("checks", 39980673777, "COMPLETED", "SUCCESS"),
   ];
   const context = { __typename: "StatusContext", context: "ci/external", state: "SUCCESS", targetUrl: "https://ci.example.test/build/7" };
   const label = (entry) => `${entry.name ?? entry.context} ${entry.conclusion ?? entry.state}`;
   const [kept] = jq(newest, { statusCheckRollup: [...checks, context] });
-  assert.deepEqual(kept.map(label).sort(), ["checks SUCCESS", "ci/external SUCCESS", "journeys (ubuntu-latest) SUCCESS", "test (ubuntu-latest, 22) SUCCESS"]);
+  assert.deepEqual(kept.map(label).sort(), ["artifact-policy SUCCESS", "checks SUCCESS", "ci/external SUCCESS", "journeys (ubuntu-latest) SUCCESS", "test (ubuntu-latest, 22) SUCCESS"]);
   const pr = { headRefOid: "b6bd25a7", mergeable: "MERGEABLE", statusCheckRollup: checks };
   assert.deepEqual(jq(`(${newest})${state}`, pr), [{ head: "b6bd25a7", mergeable: "MERGEABLE", done: true, green: true }]);
+  const oldMaintenance = { ...context, context: "artifact-policy/pr-12", state: "FAILURE" };
+  assert.deepEqual(jq(`(${newest})${state}`, { ...pr, statusCheckRollup: [...checks, oldMaintenance] }), [{ head: "b6bd25a7", mergeable: "MERGEABLE", done: true, green: true }]);
+  const missingPolicy = { ...pr, statusCheckRollup: checks.filter((entry) => entry.context !== "artifact-policy") };
+  assert.deepEqual(jq(`(${newest})${state}`, missingPolicy), [{ head: "b6bd25a7", mergeable: "MERGEABLE", done: true, green: false }]);
+  const namesake = { ...missingPolicy, statusCheckRollup: [...missingPolicy.statusCheckRollup, { ...check("artifact-policy", 39980673771, "COMPLETED", "SUCCESS"), workflowName: "Artifact Policy" }] };
+  assert.deepEqual(jq(`(${newest})${state}`, namesake), [{ head: "b6bd25a7", mergeable: "MERGEABLE", done: true, green: false }]);
   const red = { statusCheckRollup: [...checks.slice(0, 3), check("journeys (ubuntu-latest)", 39980673777, "COMPLETED", "FAILURE"), checks.at(-1)] };
   assert.deepEqual(jq(`(${newest})${failing}`, red), ["journeys (ubuntu-latest) FAILURE"]);
   // A commit status has no status or conclusion: its state decides both.
@@ -373,7 +381,7 @@ test("release-33: merge-on-green refuses missing or skipped CI checks gates even
       env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GH_PR: fixture, GH_LOG: log },
     });
     assert.equal(run.status, 1, `${name}: ${run.stderr}`);
-    assert.match(run.stderr, /without a successful CI checks gate/, name);
+    assert.match(run.stderr, /without successful CI and artifact-policy gates/, name);
     assert.equal(readFileSync(log, "utf8"), "", `${name}: no merge was attempted`);
     assert.doesNotMatch(run.stdout, /Merged #232/, name);
   }
@@ -398,12 +406,15 @@ test("release-33: the merge-on-green script polls again after a failed or empty 
   ].join("\n"), { mode: 0o755 });
   writeFileSync(join(bin, "sleep"), '#!/usr/bin/env bash\necho "sleep $*" >> "$GH_LOG"\n', { mode: 0o755 });
   const state = (head) => JSON.stringify({ head, mergeable: "MERGEABLE", done: true, green: true });
+  const head = "b".repeat(40);
+  const text = (body) => JSON.stringify({ headRefOid: head, title: "Update documentation", body });
   const cases = [
-    { name: "a failed and an empty read, then green", replies: ["2b11055a", "fail", "", state("2b11055a")], status: 0, merged: true },
-    { name: "a failed read, then another head", replies: ["2b11055a", "fail", state("3c22166b")], status: 2, merged: false },
-    { name: "green, then a merge GitHub refuses", replies: ["2b11055a", state("2b11055a")], status: 2, merged: true, refused: true },
+    { name: "a failed and an empty read, then green", replies: [head, "fail", "", state(head), text("Improve Claude Code support.")], status: 0, merged: true },
+    { name: "a failed read, then another head", replies: [head, "fail", state("c".repeat(40))], status: 2, merged: false },
+    { name: "green, then a merge GitHub refuses", replies: [head, state(head), text(null)], status: 2, merged: true, refused: true },
+    { name: "green with a footer in the latest text", replies: [head, state(head), text("Reviewer: GPT-6.2 Sol")], status: 1, merged: false, footer: true },
   ];
-  const merge = "pr merge 232 --merge --match-head-commit 2b11055a";
+  const merge = `pr merge 232 --merge --match-head-commit ${head}`;
   for (const [index, c] of cases.entries()) {
     const log = join(dir, `${index}.log`);
     const count = join(dir, `${index}.count`);
@@ -429,6 +440,8 @@ test("release-33: the merge-on-green script polls again after a failed or empty 
     } else if (c.refused) {
       assert.match(run.stderr, /GitHub refused the merge; if the head moved, run again for the new head\./, c.name);
       assert.doesNotMatch(run.stdout, /Merged #232/, c.name);
+    } else if (c.footer) {
+      assert.match(run.stderr, /Current PR description: line 1 has an AI attribution footer/, c.name);
     } else {
       assert.match(run.stderr, /The head moved; run again for the new head\./, c.name);
     }
