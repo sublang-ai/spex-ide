@@ -30,7 +30,6 @@ msgstr ", "
 #. Separates reasons listed in one message
 #. Separates reasons listed in one message
 #. Separates reasons listed in one message
-#. Separates reasons listed in one message
 #: src/config.ts
 #: src/environments.ts
 #: src/service.ts
@@ -769,6 +768,14 @@ msgstr "{registry} could not be reached — check the connection, then Retry"
 msgid "{registry} is down ({status}) — Retry later"
 msgstr "{registry} is down ({status}) — Retry later"
 
+#: src/installation-readiness.ts
+msgid "{runtime} is missing or unavailable."
+msgstr "{runtime} is missing or unavailable."
+
+#: src/installation-readiness.ts
+msgid "{runtime} is unsupported."
+msgstr "{runtime} is unsupported."
+
 #. Refusal where the folder chosen for the example already holds files
 #: src/forge.ts
 msgid "{target} is not empty; the example seeds only a new or empty directory"
@@ -1342,6 +1349,10 @@ msgstr "Finish or abort the merge in your terminal"
 #: src/home.ts
 msgid "folder {path} belongs to two projects"
 msgstr "folder {path} belongs to two projects"
+
+#: src/installation-readiness.ts
+msgid "Follow the manual instructions for {location}."
+msgstr "Follow the manual instructions for {location}."
 
 #. Storage diagnostic: home.yaml is still in the layout before it listed several Spaces, which a one-time migration rewrites; the file is left as it is
 #: src/i18n.ts
@@ -1918,6 +1929,10 @@ msgstr "no spec file at specs/{path}"
 msgid "No version fits every package: {conflicts} — change or remove one"
 msgstr "No version fits every package: {conflicts} — change or remove one"
 
+#: src/installation-readiness.ts
+msgid "Node.js {running} does not meet the requirement {required}."
+msgstr "Node.js {running} does not meet the requirement {required}."
+
 #. compile phase: slc normalizes the source
 #: src/authoring.ts
 msgid "Normalize"
@@ -2256,6 +2271,14 @@ msgstr "Refresh, then Retry"
 msgid "Refusing to share {leak}"
 msgstr "Refusing to share {leak}"
 
+#: src/installation-readiness.ts
+msgid "Repair the host application {owner} at {path}."
+msgstr "Repair the host application {owner} at {path}."
+
+#: src/installation-readiness.ts
+msgid "Restart the process to load the replacement."
+msgstr "Restart the process to load the replacement."
+
 #. Refusal; Restore is the control the interface offers for interrupted work
 #. Refusal; Restore is the control the interface offers for interrupted work
 #. Refusal; Restore is the control the interface offers for interrupted work
@@ -2295,6 +2318,10 @@ msgstr "Retry; if it fails again, run the same step in a terminal for detail."
 #: src/space.ts
 msgid "Retry; if it fails again, run the step in a terminal for detail."
 msgstr "Retry; if it fails again, run the step in a terminal for detail."
+
+#: src/installation-readiness.ts
+msgid "Run the repair commands in {location}."
+msgstr "Run the repair commands in {location}."
 
 #. Why a session or an intent does not run here: it is assigned to another runtime, identified by its display label
 #: src/control-record.ts
@@ -2826,10 +2853,18 @@ msgstr "The remote URL is malformed: use ssh://, git@host:path, https://, http:/
 msgid "the repair marker is malformed"
 msgstr "the repair marker is malformed"
 
+#: src/installation-readiness.ts
+msgid "The repair targets {destinationTree}."
+msgstr "The repair targets {destinationTree}."
+
 #. Refusal: ending the parked run did not settle it
 #: src/service.ts
 msgid "the run is still parked, so the intent stays open"
 msgstr "the run is still parked, so the intent stays open"
+
+#: src/installation-readiness.ts
+msgid "The runtime check for {adapter} failed."
+msgstr "The runtime check for {adapter} failed."
 
 #. Refusal: the session is held, so it cannot be discarded now
 #. Refusal: the session is held, so it cannot be discarded now
@@ -2978,6 +3013,10 @@ msgstr "This package's folder is outside the project folder — add it in that p
 #: src/service.ts
 msgid "This package's folder is outside your global records — add it in the project, or publish it and add it from the registry"
 msgstr "This package's folder is outside your global records — add it in the project, or publish it and add it from the registry"
+
+#: src/installation-readiness.ts
+msgid "This platform is unsupported ({platform}-{arch})."
+msgstr "This platform is unsupported ({platform}-{arch})."
 
 #. Refusal: the recovery the reader activated is no longer advertised; the id is the runtime's own
 #: src/session.ts
@@ -3134,6 +3173,10 @@ msgstr "Upload staging path is unsafe: {path}"
 #: src/media-transfers.ts
 msgid "Upload write made no progress."
 msgstr "Upload write made no progress."
+
+#: src/installation-readiness.ts
+msgid "Use the repair commands for this installation."
+msgstr "Use the repair commands for this installation."
 
 #. Refusal: a turn is running in the project being rebound
 #: src/service.ts

@@ -7,7 +7,7 @@
 
 In progress (2026-12-13).
 The design is recorded in `43b28608`, `5009f660` and `e5b0e513`.
-Task 1 is complete. Task 2 is next. The paired session checks belong to task 3.
+Tasks 1 and 2 are complete. Task 3, the shared-session handoff and paired checks, is next.
 
 ## Intent
 
@@ -18,7 +18,8 @@ Deliver the changes that work on the published dependency set in one pull reques
 
 - [x] A core that builds with the packed candidate in isolation and preserves launcher parity on the published set.
 - [ ] A separate, retained compatibility report for the exact CLI and embedded SDK pair, including the previous writer.
-- [ ] Verified shell SDK installation, readiness and run presentation, with an account of what replaces each emergency change in `node_modules` and when.
+- [x] Runtime readiness and localized guidance verified separately from credential faults.
+- [ ] Verified shell SDK installation and run presentation, with an account of what replaces each emergency change in `node_modules` and when.
 - [ ] A tested fix or a separate evidence-backed follow-up for each of the long-session memory growth and the lock left after a crash.
 - [ ] Upgrade instructions and exact remaining steps for the published engine, compiler and IDE.
 
@@ -55,6 +56,12 @@ For each investigation, commit a small, understood fix with a regression test or
 The core and UI built in separate copies with Cligent 0.40.0 and Playbook 20.0.0, and with Cligent 0.41.0 and the packed Playbook 21.0.0 candidate.
 The published set kept all five launcher adapters. The candidate admitted Claude, Codex and OpenCode and refused Gemini and Kimi without changing the file.
 The candidate copy omitted slc 0.24.0 because its peer range excludes Playbook 21. The compiler selection checks use a stub.
+
+### Runtime readiness
+
+On each dependency set above, 17 core checks and 115 UI tests passed.
+The protocol checks exercised the installed Claude and Codex SDKs and controlled runtime failures, including multiple target faults and separate credential guidance.
+With OpenCode absent from a scratch process's search path, the candidate reported the missing CLI alone and preserved Cligent's diagnostic in English and Chinese.
 
 ### Candidate qualification
 
