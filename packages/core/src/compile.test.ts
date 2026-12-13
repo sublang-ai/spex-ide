@@ -26,6 +26,7 @@ import {
   suppliedCompiler,
 } from "./compile.js";
 import { RUNTIME_ABI } from "@sublang/playbook/xstate-runtime";
+import { adapterNameSchema } from "./protocol.js";
 import { parse as parseYaml } from "yaml";
 
 import type { RegistryEntryLike } from "./config.js";
@@ -680,14 +681,28 @@ test("the compile's agent reaches slc unless the environment configures it (play
     SLC_FAST_MODE: "true",
   });
   // An environment that configures slc at all is left alone.
-  assert.deepEqual(compilerAgentEnv({ SLC_AGENT: "gemini" }, captain), {});
+  assert.deepEqual(compilerAgentEnv({ SLC_AGENT: "opencode" }, captain), {});
   assert.deepEqual(compilerAgentEnv({ SLC_MODEL: "gpt-5" }, captain), {});
   assert.deepEqual(compilerAgentEnv({ SLC_EFFORT: "low" }, captain), {});
+  assert.deepEqual(compilerAgentEnv({ SLC_SUBAGENT_MODEL: "child" }, captain), {});
   assert.deepEqual(compilerAgentEnv({ SLC_FAST_MODE: "true" }, captain), {});
   assert.deepEqual(compilerAgentEnv({ SLC_ULTRACODE: "false" }, captain), {});
   assert.deepEqual(compilerAgentEnv({}, { adapter: "claude", effort: "high", ultracode: false }), { SLC_AGENT: "claude-code", SLC_EFFORT: "high", SLC_ULTRACODE: "false" });
-  // An adapter slc does not drive leaves slc's own configuration to choose.
-  assert.deepEqual(compilerAgentEnv({}, { adapter: "kimi", model: "k2" }), {});
+  // Compiler choices follow the installation, retaining the published
+  // Gemini mapping only on hosts whose runtime still supports it.
+  const runtimeAdapters: readonly string[] = adapterNameSchema.options;
+  const compilerAdapters = runtimeAdapters.filter((adapter) => adapter !== "kimi");
+  for (const adapter of compilerAdapters) {
+    assert.deepEqual(compilerAgentEnv({}, { adapter }), {
+      SLC_AGENT: adapter === "claude" ? "claude-code" : adapter,
+    });
+  }
+  const unsupported = ["gemini", "kimi", "unavailable", "constructor"].filter(
+    (adapter) => !compilerAdapters.includes(adapter),
+  );
+  for (const adapter of unsupported) {
+    assert.deepEqual(compilerAgentEnv({}, { adapter, model: "unused" }), {});
+  }
   assert.deepEqual(compilerAgentEnv({}, undefined), {});
 
   const dir = scratchDir("spex-compile-");
@@ -755,9 +770,9 @@ test("the compile's agent reaches slc unless the environment configures it (play
   assert.equal(parseYaml(configText), null, "slc reads it as an empty configuration");
   // An environment naming an agent configures slc itself: the block stays out.
   assert.deepEqual(
-    pick(await compileWith("preset", { SLC_AGENT: "gemini" }, { adapter: "codex", effort: "medium" })),
+    pick(await compileWith("preset", { SLC_AGENT: "opencode" }, { adapter: "codex", effort: "medium" })),
     {
-      SLC_AGENT: "gemini",
+      SLC_AGENT: "opencode",
       SLC_MODEL: undefined,
       SLC_EFFORT: undefined,
       SLC_FAST_MODE: undefined,
@@ -765,29 +780,47 @@ test("the compile's agent reaches slc unless the environment configures it (play
       SLC_STALL_TIMEOUT: "2400",
     },
   );
-  assert.ok(lines.includes("agent: gemini from the environment"), lines.join("\n"));
+  assert.ok(lines.includes("agent: opencode from the environment"), lines.join("\n"));
   // The environment configures slc, whose own configuration then stands.
   assert.ok(!argv.includes("--config"), argv.join(" "));
-  // An adapter slc does not drive is refused before the compiler runs.
-  const refusedCalls: SlcCall[] = [];
-  const refusedLines: string[] = [];
-  await assert.rejects(
-    compilePlaybook({
-      playbookId: "kimi",
-      source: { text: "# Demo\n" },
-      roles: ["Helper"],
-      command: "kimi",
-      intent: "kimi",
-      libraryDir: join(dir, "library"),
-      env: { SPEX_SLC: stub },
-      agent: { adapter: "kimi", model: "k2" },
-      spawner: testSpawner("v24.1.0", refusedCalls),
-      onProgress: (line) => refusedLines.push(line),
-    }),
-    /runs on kimi, which the compiler cannot drive; choose an agent on claude, codex, gemini or opencode, or set SLC_AGENT/,
-  );
-  assert.equal(refusedCalls.length, 0, "no compiler ran");
-  assert.ok(!refusedLines.some((line) => line.startsWith("running:")));
+  for (const adapter of compilerAdapters) {
+    const selected = await compileWith(`selected-${adapter}`, {}, { adapter });
+    assert.equal(selected.SLC_AGENT, adapter === "claude" ? "claude-code" : adapter);
+  }
+  // Unavailable and unsupported adapters are refused before slc runs,
+  // and guidance names exactly this installation's compiler choices.
+  for (const adapter of unsupported) {
+    const refusedCalls: SlcCall[] = [];
+    const refusedLines: string[] = [];
+    await assert.rejects(
+      compilePlaybook({
+        playbookId: `refused-${adapter}`,
+        source: { text: "# Demo\n" },
+        roles: ["Helper"],
+        command: `refused-${adapter}`,
+        intent: `refused-${adapter}`,
+        libraryDir: join(dir, "library"),
+        env: { SPEX_SLC: stub },
+        agent: { adapter, model: "unused" },
+        spawner: testSpawner("v24.1.0", refusedCalls),
+        onProgress: (line) => refusedLines.push(line),
+      }),
+      (error: unknown) => {
+        assert.ok(error instanceof Error);
+        const choices = new Intl.ListFormat("en", { type: "disjunction" }).format(compilerAdapters);
+        assert.equal(error.message, `The compile's agent runs on ${adapter}, which the compiler cannot drive; choose an agent on ${choices}, or set SLC_AGENT.`);
+        return true;
+      },
+    );
+    assert.equal(refusedCalls.length, 0, "no compiler ran");
+    assert.ok(!refusedLines.some((line) => line.startsWith("running:")));
+    // An explicit environment still configures slc wholesale, even when
+    // the block names an adapter unavailable in this installation.
+    const override = await compileWith(`override-${adapter}`, { SLC_MODEL: "external" }, { adapter });
+    assert.equal(override.SLC_MODEL, "external");
+    assert.equal(override.SLC_AGENT, undefined);
+    assert.ok(!argv.includes("--config"));
+  }
   const overridden = await compileWith("override-ultra", { SLC_AGENT: "codex" }, { adapter: "claude", ultracode: true });
   assert.equal(overridden.SLC_ULTRACODE, undefined);
   const reviewerEnv = await compileWith("review-ultra", { SLC_REVIEWER_ULTRACODE: "false" }, undefined);

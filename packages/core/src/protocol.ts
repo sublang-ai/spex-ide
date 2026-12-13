@@ -4,10 +4,10 @@
 // The Spex WebSocket protocol: every message between core and UI is
 // defined here and nowhere else (core-service-12). This module must
 // stay free of Node-only imports so the UI can consume it directly:
-// the record type is imported type-only from cligent and erased at
-// build time, and the one runtime value it takes from Playbook is a
-// pure-data module that imports nothing of its own.
+// Cligent's runtime target table is pure data. The tmux-play launcher
+// also brings in Node, so the integration suite checks the two agree.
 
+import { AGENT_RUNTIME_TARGETS, type AgentRuntimeName } from "@sublang/cligent/runtime-targets";
 import { z } from "zod";
 import type { AgentCapabilities, ApprovalDecision, ApprovalRequest, BrowserSetupProgress, BrowserSetupResult } from "@sublang/cligent";
 import type { SessionRecord as RuntimeRecord } from "@sublang/playbook/session-assets";
@@ -150,13 +150,7 @@ export interface ApprovalStateMessage {type: "approval.state"; state: ApprovalSt
 // Shared shapes
 // ---------------------------------------------------------------------------
 
-export const adapterNameSchema = z.enum([
-  "claude",
-  "codex",
-  "gemini",
-  "kimi",
-  "opencode",
-]);
+export const adapterNameSchema = z.enum(Object.keys(AGENT_RUNTIME_TARGETS) as AgentRuntimeName[]);
 export type AdapterName = z.infer<typeof adapterNameSchema>;
 
 export interface AgentPermissionsSummary {

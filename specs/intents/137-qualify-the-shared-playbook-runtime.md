@@ -5,9 +5,9 @@
 
 ## Status
 
-Planned (2026-12-13).
+In progress (2026-12-13).
 The design is recorded in `43b28608`, `5009f660` and `e5b0e513`.
-Implementation and candidate qualification are pending.
+Task 1 is complete. Task 2 is next. The paired session checks belong to task 3.
 
 ## Intent
 
@@ -16,7 +16,7 @@ Deliver the changes that work on the published dependency set in one pull reques
 
 ## Deliverables
 
-- [ ] A core that builds with the packed candidate in isolation and preserves launcher parity on the published set.
+- [x] A core that builds with the packed candidate in isolation and preserves launcher parity on the published set.
 - [ ] A separate, retained compatibility report for the exact CLI and embedded SDK pair, including the previous writer.
 - [ ] Verified shell SDK installation, readiness and run presentation, with an account of what replaces each emergency change in `node_modules` and when.
 - [ ] A tested fix or a separate evidence-backed follow-up for each of the long-session memory growth and the lock left after a crash.
@@ -49,6 +49,12 @@ Keep changes that require unpublished contracts separate for the handoff.
 For each investigation, commit a small, understood fix with a regression test or record a separate follow-up with reproduction steps, evidence and remaining work under Verification.
 
 ## Verification
+
+### Adapter compatibility
+
+The core and UI built in separate copies with Cligent 0.40.0 and Playbook 20.0.0, and with Cligent 0.41.0 and the packed Playbook 21.0.0 candidate.
+The published set kept all five launcher adapters. The candidate admitted Claude, Codex and OpenCode and refused Gemini and Kimi without changing the file.
+The candidate copy omitted slc 0.24.0 because its peer range excludes Playbook 21. The compiler selection checks use a stub.
 
 ### Candidate qualification
 

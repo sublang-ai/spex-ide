@@ -224,6 +224,7 @@ export interface EditResult {
   /** Composition error when the candidate failed validation, or the
    * conflict's words. */
   error?: string;
+  violation?: Pick<ConfigViolation, "rule" | "field" | "message">;
   /** The file changed between the read and the write: nothing was
    * written, and the caller reads again and retries. */
   conflict?: boolean;
@@ -238,6 +239,17 @@ function writeCandidate(path: string, candidate: string, version: FileVersion): 
     throw error;
   }
   return { ok: true };
+}
+
+/** Keep the rule and field reported by the same validator used at load
+ * time, even for a single Settings edit (settings-12). */
+function rejectedEdit(error: unknown): EditResult {
+  if (error instanceof VersionConflictError) return { ok: false, conflict: true, error: error.message };
+  if (error instanceof ConfigViolation) {
+    const { rule, field, message } = error;
+    return { ok: false, error: message, violation: { rule, field, message } };
+  }
+  return { ok: false, error: error instanceof Error ? error.message : String(error) };
 }
 
 /**
@@ -257,10 +269,7 @@ export async function editConfigFile(
     const parsed = parseDocument(candidate).toJS() as unknown;
     await composeConfig(parsed, loadModule, path, options);
   } catch (error) {
-    return {
-      ok: false,
-      error: error instanceof Error ? error.message : String(error),
-    };
+    return rejectedEdit(error);
   }
   return writeCandidate(path, candidate, version);
 }
@@ -388,10 +397,7 @@ export async function editProjectConfigFile(
   // separates this check from publication of a successful candidate.
   try { context.assertCurrent?.(); }
   catch (error) { failure = { error }; }
-  if (failure) {
-    const { error } = failure;
-    return { ok: false, ...(error instanceof VersionConflictError ? { conflict: true } : {}), error: error instanceof Error ? error.message : String(error) };
-  }
+  if (failure) return rejectedEdit(failure.error);
   // The file's folder is made inside its clone, never the clone itself.
   if (!existsSync(dirname(path))) {
     try { mkdirSync(dirname(path)); }

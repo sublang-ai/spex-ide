@@ -9,6 +9,7 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { adapterNameSchema } from "@sublang/spex-core/protocol";
 
 afterEach(cleanup);
 
@@ -206,20 +207,22 @@ describe("settings-64: the Workshop switch limits adapter choices", () => {
     // settings-58: only the two.
     expect(adapters()).toEqual(["claude", "codex"]);
     cleanup();
-    render(<AgentEditor initial={{ adapter: "gemini" }} readiness={[]} onSave={vi.fn(async () => {})} onCancel={() => {}} />);
+    render(<AgentEditor initial={{ adapter: "opencode" }} readiness={[]} onSave={vi.fn(async () => {})} onCancel={() => {}} />);
     // settings-58: the block's own adapter reads as itself and stands.
-    expect(adapters()).toEqual(["claude", "codex", "gemini"]);
-    expect(screen.getByTestId("agent-adapter-gemini").getAttribute("aria-checked")).toBe("true");
+    expect(adapters()).toEqual(["claude", "codex", "opencode"]);
+    expect(screen.getByTestId("agent-adapter-opencode").getAttribute("aria-checked")).toBe("true");
     fireEvent.click(screen.getByTestId("agent-adapter-claude"));
     expect(screen.getByTestId("agent-adapter-claude").getAttribute("aria-checked")).toBe("true");
-    expect(screen.queryByTestId("agent-adapter-kimi")).toBeNull();
+    expect(adapters()).toEqual(["claude", "codex", "opencode"]);
   });
 
   test("off: every adapter the runtime knows", () => {
     flags.workshop = false;
-    render(<AgentEditor initial={{ adapter: "claude" }} readiness={[]} onSave={vi.fn(async () => {})} onCancel={() => {}} />);
-    // settings-58: with the switch off, all five.
-    expect(adapters()).toEqual(["claude", "codex", "gemini", "kimi", "opencode"]);
+    for (const adapter of ["claude", "opencode"] as const) {
+      render(<AgentEditor initial={{ adapter }} readiness={[]} onSave={vi.fn(async () => {})} onCancel={() => {}} />);
+      expect(adapters()).toEqual(adapterNameSchema.options);
+      cleanup();
+    }
   });
 });
 

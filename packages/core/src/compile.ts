@@ -58,6 +58,7 @@ import { ARTIFACT_SCHEMAS, freshFileUrl, isValidRegistryEntry, REGISTRY_CONTRACT
 import { ENGINE_LINKS_EXCLUDE, type InstallEngine } from "@sublang/spex/environment";
 import { assertPlainDirectory, readVersioned, VersionConflictError, writeVersionedBytes } from "@sublang/spex/files";
 import { i18n } from "./i18n.js";
+import { adapterNameSchema } from "./protocol.js";
 
 /** The packages a compile resolves from the playbook's own directory:
  * the engine the compiler links against and the machine library the
@@ -309,14 +310,16 @@ const describeEngine = (engine: EngineDeclaration | "unreadable"): string =>
  * the variable that would otherwise reach every agent it spawns. */
 const ELECTRON_PRELOAD = new URL("./compile-preload.js", import.meta.url).href;
 
-/** slc's ids for the adapters it drives; an adapter absent here leaves
- * slc's own configuration to choose (playbook-library-42). */
-const SLC_AGENT_IDS: Readonly<Record<string, string>> = {
-  claude: "claude-code",
-  codex: "codex",
-  gemini: "gemini",
-  opencode: "opencode",
-};
+/** The installed runtime bounds compiler choices too. Published slc
+ * drives every runtime adapter except Kimi, naming Claude `claude-code`
+ * (playbook-library-42); retired adapters must not reach it or appear
+ * in its guidance when a newer runtime removes them. */
+const SLC_ADAPTERS = adapterNameSchema.options.filter((name) =>
+  ["claude", "codex", "gemini", "opencode"].includes(name),
+);
+const SLC_AGENT_IDS = new Map<string, string>(
+  SLC_ADAPTERS.map((adapter) => [adapter, adapter === "claude" ? "claude-code" : adapter]),
+);
 
 /** The block a compile's agent is resolved from. */
 export interface CompilerAgent {
@@ -363,7 +366,7 @@ export function compilerAgentEnv(
   agent?: CompilerAgent,
 ): Record<string, string> {
   if (!agent || SLC_AGENT_VARIABLES.some((variable) => env[variable])) return {};
-  const id = SLC_AGENT_IDS[agent.adapter];
+  const id = SLC_AGENT_IDS.get(agent.adapter);
   if (!id) return {};
   return {
     SLC_AGENT: id,
@@ -1131,13 +1134,16 @@ async function compileAdmitted(
     // here rather than left to slc's seeded default.
     const configured = SLC_AGENT_VARIABLES.some((variable) => env[variable]);
     const agentEnv = compilerAgentEnv(env, agent);
-    if (agent && !configured && !SLC_AGENT_IDS[agent.adapter]) {
+    if (agent && !configured && !SLC_AGENT_IDS.has(agent.adapter)) {
       throw new Error(
         i18n._({
-          id: "The compile's agent runs on {adapter}, which the compiler cannot drive; choose an agent on claude, codex, gemini or opencode, or set SLC_AGENT.",
-          values: { adapter: agent.adapter },
+          id: "The compile's agent runs on {adapter}, which the compiler cannot drive; choose an agent on {adapters}, or set SLC_AGENT.",
+          values: {
+            adapter: agent.adapter,
+            adapters: new Intl.ListFormat(i18n.locale, { type: "disjunction" }).format(SLC_ADAPTERS),
+          },
           comment:
-            "Refusal before the compiler runs: the block's adapter has no slc id; the adapter names and `SLC_AGENT` stay as they are",
+            "Refusal before the compiler runs: {adapters} lists the supported adapters on this installation; adapter names and `SLC_AGENT` stay as they are",
         }),
       );
     }

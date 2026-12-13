@@ -62,7 +62,6 @@ import {
   type PlaybookModules,
 } from "./config.js";
 import {
-  adapterNameSchema,
   CAPTAIN_AGENT_ID,
   defaultPlayerId,
   parseCommand,
@@ -2926,6 +2925,7 @@ export class CoreService {
               id: "edit rejected",
               comment: "Refusal: a config edit failed validation with no reason given",
             }),
+            result.violation ? { violations: [result.violation] } : undefined,
           );
         }
         await this.reloadConfig();

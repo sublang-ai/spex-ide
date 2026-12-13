@@ -164,8 +164,8 @@ test("role model choices validate inherited effort and fast mode", async () => {
 test("an adapter without fast-mode requests cannot acquire an explicit Off override", async () => {
   useAppStore.setState({ loadAgentOptions: async (adapter) => ({ ...options(adapter), fastModeSupported: false }) });
   const save = vi.fn(async () => {});
-  render(<BindingEditorPopover role="analyst" position="dev.analyst" binding={{ playerId: "analyst", fastMode: false, display: "Gemini" }}
-    players={[{ id: "analyst", agent: { adapter: "gemini" }, display: "Gemini", boundBy: [] }]}
+  render(<BindingEditorPopover role="analyst" position="dev.analyst" binding={{ playerId: "analyst", fastMode: false, display: "OpenCode" }}
+    players={[{ id: "analyst", agent: { adapter: "opencode" }, display: "OpenCode", boundBy: [] }]}
     anchorRef={createRef<HTMLButtonElement>()} onSave={save} onClose={vi.fn()} />);
   await ready();
   expect(screen.getByRole("option", { name: "Off (unsupported)" })).toBeTruthy();
