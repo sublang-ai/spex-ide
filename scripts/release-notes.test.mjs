@@ -104,3 +104,13 @@ test("source directions clone the named IDE repository", () => {
   const notes = releaseNotes({ changelog, release: parseTag("app-v1.2.3"), repository: "sublang-ai/spex-ide", generated: "Changes" });
   assert.match(notes, /git clone https:\/\/github.com\/sublang-ai\/spex-ide.git\ncd spex-ide\n/);
 });
+
+test("release-28: generated notes omit branch names from GitHub merge summaries", t => {
+  const { root, git, commit } = fixture(t);
+  commit("old stable"); git("tag", "app-v6.0.0");
+  const merge = commit("Merge pull request #12 from sublang-ai/claude/example"); git("tag", "app-v6.0.1");
+  const notes = generatedChanges(root, parseTag("app-v6.0.1"), repository, [published("app-v6.0.0", "01")]);
+  assert.match(notes, /Merge pull request #12 \(/);
+  assert.ok(notes.includes(`/commit/${merge}`));
+  assert.doesNotMatch(notes, /sublang-ai\/claude\/example/);
+});
