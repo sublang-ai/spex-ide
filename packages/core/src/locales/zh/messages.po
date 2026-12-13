@@ -2659,10 +2659,10 @@ msgstr "附件在提交前发生了变化，请重新上传。"
 msgid "the Captain"
 msgstr "Captain"
 
-#. Refusal before the compiler runs: the block's adapter has no slc id; the adapter names and `SLC_AGENT` stay as they are
+#. Refusal before the compiler runs: {adapters} lists the supported adapters on this installation; adapter names and `SLC_AGENT` stay as they are
 #: src/compile.ts
-msgid "The compile's agent runs on {adapter}, which the compiler cannot drive; choose an agent on claude, codex, gemini or opencode, or set SLC_AGENT."
-msgstr "编译所用的智能体运行在 {adapter} 上，而编译器无法驱动它；请选用 claude、codex、gemini 或 opencode 上的智能体，或设置 SLC_AGENT。"
+msgid "The compile's agent runs on {adapter}, which the compiler cannot drive; choose an agent on {adapters}, or set SLC_AGENT."
+msgstr "编译所用的智能体运行在 {adapter} 上，而编译器无法驱动它；请选用 {adapters} 上的智能体，或设置 SLC_AGENT。"
 
 #. Draft thread error; Settings is the surface's own name
 #: src/authoring.ts

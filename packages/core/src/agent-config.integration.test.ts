@@ -16,6 +16,7 @@ import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { WebSocket } from "ws";
+import { isKnownPlayerAdapter } from "@sublang/cligent/tmux-play";
 
 import { CoreService, type CoreServiceOptions } from "./service.js";
 import type { Command, CommandResults, ConfigState, ReadinessEntry, ServerMessage } from "./protocol.js";
@@ -97,9 +98,9 @@ playbooks:
       reviewer: dev.reviewer
 `;
 
-/** Claude's players and a Captain on Gemini; Codex referenced nowhere. */
+/** Claude's players and a Captain on OpenCode; Codex referenced nowhere. */
 const READINESS_CONFIG = `captain:
-  adapter: gemini
+  adapter: opencode
 players:
   dev.coder:
     adapter: claude
@@ -204,18 +205,18 @@ test("settings-19: readiness takes each credential form, always names Claude and
       const map = byAdapter(entries);
       // One entry per adapter; Codex stands though nothing names it
       // (settings-14).
-      assert.deepEqual(entries.map((e) => e.adapter).sort(), ["claude", "codex", "gemini"], entry.label);
+      assert.deepEqual(entries.map((e) => e.adapter).sort(), ["claude", "codex", "opencode"], entry.label);
       assert.deepEqual(map.get("codex")?.usedBy, [], entry.label);
       // The built-ins the config names no entry for compose on their
       // default bindings too (core-service-2).
       assert.deepEqual(map.get("claude")?.usedBy, ["dev.coder (code.coder, review.coder, review.reviewer, branch.coder, decide.coder, pr.coder)"], entry.label);
       // The players those defaults name and the roster lacks stand in on
       // the Captain's block (core-service-2).
-      assert.deepEqual(map.get("gemini")?.usedBy, ["captain", "dev.reviewer (decide.reviewer)", "dev.analyst (dev.analyst)", "dev.inspector (inspect.inspector)"], entry.label);
+      assert.deepEqual(map.get("opencode")?.usedBy, ["captain", "dev.reviewer (decide.reviewer)", "dev.analyst (dev.analyst)", "dev.inspector (inspect.inspector)"], entry.label);
       assert.equal(map.get("claude")?.ready, entry.claude, `${entry.label}: claude`);
       assert.equal(map.get("codex")?.ready, entry.codex, `${entry.label}: codex`);
       // No preflight rule: unknown, verify yourself (settings-14).
-      assert.equal(map.get("gemini")?.ready, null, entry.label);
+      assert.equal(map.get("opencode")?.ready, null, entry.label);
       // The host alone: no scheme, path or key (settings-14).
       assert.deepEqual(map.get("claude")?.baseUrl, entry.baseUrl, entry.label);
       assert.ok(!JSON.stringify(entries).includes("sk-secret"), `${entry.label}: no secret`);
@@ -244,7 +245,7 @@ test("settings-19: readiness takes each credential form, always names Claude and
           assert.deepEqual(map.get(adapter)?.faults, [], `${entry.label}: ${adapter}`);
           assert.equal(map.get(adapter)?.unconfirmed, (entry.signIn?.[adapter] as { reason: string }).reason, `${entry.label}: ${adapter}`);
         }
-        assert.equal(map.get("gemini")?.unconfirmed, undefined, "no rule is no unconfirmed sign-in");
+        assert.equal(map.get("opencode")?.unconfirmed, undefined, "no rule is no unconfirmed sign-in");
       } else if (entry.signIn?.codex?.state === "unconfirmed") {
         // An unusable runtime decides: not ready, its fault alone.
         const codex = map.get("codex")!;
@@ -282,7 +283,7 @@ test("core-service-23: readiness with the config missing, and again invalid, hol
     assert.deepEqual(before.get("codex")?.faults?.map((f) => f.kind), ["credential"]);
     assert.match(before.get("codex")?.requirement ?? "", /OPENAI_API_KEY/);
     assert.deepEqual(before.get("codex")?.usedBy, [], "an unreferenced Codex names no position");
-    assert.ok(before.has("gemini"), "a referenced adapter is reported");
+    assert.ok(before.has("opencode"), "a referenced adapter is reported");
     writeFileSync(harness.configPath, "captain: [\n");
     assert.equal((await harness.client.ok("config.get", {})).status, "invalid");
     const invalid = await harness.client.ok("readiness.get", {});
@@ -294,6 +295,24 @@ test("core-service-23: readiness with the config missing, and again invalid, hol
     assert.deepEqual(missing.map((e) => [e.adapter, e.usedBy]), [["claude", []], ["codex", []]], "missing: Claude and Codex alone");
   } finally {
     await stop(harness);
+  }
+});
+
+test("settings-18: an unavailable Captain or player is refused without rewriting the config", async (t) => {
+  const harness = await start(WORKSHOP_CONFIG);
+  t.after(() => stop(harness));
+  const { client, configPath } = harness;
+  for (const adapter of ["mystery", "gemini", "kimi"].filter((name) => !isKnownPlayerAdapter(name))) {
+    for (const op of [
+      { kind: "captain.set", patch: { adapter } },
+      { kind: "player.set", playerId: "dev.reviewer", patch: { adapter } },
+    ] as const) {
+      const reply = await client.command("config.edit", { op });
+      assert.ok(!reply.ok && reply.error.code === "invalid_config", JSON.stringify(reply));
+      const field = op.kind === "captain.set" ? "captain.adapter" : "players.dev.reviewer.adapter";
+      assert.deepEqual(reply.error.details?.violations, [{ rule: "adapter", field, message: reply.error.message }]);
+      assert.equal(readFileSync(configPath, "utf8"), WORKSHOP_CONFIG);
+    }
   }
 });
 

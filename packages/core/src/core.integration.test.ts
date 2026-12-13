@@ -19,7 +19,7 @@ import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { Store } from "./store.js";
 import { foldDiagnostics } from "./app-storage.js";
 import { WebSocket } from "ws";
-import { loadTmuxPlayConfig } from "@sublang/cligent/tmux-play";
+import { isKnownPlayerAdapter, KNOWN_PLAYER_ADAPTERS, loadTmuxPlayConfig } from "@sublang/cligent/tmux-play";
 import { openSessionStore, createSessionStore, validateSessionManifest } from "@sublang/playbook/session-store";
 import { openSessionHost, loadLaunchPlan, executionConfigFromPlan } from "@sublang/playbook/session-host";
 
@@ -959,7 +959,7 @@ test("CORE-22: records, order, usage, and active time survive a service restart"
 
 const READINESS_CONFIG = `
 captain:
-  adapter: gemini
+  adapter: opencode
 players:
   dev.coder:
     adapter: claude
@@ -967,7 +967,7 @@ players:
   dev.reviewer:
     adapter: codex
   dev.unused:
-    adapter: kimi
+    adapter: claude
 playbooks:
   code:
     roles:
@@ -1089,9 +1089,7 @@ test("CORE-23: readiness is adapter-keyed with positions and requirements", asyn
   await client.open();
 
   const readiness = await client.expectOk("readiness.get", {});
-  // dev.unused is never bound, so its adapter never gates a run
-  // (DR-032): three adapters are configured, two are referenced, and
-  // the captain's makes the third entry.
+  // Only bound players and the Captain count towards readiness (DR-032).
   assert.equal(readiness.length, 3, "one entry per adapter in use");
   const byAdapter = new Map(
     readiness.map((entry: ReadinessEntry) => [entry.adapter, entry]),
@@ -1111,13 +1109,13 @@ test("CORE-23: readiness is adapter-keyed with positions and requirements", asyn
     "dev.reviewer (review.reviewer, decide.reviewer)",
   ]);
   assert.ok(
-    !readiness.some((entry: ReadinessEntry) => entry.adapter === "kimi"),
+    readiness.every((entry: ReadinessEntry) => !entry.usedBy.some((position) => position.includes("dev.unused"))),
     "an unbound player never enters the readiness gate",
   );
-  // No preflight rule for gemini: unknown, verify yourself. The players
+  // No preflight rule for opencode: unknown, verify yourself. The players
   // the roster lacks play on the Captain's agent (core-service-2).
-  assert.equal(byAdapter.get("gemini")?.ready, null);
-  assert.deepEqual(byAdapter.get("gemini")?.usedBy, ["captain", "dev.analyst (dev.analyst)", "dev.inspector (inspect.inspector)"]);
+  assert.equal(byAdapter.get("opencode")?.ready, null);
+  assert.deepEqual(byAdapter.get("opencode")?.usedBy, ["captain", "dev.analyst (dev.analyst)", "dev.inspector (inspect.inspector)"]);
 
   client.close();
   await harness.service.stop();
@@ -1175,16 +1173,27 @@ test("settings-36: model discovery uses the captured environment without opening
     subagentEffortValues: ["minimal", "low", "medium", "high", "xhigh", "max"],
     discovery: { status: "unavailable", reason: "Fixture discovery failed" },
   });
-  assert.deepEqual(await client.expectOk("agent.options", { adapter: "gemini" }), {
-    adapter: "gemini", effortValues: ["minimal", "low", "medium", "high", "xhigh", "max"],
-    fastModeSupported: false, ultracodeSupported: false, subagentModelSupported: false, subagentEffortValues: [],
-    discovery: { status: "unavailable", reason: "Fixture runtime is offline" },
-  });
-  client.sendRaw(JSON.stringify({ type: "agent.options", id: "unknown-adapter", adapter: "unknown" }));
-  const rejected = await client.waitFor((m) => m.type === "reply" && m.id === "unknown-adapter");
-  assert.ok(rejected.type === "reply" && !rejected.ok);
-  assert.equal(rejected.error.code, "invalid_message");
-  assert.deepEqual(calls, ["claude", "codex", "gemini"], "unknown adapters never enter discovery");
+  // Keep the published runtime's additional adapters covered without
+  // asking a newer installation for an adapter it no longer supplies.
+  const otherAdapters = KNOWN_PLAYER_ADAPTERS.filter((name) => name !== "claude" && name !== "codex");
+  for (const adapter of otherAdapters) {
+    assert.deepEqual(await client.expectOk("agent.options", { adapter }), {
+      adapter,
+      effortValues: String(adapter) === "kimi" ? ["off", "on"] : ["minimal", "low", "medium", "high", "xhigh", "max"],
+      fastModeSupported: false, ultracodeSupported: false, subagentModelSupported: false, subagentEffortValues: [],
+      discovery: { status: "unavailable", reason: "Fixture runtime is offline" },
+    });
+  }
+  const expectedCalls = ["claude", "codex", ...otherAdapters];
+  const unavailableAdapters = ["unknown", "gemini", "kimi"].filter((name) => !isKnownPlayerAdapter(name));
+  for (const adapter of unavailableAdapters) {
+    const id = `unavailable-adapter-${adapter}`;
+    client.sendRaw(JSON.stringify({ type: "agent.options", id, adapter }));
+    const rejected = await client.waitFor((m) => m.type === "reply" && m.id === id);
+    assert.ok(rejected.type === "reply" && !rejected.ok);
+    assert.equal(rejected.error.code, "invalid_message");
+  }
+  assert.deepEqual(calls, expectedCalls, "unavailable adapters never enter discovery");
   assert.equal(readFileSync(configPath, "utf8"), configBefore);
   assert.deepEqual(sessionFiles(), filesBefore);
   assert.deepEqual(await client.expectOk("session.list", {}), []);
@@ -1193,7 +1202,7 @@ test("settings-36: model discovery uses the captured environment without opening
   await client.expectOk("config.edit", { op: { kind: "captain.set", patch: { model: "manual-unlisted-model" } } });
   assert.match(readFileSync(configPath, "utf8"), /manual-unlisted-model/);
   assert.equal((await client.expectOk("config.get", {})).status, "valid");
-  assert.deepEqual(calls, ["claude", "codex", "gemini"], "unavailable discovery does not gate config editing");
+  assert.deepEqual(calls, expectedCalls, "unavailable discovery does not gate config editing");
 });
 
 test("playbook-library-39: role binding edits preserve tuning and distinguish disabled from inherited fast mode", async (t) => {
@@ -1294,7 +1303,7 @@ test("a reload superseded while probing broadcasts no stale readiness", async ()
   const newest = afterNewer.at(-1) as { entries: ReadinessEntry[] };
   assert.deepEqual(
     newest.entries.map((entry) => entry.adapter).sort(),
-    ["claude", "codex", "gemini"],
+    ["claude", "codex", "opencode"],
     "broadcast readiness is the newer config's",
   );
 
@@ -6089,14 +6098,14 @@ test("core-service-101: a session's own tuning reaches its runtime, its config f
   // continuing the session tuned with one is refused as the adapter's
   // drift, offering a new session (core-service-92).
   await client.expectOk("session.agent.set", { sessionId: tuned.id, agentId: "dev.coder", subagentModel: "claude-sub-tuned" });
-  const onGeminiConfig = config.replace(
+  const onOpenCodeConfig = config.replace(
     "  dev.coder:\n    adapter: claude\n    model: claude-test\n    subagentModel: claude-sub-config\n    fastMode: true\n",
-    "  dev.coder:\n    adapter: gemini\n    model: claude-test\n",
+    "  dev.coder:\n    adapter: opencode\n    model: claude-test\n",
   );
-  assert.notEqual(onGeminiConfig, config, "the player's adapter moved");
-  writeFileSync(configPath, onGeminiConfig);
+  assert.notEqual(onOpenCodeConfig, config, "the player's adapter moved");
+  writeFileSync(configPath, onOpenCodeConfig);
   await service.reloadConfig();
-  const drift = await client.command("turn.submit", { sessionId: tuned.id, text: "on gemini" });
+  const drift = await client.command("turn.submit", { sessionId: tuned.id, text: "on opencode" });
   assert.ok(!drift.ok && drift.error.code === "invalid_config", `refused as drift: ${JSON.stringify(drift)}`);
   assert.match(drift.error.message, /dev\.coder's adapter changed/, "names the adapter change");
   assert.match(drift.error.message, /new session/, "offers a new session");
@@ -6104,17 +6113,17 @@ test("core-service-101: a session's own tuning reaches its runtime, its config f
 
   // A subagent model on a player whose adapter cligent serves none for is
   // refused in cligent's words, with nothing written (DR-093).
-  const reviewerOnGemini = config.replace(
+  const reviewerOnOpenCode = config.replace(
     "  dev.reviewer:\n    adapter: claude\n    model: claude-test\n",
-    "  dev.reviewer:\n    adapter: gemini\n",
+    "  dev.reviewer:\n    adapter: opencode\n",
   );
-  assert.notEqual(reviewerOnGemini, config, "the second player moved to gemini");
-  writeFileSync(configPath, reviewerOnGemini);
+  assert.notEqual(reviewerOnOpenCode, config, "the second player moved to opencode");
+  writeFileSync(configPath, reviewerOnOpenCode);
   await service.reloadConfig();
   const mixed = await client.expectOk("session.create", { projectId: project.id });
-  const onGemini = await client.command("session.agent.set", { sessionId: mixed.id, agentId: "dev.reviewer", subagentModel: "gemini-test" });
-  assert.ok(!onGemini.ok && onGemini.error.code === "invalid_config", `refused: ${JSON.stringify(onGemini)}`);
-  assert.match(onGemini.error.message, /subagentModel is not supported for adapter "gemini"/);
+  const onOpenCode = await client.command("session.agent.set", { sessionId: mixed.id, agentId: "dev.reviewer", subagentModel: "opencode-test" });
+  assert.ok(!onOpenCode.ok && onOpenCode.error.code === "invalid_config", `refused: ${JSON.stringify(onOpenCode)}`);
+  assert.match(onOpenCode.error.message, /subagentModel is not supported for adapter "opencode"/);
   const untouched = (await client.expectOk("session.list", {})).find((s: SessionInfo) => s.id === mixed.id);
   assert.equal(untouched?.agentSettings, undefined, "the refusal wrote nothing");
 

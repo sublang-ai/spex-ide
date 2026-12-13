@@ -5,13 +5,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { parse as parseYaml } from "yaml";
+import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
 import {
   AGENT_RUNTIME_TARGETS,
   classifyRuntime,
   type AgentExecutable,
 } from "@sublang/cligent";
+import { isKnownPlayerAdapter, KNOWN_PLAYER_ADAPTERS } from "@sublang/cligent/tmux-play";
 
 import {
   ARTIFACT_SCHEMAS,
@@ -23,6 +24,7 @@ import {
   claudeSettingsEnv,
   checkAdapterRuntime,
   composeConfig,
+  loadConfig,
   describeRuntimeFault,
   RegistryError,
   resolveConfigPath,
@@ -33,6 +35,8 @@ import {
   type LoadModule,
   ConfigViolation,
 } from "./config.js";
+import { DEFAULT_ADAPTER_IMPORTS, loadAgentAdapter } from "./agent-runtime.js";
+import { adapterNameSchema } from "./protocol.js";
 import { sha256 } from "@sublang/spex/files";
 import { defaultOwnName, Home } from "./home.js";
 import { executionConfig } from "./session.js";
@@ -530,18 +534,18 @@ test("a subagent model composes on agents and bindings; blank or on an adapter c
   await expectError(blank, /^captain\.subagentModel must be a nonblank string$/);
 
   const unsupported = baseConfig();
-  roster(unsupported)[coderId] = { adapter: "gemini", subagentModel: "gemini-test" };
-  await expectError(unsupported, new RegExp(`^players\\.${coderId.replace(".", "\\.")}\\.subagentModel is not supported for adapter "gemini"$`));
+  roster(unsupported)[coderId] = { adapter: "opencode", subagentModel: "opencode-test" };
+  await expectError(unsupported, new RegExp(`^players\\.${coderId.replace(".", "\\.")}\\.subagentModel is not supported for adapter "opencode"$`));
 
   // A binding's pin is checked against its player's adapter; `false`
   // asks nothing of it and composes.
-  const onGemini = baseConfig();
-  roster(onGemini)[coderId] = { adapter: "gemini" };
-  codeRoles(onGemini).coder = { player: coderId, subagentModel: "gemini-test" };
-  await expectError(onGemini, /^playbooks\.code\.roles\.coder\.subagentModel is not supported for adapter "gemini"$/);
-  codeRoles(onGemini).coder = { player: coderId, subagentModel: false };
-  reviewRoles(onGemini).coder = { player: coderId, subagentModel: false };
-  await compose(onGemini, stubLoader);
+  const onOpenCode = baseConfig();
+  roster(onOpenCode)[coderId] = { adapter: "opencode" };
+  codeRoles(onOpenCode).coder = { player: coderId, subagentModel: "opencode-test" };
+  await expectError(onOpenCode, /^playbooks\.code\.roles\.coder\.subagentModel is not supported for adapter "opencode"$/);
+  codeRoles(onOpenCode).coder = { player: coderId, subagentModel: false };
+  reviewRoles(onOpenCode).coder = { player: coderId, subagentModel: false };
+  await compose(onOpenCode, stubLoader);
 });
 
 test("a subagent effort and the inherit literal compose; an effort outside the vocabulary, beside no model, or off its adapter is refused", async () => {
@@ -620,12 +624,12 @@ test("a subagent effort and the inherit literal compose; an effort outside the v
   await expectError(overOff, /^playbooks\.code\.roles\.coder\.subagentEffort for adapter "claude" requires subagentModel$/);
 
   // An adapter cligent serves no subagent model for takes no effort.
-  const onGemini = baseConfig();
-  roster(onGemini)[coderId] = { adapter: "gemini", subagentEffort: "low" };
-  await expectError(onGemini, new RegExp(`^players\\.${coderId.replace(".", "\\.")}\\.subagentEffort is not supported for adapter "gemini"$`));
-  // `false` asks nothing of the adapter, so a gemini lane may carry it.
-  roster(onGemini)[coderId] = { adapter: "gemini", subagentModel: false };
-  await compose(onGemini, stubLoader);
+  const onOpenCode = baseConfig();
+  roster(onOpenCode)[coderId] = { adapter: "opencode", subagentEffort: "low" };
+  await expectError(onOpenCode, new RegExp(`^players\\.${coderId.replace(".", "\\.")}\\.subagentEffort is not supported for adapter "opencode"$`));
+  // `false` asks nothing of the adapter, so an OpenCode lane may carry it.
+  roster(onOpenCode)[coderId] = { adapter: "opencode", subagentModel: false };
+  await compose(onOpenCode, stubLoader);
 
   // A binding's effort is one of its keys, its blank refused as the others are.
   const blank = baseConfig();
@@ -640,7 +644,7 @@ test("an untuned Claude delegates on its own model and an adapter without delega
   const top = configWithoutChildModels();
   const coderId = String(codeRoles(top).coder);
   const reviewerId = String(reviewRoles(top).reviewer);
-  roster(top)[reviewerId] = { adapter: "gemini" };
+  roster(top)[reviewerId] = { adapter: "opencode" };
   const composed = await compose(top, stubLoader);
   const agents = composed.captainOptions.sessionAgents;
   assert.equal(agents.captain.subagentModel, "inherit");
@@ -732,45 +736,87 @@ test("a player no binding names is listed as bound to no role and opens no sessi
   assert.equal(spare?.agent.effort, "xhigh");
 });
 
-test("unknown agent fields and adapters are rejected; kimi is known", async () => {
+test("unknown agent fields and adapters are rejected using the installed roster", async () => {
   const top = baseConfig();
   (top.captain as Record<string, unknown>).typo = true;
   await expectError(top, /^Unknown config field captain\.typo$/);
   delete (top.captain as Record<string, unknown>).typo;
 
   roster(top)["dev.reviewer"] = "mystery";
-  // The valid set is cligent's own (DR-019) and now includes kimi.
-  await expectError(
-    top,
-    /^Unknown adapter "mystery" for players\.dev\.reviewer\. Valid adapters: claude, codex, gemini, kimi, opencode$/,
-  );
+  // The valid set is Cligent's own, including legacy adapters only
+  // while this installation still supports them (DR-019).
+  await assert.rejects(compose(top, stubLoader), (error: unknown) => {
+    assert.equal((error as Error).message, `Unknown adapter "mystery" for players.dev.reviewer. Valid adapters: ${KNOWN_PLAYER_ADAPTERS.join(", ")}`);
+    return true;
+  });
 
-  roster(top)["dev.reviewer"] = { adapter: "kimi" };
-  const composed = await compose(top, stubLoader);
-  const reviewer = composed.players.find((p) => p.id === "dev.reviewer");
-  assert.equal(reviewer?.adapter, "kimi");
+  for (const adapter of KNOWN_PLAYER_ADAPTERS) {
+    roster(top)["dev.reviewer"] = { adapter };
+    const composed = await compose(top, stubLoader);
+    assert.equal(composed.players.find((p) => p.id === "dev.reviewer")?.adapter, adapter);
+  }
+});
+
+test("real config loading follows the installed roster and preserves unavailable adapter files", async () => {
+  assert.deepEqual(adapterNameSchema.options, KNOWN_PLAYER_ADAPTERS);
+  assert.deepEqual(Object.keys(DEFAULT_ADAPTER_IMPORTS), KNOWN_PLAYER_ADAPTERS);
+  const path = join(scratchDir("spex-runtime-roster-"), "playbook.config.yaml");
+  for (const adapter of KNOWN_PLAYER_ADAPTERS) {
+    const Adapter = await loadAgentAdapter(adapter);
+    assert.equal(typeof Adapter.prototype.run, "function", adapter);
+    for (const agent of [adapter, { adapter }]) {
+      const top = baseConfig();
+      top.captain = agent;
+      roster(top)["dev.reviewer"] = agent;
+      const text = `# Keep the authored adapter.\n${stringifyYaml(top)}`;
+      writeFileSync(path, text);
+      const loaded = await loadConfig(path, undefined, { modules: STUB_MODULES });
+      assert.equal(loaded.composed.captainAgent.adapter, adapter);
+      assert.equal(loaded.composed.players.find((p) => p.id === "dev.reviewer")?.adapter, adapter);
+      assert.equal(readFileSync(path, "utf8"), text);
+    }
+  }
+  const unavailable = ["mystery", "gemini", "kimi"].filter((name) => !isKnownPlayerAdapter(name));
+  for (const adapter of unavailable) {
+    for (const position of ["captain", "player"]) {
+      const top = baseConfig();
+      if (position === "captain") top.captain = { adapter };
+      else roster(top)["dev.reviewer"] = { adapter };
+      const text = `# Do not substitute another adapter.\n${stringifyYaml(top)}`;
+      writeFileSync(path, text);
+      await assert.rejects(loadConfig(path, undefined, { modules: STUB_MODULES }), (error: unknown) => {
+        assert.ok(error instanceof ConfigViolation);
+        assert.equal(error.rule, "adapter");
+        assert.equal(error.field, position === "captain" ? "captain.adapter" : "players.dev.reviewer.adapter");
+        assert.match(error.message, new RegExp(`Unknown adapter "${adapter}"`));
+        assert.ok(error.message.endsWith(`Valid adapters: ${KNOWN_PLAYER_ADAPTERS.join(", ")}`));
+        return true;
+      });
+      assert.equal(readFileSync(path, "utf8"), text, `${adapter} at ${position} stays byte-identical`);
+    }
+  }
 });
 
 test("effort vocabularies are adapter-scoped", async () => {
-  // Kimi accepts only off/on.
+  // OpenCode's ladder is portable across both supported runtime sets;
+  // orchestration values remain scoped to Claude and Codex.
   const top = baseConfig();
-  roster(top)["dev.reviewer"] = { adapter: "kimi", effort: "off" };
+  roster(top)["dev.reviewer"] = { adapter: "opencode", effort: "max" };
   let composed = await compose(top, stubLoader);
-  assert.equal(
-    composed.players.find((p) => p.id === "dev.reviewer")?.effort,
-    "off",
-  );
-  roster(top)["dev.reviewer"] = { adapter: "kimi", effort: "on" };
-  composed = await compose(top, stubLoader);
-  assert.equal(
-    composed.players.find((p) => p.id === "dev.reviewer")?.effort,
-    "on",
-  );
-  roster(top)["dev.reviewer"] = { adapter: "kimi", effort: "minimal" };
-  await expectError(
-    top,
-    /^players\.dev\.reviewer\.effort "minimal" is not supported by the "kimi" adapter \(valid: off, on\)$/,
-  );
+  assert.equal(composed.players.find((p) => p.id === "dev.reviewer")?.effort, "max");
+  roster(top)["dev.reviewer"] = { adapter: "opencode", effort: "ultracode" };
+  await expectError(top, /players\.dev\.reviewer\.effort "ultracode" is not supported by the "opencode" adapter/);
+
+  // Preserve the published 0.40 binary-effort coverage when installed.
+  if (isKnownPlayerAdapter("kimi")) {
+    for (const effort of ["off", "on"]) {
+      roster(top)["dev.reviewer"] = { adapter: "kimi", effort };
+      composed = await compose(top, stubLoader);
+      assert.equal(composed.players.find((p) => p.id === "dev.reviewer")?.effort, effort);
+    }
+    roster(top)["dev.reviewer"] = { adapter: "kimi", effort: "minimal" };
+    await expectError(top, /^players\.dev\.reviewer\.effort "minimal" is not supported by the "kimi" adapter \(valid: off, on\)$/);
+  }
 
   // Claude adds ultracode; Codex adds ultra.
   const claudeTop = baseConfig();
@@ -1119,9 +1165,11 @@ test("adapter readiness takes a credential variable, else the agent's own sign-i
   mkdirSync(elsewhere);
   assert.equal((await checkAdapterReadiness("claude", { CLAUDE_CONFIG_DIR: elsewhere }, bare, usableRuntime, answering("signed-in"))).ready, true);
   assert.equal((await checkAdapterReadiness("codex", { CODEX_HOME: join(bare, "missing") }, home, usableRuntime, answering("signed-in"))).ready, false);
-  assert.equal((await checkAdapterReadiness("gemini", {}, home, usableRuntime)).ready, null);
-  assert.equal((await checkAdapterReadiness("gemini", {}, home, usableRuntime)).unconfirmed, undefined, "no rule is no unconfirmed sign-in");
-  assert.equal((await checkAdapterReadiness("kimi", {}, home, usableRuntime)).ready, null);
+  for (const adapter of KNOWN_PLAYER_ADAPTERS.filter((name) => name !== "claude" && name !== "codex")) {
+    const entry = await checkAdapterReadiness(adapter, {}, home, usableRuntime);
+    assert.equal(entry.ready, null, adapter);
+    assert.equal(entry.unconfirmed, undefined, "no rule is no unconfirmed sign-in");
+  }
 });
 
 test("Claude's settings file counts: its credential and its base URL are a run's", async () => {
@@ -1157,8 +1205,8 @@ test("a missing or stale runtime reports not ready, whatever the credential clas
   assert.equal(codex.ready, false);
   assert.match(codex.requirement ?? "", /npm install -g @openai\/codex-sdk/);
   // The null credential class does not survive an unusable runtime.
-  const gemini = await checkAdapterReadiness("gemini", {}, home, missing);
-  assert.equal(gemini.ready, false);
+  const opencode = await checkAdapterReadiness("opencode", {}, home, missing);
+  assert.equal(opencode.ready, false);
   // Both halves unmet report both, not the first alone.
   const both = await checkAdapterReadiness("claude", {}, scratchDir("spex-home-"), missing, async () => ({ state: "signed-out" }));
   assert.equal(both.ready, false);
@@ -1267,12 +1315,10 @@ test("a fault's repair is rendered for its install tree", () => {
     describeRuntimeFault(cliMissing),
     new RegExp(`install with: npm install -g ${cliTarget.repairSpec.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}`),
   );
-  // kimi's target carries a one-time step no install performs.
-  const kimiTarget = AGENT_RUNTIME_TARGETS.kimi[0];
-  const kimiMissing = classifyRuntime(kimiTarget, false, undefined);
-  if (kimiTarget.steps && kimiTarget.steps.length > 0) {
-    assert.match(describeRuntimeFault(kimiMissing), /; then: /);
-  }
+  // One-time steps remain renderable even when the installed roster
+  // has no adapter that currently requires them.
+  const withSteps = { ...cliTarget, steps: ["Complete provider setup"] };
+  assert.match(describeRuntimeFault(classifyRuntime(withSteps, false, undefined)), /; then: Complete provider setup/);
   // A bundled SDK is not repairable by any npm command — a global copy is
   // invisible to cligent's module walk — so the remedy is reinstalling.
   const sdkMissing = classifyRuntime(sdkTarget, false, undefined);

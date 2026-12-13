@@ -46,7 +46,8 @@ import {
   type RuntimeReadiness,
 } from "@sublang/cligent";
 import { isUltracodeSupported } from "@sublang/playbook/playbook-captain";
-import { KNOWN_PLAYER_ADAPTERS } from "@sublang/cligent/tmux-play";
+import { isKnownPlayerAdapter, KNOWN_PLAYER_ADAPTERS } from "@sublang/cligent/tmux-play";
+import { loadAgentAdapter } from "./agent-runtime.js";
 import { SUPPORTED_ARTIFACT_SCHEMAS } from "@sublang/playbook/xstate-runtime";
 import { seedConfigText } from "@sublang/playbook/seed-config";
 import { migrateConfigFileIfRetired } from "./config-migrate.js";
@@ -1055,7 +1056,7 @@ function validateAgentBlock(
  * accepted only for the embedded runtime's adapters).
  */
 export function isKnownAdapter(value: string): value is AdapterName {
-  return (KNOWN_ADAPTERS as readonly string[]).includes(value);
+  return isKnownPlayerAdapter(value);
 }
 
 export function resolveAgent(
@@ -1107,7 +1108,7 @@ function toResolvedAgent(
       }),
     );
   }
-  if (!(KNOWN_ADAPTERS as readonly string[]).includes(adapter)) {
+  if (!isKnownAdapter(adapter)) {
     // English, deliberately (core-service-111): the page matches
     // `Unknown adapter "<name>"` to phrase this failure in its own
     // words, so these are wire text, not the core's own prose.
@@ -2368,17 +2369,6 @@ export interface AdapterRuntimeCheck {
   requirement?: string;
 }
 
-// Adapter shorthand -> the cligent module that constructs it. API-shape
-// knowledge, not version knowledge: versions, floors, and repairs come
-// from cligent's descriptor.
-const ADAPTER_MODULES: Record<AdapterName, { module: string; name: string }> = {
-  claude: { module: "@sublang/cligent/adapters/claude-code", name: "ClaudeCodeAdapter" },
-  codex: { module: "@sublang/cligent/adapters/codex", name: "CodexAdapter" },
-  gemini: { module: "@sublang/cligent/adapters/gemini", name: "GeminiAdapter" },
-  kimi: { module: "@sublang/cligent/adapters/kimi", name: "KimiAdapter" },
-  opencode: { module: "@sublang/cligent/adapters/opencode", name: "OpenCodeAdapter" },
-};
-
 // DR-024: one repair per install tree. A PATH runtime is repairable in
 // place with cligent's pinned global install (plus any one-time step no
 // install performs); a bundled SDK is not — no npm command reaches
@@ -2425,13 +2415,7 @@ export interface AdapterRuntimeProbes {
 }
 
 async function probeAdapterAvailable(adapter: AdapterName): Promise<boolean> {
-  const entry = ADAPTER_MODULES[adapter];
-  const module = (await import(entry.module)) as Record<
-    string,
-    new () => { isAvailable(): Promise<boolean> }
-  >;
-  const AdapterClass = module[entry.name];
-  if (!AdapterClass) throw new Error(`missing export ${entry.name}`);
+  const AdapterClass = await loadAgentAdapter(adapter);
   return new AdapterClass().isAvailable();
 }
 

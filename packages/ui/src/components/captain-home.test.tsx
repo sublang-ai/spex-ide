@@ -5,6 +5,7 @@
 // playbooks through slash, and tunes the Captain in place (DR-141).
 
 import { useState } from "react";
+import { adapterNameSchema } from "@sublang/spex-core/protocol";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   act,
@@ -461,7 +462,7 @@ describe("RUN-35: in-place captain agent editing (DR-019)", () => {
     expect(within(popover).getByTestId("agent-editor")).toBeTruthy();
     // Every adapter the embedded runtime knows is offered, the
     // captain's own selected, and readiness rides on the choice.
-    for (const adapter of ["claude", "codex", "gemini", "kimi", "opencode"]) {
+    for (const adapter of adapterNameSchema.options) {
       expect(within(popover).getByTestId(`agent-adapter-${adapter}`)).toBeTruthy();
     }
     expect(

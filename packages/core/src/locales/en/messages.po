@@ -2659,10 +2659,10 @@ msgstr "The attachment changed before it could be submitted. Retry the upload."
 msgid "the Captain"
 msgstr "the Captain"
 
-#. Refusal before the compiler runs: the block's adapter has no slc id; the adapter names and `SLC_AGENT` stay as they are
+#. Refusal before the compiler runs: {adapters} lists the supported adapters on this installation; adapter names and `SLC_AGENT` stay as they are
 #: src/compile.ts
-msgid "The compile's agent runs on {adapter}, which the compiler cannot drive; choose an agent on claude, codex, gemini or opencode, or set SLC_AGENT."
-msgstr "The compile's agent runs on {adapter}, which the compiler cannot drive; choose an agent on claude, codex, gemini or opencode, or set SLC_AGENT."
+msgid "The compile's agent runs on {adapter}, which the compiler cannot drive; choose an agent on {adapters}, or set SLC_AGENT."
+msgstr "The compile's agent runs on {adapter}, which the compiler cannot drive; choose an agent on {adapters}, or set SLC_AGENT."
 
 #. Draft thread error; Settings is the surface's own name
 #: src/authoring.ts

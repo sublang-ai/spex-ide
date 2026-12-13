@@ -15,7 +15,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Attachment, MediaPayload, ApprovalHandler, ApprovalDecision, ApprovalRequest } from "@sublang/cligent";
-import type { PlayerAdapterImports } from "@sublang/cligent/tmux-play";
+import { KNOWN_PLAYER_ADAPTERS, type PlayerAdapterImports } from "@sublang/cligent/tmux-play";
 
 export interface FakeUsage {
   inputTokens?: number;
@@ -148,18 +148,9 @@ export interface FakeAdapterStats {
   }[];
 }
 
-/** The name each real adapter reports as its `agent`, which cligent's
- * capability checks key on. */
-const RUNTIME_AGENTS = {
-  claude: "claude-code",
-  codex: "codex",
-  gemini: "gemini",
-  opencode: "opencode",
-} as const;
-
 /**
- * Build an adapterImports map whose four entries each resolve to the
- * scripted fake, named for the runtime its slot loads. `stats` observes
+ * Build an adapterImports map for the installed runtime's roster, each
+ * resolving to the scripted fake named for its runtime. `stats` observes
  * construction and runs so tests can assert no real adapter was ever
  * involved.
  */
@@ -377,13 +368,13 @@ export function fakeAdapterImports(
   // runtime it stands in for. cligent's PlayerAdapterImports parameterizes
   // each loader by adapter name (each slot wants an AgentAdapter over that
   // adapter's own effort vocabulary), so the fake loaders are assigned
-  // through one object-level cast rather than matching four distinct
-  // per-adapter signatures.
+  // through one object-level cast rather than matching each adapter's
+  // distinct signature.
   const load = (agent: string) => async () => class extends FakeAdapter {
     readonly agent = agent;
   };
   const imports = Object.fromEntries(
-    Object.entries(RUNTIME_AGENTS).map(([slot, agent]) => [slot, load(agent)]),
+    KNOWN_PLAYER_ADAPTERS.map((slot) => [slot, load(slot === "claude" ? "claude-code" : slot)]),
   ) as unknown as PlayerAdapterImports;
   return { imports, stats };
 }
