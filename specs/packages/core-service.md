@@ -188,7 +188,7 @@ When a client requests the session list or the ledger, the core service shall de
 When a Boss turn or live session ends, the core service shall checkpoint through Playbook's shared lifecycle [[1]], preserving its token-free recovery journal, snapshot, effect ledger, uncertainty and durable replay binding in the shared manifest ([DR-045](../decisions/045-unified-session-storage.md)):
 
 - the pre-effect write-ahead boundary remains authoritative; inability to export or settle leaves that evidence intact and never fabricates success;
-- Optional provider hints stay local, bound to the checkpoint and removed durably by the shared host before use.
+- Optional provider hints stay local and bound to the exact checkpoint.
 - The Captain's hint belongs to the session.
 - Job-scoped hints belong to the active or retained root call and bound player id, including across nested calls, retries and recovery.
 - With job-scoped hints, adoption in the same session moves eligible hints to the adopted root and a new job starts fresh players.
@@ -1251,10 +1251,11 @@ When the core reports readiness over the protocol with credentials satisfied, th
 
 | Case | Expected result |
 | --- | --- |
-| Working Claude and Codex installations | Ready, including a usable version outside the tested set |
+| Claude and Codex installations passing all required probes | Ready for a version from the supported floor through the tested version (`satisfied`), a higher version (`untested`) or an unreadable version (`unknown`) |
 | Missing SDK or native executable, unsupported runtime or failed probe | Not ready, with a runtime fault |
 | Installation-specific command, host or manual guidance | The home's language for Spex's wording, with the supplied diagnostic, commands, paths and instructions preserved [[core-service-111](#core-service-111)] |
 | Installation-specific verdict with no install remedy | No install command |
+| Version-only classification with a missing or unsupported target | Pinned global setup for a `PATH` tool and reinstall guidance for a bundled SDK |
 | Version-only probe with an unexplained Claude or Codex failure | The missing package, platform and architecture with checkout or app repair, the unsupported host without repair, or the generic load failure according to Cligent's lookup |
 
 ### Batch Edit Coverage
@@ -1335,6 +1336,7 @@ When an integration suite interrupts CLI-created and desktop-created sessions an
 - a refused Discard releases and republishes ownership before Restore is admitted, preserves its original refusal when ownership refresh fails, and leaves foreign replay records for their normal publication [[core-service-83](#core-service-83)];
 - concurrent admission and recovery keep distinct sessions of one project exclusive through ownership publication, and a same-session live refusal preserves the runtime's local reservation through a scanner refresh [[core-service-4](#core-service-4)];
 - Restore reuses the saved configuration, reports the unprocessed message or the lost position through the Captain without calling an agent or re-running the input, settles, and preserves logical identities [[core-service-82](#core-service-82)];
+- with job-scoped hints, the first player call after Restore resumes the conversation for a matching checkpoint, root call and player id, and uses the complete task if the only hint belongs to another job or player [[core-service-72](#core-service-72)].
 - a CLI writer killed mid-step, its phase committed, lists that step as recorded work, and Restore brings its run back in its failure state: the restored position with the checkpoint's cause stands in the stream, the summary carries the parked run's controls and the shell's ending, and the failure summons with that cause [[core-service-82](#core-service-82)] [[core-service-91](#core-service-91)] [[core-service-49](#core-service-49)];
 - a run the Boss stopped mid-step, whose next message a CLI writer lost in the Captain's call, comes back from Restore still parked with the stop's cause and its controls, and raises no failure summons [[core-service-82](#core-service-82)] [[core-service-49](#core-service-49)];
 - a restore whose marker and settled report stand with no recorded position is completed once by the next core to read the session, which then reads the report as a stop and the failure it brought back as a summons, and a later start appends nothing [[core-service-82](#core-service-82)];
