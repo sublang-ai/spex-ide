@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted (2026-09-07) on the owner's two questions.
+Accepted (2026-09-07) on the owner's two questions, revised (2026-12-13).
 Amends [DR-002](002-desktop-app-architecture.md), [DR-003](003-runtime-reuse.md), [DR-006](006-projects-and-forge.md), [DR-029](029-session-history-home.md), [DR-035](035-intent-ledger.md), [DR-038](038-history-is-done-work.md).
 Amended by [DR-067](067-tuning-for-one-conversation.md), [DR-074](074-a-parked-run-survives.md), [DR-077](077-up-next-is-a-committed-queue.md), [DR-134](134-execution-ownership.md), [DR-238](238-claude-resumes-keep-the-session-model.md).
 
@@ -18,7 +18,8 @@ Amended by [DR-067](067-tuning-for-one-conversation.md), [DR-074](074-a-parked-r
   Playbook's own law is that a reopen reads current config, projected onto the session's stored playbooks and referenced players, applies compatible model, effort, and fast-mode changes on the next call, and fails closed on structural drift — adapter, instruction, permissions, roster, bindings, catalog membership.
   The playbook CLI reads config at every `playbook run` and holds the lease only for the turn.
 - Spex projected the whole enabled catalog at continuation, so enabling any playbook made every existing session's continuation a structural refusal.
-- Measured on the real shell: a dispose after a settled turn appends one trace carrying no turn id, leaves the manifest untouched, and keeps the provider hints bound, so the Captain and players resume their conversations on the next open; reopening validates the replay three times and observes the repository, sub-second on the largest local session.
+- Disposing the shell after settlement leaves the manifest and eligible provider hints intact.
+  The session host decides which conversations resume on reopening ([DR-045](045-unified-session-storage.md)).
   Playbook restores a parked run's frames from retained generations, so a question parked when the runtime detaches is answered where it waited.
 - Claude Code and Codex hold no ending concept: a conversation is durable, a process attaches while one works in it, and continuing later is a message away.
 - Alternatives reviewed adversarially: keeping the control under another name ("Pause", "Release to terminal") keeps a control whose one job is releasing a lease the user cannot see; holding the runtime while a tab is open with pausing on tab close and on displacement couples the core lifecycle to one client's view state — wrong under several clients ([DR-033](033-remote-gui-serving.md)) — makes attachment user-facing, and is not atomic with turn admission; an idle timeout adds nondeterminism and is dominated by a timeout of zero.

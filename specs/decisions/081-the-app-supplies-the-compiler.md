@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted (2026-09-24); revised (2026-11-26).
+Accepted (2026-09-24), revised (2026-12-13).
 Amends [DR-024](024-app-supplied-agent-runtimes.md).
 Amended by [DR-084](084-the-block-is-the-whole-compiler-agent.md), [DR-096](096-the-app-supplies-the-scaffold.md), [DR-104](104-spec-package-format-and-client-environments.md), [DR-167](167-the-compiler-shares-the-apps-engine.md).
 
@@ -14,10 +14,7 @@ Amended by [DR-084](084-the-block-is-the-whole-compiler-agent.md), [DR-096](096-
 - Spex's Playbooks surface ([DR-002](002-desktop-app-architecture.md)) compiles new playbooks with `@sublang/slc`, the published playbook compiler, which emits a `<name>.playbook/` directory with its GEARS, its XState machine and its artifact, plus verification tests and a registry-entry module ([DR-014](014-released-toolchain.md)).
 - Compilation is agent-driven and long-running: slc drives a credentialed coding agent, so a compile needs network access and agent credentials.
 - The embedded Playbook Captain shell ([DR-003](003-runtime-reuse.md)) loads playbooks through registry entries and validates them fail-closed.
-- `slc` compiles by driving a coding agent through its own nested `@sublang/cligent`, whose agent SDKs are optional peer dependencies: neither `npm install -g @sublang/slc` nor `npx @sublang/slc` installs one, and the first agent call fails with `ERR_MODULE_NOT_FOUND` for the SDK — reported by a user on a fresh machine as a dependency error calling agents.
-  slc's own README asks for the SDKs to be installed beside it and notes that a global SDK is invisible to a project's nested cligent.
-- The maintainer's machine hid this: the SDKs sit as siblings of a global slc, resolvable by walking up from it, and `npx` there reuses that stale global 0.1.0 instead of the published 0.10.0 — the same command behaves differently per machine.
-- Sessions never hit it because the app shells declare the SDKs themselves ([DR-024](024-app-supplied-agent-runtimes.md)); the compile ran a compiler outside that tree.
+- An external `slc` drives a coding agent through the Cligent and SDK installation it resolves, which can differ from the app's supplied installation ([DR-024](024-app-supplied-agent-runtimes.md)) and leave a compile unable to start its agent.
 - The compiler once needed a system Node >= 23.6 because Electron's Node then lacked type stripping; Node strips types by default since 22.18 and 23.6 [[1]], Electron 44 bundles Node 24.18 [[2]], and `ELECTRON_RUN_AS_NODE=1` runs the app's own binary as that Node — cligent already spawns Node helpers this way under Electron.
   The variable is inherited by every descendant, so an Electron-based tool an agent launched would start as bare Node unless it is dropped again.
 - Spex parses the compiler's contract — its progress lines, exit code 2 with the clarification report, the `<id>.playbook/` layout, the `<id>.ts` entry, `SLC_STALL_TIMEOUT` — so unlike an SDK, whose usable versions cligent enforces at load, the compiler's version is Spex's to track; [DR-023](023-runtime-compatibility-from-cligent.md) recorded that a caret on a 0.x version pins the minor.

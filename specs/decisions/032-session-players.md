@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted.
+Accepted, revised (2026-12-13).
 Amends [DR-003](003-runtime-reuse.md), [DR-014](014-released-toolchain.md), [DR-019](019-inline-agent-configuration.md).
 Amended by [DR-044](044-no-money-in-the-interface.md), [DR-052](052-runtime-model-options.md), [DR-067](067-tuning-for-one-conversation.md), [DR-093](093-a-players-subagent-model.md), [DR-095](095-a-subagents-effort-and-the-agents-own-model.md), [DR-146](146-a-lane-appears-with-its-first-call.md), [DR-155](155-players-named-delegated-and-recovered.md), [DR-160](160-the-captain-dispatches-in-plain-sight.md), [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md), [DR-238](238-claude-resumes-keep-the-session-model.md).
 
@@ -16,7 +16,7 @@ Amended by [DR-044](044-no-money-in-the-interface.md), [DR-052](052-runtime-mode
   - a **role** is a playbook-local slot — `coder`, `reviewer` — declared by a manifest's `requiredRoleIds`, and `Roles:` replaces `Players:` in authored source and emitted GEARS;
   - a **player** is an explicit session identity in one flat top-level `players` map, its adapter part of its identity, its remaining fields defaults;
   - `playbooks.<id>.roles` binds every required role to a player, as a scalar id or a block carrying `player` with optional `model` and `effort` overrides — adapter, permissions, and workspace belong to the player and are never role-overridable;
-  - **equal player ids deliberately share one provider conversation**, across playbooks and nested runs, for the life of the session; distinct ids never share, even when their settings are identical.
+  - equal player ids share one provider conversation across nested playbooks within the scope Playbook assigns, and distinct ids never share even when their settings are identical.
 - Spex then generated the identities v8 abolishes: composition mints `<playbookId>-<role>` per role, so `code-coder` and `review-coder` are two agents with two conversations that no configuration can unify.
   The pane roster is that generated list, so a coder's context ends when `/code` hands off to `/review` and the reader watches a second coder start cold.
 - The break reaches further than the config. Every playbook a user compiled through the Library is a generated registry whose wrapper passes a `players` map v8 no longer accepts and proxies a `callPlayer` argument that is now a role id; v8 requires `artifactSchema: 2` and rejects schema 1 at construction.
@@ -58,7 +58,8 @@ A control that would change adapter or permissions from inside a binding does no
 ### A pane is a player, and every call says which role it served
 
 The run view shows one pane per player a call has reached, from its first call record on ([DR-146](146-a-lane-appears-with-its-first-call.md)), keyed by the player id and read by its short name and a letter mark, the id in a tooltip ([DR-155](155-players-named-delegated-and-recovered.md)).
-That pane accumulates every call to that player across every playbook and nested run: the visible half of "equal ids share one conversation".
+That pane accumulates every call to the player for the life of the session.
+Playbook determines when a fresh job starts a new provider conversation ([DR-045](045-unified-session-storage.md)).
 
 A shared lane must never read as one voice talking to itself, so **each call in a player's transcript names the role it served**, and the playbook and step it runs, leading back to its delegation line ([DR-160](160-the-captain-dispatches-in-plain-sight.md)).
 The record stream alone cannot say this — cligent's player records carry only a player id — so the core resolves it: within one player lane, a `player.call.started` trace opens a call and its `player.call.finished` closes it, and the player records between them belong to that call's role.
@@ -90,7 +91,7 @@ Nothing in Spex reinterprets that file, because choosing player ids would choose
 
 The new `DoneUsage` is adopted as it is: token totals are inclusive, so cached reads are never re-added; an absent `tokens` report means unreported and renders as nothing, never as zero.
 A reported cost stays recorded data with its provenance, and no surface renders it ([DR-044](044-no-money-in-the-interface.md)).
-Usage attributes to the player lane, so a shared player's rollup deliberately spans the playbooks that share it; roles do not get their own totals, because the spend was one conversation's.
+Usage rolls up by player across all the playbooks and jobs that share that lane.
 
 **Considered and declined:**
 

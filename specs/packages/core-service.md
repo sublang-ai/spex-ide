@@ -140,7 +140,7 @@ When a Boss turn settles on a live session, the core service shall release the s
 - unresolved repository effects hold nothing back: the settled checkpoint releases with them recorded, because reopening the session fences them [[1]];
 - the release first records what a run of that session standing parked on the Boss advertises — its own actions and the shell's ending, this being the only moment they can be read without opening the session — and records nothing where no run stands parked [[core-service-32](#core-service-32)];
 - a failed or aborted turn the shared lifecycle settled at its saved progress releases as a settled one does, its parked run's controls recorded; one left uncertain releases the runtime with its recovery reported and no parked controls kept [[core-service-32](#core-service-32)];
-- the release preserves the local provider hints written at settlement, so the next open resumes the Captain's and the players' provider conversations where they exist;
+- release preserves the checkpoint's eligible local hints for the session host to resume the corresponding conversations [[core-service-72](#core-service-72)];
 - session and project admission wait through release and the resulting stored-summary refresh and publication, on successful and failed turns alike.
 
 #### core-service-92
@@ -188,8 +188,13 @@ When a client requests the session list or the ledger, the core service shall de
 When a Boss turn or live session ends, the core service shall checkpoint through Playbook's shared lifecycle [[1]], preserving its token-free recovery journal, snapshot, effect ledger, uncertainty and durable replay binding in the shared manifest ([DR-045](../decisions/045-unified-session-storage.md)):
 
 - the pre-effect write-ahead boundary remains authoritative; inability to export or settle leaves that evidence intact and never fabricates success;
-- provider continuity is optional local hint state; missing hints use Captain's journal or the player's complete task, while ambiguous failures never auto-retry;
-- a session without supported recovery remains history-only, with the reason reported by continuation admission [[core-service-73](#core-service-73)].
+- Optional provider hints stay local, bound to the checkpoint and removed durably by the shared host before use.
+- The Captain's hint belongs to the session.
+- Job-scoped hints belong to the active or retained root call and bound player id, including across nested calls, retries and recovery.
+- With job-scoped hints, adoption in the same session moves eligible hints to the adopted root and a new job starts fresh players.
+- From a legacy sidecar the job-scoped host accepts only the matching Captain hint.
+- Without a hint the host uses the Captain's journal or the player's complete task, and ambiguous failures never auto-retry.
+- A session without supported recovery remains history-only, with the reason reported by continuation admission [[core-service-73](#core-service-73)].
 
 #### core-service-70
 
@@ -566,7 +571,11 @@ When serving a stored session, the core service shall resolve its immutable part
 When a client requests adapter readiness, the core service shall report an entry for `claude` and one for `codex` always and one deduplicated entry per other adapter the active config references, each entry naming the positions using that adapter — `captain`, and each session player as `<player>` followed by the `<playbook>.<role>` bindings it answers ([DR-032](../decisions/032-session-players.md)), none where no position does — and carrying a readiness status derived from the adapter readiness rules — the runtime half and the credential half together ([DR-024](../decisions/024-app-supplied-agent-runtimes.md), [DR-004](../decisions/004-config-and-persistence.md), [DR-204](../decisions/204-workshop-agents-in-one-pass.md)) — naming the unmet requirement for each adapter that is not ready, reporting null readiness with verify-yourself guidance for an adapter with no preflight rule, and null readiness with the reason for a sign-in that could not be confirmed:
 
 - The entry carries the new-player model choices that Cligent supplies for this adapter for the environment and home used when seeding [[core-service-3](#core-service-3)], or an empty selection when that provider supplies its own defaults ([DR-237](../decisions/237-published-agent-runtime-floors.md)).
-- The runtime half is cligent's availability probe, which confirms the native executable a bundled SDK spawns as well as the SDK itself; when the probe fails and no published runtime target is at fault, the unmet requirement for `claude` or `codex` comes from cligent's executable lookup — a missing platform package, named with its platform and architecture and the repair of running `npm ci` in the checkout or reinstalling the app, or a host the SDK publishes no executable for, named with no repair — and otherwise states that the runtime failed to load ([DR-090](../decisions/090-readiness-names-what-cligent-finds-missing.md)).
+- Cligent checks the requirements of the adapter as launched, including the executable its SDK spawns ([DR-090](../decisions/090-readiness-names-what-cligent-finds-missing.md)).
+- With installation-specific verdicts, any `missing` or `unsupported` target or a failed probe makes the runtime unusable, while `satisfied`, `untested` and `unknown` are usable.
+- For those verdicts Spex phrases states and guidance kinds in the home's language and relays the supplied diagnostic, commands, locations and instructions unchanged [[core-service-111](#core-service-111)], offering no install remedy where Cligent gives none.
+- With version-only classification, the availability probe and supported floors govern, with pinned global setup for a missing or unsupported `PATH` tool and reinstall guidance for a bundled SDK.
+- For an otherwise unexplained version-only Claude or Codex load failure, Cligent's executable lookup determines the message — a missing platform package with platform, architecture and the `npm ci` or reinstall repair, an unsupported host without repair, or a generic load failure.
 - While the config is missing or invalid, the `claude` and `codex` entries are the only ones, with no positions: no earlier config's positions carry over.
 - Each entry lists its faults, each of kind `runtime` or `credential` with its own requirement, and keeps the requirement string joining them.
 - The `claude` entry carries its base URL's state, `ANTHROPIC_BASE_URL` read where a Claude run reads it — the `env` of Claude Code's user settings file, `settings.json` in `CLAUDE_CONFIG_DIR` or `~/.claude`, over the core's environment: `unset` where it is unset or names the host `api.anthropic.com`, `third-party` with the host name alone — no scheme, path or secret — where it names another host, `unknown` where it does not parse as a URL with a host.
@@ -1062,6 +1071,7 @@ When an integration suite changes stored history and folder pairs through a runn
 When the integration suite settles and restarts a shared-store session, it shall verify that either a desktop- or CLI-created supported checkpoint lists continuable [[core-service-32](#core-service-32)], that its runtime was released at settlement with the provider hints kept [[core-service-91](#core-service-91)], continues with the same identities and stream [[core-service-74](#core-service-74)], and persists recovery without provider tokens [[core-service-72](#core-service-72)]; that a first message refused for structural drift reports `invalid_config` before any call, that a message opens it on the current tuning while an added playbook changes nothing and a structural change is refused naming the field [[core-service-92](#core-service-92)]; and that active leases and turns in flight, history-only recovery, damaged digests, uncertain work, missing bindings and path/config drift shall refuse before a turn or intent stamp [[core-service-73](#core-service-73)]:
 
 - listing and state reports after configuration or binding changes name deterministic continuation refusals before submission, restore normal continuability when those causes are removed, and preserve exact checkpoint/replay/hint bytes and session lease state without opening a runtime or calling an agent [[core-service-32](#core-service-32)] [[core-service-34](#core-service-34)]; concurrent input edits produce no stale positive reading, lose no settlement notification, and never republish a removed session;
+- with job-scoped hints, reopening a job preserves its player's conversation across nested calls and retries, adoption transfers that continuity, and a new job reusing the player starts fresh while the Captain continues [[core-service-72](#core-service-72)] [[core-service-91](#core-service-91)];
 - a session parked on a question keeps its summons across the release and answers where it waited [[core-service-93](#core-service-93)];
 - a session Spex created continues through the real CLI from a configuration naming no `from`, with no module supplied, on the module the session records [[core-service-16](#core-service-16)];
 - after a custom playbook finishes, the next Boss submission reopens the released runtime [[core-service-91](#core-service-91)] [[core-service-73](#core-service-73)] and starts and completes its current turn with the supplied text [[core-service-5](#core-service-5)], preserving the logical session and existing stream [[core-service-74](#core-service-74)];
@@ -1236,14 +1246,15 @@ Where the config's agent blocks reference both an adapter whose readiness requir
 
 #### core-service-113
 
-Where readiness is evaluated for the `claude` and `codex` adapters with credentials satisfied, over this checkout's supplied SDKs and with cligent's availability probe and executable lookup substituted, the test suite shall assert each outcome's readiness:
+When the core reports readiness over the protocol with credentials satisfied, the integration suite shall verify the cases for the installed Cligent contract over the supplied SDKs and controlled runtime faults [[core-service-9](#core-service-9)]:
 
-| Probe | Lookup | Readiness |
-| --- | --- | --- |
-| unavailable | a missing platform package | not ready, naming the package, its platform and architecture, and the `npm ci` or reinstall repair [[core-service-9](#core-service-9)] |
-| unavailable | an unsupported host | not ready, naming the host with no repair [[core-service-9](#core-service-9)] |
-| unavailable | no SDK, or the executable present | not ready, stating that the runtime failed to load [[core-service-9](#core-service-9)] |
-| available | any | ready [[core-service-9](#core-service-9)] |
+| Case | Expected result |
+| --- | --- |
+| Working Claude and Codex installations | Ready, including a usable version outside the tested set |
+| Missing SDK or native executable, unsupported runtime or failed probe | Not ready, with a runtime fault |
+| Installation-specific command, host or manual guidance | The home's language for Spex's wording, with the supplied diagnostic, commands, paths and instructions preserved [[core-service-111](#core-service-111)] |
+| Installation-specific verdict with no install remedy | No install command |
+| Version-only probe with an unexplained Claude or Codex failure | The missing package, platform and architecture with checkout or app repair, the unsupported host without repair, or the generic load failure according to Cligent's lookup |
 
 ### Batch Edit Coverage
 

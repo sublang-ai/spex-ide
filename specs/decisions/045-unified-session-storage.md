@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted (2026-09-05).
+Accepted (2026-09-05), revised (2026-12-13).
 Amends [DR-036](036-file-state-store.md), [DR-037](037-playbook-12-adoption.md), [DR-038](038-history-is-done-work.md).
 Amended by [DR-047](047-explicit-session-recovery.md), [DR-057](057-space-surface.md), [DR-097](097-media-and-browser-tools-across-hosts.md), [DR-103](103-the-home-and-its-groups.md), [DR-104](104-spec-package-format-and-client-environments.md), [DR-108](108-the-root-lease-names-the-machine.md), [DR-111](111-the-core-coordinates-as-git-does.md), [DR-144](144-bounded-session-storage.md), [DR-254](254-sessions-are-a-manifest-and-a-replay-log.md).
 
@@ -61,7 +61,14 @@ Amended by [DR-047](047-explicit-session-recovery.md), [DR-057](057-space-surfac
 
 - Store immutable Captain/player identities, roster, settings, bindings and graph definitions as replay context records. Checkpoints and events reference them so history renders without installed playbook modules.
 - Either interface continues a session either wrote where its bundle is complete and its checkpoint supported; an engagement parked on a question resumes with its frames, so the reply lands where the question waited.
-- Provider tokens are disposable local hints bound to participant and exact checkpoint. Delete and sync each hint before use. Deferred operations retain player/operation identity and receipts without provider tokens.
+- Provider tokens are disposable local hints bound to an exact checkpoint.
+  The Playbook session host controls their lifecycle, including durable removal before use.
+  Deferred operations retain player and operation identities and receipts without provider tokens.
+- The Captain's conversation spans the session.
+  Where Playbook scopes players by job ([DR-262](262-qualify-playbook-21-before-adoption.md)), each root call starts fresh players.
+  Nested calls, follow-ups, retries and recovery share the job's conversation for each bound player.
+  Same-session adoption moves eligible hints to the new root.
+  A matching legacy sidecar supplies only its Captain hint.
 - Missing hints start fresh conversations. Definite rejection before execution invalidates the hint and permits one fresh attempt within the same logical call.
 - Cligent classifies rejection; Playbook supplies the Captain's recovery journal or the player's complete task prompt, preserves effect authority and records the reset.
 - Ambiguous execution failures never retry automatically; provider-only knowledge is unrecoverable.

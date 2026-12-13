@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted (2026-09-12) on the owner's direction.
+Accepted (2026-09-12) on the owner's direction, revised (2026-12-13).
 Amends [DR-015](015-reference-content.md).
 Amended by [DR-082](082-the-first-move-in-a-draft-is-an-act.md), [DR-097](097-media-and-browser-tools-across-hosts.md), [DR-103](103-the-home-and-its-groups.md), [DR-104](104-spec-package-format-and-client-environments.md), [DR-111](111-the-core-coordinates-as-git-does.md), [DR-112](112-authoring-permissions-use-the-package-working-directory.md), [DR-172](172-surfaces-a-fresh-user-reads.md), [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md).
 
@@ -17,7 +17,7 @@ Amended by [DR-082](082-the-first-move-in-a-draft-is-an-act.md), [DR-097](097-me
 - slc reports phases as lines — `→ <phase>`, `✓ <phase> … (<elapsed>)`, `✗ <phase> failed at … (<elapsed>)`, a `… <phase> still running (<elapsed>)` heartbeat every thirty seconds of silence, `◇` status lines — over the phases normalize, text2gears, optimize, gears2fsm, link; it exits 2 with a `SLC_CLARIFICATION:` JSON report when the source is ambiguous.
 - The core already runs every session player through cligent, resolves an agent block to an adapter through one import table, substitutes a scripted fake adapter in tests, runs one compile per playbook id with `compile.abort`, and renders agent transcripts in the run view's player pane; `compilePlaybook` compiles an `<id>.md` already in the directory when given no source, and re-packages with `skipSlc` — the registry wrapper is where command and intent are baked.
 - The Captain's block is tool-free only inside the Captain shell, which restricts control-call tools per adapter ([DR-019](019-inline-agent-configuration.md)); the block itself names an adapter, model, effort, and fast mode like any player's.
-- Cligent holds a provider resume token per instance for the app's run; a rejected resume is signaled by Kimi and OpenCode as `SESSION_RESUME_REJECTED`, while the Claude adapter — the default Captain — reports a stale session as an ordinary error, so no resume strategy may depend on that signal.
+- Cligent holds a provider resume token per instance for the app's run, and adapters differ in whether a rejected resume is signaled as `SESSION_RESUME_REJECTED` or an ordinary error, so no resume strategy may depend on that signal.
 - The shared config is playbook-owned ([DR-004](004-config-and-persistence.md)): no Spex-only key may be added, and `local/` is never portable.
 - slc derives the entry id from the source's basename, so the id fixes the directory, the file, and the compiled entry.
 
@@ -37,8 +37,10 @@ Amended by [DR-082](082-the-first-move-in-a-draft-is-an-act.md), [DR-097](097-me
 
 ### The agent
 
-- The authoring agent defaults to the Captain's block — adapter, model, effort, fast mode — run directly through cligent, outside the Captain shell, with permissions `{ mode: "auto" }` and nothing else ([DR-112](112-authoring-permissions-use-the-package-working-directory.md)): no `allowedTools`/`disallowedTools` (Codex, Kimi, and OpenCode reject them), the block's own `permissions` and `writablePaths` dropped, its `instruction` not carried (cligent has no such option; the Captain's instruction is shell prose).
-  `mode: "auto"` is the one posture every adapter maps — Claude's auto permission mode, Codex's workspace sandbox with auto-reviewed approvals, Gemini's yolo approval, Kimi's native auto (the only policy Kimi accepts), OpenCode's permission map — and the working directory is the spec package's directory, so a sandboxing adapter confines writes there with no extra grant; an ambient adapter's access is no confinement guarantee, and the prompt restricts edits to the source and the manifest's description.
+- The authoring agent defaults to the Captain's block — adapter, model, effort, fast mode — run directly through cligent, outside the Captain shell, with permissions `{ mode: "auto" }` and nothing else ([DR-112](112-authoring-permissions-use-the-package-working-directory.md)).
+  The call carries no `allowedTools` or `disallowedTools`, which some supported adapters reject, drops the block's own `permissions` and `writablePaths`, and carries no `instruction`, which cligent does not accept as an option because the Captain's instruction is shell prose.
+  `mode: "auto"` is the posture every supported adapter maps to its native permission policy, and the working directory is the spec package's directory, so a sandboxing adapter confines writes there with no extra grant.
+  An ambient adapter's access is no confinement guarantee, and the prompt restricts edits to the source and the manifest's description.
   This is how the Captain's tool-free posture is overridden: the posture lives in the shell, not in the block.
 - A picker in the conversation header switches to any roster player; the choice is a Spex preference of the authoring session, never a config key.
 - A Boss message carries structured content with owned media, and the agent's browser access is explicit, as in a session ([DR-097](097-media-and-browser-tools-across-hosts.md)).
@@ -83,5 +85,5 @@ Amended by [DR-082](082-the-first-move-in-a-draft-is-an-act.md), [DR-097](097-me
 - The playbook-library package carries the workspace, the conversation, the compile trigger, the addition's confirmation, and authoring sessions as external behavior; the conversation runner, prompt composition, directive parsing, the session's compile, and the session store as internal behavior; the compile form's items are re-homed (source entry becomes paste mode, the registry form becomes the Add tab, the example prefill opens an authoring session).
 - The core gains an authoring runner beside the session manager — a second consumer of cligent's adapters — a `draft.*` command family, a `draft` channel kind with `draft.record`, `draft.state`, and `draft.source` messages, and a protocol version bump; core and UI move together.
 - The fake adapter gains a write effect and a permissions capture so the hermetic suite can drive a source-writing agent; the stub slc gains failing, clarifying, and blocking variants.
-- The authoring agent runs with tools in the package's directory; ambient adapters (Claude, Kimi) rely on the instruction to touch nothing else — accepted for a developer tool.
+- The authoring agent runs with tools in the package's directory, and ambient adapters rely on the instruction to touch nothing else — accepted for a developer tool.
 - Revising an added playbook through the same workspace, and resuming provider conversations across restarts, are follow-ons.

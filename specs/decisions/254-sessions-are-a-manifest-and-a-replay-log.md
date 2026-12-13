@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted (2026-11-30).
+Accepted (2026-11-30), revised (2026-12-13).
 Amends [DR-037](037-playbook-12-adoption.md), [DR-045](045-unified-session-storage.md), [DR-144](144-bounded-session-storage.md), [DR-189](189-repairs-explain-the-next-step.md), [DR-194](194-saved-work-is-a-choice-not-setup-debt.md), [DR-197](197-dismiss-reminders-without-losing-history.md).
 
 ## Context
@@ -75,7 +75,8 @@ Amends [DR-037](037-playbook-12-adoption.md), [DR-045](045-unified-session-stora
 
 ### Adoption
 
-- Spex adopts Playbook 20.0.0 and slc 0.24.0, the first slc release accepting it, under [DR-241](241-reviewable-builtin-gears.md): the floors rise to Playbook `^20.0.0` and slc `^0.24.0`, and the built-ins stage at 20.0.0.
+- [DR-241](241-reviewable-builtin-gears.md) sets the published engine and compiler floors and the version of the staged built-ins.
+  Schema 9 alone cannot establish writer compatibility across releases ([DR-262](262-qualify-playbook-21-before-adoption.md)).
 
 Considered and declined:
 

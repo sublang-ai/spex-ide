@@ -8,7 +8,7 @@
 This spec covers the Settings workspace surface of the Spex desktop app — its externally visible behavior, the implementation requirements behind it, and the integration coverage that verifies both.
 Settings and the playbook CLI share the configuration in the global records repository [[settings-7](#settings-7)].
 Signing in to a Space or a registry has no page here: Settings holds no accounts or registries page ([DR-172](../decisions/172-surfaces-a-fresh-user-reads.md)).
-The inline agent block (adapter, optional model, optional reasoning effort, optional adapter-scoped fast mode, permissions), the adapter names known to the embedded runtime (`claude`, `codex`, `gemini`, `kimi`, `opencode`), the config's top-level entries (`captain`, `layout`, `notifications`, `theme`), and the fail-closed validation rules are those of the playbook launcher that shares this file.
+The inline agent block (adapter, optional model, optional reasoning effort, optional adapter-scoped fast mode, permissions), the adapter names known to the embedded runtime, the config's top-level entries (`captain`, `layout`, `notifications`, `theme`), and the fail-closed validation rules are those of the playbook launcher that shares this file.
 Behind the surface, the implementation requires one validation module shared with core config loading, comment-preserving YAML writing, launcher-equivalent readiness checks, and the protocol boundary between the Settings UI and the core service.
 Integration coverage is exercised through the core service's WebSocket protocol against real shared config files in fixture config directories, so that Settings behavior and the launcher's config contract are verified together.
 
@@ -78,10 +78,10 @@ Where the Settings surface is open, the Settings surface shall offer adding a se
 
 #### settings-58
 
-Where the Workshop switch — a constant in the interface's code, on by default — is on, the agent editor's adapter choices [[settings-1](#settings-1)] shall offer only `claude`, `codex` and the adapter the edited block already names, so a configuration naming `gemini`, `kimi` or `opencode` still loads, shows and may be changed to `claude` or `codex` while none of them is newly chosen ([DR-204](../decisions/204-workshop-agents-in-one-pass.md)):
+The agent editor [[settings-1](#settings-1)] shall offer adapters according to the Workshop switch, preserving launcher validation [[settings-2](#settings-2)] ([DR-204](../decisions/204-workshop-agents-in-one-pass.md)):
 
-- the validation rules of [[settings-2](#settings-2)] are unchanged;
-- with the switch off, as in the release after the Workshop, every adapter the embedded runtime knows is offered, with nothing for a reader to do.
+- On (default) — the choices are `claude` and `codex` plus the edited block's existing adapter if the runtime still supports it.
+- Off — the choices are all adapters the embedded runtime supports.
 
 ### Browser Capability
 
@@ -413,8 +413,13 @@ When the core service applies an accepted Settings save to the shared config fil
 
 #### settings-14
 
-Where the core service evaluates adapter readiness, the core service shall report readiness keyed by adapter — an entry for `claude` and one for `codex` always, and one deduplicated entry per other adapter the active config references, each carrying the positions using it — `captain`, and each session player with the bindings it answers — none where no position does, and while the config is missing or invalid the `claude` and `codex` entries alone with no positions — applying per-adapter rules that combine a runtime half with a credential half ([DR-024](../decisions/024-app-supplied-agent-runtimes.md), [DR-004](../decisions/004-config-and-persistence.md), [DR-204](../decisions/204-workshop-agents-in-one-pass.md)): an adapter whose runtime cligent's availability probe finds unusable [[core-service-9](core-service.md#core-service-9)] is not ready whatever its credential class, and one whose cligent-published runtime is missing or below cligent's supported floor carries cligent's verdict and the repair for its install tree — the pinned global install for a `PATH` runtime, reinstall guidance for a bundled SDK; over a usable runtime, `claude` is ready when `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or `CLAUDE_CODE_OAUTH_TOKEN` is set, in the core's environment or the `env` of Claude Code's user settings file, and `codex` when `OPENAI_API_KEY`, `CODEX_API_KEY` or `CODEX_ACCESS_TOKEN` is set — the variables of Playbook's launcher — and otherwise by the agent's own sign-in, its home folder alone never counting; both halves unmet report both requirements; an adapter with a usable runtime and no credential rule shall be reported with null readiness and verify-yourself guidance rather than not ready:
+When evaluating an adapter for the readiness report [[core-service-9](core-service.md#core-service-9)], the core service shall combine the runtime result with the adapter's credential rule ([DR-004](../decisions/004-config-and-persistence.md), [DR-024](../decisions/024-app-supplied-agent-runtimes.md), [DR-204](../decisions/204-workshop-agents-in-one-pass.md)):
 
+- An unusable runtime makes the adapter not ready regardless of credentials, retaining each runtime fault and its guidance [[core-service-9](core-service.md#core-service-9)].
+- Claude accepts `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or `CLAUDE_CODE_OAUTH_TOKEN` in the core's environment or the `env` of Claude Code's user settings file.
+- Codex accepts `OPENAI_API_KEY`, `CODEX_API_KEY` or `CODEX_ACCESS_TOKEN` in the core's environment.
+- Without a credential variable for Claude or Codex the agent's own sign-in decides, and its home folder alone never counts.
+- With a usable runtime, satisfied credentials mean ready, a confirmed absence means not ready and no credential rule means null readiness with guidance to verify access.
 - The agent's own sign-in is its status command — `claude auth status` read by the `loggedIn` its JSON states, `codex login status` by exit 0 or "Not logged in" on a failing exit — run on the executable the adapter spawns with the environment an agent run inherits, for at most 5 seconds, and only where the agent's configuration folder exists — `CLAUDE_CONFIG_DIR` or `~/.claude`, `CODEX_HOME` or `~/.codex` — a missing folder reading signed out, so no status command creates the folder Playbook's seed reads [[core-service-3](core-service.md#core-service-3)].
 - A status command that does not start, runs past its time, fails otherwise or answers in words not read leaves the sign-in unconfirmed: null readiness carrying the reason in the reader's words and no fault, never not ready; an unusable runtime still makes the entry not ready, its runtime fault alone.
 - Each entry lists its unmet requirements as faults, each of kind `runtime` or `credential` with its own requirement, beside the requirement string joining them.
@@ -481,7 +486,7 @@ Where captain agent-block edits [[settings-1](#settings-1)] are exercised throug
 
 #### settings-18
 
-Where validation is exercised, given fixture edits the playbook launcher rejects — at minimum one reintroducing a retired `profile` key, one whose effort falls outside the selected adapter's vocabulary, and one naming an adapter outside the embedded runtime's set [[settings-2](#settings-2)] — the test suite shall assert for each fixture that the save command is rejected with a violation carrying a rule identifier and field location [[settings-12](#settings-12)], that the shared config file's bytes are unchanged [[settings-3](#settings-3)], and that for the effort and adapter fixtures loading a config with the same defect reports the same rule identifier as the rejected save [[settings-11](#settings-11)].
+Where validation is exercised, given fixture edits the playbook launcher rejects — at minimum one reintroducing a retired `profile` key, one whose effort falls outside the selected adapter's vocabulary, and one naming an adapter outside the embedded runtime's set, including each retired adapter at a runtime upgrade [[settings-2](#settings-2)] — the test suite shall assert for each fixture that the save command is rejected with a violation carrying a rule identifier and field location [[settings-12](#settings-12)], that the shared config file's bytes are unchanged [[settings-3](#settings-3)], and that for the effort and adapter fixtures loading a config with the same defect reports the same rule identifier as the rejected save [[settings-11](#settings-11)].
 
 ### Readiness Coverage
 
@@ -542,7 +547,10 @@ Where the Settings surface renders against fixture state, the test suite shall a
 
 #### settings-64
 
-Where the agent editor renders over a block naming `claude` and over one naming `gemini`, with the Workshop switch on and again off, the test suite shall assert that with it on the adapter choices are `claude` and `codex`, and `gemini` beside them for the block naming it, which reads `gemini` and may be changed to `claude`, while off every known adapter is offered [[settings-58](#settings-58)].
+When the editor opens over a `claude` block and an `opencode` block, the integration suite shall verify the choices for each Workshop setting [[settings-58](#settings-58)]:
+
+- With the switch on, both offer `claude` and `codex`, and only the second also shows `opencode` and permits changing from it to `claude`.
+- With the switch off, both offer the full set the embedded runtime supports.
 
 #### settings-65
 

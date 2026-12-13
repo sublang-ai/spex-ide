@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted (2026-10-27).
+Accepted (2026-10-27), revised (2026-12-13).
 Amends [DR-031](031-machine-call-tree.md), [DR-032](032-session-players.md), [DR-075](075-a-failure-says-what-and-what-now.md), [DR-155](155-players-named-delegated-and-recovered.md).
 
 ## Context
@@ -49,6 +49,8 @@ Amends [DR-031](031-machine-call-tree.md), [DR-032](032-session-players.md), [DR
 
 ### On the lanes and the card
 
+- Where the runtime gives a stable call UUID across exchanges, those exchanges belong to one visit to the step ([DR-262](262-qualify-playbook-21-before-adoption.md)).
+  Each exchange keeps its own trace and follows the same outcome and return-line rules as a single exchange.
 - A lane's call names its playbook and step — "decide › Merge the proposals", with the whole path from the root run in its tooltip and the round where the run walks the step again — and leads back to its delegation line.
 - A step a player runs wears that player's mark and name on the card; a running one wears the mark as its running mark.
 - A step not called yet wears the player the configuration recorded with its run's context binds, never a binding made since.
