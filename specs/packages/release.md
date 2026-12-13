@@ -181,6 +181,7 @@ When a pull request into `main` is ready, the maintainer shall ask for a merge o
 - a base branch is never deleted while a pull request still targets it;
 - a conflicting pull request merges only once the branch merges `main` and its checks pass again on that head;
 - where the repository can hold no protection, `npm run merge-on-green -- <number>` waits for the head's newest CI run and successful `checks` and `artifact-policy` results, rereads the current title and body for policy compliance, and merges naming the head it checked.
+- After the other checks succeed, a missing policy status receives up to ten one-minute retries, a reported pending status remains in the usual check polling, and a failed policy status blocks the merge.
 
 #### release-30
 
