@@ -32,6 +32,8 @@ are not release notes or release boundaries. Historical changelogs stay intact.
 The first app release in `sublang-ai/spex-ide` takes its predecessor from
 the published app releases in `sublang-ai/spex`.
 
+`npm run merge-on-green -- <number>` polls for up to ten minutes if `artifact-policy` has yet to appear after the other checks finish successfully. It continues polling a reported pending result and stops on a failed policy result.
+
 ### Adopting a CLI release
 
 Update the host dependency ranges, the npm lockfile, and the external spec
