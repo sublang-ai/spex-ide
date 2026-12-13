@@ -43,7 +43,8 @@ Changes requiring the new contract land with these floors.
 
 ### Coordinate the writers
 
-Playbook 20 and 21 both use schema 9, yet a 20.0.0 host can reject new recovery data or silently replace v2 job hints on a checkpoint it can still read [[5]].
+Playbook 20 and 21 both use schema 9, but published 20.0.0 rejects the `reportedEvidence` in a 21.0.0 shell snapshot before consuming hints [[5]].
+The separate observation that 20.0.0 overwrites v2 hints came from a synthetic checkpoint it could read [[5]].
 Stop every CLI, Spex shell and other embedded writer sharing the store across all synced devices.
 Snapshot the home and upgrade them together before restarting any writer.
 Playbook owns the checkpoint and private hints under [DR-045](045-unified-session-storage.md).
