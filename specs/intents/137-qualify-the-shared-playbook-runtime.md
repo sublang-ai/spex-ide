@@ -1,0 +1,79 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai> -->
+
+# IR-137: Qualify the Shared Playbook Runtime
+
+## Status
+
+Planned (2026-12-13).
+The design is recorded in `43b28608`, `5009f660` and `e5b0e513`.
+Implementation and candidate qualification are pending.
+
+## Intent
+
+Give Playbook maintainers evidence that the installed CLI and the Spex IDE can share sessions on Playbook 21.0.0 and Cligent 0.41.0.
+Deliver the changes that work on the published dependency set in one pull request under [DR-262](../decisions/262-qualify-playbook-21-before-adoption.md).
+
+## Deliverables
+
+- [ ] A core that builds with the packed candidate in isolation and preserves launcher parity on the published set.
+- [ ] A separate, retained compatibility report for the exact CLI and embedded SDK pair, including the previous writer.
+- [ ] Verified shell SDK installation, readiness and run presentation, with an account of what replaces each emergency change in `node_modules` and when.
+- [ ] A tested fix or a separate evidence-backed follow-up for each of the long-session memory growth and the lock left after a crash.
+- [ ] Upgrade instructions and exact remaining steps for the published engine, compiler and IDE.
+
+## Tasks
+
+Each task takes one commit, including any corresponding spec, map and integration test updates.
+Keep changes that require unpublished contracts separate for the handoff.
+
+1. **Resolve adapters from the installed runtime.** Remove unconditional dependencies on the Gemini and Kimi exports from core loading, types and fixtures.
+   Exercise configuration, authoring, compiler selection and native skill folders against the installed roster.
+   Preserve the published launcher's choices and reject unavailable adapters without rewriting configuration.
+2. **Report readiness for the running installation.** Use Cligent's installation verdicts where supplied and retain the published runtime's version-only path under [DR-090](../decisions/090-readiness-names-what-cligent-finds-missing.md).
+   Verify the protocol, localized Settings guidance and distinct credential faults under [[core-service-113](../packages/core-service.md#core-service-113)].
+3. **Prepare the shared-session handoff.** Verify continuation and recovery on both builds under [[core-service-77](../packages/core-service.md#core-service-77)] and [[core-service-84](../packages/core-service.md#core-service-84)].
+   Address host incompatibilities without duplicating Playbook's lease or REVIEW logic.
+   Document the coordinated upgrade in `docs/storage.md`, distinguishing shared writers from account-wide repository claims.
+   Run the separate qualification below as soon as the embedded build is ready.
+4. **Verify shell SDK supply.** Exercise all three declared SDKs from clean desktop and server installations under [DR-024](../decisions/024-app-supplied-agent-runtimes.md).
+   Add installation coverage for the resolved SDKs and executables, refreshing the npm lock only where needed.
+   Compare the installed Codex SDK and patched Cligent behavior with clean registry inputs and the candidate.
+5. **Render continued calls and their outcomes.** Cover exchange identity, round counting, REVIEW and PR labels, and receipt-backed revisions in both languages using [[run-view-192](../packages/run-view.md#run-view-192)].
+   Preserve existing traces and test the recorded shapes of both contracts.
+6. **Investigate the reported 12 GB heap requirement.** Measure retained memory across comparable turns, settlement and reopening in an isolated server.
+   Check runtime release under [[core-service-91](../packages/core-service.md#core-service-91)] and distinguish retained objects from transient replay costs.
+7. **Investigate crash recovery.** Reproduce abrupt exit in a disposable host, identify the blocking owner and exercise restart.
+   Distinguish the home lease [[storage-26](../packages/storage.md#storage-26)] from Playbook's session lease and repository claims, preserving refusals for live or unverifiable owners.
+
+For each investigation, commit a small, understood fix with a regression test or record a separate follow-up with reproduction steps, evidence and remaining work under Verification.
+
+## Verification
+
+### Candidate qualification
+
+Build in a separate copy using the supplied `sublang-playbook-21.0.0.tgz` for both the installed CLI and the IDE's embedded SDK.
+Keep setup, paired checks and evidence outside Git, retaining the redacted report beyond scratch cleanup.
+Follow [[release-60](../packages/release.md#release-60)] and run every case in [[release-61](../packages/release.md#release-61)]:
+
+- Record the digest, IDE revision and exact versions resolved by both hosts, including Cligent 0.41.0.
+- Exercise both directions of handoff, interrupted-call recovery and nonempty job hints on host-written data.
+- Use pristine published 20.0.0 for forward migration and refusal on disposable copies of real 21-written sessions.
+- Check the upgrade instructions and report each pass, failure or unrun case with its reason and evidence location.
+
+### Delivery
+
+Set a scratch `SPEX_HOME` for every check and build only in clean copies.
+Leave the live server on port 8137, its build, local exclusions and personal skills untouched.
+Use signed-in agents for live checks, report key-only checks as unrun and remove scratch directories.
+Verify changed inputs with the affected suites, spec lint, dependency and pre-push checks.
+Keep the single installation required by [DR-167](../decisions/167-the-compiler-shares-the-apps-engine.md) and commit only published dependencies.
+After independent review, deliver one pull request with auto-merge under [[release-29](../packages/release.md#release-29)] and the artifact policy [[release-58](../packages/release.md#release-58)].
+
+### Handoff for publication
+
+Record the exact outstanding steps with the prepared changes before delivery.
+Once the registry supplies Playbook 21.0.0 and a compatible slc, verify the compiler's peer and Cligent ranges, then update [DR-241](../decisions/241-reviewable-builtin-gears.md) and [DR-237](../decisions/237-published-agent-runtime-floors.md) with the coordinated floor change.
+Move the core to Cligent `^0.41.0`, all four Playbook consumers to `^21.0.0` and both shells to the compatible compiler.
+Remove obsolete adapter and readiness paths, regenerate the lock, stage built-ins, refresh runtime fixtures and repeat the affected integration and shared-store checks on the published set.
+The approved IDE release follows Playbook and slc, with no tagging or publishing in this work.
