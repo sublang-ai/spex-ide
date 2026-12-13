@@ -24,6 +24,7 @@ Credentials alone cannot establish that a runtime will start.
 - The shells also supply the compiler ([DR-081](081-the-app-supplies-the-compiler.md)) and scaffold CLI ([DR-096](096-the-app-supplies-the-scaffold.md)).
   The desktop unpacks the dependency tree for executables [[app-shell-13](../packages/app-shell.md#app-shell-13)].
 - Readiness combines Cligent's runtime check ([DR-090](090-readiness-names-what-cligent-finds-missing.md)) with the credential rules of [DR-004](004-config-and-persistence.md).
+  The check uses the same runtime loading path as session startup, including the SDK and executable the adapter resolves.
   Runtime and credential faults stay distinct ([DR-204](204-workshop-agents-in-one-pass.md)).
   A usable adapter with no credential rule keeps null readiness with guidance to verify access.
 

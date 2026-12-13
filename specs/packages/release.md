@@ -268,6 +268,7 @@ When qualifying Playbook 21.0.0 for a shared store, the maintainer shall report 
 - The record identifies the candidate by digest, both installed Playbook versions, the Cligent version each resolves, the IDE source revision and the previous registry release used for comparison.
 - The record gives the observed result and retained evidence for each direction of handoff, recovery, job hints and coordinated upgrade, excluding credentials and provider tokens.
 - A pass requires every case to run successfully and every supported writer to be compatible.
+- Session evidence comes from stores written by the hosts under test, with any synthetic probes recorded separately as optional diagnostics.
 - An earlier writer excluded by the documented upgrade runs only on disposable copies.
 - The upgrade instructions cover stopping all writers and snapshotting the shared home before the first new write, upgrading every synced device and replacing incompatible repository-entry layouts across the OS account together.
 
@@ -305,7 +306,7 @@ Where the installed CLI and a separately built IDE core use the same packed Play
 | Interrupted call in each direction | The other host restores the saved call and continues from its recorded progress without repeating completed effects. |
 | Private hints in each direction | Nonempty v2 hints for the Captain and a player under its root UUID survive handoff at the matching checkpoint. The same job resumes the player across nested calls, a new job with the same player starts fresh, and neither token enters portable history. |
 | Published 20.0.0 to 21.0.0 | The new host resumes saved work and accepts only the matching Captain hint from the v1 sidecar, discarding unscoped player hints. |
-| Published 20.0.0 on separate copies of new data | The old host rejects incompatible recovery. On an otherwise readable checkpoint, consuming the v2 hints replaces both with an empty v1 sidecar. |
+| Published 20.0.0 resuming a copy of a session settled by 21.0.0 with nonempty v2 hints | The old host refuses the snapshot before consuming hints. The manifest, replay, blobs, assets and hint sidecar remain byte-for-byte unchanged. |
 | Upgrade instructions | The audit checks the stop, snapshot and upgrade order for all shared writers and the separate account-wide stop for hosts using incompatible claim layouts. |
 
 ### Release Workflow

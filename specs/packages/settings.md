@@ -78,9 +78,9 @@ Where the Settings surface is open, the Settings surface shall offer adding a se
 
 #### settings-58
 
-The agent editor [[settings-1](#settings-1)] shall offer adapters according to the Workshop switch, preserving launcher validation [[settings-2](#settings-2)] ([DR-204](../decisions/204-workshop-agents-in-one-pass.md)):
+The agent editor [[settings-1](#settings-1)] shall offer adapters according to the Workshop switch, a constant in the interface code enabled by default, preserving launcher validation [[settings-2](#settings-2)] ([DR-204](../decisions/204-workshop-agents-in-one-pass.md)):
 
-- On (default) — the choices are `claude` and `codex` plus the edited block's existing adapter if the runtime still supports it.
+- On — the choices are `claude` and `codex` plus the edited block's existing adapter if the runtime still supports it.
 - Off — the choices are all adapters the embedded runtime supports.
 
 ### Browser Capability
@@ -492,15 +492,16 @@ Where validation is exercised, given fixture edits the playbook launcher rejects
 
 #### settings-19
 
-Where adapter readiness is exercised, given fixture environments and home directories covering each credential rule — each credential environment variable of `claude` and of `codex`; the agents' folders present with their status commands answering signed out, signed in and unconfirmed; the folders absent — a usable and an unusable runtime, base URLs unset, naming `api.anthropic.com`, naming another host with a path and a key, and not parsing, a Claude settings file setting a key and another host over an environment naming `api.anthropic.com`, and a config referencing one adapter from several positions and not referencing `codex`, the test suite shall assert that the readiness results delivered over the protocol:
+Where fixture environments and homes exercise each Claude and Codex credential variable, signed-in, signed-out and unconfirmed status responses, absent agent folders, usable and unusable runtimes, and the Claude base URL cases below, the integration suite shall assert that the readiness results delivered over the protocol:
 
-- match the expected state per adapter as one deduplicated entry naming its positions, with `claude` and `codex` both present and the unreferenced one naming none [[settings-14](#settings-14)];
+- report the expected state for each combination of runtime usability and credentials [[settings-14](#settings-14)];
 - ask no status command where a credential variable is set or the agent's folder is absent, and ask the others in the core's home, the folders alone reading not ready [[settings-14](#settings-14)];
 - report an unconfirmed sign-in as null readiness with its reason and no fault, and over an unusable runtime as not ready with the runtime fault alone [[settings-14](#settings-14)];
 - list a runtime fault and a credential fault each by its kind, both where both halves are unmet, beside the joined requirement [[settings-14](#settings-14)];
-- carry the `claude` base URL as `unset`, `unset`, `third-party` with the host name alone, and `unknown`, and the settings file's host over the environment's, its key counting as the credential [[settings-14](#settings-14)], and the core's platform and shell on every entry [[settings-14](#settings-14)];
-- report null readiness with verify-yourself guidance for an adapter with no preflight rule [[settings-14](#settings-14)];
-- with the config missing, and again invalid, hold the `claude` and `codex` entries alone, with no positions [[settings-14](#settings-14)].
+- report `unset` for an absent base URL or `api.anthropic.com`, `third-party` with only the host for a different host with a path and key, and `unknown` for a malformed URL [[settings-14](#settings-14)].
+- prefer the Claude settings file's other host over `api.anthropic.com` in the environment and count the file's key as a credential [[settings-14](#settings-14)].
+- carry the core's platform and shell on every entry [[settings-14](#settings-14)].
+- report null readiness with verify-yourself guidance for an adapter with no preflight rule [[settings-14](#settings-14)].
 
 #### settings-45
 

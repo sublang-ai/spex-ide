@@ -192,7 +192,7 @@ When a Boss turn or live session ends, the core service shall checkpoint through
 - The Captain's hint belongs to the session.
 - Job-scoped hints belong to the active or retained root call and bound player id, including across nested calls, retries and recovery.
 - With job-scoped hints, adoption in the same session moves eligible hints to the adopted root and a new job starts fresh players.
-- From a legacy sidecar the job-scoped host accepts only the matching Captain hint.
+- From a valid v1 sidecar matching the session and exact checkpoint, the job-scoped host accepts only the Captain hint.
 - Without a hint the host uses the Captain's journal or the player's complete task, and ambiguous failures never auto-retry.
 - A session without supported recovery remains history-only, with the reason reported by continuation admission [[core-service-73](#core-service-73)].
 
@@ -1072,6 +1072,7 @@ When the integration suite settles and restarts a shared-store session, it shall
 
 - listing and state reports after configuration or binding changes name deterministic continuation refusals before submission, restore normal continuability when those causes are removed, and preserve exact checkpoint/replay/hint bytes and session lease state without opening a runtime or calling an agent [[core-service-32](#core-service-32)] [[core-service-34](#core-service-34)]; concurrent input edits produce no stale positive reading, lose no settlement notification, and never republish a removed session;
 - with job-scoped hints, reopening a job preserves its player's conversation across nested calls and retries, adoption transfers that continuity, and a new job reusing the player starts fresh while the Captain continues [[core-service-72](#core-service-72)] [[core-service-91](#core-service-91)];
+- on reopening an active job with v1 Captain and player hints, the job-scoped host resumes only the Captain for a matching session and checkpoint, and neither participant if either binding differs [[core-service-72](#core-service-72)].
 - a session parked on a question keeps its summons across the release and answers where it waited [[core-service-93](#core-service-93)];
 - a session Spex created continues through the real CLI from a configuration naming no `from`, with no module supplied, on the module the session records [[core-service-16](#core-service-16)];
 - after a custom playbook finishes, the next Boss submission reopens the released runtime [[core-service-91](#core-service-91)] [[core-service-73](#core-service-73)] and starts and completes its current turn with the supplied text [[core-service-5](#core-service-5)], preserving the logical session and existing stream [[core-service-74](#core-service-74)];
