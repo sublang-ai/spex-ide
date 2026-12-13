@@ -238,6 +238,69 @@ describe("SET: adapter readiness panel", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Re-check$/i }));
     expect(refreshReadiness).toHaveBeenCalled();
   });
+
+  test("Chinese installation guidance preserves supplied commands, paths and manual instructions beside a separate credential fault", () => {
+    activateLanguage("zh");
+    useAppStore.setState({ language: { choice: "zh", resolved: "zh" } });
+    // The core has already localized its prose. The UI receives only
+    // fault kinds and requirements, including more than one runtime fault.
+    const requirements = [
+      "claude 缺失或不可用。\n请在 /opt/Spex Runtime 中运行修复命令。\nNative executable missing (ENOENT).\nnpm install --prefix '/opt/Spex Runtime' @vendor/runtime@1.2.3",
+      "请修复位于 /opt/Spex Runtime 的宿主应用 Spex。",
+      "请按 /opt/Spex Runtime 的手动修复说明操作。\nAsk your administrator to restore /opt/Spex Runtime/bin/claude.",
+    ];
+    const credential = "在终端运行 claude 登录，或设置 ANTHROPIC_API_KEY";
+    renderSettings([
+      {
+        ...READINESS[0]!,
+        ready: false,
+        faults: [
+          ...requirements.map((requirement) => ({ kind: "runtime" as const, requirement })),
+          { kind: "credential", requirement: credential },
+        ],
+        requirement: [...requirements, credential].join("；"),
+      },
+      READINESS[1]!,
+    ]);
+
+    expect(screen.getByRole("button", { name: "重新检查" })).toBeTruthy();
+    const faults = within(screen.getByTestId("agent-faults-claude"));
+    const runtime = faults.getAllByTestId("agent-fault-runtime");
+    expect(runtime.map((line) => line.textContent)).toEqual(requirements);
+    for (const line of runtime) {
+      expect(within(line).getByTestId("agent-fault-core").textContent).toBe(line.textContent);
+      expect(within(line).queryByTestId("agent-fault-guidance")).toBeNull();
+    }
+    const credentialLine = faults.getByTestId("agent-fault-credential");
+    expect(credentialLine.textContent).toBe("这台电脑上没有登录，也没有设置 key。");
+    expect(within(credentialLine).getByTestId("agent-fault-guidance").getAttribute("title")).toBe(credential);
+    expect(within(credentialLine).queryByTestId("agent-fault-core")).toBeNull();
+  });
+
+  test.each([
+    ["en", "codex is unsupported.\nThis platform is unsupported (freebsd-riscv64).\nUnsupported host freebsd/riscv64."],
+    ["zh", "不支持 codex。\n不支持此平台（freebsd-riscv64）。\nUnsupported host freebsd/riscv64."],
+  ] as const)("%s runtime guidance without a remedy gains no installation repair", (language, requirement) => {
+    activateLanguage(language);
+    useAppStore.setState({ language: { choice: language, resolved: language } });
+    renderSettings([
+      READINESS[0]!,
+      {
+        ...READINESS[1]!,
+        ready: false,
+        faults: [{ kind: "runtime", requirement }],
+        requirement,
+      },
+    ]);
+
+    const faults = within(screen.getByTestId("agent-faults-codex"));
+    expect(faults.getAllByRole("listitem")).toHaveLength(1);
+    expect(faults.getByTestId("agent-fault-runtime").textContent).toBe(requirement);
+    expect(faults.queryByTestId("agent-fault-credential")).toBeNull();
+    expect(faults.queryByRole("button")).toBeNull();
+    expect(faults.queryByRole("link")).toBeNull();
+    expect(faults.queryByTestId("agent-fault-guidance")).toBeNull();
+  });
 });
 
 describe("SET: the session-player roster", () => {

@@ -30,7 +30,6 @@ msgstr "、"
 #. Separates reasons listed in one message
 #. Separates reasons listed in one message
 #. Separates reasons listed in one message
-#. Separates reasons listed in one message
 #: src/config.ts
 #: src/environments.ts
 #: src/service.ts
@@ -769,6 +768,14 @@ msgstr "无法连接 {registry} — 请检查网络连接，然后重试"
 msgid "{registry} is down ({status}) — Retry later"
 msgstr "{registry} 暂时无法服务（{status}）— 请稍后重试"
 
+#: src/installation-readiness.ts
+msgid "{runtime} is missing or unavailable."
+msgstr "{runtime} 缺失或不可用。"
+
+#: src/installation-readiness.ts
+msgid "{runtime} is unsupported."
+msgstr "不支持 {runtime}。"
+
 #. Refusal where the folder chosen for the example already holds files
 #: src/forge.ts
 msgid "{target} is not empty; the example seeds only a new or empty directory"
@@ -1342,6 +1349,10 @@ msgstr "请在终端完成或中止合并"
 #: src/home.ts
 msgid "folder {path} belongs to two projects"
 msgstr "文件夹 {path} 属于两个项目"
+
+#: src/installation-readiness.ts
+msgid "Follow the manual instructions for {location}."
+msgstr "请按 {location} 的手动修复说明操作。"
 
 #. Storage diagnostic: home.yaml is still in the layout before it listed several Spaces, which a one-time migration rewrites; the file is left as it is
 #: src/i18n.ts
@@ -1918,6 +1929,10 @@ msgstr "specs/{path} 处没有规约文件"
 msgid "No version fits every package: {conflicts} — change or remove one"
 msgstr "没有能满足所有规约包的版本：{conflicts} — 请修改或移除其中一个"
 
+#: src/installation-readiness.ts
+msgid "Node.js {running} does not meet the requirement {required}."
+msgstr "Node.js {running} 不符合版本要求 {required}。"
+
 #. compile phase: slc normalizes the source
 #: src/authoring.ts
 msgid "Normalize"
@@ -2256,6 +2271,14 @@ msgstr "请刷新，然后重试"
 msgid "Refusing to share {leak}"
 msgstr "拒绝共享 {leak}"
 
+#: src/installation-readiness.ts
+msgid "Repair the host application {owner} at {path}."
+msgstr "请修复位于 {path} 的宿主应用 {owner}。"
+
+#: src/installation-readiness.ts
+msgid "Restart the process to load the replacement."
+msgstr "请重启进程以加载替换后的运行时。"
+
 #. Refusal; Restore is the control the interface offers for interrupted work
 #. Refusal; Restore is the control the interface offers for interrupted work
 #. Refusal; Restore is the control the interface offers for interrupted work
@@ -2295,6 +2318,10 @@ msgstr "请重试；若再次失败，在终端中执行同一步骤查看详情
 #: src/space.ts
 msgid "Retry; if it fails again, run the step in a terminal for detail."
 msgstr "请重试；若再次失败，在终端中执行该步骤查看详情。"
+
+#: src/installation-readiness.ts
+msgid "Run the repair commands in {location}."
+msgstr "请在 {location} 中运行修复命令。"
 
 #. Why a session or an intent does not run here: it is assigned to another runtime, identified by its display label
 #: src/control-record.ts
@@ -2826,10 +2853,18 @@ msgstr "远程仓库地址格式有误：请使用 ssh://、git@host:path、http
 msgid "the repair marker is malformed"
 msgstr "修复标记文件格式有误"
 
+#: src/installation-readiness.ts
+msgid "The repair targets {destinationTree}."
+msgstr "修复目标为 {destinationTree}。"
+
 #. Refusal: ending the parked run did not settle it
 #: src/service.ts
 msgid "the run is still parked, so the intent stays open"
 msgstr "该运行仍处于搁置状态，因此意图保持未结束"
+
+#: src/installation-readiness.ts
+msgid "The runtime check for {adapter} failed."
+msgstr "{adapter} 的运行时检查失败。"
 
 #. Refusal: the session is held, so it cannot be discarded now
 #. Refusal: the session is held, so it cannot be discarded now
@@ -2978,6 +3013,10 @@ msgstr "此规约包的文件夹不在项目文件夹内 — 请在那个项目�
 #: src/service.ts
 msgid "This package's folder is outside your global records — add it in the project, or publish it and add it from the registry"
 msgstr "此规约包的文件夹不在你的全局记录内 — 请在项目中添加它，或发布后从注册中心添加"
+
+#: src/installation-readiness.ts
+msgid "This platform is unsupported ({platform}-{arch})."
+msgstr "不支持此平台（{platform}-{arch}）。"
 
 #. Refusal: the recovery the reader activated is no longer advertised; the id is the runtime's own
 #: src/session.ts
@@ -3134,6 +3173,10 @@ msgstr "上传暂存路径不安全：{path}"
 #: src/media-transfers.ts
 msgid "Upload write made no progress."
 msgstr "无法继续写入上传文件。"
+
+#: src/installation-readiness.ts
+msgid "Use the repair commands for this installation."
+msgstr "请使用适用于本次安装的修复命令。"
 
 #. Refusal: a turn is running in the project being rebound
 #: src/service.ts

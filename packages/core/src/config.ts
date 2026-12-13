@@ -40,14 +40,15 @@ import {
   isEffortSupported,
   isSubagentModelSupported,
   locateAgentExecutable,
-  readRuntimeVersion,
   supportedEffortValues,
   type AgentExecutable,
   type RuntimeReadiness,
+  type RuntimeTarget,
 } from "@sublang/cligent";
 import { isUltracodeSupported } from "@sublang/playbook/playbook-captain";
 import { isKnownPlayerAdapter, KNOWN_PLAYER_ADAPTERS } from "@sublang/cligent/tmux-play";
 import { loadAgentAdapter } from "./agent-runtime.js";
+import { installationFaults, installationProbe, type InstallationProbe } from "./installation-readiness.js";
 import { SUPPORTED_ARTIFACT_SCHEMAS } from "@sublang/playbook/xstate-runtime";
 import { seedConfigText } from "@sublang/playbook/seed-config";
 import { migrateConfigFileIfRetired } from "./config-migrate.js";
@@ -2356,17 +2357,17 @@ export interface AdapterReadiness {
   adapter: AdapterName;
   ready: boolean | null;
   requirement?: string;
-  /** Each unmet half by its kind (DR-204); `requirement` joins them. */
+  /** Each unmet requirement by its kind (DR-204), in probe order. */
   faults: ReadinessFault[];
   /** With null readiness alone: why the agent's sign-in could not be
    * confirmed just now (settings-14). */
   unconfirmed?: string;
 }
 
-/** The runtime half of readiness: usable, or a requirement naming why not. */
+/** One requirement per failing target, in probe order. */
 export interface AdapterRuntimeCheck {
   usable: boolean;
-  requirement?: string;
+  requirement?: string | readonly string[];
 }
 
 // DR-024: one repair per install tree. A PATH runtime is repairable in
@@ -2405,14 +2406,15 @@ export function describeRuntimeFault(verdict: RuntimeReadiness): string {
   });
 }
 
-// The runtime half's two questions, each answered by cligent. Injectable
-// so tests reach every outcome whatever this machine has installed.
-export interface AdapterRuntimeProbes {
+// Cligent 0.41 owns the entire installation check. Only older releases
+// need the separate availability, version and executable probes.
+export type AdapterRuntimeProbes = { installation: InstallationProbe } | {
+  classify?: (target: RuntimeTarget) => RuntimeReadiness;
   /** cligent's availability probe: the load a session start performs. */
   available?: (adapter: AdapterName) => Promise<boolean>;
   /** cligent's lookup of the native executable a bundled SDK spawns. */
   locateExecutable?: (runtime: "claude" | "codex") => AgentExecutable;
-}
+};
 
 async function probeAdapterAvailable(adapter: AdapterName): Promise<boolean> {
   const AdapterClass = await loadAgentAdapter(adapter);
@@ -2451,7 +2453,7 @@ function describeExecutableFault(
   return null;
 }
 
-// DR-024: availability is cligent's own answer — the same load a session
+// Version-only fallback (DR-024): availability is cligent's own answer — the same load a session
 // start performs, including the native executable a bundled SDK spawns,
 // so readiness cannot disagree with the run. Only when the probe says no
 // are the published targets consulted, to say which runtime is at fault
@@ -2463,11 +2465,17 @@ function describeExecutableFault(
 // dropped, or a host the SDK publishes nothing for.
 export async function checkAdapterRuntime(
   adapter: AdapterName,
-  {
-    available: probeAvailable = probeAdapterAvailable,
-    locateExecutable = locateAgentExecutable,
-  }: AdapterRuntimeProbes = {},
+  probes: AdapterRuntimeProbes = installationProbe ? { installation: installationProbe } : {},
 ): Promise<AdapterRuntimeCheck> {
+  if ("installation" in probes) {
+    const faults = await installationFaults(adapter, probes.installation);
+    return faults.length ? { usable: false, requirement: faults } : { usable: true };
+  }
+  const {
+    available: probeAvailable = probeAdapterAvailable,
+    classify = (target) => classifyRuntime(target, false),
+    locateExecutable = locateAgentExecutable,
+  } = probes;
   let available = false;
   try {
     available = await probeAvailable(adapter);
@@ -2477,9 +2485,8 @@ export async function checkAdapterRuntime(
   if (available) return { usable: true };
   const faults: string[] = [];
   for (const target of AGENT_RUNTIME_TARGETS[adapter] ?? []) {
-    const installed = readRuntimeVersion(target);
-    const verdict = classifyRuntime(target, false, installed);
-    if (verdict.state === "missing" && installed !== undefined) continue;
+    const verdict = classify(target);
+    if (verdict.state === "missing" && verdict.installed !== undefined) continue;
     if (verdict.state === "missing" || verdict.state === "unsupported") {
       faults.push(describeRuntimeFault(verdict));
     }
@@ -2497,9 +2504,7 @@ export async function checkAdapterRuntime(
     usable: false,
     requirement:
       faults.length > 0
-        ? faults.join(
-            i18n._({ id: "; ", comment: "Separates reasons listed in one message" }),
-          )
+        ? faults
         : i18n._({
             id: "the {adapter} runtime failed to load — reinstall the app, or run npm install in a checkout",
             comment:
@@ -2604,7 +2609,10 @@ export async function checkAdapterReadiness(
   const faults: ReadinessFault[] = [];
   const runtimeCheck = await runtime(adapter);
   if (!runtimeCheck.usable && runtimeCheck.requirement) {
-    faults.push({ kind: "runtime", requirement: runtimeCheck.requirement });
+    const requirements = runtimeCheck.requirement;
+    for (const requirement of typeof requirements === "string" ? [requirements] : requirements) {
+      faults.push({ kind: "runtime", requirement });
+    }
   }
   let credentialReady: boolean | null = null;
   let unconfirmed: string | undefined;

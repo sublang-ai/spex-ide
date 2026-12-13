@@ -163,7 +163,7 @@ function FaultLines({ entry }: { entry: ReadinessEntry }) {
               </span>
             ) : (
               // The core's own requirement is the guidance, whole (settings-23).
-              <span data-testid="agent-fault-core" className="text-sm break-words text-neutral-900 dark:text-neutral-100">{guidance.core}</span>
+              <span data-testid="agent-fault-core" className="whitespace-pre-wrap text-sm [overflow-wrap:anywhere] text-neutral-900 dark:text-neutral-100">{guidance.core}</span>
             )}
           </li>
         );

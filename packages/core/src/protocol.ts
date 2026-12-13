@@ -800,8 +800,8 @@ export interface ReadinessEntry {
   /** Unmet requirement, present when ready is false: the faults'
    * requirements joined, kept for clients that read one line. */
   requirement?: string;
-  /** Each unmet half by its kind (core-service-9, DR-204), so guidance
-   * tells reinstalling the app from setting a key. */
+  /** One fault per failing runtime target and a separate fault for
+   * missing credentials (core-service-9, DR-204). */
   faults?: ReadinessFault[];
   /** On `claude` alone: where its requests go, by
    * `ANTHROPIC_BASE_URL`'s host name and nothing more (core-service-9). */
