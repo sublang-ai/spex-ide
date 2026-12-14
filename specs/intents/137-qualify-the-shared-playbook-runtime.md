@@ -86,9 +86,6 @@ They exercise nested calls, retry, adoption, the first player after Restore and 
 Changing only the sidecar isolates its session and digest checks from the unresolved migration of an active 20.0.0 snapshot.
 On both runtime sets the queue test drove two failed runs through core commands and verified that retrying one left the other blocking advancement [[core-service-95](../packages/core-service.md#core-service-95)].
 
-One presentation issue remains on the candidate.
-After dismissing and resuming a parked `/code` job, the adopted snapshot held `awaitBossReply` and the coder resumed with the transferred hint, but `session.list` omitted the park before the answer.
-
 Build in a separate copy using the supplied `sublang-playbook-21.0.0.tgz` for both the installed CLI and the IDE's embedded SDK.
 Keep setup, paired checks and evidence outside Git, retaining the redacted report beyond scratch cleanup.
 Follow [[release-60](../packages/release.md#release-60)] and run every case in [[release-61](../packages/release.md#release-61)]:
@@ -177,6 +174,16 @@ On recurrence, capture the refusing path and error, owner shape, machine match, 
 Take a reproducible session or claim failure to Playbook and a home failure to Spex.
 Age alone cannot establish that a writer has died, so preserve live and unverifiable owners and the retirement records.
 
+### Resuming dismissed jobs
+
+On both Playbook 20.0.0 and the 21.0.0 candidate, park a job on a question, dismiss it, queue a second intent and resume the job.
+Before the fix the ledger lost the question because the adopted run started in its saved state without a transition.
+The second intent could start automatically or by dispatch, attention omitted the question and the answer could become the work title.
+The same fold lost an adopted failure.
+
+The fold now records the park the Captain confirms on resume under the new leaf run's id [[core-service-107](../packages/core-service.md#core-service-107)].
+On both sets, tests independent of job hints verified attention and answer titles [[core-service-49](../packages/core-service.md#core-service-49)], dispatch refusal during a question, the hold on automatic advancement [[core-service-94](../packages/core-service.md#core-service-94)] and retry after a failure.
+
 ### Delivery
 
 Set a scratch `SPEX_HOME` for every check and build only in clean copies.
@@ -191,6 +198,6 @@ After independent review, deliver one pull request with auto-merge under [[relea
 1. In Playbook, reconcile the restored `recoveryCheckpoint.call` with the saved 20.0.0 snapshot without bypassing the snapshot check. Repeat the paired audit above on the corrected pack, including answering an active 20.0.0 job. Label each suite result with its resolved runtime versions and retain a new redacted report alongside the original. Keep publication blocked until the audit passes.
 2. After Playbook 21.0.0 is published, have slc adopt its definitions and refresh its pipeline pins. Set `SLC_VERSION` to the published compiler version and check `npm view "@sublang/slc@$SLC_VERSION" peerDependencies dependencies --json`. Its required Playbook peer must admit 21.0.0 and its Cligent dependency must admit 0.41.0.
 3. Update [DR-241](../decisions/241-reviewable-builtin-gears.md) and [DR-237](../decisions/237-published-agent-runtime-floors.md) first. Move the core to Cligent `^0.41.0`, the root, core and both shells to Playbook `^21.0.0`, and both shells to a caret on that verified slc release. Keep their three SDK declarations. Remove the old adapter and readiness paths.
-4. At adoption, decide whether and how to present Playbook's advertised `investigate:<n>` and `close-delivered` actions separately from Drop, which invokes only `give-up` [[core-service-98](../packages/core-service.md#core-service-98)]. Reconcile the adopted job's question and controls with the session list and test them before the next input [[core-service-32](../packages/core-service.md#core-service-32)]. Update the Playbook 20 hold and candidate migration warning in `docs/storage.md` to reflect the verified upgrade path.
+4. At adoption, decide whether and how to present Playbook's advertised `investigate:<n>` and `close-delivered` actions separately from Drop, which invokes only `give-up` [[core-service-98](../packages/core-service.md#core-service-98)]. Update the Playbook 20 hold and candidate migration warning in `docs/storage.md` to reflect the verified upgrade path.
 5. In a clean copy regenerate the lock with `npm install --package-lock-only --ignore-scripts`, run `npm ci` and stage the installed built-ins with `node packages/core/scripts/stage-builtins.mjs`. Recapture machine graphs, parked failures and the scripted browser failure. Run `npm run test:dependencies`, `npm run prepush` and `npm run test:affected`. Verify the job-hint tests run on the published set and repeat the paired audit with the registry CLI and embedded SDK.
 6. The approved IDE release follows the verified Playbook and slc releases. Follow the [coordinated writer upgrade](../../docs/storage.md#coordinated-writer-upgrades), including the account-wide stop for earlier development hosts. This work creates no tags and publishes nothing.

@@ -4549,7 +4549,7 @@ export default { id:'probe',command:'probe',intent:'exercise classified continua
 // release audit separately exercises unedited stores written by Playbook 20.
 const jobHints = { timeout: 120_000, skip: builtinPackage().version.startsWith("20.") && "requires job-scoped hints" };
 
-async function parkedJob(t: TestContext, playbookId: "code" | "dev" = "code") {
+async function parkedRun(t: TestContext, playbookId: "code" | "dev", bound = false) {
   const coderPrompt = /^Role: coder\b/;
   const coder = { result: ASKING.question, status: "success" as "success" | "error" };
   const script: FakeScript = {
@@ -4580,9 +4580,10 @@ async function parkedJob(t: TestContext, playbookId: "code" | "dev" = "code") {
   const shared = createSessionStore({ sessionsDir });
   const path = join(sessionsDir, `${id}.hints.json`);
   const hints = () => JSON.parse(readFileSync(path, "utf8"));
+  const intent = bound ? await client.expectOk("intent.queue", { projectId: project.id, text: ASKING.request }) : undefined;
   const submit = async (text: string, turn: number) => {
     harness.stats.runs.length = 0;
-    await client.expectOk("turn.submit", { sessionId: id, text });
+    await client.expectOk("turn.submit", { sessionId: id, text, ...(turn === 1 && intent ? { intentId: intent.id } : {}) });
     return settledSession(client, id, turn);
   };
   const asked = await submit(ASKING.request, 1);
@@ -4590,17 +4591,57 @@ async function parkedJob(t: TestContext, playbookId: "code" | "dev" = "code") {
   const frames: { playbookId: string; rootSessionId: string }[] = (await shared.read(id)).snapshot.frames;
   assert.deepEqual(frames.map((frame) => frame.playbookId), playbookId === "code" ? ["code"] : ["dev", "code"]);
   const root = frames[0]!.rootSessionId;
-  const initial = hints();
-  assert.equal(initial.v, 2);
-  const token = initial.jobs[root]["dev.coder"];
-  assert.ok(token && initial.captain.token);
   const runs = harness.stats.runs;
   const player = () => {
     const calls = runs.filter(({ prompt }) => coderPrompt.test(prompt));
     assert.equal(calls.length, 1);
     return calls[0]!;
   };
-  return { client, id, shared, service: harness.service, coder, submit, path, hints, root, token, player, runs };
+  return { client, id, projectId: project.id, shared, service: harness.service, coder, submit, path, hints, root, player, runs };
+}
+
+for (const scenario of ["bound question", "nested question", "failure"] as const) {
+  test(`core-service-95: an adopted ${scenario} holds the queue`, { timeout: 120_000 }, async (t) => {
+    const job = await parkedRun(t, scenario === "nested question" ? "dev" : "code", scenario === "bound question");
+    let turn = 1;
+    const reason = scenario === "failure" ? "failure" : "question";
+    if (reason === "failure") {
+      job.coder.status = "error";
+      assert.equal((await job.submit(ASKING.answer, ++turn)).parked?.reason, "failure");
+      job.coder.status = "success";
+    }
+    assert.equal((await job.submit("Pause this job", ++turn)).parked, undefined);
+    const next = await job.client.expectOk("intent.queue", { projectId: job.projectId, text: "Queued work" });
+    const resumed = await job.submit("Resume this job", ++turn);
+    assert.equal(resumed.parked?.reason, reason);
+    const ledger = await job.client.expectOk("ledger.get", {});
+    const queued = ledger.intents.find((row) => row.intent.id === next.id);
+    assert.equal(queued?.next?.standing, `${reason}-park`);
+    assert.equal(queued.next.manualStart, false);
+    assert.equal(queued.intent.dispatched, undefined);
+    assert.deepEqual(ledger.attention.filter((row) => row.sessionId === job.id)
+      .map((row) => [row.band, row.kind, row.turnId]), [["interrupted", reason, turn]]);
+    if (reason === "question") {
+      const dispatch = await job.client.command("turn.submit", { sessionId: job.id, text: next.text, intentId: next.id });
+      assert.ok(!dispatch.ok && dispatch.error.code === "conflict");
+      const answered = await job.submit(ASKING.answer, ++turn);
+      assert.equal(answered.workTitle, "Resume this job");
+    } else {
+      const retry = resumed.parked.actions.find(({ id }) => id.startsWith("retry:"));
+      assert.ok(retry);
+      await job.client.expectOk("session.control", { sessionId: job.id, kind: "recovery", actionId: retry.id });
+      assert.equal((await settledSession(job.client, job.id, ++turn)).parked?.reason, "question");
+    }
+  });
+}
+
+async function parkedJob(t: TestContext, playbookId: "code" | "dev" = "code") {
+  const job = await parkedRun(t, playbookId);
+  const initial = job.hints();
+  assert.equal(initial.v, 2);
+  const token = initial.jobs[job.root]["dev.coder"];
+  assert.ok(token && initial.captain.token);
+  return { ...job, token };
 }
 
 for (const binding of ["matching", "wrong session", "wrong checkpoint"] as const) {

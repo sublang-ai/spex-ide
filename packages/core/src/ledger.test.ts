@@ -519,6 +519,43 @@ test("core-service-107: retry re-enters work without naming the previous park", 
   store.close();
 });
 
+test("core-service-107: only a confirmed adoption exposes the new leaf's question", () => {
+  const { store, projectId } = newProjectStore();
+  addSession(store, projectId, "s1");
+  queueIntent(store, projectId, "N");
+  const standing = () => nextOf(fold(store, [lane("s1", projectId, false)]), projectId).next?.standing;
+  for (const turnId of [1, 2]) {
+    const rootSessionId = `root-${turnId}`;
+    beginTurn(store, "s1", turnId, "resume", turnId * 1000);
+    append(store, "s1", {
+      type: "captain_telemetry", topic: "playbook.trace", turnId, timestamp: turnId * 1000 + 1,
+      payload: {
+        type: "session.started", rootSessionId, sessionId: `child-${turnId}`,
+        payload: { state: { stateId: "awaitBossReply" }, adoption: { sourceSessionId: "old" } },
+      },
+    });
+    const provisional = fold(store, [lane("s1", projectId, true)]);
+    assert.ok(!provisional.attention.some((entry) => entry.kind === "question"));
+    append(store, "s1", {
+      type: "captain_telemetry", topic: "playbook.captain.fsm.state", turnId, timestamp: turnId * 1000 + 2,
+      payload: { event: "resume", to: "engaged.parked", ledger: {
+        rootSessionId, latestSubRuntimeStateId: "awaitBossReply",
+        ...(turnId === 2 ? { pendingBossQuestions: [{ question: "Continue?" }] } : {}),
+      } },
+    });
+    finishTurn(store, "s1", turnId, turnId * 1000 + 3);
+    assert.equal(standing(), turnId === 1 ? "manual-ready" : "question-park");
+  }
+  beginTurn(store, "s1", 3, "yes", 3000);
+  append(store, "s1", {
+    type: "captain_telemetry", topic: "playbook.trace", turnId: 3, timestamp: 3001,
+    payload: { type: "fsm.transition", sessionId: "child-2", payload: { from: "awaitBossReply", to: "work" } },
+  });
+  finishTurn(store, "s1", 3, 3002);
+  assert.equal(standing(), "manual-ready", "the leaf's move releases the hold");
+  store.close();
+});
+
 test("core-service-49/107: a failure never inherits an earlier failure's cause", () => {
   const { store, projectId } = newProjectStore();
   addSession(store, projectId, "s1");
@@ -2926,6 +2963,10 @@ test(
       decision: START_CODE,
       rules: askingScript().rules,
     });
+    // Playbook can checkpoint this empty repository before the coder
+    // runs. Supply the identity locally even with an empty test home.
+    execFileSync("git", ["-C", harness.projectDir, "config", "user.name", "Spex Test"]);
+    execFileSync("git", ["-C", harness.projectDir, "config", "user.email", "spex@example.test"]);
     let client = new Client(harness.service.port());
     t.after(async () => { client.close(); await harness.service.stop(); });
     await client.open();

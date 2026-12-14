@@ -306,6 +306,9 @@ function foldConditionsDetail(
   // The Captain shell's own move last traced, until the aggregate state
   // report that repeats it: that report is the shell's, not a run's.
   let captainMove: { from?: string; to?: string } | undefined;
+  // Adoption starts fresh runs without transitions. Only the Captain's
+  // successful resume confirms which park the new leaf exposes.
+  let adopting: { rootId: string; leafId: string } | undefined;
   const abortErrors = stoppedTurnErrorSeqs(records);
   let fallbackQuestion: SessionConditions["question"];
   let fallbackFailure: SessionConditions["failure"];
@@ -377,6 +380,7 @@ function foldConditionsDetail(
         (record as { turnId?: unknown }).turnId === currentTurn) currentTurn = null;
     switch (record.type) {
       case "turn_started": {
+        adopting = undefined;
         // A turn starting while a question stands answers it or asks
         // back: a turn of the work that asked (DR-119).
         const turnId = (record as { turn?: { id?: unknown } }).turn?.id ??
@@ -514,6 +518,12 @@ function foldConditionsDetail(
           payload?: {
             from?: unknown;
             to?: unknown;
+            event?: unknown;
+            ledger?: {
+              rootSessionId?: unknown;
+              pendingBossQuestions?: unknown;
+              latestSubRuntimeStateId?: unknown;
+            };
             state?: unknown;
             pendingBossQuestion?: unknown;
             pendingBossQuestions?: unknown;
@@ -521,13 +531,34 @@ function foldConditionsDetail(
           turnId: number | null;
           timestamp: number;
         };
+        if (telemetry.topic === "playbook.captain.fsm.state") {
+          const report = telemetry.payload;
+          const ledger = report?.ledger;
+          if (report?.event !== "resume" || report.to !== "engaged.parked" ||
+              !adopting || ledger?.rootSessionId !== adopting.rootId) break;
+          const { leafId } = adopting;
+          adopting = undefined;
+          const since = telemetry.timestamp;
+          // A retained question can be withheld pending reconciliation.
+          // Use the questions the Captain actually offers on resumption.
+          if (pendingQuestionCount(ledger)) {
+            parkedQuestions.set(leafId, { since, turnId: telemetry.turnId });
+          }
+          if (ledger.latestSubRuntimeStateId === "failed") {
+            parkedFailures.set(leafId, { since, turnId: turnOf(telemetry.turnId) });
+            parkSeqs.set(leafId, seq);
+            latestFailure = "parked";
+          }
+          break;
+        }
         if (telemetry.topic === "playbook.trace") {
           const trace = telemetry.payload as unknown as {
             sessionId?: unknown;
+            rootSessionId?: unknown;
             playbookId?: unknown;
             depth?: unknown;
             type?: unknown;
-            payload?: { to?: unknown; from?: unknown };
+            payload?: { to?: unknown; from?: unknown; adoption?: { targetChildSessionId?: unknown } };
           };
           if (typeof trace?.sessionId !== "string") break;
           if (captainOwn(trace)) {
@@ -538,6 +569,10 @@ function foldConditionsDetail(
               ? { from: stateName(trace.payload?.from), to: stateName(trace.payload?.to) }
               : captainMove;
             break;
+          }
+          if (trace.type === "session.started" && typeof trace.rootSessionId === "string" &&
+              trace.payload?.adoption && !trace.payload.adoption.targetChildSessionId) {
+            adopting = { rootId: trace.rootSessionId, leafId: trace.sessionId };
           }
           if (trace.type === "fsm.transition") captainMove = undefined;
           if (trace.type === "fsm.transition" || trace.type === "boss.input.settled") {
@@ -590,6 +625,7 @@ function foldConditionsDetail(
                     : undefined;
             }
           } else if (trace.type === "session.disposed") {
+            if (trace.sessionId === adopting?.leafId) adopting = undefined;
             // Outside a turn — no turn id — the host is releasing the
             // runtime at settlement, a pause the parked run survives
             // (core-service-93); inside one, the Captain dismissed it.
