@@ -301,6 +301,19 @@ describe("SET: adapter readiness panel", () => {
     expect(faults.queryByRole("link")).toBeNull();
     expect(faults.queryByTestId("agent-fault-guidance")).toBeNull();
   });
+
+  test("another adapter preserves installation guidance line breaks and wraps long paths", () => {
+    const requirement = "opencode is missing or unavailable.\nRun the repair commands in /opt/Spex Runtime.\nnpm ci --include=optional";
+    renderSettings([
+      ...READINESS,
+      { adapter: "opencode", ready: false, usedBy: [], requirement, fastModeSupported: false, subagentModelSupported: false },
+    ]);
+
+    const guidance = within(screen.getByTestId("agent-row-opencode")).getByText(requirement, { normalizer: (text) => text });
+    expect(guidance.textContent).toBe(requirement);
+    expect(guidance.classList.contains("whitespace-pre-wrap")).toBe(true);
+    expect(guidance.classList.contains("[overflow-wrap:anywhere]")).toBe(true);
+  });
 });
 
 describe("SET: the session-player roster", () => {

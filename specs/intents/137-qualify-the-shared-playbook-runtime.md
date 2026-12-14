@@ -7,7 +7,7 @@
 
 All seven tasks complete (2026-12-13).
 The design is recorded in `43b28608`, `5009f660` and `e5b0e513`.
-Independent review and pull request delivery remain pending.
+Review and pull request delivery remain open.
 The candidate qualification is blocked on resuming active Playbook 20 jobs.
 
 ## Intent
@@ -57,8 +57,10 @@ For each investigation, commit a small, understood fix with a regression test or
 ### Adapter compatibility
 
 The core and UI built in separate copies with Cligent 0.40.0 and Playbook 20.0.0, and with Cligent 0.41.0 and the packed Playbook 21.0.0 candidate.
-The published set kept all five launcher adapters. The candidate admitted Claude, Codex and OpenCode and refused Gemini and Kimi without changing the file.
-The candidate copy omitted slc 0.24.0 because its peer range excludes Playbook 21. The compiler selection checks use a stub.
+The published set kept all five launcher adapters.
+The candidate admitted Claude, Codex and OpenCode and refused Gemini and Kimi without changing the file.
+The candidate copy omitted slc 0.24.0 because its peer range excludes Playbook 21.
+The compiler selection checks use a stub.
 
 ### Runtime readiness
 
@@ -74,8 +76,18 @@ The previous writer's retained work resumed from chat, but active jobs waiting f
 Keep the release gate closed until Playbook resolves that incompatibility and the corrected candidate passes the audit.
 The coordinated upgrade procedure is in [Storage](../../docs/storage.md#coordinated-writer-upgrades).
 
-On each dependency set, 116 distinct integration tests passed, including the 31 named for [[core-service-77](../packages/core-service.md#core-service-77)] and [[core-service-84](../packages/core-service.md#core-service-84)].
+The original integration runs reported 116 distinct passes per dependency set.
+Of these, 31 test names cited [[core-service-77](../packages/core-service.md#core-service-77)] or [[core-service-84](../packages/core-service.md#core-service-84)].
+That count did not establish coverage of every job-hint case.
 The core now distinguishes the shell's ending from investigation and follows a retried run's destination when the trace omits its previous state.
+
+The review added eight integration cases that passed on the candidate and skip on Playbook 20.
+They exercise nested calls, retry, adoption, the first player after Restore and v1 hint selection on an active candidate checkpoint.
+Changing only the sidecar isolates its session and digest checks from the unresolved migration of an active 20.0.0 snapshot.
+On both runtime sets the queue test drove two failed runs through core commands and verified that retrying one left the other blocking advancement [[core-service-95](../packages/core-service.md#core-service-95)].
+
+One presentation issue remains on the candidate.
+After dismissing and resuming a parked `/code` job, the adopted snapshot held `awaitBossReply` and the coder resumed with the transferred hint, but `session.list` omitted the park before the answer.
 
 Build in a separate copy using the supplied `sublang-playbook-21.0.0.tgz` for both the installed CLI and the IDE's embedded SDK.
 Keep setup, paired checks and evidence outside Git, retaining the redacted report beyond scratch cleanup.
@@ -89,24 +101,30 @@ Follow [[release-60](../packages/release.md#release-60)] and run every case in [
 ### Shell SDK supply
 
 Separate production installs of each shell passed [[app-shell-47](../packages/app-shell.md#app-shell-47)] and [[server-shell-25](../packages/server-shell.md#server-shell-25)] on macOS arm64 with both runtime sets above.
-The desktop used Electron as Node and the server used Node. The candidate installs again omitted the incompatible compiler.
+The desktop used Electron as Node and the server used Node.
+The candidate installs again omitted the incompatible compiler.
 The adapters loaded Claude SDK 0.3.325, Codex SDK 0.177.3 and OpenCode SDK 1.18.33.
-Cligent's bundled executable paths ran Claude Code 2.1.325 and Codex 0.177.3. OpenCode's external mode exercised the SDK without the operator's managed CLI.
+Cligent's bundled executable paths ran Claude Code 2.1.325 and Codex 0.177.3.
+OpenCode's external mode exercised the SDK without the operator's managed CLI.
 
 The installed Codex SDK and CLI matched the registry's 0.177.3 packages byte for byte.
 The lock now reproduces that pair and its platform packages instead of 0.166.0, replacing the `--no-save` install.
 The local Cligent 0.40.0 edits changed delegation guidance and its Claude and Codex call sites.
-The candidate's published Cligent 0.41.0 supplies the same guidance for explicit and inherited models. It replaces the patch at the coordinated floor change under [DR-262](../decisions/262-qualify-playbook-21-before-adoption.md).
+The candidate's published Cligent 0.41.0 supplies the same guidance for explicit and inherited models.
+It replaces the patch at the coordinated floor change under [DR-262](../decisions/262-qualify-playbook-21-before-adoption.md).
 
 ### Run presentation
 
 The UI built and 230 tests passed on each runtime set above, including replay of the existing traces and the English and Chinese cases in [[run-view-192](../packages/run-view.md#run-view-192)].
-Exchanges sharing a call UUID kept separate lines in one round. Only the exchange with the accepted review outcome showed the evaluated revision.
-An opened pull request showed its short published revision when supplied. A refusal and all three check diagnoses showed none.
+Exchanges sharing a call UUID kept separate lines in one round.
+Only the exchange with the accepted review outcome showed the evaluated revision.
+An opened pull request showed its short published revision when supplied.
+A refusal and all three check diagnoses showed none.
 
 ### Long-session memory follow-up
 
-The isolated server retained replay after settlement. The reported 12 GB heap requirement remains unexplained.
+The isolated server retained replay after settlement.
+The reported 12 GB heap requirement remains unexplained.
 
 To reproduce at `501a0db6` (macOS arm64, Node 25.8.0, locked Playbook 20.0.0 and Cligent 0.40.0):
 
@@ -114,7 +132,9 @@ To reproduce at `501a0db6` (macOS arm64, Node 25.8.0, locked Playbook 20.0.0 and
 2. Submit 64 numbered chat turns to one session. Use the real Captain with `fakeAdapterImports` returning 32 ASCII text deltas per turn, one small tool result and a fixed short acknowledgement. Clear the fake's `stats.runs` after each turn.
 3. Wait for the expected turn count, inactive and non-live, then check the shared lease. Sample `heapUsed` every 5 ms and at open, release and send. At turn 1 and every eighth settlement collect three times on separate event-loop ticks. Request `history.get`, drain the socket, then reopen the same home in a fresh process and submit turn 65.
 
-All sizes are MiB. Replay measures the serialized records in `Store.records` at turn 64. Heap readings follow collection except the sampled high.
+All sizes are MiB.
+Replay measures the serialized records in `Store.records` at turn 64.
+Heap readings follow collection except the sampled high.
 
 | Bytes per delta | Replay | Heap at turns 1 / 32 / 64 | Sampled high | RSS at 64 | Heap on cold open / after turn 65 |
 | --- | --- | --- | --- | --- | --- |
@@ -125,7 +145,9 @@ All sizes are MiB. Replay measures the serialized records in `Store.records` at 
 - Both histories returned 837 visible records out of 3,206. Removing only that session's `Store.records` entry in the disposable processes after the history read freed 3.63 and 11.60 MiB of heap respectively. RSS stayed high.
 - In fresh servers, validate each fixed 65-turn history 32 times through `sessionStoreFor(id).validate(id)`. On the larger history the first result held heap at 65.47 MiB, falling to 53.51 after release. The 32nd fell from 64.25 to 52.28. The extra copy was transient.
 
-Profile V8 and native allocations separately with representative long player runs and multiple indexed sessions. Assess loading older replay on demand in `Store.readSession` while preserving history, replacement detection and the ledger's hidden control records. The measurements do not justify dropping records at settlement.
+Profile V8 and native allocations separately with representative long player runs and multiple indexed sessions.
+Assess loading older replay on demand in `Store.readSession` while preserving history, replacement detection and the ledger's hidden control records.
+The measurements do not justify dropping records at settlement.
 
 ### Crash recovery follow-up
 
@@ -166,8 +188,9 @@ After independent review, deliver one pull request with auto-merge under [[relea
 
 ### Handoff for publication
 
-1. In Playbook, reconcile the restored `recoveryCheckpoint.call` with the saved 20.0.0 snapshot without bypassing the snapshot check. Repeat the paired audit above on the corrected pack, including answering an active 20.0.0 job. Retain a new redacted report alongside the original. Keep publication blocked until the audit passes.
+1. In Playbook, reconcile the restored `recoveryCheckpoint.call` with the saved 20.0.0 snapshot without bypassing the snapshot check. Repeat the paired audit above on the corrected pack, including answering an active 20.0.0 job. Label each suite result with its resolved runtime versions and retain a new redacted report alongside the original. Keep publication blocked until the audit passes.
 2. After Playbook 21.0.0 is published, have slc adopt its definitions and refresh its pipeline pins. Set `SLC_VERSION` to the published compiler version and check `npm view "@sublang/slc@$SLC_VERSION" peerDependencies dependencies --json`. Its required Playbook peer must admit 21.0.0 and its Cligent dependency must admit 0.41.0.
 3. Update [DR-241](../decisions/241-reviewable-builtin-gears.md) and [DR-237](../decisions/237-published-agent-runtime-floors.md) first. Move the core to Cligent `^0.41.0`, the root, core and both shells to Playbook `^21.0.0`, and both shells to a caret on that verified slc release. Keep their three SDK declarations. Remove the old adapter and readiness paths.
-4. In a clean copy regenerate the lock with `npm install --package-lock-only --ignore-scripts`, run `npm ci` and stage the installed built-ins with `node packages/core/scripts/stage-builtins.mjs`. Recapture machine graphs, parked failures and the scripted browser failure. Run `npm run test:dependencies`, `npm run prepush` and `npm run test:affected`. Repeat the paired audit with the registry CLI and embedded SDK.
-5. The approved IDE release follows the verified Playbook and slc releases. Follow the [coordinated writer upgrade](../../docs/storage.md#coordinated-writer-upgrades), including the account-wide stop for earlier development hosts. This work creates no tags and publishes nothing.
+4. At adoption, decide whether and how to present Playbook's advertised `investigate:<n>` and `close-delivered` actions separately from Drop, which invokes only `give-up` [[core-service-98](../packages/core-service.md#core-service-98)]. Reconcile the adopted job's question and controls with the session list and test them before the next input [[core-service-32](../packages/core-service.md#core-service-32)]. Update the Playbook 20 hold and candidate migration warning in `docs/storage.md` to reflect the verified upgrade path.
+5. In a clean copy regenerate the lock with `npm install --package-lock-only --ignore-scripts`, run `npm ci` and stage the installed built-ins with `node packages/core/scripts/stage-builtins.mjs`. Recapture machine graphs, parked failures and the scripted browser failure. Run `npm run test:dependencies`, `npm run prepush` and `npm run test:affected`. Verify the job-hint tests run on the published set and repeat the paired audit with the registry CLI and embedded SDK.
+6. The approved IDE release follows the verified Playbook and slc releases. Follow the [coordinated writer upgrade](../../docs/storage.md#coordinated-writer-upgrades), including the account-wide stop for earlier development hosts. This work creates no tags and publishes nothing.

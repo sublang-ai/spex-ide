@@ -38,7 +38,7 @@ function guidanceText(guidance: Guidance, diagnostic: string): string[] {
         ...(destinationTree && !diagnostic.includes(destinationTree)
           ? [i18n._({ id: "The repair targets {destinationTree}.", values: { destinationTree } })]
           : []),
-        ...commands.filter((command) => !diagnostic.includes(command)),
+        ...commands,
       ];
     }
     case "host":
@@ -49,7 +49,7 @@ function guidanceText(guidance: Guidance, diagnostic: string): string[] {
     case "manual":
       return [
         i18n._({ id: "Follow the manual instructions for {location}.", values: { location: guidance.location } }),
-        ...(diagnostic.includes(guidance.instruction) ? [] : [guidance.instruction]),
+        guidance.instruction,
       ];
     case "none":
       switch (guidance.reason) {
@@ -78,7 +78,8 @@ export async function installationFaults(adapter: AdapterName, probe: Installati
       const status = state === "missing"
         ? i18n._({ id: "{runtime} is missing or unavailable.", values: { runtime } })
         : i18n._({ id: "{runtime} is unsupported.", values: { runtime } });
-      faults.push([status, ...guidanceText(repair.guidance, diagnostic), diagnostic].filter(Boolean).join("\n"));
+      const guidance = guidanceText(repair.guidance, diagnostic).filter((line) => !diagnostic.includes(line));
+      faults.push([status, ...guidance, diagnostic].filter(Boolean).join("\n"));
     }
     return faults;
   } catch (error) {
