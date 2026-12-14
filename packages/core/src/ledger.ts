@@ -3,8 +3,8 @@
 
 // The intent-ledger fold (DR-035): every visible intent state derives
 // here, deterministically, from intent rows, the persisted record
-// stream, and the viewed markers — arrival-order-independent and
-// restart-identical. This is the one derivation the Dashboard, the
+// stream, viewed markers and any currently accepted recovery. No live
+// exception survives a restart. This is the one derivation the Dashboard, the
 // sidebar, and the dock badge consume; nothing else computes attention.
 
 import { isDeepStrictEqual } from "node:util";
@@ -288,7 +288,7 @@ function captainOwn(trace: { playbookId?: unknown; depth?: unknown }): boolean {
 }
 
 export function foldConditions(records: StoredRecord[]): SessionConditions {
-  const { restoredFailures: _restored, settledFailures: _settled, answers: _answers, ...conditions } = foldConditionsDetail(records);
+  const { restoredFailures: _restored, settledFailures: _settled, failureRuns: _runs, answers: _answers, ...conditions } = foldConditionsDetail(records);
   return conditions;
 }
 
@@ -366,7 +366,7 @@ export function failureStands(records: StoredRecord[]): boolean {
 
 function foldConditionsDetail(
   records: StoredRecord[],
-): SessionConditions & { restoredFailures: RestoredFailure[]; settledFailures: RestoredFailure[]; answers: Set<number> } {
+): SessionConditions & { restoredFailures: RestoredFailure[]; settledFailures: RestoredFailure[]; failureRuns: Map<number, string>; answers: Set<number> } {
   const restoredFailures: RestoredFailure[] = [];
   // The engagement settling failed (dashboard-10): a run's own move into
   // its failure state within a turn that then ended finished, its onset
@@ -376,6 +376,9 @@ function foldConditionsDetail(
   // turn it reports (core-service-82) — settles none, and a park a
   // restore re-stated keeps the onset the stream showed, never a new one.
   const settledFailures: RestoredFailure[] = [];
+  // A turn may park several runs. Keep both the move and its subsequent
+  // runtime errors attached to their run even after it leaves the park.
+  const failureRuns = new Map<number, string>();
   const reportEnds = new Set(restoreReports(records).flatMap((report) =>
     report.endSeq === undefined ? [] : [report.endSeq]));
   const parkSeqs = new Map<string, number>();
@@ -413,7 +416,7 @@ function foldConditionsDetail(
   const states = new Map<string, string>();
   // The latest park of a turn, by the order the parks stood up.
   const parkOfTurn = (turnId: number | null) =>
-    [...parkedFailures.values()].filter((park) => park.turnId === turnId).at(-1);
+    [...parkedFailures].filter(([, park]) => park.turnId === turnId).at(-1);
   // A cause belongs to the failure beside which the runtime emitted it;
   // it is never a session-global label. Hold an as-yet-unmatched cause
   // only until the next failure event consumes it, and retain a cause
@@ -446,7 +449,7 @@ function foldConditionsDetail(
       // waits for the turn's next failure event — never lent to another
       // turn's park — unless a standing park already holds it, which is
       // a re-statement.
-      const parked = parkOfTurn(currentTurn);
+      const parked = parkOfTurn(currentTurn)?.[1];
       if (parked && !parked.cause) parked.cause = read;
       else if (parked
         ? !isDeepStrictEqual(parked.cause, read)
@@ -512,8 +515,10 @@ function foldConditionsDetail(
         // was recorded where it names none — never a park of another turn,
         // another intent's run among them.
         const errorTurn = turnOf((record as { turnId?: unknown }).turnId);
-        const parked = parkOfTurn(errorTurn);
-        if (parked) {
+        const owner = parkOfTurn(errorTurn);
+        if (owner) {
+          const [runId, parked] = owner;
+          failureRuns.set(seq, runId);
           if (read && !parked.cause) parked.cause = read;
           pendingCause = undefined;
           pendingFromError = false;
@@ -656,6 +661,7 @@ function foldConditionsDetail(
           if (ledger.latestSubRuntimeStateId === "failed") {
             parkedFailures.set(leafId, { since, turnId: turnOf(telemetry.turnId) });
             parkSeqs.set(leafId, seq);
+            failureRuns.set(seq, leafId);
             latestFailure = "parked";
           }
           break;
@@ -728,6 +734,7 @@ function foldConditionsDetail(
                 ...(traceCause ? { cause: traceCause } : {}),
               });
               parkSeqs.set(trace.sessionId, seq);
+              failureRuns.set(seq, trace.sessionId);
               fallbackSeq = undefined;
               pendingByRun.delete(trace.sessionId);
               pendingCause = undefined;
@@ -851,6 +858,7 @@ function foldConditionsDetail(
     ...(unparkedFailureCause ? { failureCause: unparkedFailureCause } : {}),
     restoredFailures,
     settledFailures,
+    failureRuns,
     answers,
   };
 }
@@ -886,9 +894,17 @@ function turnIsRuled(store: Store, sessionId: string, turn: Turn): boolean {
   return false;
 }
 
+interface Recovery {
+  runId: string;
+  originTurnId?: number | null;
+  turnId?: number;
+}
+
 export interface LedgerSources {
   store: Store;
   lanes: LiveLane[];
+  /** Only the accepting core can supply this, through release publication. */
+  recovery?: (sessionId: string) => Recovery | undefined;
   /** This runtime's device (DR-134): an intent or a session assigned to
    * another runtime summons nothing here and runs nowhere but there.
    * The home's device as `home.yaml` reads now, where none is given. */
@@ -1015,6 +1031,7 @@ export function foldLedgerDetail(sources: LedgerSources): {
   // start of the attempt it lies in — a restore's report starts its turn
   // again under the same id — or, naming no turn, the end of the turn
   // before it.
+  type Failure = { turnId: number | null; timestamp: number; attempt: number; runId?: string };
   const effectiveRuntimeErrors = (
     sessionId: string,
     fromTurnId: number,
@@ -1038,18 +1055,18 @@ export function foldLedgerDetail(sources: LedgerSources): {
     }
     // The fold's own failures sit at a record's seq — a run's move, a
     // restore's position — and take the attempt the walk reaches there.
-    const folded = new Map<number, { turnId: number; timestamp: number }>();
+    const folded = new Map<number, RestoredFailure>();
     for (const failure of [...detail.settledFailures, ...detail.restoredFailures]) folded.set(failure.seq, failure);
     const latestStart = new Map<number, number>();
     let open: number | undefined;
     let started = false;
     let ended = -1;
-    const failures: { turnId: number | null; timestamp: number; attempt: number }[] = [];
+    const failures: Failure[] = [];
     for (const { seq, record } of records) {
       // The fold's own failures are read as the conditions and the queue
       // read them, whatever the record's header.
       const fold = folded.get(seq);
-      if (fold) failures.push({ ...fold, attempt: latestStart.get(fold.turnId) ?? -1 });
+      if (fold) failures.push({ ...fold, runId: detail.failureRuns.get(seq), attempt: latestStart.get(fold.turnId) ?? -1 });
       // Otherwise a record without a presentation header is opaque and
       // says nothing, as the session's summary reads it (core-service-10).
       if (!hasPresentationHeader(record)) continue;
@@ -1075,9 +1092,9 @@ export function foldLedgerDetail(sources: LedgerSources): {
       if (typeof turnId === "number") {
         const attempt = latestStart.get(turnId) ?? -1;
         if ((investigations.get(turnId) ?? -1) > attempt) continue;
-        failures.push({ turnId, timestamp: record.timestamp, attempt });
+        failures.push({ turnId, timestamp: record.timestamp, runId: detail.failureRuns.get(seq), attempt });
       } else if (turnId === undefined && between && started) {
-        failures.push({ turnId: null, timestamp: record.timestamp, attempt: ended });
+        failures.push({ turnId: null, timestamp: record.timestamp, runId: detail.failureRuns.get(seq), attempt: ended });
       }
     }
     return failures.filter(({ turnId }) => turnId === null || inRange(turnId));
@@ -1088,15 +1105,24 @@ export function foldLedgerDetail(sources: LedgerSources): {
   // before the Captain's failed call — never a lost attempt's that the
   // turn's restore started again.
   const standingFailure = (
-    errors: readonly { turnId: number | null; timestamp: number; attempt: number }[],
+    errors: readonly Failure[],
     parks: readonly FailurePark[],
+    recovery?: Recovery,
   ) => {
     // The oldest standing park with failure evidence owns the entire
     // entry. A different turn's error cannot supply its age or title.
-    const park = parks.find((candidate) => errors.some((error) => error.turnId === candidate.turnId));
-    const latest = (park ? errors.filter((error) => error.turnId === park.turnId) : errors).at(-1);
+    const belongs = (error: Failure, park: FailurePark) =>
+      error.turnId === park.turnId && (error.runId === undefined || error.runId === park.runId);
+    const park = parks.find((candidate) => (!recovery || candidate.runId !== recovery.runId) &&
+      errors.some((error) => belongs(error, candidate)));
+    // Keep the actual parks for close checks. When no other park stands,
+    // neither the original move nor a repeat failure can reappear as an
+    // unparked error of the same turn (DR-264).
+    const relevant = errors.filter((error) => park ? belongs(error, park) :
+      !recovery || (error.turnId !== recovery.originTurnId && error.turnId !== recovery.turnId));
+    const latest = relevant.at(-1);
     if (!latest) return undefined;
-    const onset = errors.find((error) => error.turnId === latest.turnId && error.attempt === latest.attempt)!;
+    const onset = relevant.find((error) => error.turnId === latest.turnId && error.attempt === latest.attempt)!;
     return { ...onset, park };
   };
 
@@ -1189,7 +1215,8 @@ export function foldLedgerDetail(sources: LedgerSources): {
     // no park of this intent's (dashboard-33). Where it parked none,
     // nothing is stuck and the next Boss turn acknowledges it, which is
     // the rule this fold has always had.
-    const lastError = standingFailure(effectiveRuntimeErrors(bound.sessionId, bound.turnId, endTurnId), failures);
+    const recovery = sources.recovery?.(bound.sessionId);
+    const lastError = standingFailure(effectiveRuntimeErrors(bound.sessionId, bound.turnId, endTurnId), failures, recovery);
     const failureStands =
       lastError !== undefined &&
       (lastError.park || !turns.some((turn) => turn.startedAt > lastError.timestamp));
@@ -1211,9 +1238,12 @@ export function foldLedgerDetail(sources: LedgerSources): {
       });
       continue;
     }
-    const working =
-      (laneLive || elsewhere !== undefined) && lastTurn !== undefined && lastTurn.endedAt === null;
-    if (working) {
+    const recovering = recovery && range.some((turn) => turn.turnId === recovery.originTurnId ||
+      turn.turnId === recovery.turnId);
+    const working = recovering ||
+      ((laneLive || elsewhere !== undefined) && lastTurn !== undefined && lastTurn.endedAt === null);
+    const question = recovery ? questions.find((park) => park.runId !== recovery.runId) : questions[0];
+    if (working && !(recovery && question)) {
       place({
         intent,
         state: "working",
@@ -1225,8 +1255,8 @@ export function foldLedgerDetail(sources: LedgerSources): {
     // The parked question, after the working check (dashboard-10 ranks
     // working above question): a Boss turn running — a clarification
     // among them — reads working, and the question it did not clear
-    // stands again once that turn ends (DR-085).
-    const question = questions[0];
+    // stands again once that turn ends (DR-085). A recovery cannot
+    // answer a different run's question (DR-264).
     if (question) {
       place({
         intent,
@@ -1304,11 +1334,12 @@ export function foldLedgerDetail(sources: LedgerSources): {
     // range owns (dashboard-33): an intent's failure, however late, is
     // that intent's summons alone, hiding no park of the session's own.
     const failures = effectiveRuntimeErrors(lane.sessionId, 0, null, true);
+    const recovery = sources.recovery?.(lane.sessionId);
     const unanswered = (failure: { timestamp: number }) =>
       !turns.some((turn) => turn.startedAt > failure.timestamp);
     const inTurn = standingFailure(failures.filter((failure) =>
-      failure.turnId !== null && standsIn(failure.turnId)), parks);
-    const between = standingFailure(failures.filter((failure) => failure.turnId === null), parks);
+      failure.turnId !== null && standsIn(failure.turnId)), parks, recovery);
+    const between = standingFailure(failures.filter((failure) => failure.turnId === null), parks, recovery);
     const lastError =
       inTurn && (inTurn.park || unanswered(inTurn))
         ? inTurn
@@ -1334,6 +1365,7 @@ export function foldLedgerDetail(sources: LedgerSources): {
     } else if (
       lastTurn &&
       lastTurn.status === "finished" &&
+      !recovery &&
       !owned.has(lastTurn.turnId) &&
       !turnIsRuled(store, lane.sessionId, lastTurn) &&
       !lane.turnActive

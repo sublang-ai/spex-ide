@@ -676,8 +676,13 @@ export class CoreService {
       this.events.onSessionState?.(session);
       await this.options.sessionStatePublished?.(session);
     };
-    this.sessions.onLedgerChange = (projectId) => {
-      this.queueLedgerChange([projectId]);
+    this.sessions.onLedgerChange = (projectId, recovery) => {
+      // Even a short recovery has two distinct ledger readings. Never
+      // coalesce its acceptance and settlement into one record burst.
+      if (recovery) {
+        this.ledgerChanged.delete(projectId);
+        this.publishLedgerChange([projectId]);
+      } else this.queueLedgerChange([projectId]);
     };
     this.sessions.onTurnSettled = (sessionId, turnId, intentId, control) => {
       if (this.stopping || intentId === undefined) return;
@@ -1201,11 +1206,13 @@ export class CoreService {
       this.ledgerTimer = undefined;
       const projects = [...this.ledgerChanged].filter((id) => !this.endingByProject.has(id));
       this.ledgerChanged.clear();
-      if (projects.length > 0) {
-        this.broadcast({ type: "intents.changed", projectIds: projects });
-        this.events.onLedgerChange?.();
-      }
+      if (projects.length > 0) this.publishLedgerChange(projects);
     }, 200);
+  }
+
+  private publishLedgerChange(projectIds: string[]): void {
+    this.broadcast({ type: "intents.changed", projectIds });
+    this.events.onLedgerChange?.();
   }
 
   /** Attention owed on this core. */
@@ -1222,6 +1229,7 @@ export class CoreService {
     return foldLedgerDetail({
       store: this.store,
       lanes: this.ledgerLanes(),
+      recovery: (sessionId) => this.sessions.activeRecovery(sessionId),
       device: this.store.home.device,
       now: Date.now,
     });
@@ -3326,6 +3334,9 @@ export class CoreService {
           );
         }
         if (sessionId && parks.length) {
+          // A close against a recovering park must not wait for release
+          // and then end a newly failed attempt under the same run id.
+          if (this.sessions.activeRecovery(sessionId)) throw submissionBusy();
           await this.runControl({sessionId, kind: "ending", expectedRunId: command.expectedRunId}, intent);
           return this.store.getIntent(intent.id);
         }

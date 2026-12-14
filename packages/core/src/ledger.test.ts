@@ -2341,6 +2341,116 @@ test("DR-035: an un-ledgered finished turn stands in for review until the viewed
 // the same states, with no live lane surviving the restart.
 // ---------------------------------------------------------------------------
 
+for (const linked of [false, true]) {
+  for (const sibling of ["none", "failure", "question"] as const) {
+    test(`dashboard-17: persisted ${linked ? "linked" : "standalone"} recovery preserves ${sibling} sibling attention across reopening`, async () => {
+      const path = join(scratchDir("spex-ledger-recovery-"), "state");
+      const { store, projectId } = newProjectStore(path);
+      const otherProject = store.registerProject("/tmp/ledger-other", "ledger-other", 2).id;
+      const targetCause = { code: "commit-residual", evidence: { run: "target" } };
+      const siblingCause = { code: "receipt-missing", evidence: { run: "sibling" } };
+      addSession(store, projectId, "s1");
+      addSession(store, otherProject, "s2");
+      if (linked) queueIntent(store, projectId, "A");
+      beginTurn(store, "s1", 1, "Keep the opening work", 1000);
+      if (linked) stamp(store, "A", "s1", 1, 1000);
+      parkInFailure(store, "s1", "target", 1, 1100, targetCause);
+      if (sibling === "failure") {
+        parkInFailure(store, "s1", "sibling", 1, 1500, siblingCause);
+      } else if (sibling === "question") {
+        moveRun(store, "s1", 1, 1500, "coding", "awaitBossReply", "sibling");
+      }
+      finishTurn(store, "s1", 1, 2000);
+      beginTurn(store, "s2", 1, "Unaffected work", 3000);
+      parkInFailure(store, "s2", "target", 1, 3100, siblingCause);
+      finishTurn(store, "s2", 1, 3500);
+      store.setPref(`viewed:${uid("s1")}`, 1);
+      store.setPref(`viewed:${uid("s2")}`, 1);
+      const lanes = [lane("s1", projectId, false), lane("s2", otherProject, false)];
+      const before = fold(store, lanes);
+      assert.equal(before.badge, 2);
+      const original = entriesOf(before, "s1")[0]!;
+      assert.equal(original.runId, "target");
+      assert.equal(original.since, 1100);
+      assert.deepEqual(original.cause, targetCause);
+      const unaffected = entriesOf(before, "s2");
+
+      const readRecovery = (turnId?: number, source = store) => foldLedger({
+        store: source,
+        lanes: [lane("s1", projectId, turnId !== undefined), lanes[1]!],
+        now: () => NOW,
+        recovery: (sessionId) => sessionId === uid("s1")
+          ? { runId: "target", originTurnId: 1, ...(turnId === undefined ? {} : { turnId }) }
+          : undefined,
+      });
+      const assertRecovery = (reading: LedgerState) => {
+        assert.deepEqual(entriesOf(reading, "s2"), unaffected);
+        const remaining = entriesOf(reading, "s1");
+        assert.equal(reading.badge, sibling === "none" ? 1 : 2);
+        if (sibling === "none") {
+          assert.deepEqual(remaining, []);
+          if (linked) assert.equal(stateOf(reading, "A").state, "working");
+        } else {
+          assert.equal(remaining.length, 1);
+          const entry = remaining[0]!;
+          assert.deepEqual(
+            [entry.band, entry.kind, entry.runId, entry.since, entry.turnId,
+              entry.intentId, entry.sessionId, entry.projectId, entry.title],
+            ["interrupted", sibling, "sibling", 1500, 1,
+              original.intentId, original.sessionId, original.projectId, original.title],
+          );
+          assert.deepEqual(entry.cause, sibling === "failure" ? siblingCause : undefined);
+          if (linked) {
+            assert.equal(stateOf(reading, "A").state, "interrupted");
+            assert.equal(stateOf(reading, "A").reason, sibling);
+          }
+        }
+      };
+      assertRecovery(readRecovery());
+      beginTurn(store, "s1", 2, "Retry", 4000);
+      markControl(store, "s1", 2, "recovery", 4001);
+      const records = store.getRecords(uid("s1"), { includeHidden: true });
+      assertRecovery(readRecovery(2));
+      assert.deepEqual(store.getRecords(uid("s1"), { includeHidden: true }), records,
+        "reading live recovery writes no attention or suppression state");
+      const persisted = fold(store, lanes);
+      assert.deepEqual(
+        persisted.attention.map(({ stats: _stats, ...entry }) => entry),
+        before.attention.map(({ stats: _stats, ...entry }) => entry),
+        "a control turn alone does not clear or replace the original interruption",
+      );
+      await persistSession(store, projectId, "s1");
+      await persistSession(store, otherProject, "s2");
+      store.close();
+
+      const reopened = new Store({ machineIdentity, dir: path });
+      await reopened.initializeSessions();
+      const replay = fold(reopened, lanes);
+      assert.deepEqual(replay.attention, persisted.attention);
+      assert.equal(replay.badge, before.badge);
+      if (linked) assert.equal(stateOf(replay, "A").reason, "failure");
+      assert.equal(reopened.getPref(`viewed:${uid("s1")}`), 1);
+      const control = reopened.getRecords(uid("s1"), { includeHidden: true }).find(({ record }) =>
+        record.type === "captain_telemetry" && record.topic === "spex.session.control");
+      assert.deepEqual(control?.record, controlRecord(2, "recovery", 4001),
+        "reopening retains the control record, without retaining its live exception");
+      // Follow the same stream past departure and another failure. A
+      // sibling from turn one keeps its own onset even after the first
+      // park disappears, including during release of the repeated failure.
+      moveRun(reopened, "s1", 2, 4100, "failed", "coding", "target");
+      assertRecovery(readRecovery(2, reopened));
+      const freshCause = {code: "player-failed", evidence: {player: "coder"}};
+      parkInFailure(reopened, "s1", "target", 2, 4200, freshCause);
+      finishTurn(reopened, "s1", 2, 4500);
+      assertRecovery(readRecovery(2, reopened));
+      const settled = entriesOf(fold(reopened, lanes), "s1")[0]!;
+      assert.deepEqual([settled.runId, settled.since, settled.cause], sibling === "failure"
+        ? ["sibling", 1500, siblingCause] : ["target", 4200, freshCause]);
+      reopened.close();
+    });
+  }
+}
+
 test("DR-035: reopening the store reproduces closed, queued, and finished; a dead session's dispatch releases", async () => {
   const ids = { s1: "73000000-0000-4000-8000-000000000001", s2: "73000000-0000-4000-8000-000000000002", closed: "73000000-0000-4000-8000-000000000003", queued: "73000000-0000-4000-8000-000000000004", finished: "73000000-0000-4000-8000-000000000005", working: "73000000-0000-4000-8000-000000000006" };
   const dir = scratchDir("spex-ledger-");

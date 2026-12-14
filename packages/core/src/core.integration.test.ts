@@ -27,7 +27,7 @@ import { CoreService } from "./service.js";
 import { defaultRunCommand, type RunCommand } from "./forge.js";
 import { speak } from "./i18n.js";
 import { starterText, templatePath, resolveModulePath, REGISTRY_CONTRACT } from "./config.js";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { readFileSync } from "node:fs";
 import { fakeAdapterImports, type FakeAdapterStats, type FakeScript } from "./testing/fake-adapter.js";
 import { createScriptedCaptain } from "./testing/scripted-captain.js";
@@ -2521,6 +2521,7 @@ test("core-service-164: standalone work keeps its opening title through a failed
       await client.expectOk("session.control", {sessionId, kind: "investigation",
         actionId: investigation.id, expectedRunId: repeated.entry.runId});
       await inFlight(++turn, opening);
+      assert.deepEqual(activeTitles.get(turn), [bounded], "investigation leaves the failure standing");
       assert.equal((await settledSession(client, sessionId, turn)).workTitle, opening);
       await assertControlStart(harness.dataDir, sessionId, "investigation", turn - 1);
       prompts.push(investigation.label);
@@ -2534,6 +2535,7 @@ test("core-service-164: standalone work keeps its opening title through a failed
     await client.expectOk("session.control", {sessionId, kind: "ending", actionId: ending.id,
       expectedRunId: repeated.entry.runId});
     await inFlight(++turn, opening);
+    assert.deepEqual(activeTitles.get(turn), [bounded], "ending leaves the failure standing until the run ends");
     const ended = await settledSession(client, sessionId, turn);
     assert.equal(ended.workTitle, opening);
     assert.equal(ended.parked, undefined);
@@ -7717,3 +7719,309 @@ test("first message refreshes a changed global config while retaining session id
   assert.equal(harness.stats.runs.at(-1)?.model, "first-message-model");
   assert.equal((await client.expectOk("session.list", {})).filter(({id}) => id === session.id).length, 1);
 });
+
+async function parkedForRecovery(client: Client, projectDir: string, bound: boolean) {
+  const project = await client.expectOk("project.register", { path: projectDir });
+  const text = "Add a line to work.txt\nKeep this original work title";
+  const intent = bound ? await client.expectOk("intent.queue", { projectId: project.id, text }) : undefined;
+  const session = await client.expectOk("session.create", { projectId: project.id });
+  await client.expectOk("subscribe", { channel: { kind: "session", sessionId: session.id } });
+  await client.expectOk("turn.submit", { sessionId: session.id, text, ...(intent ? { intentId: intent.id } : {}) });
+  const failed = await settledSession(client, session.id, 1);
+  assert.equal(failed.parked?.reason, "failure");
+  const retry = failed.parked?.actions.find(({ id }) => id.startsWith("retry:"));
+  assert.ok(retry, "select the real run's advertised retry");
+  const runId = failed.parked!.runId;
+  assert.ok(runId);
+  const original = await client.expectOk("ledger.get", {});
+  assert.equal(original.attention.length, 1);
+  const failure = original.attention[0]!;
+  assert.equal(failure.kind, "failure");
+  assert.equal(failure.runId, runId);
+  assert.ok(failure.cause);
+  assert.equal(failed.workTitle, text);
+  return {project, text, intent, session, runId, retry, original, failure};
+}
+
+// The control's turn counts towards effort even when cut off before it
+// reaches the shell. Compare the interruption independently of that work.
+function interruptions(ledger: CommandResults["ledger.get"]) {
+  return ledger.attention.map(({stats: _stats, ...facts}) => facts);
+}
+
+function holdRecovery(stage: string) {
+  let enter!: () => void, release!: () => void;
+  const entered = new Promise<void>((resolve) => { enter = resolve; });
+  const released = new Promise<void>((resolve) => { release = resolve; });
+  const reached = async () => {
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      await Promise.race([entered, new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`Recovery never reached ${stage}`)), 15_000);
+      })]);
+    } finally { clearTimeout(timer); }
+  };
+  return {reached, release, wait: () => { enter(); return released; }};
+}
+
+for (const bound of [false, true]) {
+  const owner = bound ? "linked intent" : "session stand-in";
+  test(`core-service-165: recovery counts as work through release and a fresh failure (${owner})`,
+    {timeout: 120_000}, async (t) => {
+      const accepted = holdRecovery("acceptance"), started = holdRecovery("start"), publishing = holdRecovery("release");
+      const script = failingScript();
+      let retrying = false;
+      const {service, projectDir} = await startHarness(VALID_CONFIG, {
+        script, seedCommit: true,
+        // The lifecycle awaits the checkpoint before turn_started, the
+        // fixture before handing the turn to Playbook, and final publication.
+        captainScript: async () => { if (retrying) await started.wait(); },
+        sessionStatePublished: async (session) => {
+          if (retrying && session.turnActive && session.turns === 1) await accepted.wait();
+          if (!session.live && session.turns === 2) await publishing.wait();
+        },
+      });
+      const client = new Client(service.port());
+      t.after(async () => {
+        accepted.release(); started.release(); publishing.release();
+        client.close();
+        await service.stop();
+      });
+      await client.open();
+      const {project, intent, session, runId, retry, original, failure} =
+        await parkedForRecovery(client, projectDir, bound);
+      const sessionId = session.id;
+      const selection = {sessionId, kind: "recovery", actionId: retry.id, expectedRunId: runId} as const;
+      const sessions = service["sessions"];
+      const counts: number[] = [];
+      service.events.onLedgerChange = () => counts.push(service.attentionCount());
+      for (const refused of [{expectedRunId: randomUUID()}, {actionId: "retry:absent"}]) {
+        const reply = await client.command("session.control", {...selection, ...refused});
+        assert.ok(!reply.ok && reply.error.code === "invalid_request");
+        assert.deepEqual(await client.expectOk("ledger.get", {}), original);
+        assert.equal(sessions.activeRecovery(sessionId), undefined);
+      }
+
+      const notified = (from: number) => client.waitFor((message) => message.type === "intents.changed" &&
+        message.projectIds.includes(project.id) && client.messages.indexOf(message) >= from);
+      const working = async (turnId?: number) => {
+        assert.deepEqual(sessions.activeRecovery(sessionId),
+          {kind: "recovery", controlId: retry.id, runId, originTurnId: 1, ...(turnId ? {turnId} : {})});
+        const ledger = await client.expectOk("ledger.get", {});
+        assert.deepEqual(ledger.attention, []);
+        assert.equal(ledger.badge, 0);
+        assert.equal(service.attentionCount(), 0);
+        if (intent) {
+          assert.equal(ledger.intents.find((row) => row.intent.id === intent.id)?.state, "working");
+          const close = await client.command("intent.close", {intentId: intent.id, as: "dropped"});
+          assert.ok(!close.ok && close.error.code === "busy", JSON.stringify(close));
+          assert.equal(service["store"].getIntent(intent.id)?.closedAs, undefined);
+        }
+      };
+      const from = client.messages.length;
+      retrying = true;
+      await client.expectOk("session.control", selection);
+      await accepted.reached();
+      await notified(from);
+      assert.equal(counts.at(-1), 0);
+      await working();
+      accepted.release();
+      await started.reached();
+      await working(2);
+      started.release();
+      await publishing.reached();
+      const repeated = await settledSession(client, sessionId, 2);
+      assert.equal(repeated.parked?.runId, runId);
+      await working(2);
+      const next = client.messages.length;
+      retrying = false;
+      publishing.release();
+      await sessions.settled(sessionId);
+      await notified(next);
+      assert.equal(sessions.activeRecovery(sessionId), undefined);
+      const again = await client.expectOk("ledger.get", {});
+      assert.equal(again.badge, 1);
+      assert.equal(counts.at(-1), 1);
+      const [fresh] = again.attention;
+      assert.ok(fresh && fresh.runId === runId && fresh.turnId === 2 && fresh.since > failure.since);
+      assert.deepEqual(fresh.cause, failure.cause);
+
+      // This time the player makes a real commit and the reviewer accepts it.
+      const success = askingScript().rules!;
+      // The reviewer and judge also see the original request. Leave
+      // their more specific rules ahead of the coder's fallback.
+      const commit = success.find((rule) => rule.match === ASKING.answer)!.response;
+      script.rules = success.map((rule) => rule.match === "Original request:" ? {...rule, response: commit} : rule);
+      await client.expectOk("session.control", selection);
+      const completed = await settledSession(client, sessionId, 3);
+      await sessions.settled(sessionId);
+      assert.equal(completed.parked, undefined);
+      const delivered = await client.expectOk("ledger.get", {});
+      assert.deepEqual(delivered.attention.map((row) => row.kind), [bound ? "finish" : "review"]);
+      assert.equal(service.attentionCount(), delivered.badge);
+    });
+
+  test(`core-service-165: a retry stopped before the run moves keeps the original failure (${owner})`,
+    {timeout: 90_000}, async (t) => {
+      const script = failingScript();
+      const during: CommandResults["ledger.get"][] = [];
+      const {service, projectDir} = await startHarness(VALID_CONFIG, {
+        script, seedCommit: true,
+        captainScript: async () => {
+          during.push(service.ledger());
+          if (during.length === 3) throw new Error("Stopped before Playbook could move the run");
+        },
+      });
+      const client = new Client(service.port());
+      t.after(async () => { client.close(); await service.stop(); });
+      await client.open();
+      const {session, runId, retry, original} = await parkedForRecovery(client, projectDir, bound);
+      const sessionId = session.id;
+      script.rules!.unshift({match: "Select exactly one action", response: {
+        result: JSON.stringify({action: "respond", text: "The run is still parked."}),
+      }});
+      await client.expectOk("turn.submit", {sessionId, text: "What happened?"});
+      await settledSession(client, sessionId, 2);
+      assert.deepEqual(interruptions(during[1]!), interruptions(original));
+      await client.expectOk("session.control", {sessionId, kind: "recovery", actionId: retry.id, expectedRunId: runId});
+      await settledSession(client, sessionId, 3);
+      await service["sessions"].settled(sessionId);
+      assert.equal(during[2]?.badge, 0);
+      assert.deepEqual(interruptions(await client.expectOk("ledger.get", {})), interruptions(original));
+      assert.equal(service.attentionCount(), original.badge);
+    });
+
+  test(`core-service-165: a cut-off accepted recovery survives restart and explicit Restore (${owner})`, { timeout: 180_000 }, async (t) => {
+    const harness = await startHarness(VALID_CONFIG, { realShell: true, script: failingScript(), seedCommit: true });
+    let service: CoreService | undefined = harness.service;
+    let client = new Client(service.port());
+    let child: ReturnType<typeof spawn> | undefined;
+    const exited = (process: ReturnType<typeof spawn>) => new Promise<void>((resolveExit) => {
+      if (process.exitCode !== null || process.signalCode !== null) resolveExit();
+      else process.once("exit", () => resolveExit());
+    });
+    t.after(async () => {
+      client.close();
+      if (child && child.exitCode === null && child.signalCode === null) { child.kill("SIGKILL"); await exited(child); }
+      await service?.stop();
+    });
+    await client.open();
+    const {project, text, intent, session, runId, retry, original, failure} =
+      await parkedForRecovery(client, harness.projectDir, bound);
+    const shared = createSessionStore({ sessionsDir: projectSessions(harness.dataDir, project.id) });
+    const before = await shared.readStream(session.id);
+    const lastSeq = before.entries.at(-1)!.seq;
+    const configPath = join(harness.dir, "playbook.config.yaml");
+    const home = join(harness.dir, "home");
+    client.close();
+    await service.stop();
+    service = undefined;
+
+    // A fixture holds immediately before the real shell handles the
+    // control, after the real core has durably bound its kind to its turn.
+    child = spawn(process.execPath, [fileURLToPath(new URL("./testing/interrupted-recovery-core.js", import.meta.url)), configPath, harness.dataDir, home], { stdio: ["ignore", "pipe", "pipe"] });
+    let output = "", errors = "";
+    child.stdout!.on("data", (chunk) => { output += String(chunk); });
+    child.stderr!.on("data", (chunk) => { errors += String(chunk); });
+    const childOutput = async (pattern: RegExp) => {
+      const deadline = Date.now() + 60_000;
+      for (;;) {
+        const match = pattern.exec(output);
+        if (match) return match;
+        if (child!.exitCode !== null || child!.signalCode !== null || Date.now() > deadline) throw new Error(`recovery core did not report ${pattern}: ${output}\n${errors}`);
+        await sleep(10);
+      }
+    };
+    const port = Number((await childOutput(/PORT (\d+)/))[1]);
+    client = new Client(port);
+    await client.open();
+    await client.expectOk("session.control", { sessionId: session.id, kind: "recovery", actionId: retry.id, expectedRunId: runId });
+    await childOutput(/READY\n/);
+    await assertControlStart(harness.dataDir, session.id, "recovery");
+    assert.equal(validateSessionManifest(await shared.readManifest(session.id)).state, "uncertain");
+    const held = await client.expectOk("ledger.get", {});
+    assert.deepEqual(held.attention, [], "only live accepted recovery sets the original failure aside");
+    assert.equal(held.badge, 0);
+    if (intent) assert.equal(held.intents.find((row) => row.intent.id === intent.id)?.state, "working");
+    const cut = await shared.readStream(session.id, { afterSeq: lastSeq });
+    assert.ok(cut.entries.some(({ record }) => record.type === "turn_started"));
+    assert.ok(!cut.entries.some(({ record }) => record.type === "turn_finished" || record.type === "turn_aborted"));
+    assert.ok(!cut.entries.some(({ record }) => record.type === "player_prompt"), "no retry player started");
+    assert.ok(!cut.entries.some(({ record }) => record.topic === "playbook.trace" &&
+      (record.payload as { type?: string; playbookId?: string }).type === "fsm.transition" &&
+      (record.payload as { playbookId?: string }).playbookId === "code"), "the retry has not moved the failed run");
+    client.close();
+    child.kill("SIGKILL");
+    await exited(child);
+
+    const restart = () => CoreService.start({ token: "test", configPath, dataDir: harness.dataDir, home, own: OWN, env: {}, watchConfig: false,
+      adapterImports: harness.imports, adapterRuntime: () => ({ usable: true }), systemLanguages: ["en"] });
+    service = await restart();
+    client = new Client(service.port());
+    await client.open();
+    const interrupted = (await client.expectOk("session.list", {})).find(({ id }) => id === session.id)!;
+    assert.equal(interrupted.live, false);
+    assert.equal(interrupted.turnActive, false);
+    assert.equal(interrupted.recovery?.state, "uncertain");
+    assert.equal(interrupted.workTitle, text, "the retry label does not replace the opening work");
+    await assertControlStart(harness.dataDir, session.id, "recovery");
+    const restarted = await client.expectOk("ledger.get", {});
+    assert.deepEqual(interruptions(restarted), interruptions(original), "no live suppression survives the crash, and the retained failure keeps its onset and cause");
+    assert.equal(restarted.badge, original.badge);
+    if (intent) assert.equal(restarted.intents.find((row) => row.intent.id === intent.id)?.state, "interrupted");
+
+    const refusedBefore = await shared.readStream(session.id);
+    for (const reply of [
+      await client.command("turn.submit", { sessionId: session.id, text: "Continue without restoring" }),
+      await client.command("session.control", { sessionId: session.id, kind: "recovery", actionId: retry.id, expectedRunId: runId }),
+      ...(intent ? [await client.command("intent.close", { intentId: intent.id, as: "dropped", expectedRunId: runId })] : []),
+    ]) {
+      assert.ok(!reply.ok && reply.error.code === "invalid_request", JSON.stringify(reply));
+      assert.match(reply.error.message, /Restore the interrupted turn first/);
+    }
+    assert.deepEqual((await shared.readStream(session.id)).entries, refusedBefore.entries, "refusals write no turn, marker or verdict");
+    assert.deepEqual((await client.expectOk("ledger.get", {})).attention, restarted.attention);
+    if (intent) {
+      const open = (await client.expectOk("ledger.get", {})).intents.find((row) => row.intent.id === intent.id)?.intent;
+      assert.ok(open);
+      assert.equal(open.closedAs, undefined);
+      assert.equal(open.closedAt, undefined);
+    }
+
+    await client.expectOk("subscribe", { channel: { kind: "session", sessionId: session.id } });
+    harness.stats.runs.length = 0;
+    const from = client.messages.length;
+    await client.expectOk("session.restore", { sessionId: session.id });
+    const report = await client.waitFor((message) => client.messages.indexOf(message) >= from && message.type === "session.state" &&
+      message.session.id === session.id && !message.session.live && !message.session.turnActive && !message.session.recovery);
+    assert.ok(report.type === "session.state");
+    assert.equal(report.session.workTitle, text);
+    assert.equal(report.session.parked?.runId, runId);
+    assert.equal(report.session.parked?.reason, "failure");
+    assert.equal(harness.stats.runs.length, 0, "Restore reports the saved position without repeating recovery");
+    const restoredRecords = (await shared.readStream(session.id, { afterSeq: refusedBefore.entries.at(-1)!.seq })).entries;
+    assert.equal(restoredRecords.filter(({ record }) => record.type === "captain_reply").length, 1);
+    const position = restoredRecords.find(({ record }) => record.topic === "spex.session.restored");
+    assert.ok(position);
+    const runs = (position.record.payload as { runs: { sessionId: string; state: { stateId?: string }; cause?: unknown }[] }).runs;
+    assert.equal(runs.length, 1);
+    assert.equal(runs[0]!.sessionId, runId);
+    assert.equal(runs[0]!.state.stateId, "failed");
+    assert.deepEqual(runs[0]!.cause, failure.cause);
+    const restored = await client.expectOk("ledger.get", {});
+    assert.deepEqual(interruptions(restored), interruptions(original), "the report invents no progress or fresh failure onset");
+    assert.equal(restored.badge, original.badge);
+    assert.equal(validateSessionManifest(await shared.readManifest(session.id)).state, "settled");
+
+    client.close();
+    await service.stop();
+    service = await restart();
+    client = new Client(service.port());
+    await client.open();
+    assert.deepEqual(await client.expectOk("ledger.get", {}), restored, "a further restart reproduces the settled ledger");
+    assert.equal((await client.expectOk("session.list", {})).find(({ id }) => id === session.id)?.workTitle, text);
+    const persisted = (await shared.readStream(session.id)).entries;
+    assert.deepEqual(persisted.filter(({ record }) => record.topic === "spex.session.control").map(({ record }) => record.payload), [{ kind: "recovery" }]);
+    assert.equal(persisted.filter(({ record }) => record.topic === "spex.session.restored").length, 1);
+  });
+}

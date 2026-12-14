@@ -122,6 +122,8 @@ interface ActiveControl {
   kind: TurnControlKind;
   controlId: string;
   runId?: string;
+  /** The turn that owns the failure, even after the run leaves it. */
+  originTurnId?: number | null;
   turnId?: number;
 }
 
@@ -481,7 +483,7 @@ export class SessionManager {
   private readonly now: () => number;
   onRecord: (envelope: RecordEnvelope) => void = () => {};
   onSessionState: (session: SessionInfo) => unknown = () => {};
-  onLedgerChange: (projectId: string) => void = () => {};
+  onLedgerChange: (projectId: string, recovery?: "accepted" | "settled") => void = () => {};
   /** Local turn completion, after release and the durable read model agree. */
   onTurnSettled: (
     sessionId: string,
@@ -520,6 +522,11 @@ export class SessionManager {
     return lanes;
   }
   getLive(sessionId: string): LiveSession | undefined { return this.live.get(sessionId); }
+  activeRecovery(sessionId: string) {
+    const control = this.activeControls.get(sessionId);
+    return control?.kind === "recovery" && control.runId
+      ? { ...control, runId: control.runId } : undefined;
+  }
   /** Fence synchronously, before Core.stop awaits any other subsystem. */
   beginShutdown(): void {
     this.stopping = true;
@@ -1240,6 +1247,11 @@ export class SessionManager {
 
   private startTurn(entry: LiveSession, text: string | SessionTurnInput | undefined, restore: { input: string } | false, control?: ActiveControl): Promise<boolean> {
     this.assertAdmission();
+    const recovery = control?.kind === "recovery" && control.runId;
+    if (recovery) {
+      control.originTurnId = foldConditions(this.store.getRecords(entry.info.id))
+        .failures?.find((park) => park.runId === recovery)?.turnId;
+    }
     if (control) this.activeControls.set(entry.info.id, control);
     entry.turnIntentId = undefined;
     entry.pendingAbort = undefined;
@@ -1255,6 +1267,7 @@ export class SessionManager {
       try { this.store.setParkedRun(entry.info.id, undefined); }
       catch (error) { console.error(`spex: parked-run controls not cleared: ${String(error)}`); }
     }
+    if (recovery) this.onLedgerChange(entry.info.projectId, "accepted");
     void this.publish(entry.info.id);
     entry.operation = (async () => {
       let failed = false;
@@ -1321,7 +1334,7 @@ export class SessionManager {
           }
           await this.store.refreshSession(entry.info.id, this.live.has(entry.info.id));
           await this.publish(entry.info.id);
-          this.onLedgerChange(entry.info.projectId);
+          if (!recovery) this.onLedgerChange(entry.info.projectId);
         });
         this.settling.set(entry.info.id, {projectId: entry.info.projectId, done});
         try { await done; }
@@ -1329,6 +1342,7 @@ export class SessionManager {
           this.activeControls.delete(entry.info.id);
           this.settling.delete(entry.info.id);
           this.intentionalStops.delete(entry.info.id);
+          if (recovery && !this.abandoned) this.onLedgerChange(entry.info.projectId, "settled");
         }
         // A restore only reports: what runs next is the Boss's choice,
         // so it hands no queued intent on (core-service-82, DR-088).

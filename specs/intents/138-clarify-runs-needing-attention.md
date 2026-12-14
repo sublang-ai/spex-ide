@@ -7,7 +7,7 @@
 
 In progress (2026-12-14) on `clarify-runs-needing-attention`.
 The design is recorded in `00dfc7cd`, `ec33befe` and `174e7875`.
-Tasks 1 through 6 are complete and task 7 is next.
+Tasks 1 through 7 are complete and task 8 is next.
 
 ## Intent
 
@@ -19,7 +19,7 @@ Keep dependencies unchanged and leave pull request creation outside this run.
 
 - [x] The four remaining review corrections applied before implementation.
 - [x] Now and Start agree with the core on the current conversation.
-- [ ] A run's controls, interruption and contribution to the attention count agree through recovery, refusal and restart.
+- [x] A run's controls, interruption and contribution to the attention count agree through recovery, refusal and restart.
 - [ ] The session and Dashboard share clear, accessible actions and explanations in English and Simplified Chinese.
 - [ ] Affected integration tests and browser journeys demonstrate the result.
 
@@ -59,3 +59,6 @@ Record the checks and results as each task lands, reusing results for unchanged 
 - Task 6. Linked and standalone entries kept the Captain's relay or the failed run's own facts through replay. The tests covered missing evidence, Unicode limits, nested adoption and work titles across answers, retries and endings.
   The locked install passed 143 selected core tests, 1,121 related UI tests, 15 server tests, 29 desktop tests and both affected script tests.
   The locked shell offered no investigation. Both control tests also passed with the locally installed shell, which offered investigation and retained the opening title through restart.
+- Task 7. Linked and standalone retries left attention from acceptance through release. Subscriber notifications and the desktop count agreed at both boundaries. A blocked close kept the intent open, and a cut-off retry restored the original failure on restart and through explicit Restore.
+  Two store cases exposed a second run inheriting the first run's failure time in a shared turn. Both passed after the fold attributed each failure and its runtime errors to the run.
+  The locked install passed 124 selected core tests, including six persisted-store cases and six real recovery cases. Both control tests also passed with the locally installed shell advertising investigation. The client, shell and script checks from task 6 had unchanged inputs.
