@@ -165,22 +165,26 @@ Unsaved drafts and access tokens are not portable session state.
 Playbook 20 and 21 both use schema 9, but 20.0.0 refuses a 21-written snapshot's `reportedEvidence` before reading its private hints.
 Wait for the published engine and a compatible compiler, then verify the released CLI and embedded IDE pair under [DR-262](../specs/decisions/262-qualify-playbook-21-before-adoption.md).
 
-**Finish jobs that use the default Playbook 20.0.0 catalog before upgrading.**
-Otherwise, review the work already done and start a new job on 21.0.0 for what remains.
-Six bundled definitions changed (CODE, REVIEW, DECIDE, DEV, BRANCH and PR).
-Playbook checks the whole catalog, so even a job using only INSPECT cannot resume with that catalog.
-Pointing the configuration at copies of the old files changes their recorded locations and will also fail.
+**Before upgrading, finish work in IDE conversations with the built-ins enabled and in CLI sessions using the default 20.0.0 catalog.**
+On 20, check each conversation for outstanding work. Answer waiting questions, resolve interrupted runs and finish or deliberately drop parked work.
+Record what remains and check which changes already landed. After upgrading, start a **new conversation** for any further work.
+If you have already upgraded, review the saved history and project before repeating any action. A Finished entry on the Dashboard alone does not prove that a parked question was answered.
 
-For a waiting job whose definitions can stay unchanged, keep the same working directory and every recorded module at its original location.
-Upgrade the runtime those modules load together with the hosts.
-After the coordinated upgrade, answer the question in the original session.
+The IDE updates its managed global built-ins in place at startup. The CLI's default catalog loads the installed package.
+Six definitions change in both cases (CODE, REVIEW, DECIDE, DEV, BRANCH and PR).
+Each session records the entire enabled catalog. If it includes a changed definition, 21 cannot continue the session, even an idle chat or a session that used only INSPECT.
+Finishing the job on 20 does not make that session available for chat, a new job or Restore on 21.
+The IDE may suggest changing settings back. Settings cannot undo the built-in upgrade, and pointing at copies changes the recorded locations.
+
+For independently managed definitions, continuation requires the same working directory and every recorded definition unchanged at its original module location.
+Upgrade the runtime those modules load together with the hosts. Only then can you answer a waiting question in the original session.
 
 Before allowing the first new writer to run, coordinate everyone sharing the home or its synced sessions.
 
 1. Stop every Playbook CLI, desktop and server Spex installation, and other embedded writer on every synced device.
 2. Snapshot each complete home while its writers are stopped, including ignored hints, local state and migration receipts. Snapshot any explicitly configured session stores too. Keep these private copies outside the live home.
 3. For sessions older than schema 9, follow the Playbook 20 conversion procedure below first. Keep all other writers stopped. The 20-to-21 transition itself keeps schema 9.
-4. Upgrade every writer on every device to the compatible release set. Keep older installations stopped. Check that the new hosts can reopen copies of active sessions with their recorded playbook definitions before resuming work.
+4. Upgrade every writer on every device to the compatible release set. Keep older installations stopped. Before resuming work, check that the new hosts can reopen copies of the sessions whose definitions and locations stayed unchanged.
 5. Restart only after every shared writer is upgraded. Sync complete session bundles and run each session on one device at a time.
 
 Playbook's session store owns checkpoints, session leases and private provider hints.

@@ -266,11 +266,11 @@ When a root build, continuous integration or pre-push validation checks the app 
 When qualifying Playbook 21.0.0 for a shared store, the maintainer shall report compatibility only for a verified pair of installed CLI and embedded IDE writers ([DR-262](../decisions/262-qualify-playbook-21-before-adoption.md)):
 
 - The record identifies the candidate by digest, both installed Playbook versions, the Cligent version each resolves, the IDE source revision and the previous registry release used for comparison.
-- The record gives the observed result and retained evidence for each direction of handoff, recovery, job hints and coordinated upgrade, excluding credentials and provider tokens.
+- The record identifies the hosts, observed result and retained evidence for each direction of handoff, recovery, job hints and coordinated upgrade, excluding credentials and provider tokens.
 - A pass requires every case to run successfully and every supported writer to be compatible.
 - Session evidence comes from stores written by the hosts under test, with any synthetic probes recorded separately as optional diagnostics.
 - An earlier writer excluded by the documented upgrade runs only on disposable copies.
-- The upgrade instructions tell users to finish jobs that use the default 20.0.0 catalog before upgrading or start new jobs afterward.
+- The upgrade instructions tell users to resolve outstanding work on 20.0.0 and start new sessions on 21.0.0 when the recorded catalog changes, including the CLI defaults and the IDE's managed built-ins. This applies even to idle conversations.
 - They cover stopping all writers and snapshotting the shared home before the first new write, upgrading every synced device and replacing incompatible repository-entry layouts across the OS account together.
 
 ### CLI Adoption
@@ -306,10 +306,12 @@ Where the installed CLI and a separately built IDE core use the same packed Play
 | CLI to IDE and IDE to CLI | Each creates and settles a session, the other opens and extends it after lease release, and the creator reads the extension with the same identity and ordered replay. |
 | Interrupted call in each direction | The other host restores the saved call and continues from its recorded progress without repeating completed effects. |
 | Private hints in each direction | Nonempty v2 hints for the Captain and a player under its root UUID survive handoff at the matching checkpoint. The same job resumes the player across nested calls, a new job with the same player starts fresh, and neither token enters portable history. |
-| Published 20.0.0 job waiting for a reply, with unchanged definitions, module locations and working directory | On 21.0.0 the player receives the saved task and the answer once, without repeating completed work. Only the matching Captain hint from the v1 sidecar is reused. |
-| Published 20.0.0 job waiting for a reply with the default catalog | The upgraded host refuses the changed catalog before any provider call, leaving the manifest, replay and private hints byte-for-byte unchanged. |
+| Published 20.0.0 to 21.0.0 with unchanged definitions, module locations and working directory | A settled session continues with its identity and replay intact. A dismissed job can be adopted and continued without repeating completed work. Only the matching Captain hint carries over from v1, never an unscoped player hint. |
+| Waiting job under the same conditions | The player receives the saved task and the answer once, without repeating completed work. Only the matching v1 Captain hint is reused. |
+| Published 20.0.0 CLI default catalog, after settlement and while waiting for a reply | The 21.0.0 CLI refuses continuation before any provider call, even after a job finishes, leaving the manifest, replay and private hints byte-for-byte unchanged. |
+| IDE conversation with managed 20.0.0 built-ins, both settled chat and a job waiting for a reply | After the built-ins advance to 21.0.0, the core refuses submission with `invalid_config` naming the changed intents. No provider runs and the manifest, replay and private hints remain byte-for-byte unchanged. |
 | Published 20.0.0 resuming a copy of a session settled by 21.0.0 with nonempty v2 hints | The old host refuses the snapshot before consuming hints. The manifest, replay, blobs, assets and hint sidecar remain byte-for-byte unchanged. |
-| Upgrade instructions | The audit checks the guidance for default-catalog jobs, the stop, snapshot and upgrade order for all shared writers and the separate account-wide stop for hosts using incompatible claim layouts. |
+| Upgrade instructions | The audit checks the guidance for sessions with changed catalogs in both hosts, the stop, snapshot and upgrade order for all shared writers and the separate account-wide stop for hosts using incompatible claim layouts. |
 
 ### Release Workflow
 
