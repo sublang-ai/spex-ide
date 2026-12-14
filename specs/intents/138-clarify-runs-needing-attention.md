@@ -1,0 +1,44 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai> -->
+
+# IR-138: Clarify Runs Needing Attention
+
+## Status
+
+Planned (2026-12-14) on `clarify-runs-needing-attention`.
+The design is recorded in `00dfc7cd`, `ec33befe` and `174e7875`.
+Task 1 is next.
+
+## Intent
+
+Help a first-time reader understand what interrupted a run, what each action does and which work still needs attention under [DR-263](../decisions/263-controls-for-a-parked-run.md) and [DR-264](../decisions/264-what-needs-attention.md).
+Keep Start in the interrupted conversation so staging another intent cannot cause work to be sent again.
+Keep dependencies unchanged and leave pull request creation outside this run.
+
+## Deliverables
+
+- [ ] The four remaining review corrections applied before implementation.
+- [ ] Now and Start agree with the core on the current conversation.
+- [ ] A run's controls, interruption and contribution to the attention count agree through recovery, refusal and restart.
+- [ ] The session and Dashboard share clear, accessible actions and explanations in English and Simplified Chinese.
+- [ ] Affected integration tests and browser journeys demonstrate the result.
+
+## Tasks
+
+1. **Finish the spec review.** Match the four remaining corrections from review findings 8, 10 and 11 to `174e7875` and apply them before changing code. Check the affected package items, decisions and map together and run spec lint.
+2. **Keep the interrupted conversation current.** Align the UI selector with [[core-service-93](../packages/core-service.md#core-service-93)] and show the interrupted state in Now. Test ownership, selection with and without an older conversation, and Start staging without a new session or turn in [[dashboard-23](../packages/dashboard.md#dashboard-23)] and [[run-view-93](../packages/run-view.md#run-view-93)].
+3. **Bind controls to the parked run.** Carry the run identity through the protocol, settlement and stored reading, revalidate recovery and ending targets on admission and record control kinds when turns start. Cover older readings, stale targets and reopening in [[storage-28](../packages/storage.md#storage-28)] and [[core-service-99](../packages/core-service.md#core-service-99)].
+4. **Expose the shell's investigation.** Publish, persist and execute the separately advertised diagnosis through [[core-service-98](../packages/core-service.md#core-service-98)]. Exercise the real shell, pre-start refusal, failed turns, restart and question parks in [[core-service-166](../packages/core-service.md#core-service-166)] and [[core-service-120](../packages/core-service.md#core-service-120)]. Extend the stored reading test [[storage-28](../packages/storage.md#storage-28)] for investigation.
+5. **Keep parked work attached to its intent.** Derive linked interruptions from the intent's own turns even after its session ceases to be current [[dashboard-10](../packages/dashboard.md#dashboard-10)]. Use the recorded park for the targeted close under [[core-service-46](../packages/core-service.md#core-service-46)]. Test that unanswered questions block Done, failures retain their causes and only a successful ending permits the linked verdict, even without cached controls [[core-service-104](../packages/core-service.md#core-service-104)].
+6. **Supply the context for attention cards.** Derive the question relay or failure facts, playbook, onset and bounded title in [[core-service-49](../packages/core-service.md#core-service-49)]. Keep the opening work through replies and control turns. Verify linked and standalone entries, missing evidence and replay in [[core-service-164](../packages/core-service.md#core-service-164)].
+7. **Count recovery as work.** Connect accepted recovery to the shared ledger and its notifications through settlement and release. Verify counts, other interruptions, repeat failures, blocked closes and restart in [[core-service-165](../packages/core-service.md#core-service-165)] and [[dashboard-17](../packages/dashboard.md#dashboard-17)].
+8. **Explain failure and ending.** Name the failed step, simplify the shared cause catalogue and remove “Report it”. Share End run, its retained-work explanation and inline confirmation across the session, working line and Now, keeping independent verdicts distinct. Cover the catalogue and both kinds of park in [[run-view-148](../packages/run-view.md#run-view-148)], [[run-view-115](../packages/run-view.md#run-view-115)] and [[dashboard-23](../packages/dashboard.md#dashboard-23)].
+9. **Make the session controls usable.** Build the shared action row and connect recovery choices, investigation and ending to the session notice. Exercise disabled and busy states, cancellation, keyboard focus, refusal and narrow layouts in [[run-view-131](../packages/run-view.md#run-view-131)], [[run-view-206](../packages/run-view.md#run-view-206)], [[run-view-149](../packages/run-view.md#run-view-149)] and [[run-view-165](../packages/run-view.md#run-view-165)].
+10. **Connect the Dashboard cards.** Show the summary, identity and age, reuse the controls and apply the session's access and focus rules. Use the same ledger reading for Running and the attention count. Verify linked and standalone flows from the cards through the conversation, including retry and repeat failure, in [[dashboard-15](../packages/dashboard.md#dashboard-15)], [[dashboard-16](../packages/dashboard.md#dashboard-16)] and [[dashboard-68](../packages/dashboard.md#dashboard-68)].
+
+## Verification
+
+For each task, update the affected specs before changing code and include the corresponding tests in the same commit.
+Update both PO catalogs with each UI change under [DR-078](../decisions/078-the-interface-speaks-the-readers-language.md).
+Use the repository's affected checks [[release-43](../packages/release.md#release-43)] and explicitly select the changed browser journeys under [DR-039](../decisions/039-browser-acceptance-journeys.md), including the 320px cases in both languages.
+Record the checks and results as each task lands, reusing results for unchanged inputs.
