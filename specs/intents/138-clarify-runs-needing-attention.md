@@ -7,7 +7,7 @@
 
 In progress (2026-12-14) on `clarify-runs-needing-attention`.
 The design is recorded in `00dfc7cd`, `ec33befe` and `174e7875`.
-Tasks 1 and 2 are complete and task 3 is next.
+Tasks 1 through 3 are complete and task 4 is next.
 
 ## Intent
 
@@ -47,3 +47,6 @@ Record the checks and results as each task lands, reusing results for unchanged 
 - Task 2. The four Dashboard and Overview cases failed before the selector fix and passed through Restore and explicit Send afterward. UI type checking and both catalogs passed.
   `npm run test:affected -- --base 28ae9801` selected the UI workspace. Of 147 prerequisite script tests, 144 passed initially and the other three passed with loopback access and plain output.
   The selected UI suite passed 1,314 of 1,319 tests locally. The five Playbook catalog failures passed in isolation with the lockfile-verified 20.0.0 archive. The installed files differed from that archive despite reporting the same version.
+- Task 3. The real shell kept the traced run identity across a restart and refused stale recovery and ending targets despite matching cached controls. Each accepted control left its hidden marker at its own turn's start.
+  In an isolated lockfile install, the two affected script tests, 1,319 UI, 15 server and 29 desktop tests passed. Unchanged prerequisite results carry forward.
+  The core suite passed 1,053 cases and skipped 20. All 11 failures passed with Git LFS available on the test path. The separately run storage reopening case also passed.

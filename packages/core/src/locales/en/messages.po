@@ -3038,6 +3038,11 @@ msgstr "this session has no compatible checkpoint"
 msgid "This session has no interrupted turn to restore"
 msgstr "This session has no interrupted turn to restore"
 
+#. Refusal: the opened session does not have the run the reader selected
+#: src/session.ts
+msgid "This session is no longer waiting on the selected run."
+msgstr "This session is no longer waiting on the selected run."
+
 #. Refusal: the ending the reader activated is no longer advertised; the id is the runtime's own
 #: src/session.ts
 msgid "This session no longer offers “{actionId}” to end its run."

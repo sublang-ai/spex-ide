@@ -632,6 +632,8 @@ export interface ParkedRunAction {
  * shell was still held at settlement (core-service-32, DR-074). */
 export interface ParkedRun {
   reason: "failure" | "question";
+  /** Playbook's parked leaf session id, absent on older readings. */
+  runId?: string;
   actions: ParkedRunAction[];
   ending?: { id: string; label: string };
 }
@@ -1290,6 +1292,7 @@ export const commandSchema = z.discriminatedUnion("type", [
     sessionId: z.string().min(1),
     kind: z.enum(["recovery", "ending"]),
     actionId: z.string().min(1).optional(),
+    expectedRunId: z.string().min(1).optional(),
   }).strict(),
   /** core-service-100: one agent's settings for one session, above the
    * config and touching no file the launcher reads (DR-067) — the same

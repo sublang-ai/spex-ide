@@ -19,7 +19,7 @@ import { DraftChangedError, DraftStore, legacyInstance, type StoredDraft } from 
 import { StorageFormatError } from "./app-storage.js";
 import { ownConfigPath } from "./config.js";
 import { Home, InstanceRefused, remoteNamesIn, remoteSectionOrder } from "./home.js";
-import type { SessionInfo, TmuxPlayRecord } from "./protocol.js";
+import type { ParkedRun, SessionInfo, TmuxPlayRecord } from "./protocol.js";
 import { scratchDir } from "./testing/scratch.js";
 
 const machineIdentity = "machine-id:v1:00000000-0000-4000-8000-0000000000aa";
@@ -382,6 +382,45 @@ test("storage-5: a preference write keeps what another writer wrote to the file 
   assert.ok(seed, "the seed recorded as the home opened");
   assert.deepEqual(prefs, { "viewed:b": 4, language: "zh" }, "the cleared marker is not restored");
   store.close();
+});
+
+test("storage-28: reopening preserves a parked run's identity and controls, reads an older park without identity and keeps a cleared reading absent", () => {
+  const dir = tempRoot();
+  const options = { machineIdentity, dir, own: "tester" };
+  const parked: ParkedRun = {
+    reason: "failure",
+    runId: "71000000-0000-4000-8000-000000000008",
+    actions: [
+      { id: "reconcile:1", label: "Reconcile", standing: "blocked", reason: "Repository evidence changed" },
+      { id: "abandon:1", label: "Abandon", standing: "ready" },
+    ],
+    ending: { id: "give-up", label: "End run" },
+  };
+  const older = { reason: parked.reason, actions: parked.actions, ending: parked.ending };
+  const store = new Store(options);
+  store.setParkedRun(SESSION, parked);
+  store.setPref("session:older:parked", older);
+  store.close();
+
+  const reopened = new Store(options);
+  try {
+    assert.deepEqual(reopened.parkedRun(SESSION), parked);
+    assert.deepEqual(reopened.parkedRun("older"), older, "an older reading invents no run identity");
+    reopened.setParkedRun(SESSION, undefined);
+    assert.equal(reopened.parkedRun(SESSION), undefined);
+    const { prefs } = JSON.parse(readFileSync(join(dir, "local", "prefs.json"), "utf8")) as { prefs: Record<string, unknown> };
+    assert.equal(Object.hasOwn(prefs, `session:${SESSION}:parked`), false, "clearing removes the stored reading");
+  } finally {
+    reopened.close();
+  }
+
+  const cleared = new Store(options);
+  try {
+    assert.equal(cleared.parkedRun(SESSION), undefined, "a cleared reading stays absent after reopen");
+    assert.deepEqual(cleared.parkedRun("older"), older, "clearing one session preserves the older reading");
+  } finally {
+    cleared.close();
+  }
 });
 
 test("prefs round-trip JSON values", () => {

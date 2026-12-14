@@ -332,7 +332,12 @@ function readParkedRun(value: unknown): ParkedRun | undefined {
     .map(control).filter((entry): entry is ParkedRunAction => entry !== undefined);
   const ending = control(source.ending);
   if (actions.length === 0 && !ending) return undefined;
-  return {reason: source.reason, actions, ...(ending ? {ending: {id: ending.id, label: ending.label}} : {})};
+  return {
+    reason: source.reason,
+    ...(typeof source.runId === "string" && source.runId ? {runId: source.runId} : {}),
+    actions,
+    ...(ending ? {ending: {id: ending.id, label: ending.label}} : {}),
+  };
 }
 
 /** One agent's stored tuning, read defensively: a hand-edited or

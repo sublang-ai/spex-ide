@@ -82,7 +82,7 @@ import {
 import { resolveLanguage, type Language } from "./language.js";
 import { i18n, speak } from "./i18n.js";
 import { probeSignIn, type SignInProbe } from "./local-credentials.js";
-import { CoreError, SessionManager, assertRunsHere, currentSession, executionConfig, runsElsewhereRefusal, storedMembers, type CaptainFactory, type RecordEnvelope } from "./session.js";
+import { CoreError, SessionManager, assertRunsHere, currentSession, executionConfig, runsElsewhereRefusal, storedMembers, type CaptainFactory, type ControlSelection, type RecordEnvelope } from "./session.js";
 import { closedStats, foldConditions, foldLedger, intentTitle, queueSchedule, wasWorked } from "./ledger.js";
 import { CORE_STOP_REASON, runsElsewhere, type TurnControlKind } from "./control-record.js";
 import { StartedProcesses, StopBound } from "./process-tree.js";
@@ -2858,7 +2858,7 @@ export class CoreService {
       // so a parked run reached after a restart still answers, and stamps
       // no intent dispatch — the Boss is acting on the run, not sending work.
       case "session.control": {
-        await this.runControl(command.sessionId, command.kind, false, command.actionId);
+        await this.runControl(command);
         return { accepted: true };
       }
       case "turn.abort":
@@ -3322,7 +3322,7 @@ export class CoreService {
             ? intent.dispatched?.sessionId
             : undefined;
         if (parkedSession !== undefined) {
-          await this.runControl(parkedSession, "ending", true);
+          await this.runControl({sessionId: parkedSession, kind: "ending"}, true);
           intent = this.requireOpenIntent(command.intentId);
           if (this.parkedRun(intent.id)) {
             throw new CoreError(
@@ -4502,12 +4502,8 @@ export class CoreService {
    * until that turn has settled — the ruling of core-service-46 needs
    * its outcome before it writes. `actionId` names which advertised
    * control to run; without a name the first advertised one runs. */
-  private async runControl(
-    sessionId: string,
-    kind: "recovery" | "ending",
-    awaitTurn = false,
-    actionId?: string,
-  ): Promise<void> {
+  private async runControl(selection: ControlSelection, awaitTurn = false): Promise<void> {
+    const {sessionId} = selection;
     const release = this.admitSubmission(sessionId);
     let opened = false;
     let submitted = false;
@@ -4518,8 +4514,8 @@ export class CoreService {
         await this.continueSession(sessionId);
         opened = true;
       }
-      if (awaitTurn) await this.sessions.runControl(sessionId, kind, actionId);
-      else this.sessions.submitControl(sessionId, kind, actionId);
+      if (awaitTurn) await this.sessions.runControl(selection);
+      else this.sessions.submitControl(selection);
       submitted = true;
     } finally {
       // A refused control starts no turn, so the runtime this command

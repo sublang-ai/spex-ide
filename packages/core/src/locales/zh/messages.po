@@ -3038,6 +3038,11 @@ msgstr "该会话没有兼容的检查点"
 msgid "This session has no interrupted turn to restore"
 msgstr "此会话没有可“恢复”的中断轮次"
 
+#. Refusal: the opened session does not have the run the reader selected
+#: src/session.ts
+msgid "This session is no longer waiting on the selected run."
+msgstr "此会话已不再等待所选运行。"
+
 #. Refusal: the ending the reader activated is no longer advertised; the id is the runtime's own
 #: src/session.ts
 msgid "This session no longer offers “{actionId}” to end its run."

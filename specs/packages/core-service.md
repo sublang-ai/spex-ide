@@ -1415,10 +1415,11 @@ When an integration suite interrupts CLI-created and desktop-created sessions an
 When an integration suite parks a real session's run in its recoverable failure state — a scripted player committing its phase and leaving behind the repository evidence Playbook cannot classify — and drives that park through core commands across a restart, it shall verify the named recovery [[core-service-98](#core-service-98)]:
 
 - settlement releases the runtime with the unresolved effect standing, and the session lists continuable with no reason [[core-service-91](#core-service-91)] [[core-service-73](#core-service-73)];
-- its summary carries the park's reason, every action the fenced run advertised in the order it advertised them, and the shell's own ending [[core-service-32](#core-service-32)];
+- its summary carries the park's reason, the failed leaf's traced identity, every action the fenced run advertised in the order it advertised them, and the shell's own ending [[core-service-32](#core-service-32)];
 - a second session of the same project is created while that one stands parked and idle [[core-service-4](#core-service-4)];
 - a fresh core over the same state root lists the same continuability and the same advertised controls, no shell being held to read them from [[core-service-32](#core-service-32)] [[core-service-91](#core-service-91)];
-- a named action the opened run does not advertise is refused with its cause, starting no turn and leaving the session idle;
+- an unadvertised action and advertised recovery and ending actions targeting a different run are each refused with their cause, starting no turn, leaving no control marker and releasing the runtime [[core-service-98](#core-service-98)];
+- the matching recovery leaves one hidden marker for its own turn at the start of that turn [[core-service-98](#core-service-98)];
 - the action named rather than the first advertised — the run's abandonment beside the reconciliation it offers first — opens the settled session and runs as one turn whose text is that action's own label, after which the session carries no parked controls and continues [[core-service-32](#core-service-32)] [[core-service-73](#core-service-73)];
 - the abandoned run then stands interrupted on nobody, the session's only attention entry being its finished turn's [[core-service-49](#core-service-49)];
 - a repeated request starts no duplicate turn [[core-service-5](#core-service-5)].

@@ -2165,6 +2165,20 @@ function storedPrefs(dataDir: string): Record<string, unknown> {
   ).prefs;
 }
 
+/** Read the durable stream, including the evidence hidden from the thread. */
+async function assertControlStart(dataDir: string, sessionId: string, kind: "recovery" | "ending") {
+  const { entries } = await openSessionStore(projectSessions(dataDir)).readStream(sessionId);
+  const start = entries.filter(({ record }) => record.type === "turn_started").at(-1);
+  assert.ok(start);
+  const markers = entries.filter(({ record }) => record.topic === "spex.session.control");
+  assert.equal(markers.length, 1);
+  const [marker] = markers;
+  assert.equal(marker.seq, start.seq + 1, "the control is recorded before its turn does any work");
+  assert.equal(marker.record.turnId, (start.record.turn as {id: number}).id);
+  assert.equal(marker.record.visibility, "hidden");
+  assert.deepEqual(marker.record.payload, {kind});
+}
+
 test(
   "core-service-99: a settled run parked on unresolved effects releases its runtime, publishes its controls, and answers a named one after a restart",
   { timeout: 180_000 },
@@ -2228,6 +2242,14 @@ test(
     // The controls the fenced run advertises, read while the shell was
     // still held and published with the summary (core-service-32).
     assert.equal(released.parked?.reason, "failure");
+    const failed = client.records("session").flatMap(({ record }) => {
+      if (record.type !== "captain_telemetry" || record.topic !== "playbook.trace") return [];
+      const trace = record.payload as { type: string; sessionId: string; playbookId: string; payload?: { to?: string } };
+      return trace.type === "fsm.transition" && trace.playbookId !== "captain" && trace.payload?.to === "failed"
+        ? [trace.sessionId] : [];
+    }).at(-1);
+    assert.ok(failed);
+    assert.equal(released.parked.runId, failed);
     assert.deepEqual(
       released.parked?.actions.map((action) => action.id),
       ["reconcile:unresolved-effect", "abandon:unresolved-effect"],
@@ -2274,6 +2296,21 @@ test(
     assert.equal(restarted?.continuable, true, restarted?.continuationReason ?? "no reason given");
     assert.deepEqual(restarted?.parked, released.parked);
 
+    // Another reading names a different run with the very same actions.
+    // Only the reopened shell can confirm what the selection will act on.
+    const staleId = randomUUID();
+    service["store"].setParkedRun(session.id, { ...released.parked, runId: staleId });
+    for (const [kind, actionId] of [["recovery", "abandon:unresolved-effect"], ["ending", "give-up"]] as const) {
+      const stale = await client.command("session.control", {
+        sessionId: session.id, kind, actionId, expectedRunId: staleId,
+      });
+      assert.ok(!stale.ok && stale.error.code === "invalid_request");
+      assert.match(stale.error.message, /selected run/);
+      const idle = (await client.expectOk("session.list", {})).find((entry) => entry.id === session.id);
+      assert.equal(idle?.turns, 1);
+      assert.equal(idle?.live, false);
+    }
+
     // A control names the action it selects; one the opened run does
     // not advertise is refused with its cause (core-service-98).
     const refused = await client.command("session.control", {
@@ -2287,6 +2324,8 @@ test(
       (entry) => entry.id === session.id,
     );
     assert.equal(unmoved?.turns, 1, "a refused control starts no turn");
+    const before = await openSessionStore(projectSessions(harness.dataDir)).readStream(session.id);
+    assert.ok(!before.entries.some(({record}) => record.topic === "spex.session.control"));
     assert.equal(
       unmoved?.live,
       false,
@@ -2299,6 +2338,7 @@ test(
       sessionId: session.id,
       kind: "recovery",
       actionId: "abandon:unresolved-effect",
+      expectedRunId: failed,
     });
     // A second request adds no turn of its own, whether it lands on the
     // running turn or on the run that is no longer parked.
@@ -2313,6 +2353,7 @@ test(
       "a repeated control is refused rather than run twice",
     );
     const ended = await settledSession(client, session.id, 2);
+    await assertControlStart(harness.dataDir, session.id, "recovery");
     assert.equal(ended.parked, undefined, "the run left its park");
     assert.equal(ended.continuable, true, ended.continuationReason ?? "no reason given");
     assert.ok(
@@ -2788,6 +2829,7 @@ test(
       kind: "ending",
     });
     const stopped = await settledSession(client, session.id, 2);
+    await assertControlStart(harness.dataDir, session.id, "ending");
     assert.equal(stopped.parked, undefined);
     assert.equal(stopped.continuable, true, stopped.continuationReason ?? "no reason given");
 
@@ -2799,6 +2841,8 @@ test(
     });
     const reparked = await settledSession(client, session.id, 3);
     assert.equal(reparked.parked?.reason, "failure");
+    assert.ok(parked.parked.runId && reparked.parked.runId);
+    assert.notEqual(reparked.parked.runId, parked.parked.runId);
     assert.ok(
       Object.hasOwn(storedPrefs(harness.dataDir), `session:${session.id}:parked`),
       "the new park is published in its turn",
