@@ -436,7 +436,7 @@ function failedPlayerScript(options: AppOptions): FakeScript {
   return script;
 }
 
-/** Keep the demo's provider call open at its terminal event until the
+/** Keep a player's provider call open at its terminal event until the
  * journey has inspected its live lane (release-31). Other calls pass
  * through unchanged, including the Captain's hidden routing calls. */
 function heldDemoImports(
@@ -451,8 +451,8 @@ function heldDemoImports(
     const Base = await (load as () => Promise<Adapter>)();
     return class extends Base {
       async *run(prompt: string, options?: FakeRunOptions) {
-        const playerId = prompt.startsWith("Implement:") ? "dev.coder"
-          : prompt.startsWith("Review the change") ? "dev.reviewer" : undefined;
+        const playerId = prompt.startsWith("Implement:") || /^Role: coder\b/u.test(prompt) ? "dev.coder"
+          : prompt.startsWith("Review the change") || /^Role: reviewer\b/u.test(prompt) ? "dev.reviewer" : undefined;
         for await (const event of super.run(prompt, options)) {
           if (playerId && event.type === "done") {
             await wait(playerId, options?.abortSignal);
@@ -973,7 +973,7 @@ async function arrangeApp(
           adapterImports: options.nativeBrowser ? undefined : options.park
             ? fakeAdapterImports(parkingScript({ delayMs: options.agentDelayMs ?? 1 })).imports
             : options.failPlayer
-            ? fakeAdapterImports(failedPlayerScript(options)).imports
+            ? heldDemoImports(failedPlayerScript(options), waitForPlayer)
             : options.compiled
             ? fakeAdapterImports(compiledScript(options)).imports
             : options.develop

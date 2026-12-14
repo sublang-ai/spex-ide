@@ -8,8 +8,9 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import type { ParkedRun, ParkedRunAction } from "@sublang/spex-core/protocol";
 
 import { i18n } from "../i18n.js";
+import { useAppStore } from "../state/store.js";
 import { disabledReason, failureChoices, standingLine } from "../lib/failure-catalogue.js";
-import { EndRun, RetainedWork } from "./EndRun.js";
+import { EndRun, RetainedWork, endRun } from "./EndRun.js";
 import { InlineConfirm } from "./InlineConfirm.js";
 
 export type ParkedControl =
@@ -18,6 +19,26 @@ export type ParkedControl =
 
 type List = "retries" | "options";
 
+/** A control continues the named run, never the work staged for a new
+ * dispatch. Leave the composer's text in place, including on refusal. */
+export async function submitParkedControl(
+  sessionId: string, parked: ParkedRun | undefined, intentId: string | undefined,
+  runId: string | undefined, control: ParkedControl,
+) {
+  if (control.kind === "ending") {
+    await endRun({ id: sessionId, parked }, intentId, runId);
+    return;
+  }
+  const store = useAppStore.getState();
+  if (store.stagedIntents[sessionId]) store.clearStagedIntent(sessionId);
+  await store.submitSessionControl(sessionId, control.kind, control.actionId, runId ?? parked?.runId);
+}
+
+export function controlBlock(connected: boolean, turnActive: boolean) {
+  if (!connected) return i18n._("Reconnecting…");
+  if (turnActive) return i18n._("Wait for the running turn");
+}
+
 // Equal boxes reserve the longer busy labels. The row wraps only at
 // button boundaries, keeping Retry first even at the Captain pane floor.
 const button = "h-8 w-24 max-w-full rounded-md border px-0.5 text-xs font-medium disabled:opacity-50";
@@ -25,12 +46,14 @@ const primary = `${button} border-brand-600 bg-brand-600 text-white hover:bg-bra
 const secondary = `${button} border-neutral-400 bg-white text-neutral-800 hover:border-brand-500 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100`;
 
 export function ParkedActions({
-  failure, linked, blocked, onControl,
+  failure, linked, blocked, onControl, onReply,
 }: {
   /** Question parks and older readings without actions offer only End run. */
   failure?: ParkedRun;
   linked: boolean;
   blocked?: string;
+  /** A question on the Dashboard opens the conversation's composer. */
+  onReply?: () => void;
   onControl(control: ParkedControl): Promise<void>;
 }) {
   const { retries, retry, investigation, options } = failureChoices(failure);
@@ -192,6 +215,16 @@ export function ParkedActions({
       }}
     >
       <div data-testid="failed-workflow-row" className="flex flex-wrap gap-1">
+        {!ending && onReply && (
+          <button
+            type="button"
+            data-testid="attention-reply"
+            disabled={disabled}
+            title={blocked}
+            onClick={onReply}
+            className={secondary}
+          >{i18n._("Reply")}</button>
+        )}
         {!ending && retry && (
           <button
             type="button"

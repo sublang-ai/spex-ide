@@ -1887,6 +1887,10 @@ msgstr "Choose a project folder…"
 msgid "Choose a publishing name and license. Your local files stay as they are."
 msgstr "Choose a publishing name and license. Your local files stay as they are."
 
+#: src/components/DashboardSurface.tsx
+msgid "Choose a recovery option or End run."
+msgstr "Choose a recovery option or End run."
+
 #: src/components/SpaceProjects.tsx
 msgid "Choose a Space"
 msgstr "Choose a Space"
@@ -4363,6 +4367,7 @@ msgstr "New project path"
 
 #. stands as the title of a conversation that has none yet
 #: src/App.tsx
+#: src/components/DashboardSurface.tsx
 #: src/components/RunView.tsx
 msgid "new session"
 msgstr "new session"
@@ -5009,16 +5014,8 @@ msgid "Open the specs of {project}"
 msgstr "Open the specs of {project}"
 
 #: src/components/DashboardSurface.tsx
-msgid "Open to reply — the run is waiting."
-msgstr "Open to reply — the run is waiting."
-
-#: src/components/DashboardSurface.tsx
 msgid "Open to reply or choose End run."
 msgstr "Open to reply or choose End run."
-
-#: src/components/DashboardSurface.tsx
-msgid "Open to retry or choose End run."
-msgstr "Open to retry or choose End run."
 
 #: src/components/SpecView.tsx
 msgid "Opened {id}"
@@ -5675,7 +5672,7 @@ msgstr "Reconnect to answer these requests."
 msgid "Reconnecting to the Spex core… actions are paused until the connection returns."
 msgstr "Reconnecting to the Spex core… actions are paused until the connection returns."
 
-#: src/components/ParkedRun.tsx
+#: src/components/ParkedActions.tsx
 msgid "Reconnecting…"
 msgstr "Reconnecting…"
 
@@ -5894,6 +5891,10 @@ msgstr "Replace the source with pasted text or a file"
 #: src/components/DraftSourceTab.tsx
 msgid "Replaces the playbook's source"
 msgstr "Replaces the playbook's source"
+
+#: src/components/ParkedActions.tsx
+msgid "Reply"
+msgstr "Reply"
 
 #: src/components/Composer.tsx
 msgid "Reply to {player}…"
@@ -6304,6 +6305,7 @@ msgstr "Select up to 16 files and 256 MiB per message."
 msgid "Send"
 msgstr "Send"
 
+#: src/components/DashboardSurface.tsx
 #: src/components/ParkedRun.tsx
 msgid "Send a message to continue."
 msgstr "Send a message to continue."
@@ -7938,7 +7940,7 @@ msgstr "View specs"
 msgid "Views of {name}"
 msgstr "Views of {name}"
 
-#: src/components/ParkedRun.tsx
+#: src/components/ParkedActions.tsx
 msgid "Wait for the running turn"
 msgstr "Wait for the running turn"
 

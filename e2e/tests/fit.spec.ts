@@ -285,6 +285,53 @@ async function assertQueueFit(
   ).toBe(true);
 }
 
+// The summary can be clamped to two lines. The facts identifying the
+// interruption must remain visible even at the narrowest width.
+async function attentionCardDefects(page: Page, where: string): Promise<string[]> {
+  return page.getByTestId("attention-queue").evaluateAll((queues, location) => {
+    const defects: string[] = [];
+    for (const queue of queues) {
+      for (const card of queue.querySelectorAll<HTMLElement>('[data-band="interrupted"]')) {
+        const summary = card.querySelector<HTMLElement>('[data-testid="attention-summary"]');
+        const name = `${location}: ${card.dataset.testid}`;
+        if (!summary) {
+          defects.push(`${name}: missing summary`);
+          continue;
+        }
+        const box = card.getBoundingClientRect();
+        const inside = (item: DOMRect) => item.left >= box.left - 1 && item.right <= box.right + 1;
+        const lines = summary.getBoundingClientRect().height / parseFloat(getComputedStyle(summary).lineHeight);
+        if (lines < 0.9 || lines > 2.1) defects.push(`${name}: summary occupies ${lines} lines`);
+        for (const part of ["reason", "project", "command", "age", "title"]) {
+          const field = card.querySelector<HTMLElement>(`[data-testid="attention-${part}"]`);
+          if (!field) {
+            if (part !== "command") defects.push(`${name}: missing ${part}`);
+            continue;
+          }
+          if (!field.getClientRects().length || !inside(field.getBoundingClientRect()) || field.scrollWidth > field.clientWidth + 1 ||
+              getComputedStyle(field).textOverflow === "ellipsis" || getComputedStyle(field).whiteSpace === "nowrap") {
+            defects.push(`${name}: ${part} does not wrap inside the card`);
+          }
+        }
+        const row = card.querySelector<HTMLElement>('[data-testid="failed-workflow-row"]');
+        const buttons = [...row?.querySelectorAll("button") ?? []];
+        const boxes = buttons.map((button) => button.getBoundingClientRect());
+        for (let index = 0; index < boxes.length; index++) {
+          const item = boxes[index];
+          if (!inside(item) || Math.abs(item.width - boxes[0].width) > 0.5 || Math.abs(item.height - boxes[0].height) > 0.5) {
+            defects.push(`${name}: ${buttons[index].textContent} differs from the shared control size`);
+          }
+          const previous = boxes[index - 1];
+          if (previous && !(item.top >= previous.bottom - 1 || Math.abs(item.top - previous.top) <= 1 && item.left >= previous.right - 1)) {
+            defects.push(`${name}: ${buttons[index].textContent} is outside control order`);
+          }
+        }
+      }
+    }
+    return defects;
+  }, where);
+}
+
 async function sweepQueueFit(
   page: Page,
   name: string,
@@ -310,6 +357,7 @@ async function sweepQueueFit(
         );
         const found = await measure(page, [target.rowSelector]);
         record(where, found, defects);
+        defects.push(...await attentionCardDefects(page, where));
         names = compareNames(where, found, names, defects);
       }
     }
@@ -792,6 +840,7 @@ async function assertSurfaceMatrix(
           const found = await measure(page);
           log(`${where}: measured`);
           record(where, found, defects);
+          if (surface.name === "Dashboard") defects.push(...await attentionCardDefects(page, where));
           // (iv) Names hold at every size: the first measurement of
           // this sidebar state is the reference.
           // A turn kept in flight keeps adding its calls' delegation and

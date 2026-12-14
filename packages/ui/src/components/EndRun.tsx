@@ -50,12 +50,12 @@ export function parkRestriction(session: SessionInfo) {
 
 /** One ruling, one command. A linked close ends the run before it
  * records the verdict. Neither command dispatches staged work. */
-export function endRun(session: SessionInfo, intentId?: string, runId?: string) {
+export function endRun(session: Pick<SessionInfo, "id" | "parked">, intentId?: string, runId?: string) {
   const store = useAppStore.getState();
   if (store.stagedIntents[session.id]) store.clearStagedIntent(session.id);
   return intentId
     ? store.closeIntent(intentId, "dropped", runId)
-    : store.submitSessionControl(session.id, "ending", session.parked?.ending?.id, session.parked?.runId);
+    : store.submitSessionControl(session.id, "ending", session.parked?.ending?.id, runId ?? session.parked?.runId);
 }
 
 export function endedNote(title: string) {

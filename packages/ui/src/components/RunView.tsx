@@ -41,6 +41,7 @@ import { PlayerPane } from "./PlayerPane.js";
 import { AgentSettingsPopover } from "./AgentSettings.js";
 import { sessionAgents } from "../lib/session-agents.js";
 import { endRun, intentPark, ownershipReason } from "./EndRun.js";
+import { submitParkedControl } from "./ParkedActions.js";
 import { WorkingLine } from "./WorkingLine.js";
 import { parkedRun, type MachineFrame } from "../lib/machine-frames.js";
 import type { FailureContext } from "./FailureCard.js";
@@ -369,7 +370,6 @@ export function RunView({
   const ledger = store((state) => state.ledger);
   const staged = store((state) => state.stagedIntents[session.id]);
   const clearStagedIntent = store((state) => state.clearStagedIntent);
-  const submitSessionControl = store((state) => state.submitSessionControl);
   const queueIntent = store((state) => state.queueIntent);
   const closeIntent = store((state) => state.closeIntent);
   const stageDispatch = store((state) => state.stageDispatch);
@@ -976,14 +976,11 @@ export function RunView({
               aborted={parked.reason === "failure" && abortedPark(parked.frame)}
               connected={connected}
               turnActive={view.turnActive || !!session.turnActive}
-              onControl={async ({ kind, actionId }) => {
-                if (kind === "ending") {
-                  await endRun(session, servedPark ? workingIntent?.intent.id : undefined, servedPark?.runId);
-                  return;
-                }
-                if (staged) clearStagedIntent(session.id);
-                await submitSessionControl(session.id, kind, actionId, session.parked?.runId);
-              }}
+              focusActions={attention === "failure" && (focusTurn !== undefined || focusAt !== undefined)}
+              onControl={(control) => submitParkedControl(
+                session.id, session.parked, servedPark ? workingIntent?.intent.id : undefined,
+                control.kind === "ending" ? servedPark?.runId : session.parked?.runId, control,
+              )}
             />
           ) : null}
           {history ? (

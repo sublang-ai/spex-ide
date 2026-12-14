@@ -5,12 +5,12 @@
 // through the composer. Only a failed run offers recovery. Both share
 // End run with the working line and Now (DR-263).
 
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import type { FailureCause, ParkedRun as ParkedRunSummary } from "@sublang/spex-core/protocol";
 
 import { i18n } from "../i18n.js";
 import { failureCardLines, type FailureContext } from "./FailureCard.js";
-import { ParkedActions, type ParkedControl } from "./ParkedActions.js";
+import { controlBlock, ParkedActions, type ParkedControl } from "./ParkedActions.js";
 
 export function ParkedRun({
   reason,
@@ -25,6 +25,7 @@ export function ParkedRun({
   connected,
   turnActive,
   onControl,
+  focusActions,
   aborted = false,
 }: {
   /** Which park the run stands in: the failure a recovery answers, or
@@ -51,6 +52,7 @@ export function ParkedRun({
   connected: boolean;
   turnActive: boolean;
   onControl(control: ParkedControl): Promise<void>;
+  focusActions?: boolean;
   /** The failure park is the Boss's own stop: the run reads aborted,
    * not failed (run-view-186). */
   aborted?: boolean;
@@ -58,11 +60,10 @@ export function ParkedRun({
   const notice = useRef<HTMLElement>(null);
   const failed = reason === "failure";
   const failure = failed && parked?.reason === "failure" ? parked : undefined;
-  const blocked = !connected
-    ? i18n._("Reconnecting…")
-    : turnActive
-      ? i18n._("Wait for the running turn")
-      : undefined;
+  const blocked = controlBlock(connected, turnActive);
+  useEffect(() => {
+    if (focusActions && failed) notice.current?.querySelector<HTMLButtonElement>("button:enabled")?.focus();
+  }, [focusActions, failed]);
   const tone = failed && aborted
     ? "border-neutral-300 bg-neutral-50 text-neutral-700 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300"
     : failed

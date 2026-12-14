@@ -5,9 +5,9 @@
 
 ## Status
 
-In progress (2026-12-14) on `clarify-runs-needing-attention`.
+All ten tasks implemented (2026-12-14) on `clarify-runs-needing-attention`.
 The design is recorded in `00dfc7cd`, `ec33befe` and `174e7875`.
-Tasks 1 through 9 are complete and task 10 is next.
+Independent review of the full change is pending.
 
 ## Intent
 
@@ -20,8 +20,8 @@ Keep dependencies unchanged and leave pull request creation outside this run.
 - [x] The four remaining review corrections applied before implementation.
 - [x] Now and Start agree with the core on the current conversation.
 - [x] A run's controls, interruption and contribution to the attention count agree through recovery, refusal and restart.
-- [ ] The session and Dashboard share clear, accessible actions and explanations in English and Simplified Chinese.
-- [ ] Affected integration tests and browser journeys demonstrate the result.
+- [x] The session and Dashboard share clear, accessible actions and explanations in English and Simplified Chinese.
+- [x] Affected integration tests and browser journeys demonstrate the result.
 
 ## Tasks
 
@@ -68,3 +68,6 @@ Record the checks and results as each task lands, reusing results for unchanged 
 - Task 9. The session offers the advertised recovery choices and investigation alongside End run. Keyboard and refusal cases covered the exact control and run identity, busy states, staged work and the two confirmations. A short-window journey caught a list closing on pointer down and moving End run before release. Dismissing on click fixed both languages.
   On the locked install, 1,255 related UI tests passed, along with both catalogs, the UI build, journey type checking and 14 distinct Chromium journeys. The final sizing check kept two buttons side by side at 320 pixels in both languages.
   Seven of those journeys also passed with the locally installed Playbook, including the read-only diagnosis the locked shell does not advertise. A stray file alone can leave a call retryable on that shell, so the journeys check the residual path separately and exercise abandonment over an undone deletion on both shells.
+- Task 10. Interrupted cards lead with the Captain's question or the failure cause and keep the work title, project, known command and age visible. They share the session's controls and access rules. The ledger moves a retry into Running and restores the card at the new onset after a second failure.
+  The affected workspaces were the UI and browser journeys. On the locked install, 611 related UI tests passed across 13 files, along with both catalogs, the UI build, journey type checking and 18 distinct Chromium journeys. These covered linked and standalone work, refusal, focus, both languages at 320 pixels, the Dashboard fit sweeps and both accessibility themes.
+  Eight of the journeys also passed with the locally installed Playbook. Its four retry journeys exercised Investigate and showed the diagnosis in the conversation while the failure stayed in attention.
