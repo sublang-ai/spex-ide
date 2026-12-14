@@ -7,7 +7,7 @@
 
 In progress (2026-12-13).
 The design is recorded in `43b28608`, `5009f660` and `e5b0e513`.
-Tasks 1–4 are complete. Task 5, rendering continued calls and their outcomes, is next.
+Tasks 1–5 are complete. Task 6, investigating the reported 12 GB heap requirement, is next.
 The candidate qualification is blocked on resuming active Playbook 20 jobs.
 
 ## Intent
@@ -21,7 +21,7 @@ Deliver the changes that work on the published dependency set in one pull reques
 - [x] A separate, retained compatibility report for the exact CLI and embedded SDK pair, including the previous writer.
 - [x] Runtime readiness and localized guidance verified separately from credential faults.
 - [x] Verified shell SDK installation, with an account of what replaces each emergency change in `node_modules` and when.
-- [ ] Verified run presentation for both Playbook contracts.
+- [x] Verified run presentation for both Playbook contracts.
 - [ ] A tested fix or a separate evidence-backed follow-up for each of the long-session memory growth and the lock left after a crash.
 - [ ] Upgrade instructions and exact remaining steps for the published engine, compiler and IDE.
 
@@ -96,6 +96,12 @@ The installed Codex SDK and CLI matched the registry's 0.177.3 packages byte for
 The lock now reproduces that pair and its platform packages instead of 0.166.0, replacing the `--no-save` install.
 The local Cligent 0.40.0 edits changed delegation guidance and its Claude and Codex call sites.
 The candidate's published Cligent 0.41.0 supplies the same guidance for explicit and inherited models. It replaces the patch at the coordinated floor change under [DR-262](../decisions/262-qualify-playbook-21-before-adoption.md).
+
+### Run presentation
+
+The UI built and 230 tests passed on each runtime set above, including replay of the existing traces and the English and Chinese cases in [[run-view-192](../packages/run-view.md#run-view-192)].
+Exchanges sharing a call UUID kept separate lines in one round. Only the exchange with the accepted review outcome showed the evaluated revision.
+An opened pull request showed its short published revision when supplied. A refusal and all three check diagnoses showed none.
 
 ### Delivery
 

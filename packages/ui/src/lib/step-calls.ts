@@ -14,17 +14,19 @@ import { effectIdentities } from "./step-words.js";
 export type StepCallStatus = "running" | "returned" | "aborted" | "failed" | "lost";
 
 export interface StepCall {
-  /** The trace session and its call id. */
+  /** The trace session and the call id of this exchange. */
   key: string;
   sessionId: string;
   callId: string;
+  /** Playbook 21's stable UUID shared by the exchanges of one visit. */
+  logicalCallId?: string;
   /** The run's playbook, and the playbooks from the root run down to it. */
   playbookId: string;
   path: string[];
   stateId: string;
   role?: string;
   playerId?: string;
-  /** This call's place among the calls of the same step in its run. */
+  /** This visit's place among visits to the same step in its run. */
   round: number;
   startedAt: number;
   finishedAt?: number;
@@ -90,8 +92,8 @@ function seal(state: StepCallState, sessionId: string): void {
   if (batch.ends) closeRun(state, sessionId, batch.fails);
   if (batch.outcomes !== 1 || batch.keys.length !== 1) return;
   const call = state.calls.find((entry) => entry.key === batch.keys[0]);
-  if (!call) return;
-  const identities = effectIdentities(call.playbookId, call.stateId, batch.output);
+  if (!call?.outcome) return;
+  const identities = effectIdentities(call.playbookId, call.stateId, call.outcome, batch.output);
   if (identities.length > 0) call.identities = identities;
 }
 
@@ -137,10 +139,14 @@ export function foldCallTrace(state: StepCallState, payload: unknown, at: number
     case "player.call.started": {
       const stateId = asString(body.stateId);
       if (!callId || !stateId) return;
-      let round = 1;
+      const logicalCallId = asString(body.call);
+      let nextRound = 1;
+      let continuedRound: number | undefined;
       for (const call of state.calls) {
         if (call.sessionId !== sessionId || call.stateId !== stateId) continue;
-        round += 1;
+        nextRound = Math.max(nextRound, call.round + 1);
+        if (logicalCallId && logicalCallId === call.logicalCallId) continuedRound = call.round;
+        // Even a follow-up owns its own reply and possible outcome.
         if (call.outcome === undefined) call.closed = true;
       }
       const role = asString(body.roleId);
@@ -149,12 +155,13 @@ export function foldCallTrace(state: StepCallState, payload: unknown, at: number
         key: callKey(sessionId, callId),
         sessionId,
         callId,
+        ...(logicalCallId ? { logicalCallId } : {}),
         playbookId,
         path: pathOf(state, sessionId),
         stateId,
         ...(role ? { role } : {}),
         ...(playerId ? { playerId } : {}),
-        round,
+        round: continuedRound ?? nextRound,
         startedAt: at,
         status: "running",
       });
