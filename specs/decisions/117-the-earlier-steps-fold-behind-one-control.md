@@ -7,6 +7,7 @@
 
 Accepted (2026-10-11).
 Amends [DR-075](075-a-failure-says-what-and-what-now.md).
+Amended by [DR-263](263-controls-for-a-parked-run.md).
 
 ## Context
 
@@ -16,18 +17,14 @@ Amends [DR-075](075-a-failure-says-what-and-what-now.md).
 
 ## Decision
 
-- Amends [DR-075](075-a-failure-says-what-and-what-now.md) in the parked-run notice's layout alone: the actions resuming from an earlier step fold behind one secondary control; one control per advertised action, each with its own label and standing, the no-op rule, Drop and the card stand.
-- **The row keeps the failure's own acts.**
-  Every advertised action that is not a resume — a retry, a reconciliation, an abandonment — stands in the notice's row in the order advertised, with Drop beside it.
-- **The resumes fold.**
-  Where the run advertises any, one secondary control, "Resume from an earlier step…", stands in the row and opens their list in place inside the notice, in the order advertised.
-- **A folded row reads whole.**
-  Each resume stays a control of its own, its whole label wrapped rather than ellipsed; the list scrolls once it outgrows its bound.
-- **Nothing is hidden or chosen.**
-  Every resume is one gesture away and shows its standing as any control does; what folds is decided by the action's own verb in Playbook's `<verb>:<target>` grammar, never by the interface judging which act is better.
+- The notice groups every earlier step behind a single secondary control, shared with the other options in [DR-263](263-controls-for-a-parked-run.md).
+- Playbook's `jump:` verb identifies a resume, independent of its label.
+- One gesture reveals the steps in place in advertised order.
+  Each remains a separate choice with its full label wrapped and its standing visible ([DR-075](075-a-failure-says-what-and-what-now.md)).
+  The list scrolls within its bounds.
 
 ## Consequences
 
 - The notice reads at a glance: the failure's own act and the way out, the rarer entry points a gesture away.
 - A longer machine adds rows to a scrolling list rather than controls to the row, so the notice fits its pane's floor however many steps a run can re-enter.
-- The interface reads one verb from Playbook's action grammar; an action of another verb stands in the row until a decision folds it.
+- A step's wording can change without moving it to another group.

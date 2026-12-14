@@ -7,6 +7,7 @@
 
 Accepted (2026-10-11).
 Amends [DR-035](035-intent-ledger.md).
+Amended by [DR-264](264-what-needs-attention.md).
 
 ## Context
 
@@ -18,13 +19,15 @@ Amends [DR-035](035-intent-ledger.md).
 
 ## Decision
 
-Amends [DR-035](035-intent-ledger.md) in what a Boss turn sent while a question waits belongs to: it continues the work that asked, a conversation serving no intent keeps the turn that opened that work as its rows' title, and a dispatch waits for the answer; the intent's fields, turn ranges, derived states, bands and verdicts stand.
+Amends [DR-035](035-intent-ledger.md) in what a Boss turn sent while a question waits belongs to: it continues the work that asked, a conversation serving no intent takes its work title from the turn that opened that work, and a dispatch waits for the answer; the intent's fields, turn ranges, derived states, bands and verdicts stand.
 
 **An answer is a turn of the work that asked.**
 A Boss turn that starts while a run of the conversation stands parked on a Boss question — raised, and not yet reported gone, the fact the fold reads for an interrupted question — answers that run or asks it back, and opens no work of its own.
 
 - **With an intent bound**, the answer is one of that intent's turns by the ranges [DR-035](035-intent-ledger.md) draws: the title stays the intent's first line, its entry moves from Interrupted to Working and on to Finished as before, and its stats count the answer among its turns; nothing is written for it.
-- **With no intent bound**, the conversation's entries — its question, its failure, its unread finished turn — lead with the turn that opened the work they stand for: the latest Boss turn, at or before the entry's own, that started while no question stood, the answers and clarifications folding under it.
+- **With no intent bound**, the work takes its title from the latest Boss turn at or before the entry's own that started while no question stood.
+  An unread finished turn leads with that title.
+  A question or failure uses it only as context ([DR-264](264-what-needs-attention.md)).
 - **A dispatch is new work, never an answer**: while a run of the conversation waits on a Boss question, a submission carrying a queued intent is refused, starting no turn and stamping nothing, and the intent stays queued until the question is answered or its work is dropped ([DR-073](073-letting-go-ends-the-parked-run.md)).
 - **A turn sent while no question stands is new work, as before**: a dispatch opens its intent, and in a conversation serving no intent that turn titles the rows that follow it.
 
@@ -36,7 +39,7 @@ A Boss turn that starts while a run of the conversation stands parked on a Boss 
 
 ## Consequences
 
-- The core-service package's ledger read titles a session's stand-in entries by the turn that opened their work, and its submission validation refuses a dispatch while a run of the session waits on a Boss question; the protocol's shapes are unchanged.
-- The dashboard package's stand-in rows lead with that turn; intent rows, their stats and History read as before.
+- The ledger identifies the opening turn and submission validation refuses a dispatch while a run of the session waits on a Boss question.
+- Follow-up answers count toward the work's stats and leave its identity intact in History.
 - The storage package is unchanged: an intent's file keeps provenance and stamps only.
 - An intent stamped by a dispatch made during a question before this decision keeps the turns its stamp gives it.

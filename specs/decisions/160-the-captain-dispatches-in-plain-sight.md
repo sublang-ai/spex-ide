@@ -7,6 +7,7 @@
 
 Accepted (2026-10-27), revised (2026-12-13).
 Amends [DR-031](031-machine-call-tree.md), [DR-032](032-session-players.md), [DR-075](075-a-failure-says-what-and-what-now.md), [DR-155](155-players-named-delegated-and-recovered.md).
+Amended by [DR-264](264-what-needs-attention.md).
 
 ## Context
 
@@ -61,6 +62,7 @@ Amends [DR-031](031-machine-call-tree.md), [DR-032](032-session-players.md), [DR
 ### One status vocabulary
 
 - Run, card, lane, chip, notice and return line say where they stand in five words and five colours: running, done, aborted, failed, waiting for you; the Captain's own "deciding" stays.
+  An interrupted conversation in Now names a recovery boundary outside this run vocabulary ([DR-264](264-what-needs-attention.md)).
 - A run the Boss stopped — the runtime parks it in its failure state with the `aborted` cause — reads aborted on its card, its notice, its failure card and the chip, in neutral colours, and the runtime's error repeating the stop adds no failure line; only the reasons the core stops a turn with — the Boss's abort, Spex closing — are read as a stop, a runtime failure ending its turn with its own error keeping its line.
 - The runtime's advertised actions stand on that notice as on any failure park ([DR-074](074-a-parked-run-survives.md), [DR-075](075-a-failure-says-what-and-what-now.md)).
 

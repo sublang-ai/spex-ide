@@ -138,7 +138,7 @@ Where a project is registered ([DR-006](../decisions/006-projects-and-forge.md))
 When a Boss turn settles on a live session, the core service shall release the session's runtime — the Playbook lease with it — and report the session as no longer live, so the runtime is held only for a turn and every later message opens it again with the current config [[core-service-73](#core-service-73)] ([DR-051](../decisions/051-runtime-held-for-a-turn.md), [DR-074](../decisions/074-a-parked-run-survives.md)):
 
 - unresolved repository effects hold nothing back: the settled checkpoint releases with them recorded, because reopening the session fences them [[1]];
-- the release first records what a run of that session standing parked on the Boss advertises — its own actions and the shell's ending, this being the only moment they can be read without opening the session — and records nothing where no run stands parked [[core-service-32](#core-service-32)];
+- the release first records what a run of that session standing parked on the Boss advertises — its identity, its own actions, the shell's ending and, for a failure park, its shell investigation, this being the only moment they can be read without opening the session — and records nothing where no run stands parked [[core-service-32](#core-service-32)];
 - a failed or aborted turn the shared lifecycle settled at its saved progress releases as a settled one does, its parked run's controls recorded; one left uncertain releases the runtime with its recovery reported and no parked controls kept [[core-service-32](#core-service-32)];
 - release preserves the checkpoint's eligible local hints for the session host to resume the corresponding conversations [[core-service-72](#core-service-72)];
 - session and project admission wait through release and the resulting stored-summary refresh and publication, on successful and failed turns alike.
@@ -230,7 +230,11 @@ When a client requests the session list, the core service shall reply with every
 - each entry carries cumulative active time from complete stored history for every agent with a measured finished call [[core-service-102](#core-service-102)];
 - each entry carries, for every agent whose runtime reported a call's model, the latest such report with the settings its call began under [[core-service-115](#core-service-115)], which a client compares with what the agent is set to run ([DR-091](../decisions/091-models-named-by-the-runtime.md));
 - each entry carries the session's own agent settings [[core-service-100](#core-service-100)], which a client reads over the config's to say what each of the session's agents is set to run ([DR-067](../decisions/067-tuning-for-one-conversation.md));
-- each entry whose last settlement found a run parked on the Boss carries that park [[core-service-91](#core-service-91)] — its reason, the run's failure state or its question; every action that run advertised, in order; and the ending the shell advertised, each control by id and Boss-facing label with any standing the runtime reported for it — so a client draws one control per action and names the one it activates [[core-service-98](#core-service-98)] ([DR-074](../decisions/074-a-parked-run-survives.md)); the reading is this host's own, kept with its preferences [[storage-5](storage.md#storage-5)], absent where that settlement found no parked run advertising anything, and a question's leaves when a turn of the session is accepted, that turn answering it ([DR-119](../decisions/119-an-answer-continues-its-intent.md)) and its own settlement reading the run afresh.
+- the last settlement's parked controls [[core-service-91](#core-service-91)] are local to this host [[storage-5](storage.md#storage-5)] and absent where no parked run advertised a control ([DR-074](../decisions/074-a-parked-run-survives.md), [DR-263](../decisions/263-controls-for-a-parked-run.md)).
+  - The summary names the reason (failure or question), the run's identity (`runId`) where known, its recovery actions in advertised order and the shell's ending.
+  - Only a failure park can carry a separate `investigation`, the shell's advertised `investigate:<n>` for the root containing that failed run.
+  - Every control carries its id, exact Boss-facing label and any reported standing and reason so a client can name it and its run [[core-service-98](#core-service-98)].
+  - A question's controls leave on acceptance of the answering turn ([DR-119](../decisions/119-an-answer-continues-its-intent.md)), with settlement reading the run afresh.
 
 #### core-service-102
 
@@ -340,16 +344,21 @@ When a client sends `session.restore` with only a `sessionId`, the core shall re
 
 #### core-service-98
 
-When a client sends `session.control` with a `sessionId`, a control kind and optionally the id of an advertised action [[core-service-32](#core-service-32)], the core shall run that control as the session's next turn through Playbook's shared lifecycle [[1]] under the same project and session admission checks as continuation [[core-service-73](#core-service-73)] ([DR-062](../decisions/062-ending-a-failed-workflow.md), [DR-074](../decisions/074-a-parked-run-survives.md)):
+When a client sends `session.control` with a `sessionId`, a control kind, an optional advertised `actionId` and an optional `expectedRunId` [[core-service-32](#core-service-32)], the core shall run that control as the session's next turn through Playbook's shared lifecycle [[1]] under the same project and session admission checks as continuation [[core-service-73](#core-service-73)] ([DR-263](../decisions/263-controls-for-a-parked-run.md)):
 
 | Kind | What runs |
 | --- | --- |
-| a recovery | the named action of the session's parked run, else the first that run advertises |
-| an ending | only the shell's advertised `give-up` control, which ends the run and spends no model call |
+| `recovery` | the named action of the parked run, using its first action only for a request omitting the action id |
+| `ending` | only the shell's advertised `give-up` control, which ends the run and spends no model call |
+| `investigation` | only the shell's advertised `investigate:<n>` action for the named failed run, submitted through its shell-action API as a read-only model diagnosis in the Captain thread |
 
-- the core shall open the session before reading what it advertises, because the runtime is held only for a turn [[core-service-91](#core-service-91)] and a settled session holds no shell to ask;
-- a kind the opened session advertises nothing for, or a named action that session no longer advertises, shall be refused with its cause, starting no turn and releasing the runtime this command opened [[core-service-91](#core-service-91)];
-- the turn carries the control's own Boss-facing label as its text, creates no intent dispatch, and stamps none [[core-service-47](#core-service-47)];
+- the core opens the session before reading what it advertises, because the runtime is held only for a turn [[core-service-91](#core-service-91)] and a settled session holds no shell to ask;
+- the chosen action must still be advertised under that kind for the opened run, matching `expectedRunId` where supplied.
+- investigation requires both ids and a failed park, with the investigation's root containing that run.
+- a missing, stale, wrong-kind or differently targeted selection is refused with its cause before a turn starts, releasing any runtime opened for it [[core-service-91](#core-service-91)].
+- from acceptance through settlement and release publication, the core identifies the active control by kind, action and target run, adding the turn id when assigned.
+- the control turn keeps the exact runtime label as Boss text and its kind in hidden `spex.session.control` telemetry, with no intent dispatch or stamp [[core-service-47](#core-service-47)].
+- an investigation leaves the failure parked, with no recovery, ending, verdict [[core-service-46](#core-service-46)] or automatic advancement [[core-service-94](#core-service-94)], and reports a model or runtime failure through ordinary turn failure handling [[core-service-135](#core-service-135)].
 - records and the resulting session state publish as a continued turn's do [[core-service-5](#core-service-5)].
 
 #### core-service-83
@@ -416,6 +425,7 @@ When a client sends `intent.close` for an open intent with a verdict of `done` o
 - `done` is accepted only while a turn the intent attributes [[core-service-47](#core-service-47)] ended finished with none later active, and is otherwise rejected — confirming work that never ran would falsify the ledger ([DR-035](../decisions/035-intent-ledger.md));
 - `dropped` is legal on any open intent; dropped before any turn the intent attributes [[core-service-47](#core-service-47)] ended finished, the intent is removed — the history read excludes it [[core-service-50](#core-service-50)] and no verdict shows anywhere ([DR-038](../decisions/038-history-is-done-work.md));
 - `dropped` while a run of the intent's session stands parked on the Boss within the turns it attributes [[core-service-47](#core-service-47)] — on a question, or in its recoverable failure state — first ends that run as the session's next turn, as an ending control does [[core-service-98](#core-service-98)], and records the verdict only once that turn has settled with no run of the session still parked, the two announced together; an ending refused, or one settling with the run still parked, refuses the close with that cause and leaves the intent open ([DR-073](../decisions/073-letting-go-ends-the-parked-run.md));
+- a dropped close naming an `expectedRunId` [[core-service-32](#core-service-32)] requires that same run still parked within the intent's turns at admission, with any mismatch refused before a turn or verdict [[core-service-98](#core-service-98)].
 - a close of an already-closed intent is rejected;
 - a close, `done` or `dropped`, of an intent assigned to another runtime [[storage-4](storage.md#storage-4)] is rejected `conflict`, "Runs on <label>", while a remove of a closed one stays allowed ([DR-134](../decisions/134-execution-ownership.md)).
 
@@ -441,11 +451,11 @@ While a session is live, when a Boss submission for it — from a client [[core-
 
 #### core-service-94
 
-When a locally owned intent-attributed turn completes full settlement [[core-service-91](#core-service-91)], the core service shall, after publishing the released conversation, automatically submit the project's oldest queued intent into that same conversation exactly once only while the just-settled turn ended finished — a restore's report [[core-service-82](#core-service-82)] never does — did not run an ending control [[core-service-98](#core-service-98)], and would leave its attributed owner Finished rather than Interrupted if that owner remained open, no run of the conversation remains parked on the Boss, and the turn, dispatch boundary, project lane, and conversation remain current ([DR-077](../decisions/077-up-next-is-a-committed-queue.md)):
+When a locally owned intent-attributed turn completes full settlement [[core-service-91](#core-service-91)], the core service shall, after publishing the released conversation, automatically submit the project's oldest queued intent into that same conversation exactly once only while the just-settled turn ended finished — a restore's report [[core-service-82](#core-service-82)] never does — ran neither an ending nor an investigation control [[core-service-98](#core-service-98)], and would leave its attributed owner Finished rather than Interrupted if that owner remained open, no run of the conversation remains parked on the Boss, and the turn, dispatch boundary, project lane, and conversation remain current ([DR-077](../decisions/077-up-next-is-a-committed-queue.md)):
 
 - an ordinary Captain reply qualifies with no `playbook.trace` record or typed terminal evidence, as does a reply that sounds like a question but parks no run;
 - a Boss answer qualifies after its own turn settles finished and the question park has left; a question or failure park still standing, a failed turn, or an aborted turn starts no successor;
-- an aborted follow-up starts no successor even where an older finished turn leaves the intent's derived state Finished; a later clean attributed follow-up — one recovering a failure among them — may qualify, while an ending control never does;
+- an aborted follow-up starts no successor even where an older finished turn leaves the intent's derived state Finished; a later clean attributed follow-up — one recovering a failure among them — may qualify, while an ending or investigation control never does;
 - a permission record and absent, unsupported, child, failed, or non-terminal playbook trace evidence add no gate of their own;
 - a Done or Drop verdict accepted before or during the eligible settlement, and a later removal of that settled owner, neither authorizes nor cancels that settlement's successor; no verdict or removal initiates advancement;
 - the successor is chosen among the intents this runtime may run [[core-service-107](#core-service-107)]; an intent assigned to another runtime arriving through a sync neither becomes the successor nor cancels the handoff ([DR-134](../decisions/134-execution-ownership.md));
@@ -462,7 +472,7 @@ When a client sends `session.viewed` naming a session and a turn, the core servi
 
 #### core-service-49
 
-When a client sends `ledger.get`, the core service shall reply with the cross-project ledger read model, derived solely from the stored intents, turns, records, and viewed markers — the same stored data yielding an identical reply after a restart [[core-service-10](#core-service-10)] ([DR-035](../decisions/035-intent-ledger.md)):
+When a client sends `ledger.get`, the core service shall reply with the cross-project ledger read model, derived from the stored intents, turns, records and viewed markers, with the accepted live control evidence [[core-service-98](#core-service-98)] used only for the recovery case below — the same stored data with no turn in flight yielding an identical reply after a restart [[core-service-10](#core-service-10)] ([DR-035](../decisions/035-intent-ledger.md)):
 
 | Part | Content |
 | --- | --- |
@@ -474,6 +484,17 @@ When a client sends `ledger.get`, the core service shall reply with the cross-pr
 
 - an intent assigned to another runtime [[storage-4](storage.md#storage-4)], and a session assigned to one [[storage-43](storage.md#storage-43)], enter no band and no count: that runtime's ledger carries them ([DR-134](../decisions/134-execution-ownership.md));
 
+- an interrupted entry for an intent or a session carries only facts belonging to that interruption ([DR-264](../decisions/264-what-needs-attention.md)).
+  - Include the onset and, where recorded, run identity, playbook and failed step, without borrowing from another run.
+  - For a question, use the first visible nonempty `captain_reply` in its originating turn while that question is pending, as displayed in the conversation [[run-view-9](run-view.md#run-view-9)].
+  - Strip formatting, collapse whitespace and limit the excerpt to 240 Unicode code points including a final ellipsis on truncation.
+  - Omit the excerpt without an attributable reply, including where only raw question telemetry exists.
+  - Use the trimmed first line of the intent or opening turn as the attention title, limited to 80 Unicode code points including a final ellipsis on truncation, leaving stored text, session and work titles [[core-service-32](#core-service-32)] and finished entries unchanged.
+- from acceptance of a recovery through settlement and release publication [[core-service-98](#core-service-98)], omit only the target run's failure from attention and its count, even if that run fails again during the turn ([DR-264](../decisions/264-what-needs-attention.md)).
+  - Its intent reads Working absent another interruption.
+  - A refusal, ordinary Boss turn, investigation or ending grants no such exception.
+  - Settlement restores an unresolved failure's original onset and cause, reports a fresh failure with its own onset and cause, or leaves a resolved failure absent.
+  - No temporary suppression survives restart.
 - a failure entry or queue standing carries the structured cause the runtime attached to that failure — the `{ code, evidence }` the stream reports beside the failure it decided — read defensively, so a shape that is not a code with an optional evidence object is dropped rather than half-read and the entry or standing states no reason the runtime did not state ([DR-075](../decisions/075-a-failure-says-what-and-what-now.md));
 - the core neither interprets nor completes that cause: the words are the client's to give it [[run-view-147](run-view.md#run-view-147)];
 - a failure among an intent's turns, or a session's own, is a `runtime_error` record — one naming no turn lying in the turn open when it was recorded, the latest started and not yet ended, and in no turn's range where none was open, as the core records a failure from before a turn of its own started [[core-service-135](#core-service-135)] — or a run of the session moving into its failure state within a turn that then ended finished, its onset that move, whichever conversation is current; a move within a turn a stop ended — the Boss's abort [[core-service-6](#core-service-6)], or a restore's report, the stop of the turn it reports [[core-service-82](#core-service-82)] — raises none ([DR-062](../decisions/062-ending-a-failed-workflow.md));
@@ -510,7 +531,7 @@ When a client sends `ledger.history` for a project, the core service shall reply
 
 #### core-service-51
 
-When the intents table is written [[core-service-52](#core-service-52)], or a session event lands that can change a derived intent state — a turn's start, finish, or abort, a runtime's release, or an interruption-condition record — the core service shall broadcast an `intents.changed` message naming the affected project to subscribed clients, so every consumer re-reads the one core-side fold [[core-service-49](#core-service-49)] instead of deriving its own ([DR-035](../decisions/035-intent-ledger.md)).
+When the intents table is written [[core-service-52](#core-service-52)], or a session event lands that can change a derived intent state — acceptance or settlement of a recovery [[core-service-98](#core-service-98)], a turn's start, finish, or abort, a runtime's release, or an interruption-condition record — the core service shall broadcast an `intents.changed` message naming the affected project to subscribed clients, so every consumer re-reads the one core-side fold [[core-service-49](#core-service-49)] instead of deriving its own ([DR-035](../decisions/035-intent-ledger.md)).
 
 ### Intent Storage
 
@@ -1144,11 +1165,11 @@ Where a stored session's stream parks a run in its failure state, the test suite
 
 #### core-service-132
 
-Where stored session streams raise a failure through a run moving into its failure state or a `runtime_error` naming no turn, alone or beside one naming its turn, the test suite shall fold each stream below and assert the onset contract of [[core-service-49](#core-service-49)]:
+Where real shared-store sessions carry each recorded failure history below, when an integration client requests `ledger.get` from the real core, the suite shall assert the onset contract for each case:
 
 | Stream | Bound to | Asserted |
 | --- | --- | --- |
-| the run's own move within a turn that then ends finished | no intent | one interrupted-band failure entry marked parked, naming no intent, its onset the move's time and turn and its title that turn's [[core-service-49](#core-service-49)] |
+| the run's own move within a turn that then ends finished | no intent | one interrupted-band failure entry marked parked, naming no intent, its onset the move's time and turn and its title the bounded first line of that turn's opening work [[core-service-49](#core-service-49)] |
 | the same, then a later Boss turn, then a restore of a cut-off turn re-stating the run | no intent | that entry unchanged, onset, turn and title alike [[core-service-49](#core-service-49)] [[core-service-82](#core-service-82)] |
 | the same, then the run leaving its failure state | no intent | no failure entry [[core-service-49](#core-service-49)] |
 | the run's own move within a turn the Boss's abort ends, then a later finished turn, then a restore re-stating the run | no intent | no entry, before the restore and after it, while the session's summary reads its failure standing [[core-service-32](#core-service-32)] and the queue `failure-park` [[core-service-107](#core-service-107)] |
@@ -1170,6 +1191,34 @@ Where stored session streams raise a failure through a run moving into its failu
 | a run's move and a `runtime_error` naming no turn within a turn cut off, then that turn's restore re-stating the run | no intent | one failure entry marked parked, at the lost attempt's record [[core-service-49](#core-service-49)] [[core-service-82](#core-service-82)] |
 | a `runtime_error` naming no turn before any turn started | no intent | no failure entry [[core-service-49](#core-service-49)], while the session's summary reads its failure standing [[core-service-32](#core-service-32)] |
 | a `runtime_error` naming no turn in a turn cut off, then that turn's restore, whose report records one naming that turn | no intent | one failure entry, at the report's record [[core-service-49](#core-service-49)] [[core-service-82](#core-service-82)] |
+
+#### core-service-164
+
+When a protocol integration suite drives real-core sessions through question and failure parks with scripted agents, both inside a bound intent's turn range and as session stand-ins, it shall verify the interrupted-entry context matrix:
+
+| Case | Assertion |
+| --- | --- |
+| a recorded run with a known playbook and failed step | the interrupted entry carries that run's identity, playbook, failed step, original onset and cause, with no facts borrowed from a second run [[core-service-49](#core-service-49)] |
+| an attributable visible Captain relay containing Markdown, line breaks and more than 240 Unicode code points | its excerpt is plain text with collapsed whitespace and at most 240 Unicode code points including the truncation ellipsis, with supplementary characters counted once [[core-service-49](#core-service-49)] |
+| raw pending-question text, an unrelated Captain reply, or hidden player traffic without an attributable Captain relay | no excerpt is fabricated from those records [[core-service-49](#core-service-49)] |
+| a missing run identity, playbook, step or cause | each missing fact stays absent [[core-service-49](#core-service-49)] |
+| a multiline opening or intent title whose first line exceeds 80 Unicode code points | the interrupted title is the trimmed first line bounded to 80 Unicode code points including its ellipsis, while stored text, session titles, work titles and runtime turn text remain complete [[core-service-49](#core-service-49)] [[core-service-32](#core-service-32)] [[core-service-98](#core-service-98)] |
+| an answer or clarification after a question | the stand-in keeps its opening work's bounded title, rather than the answer's words [[core-service-49](#core-service-49)] |
+| the same settled sessions after a core restart | interruption attribution, excerpts, titles, causes, onsets, order and badge are identical [[core-service-49](#core-service-49)] |
+| a finished-band entry alongside those interruptions | its title and content retain the finished band's existing contract [[core-service-49](#core-service-49)] |
+
+#### core-service-165
+
+When a protocol integration suite runs a real parked run's advertised recovery through the real core and Playbook lifecycle, both for an intent-bound run and a session stand-in, it shall verify attention through acceptance and settlement:
+
+- a hold after acceptance before the turn starts, a hold during recovery and a hold during release publication each show only the targeted run's failure removed from attention and the badge, with its owning intent Working when no other interruption remains [[core-service-49](#core-service-49)];
+- acceptance and settlement each notify subscribers of the affected project so they refresh the ledger [[core-service-51](#core-service-51)].
+- the accepted control's live kind, exact action and target run distinguish it before a runtime turn id exists, and its turn id associates it once started, with the evidence retained through full settlement [[core-service-98](#core-service-98)];
+- a second failure of the targeted run while recovery remains in flight also stays out of attention until settlement, while failures and questions attributable to other runs keep their entries, onsets, causes and badge contributions [[core-service-49](#core-service-49)];
+- settlement with the original failure still parked restores its original onset and cause, settlement after a departure and fresh failure uses the new onset and cause, and a completed recovery raises no old failure [[core-service-49](#core-service-49)];
+- an ordinary later Boss turn, investigation, ending, wrong-run control and admission refusal confer no temporary suppression of a still-standing failure [[core-service-49](#core-service-49)];
+- a restart after a cut-off recovery retains no live suppression, and the subsequent explicit Restore reports the saved position without inventing recovery progress or changing a retained failure's onset [[core-service-49](#core-service-49)] [[core-service-82](#core-service-82)];
+- a core restart after settlement reproduces the settled ledger, and persisted records contain control-kind evidence rather than a derived attention, badge or recovery-suppression state [[core-service-49](#core-service-49)] [[core-service-98](#core-service-98)].
 
 #### core-service-134
 
@@ -1233,9 +1282,9 @@ Where a session's scripted Captain leaves a run parked on a Boss question inside
 - the close runs one further turn carrying the ending control's own label rather than any Boss text, adding no dispatch stamp [[core-service-47](#core-service-47)] [[core-service-98](#core-service-98)];
 - that turn disposes the ended run, after which the intent reads closed dropped, `ledger.get` carries no entry for its session, and `ledger.history` lists it dropped [[core-service-49](#core-service-49)] [[core-service-50](#core-service-50)];
 - the ending turn dispatches no successor, and `ledger.get` leaves the queued successor next with standing `stopped` and manual start available after the ending and after a service restart [[core-service-49](#core-service-49)] [[core-service-94](#core-service-94)] [[core-service-107](#core-service-107)];
-- closing an intent no run stands parked for records the verdict alone and runs no further turn;
-- where the opened session advertises no ending, even if it offers an investigation, the close is refused with that cause, no turn starts, the intent stays open and its entry stands [[core-service-98](#core-service-98)];
-- the same rule's failure park is not driven here: the harness keeps the engaged root parked on its coder's question, so no run of the session stands parked in its failure state.
+- a stale expected run, including a park that has since ended, refuses the close before any turn or verdict [[core-service-46](#core-service-46)].
+- closing an intent with no park and no expected run records the verdict alone and runs no further turn [[core-service-46](#core-service-46)].
+- where the opened session advertises no ending, the close is refused with that cause, no other shell action substitutes for `give-up`, no turn starts, and the intent stays open with its entry standing [[core-service-98](#core-service-98)] [[core-service-49](#core-service-49)].
 
 #### core-service-58
 
@@ -1365,11 +1414,17 @@ When an integration suite parks a real session's run in its recoverable failure 
 
 #### core-service-105
 
-When an integration suite parks a real session's run in its recoverable failure state and drives it through an unnamed control, it shall verify the fallback, the continuation it leaves, and the deletion that follows:
+When an integration suite parks a real session's run in its recoverable failure state and drives its shell investigation followed by an unnamed ending over the protocol, it shall verify the complete control flow:
 
-- an investigation named as an ending is refused without starting a turn, and an unnamed ending runs the shell's advertised `give-up` as one turn [[core-service-98](#core-service-98)] after which the session carries no parked controls and continues [[core-service-32](#core-service-32)] [[core-service-91](#core-service-91)];
+- settlement and a core restart preserve the separate advertised investigation with its exact id, label, standing and reason where supplied, and the target run identity [[core-service-32](#core-service-32)] [[core-service-91](#core-service-91)];
+- an investigation named as an ending or recovery, an investigation lacking an explicit action or expected run, a stale action, and an expected run different from the opened run are refused before a turn or agent call, leaving the original failure and intent standing [[core-service-98](#core-service-98)] [[core-service-49](#core-service-49)];
+- selecting the advertised investigation for the matching run makes the real Playbook shell call the scripted model for read-only diagnosis, keeps the runtime's exact control text as its turn text, and publishes the diagnosis in the Captain thread [[core-service-98](#core-service-98)];
+- while that investigation runs and after it settles, its original failure keeps its onset, cause and attention, its run remains failed, and no recovery, ending, dispatch stamp, verdict or queued successor occurs [[core-service-49](#core-service-49)] [[core-service-98](#core-service-98)] [[core-service-94](#core-service-94)];
+- a model refusal during the investigation is reported normally, preserves the failed run and starts no replacement recovery or ending [[core-service-98](#core-service-98)] [[core-service-135](#core-service-135)];
+- an unnamed ending runs only the shell's advertised `give-up` as one turn [[core-service-98](#core-service-98)], after which the session carries no parked controls and continues [[core-service-32](#core-service-32)] [[core-service-91](#core-service-91)];
 - an ordinary Boss message then continues the session and its new run publishes its own park [[core-service-73](#core-service-73)] [[core-service-32](#core-service-32)];
-- deleting that session — idle, though its run stands parked — forgets what that run advertised [[core-service-70](#core-service-70)].
+- deleting that session — idle, though its run stands parked — forgets what that run advertised [[core-service-70](#core-service-70)];
+- a real question park publishes no investigation [[core-service-32](#core-service-32)].
 
 #### core-service-114
 

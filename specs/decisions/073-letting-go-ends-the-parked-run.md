@@ -7,6 +7,7 @@
 
 Accepted (2026-09-17).
 Amends [DR-062](062-ending-a-failed-workflow.md), [DR-066](066-every-summons-has-a-door.md), [DR-075](075-a-failure-says-what-and-what-now.md).
+Amended by [DR-263](263-controls-for-a-parked-run.md), [DR-264](264-what-needs-attention.md).
 
 ## Context
 
@@ -21,21 +22,17 @@ Amends [DR-062](062-ending-a-failed-workflow.md), [DR-066](066-every-summons-has
 
 ## Decision
 
-**Drop takes the whole ruling.**
-Where a client closes an open intent as `dropped` while a run of its session stands parked on the Boss within that intent's turn range, the core ends that run first, through the shell's own ending, and records the verdict once that turn has settled with the run ended.
-The two land together or not at all: an ending refused, or settling with the run still parked, refuses the close with that cause and leaves the intent open.
-Because this lives in the close itself, every Drop on interrupted work takes the whole ruling — no surface orchestrates two commands.
-Where no run stands parked, Drop is the verdict it has always been.
+**One ruling ends a parked run and closes its work.**
+When an open intent is closed as `dropped` and a run stands parked on the Boss within its turns, the core ends the run through the shell first.
+It records the verdict only after that turn settles with the run ended.
+A refusal or a run still parked leaves the intent open and the cause visible.
+The client sends one command.
+Where no run stands parked, Drop rules on the intent alone.
 
-**Every parked run has the same door.**
-The run view's notice stands for a run parked on a Boss question as it does for a failure park: it says what the run waits for and what each control does, in phrases ([DR-069](069-key-phrases-not-sentences.md)).
-A recovery control stands only where the run advertises a recovery ([DR-075](075-a-failure-says-what-and-what-now.md)), so a question park shows Drop alone.
-Drop ends the run through the same ending, and where the session serves an open intent it takes the verdict in the same gesture.
-The composer stays the door that answers a question.
-
-**The Dashboard names both doors.**
-A session's question entry says in its row that answering or dropping the run ends it, and activating it lands on the composer with the notice's Drop beside it.
-An interrupted intent's row keeps its "Drop this work?" confirm, and reports a refused ending with its cause, the entry standing.
+**The same exit for a question and a failure.**
+End run is available on either park ([DR-263](263-controls-for-a-parked-run.md)), in the session and on the Dashboard ([DR-264](264-what-needs-attention.md)).
+A question takes its answer through the composer.
+The run's own recovery choices apply only on a failure ([DR-075](075-a-failure-says-what-and-what-now.md)).
 
 **The fold's rules do not move.**
 The ending disposes the run inside a turn, which is already how the fold stops a park from summoning; the verdict closes the intent; History lists it dropped where a turn of it ended finished ([DR-038](038-history-is-done-work.md)).
@@ -45,12 +42,12 @@ This applies the law of [DR-066](066-every-summons-has-a-door.md) — every summ
 
 - [DR-062](062-ending-a-failed-workflow.md): dropping interrupted work is the whole ruling rather than a verdict alone, and the run's own control extends from a failed run to any run parked on the Boss; its model-free give-up, the one-ruling gesture and the History tag stand.
 - [DR-075](075-a-failure-says-what-and-what-now.md): the parked-run notice stands for a run parked on a question as it does for a run parked in its recoverable failure state.
-- [DR-066](066-every-summons-has-a-door.md): a Drop taken on a row whose run is parked no longer rules on the intent alone.
+- [DR-066](066-every-summons-has-a-door.md): ending a parked run from its row rules on the linked intent too.
 
 ## Consequences
 
 - No summons outlives the act that was meant to end it: a dropped intent leaves no orphaned park behind it.
-- A Drop can now be refused — the session held by another device, a turn in flight, a shell advertising no ending — and says so where it was taken, the work still owed a ruling.
+- End run can be refused — the session held by another device, a turn in flight, a shell advertising no ending — and says so where it was taken, the work still owed a ruling.
 - The ending appears in the thread as the Boss's own stop line, as [DR-062](062-ending-a-failed-workflow.md) already gives it, so the conversation records that the Boss stopped the run.
 - A parked question in a session serving no intent gains an exit that spends no model call, where before only prose could dismiss it.
-- Drop is no longer instantaneous where a run is parked: it waits out one turn, which is why it reports its own refusal rather than assuming the ledger write stands alone.
+- End run waits for its turn to settle before announcing the outcome.
