@@ -5,9 +5,9 @@
 
 ## Status
 
-In progress (2026-12-13).
+All seven tasks complete (2026-12-13).
 The design is recorded in `43b28608`, `5009f660` and `e5b0e513`.
-Tasks 1–6 are complete. Task 7, investigating crash recovery, is next.
+Independent review and pull request delivery remain pending.
 The candidate qualification is blocked on resuming active Playbook 20 jobs.
 
 ## Intent
@@ -23,8 +23,8 @@ Deliver the changes that work on the published dependency set in one pull reques
 - [x] Verified shell SDK installation, with an account of what replaces each emergency change in `node_modules` and when.
 - [x] Verified run presentation for both Playbook contracts.
 - [x] An evidence-backed follow-up for long-session memory growth.
-- [ ] A tested fix or a separate evidence-backed follow-up for the lock left after a crash.
-- [ ] Upgrade instructions and exact remaining steps for the published engine, compiler and IDE.
+- [x] An evidence-backed follow-up for the lock left after a crash.
+- [x] Upgrade instructions and exact remaining steps for the published engine, compiler and IDE.
 
 ## Tasks
 
@@ -127,6 +127,34 @@ All sizes are MiB. Replay measures the serialized records in `Store.records` at 
 
 Profile V8 and native allocations separately with representative long player runs and multiple indexed sessions. Assess loading older replay on demand in `Store.readSession` while preserving history, replacement detection and the ledger's hidden control records. The measurements do not justify dropping records at settlement.
 
+### Crash recovery follow-up
+
+An abrupt exit alone left both leases on disk but did not strand the session on either runtime set.
+The incident report included no owner record, so the original cause remains open.
+
+To reproduce at `1e8d8ca3` on macOS arm64 with Node 25.8.0, use the two isolated builds above:
+
+1. Start a child with `startServer` on loopback port 0, a fresh home and Git project. Redirect the candidate's `_internal.entryPaths.parent` in every process to a private scratch directory before loading the host. A scratch home alone does not isolate account-wide claims.
+2. Register the project, create a session and submit a chat turn over WebSocket. In the fake Claude adapter's first effect, confirm both owner records name the child's PID and machine identity, then call `process.exit(73)` without closing the server. Wait for exit.
+3. Restart on the same home and machine identity without moving either lease. List the session, send `session.restore`, wait for settlement and submit another chat turn.
+
+Both servers retired the home owner at startup and listed the interrupted turn as uncertain.
+Restore retired the session owner and left one turn, then the next chat settled at two turns with the lease idle.
+Both retired records preserved their original tokens.
+
+Separate controls on both builds distinguished the owners:
+
+| Owner | Observation |
+| --- | --- |
+| Spex home `.lease/owner.json` | A live child or a foreign machine identity blocked the whole home [[storage-26](../packages/storage.md#storage-26)]. |
+| Playbook session `sessions/.<id>.lock/owner.json` | A second writer received `CaptainSessionLeaseActiveError` while the child lived. Substituting a live parent PID after exit simulated PID reuse and reported `active`. A foreign identity or truncated JSON reported `unknown`. Each substitution left the home available, withheld Restore and refused new input without changing the owner [[core-service-32](../packages/core-service.md#core-service-32)]. |
+| Session publication | Exiting just before opening the staged `owner.json` left an empty `.<id>.lock.stage.<token>` that allowed acquisition. With the owner missing from the canonical directory in a disposable fixture, Playbook refused acquisition with “lease directory is incomplete or malformed”. |
+| Git directory's `playbook-effect-claims/active` and the candidate's account-wide `.playbook-repository-entry-v2/scopes` | Acquire each separately with Playbook's repository coordinator. A live holder made the contender wait until cancellation. Malformed owner JSON refused entry. After abrupt exit with the original record intact, a new process acquired and released the claim with a fresh token. |
+
+On recurrence, capture the refusing path and error, owner shape, machine match, PID probe result and any retirement conflict before intervention.
+Take a reproducible session or claim failure to Playbook and a home failure to Spex.
+Age alone cannot establish that a writer has died, so preserve live and unverifiable owners and the retirement records.
+
 ### Delivery
 
 Set a scratch `SPEX_HOME` for every check and build only in clean copies.
@@ -138,8 +166,8 @@ After independent review, deliver one pull request with auto-merge under [[relea
 
 ### Handoff for publication
 
-Record the exact outstanding steps with the prepared changes before delivery.
-Once the registry supplies Playbook 21.0.0 and a compatible slc, verify the compiler's peer and Cligent ranges, then update [DR-241](../decisions/241-reviewable-builtin-gears.md) and [DR-237](../decisions/237-published-agent-runtime-floors.md) with the coordinated floor change.
-Move the core to Cligent `^0.41.0`, all four Playbook consumers to `^21.0.0` and both shells to the compatible compiler.
-Remove obsolete adapter and readiness paths, regenerate the lock, stage built-ins, refresh runtime fixtures and repeat the affected integration and shared-store checks on the published set.
-The approved IDE release follows Playbook and slc, with no tagging or publishing in this work.
+1. In Playbook, reconcile the restored `recoveryCheckpoint.call` with the saved 20.0.0 snapshot without bypassing the snapshot check. Repeat the paired audit above on the corrected pack, including answering an active 20.0.0 job. Retain a new redacted report alongside the original. Keep publication blocked until the audit passes.
+2. After Playbook 21.0.0 is published, have slc adopt its definitions and refresh its pipeline pins. Set `SLC_VERSION` to the published compiler version and check `npm view "@sublang/slc@$SLC_VERSION" peerDependencies dependencies --json`. Its required Playbook peer must admit 21.0.0 and its Cligent dependency must admit 0.41.0.
+3. Update [DR-241](../decisions/241-reviewable-builtin-gears.md) and [DR-237](../decisions/237-published-agent-runtime-floors.md) first. Move the core to Cligent `^0.41.0`, the root, core and both shells to Playbook `^21.0.0`, and both shells to a caret on that verified slc release. Keep their three SDK declarations. Remove the old adapter and readiness paths.
+4. In a clean copy regenerate the lock with `npm install --package-lock-only --ignore-scripts`, run `npm ci` and stage the installed built-ins with `node packages/core/scripts/stage-builtins.mjs`. Recapture machine graphs, parked failures and the scripted browser failure. Run `npm run test:dependencies`, `npm run prepush` and `npm run test:affected`. Repeat the paired audit with the registry CLI and embedded SDK.
+5. The approved IDE release follows the verified Playbook and slc releases. Follow the [coordinated writer upgrade](../../docs/storage.md#coordinated-writer-upgrades), including the account-wide stop for earlier development hosts. This work creates no tags and publishes nothing.
