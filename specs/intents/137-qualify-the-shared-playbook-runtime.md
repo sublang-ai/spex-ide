@@ -96,10 +96,12 @@ Further checks at IDE `b44e0ce3` on the same runtime versions distinguish Restor
 ### Dashboard follow-up independent of adoption
 
 On Playbook 20, `currentSessionOf` in `packages/ui/src/lib/sessions.ts` skips an interrupted conversation that still carries a recovery boundary when `continuable` is false [[core-service-93](../packages/core-service.md#core-service-93)].
-When that is the project's only conversation, `ProjectGroup` shows an idle Now band without Drop for the open intent [[dashboard-28](../packages/dashboard.md#dashboard-28)].
-Start calls `stageDispatch` in `packages/ui/src/state/store.ts`, which stages the intent on Captain home so that sending creates a new conversation [[run-view-86](../packages/run-view.md#run-view-86)].
+When no other conversation is live or can continue, `ProjectGroup` shows an idle Now band [[dashboard-28](../packages/dashboard.md#dashboard-28)].
+Start calls `stageDispatch` in `packages/ui/src/state/store.ts`, which then stages the intent on Captain home so that sending creates a new conversation [[run-view-86](../packages/run-view.md#run-view-86)].
+If none is live but an older conversation can continue, Now shows the most recent such conversation and Start stages the queued intent there.
+In both cases Now omits Drop for the interrupted intent.
 Match the core's `currentSession` predicate in `packages/core/src/session.ts`, including `session.continuable || session.recovery` and the ownership checks.
-Add a Now-band integration test showing the interrupted conversation and Drop for its open intent [[dashboard-41](../packages/dashboard.md#dashboard-41)].
+Add a Now-band integration test with and without an older continuable conversation, verifying that Now shows the interrupted conversation and Drop for its open intent [[dashboard-41](../packages/dashboard.md#dashboard-41)].
 
 On Playbook 20.0.0 and Cligent 0.40.0 alone, changing the coder's configured instruction made its conversation cease to be current (`settings-drift.json`).
 The ledger then accepted Done on an unanswered intent and left its question parked.
@@ -240,7 +242,7 @@ After independent review, deliver one pull request with auto-merge under [[relea
 4. At adoption, decide whether and how to present Playbook's advertised `investigate:<n>` and `close-delivered` actions separately from Drop, which invokes only `give-up` [[core-service-98](../packages/core-service.md#core-service-98)]. Remove the Playbook 20 hold in `docs/storage.md` and keep the session guidance.
    - Add a **Breaking** entry under `[Unreleased]` in `CHANGELOG.md` before shipping. Tell users to restore interrupted turns, answer questions and finish or drop parked work on 20 before upgrading. Conversations with the changed built-ins require a new session on 21.
    - For managed built-in upgrades, explain the change and offer a new conversation without suggesting users change settings back. Preserve that option for reversible settings changes.
-   - Walk through a refused Restore in the browser. Check the blocked composer and available recovery and Drop controls. Switch conversations, inspect Up next and check whether automatic advancement resends work already recorded.
+   - Walk through a refused Restore in the browser. Check the blocked composer and available recovery and Drop controls. Switch conversations and inspect Up next. With a live provider in a disposable project, finish a different intent and check whether the automatically resent request repeats the interrupted call's recorded project change. Before shipping, decide whether to hold automatic advancement after a refused Restore.
 5. In a clean copy regenerate the lock with `npm install --package-lock-only --ignore-scripts`, run `npm ci` and stage the installed built-ins with `node packages/core/scripts/stage-builtins.mjs`. Recapture machine graphs, parked failures and the scripted browser failure. Run `npm run test:dependencies`, `npm run prepush` and `npm run test:affected`. Verify the job-hint tests run on the published set and repeat the paired audit with the registry CLI and embedded SDK.
    - Update both proposal matchers in `packages/core/src/testing/develop-run.ts` for the new DECIDE prompts. Script DEV's required IR and implementation phases in place of the direct commit, check call counts and run both journeys in `e2e/tests/dispatch.spec.ts`.
    - Verify the shared question script in `e2e/tests/relay.spec.ts` as well as the core question and Drop tests.
