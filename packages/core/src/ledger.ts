@@ -1232,6 +1232,9 @@ export function foldLedgerDetail(sources: LedgerSources): {
     // the rule this fold has always had.
     const recovery = sources.recovery?.(bound.sessionId);
     const question = recovery ? questions.find((park) => park.runId !== recovery.runId) : questions[0];
+    // Closing as dropped follows the attributed park, even when a stopped
+    // follow-up raises no interruption and an earlier finish still stands.
+    const target = controlPark("question", question) ?? controlPark("failure", failures[0]);
     const lastError = standingFailure(effectiveRuntimeErrors(bound.sessionId, bound.turnId, endTurnId), failures, recovery);
     const failureStands =
       lastError !== undefined &&
@@ -1246,10 +1249,7 @@ export function foldLedgerDetail(sources: LedgerSources): {
       attention.push({
         band: "interrupted",
         kind: "failure",
-        // A reply can fail while a question waits. Even a failure park
-        // left by a stop still requires an ending on close (core-service-46).
-        ...failureContext(intentTitle(intent), lastError, conditions.failureCause,
-          controlPark("question", question) ?? controlPark("failure", failures[0])),
+        ...failureContext(intentTitle(intent), lastError, conditions.failureCause, target),
         intentId: intent.id,
         projectId: intent.projectId,
         sessionId: bound.sessionId,
@@ -1303,6 +1303,7 @@ export function foldLedgerDetail(sources: LedgerSources): {
       attention.push({
         band: "finished",
         kind: "finish",
+        ...(target ? { controlPark: target } : {}),
         intentId: intent.id,
         title: intentTitle(intent),
         projectId: intent.projectId,

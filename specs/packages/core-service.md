@@ -496,8 +496,8 @@ When a client sends `ledger.get`, the core service shall reply with the cross-pr
   - For a question, take `questionExcerpt` from the first visible nonempty `captain_reply` in its originating turn while that question is pending, as displayed in the conversation [[run-view-9](run-view.md#run-view-9)].
   - Strip formatting while keeping visible literals such as angle-bracketed names and comments, collapse whitespace and limit the excerpt to 240 Unicode code points including a final ellipsis on truncation.
   - Omit the excerpt without an attributable reply, including where only raw question telemetry exists.
-  - If a failure outside a park outranks a pending question or the intent still owns a stopped run, carry the park for controls separately with its reason and recorded run, playbook and turn identifiers where known. The failure keeps its own cause and onset [[core-service-46](#core-service-46)].
   - Use the trimmed first line of the intent's display title (including attachment names when the text is empty) or the opening turn as the attention title, limited to 80 Unicode code points including a final ellipsis on truncation, leaving stored text, session and work titles [[core-service-32](#core-service-32)] and finished entries unchanged.
+- when the run that must end on a dropped close [[core-service-46](#core-service-46)] is separate from the entry's own facts, carry its park for controls with its reason and recorded run, playbook and turn identifiers where known. This includes a pending question under a later failure and a stopped follow-up to a finished intent. Preserve the entry's own band, onset and turn.
 - from acceptance of a recovery through settlement and release publication [[core-service-98](#core-service-98)], omit only the target run's failure from attention and its count, even if that run fails again during the turn ([DR-264](../decisions/264-what-needs-attention.md)).
   - Match the run within its session. Its intent reads Working absent another interruption, including before the turn starts and after it finishes while release is publishing.
   - A refusal, ordinary Boss turn, investigation or ending grants no such exception.
@@ -1213,6 +1213,7 @@ When a protocol integration suite drives real-core sessions through question and
 | raw pending-question text, an unrelated Captain reply before the park or in a later turn, or hidden traffic without an attributable Captain relay | no excerpt is fabricated from those records [[core-service-49](#core-service-49)] |
 | a missing run identity, playbook, step or cause | each missing fact stays absent [[core-service-49](#core-service-49)] and an unidentified park carries no investigation [[core-service-32](#core-service-32)] |
 | a nested failure, including one under an adopted root | the summary and entry use the same current leaf trace id, with investigation offered only for its containing root [[core-service-32](#core-service-32)] [[core-service-49](#core-service-49)] |
+| a finished dispatch followed by a turn stopped with a failed run parked | the single Finished entry keeps the delivered turn, title, onset and badge contribution, counts both turns and carries the stopped run separately for controls [[core-service-49](#core-service-49)] |
 | an error outside a park while a question stands or a stopped run remains tied to the intent | the failure entry retains the separate control target as well as the error's own facts [[core-service-49](#core-service-49)] |
 | a restore restates a failed run and records another failure in the same turn, or records two newly failed runs together | each run keeps its own onset and identity, including when only one remains parked [[core-service-49](#core-service-49)] [[core-service-82](#core-service-82)] |
 | an attachment-only intent interrupted by a question or failure | the bounded display title names its attachments [[core-service-49](#core-service-49)] |
@@ -1434,12 +1435,12 @@ When an integration suite parks a real session's run in its recoverable failure 
 
 #### core-service-166
 
-Where a dispatched intent has a queued successor and its run is parked in failure, when the integration suite exercises investigation through the real shell over the protocol, it shall verify the unavailable case on a shell without investigation and the remaining cases where the shell advertises it:
+Where a dispatched intent has a queued successor and its run is parked in failure, when the integration suite exercises investigation through the real shell over the protocol, it shall verify refusals before a turn on every shell, including refusal when investigation is unavailable, and the remaining cases only when the shell advertises investigation:
 
 | Case | Expected result |
 | --- | --- |
 | Shell advertises no investigation | the summary carries none and a request for one is refused before a turn or agent call [[core-service-32](#core-service-32)] [[core-service-98](#core-service-98)] |
-| Settlement and core restart | the summary preserves the separate investigation with its exact id, label, standing and reason where supplied, and the target run identity [[core-service-32](#core-service-32)] [[core-service-91](#core-service-91)] |
+| Settlement and core restart with an advertised investigation | the summary preserves the separate investigation with its exact id, label, standing and reason where supplied, and the target run identity [[core-service-32](#core-service-32)] [[core-service-91](#core-service-91)] |
 | Investigation sent as ending or recovery, missing either id, stale action or mismatched run | refusal before a turn or agent call writes no control marker [[core-service-98](#core-service-98)] and leaves the original failure and intent standing [[core-service-49](#core-service-49)] |
 | Advertised investigation for the matching run | Playbook calls the scripted model for read-only diagnosis, the turn keeps the runtime's exact label and the Captain thread shows the diagnosis [[core-service-98](#core-service-98)] |
 | During and after investigation | the failed run keeps its onset, cause and attention [[core-service-49](#core-service-49)], with no recovery, ending, dispatch stamp, verdict [[core-service-98](#core-service-98)] or dispatch of the queued successor [[core-service-94](#core-service-94)] |

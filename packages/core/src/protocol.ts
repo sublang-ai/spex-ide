@@ -1017,8 +1017,8 @@ export interface AttentionEntry {
   kind: "question" | "failure" | "finish" | "review";
   /** The failure itself parked a run (dashboard-53, DR-062). */
   parked?: true;
-  /** A turn can fail outside a park while a run still awaits action.
-   * Keep the controls' target separate from that error's own facts. */
+  /** A failed reply or a finish before a stopped follow-up can still
+   * own a park. Keep its control target separate from the entry's facts. */
   controlPark?: { reason: "question" | "failure"; runId?: string; playbookId?: string; turnId?: number };
   /** The parked failure's own cause, where the runtime attached one
    * (core-service-49, DR-075): the row phrases it rather than saying

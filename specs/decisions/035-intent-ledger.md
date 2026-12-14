@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted (2026-08-28), revised (2026-12-13).
+Accepted (2026-08-28), revised (2026-12-14).
 Amends [DR-009](009-at-hand-interaction.md), [DR-011](011-project-workspace.md).
 Amended by [DR-036](036-file-state-store.md), [DR-038](038-history-is-done-work.md), [DR-051](051-runtime-held-for-a-turn.md), [DR-059](059-issue-delivery-through-dev.md), [DR-062](062-ending-a-failed-workflow.md), [DR-066](066-every-summons-has-a-door.md), [DR-077](077-up-next-is-a-committed-queue.md), [DR-085](085-boss-talks-through-captain.md), [DR-103](103-the-home-and-its-groups.md), [DR-119](119-an-answer-continues-its-intent.md), [DR-134](134-execution-ownership.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-264](264-what-needs-attention.md).
 
@@ -93,7 +93,9 @@ A turn that finishes reporting an engagement failure interrupts rather than fini
 Drop is a verdict on a worked intent; Done requires a finish, because confirming work that never ran would falsify the ledger; an intent dropped before it was worked leaves the ledger without a trace ([DR-038](038-history-is-done-work.md)).
 
 **A verdict shows the next.**
-Each finished intent's delivery card sits at its own turn's end in the thread — the intent's title, its provenance chip, Confirm foremost, Drop beside — and on either verdict it resolves in place into the project's next intent, its standing and Start as Up next shows them ([DR-077](077-up-next-is-a-committed-queue.md)).
+Each finished intent's delivery card sits at its own turn's end in the thread with the intent's title, its provenance chip and Confirm foremost.
+Beside Confirm, a parked follow-up takes End run. Otherwise the card offers Drop ([DR-038](038-history-is-done-work.md)).
+On either verdict it resolves in place into the project's next intent, its standing and Start as Up next shows them ([DR-077](077-up-next-is-a-committed-queue.md)).
 The two doorways name the next as well: the Captain home names the queue head, and the attention queue's all-clear state names the globally next head, first by sidebar order, with plain all-clear copy when nothing waits [[dashboard-8](../packages/dashboard.md#dashboard-8)].
 
 **The Dashboard reads as one question, top to bottom.**

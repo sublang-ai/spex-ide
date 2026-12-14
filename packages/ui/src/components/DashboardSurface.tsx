@@ -25,7 +25,7 @@ import { useAppStore } from "../state/store.js";
 import { causePhrase, FAILURE_CATALOGUE } from "../lib/failure-catalogue.js";
 import { absoluteTitle, duration, relativeAge } from "../lib/time.js";
 import { i18n } from "../i18n.js";
-import { intentTitle } from "./DeliveryCard.js";
+import { FinishedEndRun, finishedEnding, intentTitle } from "./DeliveryCard.js";
 import { Rich } from "./Rich.js";
 import { entryPark, parkRestriction } from "./EndRun.js";
 import { controlBlock, ParkedActions, submitParkedControl } from "./ParkedActions.js";
@@ -222,6 +222,7 @@ function entryKey(entry: AttentionEntry) {
 
 function AttentionRow({
   entry,
+  ending,
   projectName,
   now,
   onOpen,
@@ -230,6 +231,7 @@ function AttentionRow({
   onClosed,
 }: {
   entry: AttentionEntry;
+  ending?: ReturnType<typeof finishedEnding>;
   projectName: string;
   now: number;
   onOpen: (destination?: "diagnosis" | "reply") => void;
@@ -244,12 +246,11 @@ function AttentionRow({
   const [confirmDrop, setConfirmDrop] = useState(false);
   const tone = entryTone(entry);
   const muted = TONE_MUTED[tone];
-  // A verdict is one click by design (DR-038): Confirm and Drop both
-  // act on the click, and the History row is the record of it.
   const close = (as: "done" | "dropped") => {
     setBusy(as);
     setError(undefined);
-    void onClose(as)
+    const result = as === "dropped" && ending ? ending.submit() : onClose(as);
+    void result
       .then(onClosed, (cause: Error) => setError(cause.message))
       .finally(() => setBusy(undefined));
   };
@@ -275,7 +276,7 @@ function AttentionRow({
       data-tone={tone}
       className={`rounded-lg border py-2.5 text-sm ${TONE_ROW[tone]} ${interrupted
         ? "min-w-0 px-2 [overflow-wrap:anywhere] @xs:px-4"
-        : "@container flex items-center gap-3 px-4"}`}
+        : `@container flex items-center gap-3 px-4 ${ending ? "flex-wrap" : ""}`}`}
     >
       {interrupted ? (
         <Interruption entry={entry} projectName={projectName} now={now} onOpen={onOpen} onClosed={onClosed} />
@@ -377,7 +378,7 @@ function AttentionRow({
                   comment: "verdict control: accept the delivered work",
                 })}
           </button>
-          <button
+          {!ending && <button
             type="button"
             disabled={busy !== undefined}
             data-testid={`attention-drop-${entry.intentId}`}
@@ -393,9 +394,14 @@ function AttentionRow({
                   id: "Drop",
                   comment: "verdict control: let this work go, unaccepted",
                 })}
-          </button>
+          </button>}
         </span>
       ) : null}
+      {ending && (
+        <span className="basis-full">
+          <FinishedEndRun ending={ending} busy={busy} testId={`attention-end-${entry.intentId}`} onEnd={() => close("dropped")} />
+        </span>
+      )}
       {interruptedIntent ? (
         <span className="mt-1 flex flex-wrap items-center gap-1.5">
           {error && <span role="alert" className="w-full text-xs">
@@ -741,6 +747,9 @@ export function DashboardSurface({
             <AttentionRow
               key={entryKey(entry)}
               entry={entry}
+              ending={entry.controlPark && entry.kind === "finish" ? finishedEnding(entry,
+                sessions.find((session) => session.id === entry.sessionId), connection === "open",
+                !!views[entry.sessionId]?.turnActive) : undefined}
               projectName={projectName(entry.projectId)}
               now={now}
               onOpen={(destination) => {

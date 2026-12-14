@@ -3,23 +3,27 @@
 
 // The intent delivery card (run-view-87, DR-035): a first-class
 // settled card at the intent's final finished turn — title, provenance
-// chip, run stats, Confirm foremost with Drop beside — resolving in
+// chip, run stats, Confirm foremost with Drop or End run beside — resolving in
 // place into the project's queue reading once the verdict lands. The
 // source chip (run-view-89) lives here too, shared with the Boss bubble
 // that dispatched the intent.
 
 import { useState } from "react";
 import type {
+  AttentionEntry,
   DerivedIntent,
   IntentInfo,
   IntentSource,
   IntentStats,
+  SessionInfo,
 } from "@sublang/spex-core/protocol";
 
 import { duration } from "../lib/time.js";
 import { contentTitle } from "../lib/message-content.js";
 import { i18n } from "../i18n.js";
 import { Rich } from "./Rich.js";
+import { EndRun, endRun, parkRestriction } from "./EndRun.js";
+import { controlBlock } from "./ParkedActions.js";
 import {
   QueuedMark,
   QueueStandingPhrase,
@@ -125,8 +129,35 @@ export function statsLine(stats?: IntentStats): string | undefined {
   return parts.join(" · ");
 }
 
+/** A stopped follow-up can leave both the earlier finish and a parked
+ * run. The two verdict surfaces must target that same run on close. */
+export function finishedEnding(
+  entry: AttentionEntry | undefined, session: SessionInfo | undefined, connected: boolean, active: boolean,
+) {
+  if (entry?.kind !== "finish" || !entry.intentId || !entry.controlPark) return;
+  const { intentId, sessionId, controlPark } = entry;
+  return {
+    runId: controlPark.runId,
+    restriction: session && parkRestriction(session),
+    blocked: controlBlock(connected, session?.turnActive ?? active),
+    submit: () => endRun({ id: sessionId }, intentId, controlPark.runId),
+  };
+}
+
+export function FinishedEndRun({ ending, busy, testId, onEnd }: {
+  ending: NonNullable<ReturnType<typeof finishedEnding>>;
+  busy?: "done" | "dropped" | "reviewed";
+  testId: string;
+  onEnd: () => void;
+}) {
+  if (ending.restriction) return <span className="text-xs">{ending.restriction}</span>;
+  return <EndRun key={ending.runId} linked testId={testId} onEnd={onEnd}
+    disabled={!!ending.blocked || busy === "done"} busy={busy === "dropped"} blocked={ending.blocked} />;
+}
+
 export function DeliveryCard({
   derived,
+  ending,
   closed,
   live,
   ownsConversation,
@@ -137,6 +168,7 @@ export function DeliveryCard({
 }: {
   /** The finished intent as the ledger last derived it. */
   derived: DerivedIntent;
+  ending?: ReturnType<typeof finishedEnding>;
   /** True once the verdict landed and the intent left the open fold:
    * the card resolves in place into the project's queue reading. */
   closed: boolean;
@@ -151,6 +183,7 @@ export function DeliveryCard({
   onQueueNext(text: string): Promise<void>;
 }) {
   const [busy, setBusy] = useState<"done" | "dropped">();
+  const [error, setError] = useState<string>();
   const [starting, setStarting] = useState(false);
   const [adding, setAdding] = useState(false);
   const [addText, setAddText] = useState("");
@@ -161,15 +194,13 @@ export function DeliveryCard({
     : i18n._("This session has ended — the replay is read-only");
   const publishedNext = next?.next ? next : undefined;
 
-  // A verdict rules on the intent, not on the session: it is legal on
-  // any open intent and reads no runtime state, so it stays takeable
-  // in a conversation the core cannot continue — the Dashboard row
-  // takes the very same act (dashboard-53, run-view-87).
   function verdict(as: "done" | "dropped"): void {
     if (busy) return;
     setBusy(as);
-    void onClose(as)
-      .catch(() => {})
+    setError(undefined);
+    const close = as === "dropped" && ending ? ending.submit() : onClose(as);
+    void close
+      .catch((cause: Error) => setError(cause.message))
       .finally(() => setBusy(undefined));
   }
 
@@ -327,7 +358,8 @@ export function DeliveryCard({
           {stats}
         </div>
       ) : null}
-      <div className="flex items-center gap-2">
+      {error && <span role="alert" className="text-xs">{error}</span>}
+      <div className={`flex items-center gap-2 ${ending ? "flex-wrap" : ""}`}>
         <button
           type="button"
           data-testid="delivery-confirm"
@@ -345,7 +377,9 @@ export function DeliveryCard({
                 comment: "verdict control: accept the delivered work",
               })}
         </button>
-        <button
+        {ending ? (
+          <FinishedEndRun ending={ending} busy={busy} testId="delivery-end" onEnd={() => verdict("dropped")} />
+        ) : <button
           type="button"
           data-testid="delivery-drop"
           disabled={Boolean(busy)}
@@ -361,7 +395,7 @@ export function DeliveryCard({
                 id: "Drop",
                 comment: "verdict control: let this work go, unaccepted",
               })}
-        </button>
+        </button>}
         {ownsConversation ? (
           <span className="min-w-0 truncate text-xs text-neutral-500 dark:text-neutral-500">
             {i18n._("A follow-up message continues this intent.")}

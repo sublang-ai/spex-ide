@@ -1881,6 +1881,64 @@ describe("run-view-94/87: the delivery card and confirm-pulls-next", () => {
     setClientForTests(undefined);
   });
 
+  function finishedWithStop(): LedgerState {
+    return { intents: [FINISHED], badge: 1, attention: [{
+      kind: "finish", band: "finished", intentId: "i1", projectId: "p1", sessionId: "s1",
+      title: FINISHED.intent.text, since: 1500, turnId: 1,
+      controlPark: { reason: "failure", runId: "t-fail", turnId: 14, playbookId: "code" },
+    }] };
+  }
+
+  test.each(["delivery-card-i1", "failed-workflow"])("a stopped follow-up remains linked on %s", async (surface) => {
+    seedLedger(finishedWithStop());
+    servedLedger = EMPTY_LEDGER;
+    // Stop immediately after the move into failure, before the Captain
+    // reports an error or finishes the follow-up.
+    renderRunWith([...TURN_ONE, ...MACHINE_FAILED.filter((item) => item.seq <= 705), {
+      seq: 706, record: { type: "turn_aborted", turnId: 14, timestamp: 14_011,
+        reason: "aborted by the Boss" } as TmuxPlayRecord,
+    }], {
+      session: { ...SESSION, parked: { ...PARKED_FAILURE, runId: "t-fail" } },
+    });
+    const card = within(screen.getByTestId(surface));
+    expect(screen.queryByTestId("delivery-drop")).toBeNull();
+    expect(screen.getByTestId("delivery-confirm")).toBeTruthy();
+    const end = () => card.getByRole("button", { name: "End run" });
+    fireEvent.click(end());
+    expect(card.getByText("Your commits, branch and conversation stay.")).toBeTruthy();
+    expect(card.getByText("This run cannot resume. The linked intent will close as dropped.")).toBeTruthy();
+    fireEvent.click(card.getByRole("button", { name: "Keep" }));
+    expect(command).not.toHaveBeenCalledWith("intent.close", expect.anything());
+    fireEvent.click(end());
+    await act(async () => fireEvent.click(end()));
+    expect(command.mock.calls.filter(([type]) => type === "intent.close" || type === "session.control"))
+      .toEqual([["intent.close", { intentId: "i1", as: "dropped", expectedRunId: "t-fail" }]]);
+    expect(screen.getByTestId("delivery-card-i1").getAttribute("data-settled")).toBe("1");
+  });
+
+  test("a refused ending leaves the finished delivery and its reason in place", async () => {
+    seedLedger(finishedWithStop());
+    renderRunWith(TURN_ONE);
+    const card = within(screen.getByTestId("delivery-card-i1"));
+    command.mockRejectedValueOnce(new Error("The parked run has changed."));
+    fireEvent.click(card.getByRole("button", { name: "End run" }));
+    await act(async () => fireEvent.click(card.getByRole("button", { name: "End run" })));
+    expect(card.getByRole("alert").textContent).toBe("The parked run has changed.");
+    expect(card.getByRole("button", { name: "End run" })).toBeTruthy();
+    expect(card.queryByRole("button", { name: "Drop" })).toBeNull();
+    expect(command).toHaveBeenCalledWith("intent.close", { intentId: "i1", as: "dropped", expectedRunId: "t-fail" });
+  });
+
+  test("history keeps Confirm but cannot end a stopped follow-up from the delivery card", () => {
+    seedLedger(finishedWithStop());
+    renderRunWith(TURN_ONE, { readOnly: true, session: { ...SESSION, live: false, continuable: false,
+      continuationReason: "This session has no runtime." } });
+    const card = within(screen.getByTestId("delivery-card-i1"));
+    expect(card.getByText("This session has no runtime.")).toBeTruthy();
+    expect(card.queryByRole("button", { name: /^(End run|Drop)$/ })).toBeNull();
+    expect((card.getByRole("button", { name: "Confirm" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   test("a trailing line repeating the source URL leaves the bubble", () => {
     const url = "https://github.com/acme/demo/issues/7";
     const withUrl = TURN_ONE.map((entry, index) =>

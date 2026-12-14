@@ -4654,7 +4654,7 @@ for (const linked of [true, false]) {
   });
 }
 
-test("core-service-164: a later error cannot turn a stopped run's ending into a plain verdict", () => {
+test("core-service-164: a stopped follow-up preserves its finish and a later error keeps the stopped run's control target", () => {
   const { store, projectId } = newProjectStore();
   addSession(store, projectId, "s1");
   queueIntent(store, projectId, "Q");
@@ -4664,10 +4664,27 @@ test("core-service-164: a later error cannot turn a stopped run's ending into a 
   beginTurn(store, "s1", 2, "Continue", 2000);
   moveRun(store, "s1", 2, 2100, "coding", "failed", "stopped");
   abortStoredTurn(store, "s1", 2, 2200, BOSS_ABORT_REASON);
+  const lanes = [lane("s1", projectId, false)];
+  const stopped = fold(store, lanes);
+  assert.equal(stateOf(stopped, "Q").state, "finished");
+  assert.equal(stopped.badge, 1);
+  assert.deepEqual(stopped.attention, [{
+    band: "finished",
+    kind: "finish",
+    intentId: uid("Q"),
+    title: "Intent Q",
+    projectId,
+    sessionId: uid("s1"),
+    turnId: 1,
+    since: 1500,
+    stats: { turns: 2, elapsedMs: 500 },
+    controlPark: { reason: "failure", runId: "stopped", playbookId: "code", turnId: 2 },
+  }]);
+
   beginTurn(store, "s1", 3, "What happened?", 3000);
   append(store, "s1", { type: "runtime_error", turnId: 3, timestamp: 3100, message: "failed" });
   finishTurn(store, "s1", 3, 3200);
-  const [entry] = fold(store, [lane("s1", projectId, false)]).attention;
+  const [entry] = fold(store, lanes).attention;
   assert.ok(entry);
   assert.deepEqual([entry.intentId, entry.kind, entry.turnId, entry.since, entry.parked],
     [uid("Q"), "failure", 3, 3100, undefined]);

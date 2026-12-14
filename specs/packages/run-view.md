@@ -1059,8 +1059,9 @@ When Start is activated on a queued intent, the run view shall stage the intent'
 
 #### run-view-87
 
-When a dispatched intent's final turn ends finished, the run view shall render the intent's delivery card at that turn's end in the Captain thread — a first-class settled card carrying the intent's title, its provenance chip where the intent carries a source, a run-stats line, and a primary Confirm control with Drop beside it ([DR-035](../decisions/035-intent-ledger.md)):
+While a dispatched intent stands finished [[core-service-49](core-service.md#core-service-49)], the run view shall render the intent's delivery card at the end of its attributed turns in the Captain thread — a first-class settled card carrying the intent's title, its provenance chip where the intent carries a source, a run-stats line, and a primary Confirm control ([DR-035](../decisions/035-intent-ledger.md)):
 
+- beside Confirm, offer Drop only when the intent has no parked run. A parked follow-up instead takes End run with the same ownership, recovery and history restrictions as the working line [[run-view-113](#run-view-113)], the retained-work line [[run-view-210](#run-view-210)] and inline confirmation [[run-view-211](#run-view-211)]. The confirmed ending targets the linked run [[run-view-112](#run-view-112)]. A refusal leaves the card open with the reason.
 - the run-stats line folds from the intent's own turns — its review rounds foremost, omitted when zero, then its turn count and its elapsed time from dispatch to the last turn's end, in the duration vocabulary [[run-view-145](#run-view-145)] — so the verdict is informed before the click;
 - the provenance chip with a canonical URL is a link that opens outside the page — a new browsing context, with no referrer — so the session never navigates away, and the same chip is the one the bound turn's bubble wears [[run-view-89](#run-view-89)];
 - the card says visibly that a follow-up message continues the intent only while it is the newest open dispatched intent owning the conversation [[run-view-90](#run-view-90)]; a successor admitted by clean settlement leaves this card and its verdict controls in place ([DR-077](../decisions/077-up-next-is-a-committed-queue.md));
@@ -1068,7 +1069,7 @@ When a dispatched intent's final turn ends finished, the run view shall render t
 - the visible Start label stays short while its accessible name identifies that queued intent ([DR-041](../decisions/041-chrome-that-fits.md));
 - only when the project queue holds no row does the card resolve into the inline add affordance;
 - the resolved row's queued-intent title and its standing phrase share its sole shrinkable text region and one line at and above the `@md` container step, each truncating with its full text in its title; below `@md` the phrase takes its own line within that region, while the `Queued` mark and available Start remain visible ([DR-041](../decisions/041-chrome-that-fits.md));
-- in an ended session the card replays identically from the stored fold [[run-view-14](#run-view-14)], its verdict controls still live wherever the intent is open — the ruling reads no runtime state and the Dashboard row takes the same act [[dashboard-56](dashboard.md#dashboard-56)] — and any resolved-card Start or add is inert there, a new turn being what it needs.
+- in an ended session the card replays identically from the stored fold [[run-view-14](#run-view-14)], its independent verdicts still available on open intents as on the Dashboard [[dashboard-56](dashboard.md#dashboard-56)], and any resolved-card Start or add is inert there, a new turn being what it needs.
 
 #### run-view-88
 
@@ -1505,7 +1506,8 @@ Where a replayed fixture stream dispatches a queued intent whose turn then ends 
 - while the intent is open, the working line above the composer names it [[run-view-90](#run-view-90)];
 - with no parked run, Drop on the working line asks its inline confirm, Keep leaves it open with focus back on the control, success sends one close-as-dropped command and hands focus to the enabled composer or its outcome notice, readiness taking focus from that notice only while it retains focus, another chosen control keeping focus and a refusal preserving the line with its reason [[run-view-113](#run-view-113)];
 - with a failed or question-parked run, the working line reads End run and uses the same finality, linked dropped verdict, Keep and one-command ending as the notice [[run-view-113](#run-view-113)] [[run-view-112](#run-view-112)];
-- the delivery card at the final turn's end carries the intent's title, its provenance chip, its review rounds, turn count, and elapsed time, a primary Confirm with Drop beside, and the visible follow-up note [[run-view-87](#run-view-87)];
+- after a stopped follow-up, the delivery card keeps Confirm and offers End run or shows the restriction, with no Drop. The card and the notice both confirm before ending the same linked run. A refusal preserves the card with the reason [[run-view-87](#run-view-87)] [[run-view-112](#run-view-112)].
+- the delivery card for work with no park carries the intent's title, its provenance chip, its review rounds, turn count, and elapsed time, a primary Confirm with Drop beside, and the visible follow-up note [[run-view-87](#run-view-87)];
 - while a clean-settlement successor runs, the earlier card retains Confirm and Drop, loses its follow-up note, and confirming it neither starts another turn nor changes the successor's attribution [[run-view-87](#run-view-87)];
 - giving a verdict sends a close command over the protocol and resolves the card in place into the project's next queued intent carrying `Queued` and its published scheduling phrase, with Start only in a manual-ready fixture and its accessible name identifying that intent [[run-view-87](#run-view-87)];
 - with an empty fixture queue, the card resolves into the inline add affordance instead [[run-view-87](#run-view-87)];

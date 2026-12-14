@@ -34,13 +34,13 @@ import { currentLocale, i18n } from "../i18n.js";
 import { ParkedRun } from "./ParkedRun.js";
 import { Composer } from "./Composer.js";
 import { sessionAttachmentKey, useComposerAttachments } from "../lib/useComposerAttachments.js";
-import { DeliveryCard } from "./DeliveryCard.js";
+import { DeliveryCard, finishedEnding } from "./DeliveryCard.js";
 import { InlineConfirm } from "./InlineConfirm.js";
 import { MediaOwnerProvider } from "./StoredMedia.js";
 import { PlayerPane } from "./PlayerPane.js";
 import { AgentSettingsPopover } from "./AgentSettings.js";
 import { sessionAgents } from "../lib/session-agents.js";
-import { endRun, intentPark, ownershipReason } from "./EndRun.js";
+import { endRun, entryPark, intentPark, ownershipReason } from "./EndRun.js";
 import { submitParkedControl } from "./ParkedActions.js";
 import { WorkingLine } from "./WorkingLine.js";
 import { parkedRun, type MachineFrame } from "../lib/machine-frames.js";
@@ -492,6 +492,8 @@ export function RunView({
         node: (
           <DeliveryCard
             derived={entry}
+            ending={finishedEnding(ledger?.attention.find((item) => item.intentId === entry.intent.id),
+              session, connected, view.turnActive)}
             closed={!stillOpen}
             live={!readOnly}
             ownsConversation={to === Number.POSITIVE_INFINITY}
@@ -512,6 +514,8 @@ export function RunView({
     delivered,
     dispatchTurns,
     view.captain,
+    view.turnActive,
+    connected,
     ledger,
     nextUp,
     session,
@@ -800,6 +804,14 @@ export function RunView({
     (recordedPark && !attentionEntries.some((entry) => entry.sessionId === session.id)
       ? {runId: session.parked?.runId} : undefined)
   );
+  // A stopped follow-up still belongs to its finished intent even
+  // though there is no working line. Match the notice's own run.
+  const noticeRunId = session.parked?.runId ?? parked?.frame.traceSessionId;
+  const noticeOwner = noticeRunId && attentionEntries.find((entry) =>
+    entry.intentId && entry.sessionId === session.id && entryPark(entry)?.runId === noticeRunId);
+  const linkedIntent = noticeOwner ? noticeOwner.intentId :
+    servedPark && (!noticeRunId || !servedPark.runId || servedPark.runId === noticeRunId)
+      ? workingIntent?.intent.id : undefined;
   const parkedCommand = parked
     ? playbooks?.find((entry) => entry.id === parked.frame.playbookId)?.command
     : undefined;
@@ -986,7 +998,7 @@ export function RunView({
               command={parkedCommand}
               step={parked.frame.lastFired?.from}
               name={names}
-              linked={!!servedPark}
+              linked={!!linkedIntent}
               playbookId={parked.frame.playbookId}
               state={parked.frame.active ?? undefined}
               parked={session.parked}
@@ -996,8 +1008,9 @@ export function RunView({
               turnActive={view.turnActive || !!session.turnActive}
               focusActions={attention === "failure" && (focusTurn !== undefined || focusAt !== undefined)}
               onControl={(control) => submitParkedControl(
-                session.id, session.parked, servedPark ? workingIntent?.intent.id : undefined,
-                control.kind === "ending" ? servedPark?.runId : session.parked?.runId, control,
+                session.id, session.parked, linkedIntent,
+                control.kind === "ending" && linkedIntent
+                  ? (noticeOwner ? noticeRunId : servedPark?.runId) : session.parked?.runId, control,
               )}
             />
           ) : null}

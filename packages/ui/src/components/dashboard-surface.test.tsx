@@ -503,6 +503,48 @@ describe("dashboard-1/2/3/35: the two-band attention queue", () => {
     expect(screen.queryByTestId("attention-drop-s7")).toBeNull();
   });
 
+  test("dashboard-15: a stopped follow-up keeps Confirm but requires End run on its finished row", async () => {
+    const entry = { ...ATTENTION.find((item) => item.intentId === "id1")!,
+      controlPark: { reason: "failure" as const, runId: "stopped", turnId: 10 } };
+    const ledger = { intents: [], attention: [entry], badge: 1 };
+    seed({ ledger, stagedIntents: { s3: { intentId: "later", title: "Still queued" } } });
+    ledgerMock(ledger);
+    renderSurface();
+    const row = within(screen.getByTestId("attention-id1-finish"));
+    expect(row.getByRole("button", { name: "Confirm" })).toBeTruthy();
+    expect(row.queryByRole("button", { name: "Drop" })).toBeNull();
+    const end = () => row.getByRole("button", { name: "End run" });
+    fireEvent.click(end());
+    expect(row.getByText("Your commits, branch and conversation stay.")).toBeTruthy();
+    expect(row.getByText("This run cannot resume. The linked intent will close as dropped.")).toBeTruthy();
+    const keep = row.getByRole("button", { name: "Keep" });
+    expect(document.activeElement).toBe(keep);
+    fireEvent.click(keep);
+    expect(document.activeElement).toBe(end());
+    expect(callsOf("intent.close")).toEqual([]);
+    fireEvent.click(end());
+    await act(async () => fireEvent.click(end()));
+    expect(callsOf("intent.close")).toEqual([{ intentId: "id1", as: "dropped", expectedRunId: "stopped" }]);
+    expect(callsOf("session.control")).toEqual([]);
+    expect(useAppStore.getState().stagedIntents.s3).toBeUndefined();
+    expect(screen.queryByTestId("attention-id1-finish")).toBeNull();
+  });
+
+  test("dashboard-15: history blocks a finished run's ending but permits its independent Confirm", async () => {
+    const entry = { ...ATTENTION.find((item) => item.intentId === "id1")!,
+      controlPark: { reason: "failure" as const, runId: "stopped" } };
+    const ledger = { intents: [], attention: [entry], badge: 1 };
+    seed({ ledger, sessions: [{ id: "s3", projectId: entry.projectId, live: false, continuable: false,
+      continuationReason: "The runtime cannot continue this session." }] });
+    ledgerMock(ledger);
+    renderSurface();
+    const row = within(screen.getByTestId("attention-id1-finish"));
+    expect(row.getByText("The runtime cannot continue this session.")).toBeTruthy();
+    expect(row.queryByRole("button", { name: /^(End run|Drop)$/ })).toBeNull();
+    await act(async () => fireEvent.click(row.getByRole("button", { name: "Confirm" })));
+    expect(callsOf("intent.close")).toEqual([{ intentId: "id1", as: "done" }]);
+  });
+
   test("Confirm closes done with an in-frame busy state; Drop acts on the click", async () => {
     seed({ ledger: { intents: [], attention: ATTENTION, badge: 6 } });
     let settleClose!: () => void;
@@ -945,7 +987,11 @@ describe("dashboard-15/16: interrupted cards", () => {
     expect(within(row(entry)).getByTestId("attention-age").textContent).toBe("1m ago");
     expect(useAppStore.getState().ledger?.badge).toBe(1);
     await act(async () => fireEvent.click(within(row(entry)).getByRole("button", { name: "Investigate" })));
-    expect(callsOf("session.control").at(-1)).toEqual({ sessionId: session.id, kind: "investigation", actionId: INVESTIGATE.id, expectedRunId: "r-card" });
+    expect(callsOf("session.control")).toEqual([
+      { sessionId: session.id, kind: "recovery", actionId: RETRY.id, expectedRunId: "r-card" },
+      { sessionId: session.id, kind: "investigation", actionId: INVESTIGATE.id, expectedRunId: "r-card" },
+    ]);
+    expect(callsOf("turn.submit")).toEqual([]);
     expect(onOpenSession).toHaveBeenCalledWith(session.id);
     expect(within(row(entry)).getByTestId("attention-title").textContent).toBe("Opening request");
     expect(useAppStore.getState().ledger?.badge).toBe(1);

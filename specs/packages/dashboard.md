@@ -87,7 +87,7 @@ While an attention entry is displayed, when its clearing condition arrives, the 
 | Entry | Clears on |
 | --- | --- |
 | Interrupted intent | its interruption resolving [[dashboard-10](#dashboard-10)], or a verdict closing the intent [[dashboard-56](#dashboard-56)], with End run on parked work taking the dropped verdict in the same act [[dashboard-13](#dashboard-13)], or the core temporarily setting aside that failure on accepting its recovery [[core-service-49](core-service.md#core-service-49)] |
-| Finished intent | a verdict — Confirm or Drop — closing the intent |
+| Finished intent | a verdict closing the intent [[dashboard-56](#dashboard-56)] |
 | Session question | the runtime reporting the question gone — the parked machine leaving its park, or a state report carrying no pending question ([DR-085](../decisions/085-boss-talks-through-captain.md)) — or the parked run ending within a turn — End run on its card or notice [[dashboard-13](#dashboard-13)] [[run-view-112](run-view.md#run-view-112)] ([DR-073](../decisions/073-letting-go-ends-the-parked-run.md)); a Boss turn starting, a clarification among them, leaves it standing |
 | Session failure | where a run stands parked in its failure state, that run leaving the state or its call being disposed within a turn, subject to the core's temporary recovery exception [[core-service-49](core-service.md#core-service-49)]; otherwise the next Boss turn starting in the session — and, either way, another conversation becoming the project's current one [[core-service-93](core-service.md#core-service-93)] ([DR-062](../decisions/062-ending-a-failed-workflow.md)) |
 | Session unread turn | the session's persisted last-viewed marker advancing past the turn — the reader having that session in front of them [[run-view-134](run-view.md#run-view-134)], or Reviewed on its row [[dashboard-55](#dashboard-55)] |
@@ -104,6 +104,7 @@ While an attention entry is displayed [[dashboard-1](#dashboard-1)], the Dashboa
 | Interrupted, external writer | ownership reason and a way to open the session [[dashboard-3](#dashboard-3)], with no session actions [[run-view-125](run-view.md#run-view-125)] |
 | Interrupted, uncertain turn | open the session for Restore and, only where permitted, Discard [[run-view-110](run-view.md#run-view-110)] [[dashboard-3](#dashboard-3)], with no parked controls |
 | Interrupted, history the core cannot continue | the core's reason [[run-view-33](run-view.md#run-view-33)] and a way to open the session [[dashboard-3](#dashboard-3)], with no session actions |
+| Finished intent | verdict controls for the attributed work [[dashboard-56](#dashboard-56)] |
 | Parked question or failure | direct controls [[dashboard-7](#dashboard-7)] and the words explaining their consequences, with activation still opening its session at the right place [[dashboard-3](#dashboard-3)] |
 | Failure with no attributed park | an act line naming the message that continues its session, with activation focusing the composer [[dashboard-3](#dashboard-3)] |
 | Any open intent with no attributed park | independent ledger verdict controls [[dashboard-56](#dashboard-56)], even when session actions are unavailable |
@@ -123,12 +124,14 @@ While an unread-turn entry stands on the Dashboard [[dashboard-1](#dashboard-1)]
 
 #### dashboard-56
 
-While an entry bound to an open intent with no parked run in that intent's turns [[core-service-46](core-service.md#core-service-46)] stands on the Dashboard [[dashboard-1](#dashboard-1)], the Dashboard shall carry Drop as a ledger verdict on its row, with Confirm beside it where the intent derives finished [[dashboard-10](#dashboard-10)], each closing the intent with that verdict [[core-service-46](core-service.md#core-service-46)] ([DR-038](../decisions/038-history-is-done-work.md)):
+While a Dashboard entry belongs to an open intent, the Dashboard shall offer Confirm for finished work [[dashboard-10](#dashboard-10)] and use the intent's own park [[core-service-49](core-service.md#core-service-49)] to determine how the reader can close it as dropped [[core-service-46](core-service.md#core-service-46)] ([DR-038](../decisions/038-history-is-done-work.md)):
 
-| The intent's band | The Drop |
+| Work | Action |
 | --- | --- |
-| finished | acts on the click, the work being done and the verdict a ruling on it |
-| interrupted | asks "Drop this work?" on the row first, offering Drop and Keep, the work being still in play |
+| Finished with a parked run | End run with the same restrictions, retention line and inline confirmation as in the session [[run-view-87](run-view.md#run-view-87)], targeting the recorded run [[run-view-112](run-view.md#run-view-112)] |
+| Interrupted with a parked run | the available parked controls or the reason they are unavailable [[dashboard-53](#dashboard-53)] |
+| Finished without a parked run | Drop records the verdict on click |
+| Interrupted without a parked run | Drop asks "Drop this work?" on the row first, offering Drop and Keep |
 
 - a refused verdict leaves the intent open and reports its cause on the row [[dashboard-53](#dashboard-53)].
 
@@ -473,6 +476,7 @@ Where fixture projects hold interrupted and finished work, when the integration 
 | Linked parked question or failure in history the core cannot continue | the card gives the core's reason and opens at the history notice, with neither session actions nor Drop [[dashboard-53](#dashboard-53)] [[dashboard-3](#dashboard-3)] [[dashboard-56](#dashboard-56)] |
 | Interrupted intent with no attributed park under an external writer, uncertainty or history-only access | the card retains ledger-only Drop with inline confirmation despite unavailable session actions [[dashboard-53](#dashboard-53)] [[dashboard-56](#dashboard-56)] |
 | A reply fails while a question remains parked | the failure keeps its cause, Reply opens the question and End run targets that park, with no plain Drop [[dashboard-7](#dashboard-7)] [[dashboard-13](#dashboard-13)] |
+| Finished work with a stopped follow-up | Confirm stays available. End run replaces Drop, explains what stays and asks first. Keep sends nothing, an unavailable ending shows its reason and a confirmed ending targets that run [[dashboard-56](#dashboard-56)] |
 | A later error while a stopped run still belongs to this intent | End run targets the stopped run, with no plain Drop or controls borrowed from a different run [[dashboard-7](#dashboard-7)] [[dashboard-13](#dashboard-13)] |
 | Parked failure without captured controls | End run remains available with its retention line and confirmation, and an unavailable ending reports its refusal on the card [[dashboard-7](#dashboard-7)] [[dashboard-13](#dashboard-13)] |
 | Reviewer-stamped prompts | the finished entry's review rounds equal the stamped count [[dashboard-35](#dashboard-35)] |
@@ -490,7 +494,7 @@ When the integration suite drives the Dashboard's attention entries through reso
 - a finished verdict moves focus to the next available entry, then to the all-clear's Start or region according to availability, or to the filtered empty note when another project's entries remain [[dashboard-4](#dashboard-4)] [[dashboard-32](#dashboard-32)] [[dashboard-59](#dashboard-59)].
 - confirmed End run on linked work sends one close, unparked work keeps Drop, and refusal keeps the entry with its cause [[dashboard-7](#dashboard-7)] [[dashboard-13](#dashboard-13)] [[dashboard-56](#dashboard-56)].
 - an ordinary Boss turn acknowledges an unparked failure and leaves a parked failure standing until its run leaves failure or is disposed within a turn [[dashboard-10](#dashboard-10)] [[dashboard-4](#dashboard-4)].
-- a card's Retry sends one recovery command with the advertised action and expected run identity and no intent dispatch [[dashboard-13](#dashboard-13)].
+- Retry and Investigate on a card each send exactly one command of their own kind with the advertised action and expected run identity and no intent dispatch [[dashboard-13](#dashboard-13)].
 - accepted recovery sets aside only its target failure, retaining another run's interruption [[dashboard-18](#dashboard-18)]. Settlement restores a surviving failure with its original age [[dashboard-18](#dashboard-18)] [[dashboard-5](#dashboard-5)]. Investigation and refused recovery leave attention intact [[dashboard-18](#dashboard-18)].
 
 #### dashboard-17
