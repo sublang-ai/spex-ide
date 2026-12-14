@@ -68,6 +68,7 @@ export function InlineConfirm({
         // Safe default: focus lands here, Enter backs out.
         autoFocus
         className="min-h-6 rounded border border-neutral-300 px-1.5 py-0.5 hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+        disabled={disabled}
         onClick={onCancel}
       >
         {cancelLabel}

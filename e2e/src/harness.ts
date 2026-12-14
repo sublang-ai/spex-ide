@@ -417,6 +417,25 @@ function adapterScript(options: AppOptions): FakeScript {
   };
 }
 
+/** Give the real shell a recognizable diagnosis only when it requests
+ * the read-only investigation, then let the Captain relay the result. */
+function failedPlayerScript(options: AppOptions): FakeScript {
+  const script = failingScript({ delayMs: options.agentDelayMs ?? 1 });
+  const diagnosis = "The provider refused the coder's call before any files changed.";
+  script.rules = [
+    {
+      match: /^You are the session Captain, investigating one run/,
+      response: {
+        result: "",
+        resultFor: (prompt) => prompt.includes("read-only investigation") ? diagnosis : "Unexpected request.",
+      },
+    },
+    { match: diagnosis, response: { result: diagnosis } },
+    ...script.rules ?? [],
+  ];
+  return script;
+}
+
 /** Keep the demo's provider call open at its terminal event until the
  * journey has inspected its live lane (release-31). Other calls pass
  * through unchanged, including the Captain's hidden routing calls. */
@@ -954,7 +973,7 @@ async function arrangeApp(
           adapterImports: options.nativeBrowser ? undefined : options.park
             ? fakeAdapterImports(parkingScript({ delayMs: options.agentDelayMs ?? 1 })).imports
             : options.failPlayer
-            ? fakeAdapterImports(failingScript({ delayMs: options.agentDelayMs ?? 1 })).imports
+            ? fakeAdapterImports(failedPlayerScript(options)).imports
             : options.compiled
             ? fakeAdapterImports(compiledScript(options)).imports
             : options.develop

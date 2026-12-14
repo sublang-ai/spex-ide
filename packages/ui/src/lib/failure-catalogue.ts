@@ -17,7 +17,7 @@
 // join is a message of its own: a language orders and punctuates
 // "<phrase>: <detail>" its own way.
 
-import type { FailureCause } from "@sublang/spex-core/protocol";
+import type { FailureCause, ParkedRun } from "@sublang/spex-core/protocol";
 
 import { i18n } from "../i18n.js";
 import { failureRemedy, humanizeId, plainFailure } from "./labels.js";
@@ -388,6 +388,19 @@ export function causeStep(cause: FailureCause | undefined, name?: PlayerNamer): 
 // An advertised control's standing
 // ---------------------------------------------------------------------------
 
+/** The notice and the current failure card name the same choices.
+ * Classify by the published verb, never by the runtime's prose. */
+export function failureChoices(parked?: ParkedRun) {
+  const actions = parked?.reason === "failure" ? parked.actions : [];
+  const retries = actions.filter((action) => action.id.startsWith("retry:"));
+  return {
+    retries,
+    retry: retries.length === 1 ? retries[0] : undefined,
+    investigation: parked?.reason === "failure" && parked.runId ? parked.investigation : undefined,
+    options: actions.filter((action) => !action.id.startsWith("retry:")),
+  };
+}
+
 /** Playbook's standing reasons, phrased (Playbook DR-063 §3), each a
  * thunk read at the moment it is shown (localization-4). An unreported
  * reason reads as its humanized id, so a reason this catalogue has not
@@ -408,16 +421,16 @@ export function standingReason(reason: string | undefined): string | undefined {
     : humanizeId(key);
 }
 
-/** What one advertised control's standing says, as the what-now line
- * and the control's tooltip read it: `<label>: <reason>` for a control
- * that would do nothing, and nothing at all for one that is ready. */
-export function standingLine(action: {
+type AdvertisedAction = {
   label: string;
   standing?: "ready" | "no-op" | "blocked";
   reason?: string;
-}): string | undefined {
+};
+
+/** The reason alone, for a choice already displaying its full label. */
+export function disabledReason(action: AdvertisedAction): string | undefined {
   if (!action.standing || action.standing === "ready") return undefined;
-  const why =
+  return (
     standingReason(action.reason) ??
     (action.standing === "no-op"
       ? i18n._({
@@ -427,7 +440,12 @@ export function standingLine(action: {
       : i18n._({
           id: "it can't run now",
           comment: "why a control is offered but blocked",
-        }));
-  // The label is the runtime's own word; only the join is ours.
-  return joined(action.label, why);
+        }))
+  );
+}
+
+/** A standing printed separately from its control also names the action. */
+export function standingLine(action: AdvertisedAction): string | undefined {
+  const why = disabledReason(action);
+  return why && joined(action.label, why);
 }

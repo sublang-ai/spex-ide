@@ -1554,7 +1554,8 @@ Where the run view and real core serve failed parks with a separately advertised
 - the shown row offers Investigate only for the advertised failed park, with no investigation for absent publication or a question park [[run-view-204](#run-view-204)] [[run-view-128](#run-view-128)];
 - one request names the investigation and published expected run identity, and its accepted turn keeps the runtime label verbatim and returns read-only model output to the same session, with the failed park standing and no automatic retry [[run-view-205](#run-view-205)];
 - a staged intent detaches, no dispatch or verdict request is sent, and busy state prevents duplicate activation [[run-view-205](#run-view-205)] [[run-view-130](#run-view-130)];
-- a stale run or no-longer-advertised investigation is refused with its cause, leaving the notice, transcript and draft intact [[run-view-205](#run-view-205)] [[run-view-130](#run-view-130)].
+- a stale run or no-longer-advertised investigation is refused with its cause, leaving the notice, transcript and draft intact [[run-view-205](#run-view-205)] [[run-view-130](#run-view-130)];
+- the served-page journey over a real shell and a failing substitute player verifies omission when the shell offers no investigation. Where offered, Investigate returns the substitute model's diagnosis to the same conversation with the failure still parked [[run-view-205](#run-view-205)].
 
 ### Protocol Boundary Coverage
 
@@ -1767,12 +1768,13 @@ Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-
 
 #### run-view-149
 
-Where the harness boots the served shell with the demo project registered and a substitute coder that commits its phase and leaves a file uncommitted, so the runtime parks that run over the residual and advertises its controls, the test suite shall assert the published-control round trip through the page:
+Where the harness boots the served shell with the demo project registered and a substitute coder that commits its phase and leaves a file uncommitted, the test suite shall verify the notice through the page for both repository outcomes:
 
-- the notice names the failed command and step and phrases the cause in one catalogue sentence carrying the residual's own path [[run-view-128](#run-view-128)] [[run-view-147](#run-view-147)];
-- More options holds reconciliation and abandonment in advertised order, the no-op reconciliation visible and disabled with its plain reason and the abandonment activatable, with neither Retry nor another primary action [[run-view-204](#run-view-204)].
-- at 320 pixels with the rail collapsed, the short equal buttons remain ordered inside the notice and the opened list wraps whole labels [[run-view-208](#run-view-208)] without overlap or sideways page scrolling [[run-view-204](#run-view-204)] [[run-view-119](#run-view-119)];
-- selecting abandonment shows its whole label and the consequence of ending without a verdict, with Keep focused and Keep or the first Escape returning to the choice without a command [[run-view-209](#run-view-209)]. A second Escape closes the list and focuses More options [[run-view-208](#run-view-208)]. Reopening and confirming runs one next turn whose Boss message retains that action's label verbatim and removes the notice only after the park leaves [[run-view-129](#run-view-129)] [[run-view-130](#run-view-130)].
+- with a residual file, the notice names the failed command and step and phrases the cause in one catalogue sentence carrying the residual's own path [[run-view-128](#run-view-128)] [[run-view-147](#run-view-147)];
+- with a pending deletion undone by the coder, the notice names the lost change and its path [[run-view-147](#run-view-147)] and offers the unresolved attempt’s controls [[run-view-204](#run-view-204)]:
+  - More options holds reconciliation and abandonment in advertised order with neither Retry nor another primary action [[run-view-204](#run-view-204)]. Reconciliation is visible and disabled with its plain reason when advertised as a no-op, and reachable by arrow key when ready [[run-view-208](#run-view-208)]. Abandonment remains available.
+  - at 320 pixels with the rail collapsed in both interface languages, the short equal buttons remain ordered inside the notice and the opened list wraps whole labels [[run-view-208](#run-view-208)] without overlap or sideways page scrolling [[run-view-204](#run-view-204)] [[run-view-119](#run-view-119)];
+  - selecting abandonment shows its whole label and the consequence of ending without a verdict, with Keep focused and Keep or the first Escape returning to the choice without a command [[run-view-209](#run-view-209)]. A second Escape closes the list and focuses More options [[run-view-208](#run-view-208)]. Reopening and confirming runs one next turn whose Boss message retains that action's label verbatim and removes the notice only after the park leaves [[run-view-129](#run-view-129)] [[run-view-130](#run-view-130)].
 
 #### run-view-165
 

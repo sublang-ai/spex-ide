@@ -590,16 +590,11 @@ export interface AppState extends AttachmentState {
    * the delete reply both land here, idempotently. */
   forgetSession(sessionId: string, projectId: string): void;
   submitBossText(sessionId: string, text: string, attachments?: readonly MediaAsset[]): Promise<void>;
-  /** run-view-129 / run-view-112: run one control the session already
-   * advertises as its next turn. */
-  /** One advertised control run as the session's next turn
-   * (core-service-98): `actionId` names which one the summary
-   * published, the core re-validating it against what the opened
-   * shell advertises; without a name the core takes the first
-   * (DR-074, DR-075). */
+  /** The core revalidates the advertised action and parked run before
+   * starting the control turn (core-service-98). */
   submitSessionControl(
     sessionId: string,
-    kind: "recovery" | "ending",
+    kind: Extract<Command, { type: "session.control" }>["kind"],
     actionId?: string,
     expectedRunId?: string,
   ): Promise<void>;
@@ -2511,7 +2506,7 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
 
     async submitSessionControl(
       sessionId: string,
-      kind: "recovery" | "ending",
+      kind: Extract<Command, { type: "session.control" }>["kind"],
       actionId?: string,
       expectedRunId?: string,
     ): Promise<void> {

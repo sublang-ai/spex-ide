@@ -7,7 +7,7 @@
 
 In progress (2026-12-14) on `clarify-runs-needing-attention`.
 The design is recorded in `00dfc7cd`, `ec33befe` and `174e7875`.
-Tasks 1 through 8 are complete and task 9 is next.
+Tasks 1 through 9 are complete and task 10 is next.
 
 ## Intent
 
@@ -65,3 +65,6 @@ Record the checks and results as each task lands, reusing results for unchanged 
 - Task 8. The session names the failed step and cause. The notice, working line and Now explain what End run keeps and confirm it inline. Drop remains a separate verdict where no run is parked.
   A delayed ledger update exposed focus returning to a disappearing control. The regression case passed after a successful close handed focus to the outcome or composer. Start still focuses the staged draft while Restore blocks sending.
   On the locked install, the affected UI checks passed across 39 test files, along with both catalogs, the UI build and the journey type check. All 12 selected Chromium journeys passed, including real linked question and failure endings, both languages at 320 pixels and both theme accessibility scans.
+- Task 9. The session offers the advertised recovery choices and investigation alongside End run. Keyboard and refusal cases covered the exact control and run identity, busy states, staged work and the two confirmations. A short-window journey caught a list closing on pointer down and moving End run before release. Dismissing on click fixed both languages.
+  On the locked install, 1,255 related UI tests passed, along with both catalogs, the UI build, journey type checking and 14 distinct Chromium journeys. The final sizing check kept two buttons side by side at 320 pixels in both languages.
+  Seven of those journeys also passed with the locally installed Playbook, including the read-only diagnosis the locked shell does not advertise. A stray file alone can leave a call retryable on that shell, so the journeys check the residual path separately and exercise abandonment over an undone deletion on both shells.

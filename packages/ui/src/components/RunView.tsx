@@ -800,7 +800,7 @@ export function RunView({
       name: names,
       ...(command ? { command } : {}),
       ...(failure.step ? { step: failure.step } : {}),
-      ...(current && session.parked?.actions ? { actions: session.parked.actions } : {}),
+      ...(current ? { parked: session.parked } : {}),
     };
   };
   const failureCause = latestFailureCause(activityView.captain, parked?.frame);
@@ -963,7 +963,7 @@ export function RunView({
           ) : null}
           {parked ? (
             <ParkedRun
-              key={parked.frame.traceSessionId}
+              key={session.parked?.runId ?? parked.frame.traceSessionId}
               reason={parked.reason}
               command={parkedCommand}
               step={parked.frame.lastFired?.from}
@@ -975,14 +975,14 @@ export function RunView({
               cause={failureCause}
               aborted={parked.reason === "failure" && abortedPark(parked.frame)}
               connected={connected}
-              turnActive={view.turnActive}
+              turnActive={view.turnActive || !!session.turnActive}
               onControl={async ({ kind, actionId }) => {
                 if (kind === "ending") {
                   await endRun(session, servedPark ? workingIntent?.intent.id : undefined, servedPark?.runId);
                   return;
                 }
                 if (staged) clearStagedIntent(session.id);
-                await submitSessionControl(session.id, kind, actionId);
+                await submitSessionControl(session.id, kind, actionId, session.parked?.runId);
               }}
             />
           ) : null}

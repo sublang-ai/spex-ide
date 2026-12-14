@@ -62,8 +62,16 @@ export function endedNote(title: string) {
   return i18n._("Run ended. Dropped “{title}”.", {title});
 }
 
+export function RetainedWork() {
+  return (
+    <span className="min-w-0 text-neutral-600 dark:text-neutral-400">
+      {i18n._("Your commits, branch and conversation stay.")}
+    </span>
+  );
+}
+
 export function EndRun({
-  linked, testId, confirmId, questionId, buttonRef, disabled, busy, blocked, onAsk, onCancel, onEnd, className,
+  linked, testId, confirmId, questionId, buttonRef, disabled, busy, blocked, onAsk, onCancel, onEnd, className, inRow,
 }: {
   linked: boolean;
   testId: string;
@@ -77,6 +85,8 @@ export function EndRun({
   onCancel?: () => void;
   onEnd: () => void;
   className?: string;
+  /** A shared row places the retained-work line below all controls. */
+  inRow?: boolean;
 }) {
   const [confirming, setConfirming] = useState(false);
   const local = useRef<HTMLButtonElement>(null);
@@ -90,9 +100,9 @@ export function EndRun({
   }, [button, confirming]);
   const label = i18n._({id: "End run", comment: "act: end a parked run without resuming it"});
   return (
-    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+    <span className={inRow ? "contents" : "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs"}>
       {confirming ? (
-        <span data-testid={confirmId}>
+        <span data-testid={confirmId} className="min-w-0">
           <InlineConfirm
             testId={testId}
             question={<span data-testid={questionId}>{linked
@@ -111,6 +121,7 @@ export function EndRun({
           ref={button}
           data-testid={testId}
           disabled={disabled || busy}
+          aria-busy={busy || undefined}
           title={blocked ?? label}
           onClick={() => { onAsk?.(); setConfirming(true); }}
           className={className ?? "min-h-6 shrink-0 rounded border border-neutral-300 px-2 py-0.5 hover:border-red-400 hover:text-red-700 disabled:opacity-50 dark:border-neutral-700 dark:hover:text-red-300"}
@@ -118,9 +129,7 @@ export function EndRun({
           {busy ? i18n._("Ending…") : label}
         </button>
       )}
-      <span className="min-w-0 text-neutral-600 dark:text-neutral-400">
-        {i18n._("Your commits, branch and conversation stay.")}
-      </span>
+      {!inRow && <RetainedWork />}
     </span>
   );
 }

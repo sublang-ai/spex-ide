@@ -11,10 +11,10 @@
 
 import type { ReactNode } from "react";
 
-import type { FailureCause, ParkedRunAction } from "@sublang/spex-core/protocol";
+import type { FailureCause, ParkedRun } from "@sublang/spex-core/protocol";
 
 import { i18n } from "../i18n.js";
-import { causePhrase, causeStep, standingLine } from "../lib/failure-catalogue.js";
+import { causePhrase, causeStep, failureChoices, standingLine } from "../lib/failure-catalogue.js";
 import { stateName } from "../lib/machine-labels.js";
 
 /** What the thread knows about the run the failure belongs to
@@ -31,7 +31,7 @@ export interface FailureContext {
   step?: string;
   /** The parked run's advertised controls, as the session summary
    * publishes them (core-service-32). */
-  actions?: readonly ParkedRunAction[];
+  parked?: ParkedRun;
   /** How a player id reads over the session's roster (run-view-177). */
   name?: (id: string) => string;
 }
@@ -72,7 +72,12 @@ export function failureCardLines(
   const parts: string[] = [];
   const bossStep = causeStep(cause, context?.name);
   if (bossStep) parts.push(bossStep);
-  for (const action of context?.actions ?? []) {
+  const { retry, retries, investigation, options } = failureChoices(context?.parked);
+  for (const action of [
+    ...(retry ? [{ ...retry, label: i18n._("Retry") }] : retries),
+    ...(investigation ? [{ ...investigation, label: i18n._("Investigate") }] : []),
+    ...options,
+  ]) {
     const standing = standingLine(action);
     if (standing) parts.push(standing);
   }

@@ -910,6 +910,10 @@ msgstr "A turn finishes"
 msgid "A turn is aborted"
 msgstr "A turn is aborted"
 
+#: src/components/ParkedActions.tsx
+msgid "Abandoning ends the run without recording a verdict."
+msgstr "Abandoning ends the run without recording a verdict."
+
 #. act: stop the running turn
 #. end the running turn now
 #: src/components/Composer.tsx
@@ -1371,6 +1375,10 @@ msgstr "as @{login} in {org}"
 #: src/components/AuthoringWorkspace.tsx
 msgid "as the last run left them, not compiled"
 msgstr "as the last run left them, not compiled"
+
+#: src/components/ParkedActions.tsx
+msgid "Ask the Captain to diagnose the failure without retrying or changing the run."
+msgstr "Ask the Captain to diagnose the failure without retrying or changing the run."
 
 #: src/components/CompileBand.tsx
 msgid "asked by the agent"
@@ -2928,6 +2936,10 @@ msgstr "Earlier output was not kept."
 msgid "Earlier saved work"
 msgstr "Earlier saved work"
 
+#: src/components/ParkedActions.tsx
+msgid "Earlier step"
+msgstr "Earlier step"
+
 #. editor mode: the plain text field
 #. open the whole-file editor on the source
 #. open this file in the editor
@@ -3011,11 +3023,8 @@ msgstr "Effort options apply to the adapter; support for this model is unverifie
 msgid "End run"
 msgstr "End run"
 
-#: src/components/ParkedRun.tsx
-msgid "Ending the run"
-msgstr "Ending the run"
-
 #: src/components/EndRun.tsx
+#: src/components/ParkedActions.tsx
 msgid "Ending…"
 msgstr "Ending…"
 
@@ -3865,6 +3874,15 @@ msgstr "Interrupted turn"
 msgid "Invalid: {reason}"
 msgstr "Invalid: {reason}"
 
+#: src/components/FailureCard.tsx
+#: src/components/ParkedActions.tsx
+msgid "Investigate"
+msgstr "Investigate"
+
+#: src/components/ParkedActions.tsx
+msgid "Investigating…"
+msgstr "Investigating…"
+
 #: src/lib/media.ts
 msgid "Invocation {call}"
 msgstr "Invocation {call}"
@@ -3960,6 +3978,7 @@ msgstr "just now"
 #: src/components/EndRun.tsx
 #: src/components/EnvironmentSection.tsx
 #: src/components/NavRail.tsx
+#: src/components/ParkedActions.tsx
 #: src/components/PlaybookAuthoring.tsx
 #: src/components/ProjectGroup.tsx
 #: src/components/ProjectsSurface.tsx
@@ -4244,6 +4263,10 @@ msgstr "More details"
 #: src/components/SpaceMenu.tsx
 msgid "More for {name}"
 msgstr "More for {name}"
+
+#: src/components/ParkedActions.tsx
+msgid "More options"
+msgstr "More options"
 
 #: src/lib/shortcuts.ts
 msgid "Move the focused Up next row"
@@ -5968,11 +5991,6 @@ msgstr "Restore the previous branch history."
 msgid "Restoring…"
 msgstr "Restoring…"
 
-#. act: open the list of earlier steps the parked run can resume from
-#: src/components/ParkedRun.tsx
-msgid "Resume from an earlier step…"
-msgstr "Resume from an earlier step…"
-
 #: src/lib/space.ts
 msgid "resume tokens for this computer's agent conversations; they work nowhere else"
 msgstr "resume tokens for this computer's agent conversations; they work nowhere else"
@@ -5995,6 +6013,8 @@ msgstr "resume tokens for this computer's agent conversations; they work nowhere
 #: src/components/AgentCards.tsx
 #: src/components/ComposerAttachments.tsx
 #: src/components/DashboardSurface.tsx
+#: src/components/FailureCard.tsx
+#: src/components/ParkedActions.tsx
 #: src/components/PublishSetup.tsx
 #: src/components/RunView.tsx
 #: src/components/SettingsSurface.tsx
@@ -6023,9 +6043,14 @@ msgstr "Retry browser setup"
 msgid "Retry browser support check"
 msgstr "Retry browser support check"
 
+#: src/components/ParkedActions.tsx
+msgid "Retry…"
+msgstr "Retry…"
+
 #. a retry is in flight
 #. the Retry control, while the retry is in flight
 #. the Retry control, while the retry is in flight
+#: src/components/ParkedActions.tsx
 #: src/components/SettingsSurface.tsx
 #: src/components/SpacePlacements.tsx
 #: src/components/SpaceSync.tsx
@@ -6112,10 +6137,6 @@ msgstr "Running"
 #: src/components/PlayerPane.tsx
 msgid "running · {span}"
 msgstr "running · {span}"
-
-#: src/components/ParkedRun.tsx
-msgid "Running the workflow's control"
-msgstr "Running the workflow's control"
 
 #. queued row: the intent is assigned to another runtime, named by its label, and runs there alone
 #: src/components/QueuedIntentPresentation.tsx
@@ -8084,8 +8105,7 @@ msgstr "Working:"
 msgid "working…"
 msgstr "working…"
 
-#. busy form of a control the parked run advertises
-#: src/components/ParkedRun.tsx
+#: src/components/ParkedActions.tsx
 msgid "Working…"
 msgstr "Working…"
 

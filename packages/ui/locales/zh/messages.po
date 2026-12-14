@@ -910,6 +910,10 @@ msgstr "轮次完成"
 msgid "A turn is aborted"
 msgstr "轮次被中止"
 
+#: src/components/ParkedActions.tsx
+msgid "Abandoning ends the run without recording a verdict."
+msgstr "放弃后，运行将结束，且不会记录裁定。"
+
 #. act: stop the running turn
 #. end the running turn now
 #: src/components/Composer.tsx
@@ -1371,6 +1375,10 @@ msgstr "以 @{login} 身份发布到 {org}"
 #: src/components/AuthoringWorkspace.tsx
 msgid "as the last run left them, not compiled"
 msgstr "保持上次运行留下的样子，未编译成功"
+
+#: src/components/ParkedActions.tsx
+msgid "Ask the Captain to diagnose the failure without retrying or changing the run."
+msgstr "请 Captain 排查失败原因，不会重试或改变运行状态。"
 
 #: src/components/CompileBand.tsx
 msgid "asked by the agent"
@@ -2928,6 +2936,10 @@ msgstr "更早的输出未保留。"
 msgid "Earlier saved work"
 msgstr "以往保存的工作"
 
+#: src/components/ParkedActions.tsx
+msgid "Earlier step"
+msgstr "之前的步骤"
+
 #. editor mode: the plain text field
 #. open the whole-file editor on the source
 #. open this file in the editor
@@ -3011,11 +3023,8 @@ msgstr "推理强度选项适用于适配器；该模型的支持情况未验证
 msgid "End run"
 msgstr "结束运行"
 
-#: src/components/ParkedRun.tsx
-msgid "Ending the run"
-msgstr "正在结束运行"
-
 #: src/components/EndRun.tsx
+#: src/components/ParkedActions.tsx
 msgid "Ending…"
 msgstr "结束中…"
 
@@ -3865,6 +3874,15 @@ msgstr "中断的轮次"
 msgid "Invalid: {reason}"
 msgstr "无效：{reason}"
 
+#: src/components/FailureCard.tsx
+#: src/components/ParkedActions.tsx
+msgid "Investigate"
+msgstr "排查"
+
+#: src/components/ParkedActions.tsx
+msgid "Investigating…"
+msgstr "排查中…"
+
 #: src/lib/media.ts
 msgid "Invocation {call}"
 msgstr "调用 {call}"
@@ -3960,6 +3978,7 @@ msgstr "刚刚"
 #: src/components/EndRun.tsx
 #: src/components/EnvironmentSection.tsx
 #: src/components/NavRail.tsx
+#: src/components/ParkedActions.tsx
 #: src/components/PlaybookAuthoring.tsx
 #: src/components/ProjectGroup.tsx
 #: src/components/ProjectsSurface.tsx
@@ -4244,6 +4263,10 @@ msgstr "更多详情"
 #: src/components/SpaceMenu.tsx
 msgid "More for {name}"
 msgstr "{name} 的更多操作"
+
+#: src/components/ParkedActions.tsx
+msgid "More options"
+msgstr "更多选项"
 
 #: src/lib/shortcuts.ts
 msgid "Move the focused Up next row"
@@ -5968,11 +5991,6 @@ msgstr "恢复之前的分支历史。"
 msgid "Restoring…"
 msgstr "恢复中…"
 
-#. act: open the list of earlier steps the parked run can resume from
-#: src/components/ParkedRun.tsx
-msgid "Resume from an earlier step…"
-msgstr "从更早的步骤继续…"
-
 #: src/lib/space.ts
 msgid "resume tokens for this computer's agent conversations; they work nowhere else"
 msgstr "本机智能体对话的续接令牌；在别处无效"
@@ -5995,6 +6013,8 @@ msgstr "本机智能体对话的续接令牌；在别处无效"
 #: src/components/AgentCards.tsx
 #: src/components/ComposerAttachments.tsx
 #: src/components/DashboardSurface.tsx
+#: src/components/FailureCard.tsx
+#: src/components/ParkedActions.tsx
 #: src/components/PublishSetup.tsx
 #: src/components/RunView.tsx
 #: src/components/SettingsSurface.tsx
@@ -6023,9 +6043,14 @@ msgstr "重试浏览器设置"
 msgid "Retry browser support check"
 msgstr "重试浏览器支持检查"
 
+#: src/components/ParkedActions.tsx
+msgid "Retry…"
+msgstr "重试…"
+
 #. a retry is in flight
 #. the Retry control, while the retry is in flight
 #. the Retry control, while the retry is in flight
+#: src/components/ParkedActions.tsx
 #: src/components/SettingsSurface.tsx
 #: src/components/SpacePlacements.tsx
 #: src/components/SpaceSync.tsx
@@ -6112,10 +6137,6 @@ msgstr "运行中"
 #: src/components/PlayerPane.tsx
 msgid "running · {span}"
 msgstr "运行中 · {span}"
-
-#: src/components/ParkedRun.tsx
-msgid "Running the workflow's control"
-msgstr "正在执行工作流的操作"
 
 #. queued row: the intent is assigned to another runtime, named by its label, and runs there alone
 #: src/components/QueuedIntentPresentation.tsx
@@ -8084,8 +8105,7 @@ msgstr "正在处理："
 msgid "working…"
 msgstr "工作中…"
 
-#. busy form of a control the parked run advertises
-#: src/components/ParkedRun.tsx
+#: src/components/ParkedActions.tsx
 msgid "Working…"
 msgstr "执行中…"
 
