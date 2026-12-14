@@ -2744,6 +2744,11 @@ msgstr "Describe your goal. AI helps write specs for how the system should work 
 msgid "desktop"
 msgstr "desktop"
 
+#. a step: the coder diagnoses the pull request's failed checks
+#: src/lib/step-words.ts
+msgid "Diagnose failed checks"
+msgstr "Diagnose failed checks"
+
 #. a call's outcome: no pull request was opened
 #: src/lib/step-words.ts
 msgid "did not publish"
@@ -3664,6 +3669,11 @@ msgstr "How the package behaves inside, hidden from its users"
 #: src/components/AgentCards.tsx
 msgid "How to configure"
 msgstr "How to configure"
+
+#. a call's outcome: the failed checks have an actionable fix
+#: src/lib/step-words.ts
+msgid "identified a fix"
+msgstr "identified a fix"
 
 #. session row: no turn in flight
 #. session status: nothing is running
@@ -5617,6 +5627,11 @@ msgstr "ready"
 msgid "Ready"
 msgstr "Ready"
 
+#. a call's outcome: the review is ready with findings still present
+#: src/lib/step-words.ts
+msgid "ready with findings"
+msgstr "ready with findings"
+
 #: src/components/AgentEditor.tsx
 msgid "Reasoning effort"
 msgstr "Reasoning effort"
@@ -5627,6 +5642,11 @@ msgstr "Reasoning effort"
 #: src/components/ModelField.tsx
 msgid "Recommended"
 msgstr "Recommended"
+
+#. a call's outcome: the checks should be given more time
+#: src/lib/step-words.ts
+msgid "recommended waiting"
+msgstr "recommended waiting"
 
 #: src/components/ApprovalInbox.tsx
 msgid "Reconnect to answer these requests."
@@ -5872,6 +5892,11 @@ msgstr "Repo-relative paths the agent may write under auto mode beyond its usual
 #: src/lib/failure-catalogue.ts
 msgid "Report it"
 msgstr "Report it"
+
+#. a call's outcome: a blocker prevents fixing the failed checks
+#: src/lib/step-words.ts
+msgid "reported a blocker"
+msgstr "reported a blocker"
 
 #. a field of Add…'s Git tab: the Git repository's address
 #: src/components/EnvironmentSection.tsx

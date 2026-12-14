@@ -269,8 +269,8 @@ const ended = (seq: number, s: string, p: string, stateId: string, callId: strin
   traced(seq, s, p, "player.call.finished", { stateId, status, finalText }, callId);
 const moved = (seq: number, s: string, p: string, from: unknown, to: unknown, output: Record<string, unknown> = {}, status = "active") =>
   traced(seq, s, p, "fsm.transition", { from, to, event: { type: "x", output }, state: { value: to, status, activeStateIds: [typeof to === "string" ? to : "x"] } });
-const accepted = (seq: number, s: string, p: string, source: string, outcome: string) =>
-  traced(seq, s, p, "outcome.accepted", { source, target: "next", acceptedOutcome: outcome });
+const accepted = (seq: number, s: string, p: string, source: string, outcome: string, target = "next") =>
+  traced(seq, s, p, "outcome.accepted", { source, target, acceptedOutcome: outcome });
 const emitted = (seq: number, s: string, p: string) => traced(seq, s, p, "status.emitted", { message: "→" });
 const promptOf = (seq: number, playerId: string) => rec(seq, { type: "player_prompt", playerId, prompt: "go" });
 const finishOf = (seq: number, playerId: string) => rec(seq, { type: "player_finished", playerId, result: { status: "ok" } });
@@ -280,6 +280,93 @@ const inContext = (entry: Entry, contextSeq: number): Entry =>
   ({ ...entry, record: { ...entry.record, contextSeq } as unknown as TmuxPlayRecord });
 
 const returnState = () => screen.getAllByTestId(/^return-line-/).map((line) => [line.dataset.testid, line.dataset.state, within(line).getByTestId("return-head").textContent]);
+
+// The trace id pairs one start with one finish. Playbook 21 also records
+// the logical call and, for governed exchanges, a distinct effect boundary.
+function exchange(seq: number, playbook: "review" | "pr", stateId: string, index: number, finalText: string, call?: string) {
+  const roleId = playbook === "review" ? "reviewer" : "coder";
+  const playerId = `dev.${roleId}`;
+  const callId = `player-${index}`;
+  const identity = {
+    stateId, roleId, playerId,
+    ...(call ? { call, boundary: `75014161-d5d7-42eb-ae26-3e2790e2c04${index}` } : {}),
+  };
+  return [
+    traced(seq, "r", playbook, "player.call.started", { ...identity, prompt: "go" }, callId),
+    promptOf(seq + 1, playerId), finishOf(seq + 2, playerId),
+    traced(seq + 3, "r", playbook, "player.call.finished", { ...identity, status: "ok", finalText }, callId),
+  ];
+}
+
+describe.each(["en", "zh"] as const)("run-view-192: recorded REVIEW and PR outcomes in %s", (language) => {
+  const zh = language === "zh";
+  const call = "cc4d9560-80f7-4be5-8a82-3846f0a517c1";
+  const revision = "d251f8036c9dfae242cccece07274880c0970de9";
+  beforeEach(() => { sequence = 0; activateLanguage(language); });
+  afterEach(() => activateLanguage("en"));
+
+  test("a review follow-up keeps its round but only its own return earns the outcome and receipt", () => {
+    const step = "reviewAfterFix";
+    const entries = [
+      rec(1, { type: "turn_started", turn: { id: 1, prompt: "/review" } }),
+      ...exchange(2, "review", step, 1, "Still checking.", call),
+      ...exchange(6, "review", step, 2, "One remaining issue.", call),
+      moved(10, "r", "review", step, "fixFindings", {
+        guard: "readyWithFindings", reviewerOutput: "One remaining issue.", evaluatedRevision: revision,
+      }),
+      accepted(11, "r", "review", step, "readyWithFindings", "fixFindings"), emitted(12, "r", "review"),
+      ...exchange(13, "review", step, 3, "All clear.", "442720bb-50e2-4275-abd5-0cffc683d295"),
+    ];
+    const live = fold(upTo(entries, 11));
+    expect(live.stepCalls.calls.map((entry) => entry.identities)).toEqual([undefined, undefined]);
+    applyRecords(live, entries.filter((entry) => entry.seq > 11));
+    expect(live.stepCalls).toEqual(fold(entries).stepCalls);
+    mountView(live);
+    const label = zh ? "复审修改" : "Review the fixes";
+    const second = zh ? "复审修改 · 第 2 轮" : "Review the fixes, round 2";
+    expect(texts(/^dispatch-step$/)).toEqual([label, label, second]);
+    expect(texts(/^call-label-/)).toEqual([label, label, second].map((text) => `review › ${text}`));
+    const lines = screen.getAllByTestId("return-line-dev.reviewer");
+    expect(lines.map((line) => line.dataset.callReturn)).toEqual(["r#player-1", "r#player-2", "r#player-3"]);
+    expect(texts(/^return-first-line$/)).toEqual(["Still checking.", "One remaining issue.", "All clear."]);
+    expect(returnState().slice(0, 2)).toEqual([
+      ["return-line-dev.reviewer", "unconfirmed", zh ? "← reviewer 已交回" : "← reviewer handed back"],
+      ["return-line-dev.reviewer", "accepted", zh ? "← reviewer 已就绪，但仍有问题" : "← reviewer ready with findings"],
+    ]);
+    expect(lines.map((line) => within(line).queryByTestId("return-identity")?.textContent))
+      .toEqual([undefined, "d251f80", undefined]);
+  });
+
+  const opened = { guard: "opened", pullRequest: "7", pullRequestUrl: "https://github.com/example/project/pull/7" };
+  const published = {
+    ...opened, pullRequestRepository: "github.com/example/project", pullRequestBase: "main",
+    deliveryBranch: "feature", mergePolicy: "repository", publishedHead: revision, coderOutput: "Done.",
+  };
+  test.each([
+    ["Playbook 20", opened, "waitForChecks", "opened the pull request", "已开 PR", []],
+    ["Playbook 21", published, "waitForChecks", "opened the pull request", "已开 PR", ["d251f80"]],
+    // A stray field on a refusal is not a publication receipt.
+    ["refusal", { guard: "notPublished", coderOutput: "Done.", publishedHead: revision }, "notPublished", "did not publish", "未发布", []],
+    ["fix", { guard: "actionable", coderOutput: "Done." }, "fixChecks", "identified a fix", "已找到修复方案", []],
+    ["blocker", { guard: "blocked", coderOutput: "Done." }, "checksFailed", "reported a blocker", "已报告阻碍", []],
+    ["wait", { guard: "waitAgain", coderOutput: "Done." }, "waitForChecks", "recommended waiting", "建议继续等待", []],
+  ] as const)("PR %s", (_, output, target, en, cn, identities) => {
+    const { guard } = output;
+    const opening = guard === "opened" || guard === "notPublished";
+    const step = opening ? "openPullRequest" : "diagnoseChecks";
+    mount([
+      rec(1, { type: "turn_started", turn: { id: 1, prompt: "/pr" } }),
+      ...exchange(2, "pr", step, 1, "Done.", output === opened ? undefined : call),
+      moved(6, "r", "pr", step, target, output),
+      accepted(7, "r", "pr", step, guard, target), emitted(8, "r", "pr"),
+    ]);
+    const label = opening ? (zh ? "开 PR" : "Open a pull request") : (zh ? "诊断未通过的检查" : "Diagnose failed checks");
+    expect(texts(/^dispatch-step$/)).toEqual([label]);
+    expect(texts(/^call-label-/)).toEqual([`pr › ${label}`]);
+    expect(returnState()).toEqual([["return-line-dev.coder", "accepted", `← coder ${zh ? cn : en}`]]);
+    expect(texts(/^return-identity$/)).toEqual(identities);
+  });
+});
 
 describe("run-view-192: outcomes reach their own calls", () => {
   test("a step walked twice: each round's line takes its own round's outcome, its label its round", () => {
