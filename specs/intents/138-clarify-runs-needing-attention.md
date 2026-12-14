@@ -7,7 +7,7 @@
 
 In progress (2026-12-14) on `clarify-runs-needing-attention`.
 The design is recorded in `00dfc7cd`, `ec33befe` and `174e7875`.
-Tasks 1 through 5 are complete and task 6 is next.
+Tasks 1 through 6 are complete and task 7 is next.
 
 ## Intent
 
@@ -56,3 +56,6 @@ Record the checks and results as each task lands, reusing results for unchanged 
 - Task 5. Switching conversations preserved the linked question and failure cause. The real shell ended the recorded run without cached controls. Stale targets, refused or failed endings and remaining parks left the intent open.
   Two queue cases caught a guard that blocked independent verdicts during handoff. Both passed after narrowing it to the intent being ended.
   On the locked install, 135 distinct selected core tests, 1,121 related UI tests, 15 server tests, 29 desktop tests, both affected script tests and both core catalogs passed.
+- Task 6. Linked and standalone entries kept the Captain's relay or the failed run's own facts through replay. The tests covered missing evidence, Unicode limits, nested adoption and work titles across answers, retries and endings.
+  The locked install passed 143 selected core tests, 1,121 related UI tests, 15 server tests, 29 desktop tests and both affected script tests.
+  The locked shell offered no investigation. Both control tests also passed with the locally installed shell, which offered investigation and retained the opening title through restart.

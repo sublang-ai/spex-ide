@@ -492,8 +492,8 @@ When a client sends `ledger.get`, the core service shall reply with the cross-pr
   - This rule applies during execution and replay, without matching label text.
   - With no opening turn the title is empty.
 - an interrupted entry for an intent or a session carries only facts belonging to that interruption ([DR-264](../decisions/264-what-needs-attention.md)).
-  - Include the onset and, where recorded, `runId` [[core-service-32](#core-service-32)], playbook and failed step, without borrowing from another run.
-  - For a question, use the first visible nonempty `captain_reply` in its originating turn while that question is pending, as displayed in the conversation [[run-view-9](run-view.md#run-view-9)].
+  - Include the onset and, where recorded, `runId` [[core-service-32](#core-service-32)], `playbookId` and `failedStep` from the same run. The failed step is the state the run left for failure. A restore that restates the park retains its facts [[core-service-82](#core-service-82)].
+  - For a question, take `questionExcerpt` from the first visible nonempty `captain_reply` in its originating turn while that question is pending, as displayed in the conversation [[run-view-9](run-view.md#run-view-9)].
   - Strip formatting, collapse whitespace and limit the excerpt to 240 Unicode code points including a final ellipsis on truncation.
   - Omit the excerpt without an attributable reply, including where only raw question telemetry exists.
   - Use the trimmed first line of the intent or opening turn as the attention title, limited to 80 Unicode code points including a final ellipsis on truncation, leaving stored text, session and work titles [[core-service-32](#core-service-32)] and finished entries unchanged.
@@ -1209,7 +1209,7 @@ When a protocol integration suite drives real-core sessions through question and
 | --- | --- |
 | a recorded run with a known playbook and failed step | the interrupted entry carries that run's identity, playbook, failed step, original onset and cause, with no facts borrowed from a second run [[core-service-49](#core-service-49)] |
 | an attributable visible Captain relay containing Markdown, line breaks and more than 240 Unicode code points | its excerpt is plain text with collapsed whitespace and at most 240 Unicode code points including the truncation ellipsis, with supplementary characters counted once [[core-service-49](#core-service-49)] |
-| raw pending-question text, an unrelated Captain reply, or hidden player traffic without an attributable Captain relay | no excerpt is fabricated from those records [[core-service-49](#core-service-49)] |
+| raw pending-question text, an unrelated Captain reply before the park or in a later turn, or hidden traffic without an attributable Captain relay | no excerpt is fabricated from those records [[core-service-49](#core-service-49)] |
 | a missing run identity, playbook, step or cause | each missing fact stays absent [[core-service-49](#core-service-49)] and an unidentified park carries no investigation [[core-service-32](#core-service-32)] |
 | a nested failure, including one under an adopted root | the summary and entry use the same current leaf trace id, with investigation offered only for its containing root [[core-service-32](#core-service-32)] [[core-service-49](#core-service-49)] |
 | a multiline opening or intent title whose first line exceeds 80 Unicode code points | the interrupted title is the trimmed first line bounded to 80 Unicode code points including its ellipsis, while stored text, session titles, work titles and runtime turn text remain complete [[core-service-49](#core-service-49)] [[core-service-32](#core-service-32)] [[core-service-98](#core-service-98)] |

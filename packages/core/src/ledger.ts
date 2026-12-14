@@ -38,6 +38,74 @@ export function intentTitle(intent: IntentInfo): string {
   return line && line.length > 0 ? line : intent.text.trim() || (intent.attachments ?? []).map((asset) => asset.name ?? asset.mimeType).join(", ");
 }
 
+/** Both limits include the ellipsis and count Unicode code points. */
+function bounded(text: string, limit: number): string {
+  const points: string[] = [];
+  for (const point of text) {
+    if (points.length === limit) return points.slice(0, -1).join("") + "…";
+    points.push(point);
+  }
+  return text;
+}
+
+/** Keep the Captain's visible words, including link labels and inline
+ * code, without the Markdown punctuation or link destinations. */
+function relayText(text: string): string {
+  const literals: string[] = [];
+  const plain = text.replaceAll("\u0000", "")
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/^[ \t]*(?:```|~~~).*$/gm, " ")
+    .replace(/^[ \t]*(?:>[ \t]*)+/gm, "")
+    .replace(/^[ \t]*(?:#{1,6}\s+|[-+*]\s+|\d+[.)]\s+)/gm, "")
+    .replace(/^[ \t]*\[[^\]\n]+\]:\s+.*$/gm, "")
+    .replace(/`([^`\n]+)`|\\([\\`*_[\]~])/g, (_, code, escaped) =>
+      "\u0000" + (literals.push(code ?? escaped) - 1) + "\u0000")
+    .replace(/!?\[([^\]\n]*)\](?:\((?:[^()\n]|\([^()\n]*\))*\)|\[[^\]\n]*\])/g, "$1")
+    .replace(/<(https?:\/\/[^ >]+)>/g, "$1")
+    .replace(/<\/?[a-z][^>\n]*>/gi, " ")
+    .replace(/(\*{1,3}|~~)(\S(?:[^*~]*?\S)?)\1/g, "$2")
+    .replace(/(?<!\w)(_{1,3})(\S(?:[^_]*?\S)?)\1(?!\w)/g, "$2")
+    .replace(/&(amp|lt|gt|quot|apos|nbsp);/g, (_, name: string) =>
+      ({amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " "})[name]!)
+    .replace(/\u0000(\d+)\u0000/g, (_, index) => literals[index] ?? "")
+    .replace(/\s+/g, " ").trim();
+  return bounded(plain, 240);
+}
+
+function interruption(title: string, park?: Park) {
+  return {
+    title: bounded(title.split(/\r\n?|\n/, 1)[0]!.trim(), 80),
+    ...(park?.runId ? { runId: park.runId } : {}),
+    ...(park?.playbookId ? { playbookId: park.playbookId } : {}),
+  };
+}
+
+function questionContext(title: string, question: QuestionPark) {
+  const excerpt = question.relay && relayText(question.relay);
+  return {
+    ...interruption(title, question),
+    ...(excerpt ? { questionExcerpt: excerpt } : {}),
+    ...(question.turnId !== null ? { turnId: question.turnId } : {}),
+    since: question.since,
+  };
+}
+
+function failureContext(
+  title: string, failure: { turnId: number | null; timestamp: number; park?: FailurePark },
+  unparkedCause?: FailureCause,
+) {
+  const {park, turnId, timestamp} = failure;
+  const cause = park ? park.cause : unparkedCause;
+  return {
+    ...interruption(title, park),
+    ...(park ? { parked: true as const } : {}),
+    ...(park?.failedStep ? { failedStep: park.failedStep } : {}),
+    ...(cause ? { cause } : {}),
+    ...(turnId !== null ? { turnId } : {}),
+    since: timestamp,
+  };
+}
+
 interface Turn {
   turnId: number;
   prompt: string;
@@ -51,9 +119,15 @@ interface Park {
   turnId: number | null;
   /** Older aggregate state reports omit the machine's identity. */
   runId?: string;
+  playbookId?: string;
+}
+
+interface QuestionPark extends Park {
+  relay?: string;
 }
 
 interface FailurePark extends Park {
+  failedStep?: string;
   cause?: FailureCause;
 }
 
@@ -63,8 +137,8 @@ export interface SessionConditions {
   /** A pending Boss question the runtime reported — a park at
    * awaitBossReply, or a state report carrying pending questions — and
    * has not yet reported gone (DR-085). */
-  question?: Park;
-  questions?: Park[];
+  question?: QuestionPark;
+  questions?: QuestionPark[];
   /**
    * A run stands parked in its failure state. Unlike a question, a
    * later Boss turn does not clear this: a failure is resolved by the
@@ -218,30 +292,36 @@ export function foldConditions(records: StoredRecord[]): SessionConditions {
   return conditions;
 }
 
-/** The turns that started while a run of the session stood parked on a
- * Boss question (DR-119): an answer, or the Boss asking back — a turn of
- * the work that asked, never work of its own. A turn's first start
- * decides; a restore's report starting it again changes nothing. */
-export function answeringTurnIds(records: StoredRecord[]): Set<number> {
-  return foldConditionsDetail(records).answers;
+/** An answer or a recorded control continues existing work (DR-264).
+ * Only control markers are read from the hidden stream. */
+export function continuingTurnIds(
+  store: Store, sessionId: string,
+  answers = foldConditionsDetail(store.getRecords(sessionId)).answers,
+): Set<number> {
+  const continuing = new Set(answers);
+  for (const {record} of store.getRecords(sessionId, {includeHidden: true})) {
+    if (record.type === "captain_telemetry" && typeof record.turnId === "number" && controlKind(record)) {
+      continuing.add(record.turnId);
+    }
+  }
+  return continuing;
 }
 
 /** The turn that opened the work a turn belongs to (DR-119): from the
  * turn named — the latest where none is named or it is not found — back
- * over the turns that answered a question or asked it back, to the
- * latest that started while none stood; never the answer sent since.
+ * over turns that continued existing work.
  * The one rule a stand-in's title and a summary's work title share
  * (core-service-49, core-service-32). */
 export function openingTurn<T extends { turnId: number }>(
   turns: readonly T[],
-  answers: ReadonlySet<number>,
+  continuing: ReadonlySet<number>,
   turnId?: number | null,
 ): T | undefined {
   let index = typeof turnId === "number"
     ? turns.findIndex((turn) => turn.turnId === turnId)
     : -1;
   if (index < 0) index = turns.length - 1;
-  while (index > 0 && answers.has(turns[index]!.turnId)) index -= 1;
+  while (index >= 0 && continuing.has(turns[index]!.turnId)) index -= 1;
   return turns[index];
 }
 
@@ -329,6 +409,8 @@ function foldConditionsDetail(
   // not identify the machine which moved.
   const parkedQuestions = new Map<string, NonNullable<SessionConditions["question"]>>();
   const parkedFailures = new Map<string, NonNullable<SessionConditions["failure"]>>();
+  const playbooks = new Map<string, string>();
+  const states = new Map<string, string>();
   // The latest park of a turn, by the order the parks stood up.
   const parkOfTurn = (turnId: number | null) =>
     [...parkedFailures.values()].filter((park) => park.turnId === turnId).at(-1);
@@ -460,6 +542,16 @@ function foldConditionsDetail(
         if (fallbackFailure?.turnId === turnId) settle(fallbackSeq, turnId, fallbackFailure.since);
         break;
       }
+      case "captain_reply": {
+        if (!hasPresentationHeader(record) || typeof record.turnId !== "number" ||
+            typeof record.text !== "string" || !record.text.trim()) break;
+        const capture = (park: QuestionPark) => {
+          if (park.turnId === record.turnId) park.relay ??= record.text;
+        };
+        if (fallbackQuestion) capture(fallbackQuestion);
+        parkedQuestions.forEach(capture);
+        break;
+      }
       case "captain_status":
         bearsCause((record as { data?: unknown }).data);
         break;
@@ -491,6 +583,9 @@ function foldConditionsDetail(
           }
           for (const run of restored.runs) {
             const state = stateName(run.state);
+            const prior = states.get(run.sessionId);
+            if (run.playbookId) playbooks.set(run.sessionId, run.playbookId);
+            if (state) states.set(run.sessionId, state);
             const cause = readFailureCause(run);
             if (state === "failed") {
               // A run the stream already showed parked is no new failure
@@ -501,9 +596,11 @@ function foldConditionsDetail(
               // turn.
               const kept = parkedBefore.get(run.sessionId);
               const keptCause = kept?.cause ?? cause;
-              parkedFailures.set(run.sessionId, kept
-                ? { since: kept.since, turnId: kept.turnId, ...(keptCause ? { cause: keptCause } : {}) }
-                : { ...parkAt, ...(cause ? { cause } : {}) });
+              parkedFailures.set(run.sessionId, {
+                ...(kept ?? parkAt),
+                ...(!kept && prior && prior !== "failed" ? { failedStep: prior } : {}),
+                ...(keptCause ? { cause: keptCause } : {}),
+              });
               const keptSeq = kept ? seqsBefore.get(run.sessionId) : undefined;
               if (keptSeq !== undefined) parkSeqs.set(run.sessionId, keptSeq);
             }
@@ -570,7 +667,8 @@ function foldConditionsDetail(
             playbookId?: unknown;
             depth?: unknown;
             type?: unknown;
-            payload?: { to?: unknown; from?: unknown; adoption?: { targetChildSessionId?: unknown } };
+            payload?: { to?: unknown; from?: unknown; state?: unknown; previousState?: unknown;
+              pendingBossQuestion?: unknown; pendingBossQuestions?: unknown; adoption?: { targetChildSessionId?: unknown } };
           };
           if (typeof trace?.sessionId !== "string") break;
           if (captainOwn(trace)) {
@@ -582,9 +680,16 @@ function foldConditionsDetail(
               : captainMove;
             break;
           }
-          if (trace.type === "session.started" && typeof trace.rootSessionId === "string" &&
-              trace.payload?.adoption && !trace.payload.adoption.targetChildSessionId) {
-            adopting = { rootId: trace.rootSessionId, leafId: trace.sessionId };
+          if (typeof trace.playbookId === "string" && trace.playbookId) {
+            playbooks.set(trace.sessionId, trace.playbookId);
+          }
+          if (trace.type === "session.started") {
+            const initial = stateName(trace.payload?.state);
+            if (initial) states.set(trace.sessionId, initial);
+            if (typeof trace.rootSessionId === "string" && trace.payload?.adoption &&
+                !trace.payload.adoption.targetChildSessionId) {
+              adopting = { rootId: trace.rootSessionId, leafId: trace.sessionId };
+            }
           }
           if (trace.type === "fsm.transition") captainMove = undefined;
           if (trace.type === "fsm.transition" || trace.type === "boss.input.settled") {
@@ -593,15 +698,19 @@ function foldConditionsDetail(
           if (trace.type === "fsm.transition") {
             // Retry can re-enter the same run through xstate.init with
             // from: null. Its destination still supersedes that run's park.
-            const to = stateName(trace.payload?.to);
-            if (to === "awaitBossReply") {
+            const to = stateName(trace.payload?.to) ?? stateName(trace.payload?.state);
+            const from = stateName(trace.payload?.previousState) ?? stateName(trace.payload?.from);
+            if (to) states.set(trace.sessionId, to);
+            if (to === "awaitBossReply" || (trace.payload && pendingQuestionCount(trace.payload) > 0)) {
               // The identified trace subsumes an aggregate state report
               // that may have arrived first for this same transition.
-              fallbackQuestion = undefined;
-              parkedQuestions.set(trace.sessionId, {
+              const prior = parkedQuestions.get(trace.sessionId) ??
+                (fallbackQuestion?.turnId === telemetry.turnId ? fallbackQuestion : undefined);
+              parkedQuestions.set(trace.sessionId, prior ?? {
                 since: telemetry.timestamp,
                 turnId: telemetry.turnId,
               });
+              fallbackQuestion = undefined;
             }
             else if (to || trace.payload?.from === "awaitBossReply") {
               parkedQuestions.delete(trace.sessionId);
@@ -615,6 +724,7 @@ function foldConditionsDetail(
               parkedFailures.set(trace.sessionId, {
                 since: telemetry.timestamp,
                 turnId: turnOf(telemetry.turnId),
+                ...(from && from !== "failed" ? { failedStep: from } : {}),
                 ...(traceCause ? { cause: traceCause } : {}),
               });
               parkSeqs.set(trace.sessionId, seq);
@@ -701,9 +811,11 @@ function foldConditionsDetail(
         }
         if (state === "failed" && parkedFailures.size === 0) {
           if (!fallbackFailure) fallbackSeq = seq;
+          const step = stateName(telemetry.payload?.from);
           fallbackFailure = fallbackFailure ?? {
             since: telemetry.timestamp,
             turnId: turnOf(telemetry.turnId),
+            ...(step && step !== "failed" ? { failedStep: step } : {}),
             ...(pendingCause ? { cause: pendingCause } : {}),
           };
           pendingCause = undefined;
@@ -728,7 +840,8 @@ function foldConditionsDetail(
   }
   const byOnset = <T extends Park>(runs: Map<string, T>, fallback?: T): T[] =>
     runs.size > 0
-      ? [...runs].map(([runId, park]) => ({ ...park, runId })).sort((a, b) => a.since - b.since)
+      ? [...runs].map(([runId, park]) => ({ ...park, runId, playbookId: playbooks.get(runId) }))
+          .sort((a, b) => a.since - b.since)
       : fallback ? [fallback] : [];
   const questions = byOnset(parkedQuestions, fallbackQuestion);
   const failures = byOnset(parkedFailures, fallbackFailure);
@@ -974,12 +1087,17 @@ export function foldLedgerDetail(sources: LedgerSources): {
   // the runtime's turn-scoped record before the core's own, a run's move
   // before the Captain's failed call — never a lost attempt's that the
   // turn's restore started again.
-  const standingFailure = <T extends number | null>(
-    errors: readonly { turnId: T; timestamp: number; attempt: number }[],
-  ): { turnId: T; timestamp: number } | undefined => {
-    const latest = errors.at(-1);
+  const standingFailure = (
+    errors: readonly { turnId: number | null; timestamp: number; attempt: number }[],
+    parks: readonly FailurePark[],
+  ) => {
+    // The oldest standing park with failure evidence owns the entire
+    // entry. A different turn's error cannot supply its age or title.
+    const park = parks.find((candidate) => errors.some((error) => error.turnId === candidate.turnId));
+    const latest = (park ? errors.filter((error) => error.turnId === park.turnId) : errors).at(-1);
     if (!latest) return undefined;
-    return errors.find((error) => error.turnId === latest.turnId && error.attempt === latest.attempt) ?? latest;
+    const onset = errors.find((error) => error.turnId === latest.turnId && error.attempt === latest.attempt)!;
+    return { ...onset, park };
   };
 
   const derived: DerivedIntent[] = [];
@@ -1055,8 +1173,6 @@ export function foldLedgerDetail(sources: LedgerSources): {
 
     // A change of current conversation leaves the intent's turns and
     // any run still parked in them untouched (dashboard-10).
-    const lastError = standingFailure(effectiveRuntimeErrors(bound.sessionId, bound.turnId, endTurnId)
-      .flatMap((failure) => failure.turnId === null ? [] : [{ ...failure, turnId: failure.turnId }]));
     const conditions = sessionConditions(bound.sessionId);
     const owns = (park: Park) => range.some((turn) => turn.turnId === park.turnId);
     const questions = conditions.questions?.filter(owns) ?? [];
@@ -1073,16 +1189,10 @@ export function foldLedgerDetail(sources: LedgerSources): {
     // no park of this intent's (dashboard-33). Where it parked none,
     // nothing is stuck and the next Boss turn acknowledges it, which is
     // the rule this fold has always had.
-    const parkedFailure = failures[0];
-    const parked = parkedFailure !== undefined;
-    const failureCause = parked
-      ? parkedFailure.cause
-      : laneLive
-        ? conditions.failureCause
-        : undefined;
+    const lastError = standingFailure(effectiveRuntimeErrors(bound.sessionId, bound.turnId, endTurnId), failures);
     const failureStands =
       lastError !== undefined &&
-      (parked || !turns.some((turn) => turn.startedAt > lastError.timestamp));
+      (lastError.park || !turns.some((turn) => turn.startedAt > lastError.timestamp));
     if (failureStands) {
       place({
         intent,
@@ -1093,16 +1203,10 @@ export function foldLedgerDetail(sources: LedgerSources): {
       attention.push({
         band: "interrupted",
         kind: "failure",
-        ...(parked ? { parked: true as const } : {}),
-        // The row phrases what the runtime said, never a diagnosis of
-        // its own (DR-075).
-        ...(failureCause ? { cause: failureCause } : {}),
+        ...failureContext(intent.text, lastError, conditions.failureCause),
         intentId: intent.id,
-        title: intentTitle(intent),
         projectId: intent.projectId,
         sessionId: bound.sessionId,
-        ...(lastError.turnId !== null ? { turnId: lastError.turnId } : {}),
-        since: lastError.timestamp,
         stats,
       });
       continue;
@@ -1134,11 +1238,9 @@ export function foldLedgerDetail(sources: LedgerSources): {
         band: "interrupted",
         kind: "question",
         intentId: intent.id,
-        title: intentTitle(intent),
+        ...questionContext(intent.text, question),
         projectId: intent.projectId,
         sessionId: bound.sessionId,
-        ...(question.turnId !== null ? { turnId: question.turnId } : {}),
-        since: question.since,
         stats,
       });
       continue;
@@ -1181,8 +1283,9 @@ export function foldLedgerDetail(sources: LedgerSources): {
     // The words are the turn that opened the work an entry stands for
     // (DR-119) — never the answer sent since.
     const conditions = sessionConditions(lane.sessionId);
+    const continuing = continuingTurnIds(store, lane.sessionId, conditions.answers);
     const titleAt = (turnId: number | null | undefined): string =>
-      openingTurn(turns, conditions.answers, turnId)?.prompt ?? "";
+      openingTurn(turns, continuing, turnId)?.prompt ?? "";
     const standsIn = (turnId: number | null): boolean =>
       turnId === null ? owned.size === 0 : !owned.has(turnId);
     // Where the failure parked a run, only that run leaving its failure
@@ -1192,12 +1295,8 @@ export function foldLedgerDetail(sources: LedgerSources): {
     // no open intent's range owns, or in none while no intent owns any
     // turn: a park an intent owns is that intent's summons, never the
     // session's (dashboard-33).
-    const standInPark = (conditions.failures ?? []).find((park) => standsIn(park.turnId));
+    const parks = (conditions.failures ?? []).filter((park) => standsIn(park.turnId));
     const question = conditions.questions?.find((park) => standsIn(park.turnId));
-    const parked = standInPark !== undefined;
-    const standInCause = parked
-      ? standInPark.cause
-      : conditions.failureCause;
     // A failure lying in a turn stands first; one recorded with no turn
     // open stands in as the session's own, naming no turn, only behind it
     // and only until a later turn starts (core-service-49). The failure
@@ -1208,10 +1307,10 @@ export function foldLedgerDetail(sources: LedgerSources): {
     const unanswered = (failure: { timestamp: number }) =>
       !turns.some((turn) => turn.startedAt > failure.timestamp);
     const inTurn = standingFailure(failures.filter((failure) =>
-      failure.turnId !== null && standsIn(failure.turnId)));
-    const between = standingFailure(failures.filter((failure) => failure.turnId === null));
+      failure.turnId !== null && standsIn(failure.turnId)), parks);
+    const between = standingFailure(failures.filter((failure) => failure.turnId === null), parks);
     const lastError =
-      inTurn && (parked || unanswered(inTurn))
+      inTurn && (inTurn.park || unanswered(inTurn))
         ? inTurn
         : between && standsIn(null) && unanswered(between)
           ? between
@@ -1220,23 +1319,17 @@ export function foldLedgerDetail(sources: LedgerSources): {
       attention.push({
         band: "interrupted",
         kind: "failure",
-        ...(parked ? { parked: true as const } : {}),
-        ...(standInCause ? { cause: standInCause } : {}),
-        title: titleAt(lastError.turnId),
+        ...failureContext(titleAt(lastError.turnId), lastError, conditions.failureCause),
         projectId: lane.projectId,
         sessionId: lane.sessionId,
-        ...(lastError.turnId !== null ? { turnId: lastError.turnId } : {}),
-        since: lastError.timestamp,
       });
     } else if (question) {
       attention.push({
         band: "interrupted",
         kind: "question",
-        title: titleAt(question.turnId),
+        ...questionContext(titleAt(question.turnId), question),
         projectId: lane.projectId,
         sessionId: lane.sessionId,
-        ...(question.turnId !== null ? { turnId: question.turnId } : {}),
-        since: question.since,
       });
     } else if (
       lastTurn &&

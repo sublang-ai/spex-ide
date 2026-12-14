@@ -2419,6 +2419,144 @@ test("core-service-104: a failed run keeps its cause and guards its verdict afte
       [work.text, parked.ending.label]);
   });
 
+test("core-service-164: standalone work keeps its opening title through a failed retry and ending across restart",
+  { timeout: 180_000 }, async (t) => {
+    const opening = `  ${"🔧".repeat(84)}\nAdd a line to work.txt without losing this complete request.`;
+    const bounded = `${"🔧".repeat(79)}…`;
+    let service: CoreService;
+    const activeTitles = new Map<number, string[]>();
+    const observe = async (session: SessionInfo) => {
+      if (session.turnActive && !activeTitles.has(session.turns)) {
+        activeTitles.set(session.turns, service.ledger().attention
+          .filter((entry) => entry.sessionId === session.id).map((entry) => entry.title));
+      }
+    };
+    const harness = await startHarness(VALID_CONFIG, {
+      realShell: true, script: failingScript(), seedCommit: true, sessionStatePublished: observe,
+    });
+    service = harness.service;
+    let client = new Client(service.port());
+    t.after(async () => { client.close(); await service.stop(); });
+    await client.open();
+    const {id: projectId} = await client.expectOk("project.register", {path: harness.projectDir});
+    const {id: sessionId} = await client.expectOk("session.create", {projectId});
+    await client.expectOk("subscribe", {channel: {kind: "session", sessionId}});
+    const listed = async () => (await client.expectOk("session.list", {})).find((row) => row.id === sessionId)!;
+    const inFlight = async (turn: number, title: string) => {
+      const first = await client.waitFor((message) => message.type === "session.state" &&
+        message.session.id === sessionId && message.session.turns === turn && message.session.turnActive === true);
+      assert.ok(first.type === "session.state");
+      assert.equal(first.session.workTitle, title, "the first turn-start summary already knows the opening work");
+      for (const message of client.messages) {
+        if (message.type === "session.state" && message.session.id === sessionId &&
+            message.session.turns === turn && message.session.turnActive) {
+          assert.equal(message.session.workTitle, title);
+        }
+      }
+    };
+    const failure = async (turn: number) => {
+      const summary = await settledSession(client, sessionId, turn);
+      assert.equal(summary.workTitle, opening);
+      assert.equal(summary.title, opening);
+      assert.equal(summary.parked?.reason, "failure");
+      assert.ok(summary.parked);
+      const entries = (await client.expectOk("ledger.get", {})).attention.filter((entry) => entry.sessionId === sessionId);
+      assert.equal(entries.length, 1);
+      const entry = entries[0]!;
+      assert.deepEqual([entry.band, entry.kind, entry.parked, entry.intentId, entry.turnId, entry.title],
+        ["interrupted", "failure", true, undefined, turn, bounded]);
+      assert.equal(Array.from(entry.title).length, 80);
+      const {records} = await client.expectOk("history.get", {sessionId});
+      const move = records.map(({record}) => record as unknown as {
+        turnId?: number; topic?: string; timestamp: number;
+        payload?: {type?: string; sessionId?: string; playbookId?: string;
+          payload?: {to?: string; from?: string; previousState?: {stateId?: string}}};
+      }).find((record) => record.turnId === turn && record.topic === "playbook.trace" &&
+        record.payload?.playbookId === "code" && record.payload.type === "fsm.transition" &&
+        record.payload.payload?.to === "failed");
+      assert.ok(move?.payload?.sessionId);
+      const source = move.payload.payload?.previousState?.stateId ?? move.payload.payload?.from;
+      assert.ok(source && source !== "failed", "the real trace supplies the raw failed source state id");
+      assert.deepEqual([entry.runId, entry.playbookId, entry.failedStep, entry.since],
+        [move.payload.sessionId, "code", source, move.timestamp]);
+      assert.equal(summary.parked.runId, entry.runId);
+      assert.ok(entry.cause);
+      return {summary, entry};
+    };
+    const restart = async () => {
+      const before = await client.expectOk("ledger.get", {});
+      client.close();
+      await service.stop();
+      service = await CoreService.start({token: "test", configPath: join(harness.dir, "playbook.config.yaml"),
+        dataDir: harness.dataDir, adapterImports: harness.imports, adapterRuntime: () => ({usable: true}),
+        env: {}, home: join(harness.dir, "home"), watchConfig: false, sessionStatePublished: observe});
+      client = new Client(service.port());
+      await client.open();
+      await client.expectOk("subscribe", {channel: {kind: "session", sessionId}});
+      assert.deepEqual(await client.expectOk("ledger.get", {}), before);
+      assert.equal((await listed()).workTitle, opening);
+    };
+
+    await client.expectOk("turn.submit", {sessionId, text: opening});
+    await inFlight(1, opening);
+    const initial = await failure(1);
+    const retry = initial.summary.parked!.actions.find(({id}) => id.startsWith("retry:"));
+    assert.ok(retry, "the real failed coder advertises a retry");
+    assert.notEqual(retry.label, opening);
+    await client.expectOk("session.control", {sessionId, kind: "recovery", actionId: retry.id,
+      expectedRunId: initial.entry.runId});
+    await inFlight(2, opening);
+    const repeated = await failure(2);
+    assert.equal(repeated.entry.runId, initial.entry.runId);
+    assert.equal(repeated.entry.failedStep, initial.entry.failedStep);
+    assert.deepEqual(repeated.entry.cause, initial.entry.cause);
+    await assertControlStart(harness.dataDir, sessionId, "recovery");
+    await restart();
+    assert.deepEqual((await listed()).parked, repeated.summary.parked);
+
+    let turn = 2;
+    const prompts = [opening, retry.label];
+    const investigation = repeated.summary.parked!.investigation;
+    if (investigation) {
+      await client.expectOk("session.control", {sessionId, kind: "investigation",
+        actionId: investigation.id, expectedRunId: repeated.entry.runId});
+      await inFlight(++turn, opening);
+      assert.equal((await settledSession(client, sessionId, turn)).workTitle, opening);
+      await assertControlStart(harness.dataDir, sessionId, "investigation", turn - 1);
+      prompts.push(investigation.label);
+      assert.deepEqual((await client.expectOk("ledger.get", {})).attention, [repeated.entry]);
+      await restart();
+      t.diagnostic("The advertised investigation kept the original title through restart.");
+    }
+    const ending = repeated.summary.parked!.ending;
+    assert.ok(ending);
+    assert.notEqual(ending.label, opening);
+    await client.expectOk("session.control", {sessionId, kind: "ending", actionId: ending.id,
+      expectedRunId: repeated.entry.runId});
+    await inFlight(++turn, opening);
+    const ended = await settledSession(client, sessionId, turn);
+    assert.equal(ended.workTitle, opening);
+    assert.equal(ended.parked, undefined);
+    await assertControlStart(harness.dataDir, sessionId, "ending", turn - 1);
+    for (const titles of activeTitles.values()) for (const title of titles) assert.equal(title, bounded);
+    await restart();
+    const {records} = await client.expectOk("history.get", {sessionId});
+    assert.deepEqual(records.flatMap(({record}) => record.type === "turn_started" ? [record.turn.prompt] : []),
+      [...prompts, ending.label]);
+
+    // Text alone identifies no control: this ordinary request opens new work.
+    await client.expectOk("turn.submit", {sessionId, text: ending.label});
+    await inFlight(++turn, ending.label);
+    const ordinary = await settledSession(client, sessionId, turn);
+    assert.equal(ordinary.workTitle, ending.label);
+    const next = (await client.expectOk("ledger.get", {})).attention.find((entry) => entry.sessionId === sessionId);
+    assert.equal(next?.title, ending.label);
+    const {entries} = await openSessionStore(projectSessions(harness.dataDir)).readStream(sessionId);
+    assert.equal(entries.filter(({record}) => record.topic === "spex.session.control").length, turn - 2);
+    const lastStart = entries.filter(({record}) => record.type === "turn_started").at(-1);
+    assert.equal((lastStart?.record.turn as {prompt?: string} | undefined)?.prompt, ending.label);
+  });
+
 test("core-service-166: only the failed run's advertised shell investigation can diagnose it without advancing work",
   { timeout: 180_000 }, async (t) => {
     const script = failingScript();
@@ -2502,10 +2640,12 @@ test("core-service-166: only the failed run's advertised shell investigation can
     // Read the ledger during the model call itself. A fast diagnosis
     // cannot settle between observing the call and reading the ledger.
     let during: CommandResults["ledger.get"] | undefined;
+    let duringTitle: string | undefined;
     const diagnosisCall = /^You are the session Captain, investigating one run/;
     script.rules = [
       {match: diagnosisCall, response: {result: "", resultFor: () => {
         during = service.ledger();
+        duringTitle = service["store"].describeSession(sessionId)?.workTitle;
         return diagnosis;
       }}},
       {match: "An action just settled", response: {result: "", resultFor: (prompt) =>
@@ -2515,6 +2655,8 @@ test("core-service-166: only the failed run's advertised shell investigation can
     assert.deepEqual((await settledSession(client, sessionId, 2)).parked, parked);
     await assertControlStart(harness.dataDir, sessionId, "investigation");
     assert.ok(during);
+    assert.equal(duringTitle, work.text);
+    assert.equal((await listed()).workTitle, work.text);
     unchanged(during);
     assert.ok(harness.stats.runs.some(({prompt}) => diagnosisCall.test(prompt) && prompt.includes("read-only investigation")));
     const {records} = await client.expectOk("history.get", {sessionId});
@@ -4801,14 +4943,19 @@ async function parkedRun(t: TestContext, playbookId: "code" | "dev", bound = fal
   return { client, id, projectId: project.id, shared, service: harness.service, coder, submit, path, hints, root, player, runs };
 }
 
-for (const scenario of ["bound question", "nested question", "failure"] as const) {
+for (const scenario of ["bound question", "nested question", "failure", "nested failure"] as const) {
   test(`core-service-95: an adopted ${scenario} holds the queue`, { timeout: 120_000 }, async (t) => {
-    const job = await parkedRun(t, scenario === "nested question" ? "dev" : "code", scenario === "bound question");
+    const job = await parkedRun(t, scenario.startsWith("nested") ? "dev" : "code", scenario === "bound question");
     let turn = 1;
-    const reason = scenario === "failure" ? "failure" : "question";
+    const reason = scenario.endsWith("failure") ? "failure" : "question";
     if (reason === "failure") {
       job.coder.status = "error";
-      assert.equal((await job.submit(ASKING.answer, ++turn)).parked?.reason, "failure");
+      const failed = await job.submit(ASKING.answer, ++turn);
+      assert.equal(failed.parked?.reason, "failure");
+      const entry = (await job.client.expectOk("ledger.get", {})).attention.find((row) => row.sessionId === job.id);
+      assert.ok(entry?.runId && entry.runId === failed.parked.runId);
+      assert.equal(entry.playbookId, "code");
+      assert.ok(entry.failedStep);
       job.coder.status = "success";
     }
     assert.equal((await job.submit("Pause this job", ++turn)).parked, undefined);
@@ -4822,6 +4969,10 @@ for (const scenario of ["bound question", "nested question", "failure"] as const
     assert.equal(queued.intent.dispatched, undefined);
     assert.deepEqual(ledger.attention.filter((row) => row.sessionId === job.id)
       .map((row) => [row.band, row.kind, row.turnId]), [["interrupted", reason, turn]]);
+    const resumedEntry = ledger.attention.find((row) => row.sessionId === job.id)!;
+    assert.ok(resumedEntry.runId && resumedEntry.runId === resumed.parked.runId);
+    assert.equal(resumedEntry.playbookId, "code");
+    assert.equal(resumedEntry.failedStep, undefined, "adoption has no transition from a step in this run");
     if (reason === "question") {
       const dispatch = await job.client.command("turn.submit", { sessionId: job.id, text: next.text, intentId: next.id });
       assert.ok(!dispatch.ok && dispatch.error.code === "conflict");

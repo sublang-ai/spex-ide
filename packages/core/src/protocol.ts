@@ -1023,11 +1023,16 @@ export interface AttentionEntry {
    * (core-service-49, DR-075): the row phrases it rather than saying
    * only that something failed. */
   cause?: FailureCause;
+  /** Facts recorded for this interruption alone (core-service-49).
+   * The step is a state id. The relay is plain Captain prose. */
+  runId?: string;
+  playbookId?: string;
+  failedStep?: string;
+  questionExcerpt?: string;
   /** Absent for session stand-in entries. */
   intentId?: string;
-  /** The intent's title, or, for a session stand-in, the text of the
-   * Boss turn that opened the work the entry stands for — never an
-   * answer sent while a question stood (DR-119). */
+  /** The intent or opening Boss turn. Only interrupted entries use
+   * a bounded first line (DR-264). */
   title: string;
   projectId: string;
   sessionId: string;

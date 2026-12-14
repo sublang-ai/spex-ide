@@ -946,7 +946,9 @@ export class SessionManager {
       live.turnIntentId = owner?.open ? owner.intentId : undefined;
     }
     this.onRecord({sessionId, seq: entry.seq, record, hidden: entry.record.visibility === "hidden", ...(entry.role ? {role:entry.role} : {})});
-    if (live) {
+    // A control's start and hidden marker are mirrored together.
+    // Publish the summary with the marker so its label never names work.
+    if (live && !(record.type === "turn_started" && this.activeControls.has(sessionId))) {
       void this.publish(sessionId);
       this.onLedgerChange(live.info.projectId);
     }
