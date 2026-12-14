@@ -1598,6 +1598,11 @@ describe("run-view-48/50: the strip walks by keyboard and names its attention", 
 });
 
 describe("run-view-88: Captain Home consumes the published next standing", () => {
+  const ineligible = [
+    session({ id: "history", endedAt: NOW - 500, continuable: false }),
+    session({ id: "external", endedAt: NOW - 100, externalWriter: "unknown" }),
+    session({ id: "elsewhere", live: true, endedAt: null, runsOn: "Laptop", continuable: false }),
+  ];
   const manualIntent = {
     id: "i-manual",
     projectId: "p1",
@@ -1676,7 +1681,7 @@ describe("run-view-88: Captain Home consumes the published next standing", () =>
     );
     useAppStore.setState({
       ledger: manualFold,
-      sessions: [idle],
+      sessions: [...ineligible, idle],
       views: { "a-idle": view() },
       openTabs: { p1: ["a-idle"] },
       workspaceTabs: { p1: "start" },
@@ -1697,6 +1702,75 @@ describe("run-view-88: Captain Home consumes the published next standing", () =>
     );
     expect(useAppStore.getState().workspaceTabs.p1).toBe("a-idle");
     expect(useAppStore.getState().stagedIntents.home).toBeUndefined();
+  });
+
+  test.each([
+    { surface: "Dashboard", older: false },
+    { surface: "Overview", older: false },
+    { surface: "Dashboard", older: true },
+    { surface: "Overview", older: true },
+  ])("dashboard-23, run-view-93: $surface keeps interrupted work current for Now and Start (older conversation: $older)", async ({ surface, older }) => {
+    const interrupted = session({
+      id: "interrupted", continuable: false, turnActive: false,
+      recovery: { state: "uncertain", input: "Saved interrupted request", discardable: true },
+    });
+    const sessions = older
+      ? [...ineligible, session({ id: "older", endedAt: NOW - 50_000 }), interrupted]
+      : [interrupted];
+    const ledger: LedgerState = {
+      intents: [
+        {
+          intent: {
+            id: "current", projectId: "p1", text: "Current request", createdAt: 0,
+            dispatched: { sessionId: interrupted.id, turnId: 1, at: 1 },
+          },
+          state: "working",
+        },
+        { intent: manualIntent, state: "queued", next: { standing: "stopped", manualStart: true } },
+      ],
+      attention: [], badge: 0,
+    };
+    commandMock.mockImplementation(async (type: string) => {
+      if (type === "ledger.get") return ledger;
+      if (type === "ledger.history") return { intents: [], more: false };
+      if (type === "history.get") return { records: [] };
+      return defaultReply(type);
+    });
+    useAppStore.setState({
+      ledger, sessions, views: older ? {} : { interrupted: view() }, activeSessionId: undefined,
+      openTabs: {}, workspaceTabs: { p1: "overview" },
+    });
+    render(<App />);
+    if (surface === "Dashboard") fireEvent.click(screen.getByRole("button", { name: /^Dashboard/ }));
+    const now = within(await screen.findByTestId("now-p1"));
+    expect(now.getByRole("button", { name: /^interrupted.*Current request/ })).toBeTruthy();
+    expect(now.getByRole("button", { name: "Drop Current request" })).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("upnext-start-i-manual"));
+    const composer = await screen.findByTestId<HTMLTextAreaElement>("boss-composer");
+    expect(composer.value).toBe(manualIntent.text);
+    expect(document.activeElement).toBe(composer);
+    expect(useAppStore.getState().workspaceTabs.p1).toBe(interrupted.id);
+    expect(screen.getByTestId("staged-intent-chip").textContent).toContain("Start the published task");
+    expect(screen.getByText("Saved interrupted request")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Discard" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Send" }).hasAttribute("disabled")).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+    expect(commandMock).toHaveBeenCalledWith("session.restore", { sessionId: interrupted.id });
+    act(() => deliverServerMessageForTests({
+      type: "session.state", session: { ...interrupted, continuable: true, recovery: undefined },
+    }));
+    expect(screen.getByTestId<HTMLTextAreaElement>("boss-composer").value).toBe(manualIntent.text);
+    expect(screen.getByTestId("staged-intent-chip")).toBeTruthy();
+    const commands = commandMock.mock.calls.map(([type]) => type);
+    expect(commands).not.toContain("session.create");
+    expect(commands).not.toContain("turn.submit");
+
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await vi.waitFor(() => expect(commandMock).toHaveBeenCalledWith("turn.submit", expect.objectContaining({
+      sessionId: interrupted.id, text: manualIntent.text, intentId: manualIntent.id,
+    })));
   });
 
   test("Start stages into Captain Home when no conversation exists", async () => {

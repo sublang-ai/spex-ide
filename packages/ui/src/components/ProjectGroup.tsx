@@ -781,8 +781,16 @@ function NowBand({
       </div>
     );
   }
-  const turnActive = session.turnActive ?? view?.turnActive;
-  const label = sessionStatus(view, turnActive);
+  // Recovery belongs to the conversation, even if its last run still
+  // shows a question or failure in the transcript (dashboard-28).
+  const turnActive = !session.recovery && (session.turnActive ?? view?.turnActive ?? false);
+  const label = session.recovery
+    ? {
+        text: i18n._({ id: "interrupted", comment: "Now status: the conversation needs Restore" }),
+        tone: "amber" as const,
+        state: session.recovery.state,
+      }
+    : sessionStatus(view, turnActive);
   // The open intent this lane serves: the newest open dispatch into
   // the session owns the conversation (dashboard-28/33).
   const served = intents
@@ -851,7 +859,7 @@ function NowBand({
           onClick={() => onOpenSession(session.id)}
           className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-left text-sm dark:border-neutral-800 dark:bg-neutral-900"
         >
-          <RunningMark running={turnActive ?? false} />
+          <RunningMark running={turnActive} aria-hidden={session.recovery ? true : undefined} />
           {/* The playbook only once a run draws one: "no playbook" says
               nothing a reader can act on (dashboard-28). */}
           {playbook ? (
@@ -1686,8 +1694,7 @@ export function ProjectGroup({
     : ledgerError
       ? "failed"
       : "loading";
-  // The Now band shows the project's current conversation
-  // (dashboard-28, DR-051): working, waiting, or idle.
+  // The same current conversation Start stages into (dashboard-28, DR-051).
   const session = currentSessionOf(sessions, project.id);
   const attentionKind = ledger?.attention.reduce<AttentionKind | undefined>(
     (worst, entry) => {

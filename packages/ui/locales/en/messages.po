@@ -3855,6 +3855,11 @@ msgstr "internal behavior"
 msgid "Internal behavior"
 msgstr "Internal behavior"
 
+#. Now status: the conversation needs Restore
+#: src/components/ProjectGroup.tsx
+msgid "interrupted"
+msgstr "interrupted"
+
 #. draft state chip, at most 14 characters: Spex closed while the draft compiled
 #: src/lib/drafts.ts
 msgid "Interrupted"

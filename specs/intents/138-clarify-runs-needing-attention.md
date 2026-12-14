@@ -7,7 +7,7 @@
 
 In progress (2026-12-14) on `clarify-runs-needing-attention`.
 The design is recorded in `00dfc7cd`, `ec33befe` and `174e7875`.
-Task 1 is complete and task 2 is next.
+Tasks 1 and 2 are complete and task 3 is next.
 
 ## Intent
 
@@ -18,7 +18,7 @@ Keep dependencies unchanged and leave pull request creation outside this run.
 ## Deliverables
 
 - [x] The four remaining review corrections applied before implementation.
-- [ ] Now and Start agree with the core on the current conversation.
+- [x] Now and Start agree with the core on the current conversation.
 - [ ] A run's controls, interruption and contribution to the attention count agree through recovery, refusal and restart.
 - [ ] The session and Dashboard share clear, accessible actions and explanations in English and Simplified Chinese.
 - [ ] Affected integration tests and browser journeys demonstrate the result.
@@ -44,3 +44,6 @@ Use the repository's affected checks [[release-43](../packages/release.md#releas
 Record the checks and results as each task lands, reusing results for unchanged inputs.
 
 - Task 1. `npm run test:affected -- --base 57d6974d` selected only spec lint, which passed with the existing `core-service-41` warning.
+- Task 2. The four Dashboard and Overview cases failed before the selector fix and passed through Restore and explicit Send afterward. UI type checking and both catalogs passed.
+  `npm run test:affected -- --base 28ae9801` selected the UI workspace. Of 147 prerequisite script tests, 144 passed initially and the other three passed with loopback access and plain output.
+  The selected UI suite passed 1,314 of 1,319 tests locally. The five Playbook catalog failures passed in isolation with the lockfile-verified 20.0.0 archive. The installed files differed from that archive despite reporting the same version.
