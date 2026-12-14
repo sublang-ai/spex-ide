@@ -7,8 +7,9 @@
 
 All seven tasks complete (2026-12-13).
 The design is recorded in `43b28608`, `5009f660` and `e5b0e513`.
-Review and pull request delivery remain open.
-The candidate qualification is blocked on resuming active Playbook 20 jobs.
+Independent review is complete with the citation gaps in [[core-service-95](../packages/core-service.md#core-service-95)] and [[core-service-105](../packages/core-service.md#core-service-105)] resolved.
+Pull request delivery remains open.
+Playbook 21.0.0 qualification remains blocked on resuming active Playbook 20 jobs.
 
 ## Intent
 
