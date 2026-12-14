@@ -544,7 +544,10 @@ function foldConditionsDetail(
             bearsCause(trace.payload, trace.sessionId);
           }
           if (trace.type === "fsm.transition") {
-            if (trace.payload?.to === "awaitBossReply") {
+            // Retry can re-enter the same run through xstate.init with
+            // from: null. Its destination still supersedes that run's park.
+            const to = stateName(trace.payload?.to);
+            if (to === "awaitBossReply") {
               // The identified trace subsumes an aggregate state report
               // that may have arrived first for this same transition.
               fallbackQuestion = undefined;
@@ -553,10 +556,10 @@ function foldConditionsDetail(
                 turnId: telemetry.turnId,
               });
             }
-            else if (trace.payload?.from === "awaitBossReply") {
+            else if (to || trace.payload?.from === "awaitBossReply") {
               parkedQuestions.delete(trace.sessionId);
             }
-            if (trace.payload?.to === "failed") {
+            if (to === "failed") {
               const fallbackCause = fallbackFailure?.cause;
               fallbackFailure = undefined;
               const traceCause = readFailureCause(trace.payload) ??
@@ -574,7 +577,7 @@ function foldConditionsDetail(
               pendingFromError = false;
               latestFailure = "parked";
             }
-            else if (trace.payload?.from === "failed") {
+            else if (trace.payload?.from === "failed" || (to && parkedFailures.has(trace.sessionId))) {
               parkedFailures.delete(trace.sessionId);
               parkSeqs.delete(trace.sessionId);
               pendingByRun.delete(trace.sessionId);

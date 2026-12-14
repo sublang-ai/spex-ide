@@ -2173,6 +2173,10 @@ test(
       script: parkingScript(),
       seedCommit: true,
     });
+    // A stray file alone can leave a call open for another exchange.
+    // The coder undoes a pending deletion in this disposable repository.
+    // Losing that local change requires reconciliation on both runtimes.
+    rmSync(join(harness.projectDir, "work.txt"));
     let service = harness.service;
     let client = new Client(service.port());
     t.after(async () => {
@@ -2213,8 +2217,8 @@ test(
         return cause ? [cause] : [];
       })
       .at(-1);
-    assert.equal(failure?.code, "commit-residual");
-    assert.deepEqual((failure?.evidence?.paths as {uncommitted?: unknown})?.uncommitted, ["stray-1.txt"]);
+    assert.equal(failure?.code, "pre-existing-lost");
+    assert.deepEqual((failure?.evidence?.paths as {lost?: unknown})?.lost, ["work.txt"]);
     // Released at settlement all the same, and continuable exactly as
     // Playbook's validation says (core-service-91, core-service-73).
     assert.equal(released.live, false);
@@ -2382,9 +2386,16 @@ test(
     // ... and the run it left parked publishes its controls, read at
     // that settlement as at any other (core-service-91, core-service-32).
     assert.equal(stopped.parked?.reason, "failure");
+    // An unresolved repository effect fences the step. When the
+    // runtime has accounted for the effect, it offers a retry instead.
+    const store = createSessionStore({ sessionsDir: projectSessions(harness.dataDir) });
+    const saved = await store.read(session.id);
+    assert.equal(saved.state, "settled");
     assert.deepEqual(
       stopped.parked?.actions.map((action) => action.id),
-      ["reconcile:unresolved-effect", "abandon:unresolved-effect"],
+      saved.unresolvedEffects.length
+        ? ["reconcile:unresolved-effect", "abandon:unresolved-effect"]
+        : ["retry:START_CODE"],
     );
     assert.equal(stopped.parked?.ending?.id, "give-up");
     assert.ok(
@@ -2762,6 +2773,12 @@ test(
     });
     const parked = await settledSession(client, session.id, 1);
     assert.equal(parked.parked?.ending?.id, "give-up");
+
+    // An investigation spends a model call and cannot end the run.
+    const refused = await client.command("session.control", {
+      sessionId: session.id, kind: "ending", actionId: "investigate:1",
+    });
+    assert.ok(!refused.ok && refused.error.code === "invalid_request");
 
     // No name: the first advertised control of that kind, as the
     // interface that has not yet moved to named actions sends it.
@@ -4372,23 +4389,25 @@ test("core-service-77: a finished classified playbook reopens with exact new tex
     seedCommit: true,
     script: {
       rules: [
-        { match: "Task from classified fixture:", response: { result: "", resultFor: (prompt) => {
-          playerPrompts.push(prompt);
-          return playerPrompts.length === 1 ? oldQuestion : "Completed this run.";
-        } } },
+        // The judge can quote the entire player prompt as evidence.
+        // Match control calls before the task text they carry.
+        { match: "Pick exactly one declared", response: { result: "", resultFor: () => JSON.stringify(
+          playerPrompts.length === 1 ? { guard: "needsBossReply" } : { guard: "completed" },
+        ) } },
         { match: "Classify the following Boss message", response: { result: "", resultFor: (prompt) => {
           classificationPrompts.push(prompt);
           return JSON.stringify(playerPrompts.length === 1
             ? { type: "BOSS_REPLY", questionId: "old-question" }
             : { type: "START", mode: "build" });
         } } },
-        { match: "Pick exactly one declared", response: { result: "", resultFor: () => JSON.stringify(
-          playerPrompts.length === 1 ? { guard: "needsBossReply" } : { guard: "completed" },
-        ) } },
         { match: "Select exactly one action from the closed set", response: { result: "", resultFor: (prompt) => {
           decisionPrompts.push(prompt);
           return JSON.stringify(playerPrompts.length === 1 ? { action: "deliver" }
             : { action: "start", playbookId: "probe", input: playerPrompts.length === 0 ? firstTask : nextTask });
+        } } },
+        { match: "Task from classified fixture:", response: { result: "", resultFor: (prompt) => {
+          playerPrompts.push(prompt);
+          return playerPrompts.length === 1 ? oldQuestion : "Completed this run.";
         } } },
       ],
       fallback: { result: "Finished the fixture turn." },
@@ -4477,6 +4496,12 @@ export default { id:'probe',command:'probe',intent:'exercise classified continua
   assert.equal(asked.recovery, undefined);
   assert.equal(asked.parked?.reason, "question", "the real question stands without interrupted-turn recovery");
   assert.equal(playerPrompts.length, 1);
+  const sessionsDir = projectSessions(harness.dataDir, project.id);
+  const shared = createSessionStore({ sessionsDir });
+  const hints = JSON.parse(readFileSync(join(sessionsDir, `${session.id}.hints.json`), "utf8"));
+  const root = (await shared.read(session.id)).snapshot.frames[0]!.rootSessionId;
+  const playerHint = (hints.v === 2 ? hints.jobs[root] : hints.players)["dev.coder"];
+  assert.ok(playerHint, "the asking player has a private conversation");
   await client.expectOk("turn.submit", { sessionId: session.id, text: oldAnswer });
   const completed = await settledSession(client, session.id, 2);
   assert.equal(completed.failed, false);
@@ -4488,8 +4513,8 @@ export default { id:'probe',command:'probe',intent:'exercise classified continua
   assert.ok(classificationPrompts[1]!.includes(`Pending Boss question: ${oldQuestion}`), "the real pending question reaches classification");
   assert.ok(classificationPrompts[1]!.includes("Boss message:\n```\n" + oldAnswer + "\n```"), "the Boss answer reaches classification verbatim");
   assert.ok(playerPrompts[1]!.includes(`Boss ⟶\n${oldAnswer}`), "the resumed worker receives the actual Boss reply");
-  assert.ok(harness.stats.runs.some((run) => run.prompt === playerPrompts[1] && run.resume), "the asking worker resumes its existing provider conversation");
-  const shared = createSessionStore({ sessionsDir: projectSessions(harness.dataDir, project.id) });
+  assert.equal(harness.stats.runs.find((run) => run.prompt === playerPrompts[1])?.resume, playerHint,
+    "the asking worker resumes its existing provider conversation");
   const before = Buffer.from((await shared.exportBundle(session.id)).replay);
   await client.expectOk("turn.submit", { sessionId: session.id, text: nextBoss });
   const restarted = await settledSession(client, session.id, 3);
@@ -4499,6 +4524,13 @@ export default { id:'probe',command:'probe',intent:'exercise classified continua
   assert.equal(restarted.recovery, undefined);
   assert.equal(restarted.continuable, true, restarted.continuationReason ?? "continuable");
   assert.equal(playerPrompts.length, 3, "the continued session starts exactly one new worker call");
+  if (hints.v === 2) {
+    const nextPlayer = harness.stats.runs.find((run) => run.prompt === playerPrompts[2]);
+    assert.ok(nextPlayer);
+    assert.equal(nextPlayer.resume, undefined, "a new job starts the same player fresh");
+    assert.ok(harness.stats.runs.find((run) => run.prompt === decisionPrompts.at(-1))?.resume,
+      "the Captain conversation spans jobs");
+  }
   assert.ok(classificationPrompts.at(-1)!.includes("Current state: ready"), "classification sees the guarded initial state");
   assert.ok(decisionPrompts.at(-1)!.includes(`[Boss message]\n${nextBoss}`), "the Captain sees the raw Boss text without trimming");
   assert.ok(classificationPrompts.at(-1)!.includes("Boss message:\n```\n" + nextTask + "\n```"), "the classifier sees the selected standalone request without trimming");
@@ -4523,10 +4555,10 @@ test("core-service-77: the real shell continues from its token-free snapshot, le
   mkdirSync(projectDir);
   execFileSync("git", ["init", "-q", projectDir]);
 
-  // The fake adapter issues resume tokens, so the shell's own export
-  // carries them; the manifest must not.
+  // A successful Captain decision pins a conversation. A rejected
+  // decision can invalidate its token before settlement.
   const { imports } = fakeAdapterImports({
-    fallback: { result: "not json on purpose" },
+    fallback: { result: JSON.stringify({ action: "respond", text: "Ready." }) },
   });
   const service = await CoreService.start({
     token: "test",
@@ -4594,8 +4626,9 @@ test("core-service-77: the real shell continues from its token-free snapshot, le
   await client.waitFor(
     (m) => m.type === "record" && m.record.type === "turn_finished" && m.record.turnId === 2,
   );
-  const transcript = JSON.stringify(client.records("session").filter((m) => m.record.turnId === 2));
-  assert.ok(transcript.includes("not json on purpose"), "the Captain replied on the continued turn");
+  assert.ok(client.records("session").some(({ record }) =>
+    record.type === "captain_reply" && record.turnId === 2 && record.text === "Ready."),
+  "the Captain replied on the continued turn");
   await client.waitFor((m) => m.type === "session.state" && m.session.id === session.id && m.session.turns === 2 && m.session.turnActive === false);
   const after = (await readSessionManifest(manifest)) as {
     snapshot: { effectLedger: unknown; sequences: { turn: number } };

@@ -7,7 +7,8 @@
 
 In progress (2026-12-13).
 The design is recorded in `43b28608`, `5009f660` and `e5b0e513`.
-Tasks 1 and 2 are complete. Task 3, the shared-session handoff and paired checks, is next.
+Tasks 1–3 are complete. Task 4, verifying shell SDK supply, is next.
+The candidate qualification is blocked on resuming active Playbook 20 jobs.
 
 ## Intent
 
@@ -17,7 +18,7 @@ Deliver the changes that work on the published dependency set in one pull reques
 ## Deliverables
 
 - [x] A core that builds with the packed candidate in isolation and preserves launcher parity on the published set.
-- [ ] A separate, retained compatibility report for the exact CLI and embedded SDK pair, including the previous writer.
+- [x] A separate, retained compatibility report for the exact CLI and embedded SDK pair, including the previous writer.
 - [x] Runtime readiness and localized guidance verified separately from credential faults.
 - [ ] Verified shell SDK installation and run presentation, with an account of what replaces each emergency change in `node_modules` and when.
 - [ ] A tested fix or a separate evidence-backed follow-up for each of the long-session memory growth and the lock left after a crash.
@@ -64,6 +65,15 @@ The protocol checks exercised the installed Claude and Codex SDKs and controlled
 With OpenCode absent from a scratch process's search path, the candidate reported the missing CLI alone and preserved Cligent's diagnostic in English and Chinese.
 
 ### Candidate qualification
+
+The paired audit ran in isolation, with its redacted report retained outside Git.
+Both candidate hosts continued each other's sessions and restored interrupted work.
+The previous writer's retained work resumed from chat, but active jobs waiting for a reply failed the candidate's snapshot check.
+Keep the release gate closed until Playbook resolves that incompatibility and the corrected candidate passes the audit.
+The coordinated upgrade procedure is in [Storage](../../docs/storage.md#coordinated-writer-upgrades).
+
+On each dependency set, 116 distinct integration tests passed, including the 31 named for [[core-service-77](../packages/core-service.md#core-service-77)] and [[core-service-84](../packages/core-service.md#core-service-84)].
+The core now distinguishes the shell's ending from investigation and follows a retried run's destination when the trace omits its previous state.
 
 Build in a separate copy using the supplied `sublang-playbook-21.0.0.tgz` for both the installed CLI and the IDE's embedded SDK.
 Keep setup, paired checks and evidence outside Git, retaining the redacted report beyond scratch cleanup.
