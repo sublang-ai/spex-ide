@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted (2026-12-13).
+Accepted (2026-12-13), revised (2026-12-14).
 Amends [DR-241](241-reviewable-builtin-gears.md).
 
 ## Context
@@ -45,6 +45,20 @@ Changes requiring the new contract land with these floors.
 
 Playbook 20 and 21 both use schema 9, but published 20.0.0 rejects the `reportedEvidence` in a 21.0.0 shell snapshot before consuming hints [[5]].
 The separate observation that 20.0.0 overwrites v2 hints came from a synthetic checkpoint it could read [[5]].
+
+Resolve outstanding work on 20.0.0 before upgrading the CLI's default catalog or the IDE's managed global built-ins.
+Start a new session on 21.0.0 for further work.
+Six bundled intents change [[5]].
+The whole recorded catalog must match, even for chat, starting another job or Restore after an interruption.
+Finishing a job on 20 does not make its session compatible.
+
+The CLI default resolves the installed package.
+The IDE advances its global registry selection in place at startup [[environments-11](../packages/environments.md#environments-11)].
+For a message, the core refuses a change to any recorded intent before opening the runtime [[core-service-92](../packages/core-service.md#core-service-92)], even in an idle conversation that never called that playbook.
+Restore uses the attempted configuration, so Playbook checks the saved catalog and the core relays any refusal [[core-service-82](../packages/core-service.md#core-service-82)].
+Changing settings back cannot restore the managed built-ins.
+For independently managed modules, keep the working directory, definitions and module locations unchanged and upgrade the runtime they load along with the host.
+
 Stop every CLI, Spex shell and other embedded writer sharing the store across all synced devices.
 Snapshot the home and upgrade them together before restarting any writer.
 Playbook owns the checkpoint and private hints under [DR-045](045-unified-session-storage.md).
@@ -67,4 +81,4 @@ The IDE release follows publication and verification of the compatible compiler 
 [2]: https://github.com/sublang-ai/playbook/blob/4d2156822f0c3ad916bf4f54bc19c962c72a360f/specs/packages/release.md#release-36 "Playbook release-36, recovery audit"
 [3]: https://github.com/sublang-ai/cligent/blob/v0.41.0/CHANGELOG.md#0410---2026-12-12 "Cligent 0.41.0 runtime readiness, SDK peers and retired adapters"
 [4]: https://github.com/sublang-ai/playbook/blob/4d2156822f0c3ad916bf4f54bc19c962c72a360f/CHANGELOG.md#2100---2026-12-13 "Playbook 21.0.0 host contracts"
-[5]: https://github.com/sublang-ai/playbook/blob/4d2156822f0c3ad916bf4f54bc19c962c72a360f/docs/releases/21.0.0-preparation.md "Playbook 21.0.0 shared-store and repository-entry compatibility"
+[5]: https://github.com/sublang-ai/playbook/blob/798b4ce66acb2ab19758847a6d9c046e9fffd0c3/docs/releases/21.0.0-preparation.md "Playbook 21.0.0 active jobs, shared-store and repository-entry compatibility"

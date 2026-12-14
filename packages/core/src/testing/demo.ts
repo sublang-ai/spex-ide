@@ -369,7 +369,7 @@ export function askingScript(options: { delayMs?: number } = {}): FakeScript {
       // The closing reply relays the question while it stands pending.
       { match: /An action just settled for the current Boss turn[\s\S]*Pending Boss questions:\n[^\n]*archived sessions/, response: { result: ASKING.relay } },
       { match: "An action just settled for the current Boss turn", response: { result: "The session store migration is done and reviewed." } },
-      { match: "A new review begins for the review scope", response: { result: "No findings in the migration.", delayMs: delay } },
+      { match: /^Role: reviewer\b/, response: { result: "No findings in the migration.", delayMs: delay } },
       {
         // The coder, resumed with the Boss's answer: one clean commit.
         match: ASKING.answer,
