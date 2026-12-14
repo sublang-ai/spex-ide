@@ -746,6 +746,20 @@ test("core-service-113: installation verdicts govern readiness and preserve each
   for (const adapter of ["claude", "codex"] as const) {
     assert.doesNotMatch(entries.get(adapter)!.requirement!, /npm|reinstall|重新安装/);
   }
+
+  const restart = "Restart the process to load the replacement.";
+  const restartDiagnostic = `The imported SDK was replaced. ${restart}`;
+  probe = async (adapter) => [{
+    target: AGENT_RUNTIME_TARGETS[adapter][0], state: "missing", diagnostic: restartDiagnostic,
+    repair: { guidance: { kind: "none", reason: "restart" } },
+  }];
+  for (const language of ["en", "zh"] as const) {
+    await client.ok("language.set", { language });
+    const requirement = (await read()).get("codex")!.requirement!;
+    assert.ok(requirement.includes(restartDiagnostic), requirement);
+    assert.equal(requirement.split(restart).length, 2, requirement);
+    if (language === "zh") assert.match(requirement, /重启进程/);
+  }
 });
 
 test("core-service-113: failed probes never fall back to an install remedy or hide credential faults", async (t) => {

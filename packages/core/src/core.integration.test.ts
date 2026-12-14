@@ -8,7 +8,7 @@
 // first run, hosted by the real Playbook Captain shell over the real
 // registries, starts a session on the template's whole roster.
 
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { createHash, randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, symlinkSync, watch, writeFileSync } from "node:fs";
@@ -52,6 +52,7 @@ import { scratchDir } from "./testing/scratch.js";
 import { installedSpexBin } from "./testing/installed-spex.js";
 import { FIRST_SEGMENT, readSessionManifest, writeSession, writeSessionManifest, readSessionReplay, writeSessionReplay } from "./testing/session-storage.js";
 import { builtinLaunchModules } from "./testing/launch-modules.js";
+import { builtinPackage } from "./builtins.js";
 
 const machineIdentity = "machine-id:v1:00000000-0000-4000-8000-0000000000aa";
 
@@ -4541,6 +4542,160 @@ export default { id:'probe',command:'probe',intent:'exercise classified continua
   const records = after.toString("utf8").trim().split("\n").map((line) => JSON.parse(line));
   assert.deepEqual(records.filter(({record}) => record.type === "turn_started").map(({record}) => record.turn.prompt), [firstTask, oldAnswer, nextBoss]);
   assert.equal((await client.expectOk("session.list", {})).find((item) => item.id === session.id)?.turns, 3);
+});
+
+// Exercise the host with real parked jobs. Only the providers are scripted.
+// A v1 sidecar here isolates hint selection on a readable checkpoint. The
+// release audit separately exercises unedited stores written by Playbook 20.
+const jobHints = { timeout: 120_000, skip: builtinPackage().version.startsWith("20.") && "requires job-scoped hints" };
+
+async function parkedJob(t: TestContext, playbookId: "code" | "dev" = "code") {
+  const coderPrompt = /^Role: coder\b/;
+  const coder = { result: ASKING.question, status: "success" as "success" | "error" };
+  const script: FakeScript = {
+    rules: [
+      { match: "Select exactly one action", response: { result: "", resultFor: (prompt) => {
+        const text = prompt.split("[Boss message]\n").at(-1)!;
+        if (text.startsWith(ASKING.request)) return JSON.stringify({ action: "start", playbookId, input: ASKING.request });
+        if (text.startsWith("Pause")) return JSON.stringify({ action: "dismiss" });
+        if (text.startsWith("Resume")) return JSON.stringify({ action: "resume", playbookId });
+        return JSON.stringify({ action: "deliver" });
+      } } },
+      { match: "Classify the following Boss message", response: { result: JSON.stringify({ type: "BOSS_REPLY", questionId: "firstPhase" }) } },
+      { match: "Pick exactly one declared", response: { result: "", resultFor: (prompt) =>
+        JSON.stringify({ guard: prompt.includes("decideThenCode") ? "code" : "needsBossReply" }) } },
+      { match: "An action just settled", response: { result: ASKING.relay } },
+      { match: "Plan which playbooks run", response: { result: "Choose local CODE." } },
+      { match: coderPrompt, response: coder },
+    ],
+  };
+  const harness = await startHarness(EVERY_BUILTIN_CONFIG, { realShell: true, seedCommit: true, script });
+  const client = new Client(harness.service.port());
+  t.after(async () => { client.close(); await harness.service.stop(); });
+  await client.open();
+  const project = await client.expectOk("project.register", { path: harness.projectDir });
+  const { id } = await client.expectOk("session.create", { projectId: project.id });
+  await client.expectOk("subscribe", { channel: { kind: "session", sessionId: id } });
+  const sessionsDir = projectSessions(harness.dataDir, project.id);
+  const shared = createSessionStore({ sessionsDir });
+  const path = join(sessionsDir, `${id}.hints.json`);
+  const hints = () => JSON.parse(readFileSync(path, "utf8"));
+  const submit = async (text: string, turn: number) => {
+    harness.stats.runs.length = 0;
+    await client.expectOk("turn.submit", { sessionId: id, text });
+    return settledSession(client, id, turn);
+  };
+  const asked = await submit(ASKING.request, 1);
+  assert.equal(asked.parked?.reason, "question");
+  const frames: { playbookId: string; rootSessionId: string }[] = (await shared.read(id)).snapshot.frames;
+  assert.deepEqual(frames.map((frame) => frame.playbookId), playbookId === "code" ? ["code"] : ["dev", "code"]);
+  const root = frames[0]!.rootSessionId;
+  const initial = hints();
+  assert.equal(initial.v, 2);
+  const token = initial.jobs[root]["dev.coder"];
+  assert.ok(token && initial.captain.token);
+  const runs = harness.stats.runs;
+  const player = () => {
+    const calls = runs.filter(({ prompt }) => coderPrompt.test(prompt));
+    assert.equal(calls.length, 1);
+    return calls[0]!;
+  };
+  return { client, id, shared, service: harness.service, coder, submit, path, hints, root, token, player, runs };
+}
+
+for (const binding of ["matching", "wrong session", "wrong checkpoint"] as const) {
+  test(`core-service-77: active job with ${binding} v1 hints`, jobHints, async (t) => {
+    const job = await parkedJob(t);
+    const { jobs, ...header } = job.hints();
+    if (binding === "wrong session") header.sessionId = randomUUID();
+    if (binding === "wrong checkpoint") header.checkpointSha256 = "0".repeat(64);
+    writeFileSync(job.path, JSON.stringify({ ...header, v: 1, players: jobs[job.root] }));
+    assert.equal((await job.submit(ASKING.answer, 2)).parked?.reason, "question");
+    const decision = job.runs.find(({ prompt }) => prompt.includes("Select exactly one action"));
+    assert.ok(decision);
+    assert.equal(decision.resume, binding === "matching" ? header.captain.token : undefined);
+    const player = job.player();
+    assert.equal(player.resume, undefined);
+    assert.ok(player.prompt.includes(ASKING.request));
+  });
+}
+
+for (const binding of ["matching", "wrong job", "wrong player"] as const) {
+  test(`core-service-84: first player after Restore with ${binding} hints`, jobHints, async (t) => {
+    const job = await parkedJob(t, binding === "wrong job" ? "dev" : "code");
+    // Keep a real second root. An invented UUID would invalidate the
+    // entire sidecar and never exercise selection between eligible jobs.
+    let turn = 1;
+    if (binding === "wrong job") {
+      await job.submit("Pause this job", ++turn);
+      assert.equal((await job.submit(`/code ${ASKING.request}`, ++turn)).parked?.reason, "question");
+    }
+    const captain = job.hints().captain.token;
+    assert.ok(captain);
+    const lease = await job.shared.acquire(job.id);
+    try {
+      const prior = await lease.read();
+      assert.ok(prior);
+      await lease.beginTurn({ input: "Lost input", attemptId: randomUUID(), attemptedExecutionProjection: prior.lastAppliedExecutionProjection });
+    } finally { await lease.release(); }
+    await job.service["syncForeignSessions"]();
+    job.runs.length = 0;
+    await job.client.expectOk("session.restore", { sessionId: job.id });
+    const restored = await settledSession(job.client, job.id, ++turn);
+    assert.equal(restored.recovery, undefined);
+    assert.equal(job.runs.length, 0);
+    const hints = job.hints();
+    assert.equal(hints.jobs[job.root]["dev.coder"], job.token);
+    if (binding !== "matching") {
+      const active = (await job.shared.read(job.id)).snapshot.frames[0]!.rootSessionId;
+      assert.ok(hints.jobs[active]["dev.coder"]);
+      if (binding === "wrong job") {
+        assert.notEqual(active, job.root);
+        delete hints.jobs[active];
+      } else {
+        hints.jobs[active] = { "dev.reviewer": job.token };
+      }
+      writeFileSync(job.path, JSON.stringify(hints));
+    }
+    assert.equal((await job.submit(ASKING.answer, ++turn)).parked?.reason, "question");
+    assert.equal(job.runs[0]!.resume, captain, "the Captain still resumes from the same sidecar");
+    const player = job.player();
+    assert.equal(player.resume, binding === "matching" ? job.token : undefined);
+    if (!player.resume) assert.ok(player.prompt.includes(ASKING.request));
+  });
+}
+
+test("core-service-77: adoption moves the retained player's hint to a new root", jobHints, async (t) => {
+  const job = await parkedJob(t);
+  assert.equal((await job.submit("Pause this job", 2)).parked, undefined);
+  await job.submit("Resume this job", 3);
+  const frame = (await job.shared.read(job.id)).snapshot.frames[0]!;
+  assert.equal(frame.runtime.state.stateId, "awaitBossReply");
+  const adopted = frame.rootSessionId;
+  assert.notEqual(adopted, job.root);
+  const hints = job.hints();
+  assert.equal(hints.jobs[job.root], undefined);
+  assert.equal(hints.jobs[adopted]["dev.coder"], job.token);
+  await job.submit(ASKING.answer, 4);
+  assert.equal(job.player().resume, job.token);
+});
+
+test("core-service-77: the nested coder resumes across a reply and a retry", jobHints, async (t) => {
+  const job = await parkedJob(t, "dev");
+  job.coder.status = "error";
+  const failed = await job.submit(ASKING.answer, 2);
+  assert.equal(job.player().resume, job.token);
+  assert.equal(failed.parked?.reason, "failure");
+  const retry = failed.parked.actions.find(({ id }) => id.startsWith("retry:"));
+  assert.ok(retry);
+  const replacement = job.hints().jobs[job.root]["dev.coder"];
+  assert.ok(replacement && replacement !== job.token);
+  job.coder.status = "success";
+  job.runs.length = 0;
+  await job.client.expectOk("session.control", { sessionId: job.id, kind: "recovery", actionId: retry.id });
+  const retried = await settledSession(job.client, job.id, 3);
+  assert.equal(retried.parked?.reason, "question");
+  assert.equal(job.player().resume, replacement);
 });
 
 test("core-service-77: the real shell continues from its token-free snapshot, ledger intact, and refuses config drift", async (t) => {
