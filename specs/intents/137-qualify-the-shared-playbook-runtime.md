@@ -10,7 +10,7 @@ The design is recorded in `43b28608`, `5009f660` and `e5b0e513`.
 Independent review is complete with the citation gaps in [[core-service-95](../packages/core-service.md#core-service-95)] and [[core-service-105](../packages/core-service.md#core-service-105)] resolved.
 Pull request #35 merged in `87296b13`.
 The corrected Playbook 21.0.0 pack passed the shared-session qualification on 2026-12-13.
-IDE adoption awaits the published engine and a compatible published compiler.
+IDE adoption awaits the published engine, a compatible published compiler and the upgrade work in the handoff below.
 
 ## Intent
 
@@ -76,10 +76,19 @@ With OpenCode absent from a scratch process's search path, the candidate reporte
 The earlier pack failed the snapshot check on active 20.0.0 jobs.
 The repeat used IDE `87296b13` and retained the redacted report beside the original in `.spex-rsi/ir-137-playbook-21-c820687d/` outside Git.
 
-- Published Playbook 20.0.0 with Cligent 0.40.0 left `/code` and `/decide` waiting for a reply. With the original definitions and module locations, Playbook 21.0.0 with Cligent 0.41.0 continued each operation, delivered the task and answer once and preserved completed work. Only the matching v1 Captain hint carried over. A dismissed job also resumed.
-- With the default 20.0.0 catalog, both replies were refused before any provider call. The manifest, replay and hints stayed byte-identical. Six bundled intents changed. Follow the [coordinated upgrade](../../docs/storage.md#coordinated-writer-upgrades) to finish these jobs on 20 or start new ones on 21.
+- All five previous-writer cases in `legacy.json` used the installed CLI on both sides, from published Playbook 20.0.0 with Cligent 0.40.0 to packed Playbook 21.0.0 with Cligent 0.41.0. With unchanged definitions and module locations, waiting `/code` and `/decide` operations each received the task and answer once and preserved completed work. Only the matching v1 Captain hint carried over. A dismissed job also resumed.
+- With the default CLI catalog, both replies were refused before any provider call. The manifest, replay and hints stayed byte-identical. Six bundled intents changed.
 - The separately installed CLI and embedded SDK both resolved Playbook 21.0.0 and Cligent 0.41.0. Each continued the other's session and restored an interrupted nested review without repeating the decision commit. Job hints, copied large replay and assets, refusal by the previous reader and the upgrade instructions passed [[release-61](../packages/release.md#release-61)].
 - On that candidate set, seven suite files yielded 242 distinct passes after targeted corrections, including all 116 names from the original report. The anonymous-project test needed the harness's Git identity variables removed. The scripted reviewer now matches the role heading across both prompt versions. Its question and Drop tests passed on the candidate and on Playbook 20.0.0 with Cligent 0.40.0.
+
+The 2026-12-14 review added the following upgrade checks on the same runtime versions, using IDE `fbbcc681` for the core checks.
+
+- In `settled.json` the CLI continued an idle chat with fixed definitions. With the default catalog it refused chat and a new `/code` request in an idle session, chat after a completed `/inspect` job and `--retry-uncertain` after an interruption.
+- In `ide-upgrade.json` the IDE advanced its managed global built-ins at startup. The core refused a chat turn and answers to two waiting questions with `invalid_config` naming all six changed intents before opening the runtime [[core-service-92](../packages/core-service.md#core-service-92)]. All CLI and IDE refusals left the manifest, replay and hints byte-identical with zero provider calls.
+- Both questions remained parked. In the Dashboard data the linked intent moved from Interrupted to Finished and the standalone question left attention. These are core observations. The browser display, the relay journey and both dispatch journeys were untested on either set in this repeat.
+
+The refusal applies to the whole session.
+Follow the [coordinated upgrade](../../docs/storage.md#coordinated-writer-upgrades) to resolve work on 20 and start a new session on 21 whenever a recorded definition changes, even after finishing a job.
 
 ### Original integration coverage
 
@@ -207,6 +216,11 @@ After independent review, deliver one pull request with auto-merge under [[relea
 1. The corrected pack passed the paired audit above. Repeat it if the candidate digest changes.
 2. After Playbook 21.0.0 is published, have slc adopt its definitions and refresh its pipeline pins. Set `SLC_VERSION` to the published compiler version and check `npm view "@sublang/slc@$SLC_VERSION" peerDependencies dependencies --json`. Its required Playbook peer must admit 21.0.0 and its Cligent dependency must admit 0.41.0.
 3. Update [DR-241](../decisions/241-reviewable-builtin-gears.md) and [DR-237](../decisions/237-published-agent-runtime-floors.md) first. Move the core to Cligent `^0.41.0`, the root, core and both shells to Playbook `^21.0.0`, and both shells to a caret on that verified slc release. Keep their three SDK declarations. Remove the old adapter and readiness paths.
-4. At adoption, decide whether and how to present Playbook's advertised `investigate:<n>` and `close-delivered` actions separately from Drop, which invokes only `give-up` [[core-service-98](../packages/core-service.md#core-service-98)]. Remove the Playbook 20 hold in `docs/storage.md` and keep the guidance for jobs that cannot migrate.
+4. At adoption, decide whether and how to present Playbook's advertised `investigate:<n>` and `close-delivered` actions separately from Drop, which invokes only `give-up` [[core-service-98](../packages/core-service.md#core-service-98)]. Remove the Playbook 20 hold in `docs/storage.md` and keep the session guidance.
+   - Add a **Breaking** entry under `[Unreleased]` in `CHANGELOG.md` before shipping. Tell users to answer questions and finish or drop parked work on 20 before upgrading. Conversations with the changed built-ins require a new session on 21.
+   - For managed built-in upgrades, explain the change and offer a new conversation without suggesting users change settings back. Preserve that option for reversible settings changes.
+   - Resolve how the Dashboard should show a question in a conversation that can no longer take an answer. Check both linked and standalone cases in the browser and cover the agreed behavior in integration tests. A refusal can currently make unfinished work look finished or hide the question.
 5. In a clean copy regenerate the lock with `npm install --package-lock-only --ignore-scripts`, run `npm ci` and stage the installed built-ins with `node packages/core/scripts/stage-builtins.mjs`. Recapture machine graphs, parked failures and the scripted browser failure. Run `npm run test:dependencies`, `npm run prepush` and `npm run test:affected`. Verify the job-hint tests run on the published set and repeat the paired audit with the registry CLI and embedded SDK.
+   - Update both proposal matchers in `packages/core/src/testing/develop-run.ts` for the new DECIDE prompts. Script DEV's required IR and implementation phases in place of the direct commit, check call counts and run both journeys in `e2e/tests/dispatch.spec.ts`.
+   - Verify the shared question script in `e2e/tests/relay.spec.ts` as well as the core question and Drop tests.
 6. The approved IDE release follows the verified Playbook and slc releases. Follow the [coordinated writer upgrade](../../docs/storage.md#coordinated-writer-upgrades), including the account-wide stop for earlier development hosts. This work creates no tags and publishes nothing.

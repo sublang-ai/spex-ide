@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted (2026-12-13); revised (2026-12-13).
+Accepted (2026-12-13), revised (2026-12-14).
 Amends [DR-241](241-reviewable-builtin-gears.md).
 
 ## Context
@@ -46,9 +46,17 @@ Changes requiring the new contract land with these floors.
 Playbook 20 and 21 both use schema 9, but published 20.0.0 rejects the `reportedEvidence` in a 21.0.0 shell snapshot before consuming hints [[5]].
 The separate observation that 20.0.0 overwrites v2 hints came from a synthetic checkpoint it could read [[5]].
 
-Finish jobs using the default 20.0.0 catalog before upgrading or start new jobs on 21.0.0 [[5]].
-The host checks the entire recorded catalog, and six bundled intents change.
-To continue a waiting job, keep the working directory, definitions and module locations unchanged and upgrade the runtime those modules load along with the host.
+Resolve outstanding work on 20.0.0 before upgrading the CLI's default catalog or the IDE's managed global built-ins.
+Start a new session on 21.0.0 for further work.
+Six bundled intents change [[5]].
+The whole recorded catalog must match, even for chat, starting another job or Restore after an interruption.
+Finishing a job on 20 does not make its session compatible.
+
+The CLI default resolves the installed package.
+The IDE advances its global registry selection in place at startup [[environments-11](../packages/environments.md#environments-11)].
+The core refuses a change to any recorded intent before opening the runtime [[core-service-92](../packages/core-service.md#core-service-92)], even in an idle conversation that never called that playbook.
+Changing settings back cannot restore the managed built-ins.
+For independently managed modules, keep the working directory, definitions and module locations unchanged and upgrade the runtime they load along with the host.
 
 Stop every CLI, Spex shell and other embedded writer sharing the store across all synced devices.
 Snapshot the home and upgrade them together before restarting any writer.
