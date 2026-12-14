@@ -227,6 +227,13 @@ Where the server shell serves mutable fixture assets, when the integration suite
 
 When the server's test suite reads the package manifest and resolves the compiler over the module directories above the server's own module, the test suite shall assert that the three SDKs, the scaffold CLI, the compiler and its host Playbook are declared, that the compiler resolved is the app's own copy, and that a project created with the scaffold option over the started server's socket runs the installed `@sublang/spex` executable entry on the server's Node as the scaffold command [[server-shell-7](#server-shell-7)].
 
+#### server-shell-25
+
+When checking a clean server installation, the integration suite shall verify the supplied agent runtimes [[server-shell-7](#server-shell-7)]:
+
+- the embedded core's Cligent loads all three SDKs at their locked versions, checking OpenCode in external mode without requiring the operator's CLI,
+- the bundled Claude and Codex executables Cligent locates start from the installation and report their versions.
+
 ### Browser Journey Coverage
 
 #### server-shell-21
