@@ -54,7 +54,8 @@ Finishing a job on 20 does not make its session compatible.
 
 The CLI default resolves the installed package.
 The IDE advances its global registry selection in place at startup [[environments-11](../packages/environments.md#environments-11)].
-The core refuses a change to any recorded intent before opening the runtime [[core-service-92](../packages/core-service.md#core-service-92)], even in an idle conversation that never called that playbook.
+For a message, the core refuses a change to any recorded intent before opening the runtime [[core-service-92](../packages/core-service.md#core-service-92)], even in an idle conversation that never called that playbook.
+Restore uses the attempted configuration, so Playbook checks the saved catalog and the core relays any refusal [[core-service-82](../packages/core-service.md#core-service-82)].
 Changing settings back cannot restore the managed built-ins.
 For independently managed modules, keep the working directory, definitions and module locations unchanged and upgrade the runtime they load along with the host.
 

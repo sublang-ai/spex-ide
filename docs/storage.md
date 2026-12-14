@@ -166,9 +166,12 @@ Playbook 20 and 21 both use schema 9, but 20.0.0 refuses a 21-written snapshot's
 Wait for the published engine and a compatible compiler, then verify the released CLI and embedded IDE pair under [DR-262](../specs/decisions/262-qualify-playbook-21-before-adoption.md).
 
 **Before upgrading, finish work in IDE conversations with the built-ins enabled and in CLI sessions using the default 20.0.0 catalog.**
-On 20, check each conversation for outstanding work. Answer waiting questions, resolve interrupted runs and finish or deliberately drop parked work.
-Record what remains and check which changes already landed. After upgrading, start a **new conversation** for any further work.
-If you have already upgraded, review the saved history and project before repeating any action. A Finished entry on the Dashboard alone does not prove that a parked question was answered.
+On 20, check each conversation for outstanding work. Restore interrupted turns, answer waiting questions and finish or deliberately drop parked work.
+Record what remains and check which changes already landed. After upgrading, use a **new conversation** for further work.
+
+**If you already upgraded**, check the saved input, history and project for completed work, unanswered questions and parked failures. The Dashboard can show unanswered work as Finished, omit a failure's cause or hide a question or failure altogether.
+If Restore refuses the old catalog, leave the saved session intact. Opening a new conversation can put the interrupted request back in **Up next**, where finishing another intent can send it automatically.
+Before starting any other intent, check that queue. Edit the request to cover only remaining work, or save what you need and remove the duplicate.
 
 The IDE updates its managed global built-ins in place at startup. The CLI's default catalog loads the installed package.
 Six definitions change in both cases (CODE, REVIEW, DECIDE, DEV, BRANCH and PR).

@@ -270,7 +270,7 @@ When qualifying Playbook 21.0.0 for a shared store, the maintainer shall report 
 - A pass requires every case to run successfully and every supported writer to be compatible.
 - Session evidence comes from stores written by the hosts under test, with any synthetic probes recorded separately as optional diagnostics.
 - An earlier writer excluded by the documented upgrade runs only on disposable copies.
-- The upgrade instructions tell users to resolve outstanding work on 20.0.0 and start new sessions on 21.0.0 when the recorded catalog changes, including the CLI defaults and the IDE's managed built-ins. This applies even to idle conversations.
+- The upgrade instructions tell users to resolve outstanding work on 20.0.0 and start new sessions on 21.0.0 when the recorded catalog changes, including the CLI defaults and the IDE's managed built-ins. This applies even to idle conversations. They warn users to check the queue for interrupted work after a refused Restore before starting another intent.
 - They cover stopping all writers and snapshotting the shared home before the first new write, upgrading every synced device and replacing incompatible repository-entry layouts across the OS account together.
 
 ### CLI Adoption
@@ -310,8 +310,9 @@ Where the installed CLI and a separately built IDE core use the same packed Play
 | Waiting job under the same conditions | The player receives the saved task and the answer once, without repeating completed work. Only the matching v1 Captain hint is reused. |
 | Published 20.0.0 CLI default catalog, after settlement and while waiting for a reply | The 21.0.0 CLI refuses continuation before any provider call, even after a job finishes, leaving the manifest, replay and private hints byte-for-byte unchanged. |
 | IDE conversation with managed 20.0.0 built-ins, both settled chat and a job waiting for a reply | After the built-ins advance to 21.0.0, the core refuses submission with `invalid_config` naming the changed intents. No provider runs and the manifest, replay and private hints remain byte-for-byte unchanged. |
+| IDE Restore after interrupting a 20.0.0 player with managed built-ins and no pending abandonment | On 21.0.0 the core relays Playbook's catalog refusal as `invalid_request`. The session remains uncertain. No turn or provider call starts. The manifest, replay, any private hints and the player's file changes remain byte-for-byte unchanged. |
 | Published 20.0.0 resuming a copy of a session settled by 21.0.0 with nonempty v2 hints | The old host refuses the snapshot before consuming hints. The manifest, replay, blobs, assets and hint sidecar remain byte-for-byte unchanged. |
-| Upgrade instructions | The audit checks the guidance for sessions with changed catalogs in both hosts, the stop, snapshot and upgrade order for all shared writers and the separate account-wide stop for hosts using incompatible claim layouts. |
+| Upgrade instructions | Check the IDE guide for both hosts' changed catalogs, the risk of automatic resubmission after a refused Restore, the stop, snapshot and upgrade order for shared writers and the separate account-wide stop for hosts using incompatible claim layouts. |
 
 ### Release Workflow
 
