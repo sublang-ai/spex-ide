@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted (2026-12-13).
+Accepted (2026-12-13); revised (2026-12-13).
 Amends [DR-241](241-reviewable-builtin-gears.md).
 
 ## Context
@@ -45,6 +45,11 @@ Changes requiring the new contract land with these floors.
 
 Playbook 20 and 21 both use schema 9, but published 20.0.0 rejects the `reportedEvidence` in a 21.0.0 shell snapshot before consuming hints [[5]].
 The separate observation that 20.0.0 overwrites v2 hints came from a synthetic checkpoint it could read [[5]].
+
+Finish jobs using the default 20.0.0 catalog before upgrading or start new jobs on 21.0.0 [[5]].
+The host checks the entire recorded catalog, and six bundled intents change.
+To continue a waiting job, keep the working directory, definitions and module locations unchanged and upgrade the runtime those modules load along with the host.
+
 Stop every CLI, Spex shell and other embedded writer sharing the store across all synced devices.
 Snapshot the home and upgrade them together before restarting any writer.
 Playbook owns the checkpoint and private hints under [DR-045](045-unified-session-storage.md).
@@ -67,4 +72,4 @@ The IDE release follows publication and verification of the compatible compiler 
 [2]: https://github.com/sublang-ai/playbook/blob/4d2156822f0c3ad916bf4f54bc19c962c72a360f/specs/packages/release.md#release-36 "Playbook release-36, recovery audit"
 [3]: https://github.com/sublang-ai/cligent/blob/v0.41.0/CHANGELOG.md#0410---2026-12-12 "Cligent 0.41.0 runtime readiness, SDK peers and retired adapters"
 [4]: https://github.com/sublang-ai/playbook/blob/4d2156822f0c3ad916bf4f54bc19c962c72a360f/CHANGELOG.md#2100---2026-12-13 "Playbook 21.0.0 host contracts"
-[5]: https://github.com/sublang-ai/playbook/blob/4d2156822f0c3ad916bf4f54bc19c962c72a360f/docs/releases/21.0.0-preparation.md "Playbook 21.0.0 shared-store and repository-entry compatibility"
+[5]: https://github.com/sublang-ai/playbook/blob/798b4ce66acb2ab19758847a6d9c046e9fffd0c3/docs/releases/21.0.0-preparation.md "Playbook 21.0.0 active jobs, shared-store and repository-entry compatibility"

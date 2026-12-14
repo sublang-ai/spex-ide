@@ -163,8 +163,17 @@ Unsaved drafts and access tokens are not portable session state.
 
 **Keep this IDE on Playbook 20 until the coordinated release.**
 Playbook 20 and 21 both use schema 9, but 20.0.0 refuses a 21-written snapshot's `reportedEvidence` before reading its private hints.
-The 21.0.0 candidate can also refuse an active 20.0.0 job waiting for an answer.
-Wait for a compatible published compiler and a verified CLI and embedded IDE pair under [DR-262](../specs/decisions/262-qualify-playbook-21-before-adoption.md).
+Wait for the published engine and a compatible compiler, then verify the released CLI and embedded IDE pair under [DR-262](../specs/decisions/262-qualify-playbook-21-before-adoption.md).
+
+**Finish jobs that use the default Playbook 20.0.0 catalog before upgrading.**
+Otherwise, review the work already done and start a new job on 21.0.0 for what remains.
+Six bundled definitions changed (CODE, REVIEW, DECIDE, DEV, BRANCH and PR).
+Playbook checks the whole catalog, so even a job using only INSPECT cannot resume with that catalog.
+Pointing the configuration at copies of the old files changes their recorded locations and will also fail.
+
+For a waiting job whose definitions can stay unchanged, keep the same working directory and every recorded module at its original location.
+Upgrade the runtime those modules load together with the hosts.
+After the coordinated upgrade, answer the question in the original session.
 
 Before allowing the first new writer to run, coordinate everyone sharing the home or its synced sessions.
 

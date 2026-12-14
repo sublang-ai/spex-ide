@@ -270,7 +270,8 @@ When qualifying Playbook 21.0.0 for a shared store, the maintainer shall report 
 - A pass requires every case to run successfully and every supported writer to be compatible.
 - Session evidence comes from stores written by the hosts under test, with any synthetic probes recorded separately as optional diagnostics.
 - An earlier writer excluded by the documented upgrade runs only on disposable copies.
-- The upgrade instructions cover stopping all writers and snapshotting the shared home before the first new write, upgrading every synced device and replacing incompatible repository-entry layouts across the OS account together.
+- The upgrade instructions tell users to finish jobs that use the default 20.0.0 catalog before upgrading or start new jobs afterward.
+- They cover stopping all writers and snapshotting the shared home before the first new write, upgrading every synced device and replacing incompatible repository-entry layouts across the OS account together.
 
 ### CLI Adoption
 
@@ -305,9 +306,10 @@ Where the installed CLI and a separately built IDE core use the same packed Play
 | CLI to IDE and IDE to CLI | Each creates and settles a session, the other opens and extends it after lease release, and the creator reads the extension with the same identity and ordered replay. |
 | Interrupted call in each direction | The other host restores the saved call and continues from its recorded progress without repeating completed effects. |
 | Private hints in each direction | Nonempty v2 hints for the Captain and a player under its root UUID survive handoff at the matching checkpoint. The same job resumes the player across nested calls, a new job with the same player starts fresh, and neither token enters portable history. |
-| Published 20.0.0 to 21.0.0 | The new host resumes saved work and accepts only the matching Captain hint from the v1 sidecar, discarding unscoped player hints. |
+| Published 20.0.0 job waiting for a reply, with unchanged definitions, module locations and working directory | On 21.0.0 the player receives the saved task and the answer once, without repeating completed work. Only the matching Captain hint from the v1 sidecar is reused. |
+| Published 20.0.0 job waiting for a reply with the default catalog | The upgraded host refuses the changed catalog before any provider call, leaving the manifest, replay and private hints byte-for-byte unchanged. |
 | Published 20.0.0 resuming a copy of a session settled by 21.0.0 with nonempty v2 hints | The old host refuses the snapshot before consuming hints. The manifest, replay, blobs, assets and hint sidecar remain byte-for-byte unchanged. |
-| Upgrade instructions | The audit checks the stop, snapshot and upgrade order for all shared writers and the separate account-wide stop for hosts using incompatible claim layouts. |
+| Upgrade instructions | The audit checks the guidance for default-catalog jobs, the stop, snapshot and upgrade order for all shared writers and the separate account-wide stop for hosts using incompatible claim layouts. |
 
 ### Release Workflow
 
