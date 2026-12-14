@@ -4245,7 +4245,7 @@ export class CoreService {
     intentId: string,
     control?: TurnControlKind,
   ): QueueHandoff | undefined {
-    if (this.stopping || control === "ending") return;
+    if (this.stopping || control === "ending" || control === "investigation") return;
     const session = this.store.describeSession(sessionId);
     if (!session) return;
     const current = currentSession(this.sessions.listSessions(), session.projectId);

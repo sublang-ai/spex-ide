@@ -20,8 +20,8 @@ import {
 import { resolveArtifacts } from "./artifacts.js";
 import { i18n } from "./i18n.js";
 import { delegatedModel, assertUltracode, assertSubagentEffort, assertSubagentModel, type ComposedConfig, type LoadModule } from "./config.js";
-import { BOSS_ABORT_REASON, CORE_STOP_REASON, controlRecord, pendingRestore, restoredRecord, restoredRuns, restoreReports, restoringRecord, runsOnPhrase, runtimeRecord, type TurnControlKind } from "./control-record.js";
-import { foldConditions } from "./ledger.js";
+import { BOSS_ABORT_REASON, CORE_STOP_REASON, controlRecord, isInvestigationAction, pendingRestore, restoredRecord, restoredRuns, restoreReports, restoringRecord, runsOnPhrase, runtimeRecord, type TurnControlKind } from "./control-record.js";
+import { foldConditions, stateName } from "./ledger.js";
 import { CAPTAIN_AGENT_ID, type AssignedRuntime, type Command, type MediaAsset, type ParkedRunAction, type ProjectInfo, type SessionAgentSettings, type SessionInfo, type SessionAgentSettingsMap, type TmuxPlayRecord } from "./protocol.js";
 import { Store } from "./store.js";
 
@@ -1058,31 +1058,36 @@ export class SessionManager {
     }
   }
 
-  /** The opened shell's root-to-leaf stack follows restores and
-   * adoptions. A cached reading can belong to a previous run. */
-  private parkedRunId(entry: LiveSession): string | undefined {
+  /** While engaged the shell offers investigation for its current root
+   * alone. It can also offer one in chat or on a question. Only the
+   * failed leaf in that root's current stack qualifies (core-service-98). */
+  private parkedTarget(entry: LiveSession): {runId?: string; failed?: boolean} {
     try {
       const snapshot = entry.controller.shell.exportSnapshot();
-      return snapshot?.mode === "engaged.parked" ? snapshot.frames.at(-1)?.sessionId : undefined;
-    } catch { return undefined; }
+      if (snapshot?.mode !== "engaged.parked") return {};
+      const leaf = snapshot.frames.at(-1);
+      if (!leaf?.sessionId) return {};
+      return {
+        runId: leaf.sessionId,
+        failed: leaf.rootSessionId === snapshot.frames[0]?.sessionId && stateName(leaf.runtime.state) === "failed",
+      };
+    } catch { return {}; }
   }
 
-  /** What the opened shell advertises now (core-service-98): the
-   * parked leaf's own actions for a recovery, the shell's give-up
-   * for an ending. Other shell actions can investigate or close a
-   * delivery. An unreadable control view advertises nothing
+  /** Read the leaf's actions separately from the shell's. The shell's
+   * only ending is give-up. An unreadable control view advertises nothing
    * rather than failing in a way a notice cannot explain. Fields the
    * installed runtime does not report are simply absent. */
-  private advertised(entry: LiveSession, kind: "recovery" | "ending"): ParkedRunAction[] {
+  private advertised(entry: LiveSession, source: "runtime" | "shell"): ParkedRunAction[] {
     const controller = entry.controller as {
       listRuntimeActions?(): readonly Partial<ParkedRunAction>[];
       listShellActions?(): readonly Partial<ParkedRunAction>[];
     };
     let offered: readonly Partial<ParkedRunAction>[] = [];
     try {
-      offered = (kind === "recovery"
+      offered = (source === "runtime"
         ? controller.listRuntimeActions?.()
-        : controller.listShellActions?.().filter((action) => action?.id === "give-up")) ?? [];
+        : controller.listShellActions?.()) ?? [];
     } catch { offered = []; }
     return offered.flatMap((action) => typeof action?.id === "string" && typeof action.label === "string" ? [{
       id: action.id, label: action.label,
@@ -1104,12 +1109,17 @@ export class SessionManager {
       ? [...records, { seq: Number.MAX_SAFE_INTEGER, record: restoredRecord(pending.turnId, restoredRuns(unrecorded), this.now()) }]
       : records);
     const reason = conditions.failure ? "failure" as const : conditions.question ? "question" as const : undefined;
-    const actions = reason ? this.advertised(entry, "recovery") : [];
-    const ending = reason ? this.advertised(entry, "ending")[0] : undefined;
-    const runId = reason ? this.parkedRunId(entry) : undefined;
+    const actions = reason ? this.advertised(entry, "runtime") : [];
+    const shell = reason ? this.advertised(entry, "shell") : [];
+    const ending = shell.find(({id}) => id === "give-up");
+    const {runId, failed} = reason ? this.parkedTarget(entry) : {};
+    const investigation = reason === "failure" && failed
+      ? shell.find(({id}) => isInvestigationAction(id)) : undefined;
     try {
-      this.store.setParkedRun(id, reason && (actions.length > 0 || ending)
-        ? {reason, ...(runId ? {runId} : {}), actions, ...(ending ? {ending: {id: ending.id, label: ending.label}} : {})}
+      this.store.setParkedRun(id, reason && (actions.length > 0 || ending || investigation)
+        ? {reason, ...(runId ? {runId} : {}), actions,
+          ...(ending ? {ending: {id: ending.id, label: ending.label}} : {}),
+          ...(investigation ? {investigation} : {})}
         : undefined);
     } catch (error) {
       console.error(`spex: parked-run controls not recorded: ${String(error)}`);
@@ -1132,15 +1142,30 @@ export class SessionManager {
     // it is by the time this runs. The named control is validated here,
     // at activation, against what the opened shell advertises now,
     // never against the reading the client held.
-    const runId = this.parkedRunId(entry);
+    const {runId, failed} = this.parkedTarget(entry);
     if (expectedRunId !== undefined && runId !== expectedRunId) {
       throw new CoreError("invalid_request", i18n._({
         id: "This session is no longer waiting on the selected run.",
         comment: "Refusal: the opened session does not have the run the reader selected",
       }));
     }
-    const offered = this.advertised(entry, kind);
-    const control = actionId === undefined ? offered[0] : offered.find((action) => action.id === actionId);
+    const offered = this.advertised(entry, kind === "recovery" ? "runtime" : "shell");
+    if (kind === "investigation") {
+      if (!expectedRunId || !actionId) throw new CoreError("invalid_request", i18n._({
+        id: "Select both the failed run and its investigation.",
+        comment: "Refusal: an investigation needs the specific run and action",
+      }));
+      if (!failed || !isInvestigationAction(actionId) || !offered.some(({id}) => id === actionId)) {
+        throw new CoreError("invalid_request", i18n._({
+          id: "This run does not offer that investigation.",
+          comment: "Refusal: the opened run is not parked on that failure or no longer offers the diagnosis",
+        }));
+      }
+      this.startTurn(entry, undefined, false, {kind, controlId: actionId, runId});
+      return;
+    }
+    const choices = kind === "ending" ? offered.filter(({id}) => id === "give-up") : offered;
+    const control = actionId === undefined ? choices[0] : choices.find((action) => action.id === actionId);
     if (!control) {
       throw new CoreError(
         "invalid_request",

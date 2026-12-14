@@ -384,7 +384,7 @@ test("storage-5: a preference write keeps what another writer wrote to the file 
   store.close();
 });
 
-test("storage-28: reopening preserves a parked run's identity and controls, reads an older park without identity and keeps a cleared reading absent", () => {
+test("storage-28: reopening preserves a parked run's identity and separate investigation, reads older parks and keeps a cleared reading absent", () => {
   const dir = tempRoot();
   const options = { machineIdentity, dir, own: "tester" };
   const parked: ParkedRun = {
@@ -395,17 +395,40 @@ test("storage-28: reopening preserves a parked run's identity and controls, read
       { id: "abandon:1", label: "Abandon", standing: "ready" },
     ],
     ending: { id: "give-up", label: "End run" },
+    investigation: { id: "investigate:1", label: "Investigate the failure", standing: "ready", reason: "Read-only diagnosis" },
   };
   const older = { reason: parked.reason, actions: parked.actions, ending: parked.ending };
+  const identifiedOlder = { ...older, runId: parked.runId };
+  const investigationOnly = { ...parked, actions: [], ending: undefined };
+  const badInvestigations = [
+    { ...parked, reason: "question" },
+    { ...parked, runId: undefined },
+    { ...parked, runId: "" },
+    { ...parked, investigation: { ...parked.investigation, id: "give-up" } },
+    { ...parked, investigation: { ...parked.investigation, id: "investigate:1:extra" } },
+    { ...parked, investigation: { id: "investigate:1" } },
+  ];
   const store = new Store(options);
   store.setParkedRun(SESSION, parked);
   store.setPref("session:older:parked", older);
+  store.setPref("session:identified-older:parked", identifiedOlder);
+  store.setPref("session:investigation-only:parked", investigationOnly);
+  badInvestigations.forEach((reading, index) => store.setPref(`session:bad-${index}:parked`, reading));
   store.close();
 
   const reopened = new Store(options);
   try {
     assert.deepEqual(reopened.parkedRun(SESSION), parked);
-    assert.deepEqual(reopened.parkedRun("older"), older, "an older reading invents no run identity");
+    assert.deepEqual(reopened.parkedRun("older"), older, "an older reading invents neither run identity nor investigation");
+    assert.deepEqual(reopened.parkedRun("identified-older"), identifiedOlder, "an identified older reading invents no investigation");
+    const { ending: _ending, ...soleControl } = investigationOnly;
+    assert.deepEqual(reopened.parkedRun("investigation-only"), soleControl, "investigation may be the sole advertised control");
+    badInvestigations.forEach((reading, index) => {
+      const { investigation: _investigation, runId, ...expected } = reading;
+      assert.deepEqual(reopened.parkedRun(`bad-${index}`), {
+        ...expected, ...(runId ? { runId } : {}),
+      }, "a bad preference publishes no investigation and preserves other controls");
+    });
     reopened.setParkedRun(SESSION, undefined);
     assert.equal(reopened.parkedRun(SESSION), undefined);
     const { prefs } = JSON.parse(readFileSync(join(dir, "local", "prefs.json"), "utf8")) as { prefs: Record<string, unknown> };

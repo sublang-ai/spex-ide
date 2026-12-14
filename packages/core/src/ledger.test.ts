@@ -19,7 +19,7 @@ import { parse as parseYaml } from "yaml";
 
 import { prefsFileOf, Store } from "./store.js";
 import { failureStands, foldLedger, type LiveLane } from "./ledger.js";
-import { BOSS_ABORT_REASON, controlRecord, restoredRecord, restoringRecord, runtimeRecord } from "./control-record.js";
+import { BOSS_ABORT_REASON, controlRecord, restoredRecord, restoringRecord, runtimeRecord, type TurnControlKind } from "./control-record.js";
 import { CoreService } from "./service.js";
 import { parseSpecTree } from "./specs.js";
 import { fakeAdapterImports, type FakeScript } from "./testing/fake-adapter.js";
@@ -189,7 +189,7 @@ function markControl(
   store: Store,
   sessionId: string,
   turnId: number,
-  kind: "recovery" | "ending",
+  kind: TurnControlKind,
   at: number,
 ): void {
   store.appendRecord(
@@ -2016,6 +2016,12 @@ test("core-service-106: the parked failure's cause travels to its attention entr
   const entry = parked.attention.find((row) => row.kind === "failure");
   assert.equal(entry?.parked, true);
   assert.deepEqual(entry?.cause, cause);
+  beginTurn(store, "s1", 2, "Investigate /code", 2100);
+  markControl(store, "s1", 2, "investigation", 2110);
+  append(store, "s1", { type: "runtime_error", turnId: 2, timestamp: 2200, message: "Diagnosis refused" });
+  finishTurn(store, "s1", 2, 2300);
+  const after = fold(store, [lane("s1", projectId, false)]);
+  assert.deepEqual(after.attention.map(({cause, since, turnId}) => [cause, since, turnId]), [[cause, entry.since, 1]]);
   store.close();
 });
 

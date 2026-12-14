@@ -7,7 +7,7 @@
 
 In progress (2026-12-14) on `clarify-runs-needing-attention`.
 The design is recorded in `00dfc7cd`, `ec33befe` and `174e7875`.
-Tasks 1 through 3 are complete and task 4 is next.
+Tasks 1 through 4 are complete and task 5 is next.
 
 ## Intent
 
@@ -50,3 +50,6 @@ Record the checks and results as each task lands, reusing results for unchanged 
 - Task 3. The real shell kept the traced run identity across a restart and refused stale recovery and ending targets despite matching cached controls. Each accepted control left its hidden marker at its own turn's start.
   In an isolated lockfile install, the two affected script tests, 1,319 UI, 15 server and 29 desktop tests passed. Unchanged prerequisite results carry forward.
   The core suite passed 1,053 cases and skipped 20. All 11 failures passed with Git LFS available on the test path. The separately run storage reopening case also passed.
+- Task 4. The locked Playbook 20.0.0 shell advertised only `give-up`. The core omitted investigation and refused it before a turn.
+  A separate copy of the locally installed shell, which differs from the locked archive, advertised `investigate:1`. The real-shell test verified restart, stale requests, diagnosis and model refusal with the original failure and queue intact.
+  On the locked install, 130 selected core tests, 1,121 related UI tests, 15 server tests, 29 desktop tests and both affected script tests passed.

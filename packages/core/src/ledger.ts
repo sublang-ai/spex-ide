@@ -157,7 +157,7 @@ function pendingQuestionCount(payload: {
 
 /** The state a trace, a state report or a restored run names: a string,
  * or an object carrying `stateId` or `value`. */
-function stateName(value: unknown): string | undefined {
+export function stateName(value: unknown): string | undefined {
   if (typeof value === "string") return value;
   if (value && typeof value === "object") {
     const shape = value as { stateId?: unknown; value?: unknown };
@@ -896,6 +896,16 @@ export function foldLedger(sources: LedgerSources): LedgerState {
     const inRange = (turnId: number) =>
       turnId >= fromTurnId && (toTurnId === null || turnId < toTurnId);
     const detail = foldConditionsDetail(records);
+    // A failed diagnosis is an error on its own turn, not a new onset
+    // for the parked run. A restore can start the same turn id again
+    // after the control marker, so compare the attempt as well.
+    const investigations = new Map<number, number>();
+    if (detail.failure) {
+      for (const {seq, record} of store.getRecords(sessionId, {includeHidden: true})) {
+        if (record.type === "captain_telemetry" && controlKind(record) === "investigation" &&
+            typeof record.turnId === "number") investigations.set(record.turnId, seq);
+      }
+    }
     // The fold's own failures sit at a record's seq — a run's move, a
     // restore's position — and take the attempt the walk reaches there.
     const folded = new Map<number, { turnId: number; timestamp: number }>();
@@ -931,11 +941,13 @@ export function foldLedger(sources: LedgerSources): LedgerState {
       }
       if (record.type !== "runtime_error" || ignored.has(seq)) continue;
       const named = (record as { turnId?: unknown }).turnId;
-      if (typeof named === "number") {
-        failures.push({ turnId: named, timestamp: record.timestamp, attempt: latestStart.get(named) ?? -1 });
-      } else if (named === null || named === undefined) {
-        if (open !== undefined) failures.push({ turnId: open, timestamp: record.timestamp, attempt: latestStart.get(open) ?? -1 });
-        else if (between && started) failures.push({ turnId: null, timestamp: record.timestamp, attempt: ended });
+      const turnId = named ?? open;
+      if (typeof turnId === "number") {
+        const attempt = latestStart.get(turnId) ?? -1;
+        if ((investigations.get(turnId) ?? -1) > attempt) continue;
+        failures.push({ turnId, timestamp: record.timestamp, attempt });
+      } else if (turnId === undefined && between && started) {
+        failures.push({ turnId: null, timestamp: record.timestamp, attempt: ended });
       }
     }
     return failures.filter(({ turnId }) => turnId === null || inRange(turnId));

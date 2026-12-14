@@ -2166,13 +2166,13 @@ function storedPrefs(dataDir: string): Record<string, unknown> {
 }
 
 /** Read the durable stream, including the evidence hidden from the thread. */
-async function assertControlStart(dataDir: string, sessionId: string, kind: "recovery" | "ending") {
+async function assertControlStart(dataDir: string, sessionId: string, kind: "recovery" | "ending" | "investigation", count = 1) {
   const { entries } = await openSessionStore(projectSessions(dataDir)).readStream(sessionId);
   const start = entries.filter(({ record }) => record.type === "turn_started").at(-1);
   assert.ok(start);
   const markers = entries.filter(({ record }) => record.topic === "spex.session.control");
-  assert.equal(markers.length, 1);
-  const [marker] = markers;
+  assert.equal(markers.length, count);
+  const marker = markers.at(-1)!;
   assert.equal(marker.seq, start.seq + 1, "the control is recorded before its turn does any work");
   assert.equal(marker.record.turnId, (start.record.turn as {id: number}).id);
   assert.equal(marker.record.visibility, "hidden");
@@ -2381,6 +2381,119 @@ test(
     );
   },
 );
+
+test("core-service-166: only the failed run's advertised shell investigation can diagnose it without advancing work",
+  { timeout: 180_000 }, async (t) => {
+    const script = failingScript();
+    const diagnosis = "The provider refused the coder's call before it changed any files.";
+    const harness = await startHarness(VALID_CONFIG, { realShell: true, script, seedCommit: true });
+    let service = harness.service;
+    let client = new Client(service.port());
+    t.after(async () => { client.close(); await service.stop(); });
+    await client.open();
+    const { id: projectId } = await client.expectOk("project.register", {path: harness.projectDir});
+    const { id: sessionId } = await client.expectOk("session.create", {projectId});
+    await client.expectOk("subscribe", {channel: {kind: "session", sessionId}});
+    const work = await client.expectOk("intent.queue", {projectId, text: "Add a line to work.txt"});
+    const next = await client.expectOk("intent.queue", {projectId, text: "Then update the guide"});
+    await client.expectOk("turn.submit", {sessionId, intentId: work.id, text: work.text});
+    const {parked} = await settledSession(client, sessionId, 1);
+    assert.equal(parked?.reason, "failure");
+    assert.ok(parked.runId);
+    const before = await client.expectOk("ledger.get", {});
+    const failure = before.attention.find((row) => row.intentId === work.id);
+    assert.ok(failure?.parked && failure.cause);
+    const dispatch = before.intents.find((row) => row.intent.id === work.id)!.intent.dispatched;
+    assert.ok(dispatch);
+    client.close();
+    await service.stop();
+
+    // Ask Playbook independently. The locked shell offers only give-up,
+    // while a shell with diagnosis names the engaged root itself.
+    const configPath = join(harness.dir, "playbook.config.yaml");
+    const store = createSessionStore({sessionsDir: projectSessions(harness.dataDir, projectId)});
+    const host = await openSessionHost({store, sessionId, mode: "continue", cwd: harness.projectDir,
+      adapterImports: harness.imports});
+    let advertised;
+    try { advertised = host.listShellActions().find(({id}) => id.startsWith("investigate:")); }
+    finally { await host.dispose(); }
+    assert.deepEqual(parked.investigation, advertised);
+    assert.ok(!parked.actions.some(({id}) => id.startsWith("investigate:")));
+    assert.equal(parked.ending?.id, "give-up");
+
+    service = await CoreService.start({token: "test", configPath, dataDir: harness.dataDir,
+      adapterImports: harness.imports, adapterRuntime: () => ({usable: true}), env: {},
+      home: join(harness.dir, "home"), watchConfig: false});
+    client = new Client(service.port());
+    await client.open();
+    await client.expectOk("subscribe", {channel: {kind: "session", sessionId}});
+    const listed = async () => (await client.expectOk("session.list", {})).find((row) => row.id === sessionId)!;
+    assert.deepEqual((await listed()).parked, parked);
+    const unchanged = (ledger: CommandResults["ledger.get"]) => {
+      const original = ledger.intents.find((row) => row.intent.id === work.id);
+      const queued = ledger.intents.find((row) => row.intent.id === next.id);
+      assert.equal(original?.state, "interrupted");
+      assert.deepEqual(original.intent.dispatched, dispatch);
+      assert.equal(queued?.state, "queued");
+      assert.equal(queued.intent.dispatched, undefined);
+      assert.equal(ledger.badge, before.badge);
+      assert.deepEqual(ledger.attention.map(({band, kind, intentId, since, cause}) =>
+        [band, kind, intentId, since, cause]), [["interrupted", "failure", work.id, failure.since, failure.cause]]);
+    };
+    const target = {sessionId, kind: "investigation" as const, actionId: advertised?.id ?? "investigate:1",
+      expectedRunId: parked.runId};
+    harness.stats.runs.length = 0;
+    for (const selection of [
+      {...target, kind: "ending" as const}, {...target, kind: "recovery" as const},
+      {...target, actionId: undefined}, {...target, expectedRunId: undefined},
+      {...target, actionId: "give-up"}, {...target, actionId: "investigate:99"},
+      {...target, expectedRunId: randomUUID()}, ...(!advertised ? [target] : []),
+    ]) {
+      const result = await client.command("session.control", selection);
+      assert.ok(!result.ok && result.error.code === "invalid_request", JSON.stringify(selection));
+      assert.equal((await listed()).live, false);
+    }
+    assert.equal((await listed()).turns, 1);
+    assert.equal(harness.stats.runs.length, 0);
+    assert.ok(!(await store.readStream(sessionId)).entries.some(({record}) => record.topic === "spex.session.control"));
+    unchanged(await client.expectOk("ledger.get", {}));
+    if (!advertised) {
+      t.diagnostic("The real shell advertised no investigation. Verified omission and refusal.");
+      return;
+    }
+
+    // Read the ledger during the model call itself. A fast diagnosis
+    // cannot settle between observing the call and reading the ledger.
+    let during: CommandResults["ledger.get"] | undefined;
+    const diagnosisCall = /^You are the session Captain, investigating one run/;
+    script.rules = [
+      {match: diagnosisCall, response: {result: "", resultFor: () => {
+        during = service.ledger();
+        return diagnosis;
+      }}},
+      {match: "An action just settled", response: {result: "", resultFor: (prompt) =>
+        prompt.includes(diagnosis) ? diagnosis : "The investigation failed."}},
+    ];
+    await client.expectOk("session.control", target);
+    assert.deepEqual((await settledSession(client, sessionId, 2)).parked, parked);
+    await assertControlStart(harness.dataDir, sessionId, "investigation");
+    assert.ok(during);
+    unchanged(during);
+    assert.ok(harness.stats.runs.some(({prompt}) => diagnosisCall.test(prompt) && prompt.includes("read-only investigation")));
+    const {records} = await client.expectOk("history.get", {sessionId});
+    assert.ok(records.some(({record}) => record.type === "turn_started" && record.turn.id === 2 &&
+      record.turn.prompt === advertised.label));
+    assert.ok(records.some(({record}) => record.type === "captain_reply" && record.turnId === 2 &&
+      record.text.includes(diagnosis)));
+    unchanged(await client.expectOk("ledger.get", {}));
+
+    script.rules[0] = {match: diagnosisCall, response: {result: "Diagnosis refused", status: "error"}};
+    await client.expectOk("session.control", target);
+    assert.deepEqual((await settledSession(client, sessionId, 3)).parked, parked);
+    await assertControlStart(harness.dataDir, sessionId, "investigation", 2);
+    assert.ok(client.records("session").some(({record}) => record.type === "runtime_error" && record.turnId === 3));
+    unchanged(await client.expectOk("ledger.get", {}));
+  });
 
 test(
   "core-service-114: a Boss abort mid-step settles at the saved step and publishes the run's controls",
@@ -2737,6 +2850,13 @@ test(
     // The settlement found the run waiting on the Boss and kept its
     // park (core-service-32).
     assert.equal(asked.parked?.reason, "question");
+    assert.equal(asked.parked.investigation, undefined);
+    assert.ok(asked.parked.runId);
+    const refused = await client.command("session.control", {
+      sessionId: session.id, kind: "investigation", actionId: "investigate:1", expectedRunId: asked.parked.runId,
+    });
+    assert.ok(!refused.ok && refused.error.code === "invalid_request");
+    assert.equal((await listed())?.turns, 1);
     assert.equal(asked.recovery, undefined);
 
     const mark = client.messages.length;

@@ -2338,6 +2338,11 @@ msgstr "scaffold failed running {command}: {output}"
 msgid "Searching {registry} stopped: {cause} — Retry"
 msgstr "Searching {registry} stopped: {cause} — Retry"
 
+#. Refusal: an investigation needs the specific run and action
+#: src/session.ts
+msgid "Select both the failed run and its investigation."
+msgstr "Select both the failed run and its investigation."
+
 #. Refusal: a source write must carry one of the two, not both and not neither
 #: src/authoring.ts
 msgid "send either the source text or a file path"
@@ -3017,6 +3022,11 @@ msgstr "This package's folder is outside your global records — add it in the p
 #: src/installation-readiness.ts
 msgid "This platform is unsupported ({platform}-{arch})."
 msgstr "This platform is unsupported ({platform}-{arch})."
+
+#. Refusal: the opened run is not parked on that failure or no longer offers the diagnosis
+#: src/session.ts
+msgid "This run does not offer that investigation."
+msgstr "This run does not offer that investigation."
 
 #. Refusal: the recovery the reader activated is no longer advertised; the id is the runtime's own
 #: src/session.ts

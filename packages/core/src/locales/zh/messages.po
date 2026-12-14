@@ -2338,6 +2338,11 @@ msgstr "执行 {command} 时 scaffold 失败：{output}"
 msgid "Searching {registry} stopped: {cause} — Retry"
 msgstr "搜索 {registry} 已停止：{cause} — 请重试"
 
+#. Refusal: an investigation needs the specific run and action
+#: src/session.ts
+msgid "Select both the failed run and its investigation."
+msgstr "请选择失败的运行及其排查操作。"
+
 #. Refusal: a source write must carry one of the two, not both and not neither
 #: src/authoring.ts
 msgid "send either the source text or a file path"
@@ -3017,6 +3022,11 @@ msgstr "此规约包的文件夹不在你的全局记录内 — 请在项目中�
 #: src/installation-readiness.ts
 msgid "This platform is unsupported ({platform}-{arch})."
 msgstr "不支持此平台（{platform}-{arch}）。"
+
+#. Refusal: the opened run is not parked on that failure or no longer offers the diagnosis
+#: src/session.ts
+msgid "This run does not offer that investigation."
+msgstr "此运行不提供该排查操作。"
 
 #. Refusal: the recovery the reader activated is no longer advertised; the id is the runtime's own
 #: src/session.ts

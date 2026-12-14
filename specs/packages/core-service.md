@@ -500,6 +500,7 @@ When a client sends `ledger.get`, the core service shall reply with the cross-pr
 - from acceptance of a recovery through settlement and release publication [[core-service-98](#core-service-98)], omit only the target run's failure from attention and its count, even if that run fails again during the turn ([DR-264](../decisions/264-what-needs-attention.md)).
   - Its intent reads Working absent another interruption.
   - A refusal, ordinary Boss turn, investigation or ending grants no such exception.
+  - An error in an investigation belongs to its own turn [[core-service-135](#core-service-135)] and leaves the original parked failure's onset and cause intact.
   - Settlement restores an unresolved failure's original onset and cause, reports a fresh failure with its own onset and cause, or leaves a resolved failure absent.
   - No temporary suppression survives restart.
 - a failure entry or queue standing carries the structured cause the runtime attached to that failure — the `{ code, evidence }` the stream reports beside the failure it decided — read defensively, so a shape that is not a code with an optional evidence object is dropped rather than half-read and the entry or standing states no reason the runtime did not state ([DR-075](../decisions/075-a-failure-says-what-and-what-now.md));
@@ -1168,6 +1169,7 @@ Where a store holds queued, dispatched, finished, and closed intents from a comp
 Where a stored session's stream parks a run in its failure state, the test suite shall fold that stream and assert the cause contract of [[core-service-49](#core-service-49)]:
 
 - a stream whose failed-state status record carries the runtime's error with a well-formed cause yields a parked failure entry carrying exactly that cause, code and evidence alike;
+- a subsequent investigation turn recording an error [[core-service-98](#core-service-98)] leaves that entry's cause and onset unchanged;
 - a stream carrying a shape that is not a cause yields the same parked entry with none, the fold stating no reason the runtime did not state.
 
 #### core-service-132
@@ -1430,6 +1432,7 @@ Where a dispatched intent has a queued successor and its run is parked in failur
 
 | Case | Expected result |
 | --- | --- |
+| Shell advertises no investigation | the summary carries none and a request for one is refused before a turn or agent call [[core-service-32](#core-service-32)] [[core-service-98](#core-service-98)] |
 | Settlement and core restart | the summary preserves the separate investigation with its exact id, label, standing and reason where supplied, and the target run identity [[core-service-32](#core-service-32)] [[core-service-91](#core-service-91)] |
 | Investigation sent as ending or recovery, missing either id, stale action or mismatched run | refusal before a turn or agent call writes no control marker [[core-service-98](#core-service-98)] and leaves the original failure and intent standing [[core-service-49](#core-service-49)] |
 | Advertised investigation for the matching run | Playbook calls the scripted model for read-only diagnosis, the turn keeps the runtime's exact label and the Captain thread shows the diagnosis [[core-service-98](#core-service-98)] |

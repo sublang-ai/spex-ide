@@ -636,6 +636,8 @@ export interface ParkedRun {
   runId?: string;
   actions: ParkedRunAction[];
   ending?: { id: string; label: string };
+  /** A separate read-only shell diagnosis, only for an identified failure. */
+  investigation?: ParkedRunAction;
 }
 
 /** The topic of the record a restore leaves in the session's stream
@@ -1283,14 +1285,13 @@ export const commandSchema = z.discriminatedUnion("type", [
     intentId: z.string().min(1).optional(),
   }),
   /** core-service-98: one advertised control run as the session's next
-   * turn — a recovery the parked run offers, or the shell's own ending.
-   * `actionId` names which one, as the summary published it; without a
-   * name the core runs the first the opened shell advertises. */
+   * turn. An investigation requires both the action and the parked
+   * run id. Recovery and ending allow the first advertised action. */
   z.object({
     type: z.literal("session.control"),
     id,
     sessionId: z.string().min(1),
-    kind: z.enum(["recovery", "ending"]),
+    kind: z.enum(["recovery", "ending", "investigation"]),
     actionId: z.string().min(1).optional(),
     expectedRunId: z.string().min(1).optional(),
   }).strict(),
