@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted (2026-10-20).
+Accepted (2026-10-20), revised (2026-12-13).
 Amends [DR-124](124-skills-reach-every-agent.md).
 Amended by [DR-165](165-one-package-manager-hosted-by-the-cli-and-the-app.md).
 
@@ -13,16 +13,16 @@ Amended by [DR-165](165-one-package-manager-hosted-by-the-cli-and-the-app.md).
 
 - Cligent publishes `NATIVE_SKILL_SUPPORT`: per adapter, the project-level and user-level folders where its runtime discovers a persistent skill, and whether a per-run `nativeSkills: false` turns that discovery off [[1]].
 - Cligent carries `nativeSkills` in tmux-play's complete call settings [[2]].
-- Playbook turns native skill discovery off, as far as each agent allows, on Captain decision, Judge and reporting calls; a Kimi Code Captain, which has no per-run lever, keeps it, and a Captain conversation begun before that release keeps the listings already in it [[3]].
+- Playbook turns native skill discovery off, as far as each agent allows, on Captain decision, Judge and reporting calls, while an agent without a per-run switch keeps it and a Captain conversation begun before that release keeps the listings already in it [[3]].
 - slc turns it off on every compiler call [[4]].
 
 ## Decision
 
-Verify the installed library’s agent folder table against the host runtime’s native skill support. The runtime and compiler govern per-call switches.
+- The folder check in [DR-124](124-skills-reach-every-agent.md) covers the project and user folders of every adapter the embedded runtime supports.
+  Spex determines which home folders indicate an installed agent and whether it receives playbook skills.
 
-- **The agent table is checked against Cligent.** Each agent's project-level and user-level folders agree with Cligent's published native-skill support; the home folders that show the device has an agent and whether playbook skills go to it stay Spex's own facts.
-
-- **Spex sends no switch of its own.** Captain control and compiler calls take it from Playbook and slc; working players and authoring sessions keep their native skills, which is how exported skills reach them.
+- Playbook and slc govern native skill switches on Captain control and compiler calls.
+  Spex supplies no switch, so working players and authoring sessions retain native skill discovery.
 
 ## Consequences
 

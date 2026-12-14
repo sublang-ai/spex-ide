@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
+import { isKnownPlayerAdapter, KNOWN_PLAYER_ADAPTERS } from "@sublang/cligent/tmux-play";
 
 import {
   applyConfigOp,
@@ -153,6 +154,52 @@ test("player.set merge patch swaps a lane's vendor in place", async () => {
   );
   assert.equal(option.ok, true);
   assert.match(readFileSync(path, "utf8"), /focus: committed-phases/);
+});
+
+test("real config edits admit the installed roster and preserve unavailable adapter files", async () => {
+  const path = templateFile();
+  const initial = `# Keep authored settings.
+captain: claude
+players:
+  runtime: claude
+playbooks:
+  code:
+    roles:
+      coder: runtime
+  review:
+    roles:
+      coder: runtime
+      reviewer: runtime
+`;
+  for (const adapter of KNOWN_PLAYER_ADAPTERS) {
+    writeFileSync(path, initial);
+    for (const op of [
+      { kind: "captain.set", patch: { adapter } },
+      { kind: "player.set", playerId: "runtime", patch: { adapter } },
+    ] satisfies ConfigEditOp[]) {
+      const result = await edit(path, op);
+      assert.equal(result.ok, true, `${adapter}: ${result.error ?? ""}`);
+    }
+    const text = readFileSync(path, "utf8");
+    assert.equal(parse(text).captain.adapter, adapter);
+    assert.equal(parse(text).players.runtime.adapter, adapter);
+    assertCommentsSurvive(initial, text);
+  }
+  const unavailable = ["mystery", "gemini", "kimi"].filter((name) => !isKnownPlayerAdapter(name));
+  for (const adapter of unavailable) {
+    // An unrelated edit cannot silently repair a file naming a retired
+    // adapter in either position.
+    for (const text of [
+      initial.replace("captain: claude", `captain: ${adapter}`),
+      initial.replace("runtime: claude", `runtime: ${adapter}`),
+    ]) {
+      writeFileSync(path, text);
+      const result = await edit(path, { kind: "theme.set", theme: "dark" });
+      assert.equal(result.ok, false, adapter);
+      assert.match(result.error ?? "", new RegExp(`Unknown adapter "${adapter}"`));
+      assert.equal(readFileSync(path, "utf8"), text, "the existing invalid file stays byte-identical");
+    }
+  }
 });
 
 test("a scalar shorthand becomes a block on first edit", () => {
@@ -465,11 +512,11 @@ test("a subagentModel patch and a role binding write the key, null clears it, co
   // runtime's words, and the file does not move.
   const refused = await edit(
     path,
-    { kind: "player.set", playerId: "dev.reviewer", patch: { adapter: "gemini", model: null, effort: null, subagentModel: "gemini-test" } },
+    { kind: "player.set", playerId: "dev.reviewer", patch: { adapter: "opencode", model: null, effort: null, subagentModel: "opencode-test" } },
     stubLoader,
   );
   assert.ok(!refused.ok);
-  assert.match(refused.error ?? "", /players\.dev\.reviewer\.subagentModel is not supported for adapter "gemini"/);
+  assert.match(refused.error ?? "", /players\.dev\.reviewer\.subagentModel is not supported for adapter "opencode"/);
   assert.equal(readFileSync(path, "utf8"), after);
 });
 

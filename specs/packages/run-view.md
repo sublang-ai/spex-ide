@@ -237,6 +237,7 @@ While a lane's pane is collapsed, when that lane's call opens, the run view shal
 
 While a player pane holds a traced call's entry [[run-view-183](#run-view-183)], that entry shall open with the call's place — its playbook and its step, "decide › Merge the proposals" [[run-view-188](#run-view-188)], with "round ⟨N⟩" after the step where the run walks that step again — and the whole path from the root run, "dev › decide › Merge the proposals", in its tooltip ([DR-160](../decisions/160-the-captain-dispatches-in-plain-sight.md)):
 
+- exchanges carrying the same logical call UUID count as one visit to the step, while a trace without that UUID keeps one visit per traced call ([DR-160](../decisions/160-the-captain-dispatches-in-plain-sight.md));
 - activating the place brings the call's delegation line into view in the Captain pane, lit briefly [[run-view-178](#run-view-178)];
 - a delegation line, a return line or a working chip that leads to this call [[run-view-178](#run-view-178)] [[run-view-184](#run-view-184)] [[run-view-37](#run-view-37)] unfolds the lane where it stands as a rail, brings it into view and scrolls only the lane's own transcript to the entry, lit briefly.
 
@@ -757,7 +758,8 @@ Wherever the run view names a traced call's step or outcome [[run-view-178](#run
 | review | reviewAfterFix | Review the fixes | evaluatedRevision |
 | review | reviewAfterRejection | Review again | evaluatedRevision |
 | branch | createBranch | Create a branch | baseRevision |
-| pr | openPullRequest | Open a pull request | — |
+| pr | openPullRequest | Open a pull request | publishedHead on opened when supplied |
+| pr | diagnoseChecks | Diagnose failed checks | — |
 | inspect | inspecting | Inspect | — |
 
 | Outcome | Words |
@@ -768,6 +770,7 @@ Wherever the run view names a traced call's step or outcome [[run-view-178](#run
 | finalTask | committed the last task |
 | hasFindings | found problems |
 | noFindings | found no problems |
+| readyWithFindings | ready with findings |
 | rejectedAll | rejected the findings |
 | proposed | proposed a design |
 | discussionComplete | closed the discussion |
@@ -779,6 +782,9 @@ Wherever the run view names a traced call's step or outcome [[run-view-178](#run
 | refused | refused |
 | opened | opened the pull request |
 | notPublished | did not publish |
+| actionable | identified a fix |
+| blocked | reported a blocker |
+| waitAgain | recommended waiting |
 | completed | finished the inspection |
 | unavailable | could not inspect |
 | needsBossReply | asks you |
@@ -1128,6 +1134,9 @@ Where synthetic trace streams pose what a recording cannot, the test suite shall
 
 | Case | Asserted |
 | --- | --- |
+| review follows up within one call before accepting `readyWithFindings`, then visits the step again | in both languages the two exchanges keep separate lines in the same round, the next visit reads as round 2 [[run-view-186](#run-view-186)], and only the exchange that earned the outcome shows "ready with findings" and the short evaluated revision [[run-view-183](#run-view-183)] [[run-view-188](#run-view-188)] |
+| pr accepts `opened` alone, with and without `publishedHead`, or accepts `notPublished` with that field present | in both languages only the `opened` line with the supplied field names the short published revision [[run-view-183](#run-view-183)] [[run-view-188](#run-view-188)] |
+| pr calls `diagnoseChecks` with outcomes `actionable`, `blocked` and `waitAgain` in separate runs | in both languages "Diagnose failed checks" returns "identified a fix", "reported a blocker" and "recommended waiting" respectively, with no revision [[run-view-188](#run-view-188)] |
 | review walks its first step twice | each round's return line takes its own round's outcome, and the reviewer's lane names the second call's step with "round 2" [[run-view-186](#run-view-186)] |
 | two branches start and end apart | each branch's line takes its own step's outcome, a sibling's later call cutting off neither |
 | one transition accepts two outcomes, another run's record and the state telemetry between them | both lines read their outcome's words and neither names a commit |

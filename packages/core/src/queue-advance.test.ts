@@ -228,7 +228,7 @@ async function terminal(
 async function transition(
   session: Parameters<CaptainTurnScript>[2],
   runId: string,
-  from: string,
+  from: string | null,
   to: string,
   sequence = 1,
 ): Promise<void> {
@@ -469,6 +469,33 @@ test("queue advance: an unattributed lane turn holds Start but never hands off",
   assert.equal(entry(await h.client.expectOk("ledger.get", {}), next.id).intent.dispatched, undefined);
   assert.deepEqual(prompts, ["Talk first"]);
   assert.equal(starts(h.client).length, 1);
+});
+
+test("core-service-95: a retry without a source state clears only its own park", { timeout: 30_000 }, async (t) => {
+  const h = await harness(t, async (turn, context, session) => {
+    if (turn.prompt === "Start") {
+      await transition(session, "first", "working", "failed");
+      await transition(session, "second", "working", "failed");
+    } else if (turn.prompt === "Retry first") {
+      await transition(session, "first", null, "working", 2);
+      await transition(session, "first", "working", "awaitBossReply", 3);
+    } else {
+      await transition(session, "second", null, "working", 2);
+    }
+    await context.emitReply("Progress recorded");
+  });
+  const next = await h.client.expectOk("intent.queue", { projectId: h.project.id, text: "Queued work" });
+  let turns = 0;
+  for (const [text, standing] of [
+    ["Start", "failure-park"],
+    ["Retry first", "failure-park"],
+    ["Retry second", "question-park"],
+  ] as const) {
+    await h.client.expectOk("turn.submit", { sessionId: h.session.id, text });
+    await settled(h, ++turns);
+    expectNext(await h.client.expectOk("ledger.get", {}), next.id, standing, false);
+  }
+  assert.equal(starts(h.client).length, turns);
 });
 
 test("queue advance: a question park holds until the Boss answer settles", { timeout: 20_000 }, async (t) => {

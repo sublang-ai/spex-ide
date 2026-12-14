@@ -686,18 +686,17 @@ test("environments-22: skills and playbooks export to agent folders, the user's 
   await installAsOnDisk({ ...base, root: home.clone, lock: projectLock, pathRoot: workingFolder });
   const report = await exportEnvironment({ root: home.clone, lock: projectLock, workingFolder, userHome: null, agents: ["claude", "codex"] });
   assert.deepEqual(report.skills, ["acme-walker", "format-code", "lint", "ship", "walk"]);
-  // The table names every agent Spex drives (environments-16), and a
-  // working folder receives every project-level folder whatever agents
-  // the device has: Claude Code's, and the one the other four share.
-  assert.deepEqual(Object.keys(AGENT_FOLDERS).sort(), [...KNOWN_PLAYER_ADAPTERS].sort());
-  // Each agent's project- and user-level folders are the ones Cligent
-  // publishes for its runtime (DR-130).
-  for (const [agent, folders] of Object.entries(AGENT_FOLDERS)) {
+  // The CLI's folder table can cover more agents than this runtime.
+  // Each installed adapter must have both native paths (DR-130).
+  for (const agent of KNOWN_PLAYER_ADAPTERS) {
+    const folders = AGENT_FOLDERS[agent];
+    assert.ok(folders, agent);
     assert.deepEqual({ project: folders.project, user: folders.user }, { ...getNativeSkillSupport(agent)?.folders }, agent);
   }
+  const shared = Object.keys(AGENT_FOLDERS).filter((agent) => agent !== "claude");
   assert.deepEqual(report.folders, [
     { agents: ["claude"], level: "project", dir: join(workingFolder, ".claude/skills") },
-    { agents: ["codex", "gemini", "kimi", "opencode"], level: "project", dir: join(workingFolder, ".agents/skills") },
+    { agents: shared, level: "project", dir: join(workingFolder, ".agents/skills") },
   ]);
   // A playbook's generated skill goes only where Claude Code reads.
   const playbooks = ["ship", "walk"];
@@ -770,7 +769,7 @@ test("environments-22: skills and playbooks export to agent folders, the user's 
     symlinkSync("../.claude/skills", join(linked, ".agents/skills"));
     for (let pass = 0; pass < 2; pass += 1) {
       const once = await exportEnvironment({ root: home.clone, lock: projectLock, workingFolder: linked, userHome: null, agents: [] });
-      assert.deepEqual(once.folders, [{ agents: ["claude", "codex", "gemini", "kimi", "opencode"], level: "project", dir: join(linked, ".claude/skills") }]);
+      assert.deepEqual(once.folders, [{ agents: ["claude", ...shared], level: "project", dir: join(linked, ".claude/skills") }]);
       assert.deepEqual(once.removed, []);
       for (const name of ["format-code", "lint", "ship"]) assert.ok(existsSync(join(linked, ".claude/skills", name, "SKILL.md")), `${name} after export ${pass + 1}`);
     }
@@ -819,11 +818,11 @@ test("environments-22: skills and playbooks export to agent folders, the user's 
   const ownReport = await exportEnvironment({ root: ownClone, lock: ownLock, workingFolder: null, userHome, agents: ["claude"] });
   assert.deepEqual(ownReport.folders, [{ agents: ["claude"], level: "user", dir: join(userHome, ".claude/skills") }]);
   assert.match(readFileSync(join(userHome, ".claude/skills/lint/SKILL.md"), "utf8"), /my own lint/);
-  // The user-level folder the other four share is written only where
+  // The user-level folder the other agents share is written only where
   // the device has one of them; the playbook's skill stays out of it.
   assert.equal(existsSync(join(userHome, ".agents")), false);
-  const withKimi = await exportEnvironment({ root: ownClone, lock: ownLock, workingFolder: null, userHome, agents: ["claude", "kimi"] });
-  assert.deepEqual(withKimi.folders.map((folder) => folder.dir), [join(userHome, ".claude/skills"), join(userHome, ".agents/skills")]);
+  const withOpenCode = await exportEnvironment({ root: ownClone, lock: ownLock, workingFolder: null, userHome, agents: ["claude", "opencode"] });
+  assert.deepEqual(withOpenCode.folders.map((folder) => folder.dir), [join(userHome, ".claude/skills"), join(userHome, ".agents/skills")]);
   assert.match(readFileSync(join(userHome, ".agents/skills/lint/SKILL.md"), "utf8"), /my own lint/);
   assert.equal(existsSync(join(userHome, ".agents/skills/own-pb")), false);
   assert.ok(existsSync(join(userHome, ".claude/skills/own-pb/SKILL.md")));
@@ -833,7 +832,7 @@ test("environments-22: skills and playbooks export to agent folders, the user's 
   const otherHome = join(scratch, "other-user");
   mkdirSync(join(otherHome, ".agents/skills/lint"), { recursive: true });
   writeFileSync(join(otherHome, ".agents/skills/lint/SKILL.md"), "the reader's own lint\n");
-  const shadowed = await exportEnvironment({ root: ownClone, lock: ownLock, workingFolder: null, userHome: otherHome, agents: ["claude", "kimi"] });
+  const shadowed = await exportEnvironment({ root: ownClone, lock: ownLock, workingFolder: null, userHome: otherHome, agents: ["claude", "opencode"] });
   assert.deepEqual(shadowed.skipped, [{ name: "lint", folder: "~/.agents/skills" }]);
   assert.deepEqual(shadowed.missing, []);
   assert.equal(readFileSync(join(otherHome, ".agents/skills/lint/SKILL.md"), "utf8"), "the reader's own lint\n");

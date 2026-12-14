@@ -239,12 +239,10 @@ export function demoAdapterImports(options: { delayMs?: number } = {}) {
  * The script that parks a real run on real repository evidence
  * (DR-241): the Captain's decision starts the real /code root, the
  * coder commits its phase and leaves a stray file behind, and the
- * phase's own adjudication passes — so the run reaches its governed
- * receipt, fails closed on the residual, and settles with one
- * unresolved effect and a fenced leaf advertising its controls.
- * Shared by the core's integration suite and the browser harness, so
- * the published-control path is proven against one failure and not
- * two. `held` keeps the coder's call in flight, its commit made, until
+ * judge accepts the reply. The runtime checks the work against the
+ * baseline. A caller can seed a pending deletion of work.txt to exercise
+ * the unresolved-effect fence even when the runtime can continue a
+ * call with residual changes. `held` keeps the coder's call in flight until
  * the run is stopped — a Boss abort, or a writer that dies (DR-088).
  */
 export function parkingScript(options: { delayMs?: number; held?: boolean } = {}): FakeScript {
@@ -253,10 +251,11 @@ export function parkingScript(options: { delayMs?: number; held?: boolean } = {}
   return {
     rules: [
       {
-        // The coder's own call, inside the repository-effect boundary.
+        // Only the coder can change the repository. The judge may
+        // quote the coder's entire request when assessing the result.
         // Identity rides each command, so the host's global Git config
         // never decides whether the scratch repository can commit.
-        match: "Original request:",
+        match: /^Role: coder\b/u,
         response: {
           result: "Committed the phase.",
           delayMs: delay,

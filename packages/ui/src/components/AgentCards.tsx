@@ -163,7 +163,7 @@ function FaultLines({ entry }: { entry: ReadinessEntry }) {
               </span>
             ) : (
               // The core's own requirement is the guidance, whole (settings-23).
-              <span data-testid="agent-fault-core" className="text-sm break-words text-neutral-900 dark:text-neutral-100">{guidance.core}</span>
+              <span data-testid="agent-fault-core" className="whitespace-pre-wrap text-sm [overflow-wrap:anywhere] text-neutral-900 dark:text-neutral-100">{guidance.core}</span>
             )}
           </li>
         );
@@ -649,7 +649,7 @@ function OtherEntry({ entry }: { entry: ReadinessEntry }) {
     <div data-testid={`agent-row-${entry.adapter}`} className="flex flex-wrap items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm dark:border-neutral-800 dark:bg-neutral-900">
       <span className="font-mono font-medium">{entry.adapter}</span>
       <Badge entry={entry} />
-      {entry.ready === false && entry.requirement ? <span className="min-w-0 flex-1 text-xs text-neutral-500">{entry.requirement}</span> : null}
+      {entry.ready === false && entry.requirement ? <span className="min-w-0 flex-1 whitespace-pre-wrap text-xs text-neutral-500 [overflow-wrap:anywhere]">{entry.requirement}</span> : null}
       <span className="ml-auto flex flex-wrap gap-1">
         {entry.usedBy.map((position) => (
           <span key={position} title={position} className="rounded bg-neutral-100 px-1.5 py-0.5 text-xs text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">{positionLabel(position)}</span>

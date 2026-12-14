@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WebSocket } from "ws";
 import type { AgentAdapter, AgentCapabilities, AgentOptions, AgentEvent } from "@sublang/cligent";
-import type { PlayerAdapterImports } from "@sublang/cligent/tmux-play";
+import { KNOWN_PLAYER_ADAPTERS, type PlayerAdapterImports } from "@sublang/cligent/tmux-play";
 import { createSessionStore } from "@sublang/playbook/session-store";
 import { parse as parseYaml } from "yaml";
 import { CoreService } from "./service.js";
@@ -670,7 +670,7 @@ test("media-21: browser capabilities use execution context; a repeated preparati
     }
     async *run(): AsyncGenerator<AgentEvent, void, void> { runs++; }
   }
-  const adapterImports = Object.fromEntries(["claude", "codex", "gemini", "kimi", "opencode"].map((key) => [key, async () => Adapter])) as unknown as PlayerAdapterImports;
+  const adapterImports = Object.fromEntries(KNOWN_PLAYER_ADAPTERS.map((key) => [key, async () => Adapter])) as unknown as PlayerAdapterImports;
   const configPath = join(dir, "config.yaml");
   const service = await CoreService.start({dataDir: join(dir, "home"), configPath, watchConfig: false, env: {}, home: dir, token: "media-test", adapterImports});
   const progress: string[] = [];

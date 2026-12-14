@@ -1039,8 +1039,9 @@ export class SessionManager {
   }
 
   /** What the opened shell advertises now (core-service-98): the
-   * parked leaf's own actions for a recovery, the shell's own controls
-   * for an ending. An unreadable control view advertises nothing
+   * parked leaf's own actions for a recovery, the shell's give-up
+   * for an ending. Other shell actions can investigate or close a
+   * delivery. An unreadable control view advertises nothing
    * rather than failing in a way a notice cannot explain. Fields the
    * installed runtime does not report are simply absent. */
   private advertised(entry: LiveSession, kind: "recovery" | "ending"): ParkedRunAction[] {
@@ -1050,7 +1051,9 @@ export class SessionManager {
     };
     let offered: readonly Partial<ParkedRunAction>[] = [];
     try {
-      offered = (kind === "recovery" ? controller.listRuntimeActions?.() : controller.listShellActions?.()) ?? [];
+      offered = (kind === "recovery"
+        ? controller.listRuntimeActions?.()
+        : controller.listShellActions?.().filter((action) => action?.id === "give-up")) ?? [];
     } catch { offered = []; }
     return offered.flatMap((action) => typeof action?.id === "string" && typeof action.label === "string" ? [{
       id: action.id, label: action.label,

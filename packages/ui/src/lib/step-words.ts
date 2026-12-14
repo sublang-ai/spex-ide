@@ -40,6 +40,7 @@ const STEPS: Record<string, Record<string, Words>> = {
   },
   pr: {
     openPullRequest: () => i18n._({ id: "Open a pull request", comment: "a step: the coder opens the pull request" }),
+    diagnoseChecks: () => i18n._({ id: "Diagnose failed checks", comment: "a step: the coder diagnoses the pull request's failed checks" }),
   },
   inspect: {
     inspecting: () => i18n._({ id: "Inspect", comment: "a step: the inspector investigates the request" }),
@@ -56,6 +57,7 @@ const OUTCOMES: Record<string, Words> = {
   committed: () => i18n._({ id: "committed", comment: "a call's outcome: it committed its change" }),
   hasFindings: () => i18n._({ id: "found problems", comment: "a call's outcome: the review raised findings" }),
   noFindings: () => i18n._({ id: "found no problems", comment: "a call's outcome: the review raised nothing" }),
+  readyWithFindings: () => i18n._({ id: "ready with findings", comment: "a call's outcome: the review is ready with findings still present" }),
   rejectedAll: () => i18n._({ id: "rejected the findings", comment: "a call's outcome: the coder rejected every finding" }),
   proposed: () => i18n._({ id: "proposed a design", comment: "a call's outcome: it gave its design proposal" }),
   discussionComplete: () => i18n._({ id: "closed the discussion", comment: "a call's outcome: no repository work follows" }),
@@ -67,6 +69,9 @@ const OUTCOMES: Record<string, Words> = {
   refused: () => i18n._({ id: "refused", comment: "a call's outcome: the player declined the step" }),
   opened: () => i18n._({ id: "opened the pull request", comment: "a call's outcome: the pull request exists" }),
   notPublished: () => i18n._({ id: "did not publish", comment: "a call's outcome: no pull request was opened" }),
+  actionable: () => i18n._({ id: "identified a fix", comment: "a call's outcome: the failed checks have an actionable fix" }),
+  blocked: () => i18n._({ id: "reported a blocker", comment: "a call's outcome: a blocker prevents fixing the failed checks" }),
+  waitAgain: () => i18n._({ id: "recommended waiting", comment: "a call's outcome: the checks should be given more time" }),
   completed: () => i18n._({ id: "finished the inspection", comment: "a call's outcome: the inspection is done" }),
   unavailable: () => i18n._({ id: "could not inspect", comment: "a call's outcome: the inspection could not run" }),
   needsBossReply: () => i18n._({ id: "asks you", comment: "a call's outcome: the player asked the Boss a question" }),
@@ -88,6 +93,7 @@ const EFFECT_FIELDS: Record<string, Record<string, readonly string[]>> = {
     reviewAfterRejection: ["evaluatedRevision"],
   },
   branch: { createBranch: ["baseRevision"] },
+  pr: { openPullRequest: ["publishedHead"] },
 };
 
 /** Whether the table holds this step. */
@@ -114,11 +120,13 @@ export function outcomeWords(playbookId: string, stateId: string, outcome: strin
 export function effectIdentities(
   playbookId: string,
   stateId: string,
+  outcome: string,
   output: unknown,
 ): string[] {
   const fields = EFFECT_FIELDS[playbookId]?.[stateId] ?? [];
   if (!output || typeof output !== "object") return [];
   return fields
+    .filter((field) => field !== "publishedHead" || outcome === "opened")
     .map((field) => (output as Record<string, unknown>)[field])
     .filter((value): value is string => typeof value === "string" && /^[0-9a-f]{7,64}$/u.test(value))
     .map((value) => value.slice(0, 7));

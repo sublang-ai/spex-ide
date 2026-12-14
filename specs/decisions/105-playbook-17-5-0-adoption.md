@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted (2026-10-06); revised (2026-11-26).
+Accepted (2026-10-06), revised (2026-12-13).
 Amended by [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md).
 
 ## Context
@@ -34,7 +34,7 @@ Considered and declined:
 - keeping the rewritten launcher config for the suites alone: it is the shared-file module location DR-104 declined, kept only where nothing checks it;
 - having Spex's core accept `from` again for parity with the launcher: a module location in a shared file is what DR-104 retired;
 - admitting `skills` paths in the global configuration for the launcher's parity: a path in a synced file names a folder on one device, and the two hosts no longer read one file;
-- delivering an environment's skills per run through Cligent's option: a skill would arrive twice where the runtime also reads the exported folder, Kimi Code's run copy sits in the code's checkout, and session records would carry device paths.
+- delivering an environment's skills per run through Cligent's option would duplicate a skill where the runtime also reads the exported folder, and session records would carry device paths.
 
 ## Consequences
 

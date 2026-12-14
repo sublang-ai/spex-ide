@@ -16,8 +16,12 @@ import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { WebSocket } from "ws";
+import { isKnownPlayerAdapter } from "@sublang/cligent/tmux-play";
+import { AGENT_RUNTIME_TARGETS, classifyRuntime, type AgentExecutable, type RuntimeTarget } from "@sublang/cligent";
 
 import { CoreService, type CoreServiceOptions } from "./service.js";
+import { checkAdapterRuntime, type AdapterRuntimeProbes } from "./config.js";
+import type { InstallationProbe } from "./installation-readiness.js";
 import type { Command, CommandResults, ConfigState, ReadinessEntry, ServerMessage } from "./protocol.js";
 import { fakeAdapterImports } from "./testing/fake-adapter.js";
 import type { SignInAnswer } from "./local-credentials.js";
@@ -97,9 +101,9 @@ playbooks:
       reviewer: dev.reviewer
 `;
 
-/** Claude's players and a Captain on Gemini; Codex referenced nowhere. */
+/** Claude's players and a Captain on OpenCode; Codex referenced nowhere. */
 const READINESS_CONFIG = `captain:
-  adapter: gemini
+  adapter: opencode
 players:
   dev.coder:
     adapter: claude
@@ -204,18 +208,18 @@ test("settings-19: readiness takes each credential form, always names Claude and
       const map = byAdapter(entries);
       // One entry per adapter; Codex stands though nothing names it
       // (settings-14).
-      assert.deepEqual(entries.map((e) => e.adapter).sort(), ["claude", "codex", "gemini"], entry.label);
+      assert.deepEqual(entries.map((e) => e.adapter).sort(), ["claude", "codex", "opencode"], entry.label);
       assert.deepEqual(map.get("codex")?.usedBy, [], entry.label);
       // The built-ins the config names no entry for compose on their
       // default bindings too (core-service-2).
       assert.deepEqual(map.get("claude")?.usedBy, ["dev.coder (code.coder, review.coder, review.reviewer, branch.coder, decide.coder, pr.coder)"], entry.label);
       // The players those defaults name and the roster lacks stand in on
       // the Captain's block (core-service-2).
-      assert.deepEqual(map.get("gemini")?.usedBy, ["captain", "dev.reviewer (decide.reviewer)", "dev.analyst (dev.analyst)", "dev.inspector (inspect.inspector)"], entry.label);
+      assert.deepEqual(map.get("opencode")?.usedBy, ["captain", "dev.reviewer (decide.reviewer)", "dev.analyst (dev.analyst)", "dev.inspector (inspect.inspector)"], entry.label);
       assert.equal(map.get("claude")?.ready, entry.claude, `${entry.label}: claude`);
       assert.equal(map.get("codex")?.ready, entry.codex, `${entry.label}: codex`);
       // No preflight rule: unknown, verify yourself (settings-14).
-      assert.equal(map.get("gemini")?.ready, null, entry.label);
+      assert.equal(map.get("opencode")?.ready, null, entry.label);
       // The host alone: no scheme, path or key (settings-14).
       assert.deepEqual(map.get("claude")?.baseUrl, entry.baseUrl, entry.label);
       assert.ok(!JSON.stringify(entries).includes("sk-secret"), `${entry.label}: no secret`);
@@ -244,7 +248,7 @@ test("settings-19: readiness takes each credential form, always names Claude and
           assert.deepEqual(map.get(adapter)?.faults, [], `${entry.label}: ${adapter}`);
           assert.equal(map.get(adapter)?.unconfirmed, (entry.signIn?.[adapter] as { reason: string }).reason, `${entry.label}: ${adapter}`);
         }
-        assert.equal(map.get("gemini")?.unconfirmed, undefined, "no rule is no unconfirmed sign-in");
+        assert.equal(map.get("opencode")?.unconfirmed, undefined, "no rule is no unconfirmed sign-in");
       } else if (entry.signIn?.codex?.state === "unconfirmed") {
         // An unusable runtime decides: not ready, its fault alone.
         const codex = map.get("codex")!;
@@ -282,7 +286,7 @@ test("core-service-23: readiness with the config missing, and again invalid, hol
     assert.deepEqual(before.get("codex")?.faults?.map((f) => f.kind), ["credential"]);
     assert.match(before.get("codex")?.requirement ?? "", /OPENAI_API_KEY/);
     assert.deepEqual(before.get("codex")?.usedBy, [], "an unreferenced Codex names no position");
-    assert.ok(before.has("gemini"), "a referenced adapter is reported");
+    assert.ok(before.has("opencode"), "a referenced adapter is reported");
     writeFileSync(harness.configPath, "captain: [\n");
     assert.equal((await harness.client.ok("config.get", {})).status, "invalid");
     const invalid = await harness.client.ok("readiness.get", {});
@@ -294,6 +298,24 @@ test("core-service-23: readiness with the config missing, and again invalid, hol
     assert.deepEqual(missing.map((e) => [e.adapter, e.usedBy]), [["claude", []], ["codex", []]], "missing: Claude and Codex alone");
   } finally {
     await stop(harness);
+  }
+});
+
+test("settings-18: an unavailable Captain or player is refused without rewriting the config", async (t) => {
+  const harness = await start(WORKSHOP_CONFIG);
+  t.after(() => stop(harness));
+  const { client, configPath } = harness;
+  for (const adapter of ["mystery", "gemini", "kimi"].filter((name) => !isKnownPlayerAdapter(name))) {
+    for (const op of [
+      { kind: "captain.set", patch: { adapter } },
+      { kind: "player.set", playerId: "dev.reviewer", patch: { adapter } },
+    ] as const) {
+      const reply = await client.command("config.edit", { op });
+      assert.ok(!reply.ok && reply.error.code === "invalid_config", JSON.stringify(reply));
+      const field = op.kind === "captain.set" ? "captain.adapter" : "players.dev.reviewer.adapter";
+      assert.deepEqual(reply.error.details?.violations, [{ rule: "adapter", field, message: reply.error.message }]);
+      assert.equal(readFileSync(configPath, "utf8"), WORKSHOP_CONFIG);
+    }
   }
 });
 
@@ -508,5 +530,252 @@ test("shared-config-roundtrip-4: a batch whose operations violate a rule togethe
     assert.equal(readFileSync(configPath, "utf8"), bytes);
   } finally {
     await stop(harness);
+  }
+});
+
+test("core-service-113: supplied Claude and Codex SDKs pass their actual runtime probes over the protocol", { timeout: 120_000 }, async () => {
+  const harness = await start(WORKSHOP_CONFIG, {
+    env: { ANTHROPIC_API_KEY: "fixture-claude-key", OPENAI_API_KEY: "fixture-codex-key" },
+    adapterRuntime: checkAdapterRuntime,
+    agentSignIn: async () => { throw new Error("credential variables must bypass sign-in"); },
+  });
+  try {
+    const entries = byAdapter(await harness.client.ok("readiness.get", {}));
+    for (const adapter of ["claude", "codex"] as const) {
+      const entry = entries.get(adapter)!;
+      assert.equal(entry.ready, true, JSON.stringify(entry));
+      assert.deepEqual(entry.faults, []);
+      assert.equal(entry.requirement, undefined);
+    }
+  } finally {
+    await stop(harness);
+  }
+});
+
+test("core-service-113: version-only readiness repairs missing or old targets by their install tree", { timeout: 120_000 }, async () => {
+  let subject: "claude" | "codex" | "opencode" = "claude";
+  let selected: RuntimeTarget | undefined;
+  let version: string | undefined;
+  let lookupCalls = 0;
+  const probes: AdapterRuntimeProbes = {
+    available: async (adapter) => adapter !== subject,
+    classify: (target) => target === selected && version === undefined
+      ? { state: "missing", target, repair: { spec: target.repairSpec, steps: target.steps ?? [] } }
+      : classifyRuntime(target, false, target === selected ? version : target.tested),
+    locateExecutable: () => { lookupCalls += 1; return { state: "no-sdk" }; },
+  };
+  const harness = await start(READINESS_CONFIG, {
+    env: { ANTHROPIC_API_KEY: "fixture-claude-key", OPENAI_API_KEY: "fixture-codex-key" },
+    adapterRuntime: (adapter) => checkAdapterRuntime(adapter, probes),
+    agentSignIn: async () => { throw new Error("credential variables must bypass sign-in"); },
+  });
+  try {
+    // These are Cligent's installed descriptors, including OpenCode's
+    // separate SDK and PATH executable; Spex carries no package layout.
+    for (const adapter of ["claude", "codex", "opencode"] as const) {
+      subject = adapter;
+      for (const target of AGENT_RUNTIME_TARGETS[adapter]) {
+        selected = target;
+        for (version of [undefined, "0.0.0"]) {
+          lookupCalls = 0;
+          const entry = byAdapter(await harness.client.ok("readiness.get", {})).get(adapter)!;
+          assert.equal(entry.ready, false, `${adapter}: ${target.package}: ${version ?? "missing"}`);
+          assert.deepEqual(entry.faults?.map((fault) => fault.kind), ["runtime"]);
+          assert.equal(entry.requirement, entry.faults![0]!.requirement);
+          const requirement = entry.requirement!;
+          assert.ok(requirement.includes(target.kind === "cli" ? target.command : target.bundles ?? target.package), requirement);
+          assert.ok(requirement.includes(target.supportedFrom), requirement);
+          assert.match(requirement, version === undefined ? /not installed/ : /too old/);
+          if (target.kind === "cli") {
+            assert.ok(requirement.includes(`npm install -g ${target.repairSpec}`), requirement);
+            for (const step of target.steps ?? []) assert.ok(requirement.includes(step), requirement);
+          } else {
+            assert.match(requirement, /bundled with Spex; reinstall the app, or run npm install in a checkout/);
+            assert.doesNotMatch(requirement, /npm install -g/);
+          }
+          assert.equal(lookupCalls, 0, "an explained target fault needs no executable lookup");
+        }
+      }
+    }
+  } finally {
+    await stop(harness);
+  }
+});
+
+test("core-service-113: unexplained version-only Claude and Codex failures relay the executable lookup over the protocol", { timeout: 120_000 }, async () => {
+  let subject: "claude" | "codex" = "claude";
+  let executable: AgentExecutable = { state: "no-sdk" };
+  let throwLookup = false;
+  const asked: string[] = [];
+  const harness = await start(WORKSHOP_CONFIG, {
+    env: { ANTHROPIC_API_KEY: "fixture-claude-key", OPENAI_API_KEY: "fixture-codex-key" },
+    adapterRuntime: (adapter) => checkAdapterRuntime(adapter, {
+      available: async (name) => name !== subject,
+      classify: (target) => classifyRuntime(target, false, target.tested),
+      locateExecutable: (runtime) => {
+        asked.push(runtime);
+        if (throwLookup) throw new Error("fixture lookup failed");
+        return executable;
+      },
+    }),
+    agentSignIn: async () => { throw new Error("credential variables must bypass sign-in"); },
+  });
+  try {
+    for (const adapter of ["claude", "codex"] as const) {
+      subject = adapter;
+      const generic = `the ${adapter} runtime failed to load — reinstall the app, or run npm install in a checkout`;
+      const cases: { executable: AgentExecutable; requirement: string; throws?: boolean }[] = [
+        {
+          executable: { state: "missing", package: `@example/${adapter}-sdk-darwin-arm64`, platform: "darwin", arch: "arm64" },
+          requirement: `the ${adapter} executable is missing: @example/${adapter}-sdk-darwin-arm64 is not installed for darwin-arm64 — run npm ci in the checkout, or reinstall the app`,
+        },
+        {
+          executable: { state: "unsupported", platform: "aix", arch: "ppc64" },
+          requirement: `the ${adapter} SDK publishes no executable for aix-ppc64`,
+        },
+        { executable: { state: "no-sdk" }, requirement: generic },
+        { executable: { state: "present", path: `/fixture/${adapter}` }, requirement: generic },
+        { executable: { state: "no-sdk" }, requirement: generic, throws: true },
+      ];
+      for (const entryCase of cases) {
+        executable = entryCase.executable;
+        throwLookup = entryCase.throws ?? false;
+        asked.length = 0;
+        const entries = byAdapter(await harness.client.ok("readiness.get", {}));
+        const entry = entries.get(adapter)!;
+        assert.deepEqual(asked, [adapter]);
+        assert.equal(entry.ready, false);
+        assert.equal(entry.requirement, entryCase.requirement);
+        assert.deepEqual(entry.faults, [{ kind: "runtime", requirement: entryCase.requirement }]);
+        assert.equal(entries.get(adapter === "claude" ? "codex" : "claude")!.ready, true);
+        if (executable.state === "unsupported") assert.doesNotMatch(entry.requirement!, /npm|install/);
+      }
+    }
+  } finally {
+    await stop(harness);
+  }
+});
+
+test("core-service-113: installation verdicts govern readiness and preserve each target's guidance", async (t) => {
+  const [sdk, cli] = AGENT_RUNTIME_TARGETS.opencode;
+  let probe: InstallationProbe = async (adapter) => [{
+    target: AGENT_RUNTIME_TARGETS[adapter][0], state: "satisfied", repair: { guidance: { kind: "none", reason: "ready" } },
+  }];
+  const harness = await start(READINESS_CONFIG, {
+    env: { ANTHROPIC_API_KEY: "fixture", OPENAI_API_KEY: "fixture" },
+    adapterRuntime: (adapter) => checkAdapterRuntime(adapter, { installation: probe }),
+  });
+  t.after(() => stop(harness));
+  const { client } = harness;
+  const read = async () => byAdapter(await client.ok("readiness.get", {}));
+  for (const state of ["satisfied", "untested", "unknown"] as const) {
+    probe = async (adapter) => AGENT_RUNTIME_TARGETS[adapter].map((target) => ({
+      target, state, repair: { guidance: { kind: "none", reason: "ready" } },
+    }));
+    const entries = await read();
+    for (const adapter of ["claude", "codex", "opencode"] as const) {
+      const entry = entries.get(adapter)!;
+      assert.equal(entry.ready, adapter === "opencode" ? null : true, state);
+      assert.deepEqual(entry.faults, []);
+    }
+  }
+
+  const location = "/opt/Spex Runtime";
+  const destinationTree = "/opt/Spex Runtime/node_modules";
+  const commands = ["cd '/opt/Spex Runtime'", "npm ci --include=optional"];
+  const diagnostic = `Native executable missing (ENOENT).\n${commands.join("\n")}`;
+  const instruction = "Ask the administrator to restore the executable.";
+  probe = async (adapter) => {
+    if (adapter === "opencode") return [
+      { target: sdk, state: "missing", diagnostic, repair: { guidance: { kind: "command", commands, location, destinationTree } } },
+      { target: cli, state: "unsupported", diagnostic: "Server unavailable.", repair: { guidance: { kind: "manual", instruction, location } } },
+    ];
+    const target = AGENT_RUNTIME_TARGETS[adapter][0];
+    if (adapter === "claude") return [{
+      target, state: "unsupported", diagnostic: "Incompatible SDK.", repair: { guidance: { kind: "host", owner: "Spex", path: location } },
+    }];
+    return [{
+      target, state: "missing", diagnostic: "Unsupported host.", repair: { guidance: { kind: "none", reason: "unsupported-host", platform: "aix", arch: "ppc64" } },
+    }];
+  };
+  for (const language of ["en", "zh"] as const) {
+    await client.ok("language.set", { language });
+    const entries = await read();
+    for (const entry of entries.values()) {
+      assert.equal(entry.ready, false);
+      assert.ok(entry.faults && entry.faults.every((fault) => fault.kind === "runtime"));
+      assert.equal(entry.requirement, entry.faults.map((fault) => fault.requirement).join(language === "zh" ? "；" : "; "));
+    }
+    const [command, manual] = entries.get("opencode")!.faults!;
+    assert.equal(entries.get("opencode")!.faults!.length, 2);
+    assert.ok(command.requirement.includes(diagnostic));
+    assert.ok(command.requirement.includes(destinationTree));
+    for (const line of commands) assert.equal(command.requirement.split(line).length, 2);
+    assert.match(command.requirement, language === "zh" ? /缺失或不可用。\n请在 \/opt\/Spex Runtime 中运行修复命令。/ : /missing or unavailable.\nRun the repair commands in \/opt\/Spex Runtime/);
+    assert.ok(manual.requirement.includes(location) && manual.requirement.includes(instruction));
+    assert.match(manual.requirement, language === "zh" ? /手动修复/ : /manual instructions/);
+    const host = entries.get("claude")!.requirement!;
+    assert.ok(host.includes("Spex") && host.includes(location) && host.includes("Incompatible SDK."));
+    assert.match(host, language === "zh" ? /不支持.*宿主应用/s : /unsupported.*host application/s);
+    const unsupported = entries.get("codex")!.requirement!;
+    assert.match(unsupported, language === "zh" ? /不支持此平台/ : /platform is unsupported/);
+    assert.ok(unsupported.includes("aix-ppc64") && unsupported.includes("Unsupported host."));
+    assert.doesNotMatch([host, unsupported, manual.requirement].join("\n"), /npm|reinstall|重新安装/);
+  }
+
+  // A command can stand outside the diagnostic. Other refusals have
+  // no installation remedy, even for an SDK the application supplies.
+  probe = async (adapter) => {
+    const target = AGENT_RUNTIME_TARGETS[adapter][0];
+    if (adapter === "opencode") return [
+      { target, state: "satisfied", repair: { guidance: { kind: "none", reason: "ready" } } },
+      { target: cli, state: "missing", diagnostic: "CLI absent.", repair: { guidance: { kind: "command", commands } } },
+    ];
+    return [{
+      target, state: "unsupported",
+      repair: { guidance: adapter === "claude"
+        ? { kind: "none", reason: "node-version", running: "20.0.0", required: ">=22" }
+        : { kind: "none", reason: "restart" } },
+    }];
+  };
+  const entries = await read();
+  assert.match(entries.get("claude")!.requirement!, /Node.js 20.0.0 不符合版本要求 >=22/);
+  assert.match(entries.get("codex")!.requirement!, /重启进程/);
+  assert.equal(entries.get("opencode")!.faults!.length, 1);
+  assert.ok(entries.get("opencode")!.requirement!.includes(commands.join("\n")));
+  for (const adapter of ["claude", "codex"] as const) {
+    assert.doesNotMatch(entries.get(adapter)!.requirement!, /npm|reinstall|重新安装/);
+  }
+
+  const restart = "Restart the process to load the replacement.";
+  const restartDiagnostic = `The imported SDK was replaced. ${restart}`;
+  probe = async (adapter) => [{
+    target: AGENT_RUNTIME_TARGETS[adapter][0], state: "missing", diagnostic: restartDiagnostic,
+    repair: { guidance: { kind: "none", reason: "restart" } },
+  }];
+  for (const language of ["en", "zh"] as const) {
+    await client.ok("language.set", { language });
+    const requirement = (await read()).get("codex")!.requirement!;
+    assert.ok(requirement.includes(restartDiagnostic), requirement);
+    assert.equal(requirement.split(restart).length, 2, requirement);
+    if (language === "zh") assert.match(requirement, /重启进程/);
+  }
+});
+
+test("core-service-113: failed probes never fall back to an install remedy or hide credential faults", async (t) => {
+  const harness = await start(WORKSHOP_CONFIG, {
+    env: { OPENAI_API_KEY: "fixture" },
+    adapterRuntime: (adapter) => checkAdapterRuntime(adapter, {
+      installation: async () => { throw new Error("SDK probe failed at /host/bin"); },
+    }),
+  });
+  t.after(() => stop(harness));
+  const entries = byAdapter(await harness.client.ok("readiness.get", {}));
+  for (const name of ["claude", "codex"] as const) {
+    const entry = entries.get(name)!;
+    assert.equal(entry.ready, false);
+    assert.deepEqual(entry.faults?.map((fault) => fault.kind), name === "claude" ? ["runtime", "credential"] : ["runtime"]);
+    assert.equal(entry.faults![0]!.requirement, `The runtime check for ${name} failed.\nSDK probe failed at /host/bin`);
+    assert.equal(entry.requirement, entry.faults!.map((fault) => fault.requirement).join("; "));
   }
 });

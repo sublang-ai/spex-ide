@@ -159,6 +159,45 @@ Unsaved drafts and access tokens are not portable session state.
 
 ## Migration and definitions
 
+### Coordinated writer upgrades
+
+**Keep this IDE on Playbook 20 until the coordinated release.**
+Playbook 20 and 21 both use schema 9, but 20.0.0 refuses a 21-written snapshot's `reportedEvidence` before reading its private hints.
+The 21.0.0 candidate can also refuse an active 20.0.0 job waiting for an answer.
+Wait for a compatible published compiler and a verified CLI and embedded IDE pair under [DR-262](../specs/decisions/262-qualify-playbook-21-before-adoption.md).
+
+Before allowing the first new writer to run, coordinate everyone sharing the home or its synced sessions.
+
+1. Stop every Playbook CLI, desktop and server Spex installation, and other embedded writer on every synced device.
+2. Snapshot each complete home while its writers are stopped, including ignored hints, local state and migration receipts. Snapshot any explicitly configured session stores too. Keep these private copies outside the live home.
+3. For sessions older than schema 9, follow the Playbook 20 conversion procedure below first. Keep all other writers stopped. The 20-to-21 transition itself keeps schema 9.
+4. Upgrade every writer on every device to the compatible release set. Keep older installations stopped. Check that the new hosts can reopen copies of active sessions with their recorded playbook definitions before resuming work.
+5. Restart only after every shared writer is upgraded. Sync complete session bundles and run each session on one device at a time.
+
+Playbook's session store owns checkpoints, session leases and private provider hints.
+In Playbook 21, the Captain hint belongs to the session and player hints belong to a root call and player.
+On successful migration, a matching v1 sidecar supplies only its Captain hint. Players continue from saved work with fresh provider conversations.
+The Spex home lease at `.lease/` admits one core for that home.
+Playbook's repository-entry claims coordinate working-tree entry across the OS account, including hosts using different homes or session stores.
+
+**Earlier Playbook 21 development builds require an additional account-wide upgrade.**
+Stop every Playbook CLI and embedded host on that OS account, including ones using unrelated homes, and upgrade them together before restarting any of them.
+The earlier and current repository-entry layouts cannot exclude each other from the same working tree.
+Leave the old claim store untouched.
+Changing `SPEX_HOME` or restoring a home snapshot does not coordinate these claim stores.
+
+Lease refusals preserve ownership evidence.
+An older binary treats a machine-identity-tagged owner as foreign and refuses takeover.
+A live, foreign, malformed or otherwise unverifiable owner remains a refusal.
+For a legacy owner whose recorded host name has changed, first verify that every relevant writer has stopped and the recorded process is dead, then move the blocking lock directory aside by hand and retain it.
+Keep `.lease.retired/` and its owner records permanently under [DR-108](../specs/decisions/108-the-root-lease-names-the-machine.md).
+
+To roll back, stop all shared writers again and retain the post-upgrade homes and stores separately.
+Restore the complete pre-upgrade snapshots on every affected device and reinstall the matching earlier writer set before restarting.
+Keep restored homes isolated from upgraded session data until every participant agrees on the rollback.
+Reconcile repository changes and completed external actions against the restored checkpoints before continuing.
+A snapshot restore cannot undo those actions, and account-wide claim-layout compatibility still requires the separate stop above.
+
 ### Converting earlier sessions
 
 This release reads sessions only in Playbook 20's format, schema 9.
