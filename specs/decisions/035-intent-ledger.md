@@ -36,7 +36,8 @@ The one new entity is the intent: the text of a Boss turn not yet sent, plus whe
 The stored intent is the Boss intent itself — the episodic want of [DR-017](017-intent-records.md), captured before its turn instead of only inside one — so no fourth referent joins the vocabulary.
 Its fields are acts and provenance only: project, text (the first line is the display title), source (issue, PR, intent record, chat, or none), and timestamps for capture, dispatch (session and turn, re-written by a later dispatch), and close (done or dropped); it is one file in its project's records, its acts appended ([DR-036](036-file-state-store.md), [DR-103](103-the-home-and-its-groups.md)).
 There is no stored state column.
-Every visible state folds deterministically from intents, the record stream, and review state — arrival-order-independent and restart-identical, the attention law extended [[dashboard-10](../packages/dashboard.md#dashboard-10)] [[dashboard-11](../packages/dashboard.md#dashboard-11)]:
+The fold combines intents, the record stream and review state with the active recovery target ([DR-264](264-what-needs-attention.md)).
+The same inputs give the same results regardless of arrival order [[dashboard-10](../packages/dashboard.md#dashboard-10)] and settled results survive restart [[dashboard-11](../packages/dashboard.md#dashboard-11)].
 
 | Derived state | Holds while | Tone |
 | --- | --- | --- |

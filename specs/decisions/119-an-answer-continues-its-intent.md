@@ -22,14 +22,16 @@ Amended by [DR-264](264-what-needs-attention.md).
 Amends [DR-035](035-intent-ledger.md) in what a Boss turn sent while a question waits belongs to: it continues the work that asked, a conversation serving no intent takes its work title from the turn that opened that work, and a dispatch waits for the answer; the intent's fields, turn ranges, derived states, bands and verdicts stand.
 
 **An answer is a turn of the work that asked.**
-A Boss turn that starts while a run of the conversation stands parked on a Boss question — raised, and not yet reported gone, the fact the fold reads for an interrupted question — answers that run or asks it back, and opens no work of its own.
+An ordinary Boss message sent while a run of the conversation stands parked on a Boss question — raised, and not yet reported gone, the fact the fold reads for an interrupted question — answers that run or asks it back, and opens no work of its own.
 
 - **With an intent bound**, the answer is one of that intent's turns by the ranges [DR-035](035-intent-ledger.md) draws: the title stays the intent's first line, its entry moves from Interrupted to Working and on to Finished as before, and its stats count the answer among its turns; nothing is written for it.
-- **With no intent bound**, the work takes its title from the latest Boss turn at or before the entry's own that started while no question stood.
+- **With no intent bound**, the work takes its title from the latest Boss submission at or before the entry's turn that began outside a question and was not a control ([DR-264](264-what-needs-attention.md)).
   An unread finished turn leads with that title.
   A question or failure uses it only as context ([DR-264](264-what-needs-attention.md)).
 - **A dispatch is new work, never an answer**: while a run of the conversation waits on a Boss question, a submission carrying a queued intent is refused, starting no turn and stamping nothing, and the intent stays queued until the question is answered or its work is dropped ([DR-073](073-letting-go-ends-the-parked-run.md)).
-- **A turn sent while no question stands is new work, as before**: a dispatch opens its intent, and in a conversation serving no intent that turn titles the rows that follow it.
+- **New requests open work.** A dispatch opens its intent.
+  In a conversation serving no intent, a new request outside a question gives the work its title.
+  Selecting a control continues the work it acts on.
 
 **Considered and declined:**
 

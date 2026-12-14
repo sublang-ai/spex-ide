@@ -27,14 +27,17 @@ Remove “Report it” because Spex provides no reporting action.
 Use one row of equal-size buttons in the session notice and on the Dashboard.
 Keep Retry first and primary, including when space is tight ([DR-041](041-chrome-that-fits.md)).
 Investigate follows, then More options and End run.
+Without a retry, leave the row without a primary action to avoid recommending investigation or an exit.
 Show only advertised recovery and investigation choices, keeping disabled actions visible with their reasons.
 
 - A single retry shows its full advertised explanation below the row.
 - Several retries open a choice under “Retry…” with each explanation in full.
 - More options holds every other recovery under its own label, including reconciliation, abandonment and the earlier steps of [DR-117](117-the-earlier-steps-fold-behind-one-control.md).
+- Abandonment of an unresolved attempt ends the engagement without a ledger verdict.
+  Keep its advertised label and confirm that consequence inline ([DR-010](010-interface-craft.md)).
 
 Each selection names the advertised action for that run ([DR-074](074-a-parked-run-survives.md), [DR-075](075-a-failure-says-what-and-what-now.md)).
-The conversation records the runtime's original turn text, including a label such as “Stop /dev”.
+The thread preserves “Stop /dev” where it is the runtime's stored Boss turn, so the conversation still matches its replay record.
 
 ### Distinguish investigation, ending and judgment
 
@@ -43,7 +46,7 @@ It uses a model and returns a diagnosis in the conversation.
 It leaves the run waiting for a decision.
 A question still takes its answer through the composer.
 
-Every interface gesture that ends a parked run through the shell's model-free give-up reads “End run” ([DR-062](062-ending-a-failed-workflow.md), [DR-073](073-letting-go-ends-the-parked-run.md)).
+In controls, confirmations and explanatory text, call the shell's model-free give-up “End run” ([DR-062](062-ending-a-failed-workflow.md), [DR-073](073-letting-go-ends-the-parked-run.md)).
 Say beside it that the commits, branch and conversation stay.
 Confirm inline that the run cannot resume and that any linked open intent will close as dropped.
 Keep “Drop” for a verdict alone ([DR-038](038-history-is-done-work.md)).

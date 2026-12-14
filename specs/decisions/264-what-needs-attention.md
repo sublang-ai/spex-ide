@@ -6,7 +6,7 @@
 ## Status
 
 Accepted (2026-12-14).
-Amends [DR-035](035-intent-ledger.md), [DR-041](041-chrome-that-fits.md), [DR-061](061-run-state-from-frames.md), [DR-062](062-ending-a-failed-workflow.md), [DR-066](066-every-summons-has-a-door.md), [DR-073](073-letting-go-ends-the-parked-run.md), [DR-119](119-an-answer-continues-its-intent.md), [DR-160](160-the-captain-dispatches-in-plain-sight.md).
+Amends [DR-035](035-intent-ledger.md), [DR-041](041-chrome-that-fits.md), [DR-047](047-explicit-session-recovery.md), [DR-061](061-run-state-from-frames.md), [DR-062](062-ending-a-failed-workflow.md), [DR-066](066-every-summons-has-a-door.md), [DR-073](073-letting-go-ends-the-parked-run.md), [DR-075](075-a-failure-says-what-and-what-now.md), [DR-119](119-an-answer-continues-its-intent.md), [DR-160](160-the-captain-dispatches-in-plain-sight.md).
 
 ## Context
 
@@ -20,7 +20,8 @@ While a retry runs, the last failed step may still be the latest state the runti
 
 For both linked intents and conversations standing in for them, show the Captain's relay of the pending question ([DR-085](085-boss-talks-through-captain.md)) or the recorded failure's plain cause in at most two lines.
 Where that evidence is missing, name the next act.
-Keep the opening turn as bounded context, including in accessible text ([DR-035](035-intent-ledger.md), [DR-119](119-an-answer-continues-its-intent.md)).
+Show the bounded work title on every interrupted card and include it in the accessible name ([DR-035](035-intent-ledger.md), [DR-119](119-an-answer-continues-its-intent.md)).
+A reply or control turn continues the same work and never replaces its title.
 Keep the project, known playbook, reason and waiting time visible even at the narrowest width ([DR-041](041-chrome-that-fits.md)).
 
 Offer the session's controls directly on the entry ([DR-066](066-every-summons-has-a-door.md), [DR-073](073-letting-go-ends-the-parked-run.md), [DR-263](263-controls-for-a-parked-run.md)).
@@ -35,6 +36,10 @@ The work is running unless another interruption stands.
 A refusal, an investigation or an unrelated turn leaves the failure in place.
 At settlement a surviving failure keeps its age and a fresh failure starts its own.
 
+A cut-off retry can leave both an uncertain turn and a parked run ([DR-047](047-explicit-session-recovery.md), [DR-075](075-a-failure-says-what-and-what-now.md)).
+An external writer takes precedence, with the entry identifying the ownership restriction.
+Otherwise uncertainty directs the reader to Restore or permitted Discard in the session, ahead of any parked actions.
+The card and Now offer no verdict-only Drop for work that requires a parked run to end first.
 An uncertain turn reads “interrupted” in Now.
 This describes the conversation's recovery boundary, outside the run and step vocabulary of [DR-160](160-the-captain-dispatches-in-plain-sight.md).
 The current conversation already includes that case under [DR-077](077-up-next-is-a-committed-queue.md).

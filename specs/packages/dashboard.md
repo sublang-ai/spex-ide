@@ -7,7 +7,8 @@
 
 This spec defines the observable behavior, implementation constraints, and integration coverage of the Dashboard, the one cross-project surface carrying the intent ledger ([DR-035](../decisions/035-intent-ledger.md)): a two-band attention queue over a band of the sessions running unattended and per-project ledger groups.
 It also owns the shared queued-intent standing presentation used by Up next, the attention all-clear, resolved delivery cards, and Captain home.
-Every visible state derives deterministically from stored intent rows, the session record stream, and review state persisted in the app store, and forge data flows only through the forge adapter.
+Every visible state derives from stored intents, the session record stream, review state and the target of any active recovery.
+Forge data flows only through the forge adapter.
 Integration coverage drives fixture intent rows, record streams, persisted store state, and stubbed forge adapters through the core and asserts the derived Dashboard state, so that attention bands, intent-state derivation, capture, sources, history paging, and empty states are verified end to end rather than per unit.
 
 ## External Behavior
@@ -23,27 +24,27 @@ While at least one attention entry derives across the registered projects' inten
 | Interrupted | one entry per interrupted intent, leading with its interruption summary and metadata [[dashboard-5](#dashboard-5)], with actions matching the interruption [[dashboard-53](#dashboard-53)], the unacknowledged failure in the red chase tone ([DR-029](../decisions/029-session-history-home.md)) |
 | Finished | one entry per finished intent awaiting a verdict, leading with the intent's title and showing its project, session, and the run's stats [[dashboard-35](#dashboard-35)] with review rounds foremost, its verdict controls beside it [[dashboard-56](#dashboard-56)] |
 
-- A project's current conversation [[core-service-93](core-service.md#core-service-93)] serving no intent contributes question and failure stand-ins for conditions outside any intent's turn range and at most one unread-turn stand-in per session for a finished Boss turn later than its persisted last-viewed marker [[core-service-49](core-service.md#core-service-49)], with Interrupted stand-ins using the same summaries and controls as linked entries [[dashboard-5](#dashboard-5)] [[dashboard-7](#dashboard-7)] and Finished stand-ins leading with the Boss turn that opened their work rather than an answer sent since ([DR-119](../decisions/119-an-answer-continues-its-intent.md)).
+- A project's current conversation [[core-service-93](core-service.md#core-service-93)] serving no intent contributes question and failure stand-ins for conditions outside any intent's turn range and at most one unread-turn stand-in per session for a finished Boss turn later than its persisted last-viewed marker [[core-service-49](core-service.md#core-service-49)], with Interrupted stand-ins using the same summaries and actions as linked entries [[dashboard-5](#dashboard-5)] [[dashboard-53](#dashboard-53)] and Finished stand-ins leading with the Boss turn that opened their work rather than an answer sent since ([DR-119](../decisions/119-an-answer-continues-its-intent.md)).
 - A Finished entry's title owns its row's slack, with the project name truncated at 10rem and whole in its title, the age hidden below 28rem and the project name hidden below 20rem ([DR-041](../decisions/041-chrome-that-fits.md)).
 
 #### dashboard-5
 
 While an Interrupted entry is displayed [[dashboard-1](#dashboard-1)], the Dashboard shall lead its card with a one- or two-line summary and keep its identifying facts visible at every width ([DR-264](../decisions/264-what-needs-attention.md)):
 
-- A question shows the Captain's relay [[core-service-49](core-service.md#core-service-49)], or an invitation to reply when absent.
-- A failure shows one plain sentence from the catalogue [[run-view-147](run-view.md#run-view-147)] for the run's own cause [[core-service-49](core-service.md#core-service-49)], or the available next action when the cause is unknown.
+- A question shows the Captain's relay [[core-service-49](core-service.md#core-service-49)], falling back to the available next action [[dashboard-53](#dashboard-53)].
+- A failure shows one plain sentence from the catalogue [[run-view-147](run-view.md#run-view-147)] for the run's own cause [[core-service-49](core-service.md#core-service-49)], or the available next action [[dashboard-53](#dashboard-53)] when the cause is unknown.
 - The reason, project, known playbook command and relative time since onset [[core-service-49](core-service.md#core-service-49)] wrap as needed, with the absolute time in the age's tooltip.
 - Neither raw question telemetry nor the opening request supplies the summary.
-- Any title used for context, including in accessible names, announcements and tooltips, uses the core's bounded first line [[core-service-49](core-service.md#core-service-49)].
+- Show the bounded work title [[core-service-49](core-service.md#core-service-49)] alongside the summary and in the card's accessible name, keeping that bound in announcements and tooltips.
+- When no work title exists, use the session's untitled marker [[run-view-48](run-view.md#run-view-48)].
 
 #### dashboard-7
 
-While an Interrupted entry represents a parked run [[core-service-49](core-service.md#core-service-49)], the Dashboard shall offer that run's actions directly on the card ([DR-263](../decisions/263-controls-for-a-parked-run.md)):
+While an Interrupted entry represents a parked run [[core-service-49](core-service.md#core-service-49)] available for session controls [[dashboard-53](#dashboard-53)], the Dashboard shall offer that run's actions directly on the card ([DR-263](../decisions/263-controls-for-a-parked-run.md)):
 
-- a failure uses the session's equal-size button row, retry explanation, choices and disabled reasons [[run-view-204](run-view.md#run-view-204)] for the matching run [[core-service-32](core-service.md#core-service-32)].
+- a failure uses the session's equal-size button row, retry explanation, choices [[run-view-204](run-view.md#run-view-204)], in-place lists [[run-view-208](run-view.md#run-view-208)] and abandonment confirmation [[run-view-209](run-view.md#run-view-209)] for the matching run [[core-service-32](core-service.md#core-service-32)].
 - a question offers Reply at the composer [[dashboard-3](#dashboard-3)] and End run without recovery or investigation [[run-view-128](run-view.md#run-view-128)].
-- both keep the explanation of what stays, the inline confirmation and the linked verdict where applicable [[run-view-112](run-view.md#run-view-112)], even where no recovery was captured [[run-view-128](run-view.md#run-view-128)].
-- an uncertain turn or external writer takes precedence over parked controls, with recovery or ownership explained in the session [[run-view-110](run-view.md#run-view-110)] [[run-view-125](run-view.md#run-view-125)].
+- both show what stays and confirm End run inline [[run-view-207](run-view.md#run-view-207)] even without captured recoveries [[run-view-128](run-view.md#run-view-128)].
 
 #### dashboard-13
 
@@ -57,7 +58,6 @@ When the user activates an Interrupted card's act [[dashboard-7](#dashboard-7)],
 | End run after confirmation | one ending command for an unlinked run, or one dropped-intent close that ends its parked run before recording the verdict [[run-view-112](run-view.md#run-view-112)] [[core-service-98](core-service.md#core-service-98)] [[core-service-46](core-service.md#core-service-46)] |
 
 - the card uses the session controls' disabled and busy behavior, accepting no duplicate activation while a command is pending and showing any refusal on the card with its cause and the draft preserved [[run-view-130](run-view.md#run-view-130)].
-- a failure with no parked run opens at the composer [[dashboard-3](#dashboard-3)] for ordinary continuation [[run-view-135](run-view.md#run-view-135)].
 
 #### dashboard-2
 
@@ -69,6 +69,8 @@ When the user activates an attention entry, the Dashboard shall open the entry's
 
 | Entry | Place | Focus lands on |
 | --- | --- | --- |
+| Interrupted — external writer, ahead of other cases | ownership explanation | the ownership notice [[run-view-125](run-view.md#run-view-125)] |
+| Interrupted — uncertain turn without an external writer | interrupted turn | Restore [[run-view-110](run-view.md#run-view-110)] |
 | Interrupted — question | the pending question bubble | the Boss composer, with the parked run's notice beside it where a run stands in that park [[run-view-128](run-view.md#run-view-128)] |
 | Interrupted — failure, a run standing parked | the failure record, drawn as its card [[run-view-147](run-view.md#run-view-147)] | the parked run's own controls [[run-view-128](run-view.md#run-view-128)] |
 | Interrupted — failure, no run parked | the failure record | the Boss composer [[run-view-135](run-view.md#run-view-135)] |
@@ -92,13 +94,15 @@ While an attention entry is displayed, when its clearing condition arrives, the 
 
 #### dashboard-53
 
-While an attention entry is displayed [[dashboard-1](#dashboard-1)], the Dashboard shall name its available clearing acts on that entry ([DR-066](../decisions/066-every-summons-has-a-door.md), [DR-263](../decisions/263-controls-for-a-parked-run.md)):
+While an attention entry is displayed [[dashboard-1](#dashboard-1)], the Dashboard shall identify the available actions, applying the first matching session condition and retaining independent ledger actions ([DR-066](../decisions/066-every-summons-has-a-door.md), [DR-264](../decisions/264-what-needs-attention.md)):
 
 | Entry | Acts |
 | --- | --- |
+| Interrupted, external writer | ownership reason and a way to open the session [[dashboard-3](#dashboard-3)], with no session actions [[run-view-125](run-view.md#run-view-125)] |
+| Interrupted, uncertain turn | open the session for Restore and, only where permitted, Discard [[run-view-110](run-view.md#run-view-110)] [[dashboard-3](#dashboard-3)], with no parked controls |
 | Parked question or failure | direct controls [[dashboard-7](#dashboard-7)] and the words explaining their consequences, with activation still opening its session at the right place [[dashboard-3](#dashboard-3)] |
 | Unparked failure | an act line naming the message that continues its session, with activation focusing the composer [[dashboard-3](#dashboard-3)] |
-| Open intent without a parked run | its ledger verdict controls [[dashboard-56](#dashboard-56)] |
+| Any open intent with no attributed park | independent ledger verdict controls [[dashboard-56](#dashboard-56)], even when session actions are unavailable |
 | Unread turn | Reviewed on the row [[dashboard-55](#dashboard-55)] |
 
 - a button in the main row reads at most 14 English characters, its busy form included, and its translation fits the same control ([DR-041](../decisions/041-chrome-that-fits.md)).
@@ -115,14 +119,13 @@ While an unread-turn entry stands on the Dashboard [[dashboard-1](#dashboard-1)]
 
 #### dashboard-56
 
-While an entry bound to an open intent with no parked run stands on the Dashboard [[dashboard-1](#dashboard-1)], the Dashboard shall carry Drop as a ledger verdict on its row, with Confirm beside it where the intent derives finished [[dashboard-10](#dashboard-10)], each closing the intent with that verdict [[core-service-46](core-service.md#core-service-46)] ([DR-038](../decisions/038-history-is-done-work.md)):
+While an entry bound to an open intent with no parked run in that intent's turns [[core-service-46](core-service.md#core-service-46)] stands on the Dashboard [[dashboard-1](#dashboard-1)], the Dashboard shall carry Drop as a ledger verdict on its row, with Confirm beside it where the intent derives finished [[dashboard-10](#dashboard-10)], each closing the intent with that verdict [[core-service-46](core-service.md#core-service-46)] ([DR-038](../decisions/038-history-is-done-work.md)):
 
 | The intent's band | The Drop |
 | --- | --- |
 | finished | acts on the click, the work being done and the verdict a ruling on it |
 | interrupted | asks "Drop this work?" on the row first, offering Drop and Keep, the work being still in play |
 
-- parked work instead carries End run, whose confirmation takes its dropped verdict in the same command [[dashboard-7](#dashboard-7)] [[dashboard-13](#dashboard-13)].
 - a refused verdict leaves the intent open and reports its cause on the row [[dashboard-53](#dashboard-53)].
 
 ### Attention Badge
@@ -200,19 +203,24 @@ While the project has a current conversation [[core-service-93](core-service.md#
 
 - the band updates as session records arrive, without a manual refresh, using the most recently active eligible conversation when none is live [[core-service-93](core-service.md#core-service-93)].
 - sessions assigned to another runtime are excluded even while live, and the non-live fallback excludes external writers, following the core's current-conversation selection [[core-service-93](core-service.md#core-service-93)].
-- the served intent carries its verdict or End run beside the session row [[dashboard-41](#dashboard-41)].
-- a current conversation awaiting recovery reads "interrupted" and keeps Drop for any open intent [[dashboard-41](#dashboard-41)], with Restore and permitted Discard remaining in the session [[run-view-110](run-view.md#run-view-110)].
+- the served intent carries the action or explanation its state permits [[dashboard-41](#dashboard-41)].
+- a current conversation awaiting recovery reads “interrupted” [[run-view-110](run-view.md#run-view-110)].
 - the text owns the row's slack; in a row narrower than 28rem the start age hides, the playbook name too below 20rem, the mark and the state label staying ([DR-041](../decisions/041-chrome-that-fits.md)).
 - while the project has no current conversation, the band stays quiet with its empty-state note [[dashboard-8](#dashboard-8)] ([DR-051](../decisions/051-runtime-held-for-a-turn.md)).
 
+#### dashboard-69
+
+When the reader activates the Now session row [[dashboard-28](#dashboard-28)], the Dashboard shall open that conversation, focusing the ownership notice for an external writer [[run-view-125](run-view.md#run-view-125)] or otherwise Restore for an uncertain turn [[run-view-110](run-view.md#run-view-110)].
+
 #### dashboard-41
 
-While the Now band shows the open intent the session serves [[dashboard-28](#dashboard-28)], the band shall carry the act that closes that work according to its actual park:
+While the Now band shows the open intent the session serves [[dashboard-28](#dashboard-28)], the band shall present the action or explanation appropriate to any run parked within that intent's turns [[core-service-46](core-service.md#core-service-46)]:
 
 | State | Act |
 | --- | --- |
-| A run of the intent's attributed work is parked on the Boss [[core-service-49](core-service.md#core-service-49)] | End run with the same standing line, finality and dropped-verdict confirmation as its Interrupted card [[dashboard-7](#dashboard-7)], taking the one ending close [[dashboard-13](#dashboard-13)] |
-| No such run is parked, including uncertain recovery | Drop as a ledger verdict, behind an inline Drop or Keep confirmation, closing the intent while a turn already running keeps running [[core-service-46](core-service.md#core-service-46)] |
+| Parked, with an external writer or uncertain turn | the same ownership or recovery guidance as the card [[dashboard-53](#dashboard-53)], opening the session [[dashboard-69](#dashboard-69)], without Drop or End run |
+| Parked, with session controls available | End run with the same retention line and confirmation [[run-view-207](run-view.md#run-view-207)] and single close as on the card [[dashboard-13](#dashboard-13)] |
+| No attributed park, even while uncertain | Drop as a ledger verdict after inline confirmation, with Keep cancelling and an active turn continuing [[core-service-46](core-service.md#core-service-46)] |
 
 - the outcome announces in a status line lasting six seconds, with a refusal's reason retained and focus returning to the control or to the session row once the control leaves with the intent ([DR-010](../decisions/010-interface-craft.md) §6).
 - the dropped intent lists in History once the turn it was dropped from ends finished [[dashboard-27](#dashboard-27)].
@@ -239,8 +247,8 @@ The shared queued-intent presentation shall map each core-published scheduling s
 | --- | --- | --- |
 | `after-current-work` | `after current work` | absent |
 | `question-park` | `waiting — your reply` | absent |
-| `failure-park` | `waiting — current work failed`, followed by the failure's catalogue phrase when its cause is known [[run-view-147](run-view.md#run-view-147)] | absent |
-| `failed` | `waiting — previous work failed`, followed by the failure's catalogue phrase when its cause is known [[run-view-147](run-view.md#run-view-147)] | available |
+| `failure-park` | `waiting — current work failed`, followed by the full catalogue cause sentence when known [[run-view-147](run-view.md#run-view-147)] | absent |
+| `failed` | `waiting — previous work failed`, followed by the full catalogue cause sentence when known [[run-view-147](run-view.md#run-view-147)] | available |
 | `stopped` | `waiting — previous work stopped` | available |
 | `manual-ready` | none | available |
 
@@ -379,11 +387,7 @@ Each intent's state derives exactly as follows, over its turn range [[dashboard-
 
 #### dashboard-18
 
-While an actual recovery turn accepted for a particular failed run is in flight, the shared ledger fold shall omit only that run's failure from attention through settlement and release publication [[core-service-49](core-service.md#core-service-49)] [[core-service-98](core-service.md#core-service-98)] ([DR-264](../decisions/264-what-needs-attention.md)):
-
-- absent another interruption, linked work reads Working, the session appears in Running [[dashboard-50](#dashboard-50)] and the badge counts only the remaining entries [[dashboard-9](#dashboard-9)].
-- another park or question, an investigation, an ordinary message and a refused recovery keep their existing attention rules, and even another failure of the recovering run stays suppressed until settlement.
-- settlement restores an unresolved original interruption at its original onset or a new failure at its own onset, and successful resolution leaves that failure absent [[core-service-49](core-service.md#core-service-49)].
+While the core sets aside a run's failure during accepted recovery [[core-service-49](core-service.md#core-service-49)], the Dashboard shall show the session in Running absent another interruption [[dashboard-50](#dashboard-50)] and count only the remaining attention entries [[dashboard-9](#dashboard-9)] ([DR-264](../decisions/264-what-needs-attention.md)).
 
 #### dashboard-54
 
@@ -454,7 +458,11 @@ Where fixture projects hold interrupted and finished work, when the integration 
 | --- | --- |
 | Linked and stand-in entries | questions and failures precede finished intents and unread turns [[dashboard-1](#dashboard-1)], longest waiting first in each band [[dashboard-2](#dashboard-2)], with each row naming its acts [[dashboard-53](#dashboard-53)] |
 | Pending question and failed run | the question leads with Captain's relay and opens at the question [[dashboard-3](#dashboard-3)], the failure with its catalogue cause, both with project, known command, reason and waiting time [[dashboard-5](#dashboard-5)] and the applicable controls [[dashboard-7](#dashboard-7)] |
-| Missing relay or cause, multiline request over 80 code points | the available act leads and only the bounded first title line can appear as context, including in tooltips, accessible names and announcements [[dashboard-5](#dashboard-5)] |
+| Missing relay or cause, multiline request over 80 code points | the available act leads and the bounded first title line is visible and in the accessible name, with the same bound in tooltips and announcements [[dashboard-5](#dashboard-5)] |
+| Same project, command and cause, different work | the visible titles and accessible names distinguish the two requests [[dashboard-5](#dashboard-5)] |
+| Parked failure after a cut-off retry | the card names Restore and only permitted Discard, opens at Restore and offers neither parked controls nor Drop [[dashboard-53](#dashboard-53)] [[dashboard-3](#dashboard-3)] [[dashboard-56](#dashboard-56)] |
+| External writer over a park | the ownership explanation replaces session actions and receives focus on open, with no Drop [[dashboard-53](#dashboard-53)] [[dashboard-3](#dashboard-3)] [[dashboard-56](#dashboard-56)] |
+| Parked failure without captured controls | End run remains available with its retention line and confirmation, and an unavailable ending reports its refusal on the card [[dashboard-7](#dashboard-7)] [[dashboard-13](#dashboard-13)] |
 | Reviewer-stamped prompts | the finished entry's review rounds equal the stamped count [[dashboard-35](#dashboard-35)] |
 | Recorded permission, project refusing writes or hidden record | no entry [[dashboard-54](#dashboard-54)] [[dashboard-10](#dashboard-10)] |
 | Session working beside an earlier delivery | Running shows its project, title and state and opens its session, with Confirm retained for the delivery [[dashboard-50](#dashboard-50)] |
@@ -503,8 +511,8 @@ Where fixture ledger replies publish next intents spanning every scheduling stan
 
 - every Up next row carries `Queued`, exactly the core-published oldest row is next, and every later row carries no Start outside its menu [[dashboard-29](#dashboard-29)];
 - a `manual-ready` next carries Start with no explanatory phrase, while `after-current-work` reads `after current work` with no Start [[dashboard-29](#dashboard-29)] [[dashboard-59](#dashboard-59)];
-- `question-park` reads `waiting — your reply`, and `failure-park` reads `waiting — current work failed` with the fixture catalogue cause, each with no Start [[dashboard-29](#dashboard-29)] [[dashboard-59](#dashboard-59)];
-- `failed` reads `waiting — previous work failed` with its known catalogue cause and carries Start, while `stopped` reads `waiting — previous work stopped` and carries Start [[dashboard-29](#dashboard-29)] [[dashboard-59](#dashboard-59)];
+- `question-park` reads `waiting — your reply`, and `failure-park` reads `waiting — current work failed` with the fixture's full catalogue cause sentence, each with no Start [[dashboard-29](#dashboard-29)] [[dashboard-59](#dashboard-59)];
+- `failed` reads `waiting — previous work failed` with its full catalogue cause sentence and carries Start, while `stopped` reads `waiting — previous work stopped` and carries Start [[dashboard-29](#dashboard-29)] [[dashboard-59](#dashboard-59)];
 - the all-clear names the same global next with the same phrase and Start availability, its Start accessible name identifying the intent and project; under a project filter its copy names the cross-project scope, while hidden attention replaces it with the selected project's quiet empty note [[dashboard-8](#dashboard-8)] [[dashboard-32](#dashboard-32)] [[dashboard-59](#dashboard-59)];
 - visible row Start and Queue labels keep their short forms while their accessible names identify the intent and project or destination project, respectively [[dashboard-29](#dashboard-29)];
 - a row assigned to another runtime reads "Runs on <label>", carries no Start, and its menu offers only its provenance action, a row with none drawing no menu [[dashboard-29](#dashboard-29)];
@@ -552,7 +560,9 @@ Where fixture session summaries and record streams cover a current conversation 
 
 - session-summary activity governs the status mark and human state label despite missing or stale transcripts, an active player turn with no leaf state reading "running", with its known playbook, nothing in its place before a run has drawn one, raw state tooltip, start age and absolute tooltip, and open intent title [[dashboard-28](#dashboard-28)] [[dashboard-26](#dashboard-26)].
 - End run explains what remains, confirms the run cannot resume and closes its intent as dropped in one command. Keep sends nothing and restores focus, refusal shows its cause and success returns focus to the row. An unparked intent offers Drop alone [[dashboard-41](#dashboard-41)].
-- an uncertain session reads "interrupted" with Drop for its open intent and opens the session for Restore or permitted Discard [[dashboard-28](#dashboard-28)] [[dashboard-41](#dashboard-41)].
+- an uncertain session reads “interrupted” and opens at Restore [[dashboard-28](#dashboard-28)] [[dashboard-69](#dashboard-69)]. With no attributed park it offers ledger-only Drop, but with a surviving park it names Restore and permitted Discard without Drop or End run [[dashboard-41](#dashboard-41)].
+- a live external writer over a park leaves only ownership guidance, and opening the row focuses that explanation [[dashboard-41](#dashboard-41)] [[dashboard-69](#dashboard-69)].
+- a close or refusal announces the outcome for six seconds, including the refusal reason [[dashboard-41](#dashboard-41)].
 - with no live session, the band uses the current conversation selected by the core, including an interrupted conversation both alone and beside an older continuable one [[dashboard-28](#dashboard-28)].
 - sessions assigned to another runtime are excluded even while live and external writers are excluded from the non-live fallback, with Dashboard and Project Overview selecting the same eligible current conversation [[dashboard-28](#dashboard-28)].
 - available Start stages into the same eligible conversation as Now in each case, including an uncertain recovery boundary with no older continuable session or with an older one, creating no session or turn [[dashboard-59](#dashboard-59)].
@@ -560,7 +570,7 @@ Where fixture session summaries and record streams cover a current conversation 
 
 #### dashboard-66
 
-Where fixture state holds a project's current conversation serving no intent — its transcript a first Boss turn of earlier work, the Boss turn opening the work it is doing, the question its run asked and the Boss's answer, its summary as the core folds them — the test suite shall assert that while the answer's turn runs the Now band's text [[dashboard-28](#dashboard-28)] and the Running band's title [[dashboard-50](#dashboard-50)] are the opening turn's, never the answer's or the first turn's, and that once a later turn is sent with no question standing both are that turn's [[dashboard-28](#dashboard-28)] [[dashboard-50](#dashboard-50)].
+Where fixture state holds a project's current conversation serving no intent — its transcript a first Boss turn of earlier work, the Boss turn opening the work it is doing, the question its run asked and the Boss's answer, its summary as the core folds them — the test suite shall assert that while the answer's turn runs the Now band's text [[dashboard-28](#dashboard-28)] and the Running band's title [[dashboard-50](#dashboard-50)] are the opening turn's, never the answer's or the first turn's, and that once a later ordinary request is sent with no question standing both are that request's [[dashboard-28](#dashboard-28)] [[dashboard-50](#dashboard-50)].
 
 ### Browser Journeys
 
@@ -589,7 +599,7 @@ Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-
 
 #### dashboard-43
 
-Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-journeys.md)) boots the served shell with the demo project registered and holding more closed work than one History page, a queued intent with a second queued behind it and a current conversation parked on a failure whose catalogue phrase carries a long path, and ten further projects each holding a live session parked on a player question, when the journey shows the Dashboard and the project's Overview tab at the widths 320, 480, 640, 800, 1024, and 1280 pixels, each at 800 and 400 pixels tall, with the sidebar collapsed and, from 480 pixels, open ([DR-041](../decisions/041-chrome-that-fits.md)), the test suite shall assert fit through the page, naming every offending element: no element outside a sideways-scrolling canvas is wider than its box, the surface scrolls inside its own box with nothing positioned past the viewport uncontained and, wherever the centered column leaves empty space, a wheel over either its left or right margin advances that same surface scroll box [[dashboard-47](#dashboard-47)], Captain relay summaries occupy one or two lines and the reason, project, known command and onset age wrap without hiding [[dashboard-5](#dashboard-5)], the short control row retains equal control sizes and order [[dashboard-7](#dashboard-7)] [[dashboard-13](#dashboard-13)], within every list row and header no two visible siblings overlap and every child lies inside its parent [[dashboard-1](#dashboard-1)] [[dashboard-29](#dashboard-29)] [[dashboard-20](#dashboard-20)], the Up next title-and-standing region alone owns its row's slack with both texts' full values in their titles, sharing one line where the measured row is at or above `@md` and placing the standing on its own line below `@md`, while the long phrase truncates and `Queued` remains visible at 320 pixels [[dashboard-29](#dashboard-29)], and every control keeps its accessible name at every size [[dashboard-4](#dashboard-4)] [[dashboard-30](#dashboard-30)].
+Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-journeys.md)) boots the served shell with the demo project registered and holding more closed work than one History page, a queued intent with a second queued behind it and a current conversation parked on a failure whose catalogue sentence carries a long path, and ten further projects each holding a live session parked on a player question, when the journey shows the Dashboard and the project's Overview tab at the widths 320, 480, 640, 800, 1024, and 1280 pixels, each at 800 and 400 pixels tall, with the sidebar collapsed and, from 480 pixels, open ([DR-041](../decisions/041-chrome-that-fits.md)), the test suite shall assert fit through the page, naming every offending element: no element outside a sideways-scrolling canvas is wider than its box, the surface scrolls inside its own box with nothing positioned past the viewport uncontained and, wherever the centered column leaves empty space, a wheel over either its left or right margin advances that same surface scroll box [[dashboard-47](#dashboard-47)], Captain relay summaries occupy one or two lines and the reason, project, known command and onset age wrap without hiding [[dashboard-5](#dashboard-5)], the short control row retains equal control sizes and order [[dashboard-7](#dashboard-7)] [[dashboard-13](#dashboard-13)], within every list row and header no two visible siblings overlap and every child lies inside its parent [[dashboard-1](#dashboard-1)] [[dashboard-29](#dashboard-29)] [[dashboard-20](#dashboard-20)], the Up next title-and-standing region alone owns its row's slack with both texts' full values in their titles, sharing one line where the measured row is at or above `@md` and placing the standing on its own line below `@md`, while the long phrase truncates and `Queued` remains visible at 320 pixels [[dashboard-29](#dashboard-29)], and every control keeps its accessible name at every size [[dashboard-4](#dashboard-4)] [[dashboard-30](#dashboard-30)].
 
 #### dashboard-58
 
@@ -662,11 +672,12 @@ Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-
 
 #### dashboard-68
 
-Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-journeys.md)) serves a project with a scripted Captain, when representative journeys exercise linked failed work and an unlinked question from their Dashboard cards, the test suite shall assert through the page:
+Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-journeys.md)) serves a project with a scripted Captain, when representative journeys exercise linked and unlinked failed runs and an unlinked question from their Dashboard cards, the test suite shall assert through the page:
 
 - the failed card leads with its catalogue cause and the question with the Captain's relay, with context wrapping on both [[dashboard-5](#dashboard-5)].
-- the failed card presents Retry or Retry… first, Investigate second, other recoveries including earlier steps behind More options, and End run last with its retained-work line and finality confirmation [[dashboard-7](#dashboard-7)].
+- during a stand-in's retry, Running and Now keep the opening request [[dashboard-50](#dashboard-50)] [[dashboard-28](#dashboard-28)]. After another failure and an investigation, the card still shows its bounded opening title and names it accessibly [[dashboard-5](#dashboard-5)], and Now keeps the same work [[dashboard-28](#dashboard-28)].
+- the failed card presents Retry or Retry… first, Investigate second, other recoveries including earlier steps behind More options with its list inside the card and focus returned on Escape, and End run last with its retained-work line and finality confirmation [[dashboard-7](#dashboard-7)].
 - direct Retry sends one named command with its published expected run identity and no intent dispatch, the intent reads Working and the session appears in Running with the badge adjusted through settlement, and a second failure returns to attention at its new onset [[dashboard-13](#dashboard-13)] [[dashboard-18](#dashboard-18)] [[dashboard-9](#dashboard-9)].
 - Investigate sends its own action once and opens the session for its read-only diagnosis while the parked failure keeps its attention [[dashboard-13](#dashboard-13)] [[dashboard-18](#dashboard-18)].
 - question Reply opens the composer at the pending question without sending, no recovery appears, and confirmed End run sends one ending command, or one dropped-intent close for linked work, with refusal on the card and success handing focus on [[dashboard-7](#dashboard-7)] [[dashboard-13](#dashboard-13)] [[dashboard-4](#dashboard-4)].
-- a narrow fit case in English and Simplified Chinese keeps metadata visible and the controls equal-sized in resting and busy forms, prevents duplicate or disconnected submissions, and preserves the draft and card refusal [[dashboard-5](#dashboard-5)] [[dashboard-7](#dashboard-7)] [[dashboard-13](#dashboard-13)].
+- at a 320px viewport with the sidebar collapsed, the card in English and Simplified Chinese keeps metadata visible and the controls equal-sized in resting and busy forms, prevents duplicate or disconnected submissions, and preserves the draft and card refusal [[dashboard-5](#dashboard-5)] [[dashboard-7](#dashboard-7)] [[dashboard-13](#dashboard-13)].
