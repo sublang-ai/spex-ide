@@ -7,7 +7,7 @@
 
 In progress (2026-12-13).
 The design is recorded in `43b28608`, `5009f660` and `e5b0e513`.
-Tasks 1–5 are complete. Task 6, investigating the reported 12 GB heap requirement, is next.
+Tasks 1–6 are complete. Task 7, investigating crash recovery, is next.
 The candidate qualification is blocked on resuming active Playbook 20 jobs.
 
 ## Intent
@@ -22,7 +22,8 @@ Deliver the changes that work on the published dependency set in one pull reques
 - [x] Runtime readiness and localized guidance verified separately from credential faults.
 - [x] Verified shell SDK installation, with an account of what replaces each emergency change in `node_modules` and when.
 - [x] Verified run presentation for both Playbook contracts.
-- [ ] A tested fix or a separate evidence-backed follow-up for each of the long-session memory growth and the lock left after a crash.
+- [x] An evidence-backed follow-up for long-session memory growth.
+- [ ] A tested fix or a separate evidence-backed follow-up for the lock left after a crash.
 - [ ] Upgrade instructions and exact remaining steps for the published engine, compiler and IDE.
 
 ## Tasks
@@ -102,6 +103,29 @@ The candidate's published Cligent 0.41.0 supplies the same guidance for explicit
 The UI built and 230 tests passed on each runtime set above, including replay of the existing traces and the English and Chinese cases in [[run-view-192](../packages/run-view.md#run-view-192)].
 Exchanges sharing a call UUID kept separate lines in one round. Only the exchange with the accepted review outcome showed the evaluated revision.
 An opened pull request showed its short published revision when supplied. A refusal and all three check diagnoses showed none.
+
+### Long-session memory follow-up
+
+The isolated server retained replay after settlement. The reported 12 GB heap requirement remains unexplained.
+
+To reproduce at `501a0db6` (macOS arm64, Node 25.8.0, locked Playbook 20.0.0 and Cligent 0.40.0):
+
+1. In a clean copy run `startServer` on loopback port 0 with `node --expose-gc --max-old-space-size=1024`, a fresh scratch home and Git project per series, and a separate subscribed WebSocket client.
+2. Submit 64 numbered chat turns to one session. Use the real Captain with `fakeAdapterImports` returning 32 ASCII text deltas per turn, one small tool result and a fixed short acknowledgement. Clear the fake's `stats.runs` after each turn.
+3. Wait for the expected turn count, inactive and non-live, then check the shared lease. Sample `heapUsed` every 5 ms and at open, release and send. At turn 1 and every eighth settlement collect three times on separate event-loop ticks. Request `history.get`, drain the socket, then reopen the same home in a fresh process and submit turn 65.
+
+All sizes are MiB. Replay measures the serialized records in `Store.records` at turn 64. Heap readings follow collection except the sampled high.
+
+| Bytes per delta | Replay | Heap at turns 1 / 32 / 64 | Sampled high | RSS at 64 | Heap on cold open / after turn 65 |
+| --- | --- | --- | --- | --- | --- |
+| 16 | 1.75 | 49.15 / 52.58 / 54.66 | 151.97 | 293.28 | 45.87 / 51.03 |
+| 4096 | 9.71 | 49.24 / 56.57 / 62.70 | 166.09 | 659.48 | 53.84 / 58.26 |
+
+- All 130 settlements left the lease idle [[core-service-91](../packages/core-service.md#core-service-91)]. Weak references to the live entries, controllers and hosts cleared at each collection checkpoint.
+- Both histories returned 837 visible records out of 3,206. Removing only that session's `Store.records` entry in the disposable processes after the history read freed 3.63 and 11.60 MiB of heap respectively. RSS stayed high.
+- In fresh servers, validate each fixed 65-turn history 32 times through `sessionStoreFor(id).validate(id)`. On the larger history the first result held heap at 65.47 MiB, falling to 53.51 after release. The 32nd fell from 64.25 to 52.28. The extra copy was transient.
+
+Profile V8 and native allocations separately with representative long player runs and multiple indexed sessions. Assess loading older replay on demand in `Store.readSession` while preserving history, replacement detection and the ledger's hidden control records. The measurements do not justify dropping records at settlement.
 
 ### Delivery
 
