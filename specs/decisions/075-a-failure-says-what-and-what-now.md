@@ -31,7 +31,8 @@ Amended by [DR-073](073-letting-go-ends-the-parked-run.md), [DR-117](117-the-ear
   The run view stands a notice between the Captain pane and the composer while a continuable session's leaf run is parked in its recoverable failure state or on a Boss question ([DR-073](073-letting-go-ends-the-parked-run.md)), read from the run's own frames ([DR-061](061-run-state-from-frames.md)); in a narrow pane its controls wrap under its words.
   A recovery selection goes directly to the host without a model interpreting it.
   The shell's separate investigation uses a model ([DR-263](263-controls-for-a-parked-run.md)).
-  An uncertain session shows only the interrupted-turn controls of [DR-047](047-explicit-session-recovery.md) even when an earlier park still stands ([DR-264](264-what-needs-attention.md)).
+  An external writer takes precedence over interrupted-turn controls ([DR-047](047-explicit-session-recovery.md)), which in turn take precedence over parked actions.
+  History the core cannot continue shows its reason in place of parked actions ([DR-264](264-what-needs-attention.md)).
   Spex requests what it needs from Playbook rather than working around it: no prompt is parsed, no internal record is scraped, and no reconstructed request text is delivered in a retry's name.
 - **The card.**
   At the failure's place in the Captain thread, replacing the bare status line, a failure card says in three lines what failed (the workflow's command and the step's plain name, a failure the Boss's own stop caused reading aborted ([DR-160](160-the-captain-dispatches-in-plain-sight.md))), why (the catalogue cause with its evidence, paths included), and what now (the Boss step where the catalogue has one, and each control's standing; a failure naming its agent offers that agent's popover and its Settings row by cause ([DR-155](155-players-named-delegated-and-recovered.md))).

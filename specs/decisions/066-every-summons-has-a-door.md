@@ -35,12 +35,12 @@ And a project whose stored state refuses writes raises entries whose every act �
 ## Decision
 
 **No summons without a door.**
-Every attention entry offers a way to resolve it.
+Every attention entry names the next available act or opens the session at the reason it cannot proceed.
 Verdicts and marking a turn reviewed act on the row.
-A parked run's actions also work there, with a reply or free-form follow-up going through the conversation's composer ([DR-264](264-what-needs-attention.md)).
+A parked run's available actions also work there, with a reply or free-form follow-up going through the conversation's composer ([DR-264](264-what-needs-attention.md)).
 The interface reports a refusal where the reader acted and keeps the entry until its condition changes.
 
-The fold raises a closed set of kinds, and raises none it cannot equip with a door:
+The fold raises only the kinds with such a path:
 
 - recorded `permission` telemetry is not raised: no control answers a recorded request.
   The request stays visible where it is true — as a line in the asking player's pane, saying that the agent's own default decided.
@@ -69,7 +69,7 @@ That single sentence is the whole defect: the specs said the marker advances, an
 - [DR-035](035-intent-ledger.md): `permission` leaves the attention fold and the interrupted-intent states, the last-viewed marker's meaning is fixed with the act that produces it named, and a project whose stored state refuses writes raises no entry; the two bands, the fold's determinism and every other contract stand.
   DR-035 already decided that a glance clears the finished-turn summons — "cleared as today — viewing for the finished chat turn" — so marking on showing restores that decision.
 - [DR-010](010-interface-craft.md) gains a principle: every summons has a door.
-- [DR-062](062-ending-a-failed-workflow.md): the verdict on an interrupted intent is available on its Dashboard row as well as in the conversation.
+- [DR-062](062-ending-a-failed-workflow.md): the same conditions govern the verdict on an interrupted intent in the conversation and on its Dashboard row.
 - [DR-029](029-session-history-home.md): a session's status mark speaks its entry's own kind, in four word sets rather than two.
 - [DR-009](009-at-hand-interaction.md): clearing a summons no longer requires switching surface, because the act that clears it is on its row.
 - [DR-061](061-run-state-from-frames.md): the project palette reads the one published fold instead of deriving a count of its own; a run's frames still answer for its state, inside that fold.
@@ -81,4 +81,5 @@ That single sentence is the whole defect: the specs said the marker advances, an
 - The marker lives in the shared Spex home, so one device clearing an unread turn clears it on every device. That is correct for a shared ledger, and worth stating because it is invisible.
 - A Space sync resets the markers of every session whose stored history changed, which can raise a burst of unread-turn rows. Each is one click, and a bulk control is deliberately declined: at most one such entry stands per project.
 - End run on a row linked to an open intent ends that run and records the verdict together, or is refused with its cause ([DR-073](073-letting-go-ends-the-parked-run.md)).
-- A verdict stays takeable in a conversation this core cannot continue, in the session as well as on the row: the delivery card's controls no longer claim to be inert while the same act is offered elsewhere.
+- A verdict independent of a parked run stays available on the row and in the session even when the core cannot continue the conversation.
+  Where a linked run must end first, a blocked ending also blocks its verdict ([DR-073](073-letting-go-ends-the-parked-run.md), [DR-264](264-what-needs-attention.md)).

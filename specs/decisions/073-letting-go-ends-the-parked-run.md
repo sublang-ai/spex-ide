@@ -30,7 +30,7 @@ The client sends one command.
 Where no run stands parked, Drop rules on the intent alone.
 
 **The same exit for a question and a failure.**
-End run is available on either park ([DR-263](263-controls-for-a-parked-run.md)), in the session and on the Dashboard ([DR-264](264-what-needs-attention.md)).
+Where session controls are available, End run applies to either park ([DR-263](263-controls-for-a-parked-run.md)), in the session and on the Dashboard ([DR-264](264-what-needs-attention.md)).
 A question takes its answer through the composer.
 The run's own recovery choices apply only on a failure ([DR-075](075-a-failure-says-what-and-what-now.md)).
 
@@ -47,7 +47,7 @@ This applies the law of [DR-066](066-every-summons-has-a-door.md) — every summ
 ## Consequences
 
 - No summons outlives the act that was meant to end it: a dropped intent leaves no orphaned park behind it.
-- End run can be refused — the session held by another device, a turn in flight, a shell advertising no ending — and says so where it was taken, the work still owed a ruling.
+- End run can be refused — another device taking the session, a turn starting meanwhile, a shell advertising no ending — and says so where it was taken, the work still owed a ruling.
 - The ending appears in the thread as the Boss's own stop line, as [DR-062](062-ending-a-failed-workflow.md) already gives it, so the conversation records that the Boss stopped the run.
 - A parked question in a session serving no intent gains an exit that spends no model call, where before only prose could dismiss it.
 - End run waits for its turn to settle before announcing the outcome.

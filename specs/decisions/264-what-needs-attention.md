@@ -24,7 +24,7 @@ Show the bounded work title on every interrupted card and include it in the acce
 A reply or control turn continues the same work and never replaces its title.
 Keep the project, known playbook, reason and waiting time visible even at the narrowest width ([DR-041](041-chrome-that-fits.md)).
 
-Offer the session's controls directly on the entry ([DR-066](066-every-summons-has-a-door.md), [DR-073](073-letting-go-ends-the-parked-run.md), [DR-263](263-controls-for-a-parked-run.md)).
+Offer the session's available controls directly on the entry ([DR-066](066-every-summons-has-a-door.md), [DR-073](073-letting-go-ends-the-parked-run.md), [DR-263](263-controls-for-a-parked-run.md)).
 Reply focuses the composer and Investigate opens the conversation for the diagnosis.
 Opening the entry itself still goes to the relevant place in the conversation.
 Finished work and unread turns keep their titles and verdict or review actions.
@@ -39,7 +39,9 @@ At settlement a surviving failure keeps its age and a fresh failure starts its o
 A cut-off retry can leave both an uncertain turn and a parked run ([DR-047](047-explicit-session-recovery.md), [DR-075](075-a-failure-says-what-and-what-now.md)).
 An external writer takes precedence, with the entry identifying the ownership restriction.
 Otherwise uncertainty directs the reader to Restore or permitted Discard in the session, ahead of any parked actions.
-The card and Now offer no verdict-only Drop for work that requires a parked run to end first.
+If neither applies and the session is history-only, show the core's reason and open the session at that notice.
+In each case, withhold parked actions on the card and in Now.
+Only work with no attributed park keeps an independent ledger verdict.
 An uncertain turn reads “interrupted” in Now.
 This describes the conversation's recovery boundary, outside the run and step vocabulary of [DR-160](160-the-captain-dispatches-in-plain-sight.md).
 The current conversation already includes that case under [DR-077](077-up-next-is-a-committed-queue.md).
