@@ -53,7 +53,6 @@ function bounded(text: string, limit: number): string {
 function relayText(text: string): string {
   const literals: string[] = [];
   const plain = text.replaceAll("\u0000", "")
-    .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/^[ \t]*(?:```|~~~).*$/gm, " ")
     .replace(/^[ \t]*(?:>[ \t]*)+/gm, "")
     .replace(/^[ \t]*(?:#{1,6}\s+|[-+*]\s+|\d+[.)]\s+)/gm, "")
@@ -62,7 +61,6 @@ function relayText(text: string): string {
       "\u0000" + (literals.push(code ?? escaped) - 1) + "\u0000")
     .replace(/!?\[([^\]\n]*)\](?:\((?:[^()\n]|\([^()\n]*\))*\)|\[[^\]\n]*\])/g, "$1")
     .replace(/<(https?:\/\/[^ >]+)>/g, "$1")
-    .replace(/<\/?[a-z][^>\n]*>/gi, " ")
     .replace(/(\*{1,3}|~~)(\S(?:[^*~]*?\S)?)\1/g, "$2")
     .replace(/(?<!\w)(_{1,3})(\S(?:[^_]*?\S)?)\1(?!\w)/g, "$2")
     .replace(/&(amp|lt|gt|quot|apos|nbsp);/g, (_, name: string) =>
@@ -90,15 +88,26 @@ function questionContext(title: string, question: QuestionPark) {
   };
 }
 
+function controlPark(reason: "question" | "failure", park?: Park): AttentionEntry["controlPark"] {
+  if (!park) return;
+  return {
+    reason,
+    ...(park.runId ? { runId: park.runId } : {}),
+    ...(park.playbookId ? { playbookId: park.playbookId } : {}),
+    ...(park.turnId !== null ? { turnId: park.turnId } : {}),
+  };
+}
+
 function failureContext(
   title: string, failure: { turnId: number | null; timestamp: number; park?: FailurePark },
   unparkedCause?: FailureCause,
+  target?: AttentionEntry["controlPark"],
 ) {
   const {park, turnId, timestamp} = failure;
   const cause = park ? park.cause : unparkedCause;
   return {
     ...interruption(title, park),
-    ...(park ? { parked: true as const } : {}),
+    ...(park ? { parked: true as const } : target ? { controlPark: target } : {}),
     ...(park?.failedStep ? { failedStep: park.failedStep } : {}),
     ...(cause ? { cause } : {}),
     ...(turnId !== null ? { turnId } : {}),
@@ -278,7 +287,7 @@ function ledgerTurns(store: Store, sessionId: string): Turn[] {
  * a recorded position holding a run in its failure state that the
  * stream did not already show parked there — a run the Boss had
  * stopped himself stays the stop he made, not a new failure. */
-export interface RestoredFailure { seq: number; turnId: number; timestamp: number }
+export interface RestoredFailure { seq: number; turnId: number; timestamp: number; runId?: string }
 
 /** Whether a trace is the Captain shell's own machine rather than a
  * playbook run: its moves park nothing (core-service-107), the rule
@@ -582,10 +591,6 @@ function foldConditionsDetail(
           const named = (record as { turnId?: number | null }).turnId ?? null;
           const at = { since: record.timestamp, turnId: named };
           const parkAt = { since: record.timestamp, turnId: turnOf(named) };
-          if (typeof parkAt.turnId === "number" && restored.runs.some((run) =>
-            stateName(run.state) === "failed" && !failedBefore.has(run.sessionId))) {
-            restoredFailures.push({ seq, turnId: parkAt.turnId, timestamp: record.timestamp });
-          }
           for (const run of restored.runs) {
             const state = stateName(run.state);
             const prior = states.get(run.sessionId);
@@ -593,6 +598,9 @@ function foldConditionsDetail(
             if (state) states.set(run.sessionId, state);
             const cause = readFailureCause(run);
             if (state === "failed") {
+              if (typeof parkAt.turnId === "number" && !failedBefore.has(run.sessionId)) {
+                restoredFailures.push({ seq, turnId: parkAt.turnId, timestamp: record.timestamp, runId: run.sessionId });
+              }
               // A run the stream already showed parked is no new failure
               // of the restored turn (core-service-82): it keeps the park
               // it had — its onset, its turn and its settlement — taking
@@ -976,8 +984,7 @@ export function foldLedger(sources: LedgerSources): LedgerState {
   return foldLedgerDetail(sources).ledger;
 }
 
-/** Admission also needs the parks of each bound intent, even when
- * its attention entry is absent. Keep those facts off the wire. */
+/** Admission needs every park, even where the ledger has no entry. */
 export function foldLedgerDetail(sources: LedgerSources): {
   ledger: LedgerState;
   parksByIntent: Map<string, Park[]>;
@@ -1055,8 +1062,12 @@ export function foldLedgerDetail(sources: LedgerSources): {
     }
     // The fold's own failures sit at a record's seq — a run's move, a
     // restore's position — and take the attempt the walk reaches there.
-    const folded = new Map<number, RestoredFailure>();
-    for (const failure of [...detail.settledFailures, ...detail.restoredFailures]) folded.set(failure.seq, failure);
+    const folded = new Map<number, RestoredFailure[]>();
+    for (const failure of [...detail.settledFailures, ...detail.restoredFailures]) {
+      const at = folded.get(failure.seq) ?? [];
+      at.push(failure);
+      folded.set(failure.seq, at);
+    }
     const latestStart = new Map<number, number>();
     let open: number | undefined;
     let started = false;
@@ -1066,7 +1077,9 @@ export function foldLedgerDetail(sources: LedgerSources): {
       // The fold's own failures are read as the conditions and the queue
       // read them, whatever the record's header.
       const fold = folded.get(seq);
-      if (fold) failures.push({ ...fold, runId: detail.failureRuns.get(seq), attempt: latestStart.get(fold.turnId) ?? -1 });
+      for (const failure of fold ?? []) {
+        failures.push({ ...failure, runId: failure.runId ?? detail.failureRuns.get(seq), attempt: latestStart.get(failure.turnId) ?? -1 });
+      }
       // Otherwise a record without a presentation header is opaque and
       // says nothing, as the session's summary reads it (core-service-10).
       if (!hasPresentationHeader(record)) continue;
@@ -1122,7 +1135,9 @@ export function foldLedgerDetail(sources: LedgerSources): {
       !recovery || (error.turnId !== recovery.originTurnId && error.turnId !== recovery.turnId));
     const latest = relevant.at(-1);
     if (!latest) return undefined;
-    const onset = relevant.find((error) => error.turnId === latest.turnId && error.attempt === latest.attempt)!;
+    const runId = park?.runId ?? latest.runId;
+    const onset = relevant.find((error) => error.turnId === latest.turnId && error.attempt === latest.attempt &&
+      (error.runId === undefined || error.runId === runId))!;
     return { ...onset, park };
   };
 
@@ -1216,6 +1231,7 @@ export function foldLedgerDetail(sources: LedgerSources): {
     // nothing is stuck and the next Boss turn acknowledges it, which is
     // the rule this fold has always had.
     const recovery = sources.recovery?.(bound.sessionId);
+    const question = recovery ? questions.find((park) => park.runId !== recovery.runId) : questions[0];
     const lastError = standingFailure(effectiveRuntimeErrors(bound.sessionId, bound.turnId, endTurnId), failures, recovery);
     const failureStands =
       lastError !== undefined &&
@@ -1230,7 +1246,10 @@ export function foldLedgerDetail(sources: LedgerSources): {
       attention.push({
         band: "interrupted",
         kind: "failure",
-        ...failureContext(intent.text, lastError, conditions.failureCause),
+        // A reply can fail while a question waits. Even a failure park
+        // left by a stop still requires an ending on close (core-service-46).
+        ...failureContext(intentTitle(intent), lastError, conditions.failureCause,
+          controlPark("question", question) ?? controlPark("failure", failures[0])),
         intentId: intent.id,
         projectId: intent.projectId,
         sessionId: bound.sessionId,
@@ -1242,7 +1261,6 @@ export function foldLedgerDetail(sources: LedgerSources): {
       turn.turnId === recovery.turnId);
     const working = recovering ||
       ((laneLive || elsewhere !== undefined) && lastTurn !== undefined && lastTurn.endedAt === null);
-    const question = recovery ? questions.find((park) => park.runId !== recovery.runId) : questions[0];
     if (working && !(recovery && question)) {
       place({
         intent,
@@ -1268,7 +1286,7 @@ export function foldLedgerDetail(sources: LedgerSources): {
         band: "interrupted",
         kind: "question",
         intentId: intent.id,
-        ...questionContext(intent.text, question),
+        ...questionContext(intentTitle(intent), question),
         projectId: intent.projectId,
         sessionId: bound.sessionId,
         stats,
@@ -1350,7 +1368,7 @@ export function foldLedgerDetail(sources: LedgerSources): {
       attention.push({
         band: "interrupted",
         kind: "failure",
-        ...failureContext(titleAt(lastError.turnId), lastError, conditions.failureCause),
+        ...failureContext(titleAt(lastError.turnId), lastError, conditions.failureCause, controlPark("question", question)),
         projectId: lane.projectId,
         sessionId: lane.sessionId,
       });

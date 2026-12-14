@@ -27,7 +27,7 @@ import { absoluteTitle, duration, relativeAge } from "../lib/time.js";
 import { i18n } from "../i18n.js";
 import { intentTitle } from "./DeliveryCard.js";
 import { Rich } from "./Rich.js";
-import { parkRestriction } from "./EndRun.js";
+import { entryPark, parkRestriction } from "./EndRun.js";
 import { controlBlock, ParkedActions, submitParkedControl } from "./ParkedActions.js";
 import { RunningMark } from "./RunningMark.js";
 import { QueueStandingPhrase } from "./QueuedIntentPresentation.js";
@@ -136,10 +136,11 @@ function Interruption({
   entry: AttentionEntry;
   projectName: string;
   now: number;
-  onOpen: (destination?: "diagnosis") => void;
+  onOpen: (destination?: "diagnosis" | "reply") => void;
   onClosed: () => void;
 }) {
   const description = useId();
+  const park = entryPark(entry);
   const session = useAppStore((state) => state.sessions.find((s) => s.id === entry.sessionId));
   const inTranscript = useAppStore((state) => state.views[entry.sessionId]?.turnActive);
   const connected = useAppStore((state) => state.connection === "open");
@@ -147,29 +148,29 @@ function Interruption({
     const project = state.projectConfigs[entry.projectId];
     const config = project?.status === "valid" ? project : state.configState;
     return config?.status === "valid"
-      ? config.summary.playbooks.find((item) => item.id === entry.playbookId)?.command
+      ? config.summary.playbooks.find((item) => item.id === (park?.playbookId ?? entry.playbookId))?.command
       : undefined;
   });
   const title = entry.title || i18n._("new session");
   const reason = REASON_LABEL[entry.kind]();
   const muted = TONE_MUTED[entryTone(entry)];
-  const question = entry.kind === "question";
+  const question = park?.reason === "question";
   const restriction = session && parkRestriction(session);
   // An intent can still own an older park in this conversation. Never
   // borrow a newer run's actions or target it with the older card.
   const cached = session?.parked;
-  const matching = cached?.reason === entry.kind &&
-    (entry.runId === undefined || entry.runId === cached.runId) ? cached : undefined;
-  const evidence = question ? entry.questionExcerpt
+  const matching = park && cached?.reason === park.reason &&
+    (park.runId === undefined || park.runId === cached.runId) ? cached : undefined;
+  const evidence = entry.kind === "question" ? entry.questionExcerpt
     : entry.cause && Object.hasOwn(FAILURE_CATALOGUE, entry.cause.code) ? causePhrase(entry.cause) : undefined;
   const act = restriction ?? (question
     ? i18n._("Open to reply or choose End run.")
-    : !entry.parked
+    : !park
       ? i18n._("Open and send a message to pick it up.")
       : matching?.actions.length
         ? i18n._("Choose a recovery option or End run.")
         : i18n._("Send a message to continue."));
-  const showAct = evidence && (restriction || (!question && !entry.parked));
+  const showAct = evidence && (restriction || !park);
   const actLine = <span data-testid={`attention-act-${entry.intentId ?? entry.sessionId}`}>{act}</span>;
   return (
     <>
@@ -197,14 +198,14 @@ function Interruption({
           <span id={`${description}-act`} className="block text-xs">{actLine}</span>
         )}
       </button>
-      {!restriction && (question || entry.parked) && (
+      {!restriction && park && (
         <ParkedActions
           failure={question ? undefined : matching}
           linked={!!entry.intentId}
           blocked={controlBlock(connected, session?.turnActive ?? !!inTranscript)}
-          onReply={question ? () => onOpen() : undefined}
+          onReply={question ? () => onOpen("reply") : undefined}
           onControl={async (control) => {
-            await submitParkedControl(entry.sessionId, matching, entry.intentId, entry.runId ?? matching?.runId, control);
+            await submitParkedControl(entry.sessionId, matching, entry.intentId, park.runId ?? matching?.runId, control);
             if (control.kind === "investigation") onOpen("diagnosis");
             else onClosed();
           }}
@@ -215,7 +216,8 @@ function Interruption({
 }
 
 function entryKey(entry: AttentionEntry) {
-  return JSON.stringify([entry.sessionId, entry.intentId, entry.kind, entry.runId, entry.since]);
+  const park = entryPark(entry);
+  return JSON.stringify([entry.sessionId, entry.intentId, entry.kind, park?.reason, park?.runId, entry.since]);
 }
 
 function AttentionRow({
@@ -230,7 +232,7 @@ function AttentionRow({
   entry: AttentionEntry;
   projectName: string;
   now: number;
-  onOpen: (destination?: "diagnosis") => void;
+  onOpen: (destination?: "diagnosis" | "reply") => void;
   onClose: (as: "done" | "dropped") => Promise<void>;
   onReviewed: () => Promise<void>;
   /** An act landed and this row is leaving: the parent hands focus
@@ -262,12 +264,14 @@ function AttentionRow({
   };
   const finishedIntent = entry.kind === "finish" && entry.intentId;
   const interrupted = entry.band === "interrupted";
-  const interruptedIntent = interrupted && entry.intentId && entry.kind !== "question" && !entry.parked;
+  const interruptedIntent = interrupted && entry.intentId && !entryPark(entry);
   const act = entry.kind === "review" && i18n._("Nothing owed — open it, or mark it reviewed.");
   return (
     <div
       data-testid={`attention-${entry.intentId ?? entry.sessionId}-${entry.kind}`}
       data-band={entry.band}
+      role={interrupted ? "group" : undefined}
+      aria-label={interrupted ? entry.title || i18n._("new session") : undefined}
       data-tone={tone}
       className={`rounded-lg border py-2.5 text-sm ${TONE_ROW[tone]} ${interrupted
         ? "min-w-0 px-2 [overflow-wrap:anywhere] @xs:px-4"
@@ -564,7 +568,7 @@ export function DashboardSurface({
   useEffect(() => {
     if (connection !== "open" || !ledger) return;
     const state = home.getState();
-    const ids = new Set(ledger.attention.filter((entry) => entry.playbookId).map((entry) => entry.projectId));
+    const ids = new Set(ledger.attention.filter((entry) => entry.playbookId || entry.controlPark?.playbookId).map((entry) => entry.projectId));
     for (const id of ids) {
       if (!state.projectConfigs[id]) void state.loadProjectConfig(id).catch(() => {});
     }
@@ -741,6 +745,7 @@ export function DashboardSurface({
               now={now}
               onOpen={(destination) => {
                 if (destination === "diagnosis") onOpenSession(entry.sessionId);
+                else if (destination === "reply") onOpenSession(entry.sessionId, entryPark(entry)?.turnId);
                 else if (entry.kind === "failure" && entry.turnId === undefined) {
                   onOpenSession(entry.sessionId, undefined, entry.since);
                 } else onOpenSession(entry.sessionId, entry.turnId);

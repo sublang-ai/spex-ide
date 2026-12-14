@@ -169,12 +169,12 @@ export function ParkedActions({
     const confirming = abandon && action.id === "abandon:unresolved-effect";
     return (
       <li key={action.id} className="min-w-0 [overflow-wrap:anywhere]">
-        {earlier && <span className="text-xs">{i18n._("Earlier step")}</span>}
+        {earlier && <span id={`${id}-earlier-${index}`} className="text-xs">{i18n._("Earlier step")}</span>}
         {confirming ? (
           <InlineConfirm
             testId="failed-workflow-abandon"
             question={<span data-testid="failed-workflow-abandon-ask">
-              {i18n._("Abandoning ends the run without recording a verdict.")}
+              {i18n._("Abandoning ends this engagement without recording a verdict.")}
             </span>}
             confirmLabel={action.label}
             cancelLabel={i18n._("Keep")}
@@ -188,7 +188,7 @@ export function ParkedActions({
             data-testid="failed-workflow-action"
             data-action-id={action.id}
             disabled={disabled || !!why}
-            aria-describedby={why ? `${id}-why-${index}` : undefined}
+            aria-describedby={[earlier && `${id}-earlier-${index}`, why && `${id}-why-${index}`].filter(Boolean).join(" ") || undefined}
             aria-busy={busy || undefined}
             title={standingLine(action) ?? blocked}
             className="relative block min-h-8 w-full rounded border border-neutral-400 px-2 py-1 text-left text-sm whitespace-normal hover:border-brand-500 disabled:opacity-60 dark:border-neutral-600"

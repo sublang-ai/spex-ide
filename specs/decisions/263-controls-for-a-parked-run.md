@@ -13,7 +13,8 @@ Amends [DR-038](038-history-is-done-work.md), [DR-041](041-chrome-that-fits.md),
 Playbook's label explains exactly what a recovery will do, but a sentence on a small button is hard to recognize or read.
 A retry can resume a saved result or restore the repository, and a run can offer more than one.
 “Drop” names a ledger verdict even when the immediate consequence is ending a run.
-The Captain can offer to investigate a failure, yet the controls omit that choice.
+The locked Playbook 20.0.0 archive exposes no investigation action.
+A Captain's suggestion to investigate does not establish that the shell can perform it.
 
 ## Decision
 
@@ -26,7 +27,7 @@ Remove “Report it” because Spex provides no reporting action.
 
 Use one row of equal-size buttons in the session notice and on the Dashboard.
 Keep Retry first and primary, including when space is tight ([DR-041](041-chrome-that-fits.md)).
-Investigate follows, then More options and End run.
+An advertised Investigate follows, then More options and End run.
 Without a retry, leave the row without a primary action to avoid recommending investigation or an exit.
 Show only advertised recovery and investigation choices, keeping disabled actions visible with their reasons.
 
@@ -41,7 +42,7 @@ The thread preserves “Stop /dev” where it is the runtime's stored Boss turn,
 
 ### Distinguish investigation, ending and judgment
 
-Investigate calls the shell's advertised read-only investigation for the failed run.
+Investigate appears only when the shell advertises a read-only investigation for the identified failed run.
 It uses a model and returns a diagnosis in the conversation.
 It leaves the run waiting for a decision.
 A question still takes its answer through the composer.

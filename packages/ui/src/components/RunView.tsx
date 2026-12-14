@@ -370,6 +370,7 @@ export function RunView({
   const ledger = store((state) => state.ledger);
   const staged = store((state) => state.stagedIntents[session.id]);
   const clearStagedIntent = store((state) => state.clearStagedIntent);
+  const clearStagedFocus = store((state) => state.clearStagedFocus);
   const queueIntent = store((state) => state.queueIntent);
   const closeIntent = store((state) => state.closeIntent);
   const stageDispatch = store((state) => state.stageDispatch);
@@ -762,10 +763,26 @@ export function RunView({
   const history = !externalWriter && readOnly && !uncertain;
   const ownerNotice = useRef<HTMLSpanElement>(null);
   const historyNotice = useRef<HTMLDivElement>(null);
+  const restoreControl = useRef<HTMLButtonElement>(null);
+  const previousArrival = useRef<{ sessionId: string; turn?: number; at?: number } | undefined>(undefined);
   useEffect(() => {
+    const previous = previousArrival.current;
+    const arrival = previous?.sessionId !== session.id;
+    const attentionArrival = (focusTurn !== undefined || focusAt !== undefined) &&
+      (previous?.turn !== focusTurn || previous?.at !== focusAt);
+    previousArrival.current = { sessionId: session.id, turn: focusTurn, at: focusAt };
     if (externalWriter) ownerNotice.current?.focus();
     else if (history) historyNotice.current?.focus();
-  }, [session.id, externalWriter, history]);
+    // Recovery appearing during a conversation preserves the reader's
+    // selected control. Navigation lands at Restore; Start has its own
+    // one-time handoff to the still-typable draft (run-view-86).
+    else if (uncertain && (arrival || attentionArrival) && !staged?.focusRequested) {
+      restoreControl.current?.focus();
+      if (focusTurn !== undefined || focusAt !== undefined) onFocusHandled?.();
+    }
+    // A consumed Start request or background records are not navigation.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session.id, externalWriter, history, uncertain, focusTurn, focusAt]);
   const loadError = view.loadError ?? (readOnly && !uncertain ? error : undefined);
   // The parked-run notice (run-view-128, DR-075, DR-073): the run the
   // stream still reports underway, standing parked on the Boss — in
@@ -910,6 +927,7 @@ export function RunView({
               input={session.recovery!.input}
               discardable={session.recovery!.discardable}
               connected={connected && !session.live}
+              restoreRef={restoreControl}
               onRecover={onRecover}
             />
           ) : null}
@@ -1025,6 +1043,8 @@ export function RunView({
               error={error}
               playbooks={playbooks}
               staged={staged}
+              focusOnMount={!uncertain}
+              onStagedFocusHandled={() => clearStagedFocus(session.id)}
               onCompileNew={onCompileNew}
               onDraftChange={onDraftChange}
               attachments={media.controls}

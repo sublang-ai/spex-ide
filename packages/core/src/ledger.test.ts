@@ -4095,8 +4095,8 @@ function askingCaptain(): Parameters<typeof createScriptedCaptain>[0] {
   };
 }
 
-const QUESTION_RELAY = `**Approve** the [release](https://example.test/release)?\n\nKeep \`the evidence\` — ${"🚀".repeat(230)}\nEnd.`;
-const QUESTION_PLAIN = `Approve the release? Keep the evidence — ${"🚀".repeat(230)} End.`;
+const QUESTION_RELAY = `**Approve** the [release](https://example.test/release) on <feature-x>?\n\nKeep \`the evidence\` <!-- draft --> — ${"🚀".repeat(230)}\nEnd.`;
+const QUESTION_PLAIN = `Approve the release on <feature-x>? Keep the evidence <!-- draft --> — ${"🚀".repeat(230)} End.`;
 
 for (const linked of [true, false]) {
   test(`core-service-164: ${linked ? "linked" : "stand-in"} question context through clarification and replay`, {timeout: 45_000}, async (t) => {
@@ -4620,6 +4620,61 @@ test("dashboard-10/33: dispatching another intent in a later Boss turn leaves th
   store.close();
 });
 
+for (const linked of [true, false]) {
+  test(`core-service-164: a failed reply keeps the question's own target (${linked ? "linked" : "stand-in"})`, () => {
+    const { store, projectId } = newProjectStore();
+    addSession(store, projectId, "s1");
+    const lanes = [lane("s1", projectId, false)];
+    const name = "release notes.pdf";
+    if (linked) queueIntent(store, projectId, "Q", { text: "", attachments: [
+      { assetId: `sha256:${"a".repeat(64)}`, name, mimeType: "application/pdf", byteLength: 12 },
+    ] });
+    beginTurn(store, "s1", 1, "Review the release", 1000);
+    if (linked) stamp(store, "Q", "s1", 1, 1000);
+    moveRun(store, "s1", 1, 1300, "plan", "awaitBossReply", "asking");
+    finishTurn(store, "s1", 1, 1500);
+    const title = linked ? name : "Review the release";
+    const asked = fold(store, lanes).attention[0]!;
+    assert.equal(asked.kind, "question");
+    assert.equal(asked.title, title);
+
+    beginTurn(store, "s1", 2, "Use main", 2000);
+    const cause = { code: "receipt-missing" };
+    append(store, "s1", { type: "runtime_error", turnId: 2, timestamp: 2500, message: "failed", cause });
+    finishTurn(store, "s1", 2, 2700);
+    const ledger = fold(store, lanes);
+    assert.equal(ledger.badge, 1);
+    const failure = ledger.attention[0]!;
+    assert.deepEqual([failure.kind, failure.title, failure.since, failure.turnId, failure.cause],
+      ["failure", title, 2500, 2, cause]);
+    assert.equal(failure.parked, undefined);
+    assert.equal(failure.runId, undefined);
+    assert.deepEqual(failure.controlPark, { reason: "question", runId: "asking", playbookId: "code", turnId: 1 });
+    store.close();
+  });
+}
+
+test("core-service-164: a later error cannot turn a stopped run's ending into a plain verdict", () => {
+  const { store, projectId } = newProjectStore();
+  addSession(store, projectId, "s1");
+  queueIntent(store, projectId, "Q");
+  beginTurn(store, "s1", 1, "Start the work", 1000);
+  stamp(store, "Q", "s1", 1, 1000);
+  finishTurn(store, "s1", 1, 1500);
+  beginTurn(store, "s1", 2, "Continue", 2000);
+  moveRun(store, "s1", 2, 2100, "coding", "failed", "stopped");
+  abortStoredTurn(store, "s1", 2, 2200, BOSS_ABORT_REASON);
+  beginTurn(store, "s1", 3, "What happened?", 3000);
+  append(store, "s1", { type: "runtime_error", turnId: 3, timestamp: 3100, message: "failed" });
+  finishTurn(store, "s1", 3, 3200);
+  const [entry] = fold(store, [lane("s1", projectId, false)]).attention;
+  assert.ok(entry);
+  assert.deepEqual([entry.intentId, entry.kind, entry.turnId, entry.since, entry.parked],
+    [uid("Q"), "failure", 3, 3100, undefined]);
+  assert.deepEqual(entry.controlPark, { reason: "failure", runId: "stopped", playbookId: "code", turnId: 2 });
+  store.close();
+});
+
 test("dashboard-10/core-service-107: a Boss clarification turn leaves the parked question standing", () => {
   const { store, projectId } = newProjectStore();
   addSession(store, projectId, "s1");
@@ -4852,5 +4907,89 @@ test("core-service-124: another runtime's dispatch is never released here, its w
     [["finish", uid("done")], ["review", uid("far4")]],
   );
   assert.equal(ledger.badge, 2);
+  store.close();
+});
+
+// Restored failures retain their run identity through attention selection.
+test("core-service-49/82: a newly restored failure cannot replace another run's onset in the same turn", () => {
+  for (const owned of [false, true]) {
+    const { store, projectId } = newProjectStore();
+    addSession(store, projectId, "s1");
+    beginTurn(store, "s1", 1, "original work", 1000);
+    if (owned) {
+      queueIntent(store, projectId, "A");
+      stamp(store, "A", "s1", 1, 1000);
+    }
+    finishTurn(store, "s1", 1, 1500);
+    beginTurn(store, "s1", 2, "continue work", 2000);
+    parkInFailure(store, "s1", "older-run", 2, 2100);
+    append(store, "s1", restoringRecord("continue work", 2500) as unknown as Record<string, unknown>);
+    beginTurn(store, "s1", 2, "continue work", 2510);
+    finishTurn(store, "s1", 2, 2520);
+    append(store, "s1", restoredRecord(2, ["older-run", "new-run"].map((sessionId) => ({
+      sessionId,
+      playbookId: "code",
+      depth: 0,
+      state: { value: "failed", stateId: "failed", tags: [], status: "active" },
+      pendingBossQuestions: [],
+    })), 2530) as unknown as Record<string, unknown>);
+    const ledger = fold(store, [lane("s1", projectId, false)]);
+    const entry = ledger.attention.find((candidate) => candidate.kind === "failure");
+    assert.ok(entry);
+    assert.deepEqual([entry.intentId, entry.runId, entry.turnId, entry.since, entry.parked],
+      [owned ? uid("A") : undefined, "older-run", 2, 2300, true]);
+    store.close();
+  }
+});
+
+test("core-service-49/82: every newly failed run in one restored position keeps its own failure evidence", () => {
+  for (const survivor of ["first-run", "second-run"]) {
+    const { store, projectId } = newProjectStore();
+    addSession(store, projectId, "s1");
+    beginTurn(store, "s1", 1, "restore this work", 1000);
+    append(store, "s1", restoringRecord("restore this work", 1500) as unknown as Record<string, unknown>);
+    beginTurn(store, "s1", 1, "restore this work", 1510);
+    finishTurn(store, "s1", 1, 1520);
+    append(store, "s1", restoredRecord(1, ["first-run", "second-run"].map((sessionId) => ({
+      sessionId,
+      playbookId: "code",
+      depth: 0,
+      state: { value: "failed", stateId: "failed", tags: [], status: "active" },
+      pendingBossQuestions: [],
+    })), 1530) as unknown as Record<string, unknown>);
+    const other = survivor === "first-run" ? "second-run" : "first-run";
+    moveRun(store, "s1", 1, 1600, "failed", "coding", other);
+    const entry = fold(store, [lane("s1", projectId, false)]).attention.find((candidate) => candidate.kind === "failure");
+    assert.ok(entry);
+    assert.deepEqual([entry.runId, entry.since, entry.parked], [survivor, 1530, true]);
+    store.close();
+  }
+});
+
+test("core-service-49: an unparked failure never borrows a different identified run's earlier onset", () => {
+  const { store, projectId } = newProjectStore();
+  addSession(store, projectId, "s1");
+  beginTurn(store, "s1", 1, "work on both", 1000);
+  moveRun(store, "s1", 1, 1100, "coding", "failed", "first-run");
+  moveRun(store, "s1", 1, 1200, "coding", "failed", "second-run");
+  finishTurn(store, "s1", 1, 1300);
+  moveRun(store, "s1", 1, 1400, "failed", "coding", "first-run");
+  moveRun(store, "s1", 1, 1500, "failed", "coding", "second-run");
+  const entry = fold(store, [lane("s1", projectId, false)]).attention.find((candidate) => candidate.kind === "failure");
+  assert.ok(entry);
+  assert.deepEqual([entry.since, entry.parked], [1200, undefined]);
+  store.close();
+});
+
+test("core-service-49: a genuine failure without a run id still supplies the identified park's onset", () => {
+  const { store, projectId } = newProjectStore();
+  addSession(store, projectId, "s1");
+  beginTurn(store, "s1", 1, "original work", 1000);
+  append(store, "s1", { type: "runtime_error", turnId: 1, timestamp: 1100, message: "run failed before its trace" });
+  moveRun(store, "s1", 1, 1200, "coding", "failed", "only-run");
+  finishTurn(store, "s1", 1, 1300);
+  const entry = fold(store, [lane("s1", projectId, false)]).attention.find((candidate) => candidate.kind === "failure");
+  assert.ok(entry);
+  assert.deepEqual([entry.runId, entry.since, entry.parked], ["only-run", 1100, true]);
   store.close();
 });

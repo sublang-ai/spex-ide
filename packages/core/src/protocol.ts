@@ -1015,10 +1015,11 @@ export interface AttentionEntry {
    * "review" names the un-ledgered turn the reader has not read yet.
    * Every kind here has an act that ends it (DR-066). */
   kind: "question" | "failure" | "finish" | "review";
-  /** Set on a failure whose run stands parked in its failure state:
-   * the conversation carries Retry and Drop, so the row can name the
-   * reader's next step honestly (dashboard-53, DR-062). */
+  /** The failure itself parked a run (dashboard-53, DR-062). */
   parked?: true;
+  /** A turn can fail outside a park while a run still awaits action.
+   * Keep the controls' target separate from that error's own facts. */
+  controlPark?: { reason: "question" | "failure"; runId?: string; playbookId?: string; turnId?: number };
   /** The parked failure's own cause, where the runtime attached one
    * (core-service-49, DR-075): the row phrases it rather than saying
    * only that something failed. */

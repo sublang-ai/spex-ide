@@ -35,6 +35,7 @@ While an Interrupted entry is displayed [[dashboard-1](#dashboard-1)], the Dashb
 - A failure shows one plain sentence from the catalogue [[run-view-147](run-view.md#run-view-147)] for the run's own cause [[core-service-49](core-service.md#core-service-49)], or the available next action [[dashboard-53](#dashboard-53)] when the cause is unknown.
 - The reason, project, known playbook command and relative time since onset [[core-service-49](core-service.md#core-service-49)] wrap as needed, with the absolute time in the age's tooltip.
 - Neither raw question telemetry nor the opening request supplies the summary.
+- Group the card's controls under the work title for assistive technology.
 - Show the bounded work title [[core-service-49](core-service.md#core-service-49)] alongside the summary and in the card's accessible name, keeping that bound in announcements and tooltips.
 - When no work title exists, use the session's untitled marker [[run-view-48](run-view.md#run-view-48)].
 
@@ -43,7 +44,7 @@ While an Interrupted entry is displayed [[dashboard-1](#dashboard-1)], the Dashb
 While an Interrupted entry represents a parked run [[core-service-49](core-service.md#core-service-49)] available for session controls [[dashboard-53](#dashboard-53)], the Dashboard shall offer that run's actions directly on the card ([DR-263](../decisions/263-controls-for-a-parked-run.md)):
 
 - a failure uses the session's equal-size button row, retry explanation, choices [[run-view-204](run-view.md#run-view-204)], in-place lists [[run-view-208](run-view.md#run-view-208)] and abandonment confirmation [[run-view-209](run-view.md#run-view-209)] for the matching run [[core-service-32](core-service.md#core-service-32)].
-- a question offers Reply at the composer [[dashboard-3](#dashboard-3)] and End run without recovery or investigation [[run-view-128](run-view.md#run-view-128)].
+- a question, including one still pending after a reply failed outside the park, offers Reply at the composer [[dashboard-3](#dashboard-3)] and End run without recovery or investigation [[run-view-128](run-view.md#run-view-128)].
 - both show what stays [[run-view-210](run-view.md#run-view-210)] and confirm End run inline [[run-view-211](run-view.md#run-view-211)] even without captured recoveries [[run-view-128](run-view.md#run-view-128)].
 
 #### dashboard-13
@@ -73,7 +74,8 @@ When the user activates an attention entry, the Dashboard shall open the entry's
 | Interrupted — uncertain turn | interrupted turn | Restore [[run-view-110](run-view.md#run-view-110)] |
 | Interrupted — history the core cannot continue | the core's reason | the history notice [[run-view-33](run-view.md#run-view-33)] |
 | Interrupted — question | the pending question bubble | the Boss composer, with the parked run's notice beside it where a run stands in that park [[run-view-128](run-view.md#run-view-128)] |
-| Interrupted — failure, a run standing parked | the failure record, drawn as its card [[run-view-147](run-view.md#run-view-147)] | the parked run's own controls [[run-view-128](run-view.md#run-view-128)] |
+| Interrupted — failure, a run parked in failure | the failure record, drawn as its card [[run-view-147](run-view.md#run-view-147)] | the parked run's own controls [[run-view-128](run-view.md#run-view-128)] |
+| Interrupted — failed reply with a pending question | the failure record, or the question on Reply [[dashboard-13](#dashboard-13)] | the Boss composer [[run-view-128](run-view.md#run-view-128)] |
 | Interrupted — failure, no run parked | the failure record | the Boss composer [[run-view-135](run-view.md#run-view-135)] |
 | Finished intent | the end of the intent's final turn | the delivery card's Confirm [[run-view-87](run-view.md#run-view-87)] |
 | Session unread turn | the end of the finished turn | the end of the transcript |
@@ -103,7 +105,7 @@ While an attention entry is displayed [[dashboard-1](#dashboard-1)], the Dashboa
 | Interrupted, uncertain turn | open the session for Restore and, only where permitted, Discard [[run-view-110](run-view.md#run-view-110)] [[dashboard-3](#dashboard-3)], with no parked controls |
 | Interrupted, history the core cannot continue | the core's reason [[run-view-33](run-view.md#run-view-33)] and a way to open the session [[dashboard-3](#dashboard-3)], with no session actions |
 | Parked question or failure | direct controls [[dashboard-7](#dashboard-7)] and the words explaining their consequences, with activation still opening its session at the right place [[dashboard-3](#dashboard-3)] |
-| Unparked failure | an act line naming the message that continues its session, with activation focusing the composer [[dashboard-3](#dashboard-3)] |
+| Failure with no attributed park | an act line naming the message that continues its session, with activation focusing the composer [[dashboard-3](#dashboard-3)] |
 | Any open intent with no attributed park | independent ledger verdict controls [[dashboard-56](#dashboard-56)], even when session actions are unavailable |
 | Unread turn | Reviewed on the row [[dashboard-55](#dashboard-55)] |
 
@@ -470,6 +472,8 @@ Where fixture projects hold interrupted and finished work, when the integration 
 | External writer over a park, even with an uncertain turn | the ownership explanation replaces session actions and receives focus on open, with no Drop [[dashboard-53](#dashboard-53)] [[dashboard-3](#dashboard-3)] [[dashboard-56](#dashboard-56)] |
 | Linked parked question or failure in history the core cannot continue | the card gives the core's reason and opens at the history notice, with neither session actions nor Drop [[dashboard-53](#dashboard-53)] [[dashboard-3](#dashboard-3)] [[dashboard-56](#dashboard-56)] |
 | Interrupted intent with no attributed park under an external writer, uncertainty or history-only access | the card retains ledger-only Drop with inline confirmation despite unavailable session actions [[dashboard-53](#dashboard-53)] [[dashboard-56](#dashboard-56)] |
+| A reply fails while a question remains parked | the failure keeps its cause, Reply opens the question and End run targets that park, with no plain Drop [[dashboard-7](#dashboard-7)] [[dashboard-13](#dashboard-13)] |
+| A later error while a stopped run still belongs to this intent | End run targets the stopped run, with no plain Drop or controls borrowed from a different run [[dashboard-7](#dashboard-7)] [[dashboard-13](#dashboard-13)] |
 | Parked failure without captured controls | End run remains available with its retention line and confirmation, and an unavailable ending reports its refusal on the card [[dashboard-7](#dashboard-7)] [[dashboard-13](#dashboard-13)] |
 | Reviewer-stamped prompts | the finished entry's review rounds equal the stamped count [[dashboard-35](#dashboard-35)] |
 | Recorded permission, project refusing writes or hidden record | no entry [[dashboard-54](#dashboard-54)] [[dashboard-10](#dashboard-10)] |
@@ -486,6 +490,7 @@ When the integration suite drives the Dashboard's attention entries through reso
 - a finished verdict moves focus to the next available entry, then to the all-clear's Start or region according to availability, or to the filtered empty note when another project's entries remain [[dashboard-4](#dashboard-4)] [[dashboard-32](#dashboard-32)] [[dashboard-59](#dashboard-59)].
 - confirmed End run on linked work sends one close, unparked work keeps Drop, and refusal keeps the entry with its cause [[dashboard-7](#dashboard-7)] [[dashboard-13](#dashboard-13)] [[dashboard-56](#dashboard-56)].
 - an ordinary Boss turn acknowledges an unparked failure and leaves a parked failure standing until its run leaves failure or is disposed within a turn [[dashboard-10](#dashboard-10)] [[dashboard-4](#dashboard-4)].
+- a card's Retry sends one recovery command with the advertised action and expected run identity and no intent dispatch [[dashboard-13](#dashboard-13)].
 - accepted recovery sets aside only its target failure, retaining another run's interruption [[dashboard-18](#dashboard-18)]. Settlement restores a surviving failure with its original age [[dashboard-18](#dashboard-18)] [[dashboard-5](#dashboard-5)]. Investigation and refused recovery leave attention intact [[dashboard-18](#dashboard-18)].
 
 #### dashboard-17
@@ -685,10 +690,10 @@ Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-
 Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-journeys.md)) serves a project with a scripted Captain, when representative journeys exercise linked and unlinked failed runs and an unlinked question from their Dashboard cards, the test suite shall assert through the page:
 
 - the failed card leads with its catalogue cause and the question with the Captain's relay, with context wrapping on both [[dashboard-5](#dashboard-5)].
-- during a stand-in's retry, Running and Now keep the opening request [[dashboard-50](#dashboard-50)] [[dashboard-28](#dashboard-28)]. After another failure and an investigation, the card still shows its bounded opening title and names it accessibly [[dashboard-5](#dashboard-5)], and Now keeps the same work [[dashboard-28](#dashboard-28)].
-- the failed card presents Retry or Retry… first, Investigate second, other recoveries including earlier steps behind More options with its list inside the card and focus returned on Escape, and End run last with its retained-work line and finality confirmation [[dashboard-7](#dashboard-7)].
-- selecting abandonment under More options asks for inline confirmation that the run will end without a verdict, with Keep focused [[dashboard-7](#dashboard-7)]. Escape returns to that choice without sending [[dashboard-7](#dashboard-7)], and confirming after reselection sends one named recovery [[dashboard-13](#dashboard-13)].
-- direct Retry sends one named command with its published expected run identity and no intent dispatch [[dashboard-13](#dashboard-13)]. The intent reads Working and the session appears in Running with the badge adjusted through settlement [[dashboard-18](#dashboard-18)] [[dashboard-9](#dashboard-9)]. A second failure returns to attention at its new onset [[dashboard-18](#dashboard-18)] [[dashboard-5](#dashboard-5)].
-- Investigate sends its own action once and opens the session for its read-only diagnosis [[dashboard-13](#dashboard-13)] while the parked failure keeps its attention [[dashboard-18](#dashboard-18)].
+- during a stand-in's retry, Running and Now keep the opening request [[dashboard-50](#dashboard-50)] [[dashboard-28](#dashboard-28)]. After another failure and, where advertised, an investigation, the card still shows its bounded opening title and names it accessibly [[dashboard-5](#dashboard-5)], and Now keeps the same work [[dashboard-28](#dashboard-28)].
+- the failed card presents Retry or Retry… first, Investigate second when advertised, other recoveries including earlier steps behind More options with its list inside the card and focus returned on Escape, and End run last with its retained-work line and finality confirmation [[dashboard-7](#dashboard-7)].
+- selecting abandonment under More options asks for inline confirmation that the engagement will end without a verdict, with Keep focused [[dashboard-7](#dashboard-7)]. Escape returns to that choice without sending [[dashboard-7](#dashboard-7)], and confirming after reselection sends one named recovery [[dashboard-13](#dashboard-13)].
+- direct Retry adds one Boss turn with the advertised label and continues the same work [[dashboard-13](#dashboard-13)]. The intent reads Working and the session appears in Running with the badge adjusted through settlement [[dashboard-18](#dashboard-18)] [[dashboard-9](#dashboard-9)]. A second failure returns to attention at its new onset [[dashboard-18](#dashboard-18)] [[dashboard-5](#dashboard-5)].
+- where the shell advertises investigation, Investigate opens the session for its read-only diagnosis [[dashboard-13](#dashboard-13)] while the parked failure keeps its attention [[dashboard-18](#dashboard-18)].
 - question Reply opens the composer at the pending question without sending, no recovery appears, and confirmed End run sends one ending command, or one dropped-intent close for linked work, with refusal on the card and success handing focus on [[dashboard-7](#dashboard-7)] [[dashboard-13](#dashboard-13)] [[dashboard-4](#dashboard-4)].
 - at a 320px viewport with the sidebar collapsed, the card in English and Simplified Chinese keeps metadata visible and the controls equal-sized in resting and busy forms, prevents duplicate or disconnected submissions, and preserves the draft and card refusal [[dashboard-5](#dashboard-5)] [[dashboard-7](#dashboard-7)] [[dashboard-13](#dashboard-13)].

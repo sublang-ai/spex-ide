@@ -683,6 +683,7 @@ describe("dashboard-15/16: interrupted cards", () => {
     seed({ sessions: [session], ledger: { intents: [], attention: entries, badge: 4 } });
     renderSurface();
     const first = row(entries[0]);
+    expect(screen.getByRole("group", { name: bounded })).toBe(first);
     expect(within(first).getByTestId("attention-title").textContent).toBe(bounded);
     expect(within(first).getByRole("button", { name: `Open ${bounded} — failed` })).toBeTruthy();
     expect(within(first).getByTestId("attention-title").getAttribute("title")).toBe(bounded);
@@ -722,9 +723,37 @@ describe("dashboard-15/16: interrupted cards", () => {
     act(() => useAppStore.setState({ sessions: [{ ...restricted, parked: undefined }], ledger: {
       ...ledger, attention: [{ ...entry, parked: undefined }],
     } }));
-    fireEvent.click(within(card).getByRole("button", { name: /Drop/ }));
-    expect(card.textContent).toContain("Drop this work?");
+    fireEvent.click(within(row(entry)).getByRole("button", { name: /Drop/ }));
+    expect(row(entry).textContent).toContain("Drop this work?");
     expect(callsOf("session.control")).toEqual([]);
+  });
+
+  test.each([true, false])("a failed reply still offers the waiting question's controls (cached: %s)", async (cached) => {
+    const { session, entry, ledger } = fixture("question");
+    const failed: AttentionEntry = {
+      ...entry, kind: "failure", turnId: 4, cause: fixture().entry.cause,
+      parked: undefined, runId: undefined, playbookId: undefined, questionExcerpt: undefined,
+      controlPark: { reason: "question", runId: entry.runId, turnId: entry.turnId, playbookId: entry.playbookId },
+    };
+    seedCard({ ...session, turns: 4, failed: true, parked: cached ? session.parked : undefined },
+      { ...ledger, attention: [failed] });
+    const { onOpenSession } = renderSurface();
+    const card = within(row(failed));
+    expect(card.getByTestId("attention-summary").textContent).toContain("Existing uncommitted changes were lost");
+    expect(card.getByTestId("attention-command").textContent).toBe("/code");
+    expect(card.queryByRole("button", { name: /Drop|Retry|Investigate/ })).toBeNull();
+    expect(card.getByText("Your commits, branch and conversation stay.")).toBeTruthy();
+    expect(screen.getByTestId("now-drop-me/alpha-spex").textContent).toBe("End run");
+    fireEvent.click(card.getByRole("button", { name: "Reply" }));
+    expect(onOpenSession).toHaveBeenCalledWith(session.id, 3);
+    const end = () => card.getByRole("button", { name: "End run" });
+    fireEvent.click(end());
+    expect(card.getByText("This run cannot resume. The linked intent will close as dropped.")).toBeTruthy();
+    expect(callsOf("intent.close")).toEqual([]);
+    await act(async () => fireEvent.click(end()));
+    expect(callsOf("intent.close")).toEqual([{ intentId: "i-card", as: "dropped", expectedRunId: "r-card" }]);
+    expect(callsOf("session.control")).toEqual([]);
+    expect(callsOf("turn.submit")).toEqual([]);
   });
 
   test.each([true, false])("End run confirms, refuses and hands focus on (linked: %s)", async (linked) => {
@@ -787,12 +816,18 @@ describe("dashboard-15/16: interrupted cards", () => {
     expect(useAppStore.getState().ledger?.badge).toBe(1);
   });
 
-  test("controls cached for a different run cannot recover this card's run", async () => {
+  test.each([false, true])("another run's controls cannot recover this card's run (later error: %s)", async (laterError) => {
     const { session, entry, ledger } = fixture();
+    if (laterError) {
+      entry.controlPark = { reason: "failure", runId: entry.runId, turnId: entry.turnId };
+      entry.parked = undefined;
+      entry.runId = undefined;
+      entry.turnId = 4;
+    }
     seedCard({ ...session, parked: { ...session.parked!, runId: "r-newer" } }, ledger);
     renderSurface();
     const card = row(entry);
-    expect(within(card).queryByRole("button", { name: /^(Retry|Investigate|More options)$/ })).toBeNull();
+    expect(within(card).queryByRole("button", { name: /^(Retry|Investigate|More options|Drop)$/ })).toBeNull();
     fireEvent.click(within(card).getByRole("button", { name: "End run" }));
     await act(async () => fireEvent.click(within(card).getByRole("button", { name: "End run" })));
     expect(callsOf("intent.close")).toEqual([{ intentId: "i-card", as: "dropped", expectedRunId: "r-card" }]);
@@ -813,7 +848,7 @@ describe("dashboard-15/16: interrupted cards", () => {
     expect(document.activeElement).toBe(more);
     fireEvent.click(more);
     fireEvent.click(within(card).getByRole("button", { name: ABANDON.label }));
-    expect(card.textContent).toContain("Abandoning ends the run without recording a verdict.");
+    expect(card.textContent).toContain("Abandoning ends this engagement without recording a verdict.");
     const keep = within(card).getByRole("button", { name: "Keep" });
     expect(document.activeElement).toBe(keep);
     fireEvent.keyDown(keep, { key: "Escape" });
@@ -883,6 +918,11 @@ describe("dashboard-15/16: interrupted cards", () => {
         sessions: [{ ...session, turnActive: active, failed: !active }] }));
     };
     await act(async () => fireEvent.click(within(row(entry)).getByRole("button", { name: "Retry" })));
+    expect(callsOf("session.control")).toEqual([{
+      sessionId: session.id, kind: "recovery", actionId: RETRY.id, expectedRunId: "r-card",
+    }]);
+    expect(callsOf("turn.submit")).toEqual([]);
+    expect(useAppStore.getState().stagedIntents[session.id]).toBeUndefined();
     publish([other], true);
     expect(row(other).textContent).toContain("Another run");
     if (linked) expect(screen.queryByTestId("attention-i-card-failure")).toBeNull();

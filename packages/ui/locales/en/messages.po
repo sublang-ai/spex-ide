@@ -911,8 +911,8 @@ msgid "A turn is aborted"
 msgstr "A turn is aborted"
 
 #: src/components/ParkedActions.tsx
-msgid "Abandoning ends the run without recording a verdict."
-msgstr "Abandoning ends the run without recording a verdict."
+msgid "Abandoning ends this engagement without recording a verdict."
+msgstr "Abandoning ends this engagement without recording a verdict."
 
 #. act: stop the running turn
 #. end the running turn now

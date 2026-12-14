@@ -17,12 +17,12 @@ const languages = [
     options: "More options", end: "End run", reply: "Reply", keep: "Keep", earlier: "Earlier step",
     retained: "Your commits, branch and conversation stay.", finality: "This run cannot resume.",
     linkedFinality: "This run cannot resume. The linked intent will close as dropped.",
-    abandon: "Abandoning ends the run without recording a verdict." },
+    abandon: "Abandoning ends this engagement without recording a verdict." },
   { locale: "zh-CN", name: "Simplified Chinese", retry: "重试", retrying: "重试中…", investigate: "排查",
     options: "更多选项", end: "结束运行", reply: "回复", keep: "保留", earlier: "之前的步骤",
     retained: "你的提交、分支和对话都会保留。", finality: "此运行将无法继续。",
     linkedFinality: "此运行将无法继续。关联意图将记为已放弃并关闭。",
-    abandon: "放弃后，运行将结束，且不会记录裁定。" },
+    abandon: "终止本次尝试后，当前任务将结束，不会记录裁定。" },
 ] as const;
 
 async function controlGate(page: Page) {
@@ -85,6 +85,7 @@ async function queueAndSend(page: Page, title: string, projectId: string): Promi
 }
 
 async function expectCardContext(card: Locator, title: string, command = "/code") {
+  await expect(card).toHaveAccessibleName(title);
   await expect(card.getByTestId("attention-title")).toHaveText(title);
   await expect(card.getByRole("button").first()).toHaveAccessibleName(new RegExp(title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   await expect(card.getByTestId("attention-project")).toHaveText("demo-project");
@@ -161,7 +162,10 @@ for (const language of languages) for (const linked of [false, true]) {
       const choices = card.getByTestId("failed-workflow-choices");
       const earlier = parked.actions.filter((action) => action.id.startsWith("jump:"));
       await expect(choices.getByTestId("failed-workflow-action")).toHaveText(earlier.map((action) => action.label));
-      for (const action of earlier) await expect(recovery(card, action).locator("xpath=ancestor::li[1]")).toContainText(language.earlier);
+      for (const action of earlier) {
+        await expect(recovery(card, action).locator("xpath=ancestor::li[1]")).toContainText(language.earlier);
+        await expect(recovery(card, action)).toHaveAccessibleDescription(new RegExp(language.earlier));
+      }
       await expectCardFit(page, card);
       await page.keyboard.press("Escape");
       await expect(choices).toHaveCount(0);

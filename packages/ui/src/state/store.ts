@@ -182,6 +182,8 @@ export interface HistoryState {
 export interface StagedIntent {
   intentId: string;
   title: string;
+  /** Start's one-time focus handoff, consumed by the session composer. */
+  focusRequested?: boolean;
 }
 
 export interface AppState extends AttachmentState {
@@ -623,6 +625,8 @@ export interface AppState extends AttachmentState {
    * the current conversation's, else the Captain home's. Returns the
    * staged composer key ("home" or the session id). */
   stageDispatch(intent: IntentInfo): Promise<string>;
+  /** Consume Start's focus handoff without detaching its staged chip. */
+  clearStagedFocus(key: string): void;
   /** Detach a staged chip without sending (DR-035). */
   clearStagedIntent(key: string): void;
   /** Persist the viewed marker so the review summons clears (DR-035). */
@@ -2706,7 +2710,7 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
         set({
           stagedIntents: {
             ...get().stagedIntents,
-            [current.id]: { intentId: intent.id, title },
+            [current.id]: { intentId: intent.id, title, focusRequested: true },
           },
         });
         return current.id;
@@ -2724,6 +2728,13 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
         },
       });
       return "home";
+    },
+
+    clearStagedFocus(key: string): void {
+      const staged = get().stagedIntents[key];
+      if (!staged?.focusRequested) return;
+      const { focusRequested: _, ...rest } = staged;
+      set({ stagedIntents: { ...get().stagedIntents, [key]: rest } });
     },
 
     clearStagedIntent(key: string): void {

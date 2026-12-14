@@ -7,7 +7,7 @@
 
 All ten tasks implemented (2026-12-14) on `clarify-runs-needing-attention`.
 The design is recorded in `00dfc7cd`, `ec33befe` and `174e7875`.
-Independent review of the full change is pending.
+The first independent review raised nine findings. The fixes await re-review.
 
 ## Intent
 
@@ -71,3 +71,6 @@ Record the checks and results as each task lands, reusing results for unchanged 
 - Task 10. Interrupted cards lead with the Captain's question or the failure cause and keep the work title, project, known command and age visible. They share the session's controls and access rules. The ledger moves a retry into Running and restores the card at the new onset after a second failure.
   The affected workspaces were the UI and browser journeys. On the locked install, 611 related UI tests passed across 13 files, along with both catalogs, the UI build, journey type checking and 18 distinct Chromium journeys. These covered linked and standalone work, refusal, focus, both languages at 320 pixels, the Dashboard fit sweeps and both accessibility themes.
   Eight of the journeys also passed with the locally installed Playbook. Its four retry journeys exercised Investigate and showed the diagnosis in the conversation while the failure stayed in attention.
+- Review fixes. A failed reply retains the waiting run's controls, and Restore keeps each run's original failure evidence. Start hands focus to the draft once. The cards preserve attachment titles and literal question text, name their controls in context and distinguish abandonment from a verdict in both languages.
+  In an isolated lockfile install, 52 ledger tests and nine core integration tests passed. Two investigation checks reported skips because the locked shell lacks the action. Both catalogs, the UI build, journey type checking, 397 UI tests and 18 Chromium journeys passed.
+  Five core tests and five Chromium journeys passed separately with the locally installed shell that advertises Investigate. After extending the control target to cover a stopped run under a later error, both builds, seven ledger tests, 40 UI tests and six Chromium journeys passed.

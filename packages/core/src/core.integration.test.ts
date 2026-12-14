@@ -2517,7 +2517,11 @@ test("core-service-164: standalone work keeps its opening title through a failed
     let turn = 2;
     const prompts = [opening, retry.label];
     const investigation = repeated.summary.parked!.investigation;
-    if (investigation) {
+    await t.test("core-service-164: advertised investigation keeps the opening title through restart", async (t) => {
+      if (!investigation) {
+        t.skip("The installed Playbook shell does not advertise investigation.");
+        return;
+      }
       await client.expectOk("session.control", {sessionId, kind: "investigation",
         actionId: investigation.id, expectedRunId: repeated.entry.runId});
       await inFlight(++turn, opening);
@@ -2527,8 +2531,7 @@ test("core-service-164: standalone work keeps its opening title through a failed
       prompts.push(investigation.label);
       assert.deepEqual((await client.expectOk("ledger.get", {})).attention, [repeated.entry]);
       await restart();
-      t.diagnostic("The advertised investigation kept the original title through restart.");
-    }
+    });
     const ending = repeated.summary.parked!.ending;
     assert.ok(ending);
     assert.notEqual(ending.label, opening);
@@ -2619,61 +2622,66 @@ test("core-service-166: only the failed run's advertised shell investigation can
     };
     const target = {sessionId, kind: "investigation" as const, actionId: advertised?.id ?? "investigate:1",
       expectedRunId: parked.runId};
-    harness.stats.runs.length = 0;
-    for (const selection of [
-      {...target, kind: "ending" as const}, {...target, kind: "recovery" as const},
-      {...target, actionId: undefined}, {...target, expectedRunId: undefined},
-      {...target, actionId: "give-up"}, {...target, actionId: "investigate:99"},
-      {...target, expectedRunId: randomUUID()}, ...(!advertised ? [target] : []),
-    ]) {
-      const result = await client.command("session.control", selection);
-      assert.ok(!result.ok && result.error.code === "invalid_request", JSON.stringify(selection));
-      assert.equal((await listed()).live, false);
-    }
-    assert.equal((await listed()).turns, 1);
-    assert.equal(harness.stats.runs.length, 0);
-    assert.ok(!(await store.readStream(sessionId)).entries.some(({record}) => record.topic === "spex.session.control"));
-    unchanged(await client.expectOk("ledger.get", {}));
-    if (!advertised) {
-      t.diagnostic("The real shell advertised no investigation. Verified omission and refusal.");
-      return;
-    }
+    await t.test("core-service-166: unavailable or invalid investigation refuses before a turn", async () => {
+      harness.stats.runs.length = 0;
+      for (const selection of [
+        {...target, kind: "ending" as const}, {...target, kind: "recovery" as const},
+        {...target, actionId: undefined}, {...target, expectedRunId: undefined},
+        {...target, actionId: "give-up"}, {...target, actionId: "investigate:99"},
+        {...target, expectedRunId: randomUUID()}, ...(!advertised ? [target] : []),
+      ]) {
+        const result = await client.command("session.control", selection);
+        assert.ok(!result.ok && result.error.code === "invalid_request", JSON.stringify(selection));
+        assert.equal((await listed()).live, false);
+      }
+      assert.equal((await listed()).turns, 1);
+      assert.equal(harness.stats.runs.length, 0);
+      assert.ok(!(await store.readStream(sessionId)).entries.some(({record}) => record.topic === "spex.session.control"));
+      unchanged(await client.expectOk("ledger.get", {}));
+    });
 
-    // Read the ledger during the model call itself. A fast diagnosis
-    // cannot settle between observing the call and reading the ledger.
-    let during: CommandResults["ledger.get"] | undefined;
-    let duringTitle: string | undefined;
-    const diagnosisCall = /^You are the session Captain, investigating one run/;
-    script.rules = [
-      {match: diagnosisCall, response: {result: "", resultFor: () => {
-        during = service.ledger();
-        duringTitle = service["store"].describeSession(sessionId)?.workTitle;
-        return diagnosis;
-      }}},
-      {match: "An action just settled", response: {result: "", resultFor: (prompt) =>
-        prompt.includes(diagnosis) ? diagnosis : "The investigation failed."}},
-    ];
-    await client.expectOk("session.control", target);
-    assert.deepEqual((await settledSession(client, sessionId, 2)).parked, parked);
-    await assertControlStart(harness.dataDir, sessionId, "investigation");
-    assert.ok(during);
-    assert.equal(duringTitle, work.text);
-    assert.equal((await listed()).workTitle, work.text);
-    unchanged(during);
-    assert.ok(harness.stats.runs.some(({prompt}) => diagnosisCall.test(prompt) && prompt.includes("read-only investigation")));
-    const {records} = await client.expectOk("history.get", {sessionId});
-    assert.ok(records.some(({record}) => record.type === "turn_started" && record.turn.id === 2 &&
-      record.turn.prompt === advertised.label));
-    assert.ok(records.some(({record}) => record.type === "captain_reply" && record.turnId === 2 &&
-      record.text.includes(diagnosis)));
-    unchanged(await client.expectOk("ledger.get", {}));
+    await t.test("core-service-166: advertised investigation diagnoses without advancing and preserves failure on model refusal", async (t) => {
+      if (!advertised) {
+        t.skip("The installed Playbook shell does not advertise investigation.");
+        return;
+      }
 
-    script.rules[0] = {match: diagnosisCall, response: {result: "Diagnosis refused", status: "error"}};
-    await client.expectOk("session.control", target);
-    assert.deepEqual((await settledSession(client, sessionId, 3)).parked, parked);
-    await assertControlStart(harness.dataDir, sessionId, "investigation", 2);
-    assert.ok(client.records("session").some(({record}) => record.type === "runtime_error" && record.turnId === 3));
-    unchanged(await client.expectOk("ledger.get", {}));
+      // Read the ledger during the model call itself. A fast diagnosis
+      // cannot settle between observing the call and reading the ledger.
+      let during: CommandResults["ledger.get"] | undefined;
+      let duringTitle: string | undefined;
+      const diagnosisCall = /^You are the session Captain, investigating one run/;
+      script.rules = [
+        {match: diagnosisCall, response: {result: "", resultFor: () => {
+          during = service.ledger();
+          duringTitle = service["store"].describeSession(sessionId)?.workTitle;
+          return diagnosis;
+        }}},
+        {match: "An action just settled", response: {result: "", resultFor: (prompt) =>
+          prompt.includes(diagnosis) ? diagnosis : "The investigation failed."}},
+      ];
+      await client.expectOk("session.control", target);
+      assert.deepEqual((await settledSession(client, sessionId, 2)).parked, parked);
+      await assertControlStart(harness.dataDir, sessionId, "investigation");
+      assert.ok(during);
+      assert.equal(duringTitle, work.text);
+      assert.equal((await listed()).workTitle, work.text);
+      unchanged(during);
+      assert.ok(harness.stats.runs.some(({prompt}) => diagnosisCall.test(prompt) && prompt.includes("read-only investigation")));
+      const {records} = await client.expectOk("history.get", {sessionId});
+      assert.ok(records.some(({record}) => record.type === "turn_started" && record.turn.id === 2 &&
+        record.turn.prompt === advertised.label));
+      assert.ok(records.some(({record}) => record.type === "captain_reply" && record.turnId === 2 &&
+        record.text.includes(diagnosis)));
+      unchanged(await client.expectOk("ledger.get", {}));
+
+      script.rules[0] = {match: diagnosisCall, response: {result: "Diagnosis refused", status: "error"}};
+      await client.expectOk("session.control", target);
+      assert.deepEqual((await settledSession(client, sessionId, 3)).parked, parked);
+      await assertControlStart(harness.dataDir, sessionId, "investigation", 2);
+      assert.ok(client.records("session").some(({record}) => record.type === "runtime_error" && record.turnId === 3));
+      unchanged(await client.expectOk("ledger.get", {}));
+    });
   });
 
 test(
@@ -7771,12 +7779,14 @@ for (const bound of [false, true]) {
       const accepted = holdRecovery("acceptance"), started = holdRecovery("start"), publishing = holdRecovery("release");
       const script = failingScript();
       let retrying = false;
+      let recoveringSessionId: string | undefined;
       const {service, projectDir} = await startHarness(VALID_CONFIG, {
         script, seedCommit: true,
         // The lifecycle awaits the checkpoint before turn_started, the
         // fixture before handing the turn to Playbook, and final publication.
         captainScript: async () => { if (retrying) await started.wait(); },
         sessionStatePublished: async (session) => {
+          if (session.id !== recoveringSessionId) return;
           if (retrying && session.turnActive && session.turns === 1) await accepted.wait();
           if (!session.live && session.turns === 2) await publishing.wait();
         },
@@ -7788,9 +7798,46 @@ for (const bound of [false, true]) {
         await service.stop();
       });
       await client.open();
-      const {project, intent, session, runId, retry, original, failure} =
+      const {project, intent, session, runId, retry, failure} =
         await parkedForRecovery(client, projectDir, bound);
       const sessionId = session.id;
+      recoveringSessionId = sessionId;
+      // A second real park must retain its own summons while the target
+      // recovers: a question for linked work, a failure for a stand-in.
+      // Give it another project so both stand-ins stay current.
+      const otherDir = join(projectDir, "..", "other-project");
+      mkdirSync(otherDir);
+      execFileSync("git", ["init", "-q", otherDir]);
+      seedRepository(otherDir);
+      const otherProject = await client.expectOk("project.register", {path: otherDir});
+      const other = await client.expectOk("session.create", {projectId: otherProject.id});
+      await client.expectOk("subscribe", {channel: {kind: "session", sessionId: other.id}});
+      const failingRules = script.rules;
+      if (bound) script.rules = askingScript().rules;
+      await client.expectOk("turn.submit", {sessionId: other.id,
+        text: bound ? ASKING.request : "Keep the other run's failure in attention"});
+      const otherPark = (await settledSession(client, other.id, 1)).parked;
+      await service["sessions"].settled(other.id);
+      script.rules = failingRules;
+      assert.equal(otherPark?.reason, bound ? "question" : "failure");
+      assert.ok(otherPark.runId && otherPark.runId !== runId);
+      const original = await client.expectOk("ledger.get", {});
+      const otherEntry = original.attention.find((entry) => entry.sessionId === other.id);
+      assert.ok(otherEntry);
+      assert.deepEqual([otherEntry.band, otherEntry.kind, otherEntry.runId, otherEntry.playbookId, otherEntry.turnId],
+        ["interrupted", bound ? "question" : "failure", otherPark.runId, "code", 1]);
+      assert.ok(otherEntry.since > 0);
+      if (bound) {
+        assert.equal(otherEntry.questionExcerpt, ASKING.relay);
+        assert.equal(otherEntry.title, ASKING.request);
+        assert.equal(otherEntry.cause, undefined);
+      } else {
+        assert.ok(otherEntry.parked && otherEntry.cause);
+      }
+      assert.equal(original.badge, 2);
+      const otherUnchanged = (ledger: CommandResults["ledger.get"]) => {
+        assert.deepEqual(ledger.attention.filter((entry) => entry.sessionId === other.id), [otherEntry]);
+      };
       const selection = {sessionId, kind: "recovery", actionId: retry.id, expectedRunId: runId} as const;
       const sessions = service["sessions"];
       const counts: number[] = [];
@@ -7808,9 +7855,9 @@ for (const bound of [false, true]) {
         assert.deepEqual(sessions.activeRecovery(sessionId),
           {kind: "recovery", controlId: retry.id, runId, originTurnId: 1, ...(turnId ? {turnId} : {})});
         const ledger = await client.expectOk("ledger.get", {});
-        assert.deepEqual(ledger.attention, []);
-        assert.equal(ledger.badge, 0);
-        assert.equal(service.attentionCount(), 0);
+        assert.deepEqual(ledger.attention, [otherEntry]);
+        assert.equal(ledger.badge, 1);
+        assert.equal(service.attentionCount(), 1);
         if (intent) {
           assert.equal(ledger.intents.find((row) => row.intent.id === intent.id)?.state, "working");
           const close = await client.command("intent.close", {intentId: intent.id, as: "dropped"});
@@ -7823,7 +7870,7 @@ for (const bound of [false, true]) {
       await client.expectOk("session.control", selection);
       await accepted.reached();
       await notified(from);
-      assert.equal(counts.at(-1), 0);
+      assert.equal(counts.at(-1), 1);
       await working();
       accepted.release();
       await started.reached();
@@ -7840,9 +7887,10 @@ for (const bound of [false, true]) {
       await notified(next);
       assert.equal(sessions.activeRecovery(sessionId), undefined);
       const again = await client.expectOk("ledger.get", {});
-      assert.equal(again.badge, 1);
-      assert.equal(counts.at(-1), 1);
-      const [fresh] = again.attention;
+      assert.equal(again.badge, 2);
+      assert.equal(counts.at(-1), 2);
+      otherUnchanged(again);
+      const fresh = again.attention.find((entry) => entry.sessionId === sessionId);
       assert.ok(fresh && fresh.runId === runId && fresh.turnId === 2 && fresh.since > failure.since);
       assert.deepEqual(fresh.cause, failure.cause);
 
@@ -7857,7 +7905,10 @@ for (const bound of [false, true]) {
       await sessions.settled(sessionId);
       assert.equal(completed.parked, undefined);
       const delivered = await client.expectOk("ledger.get", {});
-      assert.deepEqual(delivered.attention.map((row) => row.kind), [bound ? "finish" : "review"]);
+      otherUnchanged(delivered);
+      assert.deepEqual(delivered.attention.filter((row) => row.sessionId === sessionId).map((row) => row.kind),
+        [bound ? "finish" : "review"]);
+      assert.equal(delivered.badge, 2);
       assert.equal(service.attentionCount(), delivered.badge);
     });
 

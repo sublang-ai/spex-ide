@@ -514,7 +514,7 @@ While a session a Boss message continues [[core-service-32](core-service.md#core
 | --- | --- |
 | first, where a `retry:<target>` action is advertised | primary Retry for one retry, invoking that exact action [[run-view-129](#run-view-129)], or primary Retry… for several, opening their choices in advertised order |
 | next, where investigation is advertised | Investigate, activating the separately named shell investigation [[run-view-205](#run-view-205)] |
-| next, where other recoveries are advertised | More options, opening every other recovery in advertised order, including reconciliation, abandonment and `jump:<stateId>` resumes identified as returns to earlier steps |
+| next, where other recoveries are advertised | More options, opening every other recovery in advertised order, including reconciliation, abandonment and `jump:<stateId>` resumes identified visually and in their accessible descriptions as returns to earlier steps |
 | last | End run [[run-view-207](#run-view-207)] |
 
 - the short buttons have equal width and height on one row, preserving their order as the pane narrows and wrapping the group only as needed, without overlap or overflow and with the same size while busy;
@@ -1353,7 +1353,7 @@ While a replayed fixture stream holds a turn active, when the abort control is a
 When fixture turn and question states, real record-folded turns and deferred submission outcomes reach the rendered run view, integration verification shall assert the composer behavior through these cases:
 
 - an active turn disables input and preserves its draft, a stale busy submission is refused without queueing, and settlement re-enables input even when a question arrived first [[run-view-8](#run-view-8)];
-- question arrival, settlement, and a pending submission's success or refusal preserve another control's focus selected by the reader [[run-view-8](#run-view-8)];
+- question arrival, an interrupted turn appearing in place, settlement, and a pending submission's success or refusal preserve the reader's selected control and draft selection [[run-view-8](#run-view-8)];
 - settlement and submission completion return unclaimed focus to the available composer, preserving its draft and selection [[run-view-8](#run-view-8)];
 - a surviving agent-editor control keeps focus through settlement, and explicit new-conversation arrival still focuses the composer [[run-view-8](#run-view-8)].
 
@@ -1439,7 +1439,7 @@ Where a replayed fixture stream ends with a playbook run standing parked on the 
 - a sole blocked or no-op retry remains visible as disabled Retry with its plain reason, and neither click nor keyboard sends a command [[run-view-204](#run-view-204)].
 - both choice lists open singly beneath the row, focus the first enabled choice or the list when all are disabled, support arrows and Enter, return focus on Escape or toggling and preserve the clicked control's focus on outside dismissal [[run-view-208](#run-view-208)].
 - one retry keeps its full long advertised label below the row and in Retry's title, while several retries draw Retry… and list every distinct full label and standing [[run-view-208](#run-view-208)] in advertised order, with no choice made on opening and no Retry where none is advertised [[run-view-204](#run-view-204)];
-- a summary publishing reconciliation, abandonment and six earlier-step resumes lists them behind More options in advertised order, identifying resumes as earlier steps, with whole wrapped labels and scrolling at the bound [[run-view-208](#run-view-208)], while no-op and blocked entries remain visible and disabled with plain reasons [[run-view-204](#run-view-204)];
+- a summary publishing reconciliation, abandonment and six earlier-step resumes lists them behind More options in advertised order, identifying resumes visibly and audibly as earlier steps, with whole wrapped labels and scrolling at the bound [[run-view-208](#run-view-208)], while no-op and blocked entries remain visible and disabled with plain reasons [[run-view-204](#run-view-204)];
 - the same fixture whose summary publishes no controls draws End run alone, no recovery or investigation, and names the composer as the way on [[run-view-128](#run-view-128)] [[run-view-204](#run-view-204)];
 - a question park carries End run and the composer without recovery or investigation [[run-view-128](#run-view-128)], and its explanation and confirmation name End run [[run-view-207](#run-view-207)] with commits, branch and conversation kept visible before and during confirmation [[run-view-210](#run-view-210)].
 - committing a single Retry, a later retry choice or a More options entry sends exactly one control naming the recovery kind, that action's exact id and the published expected run identity, rendering the runtime label verbatim in a Boss bubble, while a staged intent detaches and no intent id rides it [[run-view-129](#run-view-129)];
@@ -1529,7 +1529,7 @@ Where fixture streams cover the following entries, when each session opens from 
 | Entry | Focus |
 | --- | --- |
 | Interruption under an external writer, even with an uncertain turn | ownership notice [[run-view-91](#run-view-91)] [[run-view-125](#run-view-125)] |
-| Interruption with an uncertain turn, even with a surviving park | Restore [[run-view-91](#run-view-91)] [[run-view-110](#run-view-110)] |
+| Interruption with an uncertain turn, even with a surviving park or a chip retained from an earlier Start | Restore [[run-view-91](#run-view-91)] [[run-view-110](#run-view-110)] |
 | Interruption in history the core cannot continue | the notice with the core's reason [[run-view-91](#run-view-91)] [[run-view-33](#run-view-33)] |
 | Intent awaiting an answer | the question's incoming bubble [[run-view-91](#run-view-91)] |
 | Intent with an unacknowledged failure, recorded with its turn id or without one while the turn was open | the failure's line [[run-view-91](#run-view-91)] |

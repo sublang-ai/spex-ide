@@ -259,14 +259,14 @@ const languages = [
     options: "More options", end: "End run", keep: "Keep", earlier: "Earlier step",
     retrying: "Retrying…", investigating: "Investigating…", ending: "Ending…", working: "Working…",
     unchanged: "nothing has changed since it failed",
-    abandon: "Abandoning ends the run without recording a verdict.",
+    abandon: "Abandoning ends this engagement without recording a verdict.",
   },
   {
     locale: "zh-CN", name: "Simplified Chinese", retry: "重试", investigate: "排查",
     options: "更多选项", end: "结束运行", keep: "保留", earlier: "之前的步骤",
     retrying: "重试中…", investigating: "排查中…", ending: "结束中…", working: "执行中…",
     unchanged: "自失败以来没有任何变化",
-    abandon: "放弃后，运行将结束，且不会记录裁定。",
+    abandon: "终止本次尝试后，当前任务将结束，不会记录裁定。",
   },
 ] as const;
 type Language = (typeof languages)[number];
@@ -296,7 +296,10 @@ async function expectChoices(page: Page, actions: ParkedRunAction[], language: L
     await expect(button).toHaveAttribute("data-action-id", action.id);
     await expect(button).toHaveText(action.label);
     const item = button.locator("xpath=ancestor::li[1]");
-    if (action.id.startsWith("jump:")) await expect(item).toContainText(language.earlier);
+    if (action.id.startsWith("jump:")) {
+      await expect(item).toContainText(language.earlier);
+      await expect(button).toHaveAccessibleDescription(new RegExp(language.earlier));
+    }
     if (action.standing === "no-op" || action.standing === "blocked") {
       await expect(button).toBeDisabled();
       // The fixture's reconciliation is a no-op: the reason is readable

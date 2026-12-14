@@ -494,9 +494,10 @@ When a client sends `ledger.get`, the core service shall reply with the cross-pr
 - an interrupted entry for an intent or a session carries only facts belonging to that interruption ([DR-264](../decisions/264-what-needs-attention.md)).
   - Include the onset and, where recorded, `runId` [[core-service-32](#core-service-32)], `playbookId` and `failedStep` from the same run. The failed step is the state the run left for failure. A restore that restates the park retains its facts [[core-service-82](#core-service-82)].
   - For a question, take `questionExcerpt` from the first visible nonempty `captain_reply` in its originating turn while that question is pending, as displayed in the conversation [[run-view-9](run-view.md#run-view-9)].
-  - Strip formatting, collapse whitespace and limit the excerpt to 240 Unicode code points including a final ellipsis on truncation.
+  - Strip formatting while keeping visible literals such as angle-bracketed names and comments, collapse whitespace and limit the excerpt to 240 Unicode code points including a final ellipsis on truncation.
   - Omit the excerpt without an attributable reply, including where only raw question telemetry exists.
-  - Use the trimmed first line of the intent or opening turn as the attention title, limited to 80 Unicode code points including a final ellipsis on truncation, leaving stored text, session and work titles [[core-service-32](#core-service-32)] and finished entries unchanged.
+  - If a failure outside a park outranks a pending question or the intent still owns a stopped run, carry the park for controls separately with its reason and recorded run, playbook and turn identifiers where known. The failure keeps its own cause and onset [[core-service-46](#core-service-46)].
+  - Use the trimmed first line of the intent's display title (including attachment names when the text is empty) or the opening turn as the attention title, limited to 80 Unicode code points including a final ellipsis on truncation, leaving stored text, session and work titles [[core-service-32](#core-service-32)] and finished entries unchanged.
 - from acceptance of a recovery through settlement and release publication [[core-service-98](#core-service-98)], omit only the target run's failure from attention and its count, even if that run fails again during the turn ([DR-264](../decisions/264-what-needs-attention.md)).
   - Match the run within its session. Its intent reads Working absent another interruption, including before the turn starts and after it finishes while release is publishing.
   - A refusal, ordinary Boss turn, investigation or ending grants no such exception.
@@ -1203,18 +1204,21 @@ Where real shared-store sessions carry each recorded failure history below, when
 
 #### core-service-164
 
-When a protocol integration suite drives real-core sessions through question and failure parks with scripted agents, both inside a bound intent's turn range and as session stand-ins, it shall verify the interrupted-entry context matrix:
+When a protocol integration suite drives real-core sessions through question and failure parks with scripted agents, both inside a bound intent's turn range and as session stand-ins, it shall verify the interrupted-entry context matrix, including shared-store histories for overlapping parks and errors:
 
 | Case | Assertion |
 | --- | --- |
 | a recorded run with a known playbook and failed step | the interrupted entry carries that run's identity, playbook, failed step, original onset and cause, with no facts borrowed from a second run [[core-service-49](#core-service-49)] |
-| an attributable visible Captain relay containing Markdown, line breaks and more than 240 Unicode code points | its excerpt is plain text with collapsed whitespace and at most 240 Unicode code points including the truncation ellipsis, with supplementary characters counted once [[core-service-49](#core-service-49)] |
+| an attributable visible Captain relay containing Markdown, literal tags and comments, line breaks and more than 240 Unicode code points | its excerpt is plain text with collapsed whitespace and at most 240 Unicode code points including the truncation ellipsis, with supplementary characters counted once [[core-service-49](#core-service-49)] |
 | raw pending-question text, an unrelated Captain reply before the park or in a later turn, or hidden traffic without an attributable Captain relay | no excerpt is fabricated from those records [[core-service-49](#core-service-49)] |
 | a missing run identity, playbook, step or cause | each missing fact stays absent [[core-service-49](#core-service-49)] and an unidentified park carries no investigation [[core-service-32](#core-service-32)] |
 | a nested failure, including one under an adopted root | the summary and entry use the same current leaf trace id, with investigation offered only for its containing root [[core-service-32](#core-service-32)] [[core-service-49](#core-service-49)] |
+| an error outside a park while a question stands or a stopped run remains tied to the intent | the failure entry retains the separate control target as well as the error's own facts [[core-service-49](#core-service-49)] |
+| a restore restates a failed run and records another failure in the same turn, or records two newly failed runs together | each run keeps its own onset and identity, including when only one remains parked [[core-service-49](#core-service-49)] [[core-service-82](#core-service-82)] |
+| an attachment-only intent interrupted by a question or failure | the bounded display title names its attachments [[core-service-49](#core-service-49)] |
 | a multiline opening or intent title whose first line exceeds 80 Unicode code points | the interrupted title is the trimmed first line bounded to 80 Unicode code points including its ellipsis, while stored text, session titles, work titles and runtime turn text remain complete [[core-service-49](#core-service-49)] [[core-service-32](#core-service-32)] [[core-service-98](#core-service-98)] |
 | an answer or clarification after a question | the stand-in keeps its opening work's bounded title, rather than the answer's words [[core-service-49](#core-service-49)] |
-| a stand-in during and after a retry that fails again, an investigation or an ending | `workTitle` keeps the opening request [[core-service-32](#core-service-32)] and any stand-in keeps that work's title [[core-service-49](#core-service-49)], including after restart, while each control keeps its own text and recorded kind [[core-service-98](#core-service-98)] |
+| a stand-in during and after a retry that fails again, an advertised investigation where available, or an ending | `workTitle` keeps the opening request [[core-service-32](#core-service-32)] and any stand-in keeps that work's title [[core-service-49](#core-service-49)], including after restart, while each control keeps its own text and recorded kind [[core-service-98](#core-service-98)] |
 | an ordinary request with the same text as a control label | the request opens new work [[core-service-49](#core-service-49)] [[core-service-32](#core-service-32)] |
 | the same settled sessions after a core restart | interruption attribution, excerpts, titles, causes, onsets, order and badge are identical [[core-service-49](#core-service-49)] |
 | a finished-band entry alongside those interruptions | its title and content retain the finished band's existing contract [[core-service-49](#core-service-49)] |
@@ -1228,7 +1232,7 @@ When a protocol integration suite runs a real parked run's advertised recovery t
 - the accepted control's live kind, exact action and target run distinguish it before a runtime turn id exists, and its turn id associates it once started, with the evidence retained through full settlement [[core-service-98](#core-service-98)];
 - a second failure of the targeted run while recovery remains in flight also stays out of attention until settlement, while failures and questions attributable to other runs keep their entries, onsets, causes and badge contributions [[core-service-49](#core-service-49)];
 - settlement with the original failure still parked restores its original onset and cause, settlement after a departure and fresh failure uses the new onset and cause, and a completed recovery raises no old failure [[core-service-49](#core-service-49)];
-- an ordinary later Boss turn, investigation, ending, wrong-run control and admission refusal confer no temporary suppression of a still-standing failure [[core-service-49](#core-service-49)];
+- an ordinary later Boss turn, advertised investigation where available, ending, wrong-run control and admission refusal confer no temporary suppression of a still-standing failure [[core-service-49](#core-service-49)];
 - for linked work, attempting a dropped close during recovery while the run remains parked, or after an interruption leaves the session uncertain with that park, records no verdict and leaves the intent open [[core-service-46](#core-service-46)] [[core-service-73](#core-service-73)].
 - a restart after a cut-off recovery retains the control's recorded kind [[core-service-98](#core-service-98)] and original work title [[core-service-32](#core-service-32)] with no live suppression, and the subsequent explicit Restore reports the saved position without inventing recovery progress or changing a retained failure's onset [[core-service-49](#core-service-49)] [[core-service-82](#core-service-82)];
 - a core restart after settlement reproduces the settled ledger, and persisted records contain control-kind evidence rather than a derived attention, badge or recovery-suppression state [[core-service-49](#core-service-49)] [[core-service-98](#core-service-98)].
@@ -1430,7 +1434,7 @@ When an integration suite parks a real session's run in its recoverable failure 
 
 #### core-service-166
 
-Where a dispatched intent has a queued successor and its run is parked in failure, when the integration suite exercises investigation through the real shell over the protocol, it shall verify these cases:
+Where a dispatched intent has a queued successor and its run is parked in failure, when the integration suite exercises investigation through the real shell over the protocol, it shall verify the unavailable case on a shell without investigation and the remaining cases where the shell advertises it:
 
 | Case | Expected result |
 | --- | --- |

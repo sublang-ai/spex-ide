@@ -3338,6 +3338,7 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
       const button = action(resume.id);
       expect(button.textContent).toBe(resume.label);
       expect(button.closest("li")?.textContent).toContain("Earlier step");
+      expect(within(list).getByRole("button", { name: resume.label, description: /Earlier step/ })).toBe(button);
       expect(button.textContent).not.toContain("Earlier step");
       expect(button.querySelector(".truncate")).toBeNull();
     }
@@ -3627,7 +3628,7 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
       if (kind === "abandon") {
         expect(command).not.toHaveBeenCalled();
         expect(document.activeElement).toBe(screen.getByTestId("failed-workflow-abandon-keep"));
-        expect(screen.getByTestId("failed-workflow-abandon-ask").textContent).toBe("Abandoning ends the run without recording a verdict.");
+        expect(screen.getByTestId("failed-workflow-abandon-ask").textContent).toBe("Abandoning ends this engagement without recording a verdict.");
         expect(screen.getByTestId("failed-workflow-abandon-confirm").textContent).toBe(ABANDON.label);
         await act(async () => fireEvent.click(screen.getByTestId("failed-workflow-abandon-confirm")));
       } else await act(async () => { await Promise.resolve(); });

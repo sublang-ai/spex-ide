@@ -8,6 +8,14 @@ import { i18n } from "../i18n.js";
 import { useAppStore } from "../state/store.js";
 import { InlineConfirm } from "./InlineConfirm.js";
 
+/** The run awaiting action can predate the error that drew attention. */
+export function entryPark(entry: AttentionEntry) {
+  if (entry.controlPark) return entry.controlPark;
+  if (entry.kind === "question" || entry.parked) {
+    return { reason: entry.kind, runId: entry.runId, playbookId: entry.playbookId, turnId: entry.turnId };
+  }
+}
+
 /** A recorded park is enough, including after a restart that left no
  * cached actions. The conversation's current controls alone cannot tell
  * which intent owns the run (core-service-46). */
@@ -18,14 +26,17 @@ export function intentPark(
 ) {
   const entry = attention.find((item) => item.intentId === intentId && item.sessionId === session.id);
   if (entry) {
-    if (entry.kind !== "question" && !entry.parked) return undefined;
-    const published = session.parked?.reason === entry.kind ? session.parked.runId : undefined;
-    return { runId: entry.runId ?? published };
+    const park = entryPark(entry);
+    if (!park) return undefined;
+    const published = session.parked?.reason === park.reason ? session.parked.runId : undefined;
+    return { runId: park.runId ?? published };
   }
   // During recovery the ledger sets aside the failure. Never turn a
   // known park into an independent verdict in that interval.
-  if (session.parked && !attention.some((item) => item.sessionId === session.id &&
-      (item.parked || item.kind === "question") && item.runId === session.parked?.runId)) {
+  if (session.parked && !attention.some((item) => {
+    const park = entryPark(item);
+    return item.sessionId === session.id && park && park.runId === session.parked?.runId;
+  })) {
     return { runId: session.parked.runId };
   }
 }
