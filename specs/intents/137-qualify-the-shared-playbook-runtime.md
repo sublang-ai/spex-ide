@@ -7,7 +7,7 @@
 
 In progress (2026-12-13).
 The design is recorded in `43b28608`, `5009f660` and `e5b0e513`.
-Tasks 1–3 are complete. Task 4, verifying shell SDK supply, is next.
+Tasks 1–4 are complete. Task 5, rendering continued calls and their outcomes, is next.
 The candidate qualification is blocked on resuming active Playbook 20 jobs.
 
 ## Intent
@@ -20,7 +20,8 @@ Deliver the changes that work on the published dependency set in one pull reques
 - [x] A core that builds with the packed candidate in isolation and preserves launcher parity on the published set.
 - [x] A separate, retained compatibility report for the exact CLI and embedded SDK pair, including the previous writer.
 - [x] Runtime readiness and localized guidance verified separately from credential faults.
-- [ ] Verified shell SDK installation and run presentation, with an account of what replaces each emergency change in `node_modules` and when.
+- [x] Verified shell SDK installation, with an account of what replaces each emergency change in `node_modules` and when.
+- [ ] Verified run presentation for both Playbook contracts.
 - [ ] A tested fix or a separate evidence-backed follow-up for each of the long-session memory growth and the lock left after a crash.
 - [ ] Upgrade instructions and exact remaining steps for the published engine, compiler and IDE.
 
@@ -83,6 +84,18 @@ Follow [[release-60](../packages/release.md#release-60)] and run every case in [
 - Exercise both directions of handoff, interrupted-call recovery and nonempty job hints on host-written data.
 - Use pristine published 20.0.0 for forward migration and refusal on disposable copies of real 21-written sessions.
 - Check the upgrade instructions and report each pass, failure or unrun case with its reason and evidence location.
+
+### Shell SDK supply
+
+Separate production installs of each shell passed [[app-shell-47](../packages/app-shell.md#app-shell-47)] and [[server-shell-25](../packages/server-shell.md#server-shell-25)] on macOS arm64 with both runtime sets above.
+The desktop used Electron as Node and the server used Node. The candidate installs again omitted the incompatible compiler.
+The adapters loaded Claude SDK 0.3.325, Codex SDK 0.177.3 and OpenCode SDK 1.18.33.
+Cligent's bundled executable paths ran Claude Code 2.1.325 and Codex 0.177.3. OpenCode's external mode exercised the SDK without the operator's managed CLI.
+
+The installed Codex SDK and CLI matched the registry's 0.177.3 packages byte for byte.
+The lock now reproduces that pair and its platform packages instead of 0.166.0, replacing the `--no-save` install.
+The local Cligent 0.40.0 edits changed delegation guidance and its Claude and Codex call sites.
+The candidate's published Cligent 0.41.0 supplies the same guidance for explicit and inherited models. It replaces the patch at the coordinated floor change under [DR-262](../decisions/262-qualify-playbook-21-before-adoption.md).
 
 ### Delivery
 
