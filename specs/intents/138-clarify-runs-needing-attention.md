@@ -5,9 +5,9 @@
 
 ## Status
 
-Planned (2026-12-14) on `clarify-runs-needing-attention`.
+In progress (2026-12-14) on `clarify-runs-needing-attention`.
 The design is recorded in `00dfc7cd`, `ec33befe` and `174e7875`.
-Task 1 is next.
+Task 1 is complete and task 2 is next.
 
 ## Intent
 
@@ -17,7 +17,7 @@ Keep dependencies unchanged and leave pull request creation outside this run.
 
 ## Deliverables
 
-- [ ] The four remaining review corrections applied before implementation.
+- [x] The four remaining review corrections applied before implementation.
 - [ ] Now and Start agree with the core on the current conversation.
 - [ ] A run's controls, interruption and contribution to the attention count agree through recovery, refusal and restart.
 - [ ] The session and Dashboard share clear, accessible actions and explanations in English and Simplified Chinese.
@@ -42,3 +42,5 @@ For each task, update the affected specs before changing code and include the co
 Update both PO catalogs with each UI change under [DR-078](../decisions/078-the-interface-speaks-the-readers-language.md).
 Use the repository's affected checks [[release-43](../packages/release.md#release-43)] and explicitly select the changed browser journeys under [DR-039](../decisions/039-browser-acceptance-journeys.md), including the 320px cases in both languages.
 Record the checks and results as each task lands, reusing results for unchanged inputs.
+
+- Task 1. `npm run test:affected -- --base 57d6974d` selected only spec lint, which passed with the existing `core-service-41` warning.

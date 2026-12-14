@@ -47,4 +47,5 @@ Without an exit, holding the summons would have meant holding it forever, which 
 - An ended run cannot resume because Playbook clears its retained generation.
   Starting the command again starts a new run.
 - Where no intent was bound, the conversation and the run's history alone record what happened.
-- A session already holding an uncertain turn shows the interrupted-turn controls instead [[run-view-110](../packages/run-view.md#run-view-110)]: it is restored first, and Discard stands only where nothing was recorded ([DR-088](088-playbook-17-slc-0-12-cligent-0-27-adoption.md)).
+- A session with an uncertain turn shows the interrupted-turn controls only without an external writer [[run-view-110](../packages/run-view.md#run-view-110)].
+  Restore comes first, and Discard stands only where nothing was recorded ([DR-088](088-playbook-17-slc-0-12-cligent-0-27-adoption.md)).
