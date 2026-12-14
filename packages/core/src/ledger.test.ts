@@ -490,6 +490,35 @@ test("core-service-107: when one failed run leaves, another park and its cause s
   store.close();
 });
 
+test("core-service-107: retry re-enters work without naming the previous park", () => {
+  const { store, projectId } = newProjectStore();
+  addSession(store, projectId, "s1");
+  queueIntent(store, projectId, "N");
+  const standing = () => nextOf(fold(store, [lane("s1", projectId, false)]), projectId).next?.standing;
+  const move = (turnId: number, at: number, sessionId: string, from: string | null, to: string) =>
+    append(store, "s1", {
+      type: "captain_telemetry", topic: "playbook.trace", turnId, timestamp: at,
+      payload: { sessionId, type: "fsm.transition", payload: { from, to } },
+    });
+  beginTurn(store, "s1", 1, "run", 1000);
+  move(1, 1100, "code", "firstPhase", "failed");
+  finishTurn(store, "s1", 1, 1200);
+  beginTurn(store, "s1", 2, "other work", 2000);
+  move(2, 2100, "other", null, "work");
+  finishTurn(store, "s1", 2, 2200);
+  assert.equal(standing(), "failure-park", "another run cannot clear the failure");
+  beginTurn(store, "s1", 3, "retry", 3000);
+  move(3, 3100, "code", null, "firstPhase");
+  move(3, 3200, "code", "firstPhase", "awaitBossReply");
+  finishTurn(store, "s1", 3, 3300);
+  assert.equal(standing(), "question-park");
+  beginTurn(store, "s1", 4, "resume", 4000);
+  move(4, 4100, "code", null, "firstPhase");
+  finishTurn(store, "s1", 4, 4200);
+  assert.equal(standing(), "manual-ready");
+  store.close();
+});
+
 test("core-service-49/107: a failure never inherits an earlier failure's cause", () => {
   const { store, projectId } = newProjectStore();
   addSession(store, projectId, "s1");
@@ -3028,8 +3057,8 @@ test(
   "core-service-104: an ending the session cannot run refuses the Drop",
   { timeout: 30_000 },
   async (t) => {
-    // No decision starts a root, so the opened shell advertises no
-    // ending: nothing half-rules, and the intent stays open.
+    // With no engaged root the shell may offer an investigation.
+    // It advertises no ending, so the intent must stay open.
     const harness = await startHarness({ captainScript: parkingCaptain() });
     const client = new Client(harness.service.port());
     t.after(async () => { client.close(); await harness.service.stop(); });
@@ -3061,12 +3090,16 @@ test(
       "the run to park on its question",
     );
 
+    const listed = (await client.expectOk("session.list", {})).find((item) => item.id === session.id);
+    assert.ok(listed);
+    assert.equal(listed.parked?.ending, undefined);
     const refused = await client.command("intent.close", {
       intentId: parked.id,
       as: "dropped",
     });
     assert.ok(!refused.ok, "the close is refused with the ending's cause");
     assert.match(refused.error.message, /end its run/);
+    assert.deepEqual(await turnPrompts(client, session.id), [parked.text]);
     const after = await client.expectOk("ledger.get", {});
     assert.equal(
       after.intents.find((entry) => entry.intent.id === parked.id)?.intent

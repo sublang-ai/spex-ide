@@ -345,7 +345,7 @@ When a client sends `session.control` with a `sessionId`, a control kind and opt
 | Kind | What runs |
 | --- | --- |
 | a recovery | the named action of the session's parked run, else the first that run advertises |
-| an ending | the named control of the shell's own, else the first it advertises, which ends the run and spends no model call |
+| an ending | only the shell's advertised `give-up` control, which ends the run and spends no model call |
 
 - the core shall open the session before reading what it advertises, because the runtime is held only for a turn [[core-service-91](#core-service-91)] and a settled session holds no shell to ask;
 - a kind the opened session advertises nothing for, or a named action that session no longer advertises, shall be refused with its cause, starting no turn and releasing the runtime this command opened [[core-service-91](#core-service-91)];
@@ -494,6 +494,7 @@ When the core service derives a project's queue reading, it shall choose the old
 | none of the preceding conditions holds | `manual-ready` | available |
 
 - a run is a playbook run: the Captain shell's own machine — which an abort taken during the Captain's call moves to its failure state — parks nothing;
+- a transition naming a new state for an identified run replaces that run's previous failure or question park even when a retry omits the source state [[core-service-32](#core-service-32)];
 - a restore's report reuses the id of the turn it reports, so only a failure recorded after the report began is that turn ending failed;
 - an eligible automatic handoff [[core-service-94](#core-service-94)] is selected before publication can expose `manual-ready`, so clean settlement never flickers a Start; age still chooses next while admission is pending, and a non-verdict queue change that changes that next cancels the handoff;
 - the standing and availability are derived from the lane and intent records, never stored on an intent;
@@ -1211,6 +1212,7 @@ Where the integration suite starts project turns through real core commands with
 
 - an ordinary Captain reply carrying no typed terminal evidence starts the oldest queued intent exactly once after release and publication, using its latest queued text, while the first remains finished and unconfirmed;
 - a prose question that parks no run and permission telemetry add no hold, while an answered parked question starts the successor only after the answer turn settles and the park leaves;
+- a retry that re-enters work without naming the prior state clears only its own park, so a new question stands once every failed run has recovered [[core-service-107](#core-service-107)];
 - an unattributed turn in the project lane publishes `after-current-work` with manual start unavailable, starts no successor when it settles, and then publishes `manual-ready` with manual start available [[core-service-107](#core-service-107)];
 - a failed turn, a finished turn retaining an unparked failure condition, an aborted dispatch, an aborted follow-up after an older finish, and a reply or control settling with a question or failure park still standing start no successor; either abort leaves its conversation continuable with no recovery owed and keeps it as the current lane [[core-service-6](#core-service-6)] [[core-service-93](#core-service-93)], while a later clean attributed follow-up — one recovering a failure among them — may start one and an ending control may not;
 - a restore of an interrupted follow-up settles its report, leaves the conversation continuable and the next row `stopped`, and starts no successor, and a restore of an interrupted dispatch whose lost attempt failed turns the next row from `failed` to `stopped` and leaves its intent Queued as the stopped dispatch left it, its stamps kept, raising no finish and starting no successor [[core-service-82](#core-service-82)] [[core-service-94](#core-service-94)] [[core-service-107](#core-service-107)];
@@ -1228,7 +1230,7 @@ Where a session's scripted Captain leaves a run parked on a Boss question inside
 - that turn disposes the ended run, after which the intent reads closed dropped, `ledger.get` carries no entry for its session, and `ledger.history` lists it dropped [[core-service-49](#core-service-49)] [[core-service-50](#core-service-50)];
 - the ending turn dispatches no successor, and `ledger.get` leaves the queued successor next with standing `stopped` and manual start available after the ending and after a service restart [[core-service-49](#core-service-49)] [[core-service-94](#core-service-94)] [[core-service-107](#core-service-107)];
 - closing an intent no run stands parked for records the verdict alone and runs no further turn;
-- where the opened session advertises no ending, the close is refused with that cause, the intent stays open and its entry stands [[core-service-98](#core-service-98)];
+- where the opened session advertises no ending, even if it offers an investigation, the close is refused with that cause, no turn starts, the intent stays open and its entry stands [[core-service-98](#core-service-98)];
 - the same rule's failure park is not driven here: the harness keeps the engaged root parked on its coder's question, so no run of the session stands parked in its failure state.
 
 #### core-service-58
@@ -1361,7 +1363,7 @@ When an integration suite parks a real session's run in its recoverable failure 
 
 When an integration suite parks a real session's run in its recoverable failure state and drives it through an unnamed control, it shall verify the fallback, the continuation it leaves, and the deletion that follows [[core-service-98](#core-service-98)]:
 
-- an ending sent with no action named opens the settled session and runs the first control that shell advertises, as one turn after which the session carries no parked controls and continues [[core-service-32](#core-service-32)] [[core-service-91](#core-service-91)];
+- an investigation named as an ending is refused without starting a turn, and an unnamed ending runs the shell's advertised `give-up` as one turn after which the session carries no parked controls and continues [[core-service-32](#core-service-32)] [[core-service-91](#core-service-91)];
 - an ordinary Boss message then continues the session and its new run publishes its own park [[core-service-73](#core-service-73)] [[core-service-32](#core-service-32)];
 - deleting that session — idle, though its run stands parked — forgets what that run advertised [[core-service-70](#core-service-70)].
 
