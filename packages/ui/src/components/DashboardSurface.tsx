@@ -81,10 +81,10 @@ function actLine(entry: AttentionEntry): string | undefined {
       // the Drop that takes both, so its line names the reply alone.
       return entry.intentId
         ? i18n._("Open to reply — the run is waiting.")
-        : i18n._("Open to reply, or drop the run.");
+        : i18n._("Open to reply or choose End run.");
     case "failure":
       return entry.parked
-        ? i18n._("Open to retry or drop the run.")
+        ? i18n._("Open to retry or choose End run.")
         : i18n._("Open and send a message to pick it up.");
     default:
       // A finish carries its stats line instead: the verdict's

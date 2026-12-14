@@ -58,6 +58,7 @@ test.describe("a Boss stop", () => {
 
     const notice = page.getByTestId("failed-workflow");
     await expect(notice).toHaveAttribute("data-aborted", "true", { timeout: 30_000 });
+    await expect(notice.getByTestId("failed-workflow-what")).toContainText(/aborted at .+/);
     await expect(page.getByTestId("state-chip")).toHaveText("aborted");
     const decide = page.locator('[data-playbook="decide"]').first();
     await expect(decide.locator('[data-testid^="machine-outcome-"]').first()).toHaveAttribute("data-status", "aborted");

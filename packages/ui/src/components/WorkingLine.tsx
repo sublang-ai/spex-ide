@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// The working line (run-view-90) above the Boss composer, naming the
-// open intent the lane serves, with Drop (run-view-113): behind the
-// inline confirm, since work is underway, the intent closes dropped
-// over the protocol while the turn keeps running. The outcome lands
-// in a status line where the working line stood, and focus never
-// strands — Keep returns it to the control, a drop hands it to the
-// composer once the line has left with its control.
+// The working line (run-view-90, run-view-113). Ending a parked run
+// closes its intent in one act. A verdict alone leaves work running.
 
 import { useEffect, useRef, useState } from "react";
 import type { IntentInfo } from "@sublang/spex-core/protocol";
 
 import { i18n } from "../i18n.js";
 import { intentTitle } from "./DeliveryCard.js";
+import { EndRun, endedNote } from "./EndRun.js";
 import { InlineConfirm } from "./InlineConfirm.js";
 
 /** How long the outcome line stays. */
@@ -30,6 +26,7 @@ interface Note {
 export function WorkingLine({
   intent,
   inputAvailable,
+  ending,
   onDrop,
 }: {
   /** The newest open dispatched intent, or none: the line then yields
@@ -38,12 +35,13 @@ export function WorkingLine({
   /** Whether the conversation field is enabled; a temporary outcome
    * focus returns there only while the notice still owns it. */
   inputAvailable: boolean;
+  ending?: { runId?: string; unavailable: boolean; disabled: boolean; submit: () => Promise<void> };
   onDrop: (intent: IntentInfo) => Promise<void>;
 }) {
   const [confirming, setConfirming] = useState(false);
   const [dropping, setDropping] = useState(false);
   const [note, setNote] = useState<Note>();
-  const [refocus, setRefocus] = useState(false);
+  const [refocus, setRefocus] = useState<"control" | "composer">();
   const dropRef = useRef<HTMLButtonElement>(null);
   const noteRef = useRef<HTMLDivElement>(null);
   const pendingInputFocus = useRef(false);
@@ -51,13 +49,13 @@ export function WorkingLine({
 
   useEffect(() => {
     if (!refocus || confirming) return;
-    setRefocus(false);
-    if (dropRef.current) {
+    setRefocus(undefined);
+    if (refocus === "control" && dropRef.current) {
       dropRef.current.focus();
       return;
     }
-    // The line left with its control: the composer below is the next
-    // sensible place (DR-010 §6).
+    // A successful close retires the control, even when a later
+    // ledger read has yet to remove it from the page (run-view-113).
     const field = noteRef.current?.closest('[data-testid="captain-column"]')?.querySelector("textarea");
     if (field && !field.disabled) field.focus();
     else {
@@ -91,21 +89,23 @@ export function WorkingLine({
     setConfirming(false);
     setDropping(true);
     try {
-      await onDrop(target);
+      if (ending) await ending.submit();
+      else await onDrop(target);
       setNote({
-        text: i18n._("Dropped “{title}” — the turn keeps running.", { title }),
+        text: ending ? endedNote(title) : i18n._("Dropped “{title}” — the turn keeps running.", { title }),
       });
+      setRefocus("composer");
     } catch (cause) {
+      const reason = (cause as Error).message;
       setNote({
-        text: i18n._("Couldn't drop “{title}”: {reason}", {
-          title,
-          reason: (cause as Error).message,
-        }),
+        text: ending
+          ? i18n._("Couldn’t end the run. {reason}", { reason })
+          : i18n._("Couldn't drop “{title}”: {reason}", { title, reason }),
         failed: true,
       });
+      setRefocus("control");
     } finally {
       setDropping(false);
-      setRefocus(true);
     }
     if (noteTimer.current) clearTimeout(noteTimer.current);
     noteTimer.current = setTimeout(() => {
@@ -129,7 +129,7 @@ export function WorkingLine({
         <div
           data-testid="working-line"
           title={intent.text}
-          className="flex items-center gap-1.5 rounded-md border border-neutral-200 bg-neutral-50 px-3 py-1 text-xs text-neutral-600 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300"
+          className="flex flex-wrap items-center gap-1.5 rounded-md border border-neutral-200 bg-neutral-50 px-3 py-1 text-xs text-neutral-600 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300"
         >
           <span className="shrink-0 font-medium">
             {i18n._({
@@ -137,8 +137,18 @@ export function WorkingLine({
               comment: "label before the intent the conversation is serving",
             })}
           </span>
-          <span className="min-w-0 flex-1 truncate">{intentTitle(intent)}</span>
-          {confirming ? (
+          <span className="min-w-0 flex-1 basis-28 truncate">{intentTitle(intent)}</span>
+          {ending ? (ending.unavailable ? null : (
+            <EndRun
+              key={ending.runId ?? intent.id}
+              linked
+              testId="working-drop"
+              buttonRef={dropRef}
+              disabled={ending.disabled}
+              busy={dropping}
+              onEnd={() => void drop(intent)}
+            />
+          )) : confirming ? (
             <InlineConfirm
               question={i18n._("Drop this intent? Work is underway.")}
               confirmLabel={i18n._({
@@ -152,7 +162,7 @@ export function WorkingLine({
               onConfirm={() => void drop(intent)}
               onCancel={() => {
                 setConfirming(false);
-                setRefocus(true);
+                setRefocus("control");
               }}
             />
           ) : (

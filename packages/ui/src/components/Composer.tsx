@@ -277,6 +277,12 @@ export function Composer({
     restoreUnclaimedFocus();
   }, [awaiting, view.turnActive]);
 
+  // Start may stage the draft after the conversation has opened at
+  // Restore. The draft takes focus, but sending stays blocked (run-view-86).
+  useEffect(() => {
+    if (staged) textareaRef.current?.focus();
+  }, [staged]);
+
   // The newest queued message is the one the Boss just wrote, so the
   // frame stays at its end as the queue grows (run-view-8).
   useEffect(() => {

@@ -1,36 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// The parked-run notice (run-view-128..130, run-view-112, DR-075,
-// DR-062, DR-073, DR-075): a run standing parked on the Boss used to
-// offer nothing to activate — the only way back was prose the Boss
-// invented. The notice stands between the Captain pane and the
-// composer and says in phrases why the run stopped, what the Boss can
-// do about it outside Spex, and what each of its controls would do.
-//
-// One control per advertised action (DR-075): the run's own actions,
-// each with its own label, and no interface notion of "a retry"
-// choosing among them. An action the runtime calls a no-op or blocked
-// stays visible and disabled with its reason phrased, so the Boss can
-// see that it would do nothing rather than press it and find out.
-// Where the summary publishes no actions — a session parked before
-// this rule, or one whose controls were never captured — Drop stands
-// alone and the composer is the other door.
-//
-// Drop stands on either park and ends the run through the shell's own
-// give-up, which spends no model call, so the exit works when the
-// provider is what failed.
-//
-// Drop sends one command and no more (run-view-112): a session serving
-// an open intent is ruled on by that intent's close, which ends the run
-// on the way; one serving none takes the ending control itself.
-//
+// The parked-run notice (run-view-128). A question takes its answer
+// through the composer. Only a failed run offers recovery. Both share
+// End run with the working line and Now (DR-263).
+
 // The resumes fold (DR-117): Playbook advertises a `jump:<stateId>` for
 // every earlier step the run can re-enter, each labelled with that
 // step's description — six near-identical rows after a restart under a
 // running /shape. They stand behind one secondary control that opens
 // their list in place, each still its own control with its whole label;
-// every other action keeps its place in the row beside Drop.
+// every other action keeps its place in the row beside End run.
 //
 // The test ids read `failed-workflow`: they are held from the notice's
 // first name so the browser journeys keep their grip on it.
@@ -44,7 +24,9 @@ import type {
 } from "@sublang/spex-core/protocol";
 
 import { i18n } from "../i18n.js";
-import { causePhrase, causeStep, standingLine } from "../lib/failure-catalogue.js";
+import { standingLine } from "../lib/failure-catalogue.js";
+import { EndRun } from "./EndRun.js";
+import { failureCardLines, type FailureContext } from "./FailureCard.js";
 import { Icon } from "./Icon.js";
 
 /** A resume from an earlier step: the verb of Playbook's
@@ -58,9 +40,9 @@ function isResume(action: ParkedRunAction): boolean {
  * widens its control). The reserve is measured against the busy form in
  * a real browser (run-view-132) — which is how 5.5rem was caught coming
  * up short of a busy word by a pixel and a half, and how 6rem was caught
- * holding "Dropping…" on one platform's fonts but not on the Linux
+ * holding "Ending…" on one platform's fonts but not on the Linux
  * fonts CI renders with. It must clear the longest busy word — today
- * "Dropping…" and "Working…" — on the widest font the journey runs
+ * "Ending…" and "Working…" — on the widest font the journey runs
  * under, not on the author's. */
 const CONTROL_WIDTH = "min-w-[6.75rem]";
 
@@ -68,7 +50,7 @@ const CONTROL_WIDTH = "min-w-[6.75rem]";
  * label runs as long as the runtime's own state description ("Retry:
  * Coder is running the first coding phase: a direct implementation, a
  * new intent record, or an existing intent-record task" — 844px of
- * control in a 349px notice, with Drop pushed out of the box and the
+ * control in a 349px notice, with End run pushed out of the box and the
  * visible part of the label no longer over the control). The control
  * is therefore bounded by the notice: it yields its width (no
  * `shrink-0`), never exceeds the line it wraps onto (`max-w-full`),
@@ -91,6 +73,9 @@ export type ParkedControl = { kind: "recovery" | "ending"; actionId?: string };
 export function ParkedRun({
   reason,
   command,
+  step,
+  name,
+  linked,
   playbookId,
   state,
   parked,
@@ -106,8 +91,10 @@ export function ParkedRun({
   /** The command that started the parked run, where a configured
    * playbook names one; absent when none does (run-view-128). */
   command?: string;
-  /** The run's own playbook id, carried only where no command names
-   * it: an identifier belongs in the tooltip, never in the copy
+  step?: string;
+  name?: FailureContext["name"];
+  linked: boolean;
+  /** The run's own playbook id: an identifier belongs in the tooltip, never in the copy
    * (DR-010 §2). */
   playbookId?: string;
   /** The raw state id, which rides the notice's tooltip and never the
@@ -145,7 +132,7 @@ export function ParkedRun({
   const disabled = pending !== undefined || blocked !== undefined;
   const failed = reason === "failure";
   // Only a failure park has a recovery to advertise; a run waiting for
-  // a reply carries Drop alone, its other door being the composer.
+  // a reply carries End run alone, its other door being the composer.
   const actions = failed ? (parked?.actions ?? []) : [];
   // The row keeps the failure's own acts; the resumes fold (DR-117).
   // Both keep the summary's order.
@@ -180,7 +167,7 @@ export function ParkedRun({
     : failed
     ? "border-red-300 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300"
     : "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200";
-  // Drop and its confirm carry fixed short words, so they hold their
+  // End run and its confirm carry fixed short words, so they hold their
   // width and stay whole; only an advertised action, whose label is
   // the runtime's, yields (DR-041).
   const fixed = "shrink-0";
@@ -242,21 +229,12 @@ export function ParkedRun({
   // Why it stopped and what to do: the catalogue's phrase for the
   // cause the runtime attached, the Boss step where one exists, and
   // the standing of every control the summary published (DR-075).
-  const why = failed ? causePhrase(cause) : undefined;
-  const nextParts: string[] = [];
-  const bossStep = failed ? causeStep(cause) : undefined;
-  if (bossStep) nextParts.push(bossStep);
-  for (const action of actions) {
-    const standing = standingLine(action);
-    if (standing) nextParts.push(standing);
-  }
-  if (!failed) nextParts.push(i18n._("Answer below, or drop the run"));
-  else if (actions.length === 0) {
-    // No recovery is published, so the composer is the way on
-    // (run-view-128): the notice names it rather than leaving the
-    // reader with Drop and no account of the other door.
-    nextParts.push(i18n._("Send a message to pick it up, or drop the run"));
-  }
+  const lines = failed
+    ? failureCardLines(aborted ? {code: "aborted"} : cause, undefined, {command, step, name, actions})
+    : undefined;
+  const nextParts = lines?.next ? [lines.next] : [];
+  if (!failed) nextParts.push(i18n._("Answer below."));
+  else if (actions.length === 0) nextParts.push(i18n._("Send a message to continue."));
 
   return (
     <section
@@ -295,29 +273,19 @@ export function ParkedRun({
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <div className="min-w-0 flex-1 basis-40">
           <p data-testid="failed-workflow-what">
-            {failed && aborted
-              ? command
-                ? i18n._("The /{command} workflow is aborted.", { command })
-                : i18n._("The workflow is aborted.")
-              : failed
-              ? command
-                ? i18n._(
-                    "The /{command} workflow failed and is waiting for you.",
-                    { command },
-                  )
-                : i18n._("The workflow failed and is waiting for you.")
+            {lines ? lines.what
               : command
                 ? i18n._("The /{command} workflow is waiting for your answer.", {
                     command,
                   })
                 : i18n._("The workflow is waiting for your answer.")}
           </p>
-          {why ? (
+          {lines?.why ? (
             <p
               data-testid="failed-workflow-why"
               className="text-neutral-600 dark:text-neutral-400"
             >
-              {why}
+              {lines.why}
             </p>
           ) : null}
           {nextParts.length > 0 ? (
@@ -368,58 +336,18 @@ export function ParkedRun({
               </span>
             </button>
           )}
-          {confirming ? (
-            // DR-010 §4: ending a run is the Boss's ruling, so it
-            // asks in place. Keep backs out having sent nothing.
-            <>
-              <span data-testid="failed-workflow-confirm-ask">
-                {i18n._({
-                  id: "Drop it?",
-                  comment: "confirm: end the parked run without resuming it",
-                })}
-              </span>
-              <button
-                type="button"
-                data-testid="failed-workflow-drop-confirm"
-                disabled={disabled}
-                onClick={() =>
-                  void run("ending", {
-                    kind: "ending",
-                    ...(parked?.ending ? { actionId: parked.ending.id } : {}),
-                  })
-                }
-                className={`${CONTROL_WIDTH} ${fixed} ${controlClass}`}
-              >
-                {pending === "ending"
-                  ? i18n._("Dropping…")
-                  : i18n._({ id: "Drop", comment: "act: end the parked run" })}
-              </button>
-              <button
-                type="button"
-                data-testid="failed-workflow-drop-keep"
-                disabled={disabled}
-                onClick={() => setConfirming(false)}
-                className={`${CONTROL_WIDTH} ${fixed} ${controlClass}`}
-              >
-                {i18n._({ id: "Keep", comment: "confirm: leave the run as it is" })}
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              data-testid="failed-workflow-drop"
-              disabled={disabled}
-              title={
-                blocked ??
-                parked?.ending?.label ??
-                i18n._("End this run. It will not be resumed.")
-              }
-              onClick={() => setConfirming(true)}
-              className={`${CONTROL_WIDTH} ${fixed} ${controlClass}`}
-            >
-              {i18n._({ id: "Drop", comment: "act: end the parked run" })}
-            </button>
-          )}
+          <EndRun
+            linked={linked}
+            testId="failed-workflow-drop"
+            questionId="failed-workflow-confirm-ask"
+            disabled={disabled}
+            busy={pending === "ending"}
+            blocked={blocked}
+            onAsk={() => { setResumesOpen(false); setConfirming(true); }}
+            onCancel={() => setConfirming(false)}
+            onEnd={() => void run("ending", {kind: "ending", actionId: parked?.ending?.id})}
+            className={`${CONTROL_WIDTH} ${fixed} ${controlClass}`}
+          />
         </div>
       </div>
       {!confirming && resumesOpen && resumes.length > 0 ? (
@@ -440,7 +368,7 @@ export function ParkedRun({
       {pending !== undefined ? (
         <p className="sr-only" role="status">
           {pending === "ending"
-            ? i18n._("Dropping the workflow")
+            ? i18n._("Ending the run")
             : i18n._("Running the workflow's control")}
         </p>
       ) : null}

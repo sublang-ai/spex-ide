@@ -10,8 +10,11 @@ import { PLAYBOOK_FAILURE_CODES } from "@sublang/spex-core/protocol";
 
 import {
   FAILURE_CATALOGUE,
+  causeAdapterMessage,
+  causePlayer,
   causePhrase,
   causeStep,
+  readCause,
   readRecordFailure,
   standingLine,
   standingReason,
@@ -21,7 +24,7 @@ import {
  * is exercised with the shape its own code brings (Playbook DR-063
  * §1) without a per-code fixture. */
 const SAMPLE = {
-  required: "one-commit",
+  required: "one-descendant-commit",
   observed: "worktree-only-change",
   baselineHead: "a1b2c3d4e5f6",
   afterHead: "f6e5d4c3b2a1",
@@ -36,7 +39,7 @@ const SAMPLE = {
   reason: "the candidate stayed invalid",
   roleId: "coder",
   playerId: "dev.coder",
-  error: "HTTP 429 rate limit exceeded",
+  error: { name: "Error", message: "HTTP 429 rate limit exceeded" },
   errorCode: "rate_limited",
   playbookId: "review",
   cause: { code: "receipt-missing", evidence: { baselineHead: "a1b2c3" } },
@@ -49,16 +52,18 @@ describe("run-view-148: every Playbook failure code is phrased", () => {
       expect(row, `no catalogue row for "${code}"`).toBeTruthy();
       // The sample evidence and an absent one both have to read: a
       // record from an older runtime carries no evidence at all.
-      for (const evidence of [SAMPLE, undefined]) {
+      for (const evidence of [SAMPLE, {}, undefined]) {
         const phrase = row.phrase(evidence);
         expect(typeof phrase, code).toBe("string");
         expect(phrase.trim(), `"${code}" phrased empty`).not.toBe("");
-        // A phrase is a phrase, not a sentence (DR-069).
-        expect(phrase.endsWith("."), `"${code}" ended in a full stop`).toBe(
-          false,
-        );
+        expect(phrase, `"${code}" is not a complete sentence`).toMatch(/[.!?…]$/);
+        expect(phrase).not.toMatch(/undefined|\[object Object\]/);
         const step = row.bossStep?.(evidence);
-        if (step !== undefined) expect(step.trim()).not.toBe("");
+        if (step !== undefined) {
+          expect(step.trim()).not.toBe("");
+          expect(step).not.toMatch(/report it|try again|retry|investigate|end run/i);
+          expect(step).toMatch(/^(Commit|Recover|Squash|Restore|Sign in)\b/);
+        }
       }
     }
   });
@@ -77,7 +82,7 @@ describe("run-view-147: the phrases and their evidence", () => {
         code: "pre-existing-lost",
         evidence: { paths: { lost: ["a.ts", "b.ts"], truncated: 3 } },
       }),
-    ).toBe("Uncommitted changes you had were lost: a.ts, b.ts, … and 3 more");
+    ).toBe("Existing uncommitted changes were lost: a.ts, b.ts, … and 3 more.");
   });
 
   test("a commit with residue names the commit and what it left", () => {
@@ -89,18 +94,18 @@ describe("run-view-147: the phrases and their evidence", () => {
           paths: { uncommitted: ["a.ts"], altered: ["b.ts"] },
         },
       }),
-    ).toBe("Committed 01234567 but left changes uncommitted: a.ts, b.ts");
+    ).toBe("The step created commit 01234567 but left uncommitted changes: a.ts, b.ts.");
   });
 
   test("a missing commit says whether anything changed", () => {
-    expect(causePhrase({ code: "commit-missing" })).toBe("Committed nothing");
+    expect(causePhrase({ code: "commit-missing" })).toBe("The step did not create a commit.");
     expect(causeStep({ code: "commit-missing" })).toBeUndefined();
     expect(
       causePhrase({
         code: "commit-missing",
         evidence: { paths: { uncommitted: ["a.ts", "b.ts"] } },
       }),
-    ).toBe("Changed 2 files without committing: a.ts, b.ts");
+    ).toBe("The step changed 2 files without committing: a.ts, b.ts.");
   });
 
   test("a player failure reads in the adapter's own plain phrase, with its step", () => {
@@ -113,9 +118,9 @@ describe("run-view-147: the phrases and their evidence", () => {
       },
     };
     expect(causePhrase(cause)).toBe(
-      "coder failed: The agent's sign-in has expired — in a terminal, sign in again with that agent's CLI",
+      "coder failed: The agent's sign-in has expired — in a terminal, sign in again with that agent's CLI.",
     );
-    expect(causeStep(cause)).toBe("Sign in to coder again");
+    expect(causeStep(cause)).toBe("Sign in to coder again with its CLI.");
   });
 
   test("an adapter message no pattern knows prints as itself, with no step", () => {
@@ -170,7 +175,7 @@ describe("run-view-147: the phrases and their evidence", () => {
         },
       }),
     ).toBe(
-      "Couldn't judge the result: judge transport failed — Selected model is at capacity.",
+      "The result could not be checked: judge transport failed — Selected model is at capacity.",
     );
     // A known message still reads in its plain phrase, and an evidence
     // carrying no error leaves the reason standing alone.
@@ -180,14 +185,14 @@ describe("run-view-147: the phrases and their evidence", () => {
         evidence: { reason: "judge transport failed", error: "HTTP 429" },
       }),
     ).toBe(
-      "Couldn't judge the result: judge transport failed — The provider rate-limited the call — it can be retried",
+      "The result could not be checked: judge transport failed — The provider rate-limited the call — it can be retried.",
     );
     expect(
       causePhrase({
         code: "judge-failed",
         evidence: { reason: "judge transport failed" },
       }),
-    ).toBe("Couldn't judge the result: judge transport failed");
+    ).toBe("The result could not be checked: judge transport failed.");
   });
 
   test("a child's failure is phrased by the child's own cause", () => {
@@ -199,19 +204,84 @@ describe("run-view-147: the phrases and their evidence", () => {
           cause: { code: "aborted" },
         },
       }),
-    ).toBe("/review failed: Stopped before it finished");
+    ).toBe("/review failed: The step stopped before it finished.");
   });
 
-  test("a runtime defect names itself and asks to be reported", () => {
+  test("nested causes preserve player naming, raw adapter messages and remedies", () => {
+    const raw = "Error: OAuth session expired";
+    const cause = {
+      code: "child-failed",
+      evidence: {
+        playbookId: "review",
+        cause: {
+          code: "child-failed",
+          evidence: {
+            playbookId: "check",
+            cause: {
+              code: "player-failed",
+              evidence: { playerId: "dev.coder", error: { name: "Error", message: raw } },
+            },
+          },
+        },
+      },
+    };
+    expect(causePhrase(cause, () => "Developer")).toBe(
+      "/review failed: /check failed: Developer failed: The agent's sign-in has expired — in a terminal, sign in again with that agent's CLI.",
+    );
+    expect(causeStep(cause, () => "Developer")).toBe("Sign in to Developer again with its CLI.");
+    expect(causePlayer(cause)).toBe("dev.coder");
+    expect(causeAdapterMessage(cause)).toBe(raw);
+    expect(causePlayer({ code: "aborted" })).toBeUndefined();
+    expect(causeAdapterMessage(undefined)).toBeUndefined();
+  });
+
+  test("path evidence includes only paths, deduplicated across the named lists", () => {
+    expect(causePhrase({
+      code: "commit-residual",
+      evidence: { paths: {
+        uncommitted: ["a.ts", "", "a.ts", { content: "private content" }],
+        altered: ["a.ts", "b.ts"],
+        lost: ["unrelated.ts"],
+        truncated: -1,
+      } },
+    })).toBe("The step left uncommitted changes: a.ts, b.ts.");
+    expect(causePhrase({
+      code: "commit-missing",
+      evidence: { paths: { uncommitted: ["a.ts", "a.ts"], truncated: 2 } },
+    })).toBe("The step changed 3 files without committing: a.ts, … and 2 more.");
+  });
+
+  test("adapter evidence is optional and its bound applies inside nested and judge failures", () => {
+    expect(causePhrase({ code: "player-failed", evidence: { error: {} } })).toBe("An agent failed.");
+    expect(causeStep({ code: "player-failed", evidence: { error: {} } })).toBeUndefined();
+    const error = { name: "Error", message: "Z".repeat(121) };
+    const said = `${"Z".repeat(119)}…`;
+    expect(causePhrase({ code: "judge-failed", evidence: { error } })).toBe(`The result could not be checked: ${said}`);
+    expect(causePhrase({ code: "child-failed", evidence: {
+      cause: { code: "player-failed", evidence: { error } },
+    } })).toBe(`A nested workflow failed: An agent failed: ${said}`);
+    expect(causeStep({ code: "judge-failed", evidence: { error } })).toBeUndefined();
+  });
+
+  test("a runtime defect explains the cause without an inert reporting prompt", () => {
     const cause = { code: "runtime-defect", evidence: { reason: "no fence" } };
-    expect(causePhrase(cause)).toBe("A Playbook defect: no fence");
-    expect(causeStep(cause)).toBe("Report it");
+    expect(causePhrase(cause)).toBe("Playbook encountered an internal error: no fence.");
+    expect(causeStep(cause)).toBeUndefined();
   });
 
-  test("a code the catalogue has not met still reads", () => {
-    expect(causePhrase({ code: "some-new-code" })).toBe("some new code");
-    expect(causeStep({ code: "some-new-code" })).toBeUndefined();
-  });
+  test.each([
+    ["some-new-code", "some new code"],
+    ["constructor", "constructor"],
+    ["toString", "to string"],
+    ["__proto__", "proto"],
+  ])(
+    "an unknown code %s still reads without a remedy",
+    (code, words) => {
+      expect(causePhrase({ code })).toBe(words);
+      expect(causeStep({ code })).toBeUndefined();
+      expect(standingReason(code)).toBe(words);
+    },
+  );
 });
 
 describe("run-view-147: reading a failure off a record", () => {
@@ -237,6 +307,9 @@ describe("run-view-147: reading a failure off a record", () => {
   });
 
   test("a shape that is not a failure is dropped, never half-read", () => {
+    expect(readCause(null)).toBeUndefined();
+    expect(readCause([])).toBeUndefined();
+    expect(readCause({ code: "aborted", evidence: [] })).toEqual({ code: "aborted" });
     expect(readRecordFailure(undefined)).toBeUndefined();
     expect(readRecordFailure({ turnId: 3 })).toBeUndefined();
     expect(readRecordFailure({ cause: { code: 7 } })).toBeUndefined();

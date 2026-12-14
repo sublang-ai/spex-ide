@@ -601,6 +601,7 @@ export interface AppState extends AttachmentState {
     sessionId: string,
     kind: "recovery" | "ending",
     actionId?: string,
+    expectedRunId?: string,
   ): Promise<void>;
   /** Re-pull the one ledger fold (DR-035). */
   loadLedger(): Promise<void>;
@@ -615,7 +616,7 @@ export interface AppState extends AttachmentState {
   }): Promise<IntentInfo>;
   /** Edit a queued intent's text (DR-035: from dispatch on, history). */
   editIntent(intentId: string, text: string, attachments?: readonly MediaAsset[]): Promise<void>;
-  closeIntent(intentId: string, as: "done" | "dropped"): Promise<void>;
+  closeIntent(intentId: string, as: "done" | "dropped", expectedRunId?: string): Promise<void>;
   /** Mark a session's unread finished turn read, without opening it
    * (dashboard-55): the act reports its own refusal, so the caller
    * awaits it. */
@@ -2512,6 +2513,7 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
       sessionId: string,
       kind: "recovery" | "ending",
       actionId?: string,
+      expectedRunId?: string,
     ): Promise<void> {
       const state = get();
       const session = state.sessions.find((s) => s.id === sessionId);
@@ -2531,6 +2533,7 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
           sessionId,
           kind,
           ...(actionId !== undefined ? { actionId } : {}),
+          ...(expectedRunId !== undefined ? { expectedRunId } : {}),
         });
       } catch (cause) {
         const error = cause as { code?: string; message: string };
@@ -2664,8 +2667,10 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
       await get().loadLedger();
     },
 
-    async closeIntent(intentId, as): Promise<void> {
-      await getClient().command("intent.close", { intentId, as });
+    async closeIntent(intentId, as, expectedRunId): Promise<void> {
+      await getClient().command("intent.close", {
+        intentId, as, ...(expectedRunId !== undefined ? { expectedRunId } : {}),
+      });
       noteSpaceChange();
       await get().loadLedger();
     },

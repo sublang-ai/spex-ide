@@ -1664,7 +1664,8 @@ Where the harness boots with the demo project registered, when the journey break
 
 Where the harness renders a session with a dispatched queued intent through the served page or the real run view and intent store, when the reader takes the working line's verdict or ending control, the test suite shall verify the handoff:
 
-- the served-page journey with the demo project and scripted Captain asserts Drop for a verdict without a parked run and End run for failed and question parks, with the retained-work line [[run-view-210](#run-view-210)], cannot-resume finality and a linked dropped verdict on the ending, Keep returning focus to End run [[run-view-211](#run-view-211)], and success removing the line with the outcome announced in its place and focus in the enabled composer or the outcome notice while busy [[run-view-113](#run-view-113)] [[run-view-112](#run-view-112)];
+- the served-page journey with the demo project asserts Drop for a verdict without a parked run and uses the real Captain shell with substitute agents for failed and question parks. It verifies End run, the retained-work line [[run-view-210](#run-view-210)], cannot-resume finality and a linked dropped verdict on the ending, Keep returning focus to End run [[run-view-211](#run-view-211)], and success removing the line with the outcome announced in its place and focus in the enabled composer or the outcome notice while busy [[run-view-113](#run-view-113)] [[run-view-112](#run-view-112)];
+- the real run view sends the published run identity with the single close or unlinked ending [[run-view-112](#run-view-112)]. Escape cancels without sending and restores focus to End run [[run-view-211](#run-view-211)].
 - the record-folded busy-turn cases assert that settlement hands notice focus to the enabled composer, expiry before settlement allows ordinary readiness to focus it, and another control the reader chose keeps focus through both settlement and expiry [[run-view-113](#run-view-113)] [[run-view-8](#run-view-8)].
 
 #### run-view-118
@@ -1754,7 +1755,7 @@ Where the harness boots with the demo project registered and a scripted workflow
 - the notice names the failed command and step with its raw state in the title and stands through settlement, carrying End run with no recovery or investigation and naming the composer as the way on [[run-view-128](#run-view-128)] [[run-view-204](#run-view-204)];
 - the settled chip still reads the leaf's failure in red with its own state in the tooltip [[run-view-59](#run-view-59)];
 - Keep sends nothing [[run-view-211](#run-view-211)], and an ending the opened run cannot satisfy reports its cause with the notice, transcript and draft intact [[run-view-112](#run-view-112)] [[run-view-130](#run-view-130)];
-- at 320 pixels with the rail collapsed, End run [[run-view-207](#run-view-207)] and its retained-work line [[run-view-210](#run-view-210)] fit inside the notice without overlap or sideways page scrolling [[run-view-204](#run-view-204)] [[run-view-119](#run-view-119)].
+- at 320 pixels with the rail collapsed in both interface languages, End run [[run-view-207](#run-view-207)] and its retained-work line [[run-view-210](#run-view-210)] fit inside the notice without overlap or sideways page scrolling [[run-view-204](#run-view-204)] [[run-view-119](#run-view-119)].
 
 #### run-view-193
 

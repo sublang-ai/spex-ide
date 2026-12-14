@@ -56,6 +56,7 @@ import { RunningMark } from "./RunningMark.js";
 import { SourcesBand } from "./SourcesTabs.js";
 import { openSourceIntents } from "./ForgeItemRow.js";
 import { Icon } from "./Icon.js";
+import { EndRun, endedNote, endRun, intentPark, parkRestriction } from "./EndRun.js";
 import { InlineConfirm } from "./InlineConfirm.js";
 import { RecordRow } from "./RecordRow.js";
 import { ResizableFrame } from "./ResizableFrame.js";
@@ -740,6 +741,8 @@ function NowBand({
     session ? state.views[session.id] : undefined,
   );
   const closeIntent = store((state) => state.closeIntent);
+  const attention = store((state) => state.ledger?.attention);
+  const connected = store((state) => state.connection === "open");
   // Drop on the served intent (dashboard-41): behind the inline
   // confirm, since work is underway; the outcome line lasts six
   // seconds, and focus goes back to the control — or, once the
@@ -750,14 +753,14 @@ function NowBand({
   // read back out of: a text is no longer the same string in every
   // language (localization-4).
   const [dropNote, setDropNote] = useState<{ text: string; failed?: boolean }>();
-  const [refocusDrop, setRefocusDrop] = useState(false);
+  const [refocusDrop, setRefocusDrop] = useState<"control" | "row">();
   const dropRef = useRef<HTMLButtonElement>(null);
   const rowRef = useRef<HTMLButtonElement>(null);
   const noteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
     if (!refocusDrop || confirmDrop) return;
-    (dropRef.current ?? rowRef.current)?.focus();
-    setRefocusDrop(false);
+    (refocusDrop === "row" ? rowRef.current : dropRef.current ?? rowRef.current)?.focus();
+    setRefocusDrop(undefined);
   }, [refocusDrop, confirmDrop]);
   useEffect(
     () => () => {
@@ -808,6 +811,8 @@ function NowBand({
   // while the run's question stood (dashboard-28, DR-119).
   const title = served ? contentTitle(served.intent) : sessionWorkTitle(session);
   const playbook = view?.frames[0]?.playbookId;
+  const park = served && intentPark(attention ?? [], served.intent.id, session);
+  const restriction = park && parkRestriction(session);
 
   const drop = async () => {
     if (!served) return;
@@ -816,25 +821,25 @@ function NowBand({
     setConfirmDrop(false);
     setDropping(true);
     try {
-      // The verdict closes the intent; the session keeps its turn
-      // (dashboard-41) — History lists the drop once that turn ends.
-      await closeIntent(dropped.id, "dropped");
+      if (park) await endRun(session, dropped.id, park.runId);
+      else await closeIntent(dropped.id, "dropped");
       setDropNote({
-        text: i18n._("Dropped “{title}” — the session keeps running.", {
-          title: droppedTitle,
-        }),
+        text: park
+          ? endedNote(droppedTitle)
+          : i18n._("Dropped “{title}” — the session keeps running.", { title: droppedTitle }),
       });
+      setRefocusDrop("row");
     } catch (cause) {
+      const reason = (cause as Error).message;
       setDropNote({
-        text: i18n._("Couldn't drop “{title}”: {reason}", {
-          title: droppedTitle,
-          reason: (cause as Error).message,
-        }),
+        text: park
+          ? i18n._("Couldn’t end the run. {reason}", { reason })
+          : i18n._("Couldn't drop “{title}”: {reason}", { title: droppedTitle, reason }),
         failed: true,
       });
+      setRefocusDrop("control");
     } finally {
       setDropping(false);
-      setRefocusDrop(true);
     }
     if (noteTimer.current) clearTimeout(noteTimer.current);
     noteTimer.current = setTimeout(() => setDropNote(undefined), NOTE_MS);
@@ -885,7 +890,7 @@ function NowBand({
             })}
           </span>
         </button>
-        {served ? (
+        {served && !park ? (
           <button
             ref={dropRef}
             type="button"
@@ -910,7 +915,20 @@ function NowBand({
           </button>
         ) : null}
       </div>
-      {confirmDrop && served ? (
+      {restriction ? (
+        <div className="text-xs text-neutral-600 dark:text-neutral-400">{restriction}</div>
+      ) : park && served ? (
+        <EndRun
+          key={park.runId ?? served.intent.id}
+          linked
+          testId={`now-drop-${project.id}`}
+          confirmId={`now-drop-confirm-${project.id}`}
+          buttonRef={dropRef}
+          disabled={!connected || turnActive}
+          busy={dropping}
+          onEnd={() => void drop()}
+        />
+      ) : confirmDrop && served ? (
         <div data-testid={`now-drop-confirm-${project.id}`}>
           <InlineConfirm
             question={i18n._("Drop “{title}”? Work is underway.", { title })}
@@ -925,7 +943,7 @@ function NowBand({
             onConfirm={() => void drop()}
             onCancel={() => {
               setConfirmDrop(false);
-              setRefocusDrop(true);
+              setRefocusDrop("control");
             }}
           />
         </div>

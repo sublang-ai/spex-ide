@@ -988,6 +988,7 @@ describe("RUN-36: history the core cannot continue renders read-only", () => {
         onDismissError={() => {}}
       />,
     );
+    expect(document.activeElement).toBe(screen.getByTestId("history-notice"));
     expect(screen.getByTestId("history-notice").textContent).toContain(
       "can't be continued",
     );
@@ -2043,7 +2044,7 @@ describe("run-view-94/87: the delivery card and confirm-pulls-next", () => {
     expect(card.textContent).toContain("Published waiting row");
     expect(card.textContent).not.toContain("Unpublished earlier row");
     expect(within(card).getByTestId("resolved-next-standing").textContent).toBe(
-      "waiting — current work failed — Committed nothing",
+      "waiting — current work failed — The step did not create a commit.",
     );
     expect(within(card).queryByTestId("upnext-start")).toBeNull();
   });
@@ -2841,6 +2842,7 @@ describe("run-view-110: explicit uncertain-turn recovery", () => {
       onSubmit: vi.fn(async () => {}), onRecover: vi.fn(async () => {}),
       onStartNew: vi.fn(), onAbort: vi.fn(), onRemoveQueued: vi.fn(), onDismissError: vi.fn()};
     const rendered = render(<RunView {...props} />);
+    expect(document.activeElement).toBe(screen.getByTestId("session-external-owner"));
     expect(screen.getByTestId("session-external-owner").textContent).toContain(externalWriter === "active" ? "in use elsewhere" : "ownership is unknown");
     expect(screen.queryByTestId("session-last-active")).toBeNull();
     expect(screen.queryByTestId("history-notice")).toBeNull();
@@ -2927,6 +2929,7 @@ describe("run-view-110: explicit uncertain-turn recovery", () => {
     try {
       const restore = screen.getByRole("button", { name: "Restore" }) as HTMLButtonElement;
       // It repeats and discards nothing, so it asks nothing (run-view-110).
+      expect(document.activeElement).toBe(restore);
       expect(restore.getAttribute("title")).toBe("Nothing is repeated");
       // With no confirm between the click and the command, a repeated
       // click is what could send it twice (run-view-111).
@@ -3215,14 +3218,14 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
     // Plain words name the workflow by its command; the raw state id
     // rides the tooltip and never the copy (run-view-128, DR-010 §2).
     expect(screen.getByTestId("failed-workflow-what").textContent).toBe(
-      "The /code workflow failed and is waiting for you.",
+      "/code failed at first phase",
     );
-    expect(notice.getAttribute("title")).toBe("state: failed");
+    expect(notice.getAttribute("title")).toBe("playbook: code · state: failed");
     // Why, from the catalogue's phrase for the cause the runtime
     // attached, and what to do about it outside Spex (run-view-128,
     // DR-075) — no model composed either.
     expect(screen.getByTestId("failed-workflow-why").textContent).toBe(
-      "Committed, but left changes uncommitted: stray-1.txt",
+      "The step left uncommitted changes: stray-1.txt.",
     );
     // One control per advertised action, in the run's own labels, and
     // the no-op's reason where the what-now line names it.
@@ -3236,7 +3239,7 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
       ABANDON.label,
     ]);
     expect(screen.getByTestId("failed-workflow-next").textContent).toBe(
-      "Commit or discard what is left · Retry unresolved effect reconciliation: nothing has changed since it failed",
+      "Commit or discard the remaining changes. · Retry unresolved effect reconciliation: nothing has changed since it failed",
     );
     // A no-op stays visible and disabled, its reason in its tooltip:
     // nothing is chosen for the Boss and nothing is hidden from him.
@@ -3247,13 +3250,13 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
     expect(action(ABANDON.id).disabled).toBe(false);
     expect(
       screen.getByTestId("failed-workflow-drop").getAttribute("title"),
-    ).toBe("Stop /code");
+    ).toBe("End run");
   });
 
   test("a runtime's long label stays whole in the control and its tooltip", () => {
     // The runtime labels an action with its own state description
     // (run-view-128, DR-041): the control that carried this one grew
-    // to 844px inside a 349px notice and pushed Drop out of the box.
+    // to 844px inside a 349px notice and pushed End run out of the box.
     // It now yields with the group and ellipses the label at its
     // width — the recover journey measures that at 320px — and keeps
     // the whole of it in the tooltip: the label is still what the
@@ -3312,7 +3315,7 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
     try {
       renderFailed({ session: FOLDED });
       // Folded: the retry in its own label, the one door to the resumes,
-      // Drop with the ending's label — and no resume drawn.
+      // End run with its own label — and no resume drawn.
       expect(
         screen.getAllByTestId("failed-workflow-action").map((button) => button.getAttribute("data-action-id")),
       ).toEqual([RETRY.id]);
@@ -3321,8 +3324,8 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
       expect(toggle.textContent).toBe("Resume from an earlier step…");
       expect(toggle.getAttribute("aria-expanded")).toBe("false");
       expect(screen.queryByTestId("failed-workflow-resume-list")).toBeNull();
-      expect(screen.getByTestId("failed-workflow-drop").getAttribute("title")).toBe("Stop /shape");
-      // Retry stands before the door, and Drop after it.
+      expect(screen.getByTestId("failed-workflow-drop").getAttribute("title")).toBe("End run");
+      // Retry stands before the door, and End run after it.
       const row = [RETRY.id, "failed-workflow-resumes", "failed-workflow-drop"].map((id) =>
         id === RETRY.id ? action(id) : screen.getByTestId(id),
       );
@@ -3366,7 +3369,7 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
     }
   });
 
-  test("where the summary published no controls, Drop stands alone and the composer is the other door", () => {
+  test("where the summary published no controls, End run stands alone and the composer is the other door", () => {
     // A session parked before this rule, or one whose controls were
     // never captured (run-view-128): the notice offers no recovery it
     // cannot name, and says what does work.
@@ -3374,7 +3377,7 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
     expect(screen.queryAllByTestId("failed-workflow-action")).toEqual([]);
     expect(screen.getByTestId("failed-workflow-drop")).toBeTruthy();
     expect(screen.getByTestId("failed-workflow-next").textContent).toContain(
-      "Send a message to pick it up, or drop the run",
+      "Send a message to continue.",
     );
     expect(screen.getByTestId("boss-composer")).toBeTruthy();
   });
@@ -3389,10 +3392,10 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
       "/code failed at first phase",
     );
     expect(screen.getByTestId("failure-card-why").textContent).toBe(
-      "Committed, but left changes uncommitted: stray-1.txt",
+      "The step left uncommitted changes: stray-1.txt.",
     );
     expect(screen.getByTestId("failure-card-next").textContent).toBe(
-      "Commit or discard what is left · Retry unresolved effect reconciliation: nothing has changed since it failed",
+      "Commit or discard the remaining changes. · Retry unresolved effect reconciliation: nothing has changed since it failed",
     );
     expect(card.getAttribute("title")).toBe(
       "CODE governed outcome remains unresolved: repository-disposition-mismatch · step: firstPhase",
@@ -3439,7 +3442,7 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
     ]);
     renderFailed({ view, session: SESSION, playbooks: [CODE, DECIDE] });
     expect(screen.getByTestId("failure-card-what").textContent).toBe("/code failed at first phase");
-    expect(screen.getByTestId("failure-card-next").textContent).toBe("Commit or discard what is left");
+    expect(screen.getByTestId("failure-card-next").textContent).toBe("Commit or discard the remaining changes.");
     expect(screen.queryByTestId("failed-workflow")).toBeNull();
   });
 
@@ -3457,7 +3460,7 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
     const cards = screen.getAllByTestId("failure-card");
     expect(cards).toHaveLength(2);
     expect(within(cards[0]).getByTestId("failure-card-what").textContent).toBe("/code failed at first phase");
-    expect(within(cards[0]).getByTestId("failure-card-next").textContent).toBe("Commit or discard what is left");
+    expect(within(cards[0]).getByTestId("failure-card-next").textContent).toBe("Commit or discard the remaining changes.");
     expect(within(cards[1]).getByTestId("failure-card-what").textContent).toBe(
       same ? "/code failed at first phase" : "/decide failed at designing",
     );
@@ -3474,14 +3477,14 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
     renderFailed({ view });
     const cards = screen.getAllByTestId("failure-card");
     expect(within(cards[0]).getByTestId("failure-card-what").textContent).toBe("The workflow failed");
-    expect(within(cards[0]).getByTestId("failure-card-next").textContent).not.toContain(RECONCILE.label);
+    expect(within(cards[0]).queryByTestId("failure-card-next")).toBeNull();
     expect(within(cards[1]).getByTestId("failure-card-what").textContent).toBe("/code failed at first phase");
   });
 
   test("a question summary cannot lend its controls to a traced failure card", () => {
     renderFailed({ session: { ...PARKED, parked: { ...PARKED_FAILURE, reason: "question" } } });
     expect(screen.getByTestId("failure-card-what").textContent).toBe("/code failed at first phase");
-    expect(screen.getByTestId("failure-card-next").textContent).toBe("Commit or discard what is left");
+    expect(screen.getByTestId("failure-card-next").textContent).toBe("Commit or discard the remaining changes.");
   });
 
 
@@ -3492,7 +3495,7 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
     // sentence and the trace's own id rides the tooltip.
     renderFailed({ playbooks: [] });
     expect(screen.getByTestId("failed-workflow-what").textContent).toBe(
-      "The workflow failed and is waiting for you.",
+      "Failed at first phase",
     );
     expect(screen.getByTestId("failed-workflow").getAttribute("title")).toBe(
       "playbook: code · state: failed",
@@ -3562,7 +3565,7 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
     }
   });
 
-  test("Drop asks its confirm, and Keep backs out having sent nothing", async () => {
+  test("End run on a failed run confirms inline and Keep or Escape cancels", async () => {
     const previous = useAppStore.getState();
     const command = vi.fn(async () => ({}));
     setClientForTests({ command } as never);
@@ -3575,10 +3578,19 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
       activeSessionId: undefined,
     });
     try {
-      renderFailed();
+      renderFailed({session: {...PARKED, parked: {...PARKED_FAILURE, runId: "run-1"}}});
+      const retained = "Your commits, branch and conversation stay.";
+      const notice = screen.getByTestId("failed-workflow");
+      expect(notice.textContent).toContain(retained);
       // DR-010 §4: ending a run asks in place before it acts.
       fireEvent.click(screen.getByTestId("failed-workflow-drop"));
       expect(screen.getByTestId("failed-workflow-confirm-ask")).toBeTruthy();
+      expect(notice.textContent).toContain(retained);
+      expect(screen.getByTestId("failed-workflow-confirm-ask").textContent).toBe("This run cannot resume.");
+      expect(document.activeElement).toBe(screen.getByTestId("failed-workflow-drop-keep"));
+      fireEvent.keyDown(document.activeElement!, {key: "Escape"});
+      expect(document.activeElement).toBe(screen.getByTestId("failed-workflow-drop"));
+      fireEvent.click(screen.getByTestId("failed-workflow-drop"));
       expect(command).not.toHaveBeenCalled();
       fireEvent.click(screen.getByTestId("failed-workflow-drop-keep"));
       expect(screen.queryByTestId("failed-workflow-confirm-ask")).toBeNull();
@@ -3594,6 +3606,7 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
         sessionId: "s1",
         kind: "ending",
         actionId: "give-up",
+        expectedRunId: "run-1",
       });
     } finally {
       setClientForTests(undefined);
@@ -3710,17 +3723,17 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
     expect(screen.getAllByTestId("boss-bubble")).toHaveLength(1);
     expect(screen.getByText(/The process stopped during the first phase/)).toBeTruthy();
     expect(screen.getByTestId("failed-workflow-what").textContent).toBe(
-      "The /code workflow failed and is waiting for you.",
+      "/code failed at first phase",
     );
-    expect(screen.getByTestId("failed-workflow").getAttribute("title")).toBe("state: failed");
+    expect(screen.getByTestId("failed-workflow").getAttribute("title")).toBe("playbook: code · state: failed");
     // Why and what now, from the cause the recorded position carries
     // (run-view-147): the card at the position's place and the notice
     // phrase it alike.
-    const why = "A Playbook defect: The process stopped during this step. Review the recorded work before choosing how to continue.";
+    const why = "Playbook encountered an internal error: The process stopped during this step. Review the recorded work before choosing how to continue.";
     expect(screen.getByTestId("failed-workflow-why").textContent).toBe(why);
     expect(screen.getByTestId("failure-card-what").textContent).toBe("/code failed at first phase");
     expect(screen.getByTestId("failure-card-why").textContent).toBe(why);
-    expect(screen.getByTestId("failure-card-next").textContent).toContain("Report it");
+    expect(screen.queryByText(/Report it/)).toBeNull();
     // The controls are the ones the restore's settlement published.
     expect(
       screen.getAllByTestId("failed-workflow-action").map((button) => button.getAttribute("data-action-id")),
@@ -3826,7 +3839,7 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
     expect(screen.queryByRole("region", { name: "Interrupted turn" })).toBeNull();
   });
 
-  test("a run parked on a question carries Drop alone, and its Drop takes the verdict", async () => {
+  test("a run parked on a question carries End run alone, which also closes its intent", async () => {
     const previous = useAppStore.getState();
     const command = vi.fn(async (type: string) =>
       type === "ledger.get" ? { intents: [], attention: [], badge: 0 } : {},
@@ -3856,7 +3869,9 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
       },
     });
     try {
-      renderFailed({ view: asked });
+      renderFailed({view: asked, session: {...PARKED, parked: {
+        reason: "question", actions: [], runId: "asked-run", ending: PARKED_FAILURE.ending,
+      }}});
       const notice = screen.getByTestId("failed-workflow");
       // The park the run stands in is what the words name (DR-069):
       // no recovery answers a question, so Retry is absent rather than
@@ -3864,8 +3879,10 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
       expect(screen.getByTestId("failed-workflow-what").textContent).toBe(
         "The /code workflow is waiting for your answer.",
       );
-      expect(notice.textContent).toContain("Answer below, or drop the run");
-      expect(notice.getAttribute("title")).toBe("state: awaitBossReply");
+      expect(notice.textContent).toContain("Answer below.");
+      expect(notice.textContent).toContain("Your commits, branch and conversation stay.");
+      expect(screen.getByTestId("working-drop").textContent).toBe("End run");
+      expect(notice.getAttribute("title")).toBe("playbook: code · state: awaitBossReply");
       // No recovery answers a question, so none is drawn (run-view-128).
       expect(screen.queryAllByTestId("failed-workflow-action")).toEqual([]);
       // The composer is the question's other door (run-view-8).
@@ -3883,7 +3900,7 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
       // notice sends no control of its own.
       expect(
         command.mock.calls.filter(([type]) => type === "intent.close"),
-      ).toEqual([["intent.close", { intentId: "i1", as: "dropped" }]]);
+      ).toEqual([["intent.close", { intentId: "i1", as: "dropped", expectedRunId: "asked-run" }]]);
       expect(
         command.mock.calls.filter(([type]) => type === "session.control"),
       ).toEqual([]);

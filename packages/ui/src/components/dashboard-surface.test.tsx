@@ -342,13 +342,13 @@ describe("dashboard-1/2/3/35: the two-band attention queue", () => {
       "Open to reply — the run is waiting.",
     );
     expect(screen.getByTestId("attention-act-if").textContent).toBe(
-      "Open to retry or drop the run.",
+      "Open to retry or choose End run.",
     );
     // A failure the fold carried a cause for says why, above its act
     // line, in the catalogue's phrase (dashboard-1, DR-075); one it
     // carried none for says nothing it cannot support.
     expect(screen.getByTestId("attention-why-if").textContent).toBe(
-      "Uncommitted changes you had were lost: db/schema.sql, … and 2 more",
+      "Existing uncommitted changes were lost: db/schema.sql, … and 2 more.",
     );
     expect(screen.queryByTestId("attention-why-s6")).toBeNull();
     expect(screen.getByTestId("attention-act-s6").textContent).toBe(
@@ -494,7 +494,7 @@ describe("dashboard-1/2/3/35: the two-band attention queue", () => {
     renderSurface();
 
     expect(screen.getByTestId("attention-act-s7").textContent).toBe(
-      "Open to reply, or drop the run.",
+      "Open to reply or choose End run.",
     );
     expect(screen.queryByTestId("attention-drop-s7")).toBeNull();
   });
@@ -987,7 +987,7 @@ describe("dashboard-26/29: groups and the queue band", () => {
         manualStart: false,
         cause: { code: "commit-missing" },
       },
-      phrase: "waiting — current work failed — Committed nothing",
+      phrase: "waiting — current work failed — The step did not create a commit.",
     },
     {
       name: "previous failure",
@@ -996,7 +996,7 @@ describe("dashboard-26/29: groups and the queue band", () => {
         manualStart: true,
         cause: { code: "commit-missing" },
       },
-      phrase: "waiting — previous work failed — Committed nothing",
+      phrase: "waiting — previous work failed — The step did not create a commit.",
     },
     {
       name: "stopped work",
@@ -1838,6 +1838,164 @@ describe("dashboard-28: the Now band reads the live lane", () => {
     expect(note.getAttribute("role")).toBe("status");
     expect(note.textContent).toContain("Dropped “Fix login flow”");
     expect(document.activeElement).toBe(row);
+  });
+
+  describe("dashboard-23: the served intent's parked work", () => {
+    function parkedFixture(kind: "question" | "failure") {
+      const session = {
+        id: "s-now-park", projectId: "me/alpha-spex", projectPath: "/tmp/alpha",
+        title: "Fix login flow", createdAt: NOW - MIN, live: true,
+        turnActive: false, endedAt: null, players: [], initialVisible: [],
+        turns: 3, failed: kind === "failure", continuable: true,
+        parked: { reason: kind, runId: "r-park", actions: [], ending: { id: "give-up", label: "Stop /code" } },
+      };
+      const ledger: LedgerState = {
+        intents: [{
+          intent: info({ id: "w-now", projectId: session.projectId, text: "Fix login flow",
+            dispatched: { sessionId: session.id, turnId: 3, at: NOW - MIN } }),
+          state: "interrupted",
+        }],
+        attention: [{
+          band: "interrupted", kind, parked: true, runId: "r-park",
+          intentId: "w-now", projectId: session.projectId, sessionId: session.id,
+          title: "Fix login flow", turnId: 3, since: NOW - MIN,
+        }],
+        badge: 1,
+      };
+      return { session, ledger };
+    }
+
+    test.each(
+      (["Dashboard", "Overview"] as const).flatMap((surface) =>
+        (["question", "failure"] as const).map((kind) => ({ surface, kind }))),
+    )("$surface ends a linked $kind in one close, with cancellation, refusal and focus", async ({ surface, kind }) => {
+      const { session, ledger } = parkedFixture(kind);
+      const current = ledgerMock(ledger);
+      const accepted = commandMock.getMockImplementation()!;
+      let refuse = true;
+      commandMock.mockImplementation(async (type: string, fields) => {
+        if (type === "intent.close" && refuse) throw new Error("The parked run changed. Open the conversation again.");
+        return accepted(type, fields);
+      });
+      seed({ sessions: [session], ledger: current() });
+      if (surface === "Dashboard") renderSurface();
+      else renderOverview();
+      const now = screen.getByTestId("now-me/alpha-spex");
+      const row = screen.getByTestId("now-session-me/alpha-spex");
+      const end = () => screen.getByTestId("now-drop-me/alpha-spex");
+      expect(end().textContent).toBe("End run");
+      expect(now.textContent).toContain("Your commits, branch and conversation stay.");
+      fireEvent.click(end());
+      let confirm = screen.getByTestId("now-drop-confirm-me/alpha-spex");
+      expect(confirm.textContent).toContain("This run cannot resume. The linked intent will close as dropped.");
+      expect(now.textContent).toContain("Your commits, branch and conversation stay.");
+      let keep = within(confirm).getByRole("button", { name: "Keep" });
+      expect(document.activeElement).toBe(keep);
+      fireEvent.click(keep);
+      expect(document.activeElement).toBe(end());
+      expect(callsOf("intent.close")).toEqual([]);
+      fireEvent.click(end());
+      keep = within(screen.getByTestId("now-drop-confirm-me/alpha-spex")).getByRole("button", { name: "Keep" });
+      fireEvent.keyDown(keep, { key: "Escape" });
+      expect(screen.queryByTestId("now-drop-confirm-me/alpha-spex")).toBeNull();
+      expect(document.activeElement).toBe(end());
+      expect(callsOf("intent.close")).toEqual([]);
+
+      const timer = vi.spyOn(globalThis, "setTimeout");
+      fireEvent.click(end());
+      await act(async () => {
+        fireEvent.click(within(screen.getByTestId("now-drop-confirm-me/alpha-spex")).getByRole("button", { name: "End run" }));
+      });
+      const refusal = screen.getByTestId("now-note-me/alpha-spex");
+      expect(refusal.getAttribute("role")).toBe("status");
+      expect(refusal.textContent).toContain("The parked run changed. Open the conversation again.");
+      expect(row.getAttribute("data-intent-id")).toBe("w-now");
+      expect(document.activeElement).toBe(end());
+      const expireRefusal = timer.mock.calls.filter(([, delay]) => delay === 6_000).at(-1)?.[0];
+      expect(expireRefusal).toBeTypeOf("function");
+      act(() => (expireRefusal as () => void)());
+      expect(screen.queryByTestId("now-note-me/alpha-spex")).toBeNull();
+      expect(document.activeElement).toBe(end());
+
+      refuse = false;
+      commandMock.mockClear();
+      timer.mockClear();
+      fireEvent.click(end());
+      confirm = screen.getByTestId("now-drop-confirm-me/alpha-spex");
+      await act(async () => {
+        fireEvent.click(within(confirm).getByRole("button", { name: "End run" }));
+      });
+      expect(callsOf("intent.close")).toEqual([{ intentId: "w-now", as: "dropped", expectedRunId: "r-park" }]);
+      expect(callsOf("session.control")).toEqual([]);
+      expect(callsOf("turn.submit")).toEqual([]);
+      expect(screen.queryByTestId("now-drop-me/alpha-spex")).toBeNull();
+      expect(row.getAttribute("data-intent-id")).toBeNull();
+      expect(document.activeElement).toBe(row);
+      const outcome = screen.getByTestId("now-note-me/alpha-spex");
+      expect(outcome.getAttribute("role")).toBe("status");
+      expect(outcome.textContent).toContain("Run ended. Dropped “Fix login flow”.");
+      const expireSuccess = timer.mock.calls.filter(([, delay]) => delay === 6_000).at(-1)?.[0];
+      expect(expireSuccess).toBeTypeOf("function");
+      act(() => (expireSuccess as () => void)());
+      expect(screen.queryByTestId("now-note-me/alpha-spex")).toBeNull();
+      expect(document.activeElement).toBe(row);
+      timer.mockRestore();
+    });
+
+    test.each(
+      (["Dashboard", "Overview"] as const).flatMap((surface) =>
+        ([true, false] as const).map((discardable) => ({ surface, discardable }))),
+    )("$surface preserves an attributed park through uncertainty (discardable: $discardable)", ({ surface, discardable }) => {
+      const { session, ledger } = parkedFixture("question");
+      seed({ sessions: [{ ...session, live: false, continuable: false, parked: undefined,
+        recovery: { state: "uncertain", input: "Saved request", discardable } }], ledger });
+      if (surface === "Dashboard") renderSurface();
+      else renderOverview();
+      const now = screen.getByTestId("now-me/alpha-spex");
+      expect(screen.getByTestId("now-session-me/alpha-spex").textContent).toContain("interrupted");
+      expect(now.textContent).toContain(discardable
+        ? "Open the conversation to Restore or Discard the interrupted turn."
+        : "Open the conversation to Restore the interrupted turn.");
+      if (!discardable) expect(now.textContent).not.toContain("Discard");
+      expect(screen.queryByTestId("now-drop-me/alpha-spex")).toBeNull();
+      expect(within(now).queryByRole("button", { name: /^(Drop|End run)/ })).toBeNull();
+      expect(callsOf("intent.close")).toEqual([]);
+      // Without a park attributed to this intent, uncertainty limits
+      // session actions but does not remove the independent verdict.
+      act(() => useAppStore.setState({ ledger: { ...ledger, attention: [] } }));
+      expect(screen.getByTestId("now-drop-me/alpha-spex").textContent).toBe("Drop");
+      expect(within(now).queryByRole("button", { name: /^End run/ })).toBeNull();
+    });
+
+    test.each(["Dashboard", "Overview"] as const)("%s applies external and history restrictions without discarding independent verdicts", (surface) => {
+      const { session, ledger } = parkedFixture("failure");
+      const external = { ...session, externalWriter: "active" as const };
+      seed({ sessions: [external], ledger });
+      if (surface === "Dashboard") renderSurface();
+      else renderOverview();
+      const now = screen.getByTestId("now-me/alpha-spex");
+      expect(now.textContent).toContain("Session is in use elsewhere");
+      expect(screen.queryByTestId("now-drop-me/alpha-spex")).toBeNull();
+      // A displayed live conversation can become history-only. The
+      // core's own reason then replaces ownership and no close is offered.
+      act(() => useAppStore.setState({ sessions: [{ ...session, continuable: false,
+        continuationReason: "This recorded configuration cannot continue." }] }));
+      expect(now.textContent).toContain("This recorded configuration cannot continue.");
+      expect(screen.queryByTestId("now-drop-me/alpha-spex")).toBeNull();
+      expect(within(now).queryByRole("button", { name: /^(Drop|End run)/ })).toBeNull();
+      // Removing attribution preserves the ledger-only verdict even
+      // while the live conversation belongs to another writer.
+      act(() => useAppStore.setState({ sessions: [{ ...external, parked: undefined }],
+        ledger: { ...ledger, attention: [] } }));
+      expect(screen.getByTestId("now-drop-me/alpha-spex").textContent).toBe("Drop");
+      expect(within(now).queryByRole("button", { name: /^End run/ })).toBeNull();
+      expect(callsOf("intent.close")).toEqual([]);
+      // A non-live history-only conversation is excluded from Now.
+      act(() => useAppStore.setState({ sessions: [{ ...session, live: false,
+        continuable: false, continuationReason: "History only." }] }));
+      expect(screen.queryByTestId("now-session-me/alpha-spex")).toBeNull();
+      expect(now.textContent).toContain("Idle — no conversation yet.");
+    });
   });
 
   test("dashboard-66: serving no intent, both bands lead with the turn that opened the work, never the answer", () => {

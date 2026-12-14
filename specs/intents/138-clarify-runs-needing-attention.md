@@ -7,7 +7,7 @@
 
 In progress (2026-12-14) on `clarify-runs-needing-attention`.
 The design is recorded in `00dfc7cd`, `ec33befe` and `174e7875`.
-Tasks 1 through 7 are complete and task 8 is next.
+Tasks 1 through 8 are complete and task 9 is next.
 
 ## Intent
 
@@ -62,3 +62,6 @@ Record the checks and results as each task lands, reusing results for unchanged 
 - Task 7. Linked and standalone retries left attention from acceptance through release. Subscriber notifications and the desktop count agreed at both boundaries. A blocked close kept the intent open, and a cut-off retry restored the original failure on restart and through explicit Restore.
   Two store cases exposed a second run inheriting the first run's failure time in a shared turn. Both passed after the fold attributed each failure and its runtime errors to the run.
   The locked install passed 124 selected core tests, including six persisted-store cases and six real recovery cases. Both control tests also passed with the locally installed shell advertising investigation. The client, shell and script checks from task 6 had unchanged inputs.
+- Task 8. The session names the failed step and cause. The notice, working line and Now explain what End run keeps and confirm it inline. Drop remains a separate verdict where no run is parked.
+  A delayed ledger update exposed focus returning to a disappearing control. The regression case passed after a successful close handed focus to the outcome or composer. Start still focuses the staged draft while Restore blocks sending.
+  On the locked install, the affected UI checks passed across 39 test files, along with both catalogs, the UI build and the journey type check. All 12 selected Chromium journeys passed, including real linked question and failure endings, both languages at 320 pixels and both theme accessibility scans.

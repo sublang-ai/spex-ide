@@ -25,6 +25,7 @@ export function InlineConfirm({
     comment: "default cancel button: back out of the act",
   }),
   disabled = false,
+  testId,
   onConfirm,
   onCancel,
 }: {
@@ -33,6 +34,7 @@ export function InlineConfirm({
   confirmLabel?: string;
   cancelLabel?: string;
   disabled?: boolean;
+  testId?: string;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -51,6 +53,7 @@ export function InlineConfirm({
       {question}
       <button
         type="button"
+        data-testid={testId && `${testId}-confirm`}
         // Red one step darker than stock holds WCAG AA on the warm page
         // and the attached tint, where most confirms stand (DR-010 §7).
         className="min-h-6 rounded border border-red-300 px-1.5 py-0.5 text-red-700 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950"
@@ -61,6 +64,7 @@ export function InlineConfirm({
       </button>
       <button
         type="button"
+        data-testid={testId && `${testId}-keep`}
         // Safe default: focus lands here, Enter backs out.
         autoFocus
         className="min-h-6 rounded border border-neutral-300 px-1.5 py-0.5 hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"

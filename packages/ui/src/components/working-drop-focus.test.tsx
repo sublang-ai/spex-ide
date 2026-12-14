@@ -27,9 +27,10 @@ function record(seq: number, fields: Record<string, unknown>) {
   return { seq, record: { turnId: 1, timestamp: seq, ...fields } as unknown as TmuxPlayRecord };
 }
 
-async function dropWhileBusy() {
+async function dropWhileBusy(delayedLedger = false) {
   const command = vi.fn(async (type: string) => type === "ledger.get"
-    ? { intents: [], attention: [], badge: 0 } : {});
+    ? delayedLedger ? useAppStore.getState().ledger : { intents: [], attention: [], badge: 0 }
+    : {});
   setClientForTests({ command } as never);
   useAppStore.setState({ collapsedLanes: {}, stagedIntents: {}, ledger: {
     intents: [{ intent: { id: "drop-intent", projectId: session.projectId, text: "Drop me midway",
@@ -48,6 +49,12 @@ async function dropWhileBusy() {
   fireEvent.click(screen.getByTestId("working-drop"));
   await act(async () => fireEvent.click(screen.getByRole("button", { name: /^Drop$/ })));
   expect(command).toHaveBeenCalledWith("intent.close", { intentId: "drop-intent", as: "dropped" });
+  if (delayedLedger) {
+    // A newer ledger read can supersede the close's read and arrive
+    // after the successful command. Its update removes the old button.
+    expect(screen.getByTestId("working-line")).toBeTruthy();
+    act(() => useAppStore.setState({ ledger: { intents: [], attention: [], badge: 0 } }));
+  }
   expect(screen.queryByTestId("working-line")).toBeNull();
   const note = screen.getByTestId("working-note");
   expect(document.activeElement).toBe(note);
@@ -59,9 +66,9 @@ async function dropWhileBusy() {
   return { note, field, settle };
 }
 
-test("run-view-115: busy Drop hands notice focus to the composer when the turn settles", async () => {
+test.each([false, true])("run-view-115: busy Drop hands notice focus to the composer on settlement (late ledger %s)", async (delayedLedger) => {
   vi.useFakeTimers();
-  const { field, settle } = await dropWhileBusy();
+  const { field, settle } = await dropWhileBusy(delayedLedger);
   settle();
   expect(document.activeElement).toBe(field);
   act(() => vi.advanceTimersByTime(6_000));

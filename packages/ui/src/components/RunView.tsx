@@ -40,6 +40,7 @@ import { MediaOwnerProvider } from "./StoredMedia.js";
 import { PlayerPane } from "./PlayerPane.js";
 import { AgentSettingsPopover } from "./AgentSettings.js";
 import { sessionAgents } from "../lib/session-agents.js";
+import { endRun, intentPark, ownershipReason } from "./EndRun.js";
 import { WorkingLine } from "./WorkingLine.js";
 import { parkedRun, type MachineFrame } from "../lib/machine-frames.js";
 import type { FailureContext } from "./FailureCard.js";
@@ -97,10 +98,14 @@ function bringIntoBox(target: HTMLElement | null | undefined): void {
 
 function latestFailureCause(
   lines: readonly CaptainLine[],
+  frame?: MachineFrame,
 ): FailureCause | undefined {
   for (let index = lines.length - 1; index >= 0; index -= 1) {
     const line = lines[index];
     if (line.kind !== "status" && line.kind !== "error") continue;
+    if (frame && (line.failure?.traceSessionId !== frame.traceSessionId ||
+        line.failure.transitionCount !== frame.transitions.length ||
+        line.failure.transitionAt !== (frame.lastFired?.at ?? frame.openedAt))) continue;
     const cause = readRecordFailure(line.data)?.cause;
     if (cause) return cause;
   }
@@ -326,7 +331,7 @@ export function RunView({
   const store = useAppStore;
   const externalWriter = session.externalWriter;
   const media = useComposerAttachments(sessionAttachmentKey(session.id), { kind: "project", id: session.projectId });
-  readOnly ||= !!externalWriter;
+  readOnly ||= !!externalWriter || (session.continuable === false && !!session.continuationReason);
   // Stop animation without closing the record fold's open text segment:
   // another host can append its next delta while ownership is unknown.
   const activityView = useMemo(() => view.turnActive ? view : {
@@ -755,6 +760,12 @@ export function RunView({
   // is not the reader's business, so nothing here says "ended". Only
   // history the core cannot continue is named, with when it last spoke.
   const history = !externalWriter && readOnly && !uncertain;
+  const ownerNotice = useRef<HTMLSpanElement>(null);
+  const historyNotice = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (externalWriter) ownerNotice.current?.focus();
+    else if (history) historyNotice.current?.focus();
+  }, [session.id, externalWriter, history]);
   const loadError = view.loadError ?? (readOnly && !uncertain ? error : undefined);
   // The parked-run notice (run-view-128, DR-075, DR-073): the run the
   // stream still reports underway, standing parked on the Boss — in
@@ -764,9 +775,14 @@ export function RunView({
   // (DR-010 §2): where no configured playbook claims the run, the
   // trace's id rides the tooltip and the words name no command at
   // all, rather than dressing an id as one.
-  const parked = readOnly || uncertain
-    ? undefined
-    : parkedRun(activityView.frames);
+  const recordedPark = parkedRun(activityView.frames);
+  const parked = readOnly || uncertain ? undefined : recordedPark;
+  const attentionEntries = ledger?.attention ?? [];
+  const servedPark = workingIntent && (
+    intentPark(attentionEntries, workingIntent.intent.id, session) ??
+    (recordedPark && !attentionEntries.some((entry) => entry.sessionId === session.id)
+      ? {runId: session.parked?.runId} : undefined)
+  );
   const parkedCommand = parked
     ? playbooks?.find((entry) => entry.id === parked.frame.playbookId)?.command
     : undefined;
@@ -787,7 +803,7 @@ export function RunView({
       ...(current && session.parked?.actions ? { actions: session.parked.actions } : {}),
     };
   };
-  const failureCause = latestFailureCause(activityView.captain);
+  const failureCause = latestFailureCause(activityView.captain, parked?.frame);
   // What a card reads beyond its frame (run-view-185, run-view-186):
   // the player each step reaches, and whether a failure park is the
   // Boss's own stop.
@@ -818,12 +834,12 @@ export function RunView({
         {externalWriter ? (
           <span
             role="status"
+            ref={ownerNotice}
+            tabIndex={-1}
             data-testid="session-external-owner"
             className="text-xs text-neutral-500 dark:text-neutral-400"
           >
-            {externalWriter === "active"
-              ? i18n._("Session is in use elsewhere")
-              : i18n._("Session ownership is unknown · controls are unavailable")}
+            {ownershipReason(externalWriter)}
           </span>
         ) : history ? (
           <span
@@ -878,16 +894,17 @@ export function RunView({
             lanes={lanes}
             card={card}
           />
-          {!readOnly ? (
-            // The working line (run-view-90) with its Drop
-            // (run-view-113): the verdict closes the intent over the
-            // protocol while the turn keeps running.
-            <WorkingLine
-              intent={workingIntent?.intent}
-              inputAvailable={connected && !view.turnActive}
-              onDrop={(intent) => closeIntent(intent.id, "dropped")}
-            />
-          ) : null}
+          <WorkingLine
+            intent={workingIntent?.intent}
+            inputAvailable={connected && !view.turnActive && !readOnly && !uncertain}
+            ending={servedPark && {
+              runId: servedPark.runId,
+              unavailable: !!readOnly || uncertain,
+              disabled: !connected || !!(session.turnActive ?? view.turnActive),
+              submit: () => endRun(session, workingIntent?.intent.id, servedPark.runId),
+            }}
+            onDrop={(intent) => closeIntent(intent.id, "dropped")}
+          />
           {uncertain ? (
             <SessionRecovery
               input={session.recovery!.input}
@@ -946,9 +963,13 @@ export function RunView({
           ) : null}
           {parked ? (
             <ParkedRun
+              key={parked.frame.traceSessionId}
               reason={parked.reason}
               command={parkedCommand}
-              playbookId={parkedCommand ? undefined : parked.frame.playbookId}
+              step={parked.frame.lastFired?.from}
+              name={names}
+              linked={!!servedPark}
+              playbookId={parked.frame.playbookId}
               state={parked.frame.active ?? undefined}
               parked={session.parked}
               cause={failureCause}
@@ -956,19 +977,12 @@ export function RunView({
               connected={connected}
               turnActive={view.turnActive}
               onControl={async ({ kind, actionId }) => {
-                // Nothing else rides this turn (run-view-129,
-                // run-view-112): a staged intent detaches rather than
-                // being stamped by a control it did not ask for
-                // (run-view-86).
+                if (kind === "ending") {
+                  await endRun(session, servedPark ? workingIntent?.intent.id : undefined, servedPark?.runId);
+                  return;
+                }
                 if (staged) clearStagedIntent(session.id);
-                // One ruling, one command (run-view-112): where the
-                // session serves an open intent, the close is the whole
-                // act — the core ends the parked run and records the
-                // verdict together (core-service-46). Sending both from
-                // here would race that path.
-                const ruled = kind === "ending" ? workingIntent?.intent : undefined;
-                if (ruled) await closeIntent(ruled.id, "dropped");
-                else await submitSessionControl(session.id, kind, actionId);
+                await submitSessionControl(session.id, kind, actionId);
               }}
             />
           ) : null}
@@ -978,6 +992,8 @@ export function RunView({
                   cannot continue, and the way on; its control wraps
                   under the words in a narrow pane. */}
               <div
+                ref={historyNotice}
+                tabIndex={-1}
                 data-testid="history-notice"
                 className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900"
               >

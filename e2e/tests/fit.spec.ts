@@ -89,7 +89,7 @@ const QUEUE_FIT_CAUSE = {
   },
 };
 const QUEUE_FIT_CAUSE_PHRASE =
-  `Committed 12345678 but left changes uncommitted: ${QUEUE_FIT_PATH}`;
+  `The step created commit 12345678 but left uncommitted changes: ${QUEUE_FIT_PATH}.`;
 const QUEUE_FIT_PARKED_PHRASE =
   `waiting — current work failed — ${QUEUE_FIT_CAUSE_PHRASE}`;
 const QUEUE_FIT_FAILED_PHRASE =

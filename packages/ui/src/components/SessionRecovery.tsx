@@ -32,7 +32,7 @@ export function SessionRecovery({ input, discardable, connected, onRecover }: {
   const [error, setError] = useState<string>();
   const busy = useRef(false);
   const controls = useRef<HTMLDivElement>(null);
-  const returnFocus = useRef<Action | undefined>(undefined);
+  const returnFocus = useRef<Action | undefined>("restore");
   useEffect(() => {
     if (!confirm && returnFocus.current) {
       controls.current?.querySelector<HTMLButtonElement>(`[data-action="${returnFocus.current}"]`)?.focus();

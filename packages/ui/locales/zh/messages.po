@@ -285,10 +285,6 @@ msgstr "{count, plural, other {# 份规约}}"
 msgid "{count, plural, one {# turn} other {# turns}}"
 msgstr "{count, plural, other {# 个轮次}}"
 
-#: src/lib/failure-catalogue.ts
-msgid "{count, plural, one {Changed # file without committing} other {Changed # files without committing}}"
-msgstr "{count, plural, other {改动了 # 个文件却未提交}}"
-
 #. outline row: other packages' items citing this package
 #: src/components/SpecView.tsx
 msgid "{count, plural, one {Cited by # item in other packages} other {Cited by # items in other packages}}"
@@ -327,6 +323,10 @@ msgstr "{count, plural, other {本次调用中同一失败出现 # 次}}"
 #: src/components/FailureCard.tsx
 msgid "{count, plural, one {The same failure # time in this turn} other {The same failure # times in this turn}}"
 msgstr "{count, plural, other {本轮中同一失败出现 # 次}}"
+
+#: src/lib/failure-catalogue.ts
+msgid "{count, plural, one {The step changed # file without committing} other {The step changed # files without committing}}"
+msgstr "该步骤更改了 {count, plural, other {# 个文件}}，但未提交"
 
 #: src/components/SpecGraph.tsx
 #: src/components/SpecView.tsx
@@ -392,11 +392,6 @@ msgstr "「{group}」{count} 条"
 #: src/components/SpecItemRows.tsx
 msgid "{guard} — {standing}"
 msgstr "{guard} — {standing}"
-
-#. what failed, then what the agent said about it
-#: src/lib/failure-catalogue.ts
-msgid "{head} — {said}"
-msgstr "{head} — {said}"
 
 #: src/lib/failure-catalogue.ts
 msgid "{head} is no longer an ancestor"
@@ -570,6 +565,11 @@ msgstr "{playbookId} 状态机，当前处于 {state}"
 msgid "{player} · {step} · {span}"
 msgstr "{player} · {step} · {span}"
 
+#. the failed check's reason followed by the adapter's message
+#: src/lib/failure-catalogue.ts
+msgid "{reason} — {said}"
+msgstr "{reason} — {said}"
+
 #. a read-only placement's line after a sync: how many records came back; nothing was sent, the Space letting this account only read
 #. a read-only project's Sync tab after a sync: how many records came back; nothing was sent, the Space letting this account only read
 #: src/components/SpaceSync.tsx
@@ -589,6 +589,11 @@ msgstr "{role} 的 Player"
 #: src/lib/time.ts
 msgid "{seconds}s"
 msgstr "{seconds} 秒"
+
+#. a cause sentence with its final punctuation
+#: src/lib/failure-catalogue.ts
+msgid "{sentence}."
+msgstr "{sentence}。"
 
 #. a file size in bytes
 #: src/lib/space.ts
@@ -847,10 +852,6 @@ msgstr "再发一条消息即可继续该意图。"
 msgid "A nested workflow failed"
 msgstr "嵌套工作流失败"
 
-#: src/lib/failure-catalogue.ts
-msgid "A Playbook defect"
-msgstr "Playbook 缺陷"
-
 #: src/components/CaptainHome.tsx
 msgid "A playbook is a workflow written in plain language. Spex turns it into steps for AI to follow."
 msgstr "规程是用自然语言描述的工作流，Spex 将它转成 AI 可执行的步骤。"
@@ -871,6 +872,10 @@ msgstr "已存在名为 {id} 的 Player — 请在上方编辑。"
 #: src/components/DraftRegisterTab.tsx
 msgid "A player per role, a command and an intent"
 msgstr "每个角色一个 Player、一条命令和一个意图"
+
+#: src/lib/failure-catalogue.ts
+msgid "A read-only step changed the repository"
+msgstr "只读步骤更改了仓库"
 
 #: src/components/Composer.tsx
 msgid "A reply is needed. Answer or ask Captain to explain."
@@ -1267,8 +1272,8 @@ msgid "and {count} more"
 msgstr "另有 {count} 段会话"
 
 #: src/components/ParkedRun.tsx
-msgid "Answer below, or drop the run"
-msgstr "在下方回答，或放弃该运行"
+msgid "Answer below."
+msgstr "请在下方回复。"
 
 #: src/components/Composer.tsx
 msgid "Answer the question…"
@@ -1757,18 +1762,10 @@ msgstr "这里和 {name} 都有更改"
 msgid "changed since approval"
 msgstr "批准后已更改"
 
-#: src/lib/failure-catalogue.ts
-msgid "Changed the repository in a step that changes nothing"
-msgstr "在本不改动任何内容的步骤中改动了仓库"
-
 #. a diff's heading: the Space's version against the last version both sides shared; {name} is the Space's display name
 #: src/components/SpaceSync.tsx
 msgid "Changes at {name}"
 msgstr "{name} 上的更改"
-
-#: src/lib/failure-catalogue.ts
-msgid "Changes could not be attributed to the step"
-msgstr "更改无法归属到该步骤"
 
 #. a diff's heading: this computer's version against the last version both sides shared
 #: src/components/SpaceSync.tsx
@@ -2165,12 +2162,12 @@ msgid "Commit {folder} with your code"
 msgstr "把 {folder} 和代码一起提交"
 
 #: src/lib/failure-catalogue.ts
-msgid "Commit or discard them"
-msgstr "提交或丢弃它们"
+msgid "Commit or discard the remaining changes."
+msgstr "提交或丢弃剩余更改。"
 
 #: src/lib/failure-catalogue.ts
-msgid "Commit or discard what is left"
-msgstr "提交或丢弃剩余更改"
+msgid "Commit or discard the uncommitted changes."
+msgstr "提交或丢弃尚未提交的更改。"
 
 #. the title of the chip spex.yaml, spex.lock not committed: what to do about it and why
 #: src/components/EnvironmentSection.tsx
@@ -2183,10 +2180,6 @@ msgstr "把它们和代码一起提交，让每位成员安装相同的规约包
 msgid "committed"
 msgstr "已提交"
 
-#: src/lib/failure-catalogue.ts
-msgid "Committed {oid} but left changes uncommitted"
-msgstr "已提交 {oid}，但仍有更改未提交"
-
 #. a call's outcome: it committed one task, more remain
 #: src/lib/step-words.ts
 msgid "committed a task"
@@ -2197,18 +2190,10 @@ msgstr "已提交一项任务"
 msgid "committed an IR"
 msgstr "已提交 IR"
 
-#: src/lib/failure-catalogue.ts
-msgid "Committed nothing"
-msgstr "未做任何提交"
-
 #. a call's outcome: it committed the final task
 #: src/lib/step-words.ts
 msgid "committed the last task"
 msgstr "已提交最后一项任务"
-
-#: src/lib/failure-catalogue.ts
-msgid "Committed, but left changes uncommitted"
-msgstr "已提交，但仍有更改未提交"
 
 #. sync step's name: comparing both sides
 #: src/lib/space.ts
@@ -2504,9 +2489,10 @@ msgstr "暂时无法确认 Captain 的智能体 {agent} 是否就绪，任务还
 msgid "Couldn't drop “{title}”: {reason}"
 msgstr "无法放弃“{title}”：{reason}"
 
-#: src/lib/failure-catalogue.ts
-msgid "Couldn't judge the result"
-msgstr "无法判定结果"
+#: src/components/ProjectGroup.tsx
+#: src/components/WorkingLine.tsx
+msgid "Couldn’t end the run. {reason}"
+msgstr "无法结束运行。{reason}"
 
 #: src/components/ProjectsSurface.tsx
 #: src/components/SourcesTabs.tsx
@@ -2536,10 +2522,6 @@ msgstr "无法读取 Space：{reason}"
 #: src/components/SpaceExplorer.tsx
 msgid "Couldn't read the files: {reason}"
 msgstr "无法读取文件：{reason}"
-
-#: src/lib/failure-catalogue.ts
-msgid "Couldn't read the repository's state"
-msgstr "无法读取仓库状态"
 
 #: src/lib/labels.ts
 msgid "Couldn't reconcile the repository: {detail}"
@@ -2851,8 +2833,6 @@ msgstr "草稿产物"
 msgid "Draft: {name}"
 msgstr "草稿：{name}"
 
-#. act: end the parked run
-#. act: end the parked run
 #. confirm: close the intent as dropped
 #. confirm: close the intent as dropped
 #. verdict control: let this work go, unaccepted
@@ -2863,7 +2843,6 @@ msgstr "草稿：{name}"
 #. verdict control: let this work go, unaccepted
 #: src/components/DashboardSurface.tsx
 #: src/components/DeliveryCard.tsx
-#: src/components/ParkedRun.tsx
 #: src/components/ProjectGroup.tsx
 #: src/components/WorkingLine.tsx
 msgid "Drop"
@@ -2878,11 +2857,6 @@ msgstr "放弃“{title}”？工作正在进行中。"
 #: src/components/WorkingLine.tsx
 msgid "Drop {title}"
 msgstr "放弃 {title}"
-
-#. confirm: end the parked run without resuming it
-#: src/components/ParkedRun.tsx
-msgid "Drop it?"
-msgstr "确定放弃？"
 
 #: src/components/WorkingLine.tsx
 msgid "Drop this intent? Work is underway."
@@ -2906,17 +2880,12 @@ msgstr "已放弃“{title}” — 会话仍在运行。"
 msgid "Dropped “{title}” — the turn keeps running."
 msgstr "已放弃“{title}” — 本轮仍在运行。"
 
-#: src/components/ParkedRun.tsx
-msgid "Dropping the workflow"
-msgstr "正在放弃该工作流"
-
 #. verdict control, busy: the verdict is in flight
 #. verdict control, busy: the verdict is in flight
 #. verdict control, busy: the verdict is in flight
 #. verdict control, busy: the verdict is in flight
 #: src/components/DashboardSurface.tsx
 #: src/components/DeliveryCard.tsx
-#: src/components/ParkedRun.tsx
 #: src/components/ProjectGroup.tsx
 #: src/components/WorkingLine.tsx
 msgid "Dropping…"
@@ -3037,9 +3006,18 @@ msgstr "推理强度"
 msgid "Effort options apply to the adapter; support for this model is unverified."
 msgstr "推理强度选项适用于适配器；该模型的支持情况未验证。"
 
+#. act: end a parked run without resuming it
+#: src/components/EndRun.tsx
+msgid "End run"
+msgstr "结束运行"
+
 #: src/components/ParkedRun.tsx
-msgid "End this run. It will not be resumed."
-msgstr "结束此次运行。不会再恢复。"
+msgid "Ending the run"
+msgstr "正在结束运行"
+
+#: src/components/EndRun.tsx
+msgid "Ending…"
+msgstr "结束中…"
 
 #: src/components/DraftConversation.tsx
 msgid "Ends the turn; the transcript keeps what it got"
@@ -3098,6 +3076,10 @@ msgstr "已有项目"
 #: src/components/CaptainHome.tsx
 msgid "Existing specs: {packages, plural, one {# package} other {# packages}} · {items, plural, one {# item} other {# items}}"
 msgstr "已有规约：{packages} 个规约包 · {items} 个条目"
+
+#: src/lib/failure-catalogue.ts
+msgid "Existing uncommitted changes were lost"
+msgstr "原有的未提交更改已丢失"
 
 #. a script step's row: the exit status its command ended with
 #: src/components/MachineCard.tsx
@@ -3654,6 +3636,7 @@ msgstr "历史"
 msgid "History"
 msgstr "历史"
 
+#: src/components/EndRun.tsx
 #: src/components/RunView.tsx
 msgid "History — this session can't be continued"
 msgstr "历史 — 此会话无法继续"
@@ -3974,9 +3957,9 @@ msgstr "刚刚"
 #. confirm: keep the intent open
 #. confirm: leave the run as it is
 #: src/components/DashboardSurface.tsx
+#: src/components/EndRun.tsx
 #: src/components/EnvironmentSection.tsx
 #: src/components/NavRail.tsx
-#: src/components/ParkedRun.tsx
 #: src/components/PlaybookAuthoring.tsx
 #: src/components/ProjectGroup.tsx
 #: src/components/ProjectsSurface.tsx
@@ -4141,10 +4124,6 @@ msgstr "小写，即命令 /{id}"
 #: src/lib/compile-log.ts
 msgid "Machine"
 msgstr "状态机"
-
-#: src/lib/failure-catalogue.ts
-msgid "Made more than one commit"
-msgstr "产生了多次提交"
 
 #. link on the Playbooks tab: opens the project's Packages tab
 #: src/components/PlaybooksTab.tsx
@@ -4977,6 +4956,14 @@ msgstr "打开 Space → 文件与历史记录，找到这些项目文件后即�
 msgid "Open the Academy example"
 msgstr "打开 Academy 示例"
 
+#: src/components/EndRun.tsx
+msgid "Open the conversation to Restore or Discard the interrupted turn."
+msgstr "打开对话，恢复或丢弃中断的轮次。"
+
+#: src/components/EndRun.tsx
+msgid "Open the conversation to Restore the interrupted turn."
+msgstr "打开对话，恢复中断的轮次。"
+
 #: src/components/SourcesTabs.tsx
 msgid "Open the project's Overview"
 msgstr "打开项目的概览"
@@ -5003,12 +4990,12 @@ msgid "Open to reply — the run is waiting."
 msgstr "打开以回复 — 运行正在等待。"
 
 #: src/components/DashboardSurface.tsx
-msgid "Open to reply, or drop the run."
-msgstr "打开以回复，或放弃该运行。"
+msgid "Open to reply or choose End run."
+msgstr "打开后回复，或选择“结束运行”。"
 
 #: src/components/DashboardSurface.tsx
-msgid "Open to retry or drop the run."
-msgstr "打开以重试或放弃该运行。"
+msgid "Open to retry or choose End run."
+msgstr "打开后重试，或选择“结束运行”。"
 
 #: src/components/SpecView.tsx
 msgid "Opened {id}"
@@ -5221,6 +5208,10 @@ msgstr "放入中…"
 #: src/lib/playbook-intent.ts
 msgid "plan the development path for a request: direct implementation, or a durable decision first, delivered through a pull request when the request names a GitHub issue or asks for one"
 msgstr "为请求规划开发路径：直接实现，或先形成持久的决策；当请求指明 GitHub Issue 或要求 PR 时，经由 PR 交付"
+
+#: src/lib/failure-catalogue.ts
+msgid "Playbook encountered an internal error"
+msgstr "Playbook 遇到了内部错误"
 
 #: src/components/DraftRegisterTab.tsx
 msgid "Playbook id"
@@ -5671,8 +5662,8 @@ msgid "Records"
 msgstr "记录"
 
 #: src/lib/failure-catalogue.ts
-msgid "Recover them from your editor's history, if it keeps one"
-msgstr "若编辑器保留历史，可从中恢复"
+msgid "Recover the changes from your editor's history, if available."
+msgstr "如果编辑器保留了历史记录，请从中恢复更改。"
 
 #. spec view footer's label, before the records beside the specs
 #: src/components/SpecView.tsx
@@ -5893,11 +5884,6 @@ msgstr "仓库无法读取 — 路径还存在吗？"
 msgid "Repo-relative paths the agent may write under auto mode beyond its usual set — e.g. <0>.git</0> for commits"
 msgstr "自动模式下智能体可在常规范围之外写入的仓库相对路径 — 例如提交所需的 <0>.git</0>"
 
-#. what to do about a Playbook defect
-#: src/lib/failure-catalogue.ts
-msgid "Report it"
-msgstr "上报这个问题"
-
 #. a call's outcome: a blocker prevents fixing the failed checks
 #: src/lib/step-words.ts
 msgid "reported a blocker"
@@ -5966,10 +5952,6 @@ msgstr "解决"
 msgid "Restore"
 msgstr "恢复"
 
-#: src/lib/failure-catalogue.ts
-msgid "Restore the branch yourself"
-msgstr "自行恢复分支"
-
 #: src/state/store.ts
 msgid "Restore the interrupted turn before sending another message."
 msgstr "发送新消息前，请先恢复中断的轮次。"
@@ -5977,6 +5959,10 @@ msgstr "发送新消息前，请先恢复中断的轮次。"
 #: src/components/RunView.tsx
 msgid "Restore the interrupted turn before sending."
 msgstr "发送前请先恢复中断的轮次。"
+
+#: src/lib/failure-catalogue.ts
+msgid "Restore the previous branch history."
+msgstr "恢复之前的分支历史。"
 
 #: src/components/SessionRecovery.tsx
 msgid "Restoring…"
@@ -6085,10 +6071,6 @@ msgstr "复审修改"
 msgid "Reviewed"
 msgstr "已审阅"
 
-#: src/lib/failure-catalogue.ts
-msgid "Rewrote history"
-msgstr "重写了历史"
-
 #: src/components/CompileBand.tsx
 msgid "roles: {roles}"
 msgstr "角色：{roles}"
@@ -6097,6 +6079,10 @@ msgstr "角色：{roles}"
 #: src/lib/agent-cards.ts
 msgid "Run codex login, or set <0>OPENAI_API_KEY</0> (an official OpenAI key)."
 msgstr "运行 codex login 登录，或设置 <0>OPENAI_API_KEY</0>（需要 OpenAI 官方 key）。"
+
+#: src/components/EndRun.tsx
+msgid "Run ended. Dropped “{title}”."
+msgstr "运行已结束。已放弃“{title}”。"
 
 #. a status word: at work now
 #. a status word: at work now
@@ -6298,8 +6284,8 @@ msgid "Send"
 msgstr "发送"
 
 #: src/components/ParkedRun.tsx
-msgid "Send a message to pick it up, or drop the run"
-msgstr "发送消息以接续，或放弃该运行"
+msgid "Send a message to continue."
+msgstr "发送消息以继续。"
 
 #. queue this message behind the work in flight
 #: src/components/DraftConversation.tsx
@@ -6383,11 +6369,11 @@ msgstr "会话文件"
 msgid "session history"
 msgstr "会话历史"
 
-#: src/components/RunView.tsx
+#: src/components/EndRun.tsx
 msgid "Session is in use elsewhere"
 msgstr "会话正在别处使用"
 
-#: src/components/RunView.tsx
+#: src/components/EndRun.tsx
 msgid "Session ownership is unknown · controls are unavailable"
 msgstr "会话归属未知 · 操作不可用"
 
@@ -6599,8 +6585,8 @@ msgid "Sign in by running claude in a terminal, or set <0>ANTHROPIC_API_KEY</0>.
 msgstr "在终端运行 claude 登录，或设置 <0>ANTHROPIC_API_KEY</0>。"
 
 #: src/lib/failure-catalogue.ts
-msgid "Sign in to {who} again"
-msgstr "重新登录 {who}"
+msgid "Sign in to {who} again with its CLI."
+msgstr "使用 {who} 的 CLI 重新登录。"
 
 #. the sign-in card's title: its act, wherever the card stands
 #: src/components/SpaceSignIn.tsx
@@ -6850,8 +6836,8 @@ msgid "spex.yaml, spex.lock not committed"
 msgstr "spex.yaml、spex.lock 未提交"
 
 #: src/lib/failure-catalogue.ts
-msgid "Squash or reset them yourself"
-msgstr "自行压缩或重置这些提交"
+msgid "Squash the commits into one."
+msgstr "将这些提交压缩为一个。"
 
 #. a playbook row in place of its roles: it does not run, and why
 #: src/components/PlaybookCard.tsx
@@ -6983,10 +6969,6 @@ msgstr "步骤：{state}"
 #: src/components/SpaceSync.tsx
 msgid "Stop"
 msgstr "停止"
-
-#: src/lib/failure-catalogue.ts
-msgid "Stopped before it finished"
-msgstr "未完成即被停止"
 
 #. the Stop control, while the stop is in flight
 #: src/components/SpaceSync.tsx
@@ -7166,14 +7148,6 @@ msgid "Tests verifying the two kinds above"
 msgstr "验证上面两类行为的测试"
 
 #: src/components/ParkedRun.tsx
-msgid "The /{command} workflow failed and is waiting for you."
-msgstr "/{command} 工作流失败，正在等待你处理。"
-
-#: src/components/ParkedRun.tsx
-msgid "The /{command} workflow is aborted."
-msgstr "/{command} 流程已中止。"
-
-#: src/components/ParkedRun.tsx
 msgid "The /{command} workflow is waiting for your answer."
 msgstr "/{command} 工作流正在等待你的答复。"
 
@@ -7327,6 +7301,18 @@ msgstr "示例所基于的原始文稿"
 msgid "the reload failed"
 msgstr "重新加载失败"
 
+#: src/lib/failure-catalogue.ts
+msgid "The repository changes could not be attributed to this step."
+msgstr "无法确定仓库更改是否由该步骤产生。"
+
+#: src/lib/failure-catalogue.ts
+msgid "The repository state could not be read."
+msgstr "无法读取仓库状态。"
+
+#: src/lib/failure-catalogue.ts
+msgid "The result could not be checked"
+msgstr "无法检查结果"
+
 #: src/components/SpecEditor.tsx
 msgid "the save failed"
 msgstr "保存失败"
@@ -7346,8 +7332,32 @@ msgid "The Spex window and its core speak different protocol versions — restar
 msgstr "Spex 窗口与其核心的协议版本不一致 — 请重启应用（或更新 Spex）来修复。"
 
 #: src/lib/failure-catalogue.ts
-msgid "The step left no record of what it changed"
-msgstr "该步骤没有留下任何更改记录"
+msgid "The step created commit {oid} but left uncommitted changes"
+msgstr "该步骤创建了提交 {oid}，但仍有未提交的更改"
+
+#: src/lib/failure-catalogue.ts
+msgid "The step created more than one commit."
+msgstr "该步骤创建了多个提交。"
+
+#: src/lib/failure-catalogue.ts
+msgid "The step did not create a commit."
+msgstr "该步骤未创建提交。"
+
+#: src/lib/failure-catalogue.ts
+msgid "The step left no record of its repository changes."
+msgstr "该步骤未记录它对仓库所做的更改。"
+
+#: src/lib/failure-catalogue.ts
+msgid "The step left uncommitted changes"
+msgstr "该步骤留下了未提交的更改"
+
+#: src/lib/failure-catalogue.ts
+msgid "The step rewrote branch history"
+msgstr "该步骤改写了分支历史"
+
+#: src/lib/failure-catalogue.ts
+msgid "The step stopped before it finished."
+msgstr "该步骤尚未完成便已停止。"
 
 #. What the Claude card says is missing; {host} is a host name, kept as it is
 #: src/lib/agent-cards.ts
@@ -7369,14 +7379,6 @@ msgstr "上传返回了无效的字节偏移量。"
 #: src/components/FailureCard.tsx
 msgid "The workflow failed"
 msgstr "工作流失败"
-
-#: src/components/ParkedRun.tsx
-msgid "The workflow failed and is waiting for you."
-msgstr "工作流失败，正在等待你处理。"
-
-#: src/components/ParkedRun.tsx
-msgid "The workflow is aborted."
-msgstr "流程已中止。"
 
 #: src/components/ParkedRun.tsx
 msgid "The workflow is waiting for your answer."
@@ -7525,6 +7527,14 @@ msgstr "本项目的规约包"
 #: src/components/ProjectGroup.tsx
 msgid "This record is not in the project's specs tree"
 msgstr "此记录不在项目的 specs 目录树中"
+
+#: src/components/EndRun.tsx
+msgid "This run cannot resume."
+msgstr "此运行将无法继续。"
+
+#: src/components/EndRun.tsx
+msgid "This run cannot resume. The linked intent will close as dropped."
+msgstr "此运行将无法继续。关联意图将记为已放弃并关闭。"
 
 #: src/components/DeliveryCard.tsx
 msgid "This session has ended — the replay is read-only"
@@ -7683,10 +7693,6 @@ msgstr "不可用"
 #: src/components/ProjectsSurface.tsx
 msgid "uncommitted changes"
 msgstr "未提交的更改"
-
-#: src/lib/failure-catalogue.ts
-msgid "Uncommitted changes you had were lost"
-msgstr "你原有的未提交更改已丢失"
 
 #. a return line's tag: no outcome was accepted for the call
 #: src/components/CallLines.tsx
@@ -8119,6 +8125,10 @@ msgstr "已写入，但这些角色仍指定官方模型名："
 #: src/components/SpaceSync.tsx
 msgid "Your changes are saved; nothing is sent to {name} yet"
 msgstr "你的更改已保存；尚未向 {name} 发送任何内容"
+
+#: src/components/EndRun.tsx
+msgid "Your commits, branch and conversation stay."
+msgstr "你的提交、分支和对话都会保留。"
 
 #: src/components/CaptainHome.tsx
 msgid "Your config file has errors — playbooks are unavailable."
