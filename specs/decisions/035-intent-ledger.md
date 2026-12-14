@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted (2026-08-28); revised (2026-09-02).
+Accepted (2026-08-28), revised (2026-12-13).
 Amends [DR-009](009-at-hand-interaction.md), [DR-011](011-project-workspace.md).
 Amended by [DR-036](036-file-state-store.md), [DR-038](038-history-is-done-work.md), [DR-051](051-runtime-held-for-a-turn.md), [DR-059](059-issue-delivery-through-dev.md), [DR-062](062-ending-a-failed-workflow.md), [DR-066](066-every-summons-has-a-door.md), [DR-077](077-up-next-is-a-committed-queue.md), [DR-085](085-boss-talks-through-captain.md), [DR-103](103-the-home-and-its-groups.md), [DR-119](119-an-answer-continues-its-intent.md), [DR-134](134-execution-ownership.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md).
 
@@ -69,7 +69,9 @@ There is no priority field to groom and no link between intents.
 
 **Dispatch is sending, into the lane that exists.**
 Start on the next intent, or on any queued intent from its row's menu ([DR-103](103-the-home-and-its-groups.md)), stages its text into the composer of the project's current conversation, focused, or of the start tab where none exists, where sending creates the session in the same motion [[run-view-26](../packages/run-view.md#run-view-26)] ([DR-051](051-runtime-held-for-a-turn.md)).
-Reusing the current conversation is the default policy: the lane's accumulated Captain and player context is the point of a session, and a fine-grained intent must not pay a cold start; a fresh lane is the start tab.
+Reusing the current conversation by default keeps the Captain's context across intents.
+Playbook determines which player conversations continue ([DR-045](045-unified-session-storage.md)).
+Sending from the start tab creates a fresh conversation.
 The Boss reads, appends context, and presses Enter: the submission carries the intent's id, keeping the Boss the sender of every turn and Spex free of orchestration semantics ([DR-003](003-runtime-reuse.md)).
 The staged text wears the intent's chip; emptying the composer or dismissing the chip detaches the id, and sending then stamps nothing — the intent simply stays queued.
 The dispatch binds when the turn starts, not when Enter falls: a submission waiting in the composer queue [[run-view-8](../packages/run-view.md#run-view-8)] leaves the intent queued with its chip on the pending bubble, so a discarded queue discards no intent.

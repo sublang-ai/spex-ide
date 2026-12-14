@@ -259,6 +259,19 @@ When a root build, continuous integration or pre-push validation checks the app 
 - resolving the shared packages from each shell, the core, the compiler and Playbook reaches the same respective physical installations;
 - violations name the package and conflicting locations or declarations and exit unsuccessfully, including duplicates whose versions and ABI declarations agree.
 
+### Shared Session Compatibility
+
+#### release-60
+
+When qualifying Playbook 21.0.0 for a shared store, the maintainer shall report compatibility only for a verified pair of installed CLI and embedded IDE writers ([DR-262](../decisions/262-qualify-playbook-21-before-adoption.md)):
+
+- The record identifies the candidate by digest, both installed Playbook versions, the Cligent version each resolves, the IDE source revision and the previous registry release used for comparison.
+- The record gives the observed result and retained evidence for each direction of handoff, recovery, job hints and coordinated upgrade, excluding credentials and provider tokens.
+- A pass requires every case to run successfully and every supported writer to be compatible.
+- Session evidence comes from stores written by the hosts under test, with any synthetic probes recorded separately as optional diagnostics.
+- An earlier writer excluded by the documented upgrade runs only on disposable copies.
+- The upgrade instructions cover stopping all writers and snapshotting the shared home before the first new write, upgrading every synced device and replacing incompatible repository-entry layouts across the OS account together.
+
 ### CLI Adoption
 
 #### release-53
@@ -280,6 +293,21 @@ When the dependency integration suite checks the installed app and isolated inst
 - a duplicate shared package, a stale installed version or declaration, a missing or incompatible Playbook peer, and a compiler resolving another engine each fail;
 - duplicates with the same version and ABI still fail;
 - different install paths for the same locked Spex version and integrity pass, as do Spex copies private to the compiler or Playbook; conflicting versions or integrity values among the core, shells or browser journeys, a non-registry source or missing integrity fail.
+
+### Shared Session Compatibility Coverage
+
+#### release-61
+
+Where the installed CLI and a separately built IDE core use the same packed Playbook 21.0.0 and Cligent 0.41.0, the integration audit shall verify the recorded pair and each compatibility case on isolated stores [[release-60](#release-60)]:
+
+| Case | Required observation |
+| --- | --- |
+| CLI to IDE and IDE to CLI | Each creates and settles a session, the other opens and extends it after lease release, and the creator reads the extension with the same identity and ordered replay. |
+| Interrupted call in each direction | The other host restores the saved call and continues from its recorded progress without repeating completed effects. |
+| Private hints in each direction | Nonempty v2 hints for the Captain and a player under its root UUID survive handoff at the matching checkpoint. The same job resumes the player across nested calls, a new job with the same player starts fresh, and neither token enters portable history. |
+| Published 20.0.0 to 21.0.0 | The new host resumes saved work and accepts only the matching Captain hint from the v1 sidecar, discarding unscoped player hints. |
+| Published 20.0.0 resuming a copy of a session settled by 21.0.0 with nonempty v2 hints | The old host refuses the snapshot before consuming hints. The manifest, replay, blobs, assets and hint sidecar remain byte-for-byte unchanged. |
+| Upgrade instructions | The audit checks the stop, snapshot and upgrade order for all shared writers and the separate account-wide stop for hosts using incompatible claim layouts. |
 
 ### Release Workflow
 

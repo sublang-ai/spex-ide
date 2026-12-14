@@ -2,16 +2,23 @@
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
 import type { AgentAdapter } from "@sublang/cligent";
-import type { PlayerAdapterImports } from "@sublang/cligent/tmux-play";
+import { KNOWN_PLAYER_ADAPTERS, type PlayerAdapterImports } from "@sublang/cligent/tmux-play";
 import type { AdapterName } from "./protocol.js";
 
-export const DEFAULT_ADAPTER_IMPORTS: PlayerAdapterImports = {
+// Older launchers also offer Gemini and Kimi. Resolve their subpaths
+// only when installed, without requiring their declarations on 0.41.
+const legacyModule = (name: "gemini" | "kimi") => import(`@sublang/cligent/adapters/${name}`);
+const loaders = {
   claude: async () => (await import("@sublang/cligent/adapters/claude-code")).ClaudeCodeAdapter,
   codex: async () => (await import("@sublang/cligent/adapters/codex")).CodexAdapter,
-  gemini: async () => (await import("@sublang/cligent/adapters/gemini")).GeminiAdapter,
-  kimi: async () => (await import("@sublang/cligent/adapters/kimi")).KimiAdapter,
+  gemini: async () => (await legacyModule("gemini")).GeminiAdapter,
+  kimi: async () => (await legacyModule("kimi")).KimiAdapter,
   opencode: async () => (await import("@sublang/cligent/adapters/opencode")).OpenCodeAdapter,
 };
+
+export const DEFAULT_ADAPTER_IMPORTS: PlayerAdapterImports = Object.fromEntries(
+  KNOWN_PLAYER_ADAPTERS.map((name) => [name, loaders[name]]),
+) as Pick<typeof loaders, AdapterName>;
 
 /** Runtime capability validation belongs to the loaded adapter. */
 export async function loadAgentAdapter(adapter: AdapterName, imports = DEFAULT_ADAPTER_IMPORTS): Promise<new () => AgentAdapter<string, boolean, string, string>> {

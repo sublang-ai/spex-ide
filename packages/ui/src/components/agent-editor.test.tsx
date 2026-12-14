@@ -26,11 +26,11 @@ vi.mock("../lib/agent-options.js", async (original) => {
   const efforts: Record<string, string[]> = {
     claude: ["minimal", "low", "medium", "high", "xhigh", "max", "ultracode"],
     codex: ["minimal", "low", "medium", "high", "xhigh", "max", "ultra"],
-    gemini: ["minimal", "low", "medium", "high", "xhigh", "max"],
-    kimi: ["off", "on"], opencode: ["low", "high"],
+    // A binary fixture vocabulary exercises adapter-scoped choices on both runtimes.
+    opencode: ["off", "on"],
   };
   return { ...actual, useAgentOptions: (adapter: string) => ({
-    options: { adapter, effortValues: efforts[adapter], fastModeSupported: adapter === "claude",
+    options: { adapter, effortValues: efforts[adapter] ?? ["low", "high"], fastModeSupported: adapter === "claude",
       subagentModelSupported: adapter === "claude",
       subagentEffortValues: adapter === "claude" ? efforts.claude!.filter((effort) => effort !== "ultracode") : [],
       discovery: { status: "unavailable", reason: "Fixture has no model catalog" } },
@@ -43,7 +43,7 @@ afterEach(cleanup);
 import { AgentEditor, AgentEditorPopover } from "./AgentEditor.js";
 import type { ChipAgent } from "./AgentChip.js";
 import type { AgentPatch } from "../lib/config-ops.js";
-import type { ReadinessEntry } from "@sublang/spex-core/protocol";
+import { adapterNameSchema, type ReadinessEntry } from "@sublang/spex-core/protocol";
 
 const READINESS: ReadinessEntry[] = [
   { adapter: "claude", ready: true, usedBy: ["captain"], fastModeSupported: true, subagentModelSupported: true },
@@ -55,7 +55,7 @@ const READINESS: ReadinessEntry[] = [
     fastModeSupported: false, subagentModelSupported: false,
   },
   {
-    adapter: "gemini",
+    adapter: "opencode",
     ready: null,
     usedBy: ["review.reviewer"],
     fastModeSupported: false, subagentModelSupported: false,
@@ -97,7 +97,7 @@ describe("DR-019: adapter choice carries readiness", () => {
   test("every runtime adapter is offered with its readiness dot", () => {
     renderEditor({ adapter: "claude" }, { readiness: READINESS });
     const group = screen.getByRole("radiogroup", { name: "Adapter" });
-    for (const adapter of ["claude", "codex", "gemini", "kimi", "opencode"]) {
+    for (const adapter of adapterNameSchema.options) {
       expect(within(group).getByTestId(`agent-adapter-${adapter}`)).toBeTruthy();
     }
     expect(
@@ -110,20 +110,22 @@ describe("DR-019: adapter choice carries readiness", () => {
     ).toBeTruthy();
     // No preflight rule for the adapter: verify-yourself guidance.
     expect(
-      within(screen.getByTestId("agent-adapter-gemini")).getByTitle(
+      within(screen.getByTestId("agent-adapter-opencode")).getByTitle(
         /verify sign-in yourself/,
       ),
     ).toBeTruthy();
     // An adapter with no entry at all shows no dot.
+    cleanup();
+    renderEditor({ adapter: "claude" });
     expect(
-      within(screen.getByTestId("agent-adapter-kimi")).queryByTitle(/./),
+      within(screen.getByTestId("agent-adapter-opencode")).queryByTitle(/./),
     ).toBeNull();
   });
 });
 
 describe("DR-019: the effort vocabulary is adapter-scoped", () => {
-  test("kimi offers only off/on", () => {
-    const editor = renderEditor({ adapter: "kimi" });
+  test("a binary adapter vocabulary offers only off/on", () => {
+    const editor = renderEditor({ adapter: "opencode" });
     expect(editor.options()).toEqual(["", "off", "on"]);
   });
 
@@ -152,8 +154,8 @@ describe("DR-019: the effort vocabulary is adapter-scoped", () => {
     const editor = renderEditor({ adapter: "claude", effort: "high" });
     fireEvent.click(screen.getByTestId("agent-adapter-codex"));
     expect(editor.effort().value).toBe("");
-    // kimi's binary vocabulary rejects it, so it clears there.
-    fireEvent.click(screen.getByTestId("agent-adapter-kimi"));
+    // The binary fixture vocabulary rejects it, so it clears there.
+    fireEvent.click(screen.getByTestId("agent-adapter-opencode"));
     expect(editor.effort().value).toBe("");
   });
 });
@@ -205,25 +207,25 @@ describe("DR-019: a save emits a merge patch over surfaced fields", () => {
     // Clearing must mean what it shows (DR-019): an explicit null
     // unsets the key so the agent falls back to its adapter default.
     const editor = renderEditor({
-      adapter: "kimi",
-      model: "kimi-k2",
+      adapter: "opencode",
+      model: "fixture-model",
       effort: "on",
     });
     fireEvent.change(editor.model(), { target: { value: "   " } });
     fireEvent.click(editor.save());
     const patch = editor.onSave.mock.calls[0][0];
-    expect(patch).toEqual({ adapter: "kimi", model: null, effort: "on" });
+    expect(patch).toEqual({ adapter: "opencode", model: null, effort: "on" });
     expect(patch).not.toHaveProperty("permissions");
   });
 
   test("a never-pinned model stays absent rather than nulled", () => {
     // Nothing to unset: an agent with no pinned model emits no model
     // key at all, so the patch stays minimal.
-    const editor = renderEditor({ adapter: "kimi", effort: "on" });
+    const editor = renderEditor({ adapter: "opencode", effort: "on" });
     fireEvent.change(editor.effort(), { target: { value: "off" } });
     fireEvent.click(editor.save());
     const patch = editor.onSave.mock.calls[0][0];
-    expect(patch).toEqual({ adapter: "kimi", effort: "off" });
+    expect(patch).toEqual({ adapter: "opencode", effort: "off" });
     expect(patch).not.toHaveProperty("model");
   });
 
@@ -536,8 +538,8 @@ describe("DR-093: a subagent model where the adapter serves one", () => {
   });
 
   test("a stale choice on an adapter that serves none stays clearable", () => {
-    const editor = renderEditor({ adapter: "gemini", subagentModel: "gemini-test" });
-    expect(subagent().value).toBe("gemini-test");
+    const editor = renderEditor({ adapter: "opencode", subagentModel: "fixture-subagent" });
+    expect(subagent().value).toBe("fixture-subagent");
     fireEvent.change(subagent(), { target: { value: "" } });
     expect(screen.queryByTestId("agent-subagent-model")).toBeNull();
     fireEvent.click(editor.save());

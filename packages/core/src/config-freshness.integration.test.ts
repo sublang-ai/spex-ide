@@ -134,7 +134,8 @@ test("core-service-117: commands, turns and compiles read the config files as th
   });
   const service = await CoreService.start({
     token: "test", configPath, dataDir: join(dir, "state"), adapterImports: imports, adapterRuntime, compileSpawner,
-    env: { SPEX_HOST_URL: "http://127.0.0.1:9" }, home: join(dir, "user"), own: "tester", watchConfig: false, loadModule,
+    // Select the recording spawner's stub even in a core-only installation.
+    env: { SPEX_HOST_URL: "http://127.0.0.1:9", SPEX_SLC: "fake-slc" }, home: join(dir, "user"), own: "tester", watchConfig: false, loadModule,
     captainFactory: async () => createScriptedCaptain(async () => {}),
   });
   const client = new Client(service.port());
@@ -154,9 +155,9 @@ test("core-service-117: commands, turns and compiles read the config files as th
 
   // An editor's change is read by the next command, with no watcher
   // and no reload; readiness follows the same files.
-  writeFileSync(configPath, CONFIG("claude-edited").replace("captain:\n  adapter: claude", "captain:\n  adapter: gemini"));
+  writeFileSync(configPath, CONFIG("claude-edited").replace("captain:\n  adapter: claude", "captain:\n  adapter: opencode"));
   assert.equal(model(await client.ok("config.get", {})), "claude-edited");
-  assert.ok((await client.ok("readiness.get", {})).some((entry) => entry.adapter === "gemini"), "readiness reads the edited captain");
+  assert.ok((await client.ok("readiness.get", {})).some((entry) => entry.adapter === "opencode"), "readiness reads the edited captain");
 
   // A valid file overtaken while its module imports: the stale success
   // is never published; the one re-read publishes what stands.

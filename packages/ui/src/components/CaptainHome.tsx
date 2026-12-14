@@ -673,7 +673,7 @@ export function CaptainHome(props: CaptainHomeProps) {
                 ? faultsOf(captainReadiness).map((fault) => {
                     const guidance = faultGuidance(captainReadiness, fault, { workshop: WORKSHOP });
                     return (
-                      <span key={`${fault.kind}:${fault.requirement}`} title={guidance.text ? guidance.core : undefined}>
+                      <span key={`${fault.kind}:${fault.requirement}`} className="whitespace-pre-wrap [overflow-wrap:anywhere]" title={guidance.text ? guidance.core : undefined}>
                         {" "}
                         {guidance.text ? <Rich text={guidance.text} components={[<code key="code" />, <code key="code-1" />]} /> : guidance.core}
                       </span>

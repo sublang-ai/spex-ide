@@ -140,7 +140,7 @@ When a Boss turn settles on a live session, the core service shall release the s
 - unresolved repository effects hold nothing back: the settled checkpoint releases with them recorded, because reopening the session fences them [[1]];
 - the release first records what a run of that session standing parked on the Boss advertises — its own actions and the shell's ending, this being the only moment they can be read without opening the session — and records nothing where no run stands parked [[core-service-32](#core-service-32)];
 - a failed or aborted turn the shared lifecycle settled at its saved progress releases as a settled one does, its parked run's controls recorded; one left uncertain releases the runtime with its recovery reported and no parked controls kept [[core-service-32](#core-service-32)];
-- the release preserves the local provider hints written at settlement, so the next open resumes the Captain's and the players' provider conversations where they exist;
+- release preserves the checkpoint's eligible local hints for the session host to resume the corresponding conversations [[core-service-72](#core-service-72)];
 - session and project admission wait through release and the resulting stored-summary refresh and publication, on successful and failed turns alike.
 
 #### core-service-92
@@ -188,8 +188,13 @@ When a client requests the session list or the ledger, the core service shall de
 When a Boss turn or live session ends, the core service shall checkpoint through Playbook's shared lifecycle [[1]], preserving its token-free recovery journal, snapshot, effect ledger, uncertainty and durable replay binding in the shared manifest ([DR-045](../decisions/045-unified-session-storage.md)):
 
 - the pre-effect write-ahead boundary remains authoritative; inability to export or settle leaves that evidence intact and never fabricates success;
-- provider continuity is optional local hint state; missing hints use Captain's journal or the player's complete task, while ambiguous failures never auto-retry;
-- a session without supported recovery remains history-only, with the reason reported by continuation admission [[core-service-73](#core-service-73)].
+- Optional provider hints stay local and bound to the exact checkpoint.
+- The Captain's hint belongs to the session.
+- Job-scoped hints belong to the active or retained root call and bound player id, including across nested calls, retries and recovery.
+- With job-scoped hints, adoption in the same session moves eligible hints to the adopted root and a new job starts fresh players.
+- From a valid v1 sidecar matching the session and exact checkpoint, the job-scoped host accepts only the Captain hint.
+- Without a hint the host uses the Captain's journal or the player's complete task, and ambiguous failures never auto-retry.
+- A session without supported recovery remains history-only, with the reason reported by continuation admission [[core-service-73](#core-service-73)].
 
 #### core-service-70
 
@@ -340,7 +345,7 @@ When a client sends `session.control` with a `sessionId`, a control kind and opt
 | Kind | What runs |
 | --- | --- |
 | a recovery | the named action of the session's parked run, else the first that run advertises |
-| an ending | the named control of the shell's own, else the first it advertises, which ends the run and spends no model call |
+| an ending | only the shell's advertised `give-up` control, which ends the run and spends no model call |
 
 - the core shall open the session before reading what it advertises, because the runtime is held only for a turn [[core-service-91](#core-service-91)] and a settled session holds no shell to ask;
 - a kind the opened session advertises nothing for, or a named action that session no longer advertises, shall be refused with its cause, starting no turn and releasing the runtime this command opened [[core-service-91](#core-service-91)];
@@ -489,6 +494,8 @@ When the core service derives a project's queue reading, it shall choose the old
 | none of the preceding conditions holds | `manual-ready` | available |
 
 - a run is a playbook run: the Captain shell's own machine — which an abort taken during the Captain's call moves to its failure state — parks nothing;
+- a transition naming a new state for an identified run replaces that run's previous failure or question park even when a retry omits the source state [[core-service-32](#core-service-32)];
+- when the Captain resumes dismissed work, the question or failure it confirms for the adopted leaf stands from that turn under the leaf's new run id, even without a transition [[core-service-49](#core-service-49)];
 - a restore's report reuses the id of the turn it reports, so only a failure recorded after the report began is that turn ending failed;
 - an eligible automatic handoff [[core-service-94](#core-service-94)] is selected before publication can expose `manual-ready`, so clean settlement never flickers a Start; age still chooses next while admission is pending, and a non-verdict queue change that changes that next cancels the handoff;
 - the standing and availability are derived from the lane and intent records, never stored on an intent;
@@ -566,7 +573,11 @@ When serving a stored session, the core service shall resolve its immutable part
 When a client requests adapter readiness, the core service shall report an entry for `claude` and one for `codex` always and one deduplicated entry per other adapter the active config references, each entry naming the positions using that adapter — `captain`, and each session player as `<player>` followed by the `<playbook>.<role>` bindings it answers ([DR-032](../decisions/032-session-players.md)), none where no position does — and carrying a readiness status derived from the adapter readiness rules — the runtime half and the credential half together ([DR-024](../decisions/024-app-supplied-agent-runtimes.md), [DR-004](../decisions/004-config-and-persistence.md), [DR-204](../decisions/204-workshop-agents-in-one-pass.md)) — naming the unmet requirement for each adapter that is not ready, reporting null readiness with verify-yourself guidance for an adapter with no preflight rule, and null readiness with the reason for a sign-in that could not be confirmed:
 
 - The entry carries the new-player model choices that Cligent supplies for this adapter for the environment and home used when seeding [[core-service-3](#core-service-3)], or an empty selection when that provider supplies its own defaults ([DR-237](../decisions/237-published-agent-runtime-floors.md)).
-- The runtime half is cligent's availability probe, which confirms the native executable a bundled SDK spawns as well as the SDK itself; when the probe fails and no published runtime target is at fault, the unmet requirement for `claude` or `codex` comes from cligent's executable lookup — a missing platform package, named with its platform and architecture and the repair of running `npm ci` in the checkout or reinstalling the app, or a host the SDK publishes no executable for, named with no repair — and otherwise states that the runtime failed to load ([DR-090](../decisions/090-readiness-names-what-cligent-finds-missing.md)).
+- Cligent checks the requirements of the adapter as launched, including the executable its SDK spawns ([DR-090](../decisions/090-readiness-names-what-cligent-finds-missing.md)).
+- With installation-specific verdicts, any `missing` or `unsupported` target or a failed probe makes the runtime unusable, while `satisfied`, `untested` and `unknown` are usable.
+- For those verdicts Spex phrases states and guidance kinds in the home's language and relays the supplied diagnostic, commands, locations and instructions unchanged [[core-service-111](#core-service-111)], offering no install remedy where Cligent gives none.
+- With version-only classification, the availability probe and supported floors govern, with pinned global setup for a missing or unsupported `PATH` tool and reinstall guidance for a bundled SDK.
+- For an otherwise unexplained version-only Claude or Codex load failure, Cligent's executable lookup determines the message — a missing platform package with platform, architecture and the `npm ci` or reinstall repair, an unsupported host without repair, or a generic load failure.
 - While the config is missing or invalid, the `claude` and `codex` entries are the only ones, with no positions: no earlier config's positions carry over.
 - Each entry lists its faults, each of kind `runtime` or `credential` with its own requirement, and keeps the requirement string joining them.
 - The `claude` entry carries its base URL's state, `ANTHROPIC_BASE_URL` read where a Claude run reads it — the `env` of Claude Code's user settings file, `settings.json` in `CLAUDE_CONFIG_DIR` or `~/.claude`, over the core's environment: `unset` where it is unset or names the host `api.anthropic.com`, `third-party` with the host name alone — no scheme, path or secret — where it names another host, `unknown` where it does not parse as a URL with a host.
@@ -1062,6 +1073,8 @@ When an integration suite changes stored history and folder pairs through a runn
 When the integration suite settles and restarts a shared-store session, it shall verify that either a desktop- or CLI-created supported checkpoint lists continuable [[core-service-32](#core-service-32)], that its runtime was released at settlement with the provider hints kept [[core-service-91](#core-service-91)], continues with the same identities and stream [[core-service-74](#core-service-74)], and persists recovery without provider tokens [[core-service-72](#core-service-72)]; that a first message refused for structural drift reports `invalid_config` before any call, that a message opens it on the current tuning while an added playbook changes nothing and a structural change is refused naming the field [[core-service-92](#core-service-92)]; and that active leases and turns in flight, history-only recovery, damaged digests, uncertain work, missing bindings and path/config drift shall refuse before a turn or intent stamp [[core-service-73](#core-service-73)]:
 
 - listing and state reports after configuration or binding changes name deterministic continuation refusals before submission, restore normal continuability when those causes are removed, and preserve exact checkpoint/replay/hint bytes and session lease state without opening a runtime or calling an agent [[core-service-32](#core-service-32)] [[core-service-34](#core-service-34)]; concurrent input edits produce no stale positive reading, lose no settlement notification, and never republish a removed session;
+- with job-scoped hints, reopening a job preserves its player's conversation across nested calls and retries, adoption transfers that continuity, and a new job reusing the player starts fresh while the Captain continues [[core-service-72](#core-service-72)] [[core-service-91](#core-service-91)];
+- on reopening an active job with v1 Captain and player hints, the job-scoped host resumes only the Captain for a matching session and checkpoint, and neither participant if either binding differs [[core-service-72](#core-service-72)].
 - a session parked on a question keeps its summons across the release and answers where it waited [[core-service-93](#core-service-93)];
 - a session Spex created continues through the real CLI from a configuration naming no `from`, with no module supplied, on the module the session records [[core-service-16](#core-service-16)];
 - after a custom playbook finishes, the next Boss submission reopens the released runtime [[core-service-91](#core-service-91)] [[core-service-73](#core-service-73)] and starts and completes its current turn with the supplied text [[core-service-5](#core-service-5)], preserving the logical session and existing stream [[core-service-74](#core-service-74)];
@@ -1200,6 +1213,10 @@ Where the integration suite starts project turns through real core commands with
 
 - an ordinary Captain reply carrying no typed terminal evidence starts the oldest queued intent exactly once after release and publication, using its latest queued text, while the first remains finished and unconfirmed;
 - a prose question that parks no run and permission telemetry add no hold, while an answered parked question starts the successor only after the answer turn settles and the park leaves;
+- a retry that re-enters work without naming the prior state clears only its own park, so a new question stands once every failed run has recovered [[core-service-107](#core-service-107)];
+- resuming a dismissed job after queuing another intent restores the job's question or failure to the session summary [[core-service-32](#core-service-32)] and attention [[core-service-49](#core-service-49)] before the next input. The next intent shows `question-park` or `failure-park` with manual start unavailable [[core-service-107](#core-service-107)] and does not start automatically [[core-service-94](#core-service-94)];
+- a resumed question blocks intent dispatch with `conflict` [[core-service-47](#core-service-47)] and the Boss's answer preserves the resumed work's `workTitle` [[core-service-32](#core-service-32)] [[core-service-49](#core-service-49)] even when a nested player asked;
+- a resumed failure offers a retry [[core-service-32](#core-service-32)]. Running that recovery action through `session.control` [[core-service-98](#core-service-98)] clears the failure under the adopted leaf's new run id [[core-service-107](#core-service-107)] and leaves the session parked on the retried job's question [[core-service-32](#core-service-32)];
 - an unattributed turn in the project lane publishes `after-current-work` with manual start unavailable, starts no successor when it settles, and then publishes `manual-ready` with manual start available [[core-service-107](#core-service-107)];
 - a failed turn, a finished turn retaining an unparked failure condition, an aborted dispatch, an aborted follow-up after an older finish, and a reply or control settling with a question or failure park still standing start no successor; either abort leaves its conversation continuable with no recovery owed and keeps it as the current lane [[core-service-6](#core-service-6)] [[core-service-93](#core-service-93)], while a later clean attributed follow-up — one recovering a failure among them — may start one and an ending control may not;
 - a restore of an interrupted follow-up settles its report, leaves the conversation continuable and the next row `stopped`, and starts no successor, and a restore of an interrupted dispatch whose lost attempt failed turns the next row from `failed` to `stopped` and leaves its intent Queued as the stopped dispatch left it, its stamps kept, raising no finish and starting no successor [[core-service-82](#core-service-82)] [[core-service-94](#core-service-94)] [[core-service-107](#core-service-107)];
@@ -1217,7 +1234,7 @@ Where a session's scripted Captain leaves a run parked on a Boss question inside
 - that turn disposes the ended run, after which the intent reads closed dropped, `ledger.get` carries no entry for its session, and `ledger.history` lists it dropped [[core-service-49](#core-service-49)] [[core-service-50](#core-service-50)];
 - the ending turn dispatches no successor, and `ledger.get` leaves the queued successor next with standing `stopped` and manual start available after the ending and after a service restart [[core-service-49](#core-service-49)] [[core-service-94](#core-service-94)] [[core-service-107](#core-service-107)];
 - closing an intent no run stands parked for records the verdict alone and runs no further turn;
-- where the opened session advertises no ending, the close is refused with that cause, the intent stays open and its entry stands [[core-service-98](#core-service-98)];
+- where the opened session advertises no ending, even if it offers an investigation, the close is refused with that cause, no turn starts, the intent stays open and its entry stands [[core-service-98](#core-service-98)];
 - the same rule's failure park is not driven here: the harness keeps the engaged root parked on its coder's question, so no run of the session stands parked in its failure state.
 
 #### core-service-58
@@ -1236,14 +1253,16 @@ Where the config's agent blocks reference both an adapter whose readiness requir
 
 #### core-service-113
 
-Where readiness is evaluated for the `claude` and `codex` adapters with credentials satisfied, over this checkout's supplied SDKs and with cligent's availability probe and executable lookup substituted, the test suite shall assert each outcome's readiness:
+When the core reports readiness over the protocol with credentials satisfied, the integration suite shall verify the cases for the installed Cligent contract over the supplied SDKs and controlled runtime faults [[core-service-9](#core-service-9)]:
 
-| Probe | Lookup | Readiness |
-| --- | --- | --- |
-| unavailable | a missing platform package | not ready, naming the package, its platform and architecture, and the `npm ci` or reinstall repair [[core-service-9](#core-service-9)] |
-| unavailable | an unsupported host | not ready, naming the host with no repair [[core-service-9](#core-service-9)] |
-| unavailable | no SDK, or the executable present | not ready, stating that the runtime failed to load [[core-service-9](#core-service-9)] |
-| available | any | ready [[core-service-9](#core-service-9)] |
+| Case | Expected result |
+| --- | --- |
+| Claude and Codex installations passing all required probes | Ready for a version from the supported floor through the tested version (`satisfied`), a higher version (`untested`) or an unreadable version (`unknown`) |
+| Missing SDK or native executable, unsupported runtime or failed probe | Not ready, with a runtime fault |
+| Installation-specific command, host or manual guidance | The home's language for Spex's wording, with the supplied diagnostic, commands, paths and instructions preserved [[core-service-111](#core-service-111)] |
+| Installation-specific verdict with no install remedy | No install command |
+| Version-only classification with a missing or unsupported target | Pinned global setup for a `PATH` tool and reinstall guidance for a bundled SDK |
+| Version-only probe with an unexplained Claude or Codex failure | The missing package, platform and architecture with checkout or app repair, the unsupported host without repair, or the generic load failure according to Cligent's lookup |
 
 ### Batch Edit Coverage
 
@@ -1323,6 +1342,7 @@ When an integration suite interrupts CLI-created and desktop-created sessions an
 - a refused Discard releases and republishes ownership before Restore is admitted, preserves its original refusal when ownership refresh fails, and leaves foreign replay records for their normal publication [[core-service-83](#core-service-83)];
 - concurrent admission and recovery keep distinct sessions of one project exclusive through ownership publication, and a same-session live refusal preserves the runtime's local reservation through a scanner refresh [[core-service-4](#core-service-4)];
 - Restore reuses the saved configuration, reports the unprocessed message or the lost position through the Captain without calling an agent or re-running the input, settles, and preserves logical identities [[core-service-82](#core-service-82)];
+- with job-scoped hints, the first player call after Restore resumes the conversation for a matching checkpoint, root call and player id, and uses the complete task if the only hint belongs to another job or player [[core-service-72](#core-service-72)].
 - a CLI writer killed mid-step, its phase committed, lists that step as recorded work, and Restore brings its run back in its failure state: the restored position with the checkpoint's cause stands in the stream, the summary carries the parked run's controls and the shell's ending, and the failure summons with that cause [[core-service-82](#core-service-82)] [[core-service-91](#core-service-91)] [[core-service-49](#core-service-49)];
 - a run the Boss stopped mid-step, whose next message a CLI writer lost in the Captain's call, comes back from Restore still parked with the stop's cause and its controls, and raises no failure summons [[core-service-82](#core-service-82)] [[core-service-49](#core-service-49)];
 - a restore whose marker and settled report stand with no recorded position is completed once by the next core to read the session, which then reads the report as a stop and the failure it brought back as a summons, and a later start appends nothing [[core-service-82](#core-service-82)];
@@ -1345,9 +1365,9 @@ When an integration suite parks a real session's run in its recoverable failure 
 
 #### core-service-105
 
-When an integration suite parks a real session's run in its recoverable failure state and drives it through an unnamed control, it shall verify the fallback, the continuation it leaves, and the deletion that follows [[core-service-98](#core-service-98)]:
+When an integration suite parks a real session's run in its recoverable failure state and drives it through an unnamed control, it shall verify the fallback, the continuation it leaves, and the deletion that follows:
 
-- an ending sent with no action named opens the settled session and runs the first control that shell advertises, as one turn after which the session carries no parked controls and continues [[core-service-32](#core-service-32)] [[core-service-91](#core-service-91)];
+- an investigation named as an ending is refused without starting a turn, and an unnamed ending runs the shell's advertised `give-up` as one turn [[core-service-98](#core-service-98)] after which the session carries no parked controls and continues [[core-service-32](#core-service-32)] [[core-service-91](#core-service-91)];
 - an ordinary Boss message then continues the session and its new run publishes its own park [[core-service-73](#core-service-73)] [[core-service-32](#core-service-32)];
 - deleting that session — idle, though its run stands parked — forgets what that run advertised [[core-service-70](#core-service-70)].
 

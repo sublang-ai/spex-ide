@@ -2744,6 +2744,11 @@ msgstr "说说你的目标。AI 帮你把系统该做什么、怎样检查结果
 msgid "desktop"
 msgstr "桌面通知"
 
+#. a step: the coder diagnoses the pull request's failed checks
+#: src/lib/step-words.ts
+msgid "Diagnose failed checks"
+msgstr "诊断未通过的检查"
+
 #. a call's outcome: no pull request was opened
 #: src/lib/step-words.ts
 msgid "did not publish"
@@ -3664,6 +3669,11 @@ msgstr "使用者看不到的实现行为"
 #: src/components/AgentCards.tsx
 msgid "How to configure"
 msgstr "如何配置"
+
+#. a call's outcome: the failed checks have an actionable fix
+#: src/lib/step-words.ts
+msgid "identified a fix"
+msgstr "已找到修复方案"
 
 #. session row: no turn in flight
 #. session status: nothing is running
@@ -5617,6 +5627,11 @@ msgstr "就绪"
 msgid "Ready"
 msgstr "就绪"
 
+#. a call's outcome: the review is ready with findings still present
+#: src/lib/step-words.ts
+msgid "ready with findings"
+msgstr "已就绪，但仍有问题"
+
 #: src/components/AgentEditor.tsx
 msgid "Reasoning effort"
 msgstr "推理强度"
@@ -5627,6 +5642,11 @@ msgstr "推理强度"
 #: src/components/ModelField.tsx
 msgid "Recommended"
 msgstr "推荐"
+
+#. a call's outcome: the checks should be given more time
+#: src/lib/step-words.ts
+msgid "recommended waiting"
+msgstr "建议继续等待"
 
 #: src/components/ApprovalInbox.tsx
 msgid "Reconnect to answer these requests."
@@ -5872,6 +5892,11 @@ msgstr "自动模式下智能体可在常规范围之外写入的仓库相对路
 #: src/lib/failure-catalogue.ts
 msgid "Report it"
 msgstr "上报这个问题"
+
+#. a call's outcome: a blocker prevents fixing the failed checks
+#: src/lib/step-words.ts
+msgid "reported a blocker"
+msgstr "已报告阻碍"
 
 #. a field of Add…'s Git tab: the Git repository's address
 #: src/components/EnvironmentSection.tsx

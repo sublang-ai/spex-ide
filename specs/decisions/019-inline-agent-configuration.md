@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted.
+Accepted, revised (2026-12-13).
 Amends [DR-002](002-desktop-app-architecture.md), [DR-004](004-config-and-persistence.md), [DR-009](009-at-hand-interaction.md), [DR-011](011-project-workspace.md), [DR-014](014-released-toolchain.md).
 Amended by [DR-032](032-session-players.md), [DR-052](052-runtime-model-options.md), [DR-093](093-a-players-subagent-model.md), [DR-095](095-a-subagents-effort-and-the-agents-own-model.md), [DR-097](097-media-and-browser-tools-across-hosts.md), [DR-141](141-project-start-explains-the-task-and-slash-discovery.md), [DR-154](154-the-seed-follows-playbooks-rule.md), [DR-235](235-independent-ultracode.md), [DR-237](237-published-agent-runtime-floors.md).
 
@@ -14,8 +14,8 @@ Amended by [DR-032](032-session-players.md), [DR-052](052-runtime-model-options.
 - Playbook removed the shared config's `profiles` map and the agent-block `profile` key: every agent is an inline agent block (`adapter`, `model`, `effort`, `permissions`) or a scalar adapter shorthand, and the launcher migrates profiles-era configs in place once, with a backup.
 - The launcher now hands the Captain shell its own adapter (`captainOptions.captainAdapter`); the shell restricts control-call tools at the provider level only for adapters that enforce them, falling back to prompt-level restriction otherwise.
   Spex composes captain options itself, so it must supply the same field or Codex captains keep failing every turn.
-- Effort vocabularies are adapter-scoped in the embedded runtime (Codex adds `ultra`, Kimi accepts only `off`/`on`); a single flat effort list both rejects valid configs and accepts ones that fail mid-turn.
-- The runtime starts sessions only for its known adapter set (claude, codex, gemini, kimi, opencode); ids outside it fail at session start regardless of acceptance at load.
+- Effort vocabularies are adapter-scoped in the embedded runtime, so a single flat effort list both rejects valid configs and accepts ones that fail mid-turn.
+- The runtime starts sessions only for its known adapter set, and ids outside it fail at session start regardless of acceptance at load.
 - The owner retires the shorthand concept from the product: seeded first-use defaults make it unnecessary, and per-playbook, per-run tuning is the norm.
 
 ## Decision

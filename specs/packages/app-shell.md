@@ -298,6 +298,13 @@ When a native desktop package is built, its packaging command shall run a resume
 
 When the desktop's test suite reads the package manifest and resolves the compile toolchain with the desktop's Electron binary as the runtime over the module directories above the desktop's own module, the test suite shall assert that the three SDKs, the scaffold CLI, the compiler and its host Playbook are declared, that the resolved compiler is the app's own copy run on that binary, that the scaffold command resolved over those directories is the installed `@sublang/spex` executable entry on that binary run as Node, and that for a module inside an asar archive the directories handed are the archive's asar-unpacked ones [[app-shell-33](#app-shell-33)].
 
+#### app-shell-47
+
+When checking a clean desktop installation, the integration suite shall verify the supplied agent runtimes [[app-shell-33](#app-shell-33)]:
+
+- the embedded core's Cligent loads all three SDKs at their locked versions, checking OpenCode in external mode without requiring the operator's CLI,
+- the bundled Claude and Codex executables Cligent locates start from the installation and report their versions.
+
 ### Source-Run Coverage
 
 #### app-shell-27

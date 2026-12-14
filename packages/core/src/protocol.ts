@@ -4,10 +4,10 @@
 // The Spex WebSocket protocol: every message between core and UI is
 // defined here and nowhere else (core-service-12). This module must
 // stay free of Node-only imports so the UI can consume it directly:
-// the record type is imported type-only from cligent and erased at
-// build time, and the one runtime value it takes from Playbook is a
-// pure-data module that imports nothing of its own.
+// Cligent's runtime target table is pure data. The tmux-play launcher
+// also brings in Node, so the integration suite checks the two agree.
 
+import { AGENT_RUNTIME_TARGETS, type AgentRuntimeName } from "@sublang/cligent/runtime-targets";
 import { z } from "zod";
 import type { AgentCapabilities, ApprovalDecision, ApprovalRequest, BrowserSetupProgress, BrowserSetupResult } from "@sublang/cligent";
 import type { SessionRecord as RuntimeRecord } from "@sublang/playbook/session-assets";
@@ -150,13 +150,7 @@ export interface ApprovalStateMessage {type: "approval.state"; state: ApprovalSt
 // Shared shapes
 // ---------------------------------------------------------------------------
 
-export const adapterNameSchema = z.enum([
-  "claude",
-  "codex",
-  "gemini",
-  "kimi",
-  "opencode",
-]);
+export const adapterNameSchema = z.enum(Object.keys(AGENT_RUNTIME_TARGETS) as AgentRuntimeName[]);
 export type AdapterName = z.infer<typeof adapterNameSchema>;
 
 export interface AgentPermissionsSummary {
@@ -806,8 +800,8 @@ export interface ReadinessEntry {
   /** Unmet requirement, present when ready is false: the faults'
    * requirements joined, kept for clients that read one line. */
   requirement?: string;
-  /** Each unmet half by its kind (core-service-9, DR-204), so guidance
-   * tells reinstalling the app from setting a key. */
+  /** One fault per failing runtime target and a separate fault for
+   * missing credentials (core-service-9, DR-204). */
   faults?: ReadinessFault[];
   /** On `claude` alone: where its requests go, by
    * `ANTHROPIC_BASE_URL`'s host name and nothing more (core-service-9). */
