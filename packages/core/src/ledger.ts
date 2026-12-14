@@ -46,13 +46,25 @@ interface Turn {
   status: string | null;
 }
 
+interface Park {
+  since: number;
+  turnId: number | null;
+  /** Older aggregate state reports omit the machine's identity. */
+  runId?: string;
+}
+
+interface FailurePark extends Park {
+  cause?: FailureCause;
+}
+
 /** A session's standing needs-you conditions, folded from its visible
  * records exactly as the run view folds them (dashboard-10). */
 export interface SessionConditions {
   /** A pending Boss question the runtime reported — a park at
    * awaitBossReply, or a state report carrying pending questions — and
    * has not yet reported gone (DR-085). */
-  question?: { since: number; turnId: number | null };
+  question?: Park;
+  questions?: Park[];
   /**
    * A run stands parked in its failure state. Unlike a question, a
    * later Boss turn does not clear this: a failure is resolved by the
@@ -65,13 +77,13 @@ export interface SessionConditions {
    * `cause` is the structured cause the runtime emitted beside that
    * failure, where it emitted one (DR-075).
    */
-  failure?: { since: number; turnId: number | null; cause?: FailureCause };
+  failure?: FailurePark;
   /** Every standing failure park, `failure` first, ordered by onset:
    * each identified run's park, or the aggregate fallback park where no
    * identified one stands. Each belongs to the intent whose turn range
    * holds its turn (dashboard-33), so one park never stands for, or
    * hides, another. */
-  failures?: { since: number; turnId: number | null; cause?: FailureCause }[];
+  failures?: FailurePark[];
   /** Latest structured failure cause, including an unparked failure. */
   failureCause?: FailureCause;
 }
@@ -714,17 +726,15 @@ function foldConditionsDetail(
         break;
     }
   }
-  const firstByOnset = <T extends { since: number }>(
-    values: Iterable<T>,
-  ): T | undefined => [...values].sort((a, b) => a.since - b.since)[0];
-  const question = firstByOnset(parkedQuestions.values()) ?? fallbackQuestion;
-  const failures = parkedFailures.size > 0
-    ? [...parkedFailures.values()].sort((a, b) => a.since - b.since)
-    : fallbackFailure ? [fallbackFailure] : [];
-  const failure = failures[0];
+  const byOnset = <T extends Park>(runs: Map<string, T>, fallback?: T): T[] =>
+    runs.size > 0
+      ? [...runs].map(([runId, park]) => ({ ...park, runId })).sort((a, b) => a.since - b.since)
+      : fallback ? [fallback] : [];
+  const questions = byOnset(parkedQuestions, fallbackQuestion);
+  const failures = byOnset(parkedFailures, fallbackFailure);
   return {
-    ...(question ? { question } : {}),
-    ...(failure ? { failure, failures } : {}),
+    ...(questions.length ? { question: questions[0], questions } : {}),
+    ...(failures.length ? { failure: failures[0], failures } : {}),
     ...(unparkedFailureCause ? { failureCause: unparkedFailureCause } : {}),
     restoredFailures,
     settledFailures,
@@ -834,6 +844,15 @@ export function queueSchedule(
 /** Derive the whole ledger (DR-035): open intents with states, the
  * two-band attention queue, and the badge. */
 export function foldLedger(sources: LedgerSources): LedgerState {
+  return foldLedgerDetail(sources).ledger;
+}
+
+/** Admission also needs the parks of each bound intent, even when
+ * its attention entry is absent. Keep those facts off the wire. */
+export function foldLedgerDetail(sources: LedgerSources): {
+  ledger: LedgerState;
+  parksByIntent: Map<string, Park[]>;
+} {
   const { store, lanes, now } = sources;
   const device = sources.device ?? store.home.device;
   const live = new Map(lanes.map((lane) => [lane.sessionId, lane]));
@@ -854,7 +873,7 @@ export function foldLedger(sources: LedgerSources): LedgerState {
 
   // Per-session context, loaded once per session the fold touches.
   const turnsBySession = new Map<string, Turn[]>();
-  const conditionsBySession = new Map<string, SessionConditions>();
+  const conditionsBySession = new Map<string, ReturnType<typeof foldConditionsDetail>>();
   const sessionTurns = (sessionId: string): Turn[] => {
     let turns = turnsBySession.get(sessionId);
     if (!turns) {
@@ -863,12 +882,10 @@ export function foldLedger(sources: LedgerSources): LedgerState {
     }
     return turns;
   };
-  const sessionConditions = (sessionId: string): SessionConditions => {
+  const sessionConditions = (sessionId: string) => {
     let conditions = conditionsBySession.get(sessionId);
     if (!conditions) {
-      conditions = live.has(sessionId)
-        ? foldConditions(store.getRecords(sessionId))
-        : {};
+      conditions = foldConditionsDetail(store.getRecords(sessionId));
       conditionsBySession.set(sessionId, conditions);
     }
     return conditions;
@@ -895,7 +912,7 @@ export function foldLedger(sources: LedgerSources): LedgerState {
     const ignored = stoppedTurnErrorSeqs(records);
     const inRange = (turnId: number) =>
       turnId >= fromTurnId && (toTurnId === null || turnId < toTurnId);
-    const detail = foldConditionsDetail(records);
+    const detail = sessionConditions(sessionId);
     // A failed diagnosis is an error on its own turn, not a new onset
     // for the parked run. A restore can start the same turn id again
     // after the control marker, so compare the attempt as well.
@@ -967,6 +984,7 @@ export function foldLedger(sources: LedgerSources): LedgerState {
 
   const derived: DerivedIntent[] = [];
   const attention: AttentionEntry[] = [];
+  const parksByIntent = new Map<string, Park[]>();
   /** Turn ranges owned by open intents, per session, for stand-ins. */
   const ownedTurns = new Map<string, Set<number>>();
 
@@ -1010,13 +1028,7 @@ export function foldLedger(sources: LedgerSources): LedgerState {
       continue;
     }
 
-    const dispatches = store.listSessionDispatches(bound.sessionId);
-    const nextDispatch = dispatches.find(
-      (dispatch) =>
-        dispatch.turnId > bound.turnId && dispatch.intentId !== intent.id,
-    );
-    const endTurnId = nextDispatch ? nextDispatch.turnId : null;
-    const range = rangeOf(turns, bound.turnId, endTurnId);
+    const { range, endTurnId } = attributedTurns(store, intent, bound, turns);
     const owned = ownedTurns.get(bound.sessionId) ?? new Set<number>();
     for (const turn of range) owned.add(turn.turnId);
     ownedTurns.set(bound.sessionId, owned);
@@ -1041,24 +1053,15 @@ export function foldLedger(sources: LedgerSources): LedgerState {
     );
     if (reviewRounds > 0) stats.reviewRounds = reviewRounds;
 
-    // Interruptions, red first (DR-035): an unacknowledged failure in
-    // the range with no later Boss turn in the session; then a player
-    // permission; then the parked question — the latter two only while
-    // the lane is live, attributed to this intent when their turn
-    // falls in its range (the newest open intent owns the tail).
-    // Failure and permission are checked before working: each stands
-    // only while no later Boss turn acknowledges it (a permission only
-    // ever stands while its own turn is still open), so ranking
-    // working above them would keep them out of the attention queue
-    // for exactly as long as they summon the Boss.
+    // A change of current conversation leaves the intent's turns and
+    // any run still parked in them untouched (dashboard-10).
     const lastError = standingFailure(effectiveRuntimeErrors(bound.sessionId, bound.turnId, endTurnId)
       .flatMap((failure) => failure.turnId === null ? [] : [{ ...failure, turnId: failure.turnId }]));
-    const conditions = laneLive ? sessionConditions(bound.sessionId) : {};
-    // A question belongs to the intent whose range holds its turn
-    // (dashboard-33); one naming no turn, to every one.
-    const owns = (turnId: number | null): boolean =>
-      turnId === null ||
-      (turnId >= bound.turnId && (endTurnId === null || turnId < endTurnId));
+    const conditions = sessionConditions(bound.sessionId);
+    const owns = (park: Park) => range.some((turn) => turn.turnId === park.turnId);
+    const questions = conditions.questions?.filter(owns) ?? [];
+    const failures = conditions.failures?.filter(owns) ?? [];
+    if (questions.length || failures.length) parksByIntent.set(intent.id, [...questions, ...failures]);
     // DR-062: every standing park is tried against this intent's range
     // by the turn it lies in (dashboard-10) — a park lying in a turn of
     // it is this intent's, one lying in no turn no intent's. Where
@@ -1070,9 +1073,7 @@ export function foldLedger(sources: LedgerSources): LedgerState {
     // no park of this intent's (dashboard-33). Where it parked none,
     // nothing is stuck and the next Boss turn acknowledges it, which is
     // the rule this fold has always had.
-    const ownedParks = (conditions.failures ?? []).filter((park) =>
-      park.turnId !== null && owns(park.turnId));
-    const parkedFailure = ownedParks[0];
+    const parkedFailure = failures[0];
     const parked = parkedFailure !== undefined;
     const failureCause = parked
       ? parkedFailure.cause
@@ -1121,7 +1122,8 @@ export function foldLedger(sources: LedgerSources): LedgerState {
     // working above question): a Boss turn running — a clarification
     // among them — reads working, and the question it did not clear
     // stands again once that turn ends (DR-085).
-    if (conditions.question && owns(conditions.question.turnId)) {
+    const question = questions[0];
+    if (question) {
       place({
         intent,
         state: "interrupted",
@@ -1135,10 +1137,8 @@ export function foldLedger(sources: LedgerSources): LedgerState {
         title: intentTitle(intent),
         projectId: intent.projectId,
         sessionId: bound.sessionId,
-        ...(conditions.question.turnId !== null
-          ? { turnId: conditions.question.turnId }
-          : {}),
-        since: conditions.question.since,
+        ...(question.turnId !== null ? { turnId: question.turnId } : {}),
+        since: question.since,
         stats,
       });
       continue;
@@ -1180,10 +1180,9 @@ export function foldLedger(sources: LedgerSources): LedgerState {
     const lastTurn = turns[turns.length - 1];
     // The words are the turn that opened the work an entry stands for
     // (DR-119) — never the answer sent since.
-    const answers = answeringTurnIds(store.getRecords(lane.sessionId));
-    const titleAt = (turnId: number | null | undefined): string =>
-      openingTurn(turns, answers, turnId)?.prompt ?? "";
     const conditions = sessionConditions(lane.sessionId);
+    const titleAt = (turnId: number | null | undefined): string =>
+      openingTurn(turns, conditions.answers, turnId)?.prompt ?? "";
     const standsIn = (turnId: number | null): boolean =>
       turnId === null ? owned.size === 0 : !owned.has(turnId);
     // Where the failure parked a run, only that run leaving its failure
@@ -1194,6 +1193,7 @@ export function foldLedger(sources: LedgerSources): LedgerState {
     // turn: a park an intent owns is that intent's summons, never the
     // session's (dashboard-33).
     const standInPark = (conditions.failures ?? []).find((park) => standsIn(park.turnId));
+    const question = conditions.questions?.find((park) => standsIn(park.turnId));
     const parked = standInPark !== undefined;
     const standInCause = parked
       ? standInPark.cause
@@ -1228,17 +1228,15 @@ export function foldLedger(sources: LedgerSources): LedgerState {
         ...(lastError.turnId !== null ? { turnId: lastError.turnId } : {}),
         since: lastError.timestamp,
       });
-    } else if (conditions.question && standsIn(conditions.question.turnId)) {
+    } else if (question) {
       attention.push({
         band: "interrupted",
         kind: "question",
-        title: titleAt(conditions.question.turnId),
+        title: titleAt(question.turnId),
         projectId: lane.projectId,
         sessionId: lane.sessionId,
-        ...(conditions.question.turnId !== null
-          ? { turnId: conditions.question.turnId }
-          : {}),
-        since: conditions.question.since,
+        ...(question.turnId !== null ? { turnId: question.turnId } : {}),
+        since: question.since,
       });
     } else if (
       lastTurn &&
@@ -1308,9 +1306,8 @@ export function foldLedger(sources: LedgerSources): LedgerState {
   }
 
   return {
-    intents: derived,
-    attention: answerable,
-    badge: answerable.length,
+    ledger: { intents: derived, attention: answerable, badge: answerable.length },
+    parksByIntent,
   };
 }
 
@@ -1321,6 +1318,7 @@ function attributedTurns(
   store: Store,
   intent: IntentInfo,
   bound: NonNullable<IntentInfo["dispatched"]>,
+  turns = ledgerTurns(store, bound.sessionId),
 ): { range: Turn[]; endTurnId: number | null } {
   const dispatches = store.listSessionDispatches(bound.sessionId);
   const next = dispatches.find(
@@ -1329,7 +1327,7 @@ function attributedTurns(
   );
   const endTurnId = next ? next.turnId : null;
   return {
-    range: rangeOf(ledgerTurns(store, bound.sessionId), bound.turnId, endTurnId),
+    range: rangeOf(turns, bound.turnId, endTurnId),
     endTurnId,
   };
 }

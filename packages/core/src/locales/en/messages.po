@@ -2862,6 +2862,11 @@ msgstr "the repair marker is malformed"
 msgid "The repair targets {destinationTree}."
 msgstr "The repair targets {destinationTree}."
 
+#. Refusal: the ending turn failed or was stopped
+#: src/service.ts
+msgid "The run did not end successfully, so the intent stays open."
+msgstr "The run did not end successfully, so the intent stays open."
+
 #. Refusal: ending the parked run did not settle it
 #: src/service.ts
 msgid "the run is still parked, so the intent stays open"

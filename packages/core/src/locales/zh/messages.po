@@ -2862,6 +2862,11 @@ msgstr "修复标记文件格式有误"
 msgid "The repair targets {destinationTree}."
 msgstr "修复目标为 {destinationTree}。"
 
+#. Refusal: the ending turn failed or was stopped
+#: src/service.ts
+msgid "The run did not end successfully, so the intent stays open."
+msgstr "未能成功结束运行，因此意图保持未结束状态。"
+
 #. Refusal: ending the parked run did not settle it
 #: src/service.ts
 msgid "the run is still parked, so the intent stays open"

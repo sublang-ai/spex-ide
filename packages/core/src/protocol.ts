@@ -1427,6 +1427,7 @@ export const commandSchema = z.discriminatedUnion("type", [
     id,
     intentId: z.string().min(1),
     as: z.enum(["done", "dropped"]),
+    expectedRunId: z.string().min(1).optional(),
   }),
   z.object({
     /** Retire a closed intent from History and every other read

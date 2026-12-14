@@ -111,6 +111,13 @@ export interface RecordEnvelope {
 }
 export type ControlSelection = Omit<Extract<Command, {type: "session.control"}>, "type" | "id">;
 
+export function staleRunRefusal(code: "invalid_request" | "conflict"): CoreError {
+  return new CoreError(code, i18n._({
+    id: "This session is no longer waiting on the selected run.",
+    comment: "Refusal: the opened session does not have the run the reader selected",
+  }));
+}
+
 interface ActiveControl {
   kind: TurnControlKind;
   controlId: string;
@@ -128,7 +135,7 @@ interface LiveSession {
   pendingIntentId?: string;
   /** Ownership at this turn's start, before a possible human verdict. */
   turnIntentId?: string;
-  operation?: Promise<void>;
+  operation?: Promise<boolean>;
   /** The reason of an abort requested while the runtime had no turn to
    * abort — during the lifecycle's preparation of the turn — applied as
    * the runtime begins it (core-service-6). */
@@ -1126,8 +1133,12 @@ export class SessionManager {
     }
   }
 
-  /** core-service-98: run one advertised control as the next turn. */
-  submitControl({sessionId, kind, actionId, expectedRunId}: ControlSelection): void {
+  /** Admission is synchronous. A linked verdict also needs the outcome
+   * after settlement, including failures handled by the turn lifecycle. */
+  submitControl(
+    {sessionId, kind, actionId, expectedRunId}: ControlSelection,
+    checkTarget?: (runId: string | undefined) => void,
+  ): Promise<boolean> {
     const entry = this.requireLive(sessionId);
     if (entry.turnActive) throw new CoreError("busy", i18n._({
       id: "a turn is already running in this session",
@@ -1144,10 +1155,7 @@ export class SessionManager {
     // never against the reading the client held.
     const {runId, failed} = this.parkedTarget(entry);
     if (expectedRunId !== undefined && runId !== expectedRunId) {
-      throw new CoreError("invalid_request", i18n._({
-        id: "This session is no longer waiting on the selected run.",
-        comment: "Refusal: the opened session does not have the run the reader selected",
-      }));
+      throw staleRunRefusal("invalid_request");
     }
     const offered = this.advertised(entry, kind === "recovery" ? "runtime" : "shell");
     if (kind === "investigation") {
@@ -1161,8 +1169,7 @@ export class SessionManager {
           comment: "Refusal: the opened run is not parked on that failure or no longer offers the diagnosis",
         }));
       }
-      this.startTurn(entry, undefined, false, {kind, controlId: actionId, runId});
-      return;
+      return this.startTurn(entry, undefined, false, {kind, controlId: actionId, runId});
     }
     const choices = kind === "ending" ? offered.filter(({id}) => id === "give-up") : offered;
     const control = actionId === undefined ? choices[0] : choices.find((action) => action.id === actionId);
@@ -1194,16 +1201,8 @@ export class SessionManager {
               }),
       );
     }
-    this.startTurn(entry, undefined, false, { kind, controlId: control.id, runId });
-  }
-
-  /** The same control, awaited to its settlement (DR-073): a caller that
-   * rules on what the control did — the Drop that ends a parked run
-   * before it records its verdict — reads a settled session. */
-  async runControl(selection: ControlSelection): Promise<void> {
-    this.submitControl(selection);
-    await this.live.get(selection.sessionId)?.operation;
-    await this.settled(selection.sessionId);
+    checkTarget?.(runId);
+    return this.startTurn(entry, undefined, false, { kind, controlId: control.id, runId });
   }
 
   /** Publish independent session-owned copies before the core acknowledges a
@@ -1237,7 +1236,7 @@ export class SessionManager {
     this.startTurn(entry, attachments?.length ? {text, attachments} : text, false);
   }
 
-  private startTurn(entry: LiveSession, text: string | SessionTurnInput | undefined, restore: { input: string } | false, control?: ActiveControl): void {
+  private startTurn(entry: LiveSession, text: string | SessionTurnInput | undefined, restore: { input: string } | false, control?: ActiveControl): Promise<boolean> {
     this.assertAdmission();
     if (control) this.activeControls.set(entry.info.id, control);
     entry.turnIntentId = undefined;
@@ -1335,7 +1334,16 @@ export class SessionManager {
           this.onTurnSettled(entry.info.id, turnId, intentId, control?.kind);
         }
       }
-    })().catch((error) => console.error(`spex: session state refresh failed: ${String(error)}`));
+      if (failed || this.abandoned || this.live.has(entry.info.id)) return false;
+      if (!control) return true;
+      const last = this.store.listTurns(entry.info.id).at(-1);
+      return last?.status === "finished" && last.turnId === control.turnId &&
+        !this.store.getRecords(entry.info.id, {afterSeq: operationSeq}).some(({record}) => record.type === "runtime_error");
+    })().catch((error) => {
+      console.error(`spex: session state refresh failed: ${String(error)}`);
+      return false;
+    });
+    return entry.operation;
   }
 
   abortTurn(sessionId: string): boolean {

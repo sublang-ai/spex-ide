@@ -2382,6 +2382,43 @@ test(
   },
 );
 
+test("core-service-104: a failed run keeps its cause and guards its verdict after a conversation switch",
+  { timeout: 90_000 }, async (t) => {
+    const {service, projectDir} = await startHarness(VALID_CONFIG, {
+      realShell: true, script: failingScript(), seedCommit: true,
+    });
+    const client = new Client(service.port());
+    t.after(async () => { client.close(); await service.stop(); });
+    await client.open();
+    const {id: projectId} = await client.expectOk("project.register", {path: projectDir});
+    const {id: sessionId} = await client.expectOk("session.create", {projectId});
+    await client.expectOk("subscribe", {channel: {kind: "session", sessionId}});
+    const work = await client.expectOk("intent.queue", {projectId, text: "Add a line to work.txt"});
+    await client.expectOk("turn.submit", {sessionId, intentId: work.id, text: work.text});
+    const {parked} = await settledSession(client, sessionId, 1);
+    assert.ok(parked?.runId && parked.ending);
+    const failure = async () => (await client.expectOk("ledger.get", {})).attention
+      .find((row) => row.intentId === work.id);
+    const before = await failure();
+    assert.ok(before?.parked && before.cause);
+    service["store"].setParkedRun(sessionId, undefined);
+    const other = await client.expectOk("session.create", {projectId});
+    assert.deepEqual(await failure(), before);
+    const close = {intentId: work.id, as: "dropped", expectedRunId: parked.runId} as const;
+    // The other session holds the project. Even an untargeted close
+    // must try the ending and report its refusal.
+    const blocked = await client.command("intent.close", {intentId: work.id, as: "dropped"});
+    assert.ok(!blocked.ok);
+    assert.equal(blocked.error.code, "busy");
+    assert.deepEqual(await failure(), before);
+    await client.expectOk("session.dispose", {sessionId: other.id});
+    assert.equal((await client.expectOk("intent.close", close)).closedAs, "dropped");
+    assert.equal(await failure(), undefined);
+    const {records} = await client.expectOk("history.get", {sessionId});
+    assert.deepEqual(records.flatMap(({record}) => record.type === "turn_started" ? [record.turn.prompt] : []),
+      [work.text, parked.ending.label]);
+  });
+
 test("core-service-166: only the failed run's advertised shell investigation can diagnose it without advancing work",
   { timeout: 180_000 }, async (t) => {
     const script = failingScript();

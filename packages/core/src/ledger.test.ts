@@ -1560,6 +1560,10 @@ test("DR-062/dashboard-33: two intents' runs parked in failure each stand on the
   assert.equal(stateOf(ledger, "A").state, "interrupted");
   assert.equal(stateOf(ledger, "B").state, "interrupted");
   assert.deepEqual(failureRows(ledger), both);
+  // Changing the current conversation cannot acknowledge either park
+  // or make one intent borrow the other's cause (dashboard-10).
+  addSession(store, projectId, "s2");
+  assert.deepEqual(failureRows(fold(store, [lane("s2", projectId, false)])), both);
 
   // A's run disposed within a turn ends A's park alone: A's failure,
   // acknowledged long since, gives way to its finish, and B's stands.
@@ -2870,7 +2874,7 @@ test("core-service-42..46: intent commands keep age order, dedup, and close guar
  * turn — a Drop's ending — narrates that parked run's disposal inside
  * the turn, as the runtime reports a run it ends: a Boss turn starting
  * no longer clears a question by itself (DR-085). */
-function parkingCaptain(): Parameters<typeof createScriptedCaptain>[0] {
+function parkingCaptain(ending: "dispose" | "fail" | "stay" = "dispose"): Parameters<typeof createScriptedCaptain>[0] {
   let turns = 0;
   return async (turn, context, session) => {
     turns += 1;
@@ -2895,7 +2899,8 @@ function parkingCaptain(): Parameters<typeof createScriptedCaptain>[0] {
       });
     };
     if (turns > 1) {
-      if (turns === 2) await trace("session.disposed", {}, 3);
+      if (turns === 2 && ending !== "stay") await trace("session.disposed", {}, 3);
+      if (ending === "fail") throw new Error("Ending failed after disposal");
       return;
     }
     await trace("session.started", {}, 1);
@@ -2958,14 +2963,12 @@ async function turnPrompts(client: Client, sessionId: string): Promise<string[]>
   });
 }
 
-test(
-  "core-service-104: a Drop on interrupted work ends its parked run, then rules",
-  { timeout: 30_000 },
-  async (t) => {
+for (const variant of ["with cached controls", "without cached controls", "already ended", "failed ending", "still parked"]) {
+  test(`core-service-104: a linked verdict requires a successful ending (${variant})`, {timeout: 30_000}, async (t) => {
     // The real root the decision engages parks on its coder's question
     // too, so the shell holds it engaged while the fixture narrates.
     const harness = await startHarness({
-      captainScript: parkingCaptain(),
+      captainScript: parkingCaptain(variant === "failed ending" ? "fail" : variant === "still parked" ? "stay" : "dispose"),
       decision: START_CODE,
       rules: askingScript().rules,
     });
@@ -3013,11 +3016,92 @@ test(
       "interrupted",
     );
 
-    // The whole ruling, taken by the close alone (core-service-46).
+    const listed = (await client.expectOk("session.list", {})).find(
+      (item) => item.id === session.id,
+    );
+    assert.ok(listed?.parked?.runId, "the shell publishes the actual parked run");
+    const runId = listed.parked.runId;
+    assert.ok(listed.parked.ending, "the shell advertises its ending");
+    const endingLabel = listed.parked.ending.label;
+
+    // A target is a condition of the verdict too: an unrelated queued
+    // intent cannot borrow this session's parked run.
+    const refuseTarget = async (intentId: string, expectedRunId: string) => {
+      const before = stateOf(await client.expectOk("ledger.get", {}), intentId);
+      const prompts = await turnPrompts(client, session.id);
+      const refused = await client.command("intent.close", {
+        intentId,
+        as: "dropped",
+        expectedRunId,
+      });
+      assert.ok(!refused.ok);
+      assert.equal(refused.error.code, "conflict");
+      assert.deepEqual(await turnPrompts(client, session.id), prompts);
+      const after = stateOf(await client.expectOk("ledger.get", {}), intentId);
+      assert.deepEqual(after.intent, before.intent, "refusal records no verdict");
+      assert.equal(after.state, before.state);
+    };
+    await refuseTarget(parked.id, `${runId}-stale`);
+    await refuseTarget(untouched.id, runId);
+
+    if (variant === "failed ending" || variant === "still parked") {
+      const refused = await client.command("intent.close", {
+        intentId: parked.id, as: "dropped", expectedRunId: runId,
+      });
+      assert.ok(!refused.ok);
+      assert.match(refused.error.message, variant === "failed ending" ? /did not end successfully/ : /still parked/);
+      assert.deepEqual(await turnPrompts(client, session.id), [parked.text, endingLabel]);
+      const after = await client.expectOk("ledger.get", {});
+      assert.equal(stateOf(after, parked.id).intent.closedAt, undefined);
+      assert.equal(stateOf(after, untouched.id).intent.dispatched, undefined);
+      assert.equal(after.attention.some((row) => row.kind === "question" || row.parked), variant === "still parked");
+      return;
+    }
+
+    if (variant === "already ended") {
+      await client.expectOk("session.control", {
+        sessionId: session.id,
+        kind: "ending",
+        expectedRunId: runId,
+      });
+      await settledTurns(client, harness, session.id, 2);
+      const ended = (await client.expectOk("session.list", {})).find(
+        (item) => item.id === session.id,
+      );
+      assert.ok(ended);
+      assert.equal(ended.parked, undefined);
+      // The same target has ceased to exist. Refuse it even though an
+      // ordinary untargeted verdict can now close the finished intent.
+      await refuseTarget(parked.id, runId);
+    }
+
+    // The run has left its park during release, but the first close
+    // still owns the verdict until the settlement is published.
+    let concurrent: string | undefined;
+    if (variant === "with cached controls") {
+      const sessions = harness.service["sessions"];
+      const publish = sessions.onSessionState;
+      sessions.onSessionState = async (state) => {
+        await publish(state);
+        if (state.id !== session.id || state.live || state.turns !== 2) return;
+        sessions.onSessionState = publish;
+        const reply = await client.command("intent.close", {intentId: parked.id, as: "dropped"});
+        concurrent = reply.ok ? "accepted" : reply.error.code;
+      };
+    }
+
+    // Without cached controls, the recorded target still ends the run.
+    // The cached case preserves the ordinary untargeted close; a park
+    // already ended through session.control needs only that verdict.
+    if (variant === "without cached controls") {
+      harness.service["store"].setParkedRun(session.id, undefined);
+    }
     const dropped = await client.expectOk("intent.close", {
       intentId: parked.id,
       as: "dropped",
+      ...(variant === "without cached controls" ? { expectedRunId: runId } : {}),
     });
+    if (variant === "with cached controls") assert.equal(concurrent, "busy");
     assert.equal(dropped.closedAs, "dropped");
     // The ending ran as the session's own next turn, carrying the
     // control's label rather than any Boss text, and stamped no
@@ -3025,6 +3109,7 @@ test(
     const prompts = await turnPrompts(client, session.id);
     assert.equal(prompts.length, 2);
     assert.notEqual(prompts[1], parked.text);
+    assert.equal(prompts[1], endingLabel);
     assert.ok(
       prompts[1].includes("/code"),
       `the ending turn names the run it stopped; got ${prompts[1]}`,
@@ -3097,8 +3182,8 @@ test(
       as: "dropped",
     });
     assert.deepEqual(await turnPrompts(client, session.id), prompts);
-  },
-);
+  });
+}
 
 test(
   "core-service-104: an ending the session cannot run refuses the Drop",
@@ -3140,6 +3225,16 @@ test(
     const listed = (await client.expectOk("session.list", {})).find((item) => item.id === session.id);
     assert.ok(listed);
     assert.equal(listed.parked?.ending, undefined);
+    harness.service["store"].setParkedRun(session.id, undefined);
+    const current = await client.expectOk("session.create", { projectId: project.id });
+    assert.equal(harness.service["sessions"].listLanes()[0]?.sessionId, current.id);
+    const later = await client.expectOk("ledger.get", {});
+    assert.equal(stateOf(later, parked.id).reason, "question");
+    assert.ok(later.attention.some((row) => row.intentId === parked.id && row.kind === "question"));
+    const done = await client.command("intent.close", {intentId: parked.id, as: "done"});
+    assert.ok(!done.ok);
+    assert.equal(done.error.code, "conflict");
+    await client.expectOk("session.dispose", {sessionId: current.id});
     const refused = await client.command("intent.close", {
       intentId: parked.id,
       as: "dropped",
