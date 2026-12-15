@@ -3014,6 +3014,11 @@ msgstr "This folder already contains a Git repository without an initial commit.
 msgid "This folder already contains a Git repository. Use Add to register it."
 msgstr "This folder already contains a Git repository. Use Add to register it."
 
+#. Refusal: a ledger verdict alone cannot end a parked run
+#: src/service.ts
+msgid "This intent has a waiting run. Choose “End run” to close it."
+msgstr "This intent has a waiting run. Choose “End run” to close it."
+
 #. Refusal of Add: a project's package is added from a folder only inside its project folder (environments-2), and this package lies elsewhere
 #: src/service.ts
 msgid "This package's folder is outside the project folder — add it in that project, or publish it and add it from the registry"

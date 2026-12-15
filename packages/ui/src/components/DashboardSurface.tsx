@@ -399,7 +399,7 @@ function AttentionRow({
       ) : null}
       {ending && (
         <span className="basis-full">
-          <FinishedEndRun ending={ending} busy={busy} testId={`attention-end-${entry.intentId}`} onEnd={() => close("dropped")} />
+          <FinishedEndRun ending={ending} busy={busy} refused={error !== undefined} testId={`attention-end-${entry.intentId}`} onEnd={() => close("dropped")} />
         </span>
       )}
       {interruptedIntent ? (

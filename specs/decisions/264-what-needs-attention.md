@@ -41,7 +41,7 @@ An external writer takes precedence, with the entry identifying the ownership re
 Otherwise uncertainty directs the reader to Restore or permitted Discard in the session, ahead of any parked actions.
 If neither applies and the session is history-only, show the core's reason and open the session at that notice.
 In each case, withhold parked actions on the card and in Now.
-Only work with no attributed park keeps an independent ledger verdict.
+Only work with no attributed park offers Drop as an independent ledger verdict.
 An uncertain turn reads “interrupted” in Now.
 This describes the conversation's recovery boundary, outside the run and step vocabulary of [DR-160](160-the-captain-dispatches-in-plain-sight.md).
 The current conversation already includes that case under [DR-077](077-up-next-is-a-committed-queue.md).

@@ -1924,7 +1924,7 @@ describe("run-view-94/87: the delivery card and confirm-pulls-next", () => {
     fireEvent.click(card.getByRole("button", { name: "End run" }));
     await act(async () => fireEvent.click(card.getByRole("button", { name: "End run" })));
     expect(card.getByRole("alert").textContent).toBe("The parked run has changed.");
-    expect(card.getByRole("button", { name: "End run" })).toBeTruthy();
+    expect(document.activeElement).toBe(card.getByRole("button", { name: "End run" }));
     expect(card.queryByRole("button", { name: "Drop" })).toBeNull();
     expect(command).toHaveBeenCalledWith("intent.close", { intentId: "i1", as: "dropped", expectedRunId: "t-fail" });
   });
@@ -3821,6 +3821,7 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
         await Promise.resolve();
       });
       expect(screen.getByTestId("failed-workflow-error").textContent).toContain("A turn is already running.");
+      if (kind === "ending") expect(document.activeElement).toBe(pending);
       expect(systemLine("◇ /code started")).toBeTruthy();
       expect(screen.getByDisplayValue("Keep my draft")).toBeTruthy();
       expect(screen.getByTestId("failed-workflow")).toBeTruthy();
@@ -4243,6 +4244,7 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
       expect(screen.getByTestId("failed-workflow-error").textContent).toContain(
         "the run is still parked",
       );
+      expect(document.activeElement).toBe(screen.getByTestId("failed-workflow-drop"));
       expect(screen.getByTestId("failed-workflow")).toBeTruthy();
       expect(
         (screen.getByTestId("failed-workflow-drop") as HTMLButtonElement)

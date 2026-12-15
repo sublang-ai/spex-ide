@@ -315,6 +315,7 @@ for (const language of languages) {
         gate.release();
         const error = card.getByTestId("failed-workflow-error");
         await expect(error).toHaveText(/\S/);
+        await expect(end).toBeFocused();
         const refusal = await error.innerText();
         // The card identifies the recorded park, so the core refuses the
         // missing target before trying an ending on another engagement.

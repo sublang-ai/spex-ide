@@ -260,6 +260,7 @@ export function ParkedActions({
           questionId="failed-workflow-confirm-ask"
           disabled={disabled}
           busy={pending === "ending"}
+          refused={error !== undefined}
           blocked={blocked}
           onAsk={() => { setOpen(undefined); setAbandon(false); setEnding(true); }}
           onCancel={() => setEnding(false)}

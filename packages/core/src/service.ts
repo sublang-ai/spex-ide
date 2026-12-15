@@ -3337,6 +3337,12 @@ export class CoreService {
           // A close against a recovering park must not wait for release
           // and then end a newly failed attempt under the same run id.
           if (this.sessions.activeRecovery(sessionId)) throw submissionBusy();
+          // A plain Drop never authorizes ending a run, even when the
+          // project cannot publish its attention entries (dashboard-54).
+          if (command.expectedRunId === undefined) throw new CoreError("conflict", i18n._({
+            id: "This intent has a waiting run. Choose “End run” to close it.",
+            comment: "Refusal: a ledger verdict alone cannot end a parked run",
+          }));
           await this.runControl({sessionId, kind: "ending", expectedRunId: command.expectedRunId}, intent);
           return this.store.getIntent(intent.id);
         }
@@ -4504,10 +4510,9 @@ export class CoreService {
       }
       const completion = this.sessions.submitControl(selection, intent && ((runId) => {
         this.assertIntentUnchanged(intent);
-        // Even an untargeted close cannot end another intent's run.
+        // Recheck ownership after reopening the session.
         const parks = this.ledgerDetail().parksByIntent.get(intent.id);
-        if (!parks?.some((park) => park.runId === runId ||
-            (park.runId === undefined && selection.expectedRunId === undefined))) throw staleRunRefusal("conflict");
+        if (!parks?.some((park) => park.runId === runId)) throw staleRunRefusal("conflict");
       }));
       submitted = true;
       if (!intent) return;

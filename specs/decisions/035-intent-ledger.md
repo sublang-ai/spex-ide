@@ -94,7 +94,8 @@ Drop is a verdict on a worked intent; Done requires a finish, because confirming
 
 **A verdict shows the next.**
 Each finished intent's delivery card sits at its own turn's end in the thread with the intent's title, its provenance chip and Confirm foremost.
-Beside Confirm, a parked follow-up takes End run. Otherwise the card offers Drop ([DR-038](038-history-is-done-work.md)).
+Beside Confirm, a parked follow-up takes End run.
+Otherwise the card offers Drop ([DR-038](038-history-is-done-work.md)).
 On either verdict it resolves in place into the project's next intent, its standing and Start as Up next shows them ([DR-077](077-up-next-is-a-committed-queue.md)).
 The two doorways name the next as well: the Captain home names the queue head, and the attention queue's all-clear state names the globally next head, first by sidebar order, with plain all-clear copy when nothing waits [[dashboard-8](../packages/dashboard.md#dashboard-8)].
 

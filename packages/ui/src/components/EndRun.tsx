@@ -82,7 +82,7 @@ export function RetainedWork() {
 }
 
 export function EndRun({
-  linked, testId, confirmId, questionId, buttonRef, disabled, busy, blocked, onAsk, onCancel, onEnd, className, inRow,
+  linked, testId, confirmId, questionId, buttonRef, disabled, busy, refused, blocked, onAsk, onCancel, onEnd, className, inRow,
 }: {
   linked: boolean;
   testId: string;
@@ -91,6 +91,7 @@ export function EndRun({
   buttonRef?: RefObject<HTMLButtonElement | null>;
   disabled: boolean;
   busy: boolean;
+  refused?: boolean;
   blocked?: string;
   onAsk?: () => void;
   onCancel?: () => void;
@@ -102,13 +103,12 @@ export function EndRun({
   const [confirming, setConfirming] = useState(false);
   const local = useRef<HTMLButtonElement>(null);
   const button = buttonRef ?? local;
-  const returning = useRef(false);
+  const returning = useRef<"keep" | "end" | undefined>(undefined);
   useEffect(() => {
-    if (!confirming && returning.current) {
-      returning.current = false;
-      button.current?.focus();
-    }
-  }, [button, confirming]);
+    if (confirming || busy || !returning.current) return;
+    if (returning.current === "keep" || refused) button.current?.focus();
+    returning.current = undefined;
+  }, [button, confirming, busy, refused]);
   const label = i18n._({id: "End run", comment: "act: end a parked run without resuming it"});
   return (
     <span className={inRow ? "contents" : "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs"}>
@@ -122,8 +122,8 @@ export function EndRun({
             confirmLabel={label}
             cancelLabel={i18n._({id: "Keep", comment: "confirm: leave the run as it is"})}
             disabled={disabled || busy}
-            onCancel={() => { returning.current = true; setConfirming(false); onCancel?.(); }}
-            onConfirm={() => { setConfirming(false); onEnd(); }}
+            onCancel={() => { returning.current = "keep"; setConfirming(false); onCancel?.(); }}
+            onConfirm={() => { returning.current = "end"; setConfirming(false); onEnd(); }}
           />
         </span>
       ) : (

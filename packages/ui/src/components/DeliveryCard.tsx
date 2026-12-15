@@ -144,14 +144,15 @@ export function finishedEnding(
   };
 }
 
-export function FinishedEndRun({ ending, busy, testId, onEnd }: {
+export function FinishedEndRun({ ending, busy, refused, testId, onEnd }: {
   ending: NonNullable<ReturnType<typeof finishedEnding>>;
   busy?: "done" | "dropped" | "reviewed";
+  refused: boolean;
   testId: string;
   onEnd: () => void;
 }) {
   if (ending.restriction) return <span className="text-xs">{ending.restriction}</span>;
-  return <EndRun key={ending.runId} linked testId={testId} onEnd={onEnd}
+  return <EndRun key={ending.runId} linked testId={testId} onEnd={onEnd} refused={refused}
     disabled={!!ending.blocked || busy === "done"} busy={busy === "dropped"} blocked={ending.blocked} />;
 }
 
@@ -378,7 +379,7 @@ export function DeliveryCard({
               })}
         </button>
         {ending ? (
-          <FinishedEndRun ending={ending} busy={busy} testId="delivery-end" onEnd={() => verdict("dropped")} />
+          <FinishedEndRun ending={ending} busy={busy} refused={error !== undefined} testId="delivery-end" onEnd={() => verdict("dropped")} />
         ) : <button
           type="button"
           data-testid="delivery-drop"

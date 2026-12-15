@@ -161,6 +161,7 @@ test("run-view-132: the failed workflow's notice stands, refuses with its cause,
   await expect(page.getByTestId("failed-workflow-error")).toContainText(
     "no way to end its run",
   );
+  await expect(drop).toBeFocused();
   await expect(notice).toBeVisible();
   await expect(captain).toContainText("workflow failed; awaiting Boss recovery.");
   await expect(page.getByTestId("boss-composer")).toBeEnabled();
@@ -233,6 +234,7 @@ test("run-view-146: a run parked on a question carries End run, and the composer
   await expect(page.getByTestId("failed-workflow-error")).toContainText(
     "no way to end its run",
   );
+  await expect(page.getByTestId("failed-workflow-drop")).toBeFocused();
   await expect(notice).toBeVisible();
   await expect(page.getByTestId("question-bubble")).toBeVisible();
 

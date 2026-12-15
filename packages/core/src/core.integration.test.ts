@@ -2405,9 +2405,10 @@ test("core-service-104: a failed run keeps its cause and guards its verdict afte
     const other = await client.expectOk("session.create", {projectId});
     assert.deepEqual(await failure(), before);
     const close = {intentId: work.id, as: "dropped", expectedRunId: parked.runId} as const;
-    // The other session holds the project. Even an untargeted close
-    // must try the ending and report its refusal.
-    const blocked = await client.command("intent.close", {intentId: work.id, as: "dropped"});
+    // Only the targeted ending reaches the other session's project hold.
+    const plain = await client.command("intent.close", {intentId: work.id, as: "dropped"});
+    assert.ok(!plain.ok && plain.error.code === "conflict");
+    const blocked = await client.command("intent.close", close);
     assert.ok(!blocked.ok);
     assert.equal(blocked.error.code, "busy");
     assert.deepEqual(await failure(), before);

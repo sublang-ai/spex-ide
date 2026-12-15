@@ -3112,7 +3112,7 @@ async function turnPrompts(client: Client, sessionId: string): Promise<string[]>
   });
 }
 
-for (const variant of ["with cached controls", "without cached controls", "already ended", "failed ending", "still parked"]) {
+for (const variant of ["with cached controls", "without cached controls", "hidden attention", "already ended", "failed ending", "still parked"]) {
   test(`core-service-104: a linked verdict requires a successful ending (${variant})`, {timeout: 30_000}, async (t) => {
     // The real root the decision engages parks on its coder's question
     // too, so the shell holds it engaged while the fixture narrates.
@@ -3175,7 +3175,7 @@ for (const variant of ["with cached controls", "without cached controls", "alrea
 
     // A target is a condition of the verdict too: an unrelated queued
     // intent cannot borrow this session's parked run.
-    const refuseTarget = async (intentId: string, expectedRunId: string) => {
+    const refuseTarget = async (intentId: string, expectedRunId?: string) => {
       const before = stateOf(await client.expectOk("ledger.get", {}), intentId);
       const prompts = await turnPrompts(client, session.id);
       const refused = await client.command("intent.close", {
@@ -3185,11 +3185,22 @@ for (const variant of ["with cached controls", "without cached controls", "alrea
       });
       assert.ok(!refused.ok);
       assert.equal(refused.error.code, "conflict");
+      if (!expectedRunId) assert.match(refused.error.message, /End run/);
       assert.deepEqual(await turnPrompts(client, session.id), prompts);
       const after = stateOf(await client.expectOk("ledger.get", {}), intentId);
       assert.deepEqual(after.intent, before.intent, "refusal records no verdict");
       assert.equal(after.state, before.state);
     };
+    if (variant === "hidden attention") {
+      // A preference write problem hides the card without releasing the run.
+      const prefs = prefsFileOf(harness.dataDir);
+      mkdirSync(dirname(prefs), { recursive: true });
+      writeFileSync(prefs, "{bad JSON}");
+      assert.deepEqual((await client.expectOk("ledger.get", {})).attention, []);
+      await refuseTarget(parked.id);
+      return;
+    }
+    await refuseTarget(parked.id);
     await refuseTarget(parked.id, `${runId}-stale`);
     await refuseTarget(untouched.id, runId);
 
@@ -3240,15 +3251,14 @@ for (const variant of ["with cached controls", "without cached controls", "alrea
     }
 
     // Without cached controls, the recorded target still ends the run.
-    // The cached case preserves the ordinary untargeted close; a park
-    // already ended through session.control needs only that verdict.
+    // A park already ended through session.control needs only the verdict.
     if (variant === "without cached controls") {
       harness.service["store"].setParkedRun(session.id, undefined);
     }
     const dropped = await client.expectOk("intent.close", {
       intentId: parked.id,
       as: "dropped",
-      ...(variant === "without cached controls" ? { expectedRunId: runId } : {}),
+      ...(variant === "already ended" ? {} : { expectedRunId: runId }),
     });
     if (variant === "with cached controls") assert.equal(concurrent, "busy");
     assert.equal(dropped.closedAs, "dropped");
@@ -3379,7 +3389,8 @@ test(
     assert.equal(harness.service["sessions"].listLanes()[0]?.sessionId, current.id);
     const later = await client.expectOk("ledger.get", {});
     assert.equal(stateOf(later, parked.id).reason, "question");
-    assert.ok(later.attention.some((row) => row.intentId === parked.id && row.kind === "question"));
+    const target = later.attention.find((row) => row.intentId === parked.id && row.kind === "question");
+    assert.ok(target?.runId);
     const done = await client.command("intent.close", {intentId: parked.id, as: "done"});
     assert.ok(!done.ok);
     assert.equal(done.error.code, "conflict");
@@ -3387,9 +3398,13 @@ test(
     const refused = await client.command("intent.close", {
       intentId: parked.id,
       as: "dropped",
+      expectedRunId: target.runId,
     });
-    assert.ok(!refused.ok, "the close is refused with the ending's cause");
-    assert.match(refused.error.message, /end its run/);
+    assert.ok(!refused.ok);
+    assert.match(refused.error.message, /no longer waiting on the selected run/);
+    const ending = await client.command("session.control", { sessionId: session.id, kind: "ending" });
+    assert.ok(!ending.ok);
+    assert.match(ending.error.message, /no way to end its run/);
     assert.deepEqual(await turnPrompts(client, session.id), [parked.text]);
     const after = await client.expectOk("ledger.get", {});
     assert.equal(

@@ -522,6 +522,12 @@ describe("dashboard-1/2/3/35: the two-band attention queue", () => {
     fireEvent.click(keep);
     expect(document.activeElement).toBe(end());
     expect(callsOf("intent.close")).toEqual([]);
+    commandMock.mockRejectedValueOnce(new Error("The parked run has changed."));
+    fireEvent.click(end());
+    await act(async () => fireEvent.click(end()));
+    expect(row.getByRole("alert").textContent).toContain("The parked run has changed.");
+    expect(document.activeElement).toBe(end());
+    commandMock.mockClear();
     fireEvent.click(end());
     await act(async () => fireEvent.click(end()));
     expect(callsOf("intent.close")).toEqual([{ intentId: "id1", as: "dropped", expectedRunId: "stopped" }]);
@@ -827,6 +833,7 @@ describe("dashboard-15/16: interrupted cards", () => {
     fireEvent.click(end());
     await act(async () => fireEvent.click(end()));
     expect(within(card).getByRole("alert").textContent).toContain("The parked run changed. Refresh before ending it.");
+    expect(document.activeElement).toBe(end());
     expect(useAppStore.getState().composers[session.id].draft).toBe("Keep my draft");
     expect(useAppStore.getState().ledger?.badge).toBe(1);
     refuse = false;
@@ -855,6 +862,7 @@ describe("dashboard-15/16: interrupted cards", () => {
     fireEvent.click(within(card).getByRole("button", { name: "End run" }));
     await act(async () => fireEvent.click(within(card).getByRole("button", { name: "End run" })));
     expect(within(card).getByRole("alert").textContent).toContain("No ending is available for this recorded run.");
+    expect(document.activeElement).toBe(within(card).getByRole("button", { name: "End run" }));
     expect(useAppStore.getState().ledger?.badge).toBe(1);
   });
 
