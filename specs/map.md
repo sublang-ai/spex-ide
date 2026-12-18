@@ -206,6 +206,7 @@ meta.md       The spec of specs
 | [DR-262](decisions/262-qualify-playbook-21-before-adoption.md) | 262-qualify-playbook-21-before-adoption.md | Qualify the packed Playbook 21 CLI and embedded SDK together. Resolve work on 20 and start new sessions for changed catalogs, including IDE built-ins. Upgrade all writers together with Cligent 0.41 and a compatible published compiler. |
 | [DR-263](decisions/263-controls-for-a-parked-run.md) | 263-controls-for-a-parked-run.md | End run drops a linked intent and leaves auto-merge in place. Failed runs show recovery choices and explain when the IDE cannot perform a delivery close offered by the shell. |
 | [DR-264](decisions/264-what-needs-attention.md) | 264-what-needs-attention.md | Interrupted cards lead with the question or cause. Ownership, recovery of an interrupted turn and history-only access take precedence over parked actions, in that order. Recovery temporarily removes only the targeted run's failure from attention. |
+| [DR-265](decisions/265-ci-job-time-limits.md) | 265-ci-job-time-limits.md | Each CI job declares one time limit across all invocations, allowing for its slowest normal run. Each matrix row is cancelled independently at that limit. |
 
 ## Packages
 
