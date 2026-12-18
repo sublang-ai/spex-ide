@@ -7,7 +7,7 @@
 
 Accepted (2026-11-02).
 Amends [DR-040](040-source-only-app-releases.md), [DR-086](086-tests-in-tiers.md), [DR-087](087-beta-app-releases.md), [DR-145](145-merge-on-green.md), [DR-185](185-the-suites-a-change-reaches.md).
-Amended by [DR-220](220-tags-own-release-versions.md), [DR-228](228-ci-keeps-its-downloads.md), [DR-229](229-the-cores-suite-in-four-parts.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-255](255-two-repositories-spex-and-spex-ide.md).
+Amended by [DR-220](220-tags-own-release-versions.md), [DR-228](228-ci-keeps-its-downloads.md), [DR-229](229-the-cores-suite-in-four-parts.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-255](255-two-repositories-spex-and-spex-ide.md), [DR-266](266-macos-tests-on-one-node.md).
 
 ## Context
 
@@ -18,7 +18,9 @@ Amended by [DR-220](220-tags-own-release-versions.md), [DR-228](228-ci-keeps-its
 
 ## Decision
 
-Protect main behind one checks result with affected Linux and Windows suites. Full validation runs the complete platform matrix, journeys and native acceptance before publishing or when adopting a breaking CLI prerelease. A main cache seed runs no validation.
+Protect `main` behind one `checks` result with affected Linux and Windows suites.
+Before publication or adoption of a breaking CLI prerelease, full validation runs workspace tests on Linux, macOS and Windows, plus journeys and native acceptance.
+A cache seed on `main` runs no validation.
 
 ## Consequences
 

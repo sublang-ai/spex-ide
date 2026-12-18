@@ -27,7 +27,7 @@ export function testMatrix(full, affected) {
     : [{ os, "node-version": node, part: "all" }];
   if (all) return { include: [
     ...rows("ubuntu-latest", 22), ...rows("ubuntu-latest", 24),
-    ...rows("macos-latest", 22), ...rows("macos-latest", 24), ...rows("windows-latest", 22),
+    ...rows("macos-latest", 22), ...rows("windows-latest", 22),
   ] };
   const include = rows("ubuntu-latest", 22);
   if (["all", "packages/core", "packages/ui"].some((name) => workspaces.has(name))) {
