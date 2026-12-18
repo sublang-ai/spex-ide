@@ -5,8 +5,8 @@
 
 ## Status
 
-Planned on `fix-browser-journeys` from `6f4a80fb` (2026-12-18).
-Task 1 is pending.
+Task 1 complete on `fix-browser-journeys` (2026-12-18).
+Independent review and pull-request delivery remain pending.
 
 ## Intent
 
@@ -16,12 +16,12 @@ Limit changes to these failures.
 
 ## Deliverables
 
-- [ ] Task 1 reproduces all five cases before editing, identifies the product or journey defect in each and records the evidence and correction location for each case.
-- [ ] Both English Retry cases at `e2e/tests/dashboard-attention.spec.ts:133` pass for standalone and linked work, including label fit, settlement and a second failure [[dashboard-68](../packages/dashboard.md#dashboard-68)].
-- [ ] At `e2e/tests/ownership.spec.ts:23`, another runtime's queue row and session identify where they run without local Start, continuation or attention [[dashboard-67](../packages/dashboard.md#dashboard-67)] [[run-view-33](../packages/run-view.md#run-view-33)].
-- [ ] The English repository-evidence case at `e2e/tests/recover.spec.ts:494` verifies the advertised choices, fit, abandonment confirmation and one named recovery [[run-view-149](../packages/run-view.md#run-view-149)].
-- [ ] The English player-failure case at `e2e/tests/recover.spec.ts:578` verifies the shared action row, earlier-step choices and one resume [[run-view-165](../packages/run-view.md#run-view-165)].
-- [ ] The final candidate passes the focused checks and the full local Chromium suite, including Simplified Chinese coverage.
+- [x] All five cases reproduced before editing, with evidence and correction locations below.
+- [x] Both English Retry cases at `e2e/tests/dashboard-attention.spec.ts:133` pass for standalone and linked work, including label fit, settlement and a second failure [[dashboard-68](../packages/dashboard.md#dashboard-68)].
+- [x] At `e2e/tests/ownership.spec.ts:23`, another runtime's queue row and session identify where they run without local Start, continuation or attention [[dashboard-67](../packages/dashboard.md#dashboard-67)] [[run-view-33](../packages/run-view.md#run-view-33)].
+- [x] The English repository-evidence case at `e2e/tests/recover.spec.ts:494` verifies the advertised choices, fit, abandonment confirmation and one named recovery [[run-view-149](../packages/run-view.md#run-view-149)].
+- [x] The English player-failure case at `e2e/tests/recover.spec.ts:578` verifies the shared action row, earlier-step choices and one resume [[run-view-165](../packages/run-view.md#run-view-165)].
+- [x] The final candidate passes the focused checks and the full local Chromium suite, including Simplified Chinese coverage.
 
 ## Tasks
 
@@ -52,6 +52,16 @@ Repeat the staging comparison and the three-file run, checking all five cases an
 Run `npm run test:affected -- --base origin/main` [[release-43](../packages/release.md#release-43)] and `git diff --check --merge-base origin/main`.
 Run `npm run e2e` locally without filters or sharding because pull-request checks omit journeys.
 Record commands, outcomes and suite totals against the evaluated inputs, repeating affected checks after any further edits.
+
+### Task 1 results
+
+Before edits at `758716dd`, the three-file run failed only ownership on macOS (Node 25.8.0) and all five reported cases on local Ubuntu 24.04 ARM64 (Node 24.24.0).
+The offline guest used the locked packages with `npm ci --offline --ignore-scripts --no-audit --no-fund` and `npm rebuild --offline better-sqlite3 esbuild` because the desktop Git download was unavailable.
+
+- **Four product failures.** Both Dashboard retries failed during investigation and both parked-run journeys failed their busy-label check. In Linux Chromium with DejaVu Sans, the padded “Investigating…” button needed 96.16px at its natural width and wrapped to 32px inside 30px. The Chinese label fit. Wider buttons broke the first pair at 320px. Removing horizontal padding in `packages/ui/src/components/ParkedActions.tsx` reduced the natural width to 92.16px while preserving the 96px boxes.
+- **One journey failure.** The ownership trace showed Start staging in the interrupted session as required [[run-view-86](../packages/run-view.md#run-view-86)]. The journey now checks that draft and disabled Send, then the history notice after reassignment. A real core submission from a fresh local session verifies the ownership refusal and zero turns [[core-service-47](../packages/core-service.md#core-service-47)].
+- **Verification.** Build and staging comparison passed and all 23 focused journeys passed on each platform. Prepush passed with the existing `core-service-41` lint warning. With forced color disabled so the runner checks could parse their output, all 148 script and 1,420 UI tests passed. The merge-base whitespace check passed.
+- **Full suite.** The first run passed 138, skipped one and failed during scratch-directory cleanup in `fit.spec.ts:1655` (`ENOTEMPTY`). On unchanged inputs with a fresh `TMPDIR` and separate output, the unfiltered rerun passed 139 with zero failures. Both runs skipped the compiled example because its captured fixture is absent [[playbook-library-87](../packages/playbook-library.md#playbook-library-87)].
 
 ### Review and delivery after task 1
 
