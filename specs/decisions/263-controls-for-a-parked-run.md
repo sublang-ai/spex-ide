@@ -53,7 +53,8 @@ Confirm inline that the run cannot resume and that any linked open intent will c
 Keep “Drop” for a verdict alone ([DR-038](038-history-is-done-work.md)).
 
 Playbook 21 can separately offer `close-delivered` after proving delivery.
-Decline that action in the IDE and explain its absence beside the failed run's controls when the shell offers it.
+Decline that action in the IDE.
+Only when the shell reports it ready, explain its absence beside the failed run's controls as an exception to [DR-069](069-key-phrases-not-sentences.md).
 The shell can settle a run as delivered, but that would not supply the Boss's verdict on a linked intent ([DR-038](038-history-is-done-work.md)).
 End run still drops a linked open intent.
 

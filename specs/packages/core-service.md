@@ -236,7 +236,7 @@ When a client requests the session list, the core service shall reply with every
   - `runId` is the parked playbook instance's `sessionId` in the `playbook.trace` payload or the corresponding restored position [[core-service-82](#core-service-82)], using the new leaf's id after adoption [[core-service-107](#core-service-107)].
   - Without that identity, omit both `runId` and `investigation`.
   - For an identified failure, include as `investigation` only the shell's advertised `investigate:<n>` for the root containing that run.
-  - Set `closeDeliveredOffered` to true only for an identified failure whose shell advertises `close-delivered` as ready, otherwise omit it.
+  - Set `closeDeliveredOffered` to true only for an identified failure whose shell advertises `close-delivered` as ready, otherwise omit it. Exclude that id from recovery actions [[core-service-98](#core-service-98)].
   - Every control carries its id, exact Boss-facing label and any reported standing and reason so a client can name it and its run [[core-service-98](#core-service-98)].
   - A question's controls leave on acceptance of the answering turn ([DR-119](../decisions/119-an-answer-continues-its-intent.md)), with settlement reading the run afresh.
 
@@ -1434,13 +1434,19 @@ When an integration suite parks a real session's run in its recoverable failure 
 - the abandoned run then stands interrupted on nobody, the session's only attention entry being its finished turn's [[core-service-49](#core-service-49)];
 - a repeated request starts no duplicate turn [[core-service-5](#core-service-5)].
 
+#### core-service-167
+
+Where a failed run's shell advertises a ready `close-delivered` and the runtime also lists that id, when the integration suite requests it through each kind of `session.control`, it shall verify that the offer remains informational:
+
+- the settled summary records the offer separately from the shell's `give-up` and excludes it from recovery actions [[core-service-32](#core-service-32)].
+- with the offer still advertised on each reopen, every kind refuses the request before a turn starts, leaves the park unchanged and releases the runtime [[core-service-98](#core-service-98)].
+
 #### core-service-166
 
 Where a dispatched intent has a queued successor and its run is parked in failure, when the integration suite exercises investigation through the real shell over the protocol, it shall verify refusals before a turn on every shell, including refusal when investigation is unavailable, and the remaining cases only when the shell advertises investigation:
 
 | Case | Expected result |
 | --- | --- |
-| A failed run with a ready shell `close-delivered` | the summary records the offer separately [[core-service-32](#core-service-32)]. No control kind accepts it or starts a turn [[core-service-98](#core-service-98)] |
 | Shell advertises no investigation | the summary carries none and a request for one is refused before a turn or agent call [[core-service-32](#core-service-32)] [[core-service-98](#core-service-98)] |
 | Settlement and core restart with an advertised investigation | the summary preserves the separate investigation with its exact id, label, standing and reason where supplied, and the target run identity [[core-service-32](#core-service-32)] [[core-service-91](#core-service-91)] |
 | Investigation sent as ending or recovery, missing either id, stale action or mismatched run | refusal before a turn or agent call writes no control marker [[core-service-98](#core-service-98)] and leaves the original failure and intent standing [[core-service-49](#core-service-49)] |

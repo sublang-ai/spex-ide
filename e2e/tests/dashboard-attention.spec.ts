@@ -20,7 +20,7 @@ const languages = [
     abandon: "Abandoning ends this engagement without recording a verdict." },
   { locale: "zh-CN", name: "Simplified Chinese", retry: "重试", retrying: "重试中…", investigate: "排查",
     options: "更多选项", end: "结束运行", reply: "回复", keep: "保留", earlier: "之前的步骤",
-    retained: "你的提交、分支和对话都会保留。结束运行不会关闭拉取请求，也不会取消自动合并。", finality: "此运行将无法继续。",
+    retained: "你的提交、分支和对话都会保留。结束运行不会关闭 PR，也不会取消自动合并。", finality: "此运行将无法继续。",
     linkedFinality: "此运行将无法继续。关联意图将记为已放弃并关闭。",
     abandon: "终止本次尝试后，当前任务将结束，不会记录裁定。" },
 ] as const;

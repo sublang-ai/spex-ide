@@ -5490,7 +5490,7 @@ msgstr "发布中…"
 #. a hint on the /dev card: delivering through a pull request needs these playbooks to run, while explicitly local requests or repos without a remote can still run; {names} names them, such as /branch and /pr
 #: src/components/PlaybookCard.tsx
 msgid "Pull requests need {names} · /dev can still run locally"
-msgstr "拉取请求需要 {names} · /dev 仍可在本地执行任务"
+msgstr "PR 需要 {names} · /dev 仍可在本地执行任务"
 
 #: src/components/NextCard.tsx
 msgid "Put this task in the message — Send starts it"
@@ -8183,7 +8183,7 @@ msgstr "你的更改已保存；尚未向 {name} 发送任何内容"
 
 #: src/components/EndRun.tsx
 msgid "Your commits, branch and conversation stay. Ending the run won't close pull requests or cancel auto-merge."
-msgstr "你的提交、分支和对话都会保留。结束运行不会关闭拉取请求，也不会取消自动合并。"
+msgstr "你的提交、分支和对话都会保留。结束运行不会关闭 PR，也不会取消自动合并。"
 
 #: src/components/CaptainHome.tsx
 msgid "Your config file has errors — playbooks are unavailable."

@@ -59,7 +59,7 @@ test.describe("Simplified Chinese", () => {
     await expect(end).toHaveText("结束运行");
     await expect(end).toBeEnabled();
     await expect(page.getByTestId("failed-workflow-what")).toHaveText("/code 在 first phase 失败");
-    const retained = "你的提交、分支和对话都会保留。结束运行不会关闭拉取请求，也不会取消自动合并。";
+    const retained = "你的提交、分支和对话都会保留。结束运行不会关闭 PR，也不会取消自动合并。";
     await checkEndingFit(page, retained);
     await end.click();
     await expect(page.getByTestId("failed-workflow-confirm-ask")).toHaveText("此运行将无法继续。");

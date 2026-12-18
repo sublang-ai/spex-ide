@@ -43,7 +43,7 @@ While an Interrupted entry is displayed [[dashboard-1](#dashboard-1)], the Dashb
 
 While an Interrupted entry represents a parked run [[core-service-49](core-service.md#core-service-49)] available for session controls [[dashboard-53](#dashboard-53)], the Dashboard shall offer that run's actions directly on the card ([DR-263](../decisions/263-controls-for-a-parked-run.md)):
 
-- a failure uses the session's equal-size button row, retry explanation, choices [[run-view-204](run-view.md#run-view-204)], in-place lists [[run-view-208](run-view.md#run-view-208)] and abandonment confirmation [[run-view-209](run-view.md#run-view-209)] for the matching run [[core-service-32](core-service.md#core-service-32)].
+- a failure uses the session's equal-size button row, retry explanation, delivery notice when offered and recovery choices [[run-view-204](run-view.md#run-view-204)], in-place lists [[run-view-208](run-view.md#run-view-208)] and abandonment confirmation [[run-view-209](run-view.md#run-view-209)] for the matching run [[core-service-32](core-service.md#core-service-32)].
 - a question, including one still pending after a reply failed outside the park, offers Reply at the composer [[dashboard-3](#dashboard-3)] and End run without recovery or investigation [[run-view-128](run-view.md#run-view-128)].
 - both show what stays [[run-view-210](run-view.md#run-view-210)] and confirm End run inline [[run-view-211](run-view.md#run-view-211)] even without captured recoveries [[run-view-128](run-view.md#run-view-128)].
 
@@ -478,6 +478,7 @@ Where fixture projects hold interrupted and finished work, when the integration 
 | A reply fails while a question remains parked | the failure keeps its cause, Reply opens the question and End run targets that park, with no plain Drop [[dashboard-7](#dashboard-7)] [[dashboard-13](#dashboard-13)] |
 | Finished work with a stopped follow-up | Confirm stays available. End run replaces Drop, explains what stays and asks first. Keep sends nothing, an unavailable ending shows its reason and a confirmed ending targets that run [[dashboard-56](#dashboard-56)] |
 | A later error while a stopped run still belongs to this intent | End run targets the stopped run, with no plain Drop or controls borrowed from a different run [[dashboard-7](#dashboard-7)] [[dashboard-13](#dashboard-13)] |
+| Linked failure with a ready delivery close | only a matching offer explains that the IDE cannot close as delivered and End run drops the linked intent, with no delivery button [[dashboard-7](#dashboard-7)] |
 | Parked failure without captured controls | End run remains available with its retention line and confirmation, and an unavailable ending reports its refusal on the card [[dashboard-7](#dashboard-7)] [[dashboard-13](#dashboard-13)] |
 | Reviewer-stamped prompts | the finished entry's review rounds equal the stamped count [[dashboard-35](#dashboard-35)] |
 | Recorded permission, project refusing writes or hidden record | no entry [[dashboard-54](#dashboard-54)] [[dashboard-10](#dashboard-10)] |

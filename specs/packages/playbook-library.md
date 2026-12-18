@@ -384,8 +384,8 @@ While the global environment places the built-in spec package [[environments-11]
 
 While `dev` runs and `branch` or `pr` does not, the Playbooks tab shall mark `dev`'s pull-request delivery unavailable on its card, naming each missing built-in ([DR-059](../decisions/059-issue-delivery-through-dev.md)):
 
-- the hint beside the card's roles says local work remains available, since explicitly local requests and repositories without a remote can still run `dev` [[playbook-library-2](#playbook-library-2)].
-- the entry remains valid even though pull-request delivery is the default with a remote.
+- the hint beside the card's roles says local work remains available, since explicitly local requests and repositories without a remote can still run `dev`.
+- the entry remains valid [[playbook-library-2](#playbook-library-2)] even though pull-request delivery is the default with a remote.
 - the mark disappears once both run.
 
 #### playbook-library-89

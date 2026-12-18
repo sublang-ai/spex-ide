@@ -2561,7 +2561,7 @@ test("core-service-164: standalone work keeps its opening title through a failed
     assert.equal((lastStart?.record.turn as {prompt?: string} | undefined)?.prompt, ending.label);
   });
 
-test("core-service-166: a ready delivery close is reported separately and cannot be submitted",
+test("core-service-167: a ready delivery close is reported separately and cannot be submitted",
   { timeout: 90_000 }, async (t) => {
     const {service, projectDir} = await startHarness(VALID_CONFIG, { realShell: true, script: failingScript(), seedCommit: true });
     const client = new Client(service.port());
@@ -2570,24 +2570,48 @@ test("core-service-166: a ready delivery close is reported separately and cannot
     const { id: projectId } = await client.expectOk("project.register", {path: projectDir});
     const { id: sessionId } = await client.expectOk("session.create", {projectId});
     await client.expectOk("subscribe", {channel: {kind: "session", sessionId}});
-    // Add the delivery offer to a real failed park without publishing a PR.
-    const live = service["sessions"].getLive(sessionId)!;
-    const {controller} = live;
+    // Settlement releases the host. Supply the same offer to every new
+    // controller, including a conflicting recovery id to exercise the filter.
     const actionId = "close-delivered";
-    live.controller = {
-      ...controller,
-      listShellActions: () => [...controller.listShellActions(), {id: actionId, label: "Close /code as delivered", standing: "ready"}],
+    const offer = {id: actionId, label: "Close /code as delivered", standing: "ready"} as const;
+    const reads = new Set<string>();
+    function advertise(id: string) {
+      const live = service["sessions"].getLive(id)!;
+      const {controller} = live;
+      live.controller = {
+        ...controller,
+        listShellActions: () => {
+          const actions = [...controller.listShellActions(), offer];
+          reads.add("shell");
+          return actions;
+        },
+        listRuntimeActions: () => {
+          const actions = [...controller.listRuntimeActions(), offer];
+          reads.add("runtime");
+          return actions;
+        },
+      };
+    }
+    advertise(sessionId);
+    const reopen = service["continueSession"].bind(service);
+    service["continueSession"] = async (id) => {
+      await reopen(id);
+      advertise(id);
     };
     await client.expectOk("turn.submit", {sessionId, text: "Add a line to work.txt"});
     const {parked} = await settledSession(client, sessionId, 1);
+    assert.ok(reads.has("runtime") && reads.has("shell"));
     assert.equal(parked?.closeDeliveredOffered, true);
     assert.ok(parked.runId);
     assert.equal(parked.ending?.id, "give-up");
     assert.ok(!parked.actions.some(({id}) => id === actionId));
     const target = {sessionId, actionId, expectedRunId: parked.runId};
     for (const kind of ["ending", "recovery", "investigation"] as const) {
+      reads.clear();
       const result = await client.command("session.control", {...target, kind});
+      assert.ok(reads.has(kind === "recovery" ? "runtime" : "shell"), `${kind} saw the offer on reopen`);
       assert.ok(!result.ok && result.error.code === "invalid_request", kind);
+      assert.equal(service["sessions"].getLive(sessionId), undefined);
     }
     const current = (await client.expectOk("session.list", {})).find(({id}) => id === sessionId)!;
     assert.equal(current.turns, 1);
