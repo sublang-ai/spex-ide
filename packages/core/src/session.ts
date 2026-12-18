@@ -173,17 +173,15 @@ const playerNamed = (playerId: string): string =>
 /** A drift the projection itself cannot express — a stored member the
  * current config no longer holds (core-service-92). */
 export class SettingsDriftError extends CoreError {
-  constructor(readonly changes: string[]) {
-    super("invalid_config", i18n._({
-      id: "Settings changed since this session started: {changes}. Start a new session for the new settings, or change them back.",
-      comment:
-        "Refusal to continue a session; `changes` are the drift lines, themselves messages",
-      values: {
-        changes: changes.join(
-          i18n._({ id: "; ", comment: "Separates reasons listed in one message" }),
-        ),
-      },
-    }));
+  constructor(readonly changes: string[], definitionChanged = false) {
+    const values = { changes: changes.join(i18n._({ id: "; ", comment: "Separates reasons listed in one message" })) };
+    super("invalid_config", definitionChanged
+      ? i18n._({ id: "Playbook definitions changed since this session started. {changes}. Start a new session.", values })
+      : i18n._({
+          id: "Settings changed since this session started: {changes}. Start a new session for the new settings, or change them back.",
+          comment: "Refusal to continue a session; `changes` are the drift lines, themselves messages",
+          values,
+        }));
     this.name = "SettingsDriftError";
   }
 }
@@ -291,7 +289,7 @@ function tunedExecution(composed: ComposedConfig, cwd: string, members: StoredMe
       throw cause;
     }
     try { assertCaptainSessionExecutionCompatible(stored, untuned); }
-    catch { throw new SettingsDriftError(describeStructuralDrift(stored, projectCaptainSessionStructure(untuned))); }
+    catch { throw structuralDriftError(stored, projectCaptainSessionStructure(untuned)); }
     throw error;
   }
 }
@@ -350,7 +348,8 @@ function keepStoredModules(config: SessionExecutionProjection, stored: SessionSt
 /** Name every structural field whose change makes the current projection
  * incompatible with the stored one — Playbook's own refusal names none
  * (core-service-92). */
-export function describeStructuralDrift(stored: SessionStructuralProjection, current: SessionStructuralProjection): string[] {
+function structuralDriftError(stored: SessionStructuralProjection, current: SessionStructuralProjection): SettingsDriftError {
+  let definitionChanged = false;
   const changes: string[] = [];
   const agentDrift = (who: string, before: Record<string, unknown>, after: Record<string, unknown>): void => {
     for (const field of ["adapter", "instruction", "permissions"]) {
@@ -395,7 +394,9 @@ export function describeStructuralDrift(stored: SessionStructuralProjection, cur
     const after = (current.catalog as Record<string, Record<string, unknown>>)[id];
     if (!after) { changes.push(playbookGone(id)); continue; }
     for (const field of ["from", "manifestCommand", "command", "intent", "artifactSchema", "requiredRoleIds", "concurrentRoleSets", "options"]) {
-      if (!isDeepStrictEqual(before[field], after[field])) changes.push(i18n._({
+      if (isDeepStrictEqual(before[field], after[field])) continue;
+      if (field === "intent") definitionChanged = true;
+      changes.push(i18n._({
         id: "playbook {playbookId}'s {field} changed",
         comment:
           "One settings drift; `field` is the manifest's own field name",
@@ -428,10 +429,10 @@ export function describeStructuralDrift(stored: SessionStructuralProjection, cur
       values: { playbookId: id },
     }));
   }
-  return changes.length ? changes : [i18n._({
+  return new SettingsDriftError(changes.length ? changes : [i18n._({
     id: "the session's structure no longer matches its stored one",
     comment: "The settings drift where no single field names itself",
-  })];
+  })], definitionChanged);
 }
 
 /** A project's current conversation (core-service-93, DR-051): its live
@@ -903,7 +904,7 @@ export class SessionManager {
     const config = tunedExecution(composed, project.path, stored ? storedMembers(stored) : undefined, this.store.sessionAgentSettings(sessionId), stored);
     if (stored) {
       try { assertCaptainSessionExecutionCompatible(stored, config); }
-      catch { throw new SettingsDriftError(describeStructuralDrift(stored, projectCaptainSessionStructure(config))); }
+      catch { throw structuralDriftError(stored, projectCaptainSessionStructure(config)); }
     }
     return config;
   }

@@ -13,7 +13,7 @@
       "id": "planAnalysis",
       "kind": "state",
       "role": "analyst",
-      "description": "Analyst chooses the development path in a short planning note.",
+      "description": "Analyst chooses the development path and delivery destination.",
       "tags": [
         "playbook.busy"
       ]
@@ -290,6 +290,12 @@
       "id": "openPullRequest::done::0::0",
       "from": "openPullRequest",
       "to": "done",
+      "event": "done"
+    },
+    {
+      "id": "openPullRequest::done::1::0",
+      "from": "openPullRequest",
+      "to": "reportedChildFailure",
       "event": "done"
     },
     {

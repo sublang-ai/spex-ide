@@ -312,7 +312,9 @@ export function failingScript(options: { delayMs?: number } = {}): FakeScript {
   return {
     rules: [
       {
-        match: "Original request:",
+        // Only the player fails: a later Captain control prompt can quote
+        // the original request while selecting a real retry or jump.
+        match: /^Role: coder\b/u,
         response: { result: "The provider refused the call.", status: "error", delayMs: delay },
       },
       {
@@ -352,9 +354,11 @@ export const ASKING = {
  */
 export function askingScript(options: { delayMs?: number } = {}): FakeScript {
   const delay = options.delayMs ?? 1;
-  const decision = (boss: string) => new RegExp(`Select exactly one action[\\s\\S]*\\[Boss message\\]\\n${boss}`);
-  // The judge sees the player's output first, then the outcomes.
-  const judged = (text: string) => new RegExp(`just produced this output:[\\s\\S]*${text}[\\s\\S]*Pick exactly one declared`);
+  const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+  const decision = (boss: string) => new RegExp(`Select exactly one action[\\s\\S]*\\[Boss message\\]\\n${literal(boss)}`, "u");
+  // The judge sees the player's output first, then the outcomes. Playbook
+  // owns the question's presentation field, so the verdict names only its guard.
+  const judged = (text: string) => new RegExp(`just produced this output:[\\s\\S]*${literal(text)}[\\s\\S]*Pick exactly one declared`, "u");
   return {
     rules: [
       { match: decision(ASKING.request), response: { result: JSON.stringify({ action: "start", playbookId: "code", input: ASKING.request }) } },
@@ -365,7 +369,7 @@ export function askingScript(options: { delayMs?: number } = {}): FakeScript {
       // the question itself is presentation the runtime keeps verbatim.
       { match: judged("No findings in the migration"), response: { result: JSON.stringify({ guard: "noFindings" }) } },
       { match: judged(ASKING.done), response: { result: JSON.stringify({ guard: "directCommit" }) } },
-      { match: judged(ASKING.question.replace("?", "\\?")), response: { result: JSON.stringify({ guard: "needsBossReply" }) } },
+      { match: judged(ASKING.question), response: { result: JSON.stringify({ guard: "needsBossReply" }) } },
       // The closing reply relays the question while it stands pending.
       { match: /An action just settled for the current Boss turn[\s\S]*Pending Boss questions:\n[^\n]*archived sessions/, response: { result: ASKING.relay } },
       { match: "An action just settled for the current Boss turn", response: { result: "The session store migration is done and reviewed." } },

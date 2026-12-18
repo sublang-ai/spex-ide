@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted (2026-12-14).
+Accepted (2026-12-14), revised (2026-12-17).
 Amends [DR-038](038-history-is-done-work.md), [DR-041](041-chrome-that-fits.md), [DR-062](062-ending-a-failed-workflow.md), [DR-069](069-key-phrases-not-sentences.md), [DR-073](073-letting-go-ends-the-parked-run.md), [DR-074](074-a-parked-run-survives.md), [DR-075](075-a-failure-says-what-and-what-now.md), [DR-117](117-the-earlier-steps-fold-behind-one-control.md).
 
 ## Context
@@ -13,7 +13,6 @@ Amends [DR-038](038-history-is-done-work.md), [DR-041](041-chrome-that-fits.md),
 Playbook's label explains exactly what a recovery will do, but a sentence on a small button is hard to recognize or read.
 A retry can resume a saved result or restore the repository, and a run can offer more than one.
 “Drop” names a ledger verdict even when the immediate consequence is ending a run.
-The locked Playbook 20.0.0 archive exposes no investigation action.
 A Captain's suggestion to investigate does not establish that the shell can perform it.
 
 ## Decision
@@ -57,4 +56,4 @@ Keep “Drop” for a verdict alone ([DR-038](038-history-is-done-work.md)).
 A failed provider can prevent diagnosis without taking away the exit.
 Ending a run still takes one ruling, with a refusal leaving the work open.
 Reserve “Close as delivered” for a distinct action offered by the runtime.
-Playbook 20 offers no such action, and neither a commit nor a Captain message establishes delivery ([DR-262](262-qualify-playbook-21-before-adoption.md)).
+Neither a commit nor a Captain message establishes delivery ([DR-262](262-qualify-playbook-21-before-adoption.md)).

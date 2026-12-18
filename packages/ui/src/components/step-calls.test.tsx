@@ -112,6 +112,7 @@ describe("run-view-190: a /dev run that decides before it codes, live and stored
       "CHanded to coder · Merge the proposals",
       "RHanded to reviewer · Review",
       "CHanded to coder · Implement",
+      "CHanded to coder · Implement an IR task",
       "RHanded to reviewer · Review",
     ]);
   });
@@ -130,8 +131,9 @@ describe("run-view-190: a /dev run that decides before it codes, live and stored
       ["← reviewer proposed a design", [], "accepted"],
       ["← coder committed", [committed(RUN, "synthesizeCommit")], "accepted"],
       ["← reviewer found no problems", [committed(RUN, "synthesizeCommit")], "accepted"],
-      ["← coder committed", [committed(RUN, "firstPhase")], "accepted"],
-      ["← reviewer found no problems", [committed(RUN, "firstPhase")], "accepted"],
+      ["← coder committed an IR", [committed(RUN, "firstPhase")], "accepted"],
+      ["← coder committed the last task", [committed(RUN, "irTaskPhase")], "accepted"],
+      ["← reviewer found no problems", [committed(RUN, "irTaskPhase")], "accepted"],
     ]);
     expect(heads[3].first).toBe("Added DR-001 for the 404 page and committed it as one commit.");
   });
@@ -144,6 +146,7 @@ describe("run-view-190: a /dev run that decides before it codes, live and stored
       "decide › Propose a design",
       "decide › Merge the proposals",
       "code › Implement",
+      "code › Implement an IR task",
     ]);
     expect(labels[1].getAttribute("title")).toBe("dev › decide › Merge the proposals");
   });
@@ -222,7 +225,7 @@ describe("run-view-190: the same run in Chinese", () => {
     expect(within(merge).getByTestId("return-head").textContent).toBe("← coder 已提交");
     const coder = screen.getByTestId("player-pane-dev.coder");
     expect(within(coder).getAllByTestId(/^call-label-/).map((label) => label.textContent))
-      .toEqual(["decide › 写方案", "decide › 合并方案", "code › 实现"]);
+      .toEqual(["decide › 写方案", "decide › 合并方案", "code › 实现", "code › 实现 IR 任务"]);
   });
 });
 

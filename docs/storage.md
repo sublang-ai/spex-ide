@@ -55,7 +55,7 @@ Writes require the corresponding lease.
 ## Session contents
 
 The logical **manifest** stores recovery state: the checkpoint, journal, unresolved work and effect ledger used to reconcile external actions.
-Playbook 20 stores it whole in the session's manifest file beside an append-only replay log; a value past 8 MiB moves into the session's blob parts, so no file passes that bound, without truncating history or recovery evidence.
+Playbook stores it whole in the session's manifest file beside an append-only replay log; a value past 8 MiB moves into the session's blob parts, so no file passes that bound, without truncating history or recovery evidence.
 Asset files keep their separate attachment limits.
 This bounds individual runtime files, not total retained disk space or the memory required to hydrate a session.
 Recovery evidence is durable before external actions run, independently of transcript writes.
@@ -161,12 +161,11 @@ Unsaved drafts and access tokens are not portable session state.
 
 ### Coordinated writer upgrades
 
-**Keep this IDE on Playbook 20 until the coordinated release.**
+This IDE ships Playbook 21.0.0, Cligent 0.41.0 and slc 0.25.0 ([DR-262](../specs/decisions/262-qualify-playbook-21-before-adoption.md)).
 Playbook 20 and 21 both use schema 9, but 20.0.0 refuses a 21-written snapshot's `reportedEvidence` before reading its private hints.
-Wait for the published engine and a compatible compiler, then verify the released CLI and embedded IDE pair under [DR-262](../specs/decisions/262-qualify-playbook-21-before-adoption.md).
 
 **Before upgrading, finish work in IDE conversations with the built-ins enabled and in CLI sessions using the default 20.0.0 catalog.**
-On 20, check each conversation for outstanding work. Restore interrupted turns, answer waiting questions and finish or deliberately drop parked work.
+On 20, check each conversation for outstanding work. Restore interrupted turns, answer waiting questions and finish parked work or use **End run** to drop it.
 Record what remains and check which changes already landed. After upgrading, use a **new conversation** for further work.
 
 **If you already upgraded**, check the saved input, history and project for completed work, unanswered questions and parked failures. The Dashboard can show unanswered work as Finished, omit a failure's cause or hide a question or failure altogether.
@@ -177,7 +176,7 @@ The IDE updates its managed global built-ins in place at startup. The CLI's defa
 Six definitions change in both cases (CODE, REVIEW, DECIDE, DEV, BRANCH and PR).
 Each session records the entire enabled catalog. If it includes a changed definition, 21 cannot continue the session, even an idle chat or a session that used only INSPECT.
 Finishing the job on 20 does not make that session available for chat, a new job or Restore on 21.
-The IDE may suggest changing settings back. Settings cannot undo the built-in upgrade, and pointing at copies changes the recorded locations.
+Settings cannot undo the built-in upgrade, and pointing at copies changes the recorded locations.
 
 For independently managed definitions, continuation requires the same working directory and every recorded definition unchanged at its original module location.
 Upgrade the runtime those modules load together with the hosts. Only then can you answer a waiting question in the original session.
@@ -216,7 +215,7 @@ A snapshot restore cannot undo those actions, and account-wide claim-layout comp
 
 ### Converting earlier sessions
 
-This release reads sessions only in Playbook 20's format, schema 9.
+This release reads only schema 9 sessions, the format introduced by Playbook 20.
 A session saved by an earlier release — schema 8 chunks, a schema 7 manifest, or an older schema 2–6 record — is not shown in the app, and its files stay as they are.
 The next sync takes a synced one out of the clone's Git; its files stay on every device that syncs through the app, while a clone merged by hand with Git loses them, as the [storage Git guide](storage-git.md) warns.
 To get such a session's history back, convert it, on each device that shares the home:
@@ -235,7 +234,7 @@ To get such a session's history back, convert it, on each device that shares the
    The first command lists what it would convert; the second converts each session after checking that its manifest and replay are unchanged, and keeps the former files in the clone's `.legacy-sessions/`, which never syncs.
    A session another writer holds is skipped; run the command again once it is free.
    A schema 2–6 record is skipped and stays hidden.
-5. Start Spex and sync.
+5. Complete the [coordinated writer upgrade](#coordinated-writer-upgrades) before starting Spex and syncing.
 
 Conversion does not rewrite old Git commits or remove oversized blobs from prior history.
 

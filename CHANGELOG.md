@@ -337,6 +337,8 @@ source; run source with `npm ci` and `npm start` (desktop) or
 
 ### Changed
 
+- **Breaking** — The IDE now ships Playbook 21.0.0 and its built-ins with Cligent 0.41.0 and slc 0.25.0. Before upgrading, restore interrupted turns, answer pending questions and finish or end parked runs on Playbook 20. [Stop all writers, back up the home and upgrade together](docs/storage.md#coordinated-writer-upgrades). Start a new conversation on 21 if any enabled definition changed, even if you never ran it. Configurations using `gemini` or `kimi` need a supported adapter. The IDE leaves those files unchanged.
+
 - The IDE has its own repository, [`sublang-ai/spex-ide`](https://github.com/sublang-ai/spex-ide), which holds the earlier history and the `app-v*` tags. The `spex` command line and its library stay in [`sublang-ai/spex`](https://github.com/sublang-ai/spex): the app takes `@sublang/spex` 7.0.0 from npm at a locked version instead of building it in the same checkout. New app releases publish from this repository, and earlier release pages stay where they were ([DR-255](specs/decisions/255-two-repositories-spex-and-spex-ide.md)).
 
 - The README is a short introduction. Running from source and on a server, files and browser tools, and development are under [`docs/`](docs).
@@ -351,7 +353,7 @@ source; run source with `npm ci` and `npm start` (desktop) or
 
 - The built-in `/code` reviews a whole task once, after its last step, instead of after every step, so a task of several steps costs one review; a review that has not settled after three rounds stops and says so instead of running on. A long session no longer slows down as it grows, and a run you stop while Captain is thinking reads as stopped rather than as a fault to report.
 
-- Built-in GEARS now presents requirements, actions and verification items for human review. The app requires Playbook `^20.0.0`, Cligent `^0.40.0` and slc `^0.24.0`, and stages `sublang/playbooks` 20.0.0. New full compilations emit the same GEARS form. App upgrades select their newer bundled playbooks in the global environment automatically, including across major versions ([DR-241](specs/decisions/241-reviewable-builtin-gears.md)).
+- Built-in GEARS now presents requirements, actions and verification items for human review. New full compilations emit the same GEARS form. App upgrades select their newer bundled playbooks in the global environment automatically, including across major versions ([DR-241](specs/decisions/241-reviewable-builtin-gears.md)).
 
 - App and CLI release versions now come from their tags; CI prepares matching workspace/lock metadata, generates notes when no exact-version section exists, and verifies the final artifacts without a version-only PR ([DR-220](specs/decisions/220-tags-own-release-versions.md)).
 

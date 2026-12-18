@@ -261,6 +261,10 @@ export const FAILURE_CATALOGUE: Record<string, FailureRow> = {
   "receipt-missing": {
     phrase: () => i18n._("The step left no record of its repository changes."),
   },
+  "repository-entry-failed": {
+    phrase: (evidence) =>
+      withDetail(i18n._("The step could not prepare the repository"), text(evidence?.reason)),
+  },
   "judge-failed": {
     // The runtime's reason names the step that failed ("judge
     // transport failed"); what the adapter said is why it did, so the
@@ -276,6 +280,17 @@ export const FAILURE_CATALOGUE: Record<string, FailureRow> = {
           })
         : reason ?? said;
       return withDetail(i18n._("The result could not be checked"), detail);
+    },
+  },
+  "no-outcome": {
+    phrase: (evidence) => {
+      const account = text(evidence?.account);
+      switch (evidence?.reply) {
+        case "empty": return withDetail(i18n._("The agent returned no reply"), account);
+        case "not-yet": return withDetail(i18n._("The reply did not give a final result for this step"), account);
+        case "none-can-fit": return withDetail(i18n._("The reply did not match any outcome for this step"), account);
+        default: return withDetail(i18n._("The step ended without a result"), account);
+      }
     },
   },
   "player-failed": {

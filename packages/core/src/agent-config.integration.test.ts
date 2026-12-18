@@ -16,11 +16,10 @@ import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { WebSocket } from "ws";
-import { isKnownPlayerAdapter } from "@sublang/cligent/tmux-play";
-import { AGENT_RUNTIME_TARGETS, classifyRuntime, type AgentExecutable, type RuntimeTarget } from "@sublang/cligent";
+import { AGENT_RUNTIME_TARGETS } from "@sublang/cligent";
 
 import { CoreService, type CoreServiceOptions } from "./service.js";
-import { checkAdapterRuntime, type AdapterRuntimeProbes } from "./config.js";
+import { checkAdapterRuntime } from "./config.js";
 import type { InstallationProbe } from "./installation-readiness.js";
 import type { Command, CommandResults, ConfigState, ReadinessEntry, ServerMessage } from "./protocol.js";
 import { fakeAdapterImports } from "./testing/fake-adapter.js";
@@ -305,7 +304,7 @@ test("settings-18: an unavailable Captain or player is refused without rewriting
   const harness = await start(WORKSHOP_CONFIG);
   t.after(() => stop(harness));
   const { client, configPath } = harness;
-  for (const adapter of ["mystery", "gemini", "kimi"].filter((name) => !isKnownPlayerAdapter(name))) {
+  for (const adapter of ["mystery", "gemini", "kimi"]) {
     for (const op of [
       { kind: "captain.set", patch: { adapter } },
       { kind: "player.set", playerId: "dev.reviewer", patch: { adapter } },
@@ -546,110 +545,6 @@ test("core-service-113: supplied Claude and Codex SDKs pass their actual runtime
       assert.equal(entry.ready, true, JSON.stringify(entry));
       assert.deepEqual(entry.faults, []);
       assert.equal(entry.requirement, undefined);
-    }
-  } finally {
-    await stop(harness);
-  }
-});
-
-test("core-service-113: version-only readiness repairs missing or old targets by their install tree", { timeout: 120_000 }, async () => {
-  let subject: "claude" | "codex" | "opencode" = "claude";
-  let selected: RuntimeTarget | undefined;
-  let version: string | undefined;
-  let lookupCalls = 0;
-  const probes: AdapterRuntimeProbes = {
-    available: async (adapter) => adapter !== subject,
-    classify: (target) => target === selected && version === undefined
-      ? { state: "missing", target, repair: { spec: target.repairSpec, steps: target.steps ?? [] } }
-      : classifyRuntime(target, false, target === selected ? version : target.tested),
-    locateExecutable: () => { lookupCalls += 1; return { state: "no-sdk" }; },
-  };
-  const harness = await start(READINESS_CONFIG, {
-    env: { ANTHROPIC_API_KEY: "fixture-claude-key", OPENAI_API_KEY: "fixture-codex-key" },
-    adapterRuntime: (adapter) => checkAdapterRuntime(adapter, probes),
-    agentSignIn: async () => { throw new Error("credential variables must bypass sign-in"); },
-  });
-  try {
-    // These are Cligent's installed descriptors, including OpenCode's
-    // separate SDK and PATH executable; Spex carries no package layout.
-    for (const adapter of ["claude", "codex", "opencode"] as const) {
-      subject = adapter;
-      for (const target of AGENT_RUNTIME_TARGETS[adapter]) {
-        selected = target;
-        for (version of [undefined, "0.0.0"]) {
-          lookupCalls = 0;
-          const entry = byAdapter(await harness.client.ok("readiness.get", {})).get(adapter)!;
-          assert.equal(entry.ready, false, `${adapter}: ${target.package}: ${version ?? "missing"}`);
-          assert.deepEqual(entry.faults?.map((fault) => fault.kind), ["runtime"]);
-          assert.equal(entry.requirement, entry.faults![0]!.requirement);
-          const requirement = entry.requirement!;
-          assert.ok(requirement.includes(target.kind === "cli" ? target.command : target.bundles ?? target.package), requirement);
-          assert.ok(requirement.includes(target.supportedFrom), requirement);
-          assert.match(requirement, version === undefined ? /not installed/ : /too old/);
-          if (target.kind === "cli") {
-            assert.ok(requirement.includes(`npm install -g ${target.repairSpec}`), requirement);
-            for (const step of target.steps ?? []) assert.ok(requirement.includes(step), requirement);
-          } else {
-            assert.match(requirement, /bundled with Spex; reinstall the app, or run npm install in a checkout/);
-            assert.doesNotMatch(requirement, /npm install -g/);
-          }
-          assert.equal(lookupCalls, 0, "an explained target fault needs no executable lookup");
-        }
-      }
-    }
-  } finally {
-    await stop(harness);
-  }
-});
-
-test("core-service-113: unexplained version-only Claude and Codex failures relay the executable lookup over the protocol", { timeout: 120_000 }, async () => {
-  let subject: "claude" | "codex" = "claude";
-  let executable: AgentExecutable = { state: "no-sdk" };
-  let throwLookup = false;
-  const asked: string[] = [];
-  const harness = await start(WORKSHOP_CONFIG, {
-    env: { ANTHROPIC_API_KEY: "fixture-claude-key", OPENAI_API_KEY: "fixture-codex-key" },
-    adapterRuntime: (adapter) => checkAdapterRuntime(adapter, {
-      available: async (name) => name !== subject,
-      classify: (target) => classifyRuntime(target, false, target.tested),
-      locateExecutable: (runtime) => {
-        asked.push(runtime);
-        if (throwLookup) throw new Error("fixture lookup failed");
-        return executable;
-      },
-    }),
-    agentSignIn: async () => { throw new Error("credential variables must bypass sign-in"); },
-  });
-  try {
-    for (const adapter of ["claude", "codex"] as const) {
-      subject = adapter;
-      const generic = `the ${adapter} runtime failed to load — reinstall the app, or run npm install in a checkout`;
-      const cases: { executable: AgentExecutable; requirement: string; throws?: boolean }[] = [
-        {
-          executable: { state: "missing", package: `@example/${adapter}-sdk-darwin-arm64`, platform: "darwin", arch: "arm64" },
-          requirement: `the ${adapter} executable is missing: @example/${adapter}-sdk-darwin-arm64 is not installed for darwin-arm64 — run npm ci in the checkout, or reinstall the app`,
-        },
-        {
-          executable: { state: "unsupported", platform: "aix", arch: "ppc64" },
-          requirement: `the ${adapter} SDK publishes no executable for aix-ppc64`,
-        },
-        { executable: { state: "no-sdk" }, requirement: generic },
-        { executable: { state: "present", path: `/fixture/${adapter}` }, requirement: generic },
-        { executable: { state: "no-sdk" }, requirement: generic, throws: true },
-      ];
-      for (const entryCase of cases) {
-        executable = entryCase.executable;
-        throwLookup = entryCase.throws ?? false;
-        asked.length = 0;
-        const entries = byAdapter(await harness.client.ok("readiness.get", {}));
-        const entry = entries.get(adapter)!;
-        assert.deepEqual(asked, [adapter]);
-        assert.equal(entry.ready, false);
-        assert.equal(entry.requirement, entryCase.requirement);
-        assert.deepEqual(entry.faults, [{ kind: "runtime", requirement: entryCase.requirement }]);
-        assert.equal(entries.get(adapter === "claude" ? "codex" : "claude")!.ready, true);
-        if (executable.state === "unsupported") assert.doesNotMatch(entry.requirement!, /npm|install/);
-      }
     }
   } finally {
     await stop(harness);

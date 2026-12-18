@@ -1,33 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-import * as cligent from "@sublang/cligent";
+import { getAgentRuntimeReadiness, type AgentRuntimeReadiness, type RuntimeRepairGuidance } from "@sublang/cligent";
 import { i18n } from "./i18n.js";
 import type { AdapterName } from "./protocol.js";
 
-// The part of Cligent's installation verdict Spex presents (DR-090).
-// The published 0.40 declarations lack these types. Assigning the module
-// below also checks this boundary against the candidate at build time.
-type Guidance =
-  | { kind: "command"; commands: readonly string[]; location?: string; destinationTree?: string }
-  | { kind: "host"; owner: string; path: string }
-  | { kind: "manual"; instruction: string; location: string }
-  | { kind: "none"; reason: "restart" | "ready" }
-  | { kind: "none"; reason: "node-version"; running: string; required: string }
-  | { kind: "none"; reason: "unsupported-host"; platform: string; arch: string };
-
-interface Verdict {
-  state: cligent.RuntimeReadiness["state"];
-  target: cligent.RuntimeTarget;
-  diagnostic?: string;
-  repair: { guidance: Guidance };
-}
-
+// Present Cligent's installation verdict and repair without duplicating
+// its version-only classification or SDK layout rules (DR-090).
+type Verdict = Pick<AgentRuntimeReadiness, "state" | "target" | "diagnostic"> & {
+  repair: Pick<AgentRuntimeReadiness["repair"], "guidance">;
+};
 export type InstallationProbe = (adapter: AdapterName) => Promise<readonly Verdict[]>;
-const runtime: typeof cligent & { getAgentRuntimeReadiness?: InstallationProbe } = cligent;
-export const installationProbe = runtime.getAgentRuntimeReadiness;
+export const installationProbe: InstallationProbe = getAgentRuntimeReadiness;
 
-function guidanceText(guidance: Guidance, diagnostic: string): string[] {
+function guidanceText(guidance: RuntimeRepairGuidance, diagnostic: string): string[] {
   switch (guidance.kind) {
     case "command": {
       const { commands, location, destinationTree } = guidance;

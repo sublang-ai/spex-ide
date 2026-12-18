@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted (2026-11-16) on the owner's direction to release the latest built-in GEARS and select the app's shipped release automatically, revised (2026-12-13).
+Accepted (2026-11-16) on the owner's direction to release the latest built-in GEARS and select the app's shipped release automatically, revised (2026-12-17).
 Amends [DR-104](104-spec-package-format-and-client-environments.md), [DR-165](165-one-package-manager-hosted-by-the-cli-and-the-app.md), [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md).
 Amended by [DR-262](262-qualify-playbook-21-before-adoption.md).
 
@@ -25,9 +25,9 @@ Amended by [DR-262](262-qualify-playbook-21-before-adoption.md).
 
 | Dependency | Consumers | Published floor |
 | --- | --- | --- |
-| `@sublang/cligent` | Core | `^0.40.0` |
-| `@sublang/playbook` | Core, both shells and root acceptance tooling | `^20.0.0` |
-| `@sublang/slc` | Both shells | `^0.24.0` |
+| `@sublang/cligent` | Core | `^0.41.0` |
+| `@sublang/playbook` | Core, both shells and root acceptance tooling | `^21.0.0` |
+| `@sublang/slc` | Both shells | `^0.25.0` |
 
 The floors move together where changing one alone would break the shared installation or the compiler's required peer under [DR-167](167-the-compiler-shares-the-apps-engine.md).
 [DR-262](262-qualify-playbook-21-before-adoption.md) separates pre-publication checks from adoption.

@@ -32,11 +32,23 @@ test.describe("the Captain's dispatching", () => {
 
     const captain = page.getByTestId("captain-pane");
     await expect(captain).toContainText(DEVELOP_RUN.closing, { timeout: 120_000 });
-    await expect(page.getByTestId(/^delegation-line-/)).toHaveCount(7);
-    await expect(page.getByTestId(/^return-line-/)).toHaveCount(7);
-    const built = page.getByTestId("return-line-dev.coder").last();
-    await expect(built.getByTestId("return-head")).toHaveText("← coder committed");
+    await expect(page.getByTestId(/^delegation-line-/)).toHaveCount(8);
+    await expect(page.getByTestId(/^return-line-/)).toHaveCount(8);
+    const coderReturns = page.getByTestId("return-line-dev.coder");
+    await expect(coderReturns).toHaveCount(4);
+    await expect(coderReturns.nth(2).getByTestId("return-head")).toHaveText("← coder committed an IR");
+    await expect(coderReturns.nth(2).getByTestId("return-identity")).toHaveText(git(app.projectDir, "rev-parse", "--short=7", "HEAD~1"));
+    const built = coderReturns.last();
+    await expect(built.getByTestId("return-head")).toHaveText("← coder committed the last task");
     await expect(built.getByTestId("return-identity")).toHaveText(git(app.projectDir, "rev-parse", "--short=7", "HEAD"));
+
+    expect(git(app.projectDir, "log", "-3", "--format=%s").split("\n")).toEqual([
+      "feat: add the 404 page",
+      "docs: plan the 404 page in IR-001",
+      "docs: decide the 404 page",
+    ]);
+    expect(git(app.projectDir, "show", "HEAD:specs/intents/001-404-page.md")).toContain("[x]");
+    expect(git(app.projectDir, "show", "HEAD:404.html")).toContain('<a href="/">Home</a>');
 
     const merge = page.getByTestId("player-pane-dev.coder").getByText("decide › Merge the proposals");
     await merge.click();

@@ -106,6 +106,27 @@ test("core-service-93: the newest continuable or recovery-bound conversation own
   );
 });
 
+test("core-service-77: a changed playbook intent requires a new session even after a settled chat", async () => {
+  const records: RecordEnvelope[] = [];
+  const { manager, project, composed, stats } = await setup(records);
+  const info = await manager.createSession(project, composed);
+  manager.submitTurn(info.id, "hello");
+  await waitFor(() => manager.getLive(info.id) === undefined);
+  const calls = stats.runs.length;
+  const upgraded = {
+    ...composed,
+    playbooks: composed.playbooks.map((entry) => entry.id === "code" ? { ...entry, intent: "Updated definition" } : entry),
+  };
+  await assert.rejects(manager.continueSession(project, upgraded, info), (error) => {
+    assert.ok(error instanceof CoreError && error.code === "invalid_config");
+    assert.match(error.message, /definitions changed.*code.*intent.*new session/);
+    assert.doesNotMatch(error.message, /change them back/);
+    return true;
+  });
+  assert.equal(stats.runs.length, calls);
+  assert.equal(manager.getLive(info.id), undefined);
+});
+
 test("end-to-end turn produces ordered persisted records with visibility flags", async () => {
   const records: RecordEnvelope[] = [];
   const { manager, store, project, composed, stats } = await setup(records);

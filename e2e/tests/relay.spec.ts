@@ -14,7 +14,7 @@
 
 import { ASKING } from "@sublang/spex-core/testing";
 
-import { test, expect, open, send, awaitCaptainLine } from "../src/harness";
+import { test, expect, open, send, awaitCaptainLine, git } from "../src/harness";
 
 test.use({ appOptions: { project: true, ask: true } });
 
@@ -57,6 +57,9 @@ test("run-view-151: a player question reaches the Boss as the Captain's reply al
   await expect(coder).toContainText(ASKING.done);
   // The coder's resumed prompt carries the Boss's own words.
   await expect(coder).toContainText(ASKING.answer);
+  expect(git(app.projectDir, "log", "-1", "--format=%s")).toBe("Migrate the archived sessions");
+  expect(git(app.projectDir, "show", "HEAD:archived-sessions.md")).toBe("migrated");
+  expect(git(app.projectDir, "status", "--porcelain")).toBe("");
   await expect(captain).toContainText("The session store migration is done and reviewed.");
   await expect(banner).toHaveCount(0);
   await expect(question).toHaveCount(1);

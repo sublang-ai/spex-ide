@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
-import { isKnownPlayerAdapter, KNOWN_PLAYER_ADAPTERS } from "@sublang/cligent/tmux-play";
+import { KNOWN_PLAYER_ADAPTERS } from "@sublang/cligent/tmux-play";
 
 import {
   applyConfigOp,
@@ -185,7 +185,7 @@ playbooks:
     assert.equal(parse(text).players.runtime.adapter, adapter);
     assertCommentsSurvive(initial, text);
   }
-  const unavailable = ["mystery", "gemini", "kimi"].filter((name) => !isKnownPlayerAdapter(name));
+  const unavailable = ["mystery", "gemini", "kimi"];
   for (const adapter of unavailable) {
     // An unrelated edit cannot silently repair a file naming a retired
     // adapter in either position.

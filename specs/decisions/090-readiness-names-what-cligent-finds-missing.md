@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted (2026-09-28), revised (2026-12-13).
+Accepted (2026-09-28), revised (2026-12-17).
 Amends [DR-024](024-app-supplied-agent-runtimes.md).
 
 ## Context
@@ -20,16 +20,11 @@ Amends [DR-024](024-app-supplied-agent-runtimes.md).
 Cligent owns runtime usability, including executable discovery.
 Spex keeps no SDK layout rules.
 
-- With installation-specific verdicts, Spex uses Cligent's `getAgentRuntimeReadiness` and its `repair.guidance` for the selected runtime.
-  It phrases the states and guidance kinds in the home's language, preserving Cligent's diagnostic, commands, paths and manual instructions as supplied ([DR-079](079-the-core-speaks-the-homes-language.md)).
-  Spex supplies no competing install command or fallback repair.
-- While the published floor offers only version classification, Spex uses the adapter's availability probe and Cligent's targets.
-  A missing or unsupported target gets Cligent's pinned setup steps for a `PATH` tool or reinstall guidance for a bundled SDK.
-  If no target explains a failed Claude or Codex load, Cligent's executable lookup supplies the missing platform package or unsupported host.
-  A missing package calls for `npm ci` in the checkout or reinstalling the app.
-  An unsupported host has no install repair.
+Spex uses Cligent's `getAgentRuntimeReadiness` and its `repair.guidance` for the selected runtime.
+It phrases the states and guidance kinds in the home's language, preserving Cligent's diagnostic, commands, paths and manual instructions as supplied ([DR-079](079-the-core-speaks-the-homes-language.md)).
+Spex supplies no competing install command or fallback repair.
 
 ## Consequences
 
 The installation that starts a session determines the guidance a reader sees.
-The version-only path retires with the floor that needs it ([DR-262](262-qualify-playbook-21-before-adoption.md)).
+Cligent 0.41 supplies this contract under [DR-262](262-qualify-playbook-21-before-adoption.md).

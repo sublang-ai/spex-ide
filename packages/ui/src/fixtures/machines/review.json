@@ -13,7 +13,7 @@
       "id": "firstReview",
       "kind": "state",
       "role": "reviewer",
-      "description": "Reviewer runs the first review round over the review scope.",
+      "description": "Reviewer identifies the requested committed scope and evaluates it in the first round.",
       "tags": [
         "playbook.busy"
       ]
@@ -22,7 +22,7 @@
       "id": "fixFindings",
       "kind": "state",
       "role": "coder",
-      "description": "Coder accepts or rejects each of Reviewer's findings and commits any accepted fixes.",
+      "description": "Coder accepts or rebuts each of Reviewer's findings and commits any accepted fixes.",
       "tags": [
         "playbook.busy"
       ]
@@ -31,7 +31,7 @@
       "id": "reviewAfterFix",
       "kind": "state",
       "role": "reviewer",
-      "description": "Reviewer runs the next review round over the cumulative committed state after a review-fix commit.",
+      "description": "Reviewer runs the next review round over the cumulative committed scope after a review-fix commit.",
       "tags": [
         "playbook.busy"
       ]
@@ -40,7 +40,7 @@
       "id": "reviewAfterRejection",
       "kind": "state",
       "role": "reviewer",
-      "description": "Reviewer runs the next review round after Coder rejected every finding without a commit.",
+      "description": "Reviewer runs the next review round after Coder rebutted every finding without a commit.",
       "tags": [
         "playbook.busy"
       ]
@@ -64,13 +64,19 @@
     {
       "id": "done",
       "kind": "final",
-      "description": "REVIEW completed: the review scope was evaluated at the returned revision and no unsettled findings remain.",
+      "description": "Review complete. No findings remain at the evaluated revision.",
+      "tags": []
+    },
+    {
+      "id": "passedWithFindings",
+      "kind": "final",
+      "description": "Review complete. The reviewed scope is ready for the stated use with the reported findings.",
       "tags": []
     },
     {
       "id": "unsettled",
       "kind": "final",
-      "description": "REVIEW stopped after its third round: findings remain unsettled within the review scope, and no further fix round runs.",
+      "description": "Review complete after three rounds. Remaining findings block readiness at the evaluated revision.",
       "tags": []
     }
   ],
@@ -90,17 +96,23 @@
     {
       "id": "firstReview::done::1::0",
       "from": "firstReview",
-      "to": "done",
+      "to": "fixFindings",
       "event": "done"
     },
     {
       "id": "firstReview::done::2::0",
       "from": "firstReview",
-      "to": "awaitBossReply",
+      "to": "done",
       "event": "done"
     },
     {
       "id": "firstReview::done::3::0",
+      "from": "firstReview",
+      "to": "awaitBossReply",
+      "event": "done"
+    },
+    {
+      "id": "firstReview::done::4::0",
       "from": "firstReview",
       "to": "failed",
       "event": "done"
@@ -156,17 +168,29 @@
     {
       "id": "reviewAfterFix::done::2::0",
       "from": "reviewAfterFix",
-      "to": "done",
+      "to": "fixFindings",
       "event": "done"
     },
     {
       "id": "reviewAfterFix::done::3::0",
       "from": "reviewAfterFix",
-      "to": "awaitBossReply",
+      "to": "passedWithFindings",
       "event": "done"
     },
     {
       "id": "reviewAfterFix::done::4::0",
+      "from": "reviewAfterFix",
+      "to": "done",
+      "event": "done"
+    },
+    {
+      "id": "reviewAfterFix::done::5::0",
+      "from": "reviewAfterFix",
+      "to": "awaitBossReply",
+      "event": "done"
+    },
+    {
+      "id": "reviewAfterFix::done::6::0",
       "from": "reviewAfterFix",
       "to": "failed",
       "event": "done"
@@ -192,17 +216,29 @@
     {
       "id": "reviewAfterRejection::done::2::0",
       "from": "reviewAfterRejection",
-      "to": "done",
+      "to": "fixFindings",
       "event": "done"
     },
     {
       "id": "reviewAfterRejection::done::3::0",
       "from": "reviewAfterRejection",
-      "to": "awaitBossReply",
+      "to": "passedWithFindings",
       "event": "done"
     },
     {
       "id": "reviewAfterRejection::done::4::0",
+      "from": "reviewAfterRejection",
+      "to": "done",
+      "event": "done"
+    },
+    {
+      "id": "reviewAfterRejection::done::5::0",
+      "from": "reviewAfterRejection",
+      "to": "awaitBossReply",
+      "event": "done"
+    },
+    {
+      "id": "reviewAfterRejection::done::6::0",
       "from": "reviewAfterRejection",
       "to": "failed",
       "event": "done"

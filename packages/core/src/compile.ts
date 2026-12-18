@@ -310,13 +310,9 @@ const describeEngine = (engine: EngineDeclaration | "unreadable"): string =>
  * the variable that would otherwise reach every agent it spawns. */
 const ELECTRON_PRELOAD = new URL("./compile-preload.js", import.meta.url).href;
 
-/** The installed runtime bounds compiler choices too. Published slc
- * drives every runtime adapter except Kimi, naming Claude `claude-code`
- * (playbook-library-42); retired adapters must not reach it or appear
- * in its guidance when a newer runtime removes them. */
-const SLC_ADAPTERS = adapterNameSchema.options.filter((name) =>
-  ["claude", "codex", "gemini", "opencode"].includes(name),
-);
+/** The compiler drives Cligent's supported adapters, naming Claude
+ * `claude-code` (playbook-library-42). */
+const SLC_ADAPTERS = adapterNameSchema.options;
 const SLC_AGENT_IDS = new Map<string, string>(
   SLC_ADAPTERS.map((adapter) => [adapter, adapter === "claude" ? "claude-code" : adapter]),
 );

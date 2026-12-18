@@ -7,11 +7,7 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
-import {
-  AGENT_RUNTIME_TARGETS,
-  classifyRuntime,
-} from "@sublang/cligent";
-import { isKnownPlayerAdapter, KNOWN_PLAYER_ADAPTERS } from "@sublang/cligent/tmux-play";
+import { KNOWN_PLAYER_ADAPTERS } from "@sublang/cligent/tmux-play";
 
 import {
   ARTIFACT_SCHEMAS,
@@ -23,7 +19,6 @@ import {
   claudeSettingsEnv,
   composeConfig,
   loadConfig,
-  describeRuntimeFault,
   RegistryError,
   resolveConfigPath,
   seedConfig,
@@ -741,8 +736,7 @@ test("unknown agent fields and adapters are rejected using the installed roster"
   delete (top.captain as Record<string, unknown>).typo;
 
   roster(top)["dev.reviewer"] = "mystery";
-  // The valid set is Cligent's own, including legacy adapters only
-  // while this installation still supports them (DR-019).
+  // The valid set is Cligent's own (DR-019).
   await assert.rejects(compose(top, stubLoader), (error: unknown) => {
     assert.equal((error as Error).message, `Unknown adapter "mystery" for players.dev.reviewer. Valid adapters: ${KNOWN_PLAYER_ADAPTERS.join(", ")}`);
     return true;
@@ -756,6 +750,7 @@ test("unknown agent fields and adapters are rejected using the installed roster"
 });
 
 test("real config loading follows the installed roster and preserves unavailable adapter files", async () => {
+  assert.deepEqual(KNOWN_PLAYER_ADAPTERS, ["claude", "codex", "opencode"]);
   assert.deepEqual(adapterNameSchema.options, KNOWN_PLAYER_ADAPTERS);
   assert.deepEqual(Object.keys(DEFAULT_ADAPTER_IMPORTS), KNOWN_PLAYER_ADAPTERS);
   const path = join(scratchDir("spex-runtime-roster-"), "playbook.config.yaml");
@@ -774,7 +769,7 @@ test("real config loading follows the installed roster and preserves unavailable
       assert.equal(readFileSync(path, "utf8"), text);
     }
   }
-  const unavailable = ["mystery", "gemini", "kimi"].filter((name) => !isKnownPlayerAdapter(name));
+  const unavailable = ["mystery", "gemini", "kimi"];
   for (const adapter of unavailable) {
     for (const position of ["captain", "player"]) {
       const top = baseConfig();
@@ -796,25 +791,13 @@ test("real config loading follows the installed roster and preserves unavailable
 });
 
 test("effort vocabularies are adapter-scoped", async () => {
-  // OpenCode's ladder is portable across both supported runtime sets;
-  // orchestration values remain scoped to Claude and Codex.
+  // Orchestration values remain scoped to Claude and Codex.
   const top = baseConfig();
   roster(top)["dev.reviewer"] = { adapter: "opencode", effort: "max" };
   let composed = await compose(top, stubLoader);
   assert.equal(composed.players.find((p) => p.id === "dev.reviewer")?.effort, "max");
   roster(top)["dev.reviewer"] = { adapter: "opencode", effort: "ultracode" };
   await expectError(top, /players\.dev\.reviewer\.effort "ultracode" is not supported by the "opencode" adapter/);
-
-  // Preserve the published 0.40 binary-effort coverage when installed.
-  if (isKnownPlayerAdapter("kimi")) {
-    for (const effort of ["off", "on"]) {
-      roster(top)["dev.reviewer"] = { adapter: "kimi", effort };
-      composed = await compose(top, stubLoader);
-      assert.equal(composed.players.find((p) => p.id === "dev.reviewer")?.effort, effort);
-    }
-    roster(top)["dev.reviewer"] = { adapter: "kimi", effort: "minimal" };
-    await expectError(top, /^players\.dev\.reviewer\.effort "minimal" is not supported by the "kimi" adapter \(valid: off, on\)$/);
-  }
 
   // Claude adds ultracode; Codex adds ultra.
   const claudeTop = baseConfig();
@@ -1195,49 +1178,25 @@ test("a missing or stale runtime reports not ready, whatever the credential clas
   const home = scratchDir("spex-home-");
   const missing = () => ({
     usable: false,
-    requirement:
-      "@openai/codex is not installed (requires >=x) — install with: npm install -g @openai/codex-sdk@x",
+    requirement: "SDK probe failed at /fixture/runtime",
   });
   // Credentials satisfied, runtime missing: not ready, runtime named.
   const codex = await checkAdapterReadiness("codex", { OPENAI_API_KEY: "k" }, home, missing);
   assert.equal(codex.ready, false);
-  assert.match(codex.requirement ?? "", /npm install -g @openai\/codex-sdk/);
+  assert.equal(codex.requirement, "SDK probe failed at /fixture/runtime");
   // The null credential class does not survive an unusable runtime.
   const opencode = await checkAdapterReadiness("opencode", {}, home, missing);
   assert.equal(opencode.ready, false);
   // Both halves unmet report both, not the first alone.
   const both = await checkAdapterReadiness("claude", {}, scratchDir("spex-home-"), missing, async () => ({ state: "signed-out" }));
   assert.equal(both.ready, false);
-  assert.match(both.requirement ?? "", /npm install -g/);
+  assert.match(both.requirement ?? "", /SDK probe failed at \/fixture\/runtime/);
   assert.match(both.requirement ?? "", /ANTHROPIC_API_KEY/);
   // An unconfirmed sign-in over a missing runtime: not ready, the runtime alone named.
   mkdirSync(join(home, ".claude"));
   const unsure = await checkAdapterReadiness("claude", {}, home, missing, async () => ({ state: "unconfirmed", reason: "slow" }));
   assert.equal(unsure.ready, false);
   assert.deepEqual(unsure.faults.map((fault) => fault.kind), ["runtime"]);
-});
-
-test("a fault's repair is rendered for its install tree", () => {
-  // Verdicts are built through cligent's own classifier over its real
-  // published targets, with the installed version forced — so the shapes
-  // are cligent's, while no version literal originates here.
-  const [sdkTarget, cliTarget] = AGENT_RUNTIME_TARGETS.opencode;
-  // A PATH runtime is repairable in place: pinned global install.
-  const cliMissing = classifyRuntime(cliTarget, false, undefined);
-  assert.match(
-    describeRuntimeFault(cliMissing),
-    new RegExp(`install with: npm install -g ${cliTarget.repairSpec.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}`),
-  );
-  // One-time steps remain renderable even when the installed roster
-  // has no adapter that currently requires them.
-  const withSteps = { ...cliTarget, steps: ["Complete provider setup"] };
-  assert.match(describeRuntimeFault(classifyRuntime(withSteps, false, undefined)), /; then: Complete provider setup/);
-  // A bundled SDK is not repairable by any npm command — a global copy is
-  // invisible to cligent's module walk — so the remedy is reinstalling.
-  const sdkMissing = classifyRuntime(sdkTarget, false, undefined);
-  const fault = describeRuntimeFault(sdkMissing);
-  assert.doesNotMatch(fault, /npm install -g/);
-  assert.match(fault, /reinstall the app/);
 });
 
 test("fast mode reaches the shell's agent blocks and role bindings", async () => {

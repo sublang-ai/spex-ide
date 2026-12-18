@@ -5,14 +5,9 @@ import type { AgentAdapter } from "@sublang/cligent";
 import { KNOWN_PLAYER_ADAPTERS, type PlayerAdapterImports } from "@sublang/cligent/tmux-play";
 import type { AdapterName } from "./protocol.js";
 
-// Older launchers also offer Gemini and Kimi. Resolve their subpaths
-// only when installed, without requiring their declarations on 0.41.
-const legacyModule = (name: "gemini" | "kimi") => import(`@sublang/cligent/adapters/${name}`);
 const loaders = {
   claude: async () => (await import("@sublang/cligent/adapters/claude-code")).ClaudeCodeAdapter,
   codex: async () => (await import("@sublang/cligent/adapters/codex")).CodexAdapter,
-  gemini: async () => (await legacyModule("gemini")).GeminiAdapter,
-  kimi: async () => (await legacyModule("kimi")).KimiAdapter,
   opencode: async () => (await import("@sublang/cligent/adapters/opencode")).OpenCodeAdapter,
 };
 

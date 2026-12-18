@@ -29,7 +29,6 @@ msgstr ", "
 #. Separates reasons listed in one message
 #. Separates reasons listed in one message
 #. Separates reasons listed in one message
-#. Separates reasons listed in one message
 #: src/config.ts
 #: src/environments.ts
 #: src/service.ts
@@ -47,11 +46,6 @@ msgstr "; missing {roles}"
 #: src/i18n.ts
 msgid "; optional {fields}"
 msgstr "; optional {fields}"
-
-#. Tail of an adapter's requirement: the steps no install performs, in the runtime's own words
-#: src/config.ts
-msgid "; then: {steps}"
-msgstr "; then: {steps}"
 
 #. Clause of the role-coverage config error: the bound roles the manifest never declares
 #: src/config.ts
@@ -117,16 +111,6 @@ msgstr "{count, plural, one {# record never reached a Space.} other {# records n
 #: src/space.ts
 msgid "{count, plural, one {# turn} other {# turns}}"
 msgstr "{count, plural, one {# turn} other {# turns}}"
-
-#. Adapter requirement; `described` is the runtime's own verdict and `npm install` the command to run
-#: src/config.ts
-msgid "{described} — bundled with Spex; reinstall the app, or run npm install in a checkout"
-msgstr "{described} — bundled with Spex; reinstall the app, or run npm install in a checkout"
-
-#. Adapter requirement; `described` is the runtime's own verdict and the npm line is the command to run
-#: src/config.ts
-msgid "{described} — install with: npm install -g {spec}{steps}"
-msgstr "{described} — install with: npm install -g {spec}{steps}"
 
 #. Refusal on a damaged draft: the diagnostic already composed, then the way out
 #: src/authoring.ts
@@ -2098,6 +2082,10 @@ msgstr "playbook {playbookId}'s {field} changed"
 msgid "playbook {playbookId}'s {role} role now binds {player} instead of {before}"
 msgstr "playbook {playbookId}'s {role} role now binds {player} instead of {before}"
 
+#: src/session.ts
+msgid "Playbook definitions changed since this session started. {changes}. Start a new session."
+msgstr "Playbook definitions changed since this session started. {changes}. Start a new session."
+
 #. Config error; `playbooks` is the config file's own field name
 #. Config error; `playbooks` is the config file's own field name
 #: src/config.ts
@@ -2640,21 +2628,6 @@ msgstr "Text or an attachment is required."
 #: src/service.ts
 msgid "That turn has not ended, so it cannot be marked as read."
 msgstr "That turn has not ended, so it cannot be marked as read."
-
-#. Adapter requirement; the adapter's name, the platform package's name, the platform and architecture, and `npm ci` stay as they are
-#: src/config.ts
-msgid "the {adapter} executable is missing: {package} is not installed for {platform}-{arch} — run npm ci in the checkout, or reinstall the app"
-msgstr "the {adapter} executable is missing: {package} is not installed for {platform}-{arch} — run npm ci in the checkout, or reinstall the app"
-
-#. Adapter requirement; the adapter's name and `npm install` stay as they are
-#: src/config.ts
-msgid "the {adapter} runtime failed to load — reinstall the app, or run npm install in a checkout"
-msgstr "the {adapter} runtime failed to load — reinstall the app, or run npm install in a checkout"
-
-#. Adapter requirement; the adapter's name and the platform and architecture stay as they are
-#: src/config.ts
-msgid "the {adapter} SDK publishes no executable for {platform}-{arch}"
-msgstr "the {adapter} SDK publishes no executable for {platform}-{arch}"
 
 #. Why a state-root lock cannot be verified
 #: src/root-lease.ts

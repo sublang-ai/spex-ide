@@ -1031,13 +1031,13 @@ test("environments-22 through a real core: a spec-only spec package requested fr
   await client.environment(own, mark, (state) => state.busy === null && holds(state));
   assert.deepEqual(readdirSync(atHome).sort(), ["SKILL.md", "trip-split.md"]);
   assert.ok(readFileSync(join(atHome, "trip-split.md")).equals(released), "the global copy is the release's too");
-  // Only claude has a home folder here: no user-level folder of the other
-  // four, and no agent's home folder, is made (environments-16).
+  // Only Claude has a home folder here. Export creates no other
+  // agent home or user-level skills folder (environments-16).
   for (const folder of [".agents", ".codex", ".gemini", ".kimi-code", ".config/opencode", ".local/share/opencode"]) {
     assert.equal(existsSync(join(dir, "user", folder)), false, folder);
   }
   // Once OpenCode has a home folder here, an export writes the folder it
-  // shares with Codex, Gemini CLI and Kimi Code, and makes no other.
+  // shares with Codex and makes no other.
   mkdirSync(join(dir, "user", ".local", "share", "opencode"), { recursive: true });
   mark = client.mark();
   await client.expectOk("environment.install", { repository: own });
@@ -1200,8 +1200,8 @@ test("environments-22 through a real core: a project rebound to a second working
   }
 
   // A second working folder, where the reader keeps a lint skill of
-  // their own in the folder Codex, Gemini CLI, Kimi Code and OpenCode
-  // read, and which lacks the path source.
+  // their own in the folder Codex and OpenCode read, and which lacks
+  // the path source.
   const second = gitFolder(join(dir, "second"));
   // A checkout of the same code holds its environment (environments-26).
   for (const file of ["spex.yaml", "spex.lock"]) cpSync(join(first, file), join(second, file));

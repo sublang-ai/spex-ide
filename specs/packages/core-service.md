@@ -153,6 +153,7 @@ When a session's runtime is opened for a message [[core-service-73](#core-servic
 | Same structure, changed model, subagent model, effort, subagent effort, fast mode, Ultracode, or browser access [[media-9](media.md#media-9)] | the runtime opens on the new projection, applied from the next call |
 | A stored playbook disabled, or changed in its source, intent, command, options, or a binding's player; the Captain's or a stored player's adapter, instruction, or permissions changed; a stored player gone | refused `invalid_config` naming each changed field and offering a new session, the runtime never opened |
 
+- a changed playbook intent calls for a new session without suggesting that reverting settings will undo a definition upgrade ([DR-262](../decisions/262-qualify-playbook-21-before-adoption.md));
 - a playbook or player the session never had is left out of the projection and changes nothing;
 - a host held idle since session creation is reopened for the first message only when its effective execution projection changed, so configuration and session tuning edited before that message apply to its first call;
 - a pending config reload is awaited before the projection is taken, so the settings applied are the file's latest;
@@ -604,10 +605,8 @@ When a client requests adapter readiness, the core service shall report an entry
 
 - The entry carries the new-player model choices that Cligent supplies for this adapter for the environment and home used when seeding [[core-service-3](#core-service-3)], or an empty selection when that provider supplies its own defaults ([DR-237](../decisions/237-published-agent-runtime-floors.md)).
 - Cligent checks the requirements of the adapter as launched, including the executable its SDK spawns ([DR-090](../decisions/090-readiness-names-what-cligent-finds-missing.md)).
-- With installation-specific verdicts, any `missing` or `unsupported` target or a failed probe makes the runtime unusable, while `satisfied`, `untested` and `unknown` are usable.
-- For those verdicts Spex phrases states and guidance kinds in the home's language and relays the supplied diagnostic, commands, locations and instructions unchanged [[core-service-111](#core-service-111)], offering no install remedy where Cligent gives none.
-- With version-only classification, the availability probe and supported floors govern, with pinned global setup for a missing or unsupported `PATH` tool and reinstall guidance for a bundled SDK.
-- For an otherwise unexplained version-only Claude or Codex load failure, Cligent's executable lookup determines the message — a missing platform package with platform, architecture and the `npm ci` or reinstall repair, an unsupported host without repair, or a generic load failure.
+- Any `missing` or `unsupported` target or a failed probe makes the runtime unusable, while `satisfied`, `untested` and `unknown` are usable.
+- Spex phrases states and guidance kinds in the home's language and relays the supplied diagnostic, commands, locations and instructions unchanged [[core-service-111](#core-service-111)], offering no install remedy where Cligent gives none.
 - While the config is missing or invalid, the `claude` and `codex` entries are the only ones, with no positions: no earlier config's positions carry over.
 - Each entry lists its faults, each of kind `runtime` or `credential` with its own requirement, and keeps the requirement string joining them.
 - The `claude` entry carries its base URL's state, `ANTHROPIC_BASE_URL` read where a Claude run reads it — the `env` of Claude Code's user settings file, `settings.json` in `CLAUDE_CONFIG_DIR` or `~/.claude`, over the core's environment: `unset` where it is unset or names the host `api.anthropic.com`, `third-party` with the host name alone — no scheme, path or secret — where it names another host, `unknown` where it does not parse as a URL with a host.
@@ -1103,6 +1102,7 @@ When an integration suite changes stored history and folder pairs through a runn
 When the integration suite settles and restarts a shared-store session, it shall verify that either a desktop- or CLI-created supported checkpoint lists continuable [[core-service-32](#core-service-32)], that its runtime was released at settlement with the provider hints kept [[core-service-91](#core-service-91)], continues with the same identities and stream [[core-service-74](#core-service-74)], and persists recovery without provider tokens [[core-service-72](#core-service-72)]; that a first message refused for structural drift reports `invalid_config` before any call, that a message opens it on the current tuning while an added playbook changes nothing and a structural change is refused naming the field [[core-service-92](#core-service-92)]; and that active leases and turns in flight, history-only recovery, damaged digests, uncertain work, missing bindings and path/config drift shall refuse before a turn or intent stamp [[core-service-73](#core-service-73)]:
 
 - listing and state reports after configuration or binding changes name deterministic continuation refusals before submission, restore normal continuability when those causes are removed, and preserve exact checkpoint/replay/hint bytes and session lease state without opening a runtime or calling an agent [[core-service-32](#core-service-32)] [[core-service-34](#core-service-34)]; concurrent input edits produce no stale positive reading, lose no settlement notification, and never republish a removed session;
+- a changed intent in the recorded catalog directs the reader to a new session without suggesting a settings reversal [[core-service-92](#core-service-92)];
 - with job-scoped hints, reopening a job preserves its player's conversation across nested calls and retries, adoption transfers that continuity, and a new job reusing the player starts fresh while the Captain continues [[core-service-72](#core-service-72)] [[core-service-91](#core-service-91)];
 - on reopening an active job with v1 Captain and player hints, the job-scoped host resumes only the Captain for a matching session and checkpoint, and neither participant if either binding differs [[core-service-72](#core-service-72)].
 - a session parked on a question keeps its summons across the release and answers where it waited [[core-service-93](#core-service-93)];
@@ -1331,8 +1331,6 @@ When the core reports readiness over the protocol with credentials satisfied, th
 | Missing SDK or native executable, unsupported runtime or failed probe | Not ready, with a runtime fault |
 | Installation-specific command, host or manual guidance | The home's language for Spex's wording, with the supplied diagnostic, commands, paths and instructions preserved [[core-service-111](#core-service-111)] |
 | Installation-specific verdict with no install remedy | No install command |
-| Version-only classification with a missing or unsupported target | Pinned global setup for a `PATH` tool and reinstall guidance for a bundled SDK |
-| Version-only probe with an unexplained Claude or Codex failure | The missing package, platform and architecture with checkout or app repair, the unsupported host without repair, or the generic load failure according to Cligent's lookup |
 
 ### Batch Edit Coverage
 

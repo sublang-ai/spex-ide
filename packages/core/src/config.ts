@@ -33,21 +33,13 @@ import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMap, isScalar, parse as parseYaml, parseDocument } from "yaml";
 import {
-  AGENT_RUNTIME_TARGETS,
-  classifyRuntime,
-  describeRuntimeReadiness,
   getEffortSupport,
   isEffortSupported,
   isSubagentModelSupported,
-  locateAgentExecutable,
   supportedEffortValues,
-  type AgentExecutable,
-  type RuntimeReadiness,
-  type RuntimeTarget,
 } from "@sublang/cligent";
 import { isUltracodeSupported } from "@sublang/playbook/playbook-captain";
 import { isKnownPlayerAdapter, KNOWN_PLAYER_ADAPTERS } from "@sublang/cligent/tmux-play";
-import { loadAgentAdapter } from "./agent-runtime.js";
 import { installationFaults, installationProbe, type InstallationProbe } from "./installation-readiness.js";
 import { SUPPORTED_ARTIFACT_SCHEMAS } from "@sublang/playbook/xstate-runtime";
 import { seedConfigText } from "@sublang/playbook/seed-config";
@@ -1131,9 +1123,8 @@ function toResolvedAgent(
     };
   }
   if (rest.effort !== undefined) {
-    // Adapter-scoped vocabularies (DR-019): Claude adds ultracode,
-    // Codex adds ultra, Kimi accepts only off/on. cligent owns the
-    // sets; a value it refuses would otherwise fail mid-turn.
+    // Cligent owns each adapter’s effort vocabulary (DR-019). Reject
+    // unsupported values here before they can fail mid-turn.
     const effort = String(rest.effort);
     if (!isEffortSupported(adapter as never, effort as never)) {
       const values = (supportedEffortValues(adapter as never) ?? []).join(
@@ -2370,148 +2361,13 @@ export interface AdapterRuntimeCheck {
   requirement?: string | readonly string[];
 }
 
-// DR-024: one repair per install tree. A PATH runtime is repairable in
-// place with cligent's pinned global install (plus any one-time step no
-// install performs); a bundled SDK is not — no npm command reaches
-// cligent's resolution tree inside the packaged app, and a global copy is
-// invisible to its module walk — so its honest remedy is reinstalling.
-export function describeRuntimeFault(verdict: RuntimeReadiness): string {
-  const described = describeRuntimeReadiness(verdict);
-  if (verdict.target.kind === "cli") {
-    const steps =
-      verdict.repair.steps.length > 0
-        ? i18n._({
-            id: "; then: {steps}",
-            comment:
-              "Tail of an adapter's requirement: the steps no install performs, in the runtime's own words",
-            values: {
-              steps: verdict.repair.steps.join(
-                i18n._({ id: "; ", comment: "Separates reasons listed in one message" }),
-              ),
-            },
-          })
-        : "";
-    return i18n._({
-      id: "{described} — install with: npm install -g {spec}{steps}",
-      comment:
-        "Adapter requirement; `described` is the runtime's own verdict and the npm line is the command to run",
-      values: { described, spec: verdict.repair.spec, steps },
-    });
-  }
-  return i18n._({
-    id: "{described} — bundled with Spex; reinstall the app, or run npm install in a checkout",
-    comment:
-      "Adapter requirement; `described` is the runtime's own verdict and `npm install` the command to run",
-    values: { described },
-  });
-}
-
-// Cligent 0.41 owns the entire installation check. Only older releases
-// need the separate availability, version and executable probes.
-export type AdapterRuntimeProbes = { installation: InstallationProbe } | {
-  classify?: (target: RuntimeTarget) => RuntimeReadiness;
-  /** cligent's availability probe: the load a session start performs. */
-  available?: (adapter: AdapterName) => Promise<boolean>;
-  /** cligent's lookup of the native executable a bundled SDK spawns. */
-  locateExecutable?: (runtime: "claude" | "codex") => AgentExecutable;
-};
-
-async function probeAdapterAvailable(adapter: AdapterName): Promise<boolean> {
-  const AdapterClass = await loadAgentAdapter(adapter);
-  return new AdapterClass().isAvailable();
-}
-
-// Names the native executable cligent's lookup finds absent, or null when
-// the lookup adds nothing to say: no SDK leaves the load failure to speak,
-// and a present executable is no fault of its own. The SDK layout rule is
-// cligent's; Spex only phrases its answer.
-function describeExecutableFault(
-  adapter: "claude" | "codex",
-  executable: AgentExecutable,
-): string | null {
-  if (executable.state === "missing") {
-    return i18n._({
-      id: "the {adapter} executable is missing: {package} is not installed for {platform}-{arch} — run npm ci in the checkout, or reinstall the app",
-      comment:
-        "Adapter requirement; the adapter's name, the platform package's name, the platform and architecture, and `npm ci` stay as they are",
-      values: {
-        adapter,
-        package: executable.package,
-        platform: executable.platform,
-        arch: executable.arch,
-      },
-    });
-  }
-  if (executable.state === "unsupported") {
-    return i18n._({
-      id: "the {adapter} SDK publishes no executable for {platform}-{arch}",
-      comment:
-        "Adapter requirement; the adapter's name and the platform and architecture stay as they are",
-      values: { adapter, platform: executable.platform, arch: executable.arch },
-    });
-  }
-  return null;
-}
-
-// Version-only fallback (DR-024): availability is cligent's own answer — the same load a session
-// start performs, including the native executable a bundled SDK spawns,
-// so readiness cannot disagree with the run. Only when the probe says no
-// are the published targets consulted, to say which runtime is at fault
-// and how its tree is repaired. A target that classifies as healthy while
-// the probe fails is not named — naming a healthy half sends the user to
-// install what is already there. `untested` and `unknown` stay non-faults:
-// the load gate itself fails open on both. When no target explains the
-// failure, cligent's executable lookup names the platform package npm
-// dropped, or a host the SDK publishes nothing for.
+/** Cligent owns the installation verdict and repair (DR-090). */
 export async function checkAdapterRuntime(
   adapter: AdapterName,
-  probes: AdapterRuntimeProbes = installationProbe ? { installation: installationProbe } : {},
+  probes: { installation: InstallationProbe } = { installation: installationProbe },
 ): Promise<AdapterRuntimeCheck> {
-  if ("installation" in probes) {
-    const faults = await installationFaults(adapter, probes.installation);
-    return faults.length ? { usable: false, requirement: faults } : { usable: true };
-  }
-  const {
-    available: probeAvailable = probeAdapterAvailable,
-    classify = (target) => classifyRuntime(target, false),
-    locateExecutable = locateAgentExecutable,
-  } = probes;
-  let available = false;
-  try {
-    available = await probeAvailable(adapter);
-  } catch {
-    available = false;
-  }
-  if (available) return { usable: true };
-  const faults: string[] = [];
-  for (const target of AGENT_RUNTIME_TARGETS[adapter] ?? []) {
-    const verdict = classify(target);
-    if (verdict.state === "missing" && verdict.installed !== undefined) continue;
-    if (verdict.state === "missing" || verdict.state === "unsupported") {
-      faults.push(describeRuntimeFault(verdict));
-    }
-  }
-  if (faults.length === 0 && (adapter === "claude" || adapter === "codex")) {
-    let fault: string | null = null;
-    try {
-      fault = describeExecutableFault(adapter, locateExecutable(adapter));
-    } catch {
-      fault = null;
-    }
-    if (fault !== null) faults.push(fault);
-  }
-  return {
-    usable: false,
-    requirement:
-      faults.length > 0
-        ? faults
-        : i18n._({
-            id: "the {adapter} runtime failed to load — reinstall the app, or run npm install in a checkout",
-            comment:
-              "Adapter requirement; the adapter's name and `npm install` stay as they are",
-            values: { adapter },
-          }),
-  };
+  const faults = await installationFaults(adapter, probes.installation);
+  return faults.length ? { usable: false, requirement: faults } : { usable: true };
 }
 
 /** The credential variables of Playbook's launcher (settings-14,

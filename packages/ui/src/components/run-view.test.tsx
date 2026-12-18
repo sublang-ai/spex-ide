@@ -3233,7 +3233,9 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
   // and names the one it activates; the core re-validates that name
   // against the opened shell.
   const PARKED: SessionInfo = { ...SESSION, parked: PARKED_FAILURE };
-  const RECONCILE = PARKED_FAILURE.actions[0];
+  // Explicit no-op variant: the Playbook 21 capture advertises ready
+  // reconciliation, while disabled choices still require coverage.
+  const RECONCILE = { ...PARKED_FAILURE.actions[0], standing: "no-op" as const, reason: "receipt-complete" };
   const ABANDON = PARKED_FAILURE.actions[1];
 
   /** One advertised control, by the id the summary published. */
@@ -3262,8 +3264,10 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
     );
   }
 
-  test("stands between the pane and the composer, naming the workflow and its control's promise", () => {
-    renderFailed();
+  test("stands between the pane and the composer, naming the workflow and its no-op control's promise", () => {
+    renderFailed({ session: { ...PARKED, parked: {
+      ...PARKED_FAILURE, actions: [RECONCILE, ABANDON], investigation: undefined,
+    } } });
     const notice = screen.getByTestId("failed-workflow");
     const pane = screen.getByTestId("captain-pane");
     const box = screen.getByTestId("boss-composer");
@@ -3284,7 +3288,7 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
     // attached, and what to do about it outside Spex (run-view-128,
     // DR-075) — no model composed either.
     expect(screen.getByTestId("failed-workflow-why").textContent).toBe(
-      "The step left uncommitted changes: stray-1.txt.",
+      "Existing uncommitted changes were lost: work.txt.",
     );
     // Other recoveries stand behind More options; opening makes no choice.
     expect(screen.queryAllByTestId("failed-workflow-action")).toEqual([]);
@@ -3302,7 +3306,7 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
       ABANDON.label,
     ]);
     expect(screen.getByTestId("failed-workflow-next").textContent).toBe(
-      "Commit or discard the remaining changes.",
+      "Recover the changes from your editor's history, if available.",
     );
     expect(action(RECONCILE.id).closest("li")?.textContent).toContain(
       "nothing has changed since it failed",
@@ -3532,7 +3536,7 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
   });
 
   test("a commit and a Captain claim of delivery infer no unadvertised action", () => {
-    renderFailed({ session: { ...PARKED, parked: { ...PARKED_FAILURE, actions: [] } }, view: failedView([
+    renderFailed({ session: { ...PARKED, parked: { ...PARKED_FAILURE, actions: [], investigation: undefined } }, view: failedView([
       { seq: 800, record: { type: "captain_reply", turnId: 16, timestamp: 16_000,
         text: "Committed abc123. The change is delivered." } as TmuxPlayRecord },
     ]) });
@@ -3543,6 +3547,11 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
 
   test("the thread draws the failure as a card: what failed, why, and what now", () => {
     renderFailed();
+    // The installed runtime advertises investigation and ready reconciliation.
+    expect(screen.getByTestId("failed-workflow-investigate").getAttribute("data-action-id"))
+      .toBe(PARKED_FAILURE.investigation!.id);
+    fireEvent.click(screen.getByTestId("failed-workflow-options"));
+    expect(action(PARKED_FAILURE.actions[0].id).disabled).toBe(false);
     const card = screen.getByTestId("failure-card");
     // What failed: the run's command and the step it left, humanized
     // (run-view-59); the raw id and the runtime's own message ride the
@@ -3551,13 +3560,13 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
       "/code failed at first phase",
     );
     expect(screen.getByTestId("failure-card-why").textContent).toBe(
-      "The step left uncommitted changes: stray-1.txt.",
+      "Existing uncommitted changes were lost: work.txt.",
     );
     expect(screen.getByTestId("failure-card-next").textContent).toBe(
-      "Commit or discard the remaining changes. · Retry unresolved effect reconciliation: nothing has changed since it failed",
+      "Recover the changes from your editor's history, if available.",
     );
     expect(card.getAttribute("title")).toBe(
-      "CODE governed outcome remains unresolved: repository-disposition-mismatch · step: firstPhase",
+      "CODE governed outcome remains unresolved: repository check failed · step: firstPhase",
     );
     // The bare status line it replaces is gone from the thread.
     expect(
@@ -3601,7 +3610,7 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
     ]);
     renderFailed({ view, session: SESSION, playbooks: [CODE, DECIDE] });
     expect(screen.getByTestId("failure-card-what").textContent).toBe("/code failed at first phase");
-    expect(screen.getByTestId("failure-card-next").textContent).toBe("Commit or discard the remaining changes.");
+    expect(screen.getByTestId("failure-card-next").textContent).toBe("Recover the changes from your editor's history, if available.");
     expect(screen.queryByTestId("failed-workflow")).toBeNull();
   });
 
@@ -3615,11 +3624,13 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
       }),
       laterFailure(804),
     ]);
-    renderFailed({ view, playbooks: [CODE, DECIDE] });
+    renderFailed({ view, playbooks: [CODE, DECIDE], session: {
+      ...PARKED, parked: { ...PARKED_FAILURE, runId: same ? "t-fail" : "t-next", actions: [RECONCILE, ABANDON] },
+    } });
     const cards = screen.getAllByTestId("failure-card");
     expect(cards).toHaveLength(2);
     expect(within(cards[0]).getByTestId("failure-card-what").textContent).toBe("/code failed at first phase");
-    expect(within(cards[0]).getByTestId("failure-card-next").textContent).toBe("Commit or discard the remaining changes.");
+    expect(within(cards[0]).getByTestId("failure-card-next").textContent).toBe("Recover the changes from your editor's history, if available.");
     expect(within(cards[1]).getByTestId("failure-card-what").textContent).toBe(
       same ? "/code failed at first phase" : "/decide failed at designing",
     );
@@ -3643,7 +3654,7 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
   test("a question summary cannot lend its controls to a traced failure card", () => {
     renderFailed({ session: { ...PARKED, parked: { ...PARKED_FAILURE, reason: "question" } } });
     expect(screen.getByTestId("failure-card-what").textContent).toBe("/code failed at first phase");
-    expect(screen.getByTestId("failure-card-next").textContent).toBe("Commit or discard the remaining changes.");
+    expect(screen.getByTestId("failure-card-next").textContent).toBe("Recover the changes from your editor's history, if available.");
   });
 
 

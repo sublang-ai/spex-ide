@@ -1179,12 +1179,12 @@ Where failures arrive for the Captain's own turn and for causes naming `dev.revi
 
 #### run-view-190
 
-Where a fixture stream recorded from the real runtime on substitute agents runs `/dev`, whose analyst picks deciding before coding, through `decide` — the coder's and the reviewer's proposals in parallel, the reviewer's ending later, the coder merging and committing, its nested review passing — and then `code`, whose commit its own review passes, the test suite shall assert, rendering it from its records taken one at a time, as live, and again from the stored records at once, with the same lines, labels and cards:
+Where a fixture stream recorded from the real runtime on substitute agents runs `/dev`, whose analyst picks deciding before coding, through `decide` — the coder's and the reviewer's proposals in parallel, the reviewer's ending later, the coder merging and committing, its nested review passing — and then `code`, whose review passes after the IR and its task are committed, the test suite shall assert, rendering it from its records taken one at a time, as live, and again from the stored records at once, with the same lines, labels and cards:
 
 - one delegation line per call naming its player and step, the model only at each player's first call [[run-view-178](#run-view-178)] [[run-view-188](#run-view-188)];
-- one return line per call with its outcome's words, the merge's and the code step's commits matching the receipts their transitions carry and the reviews' evaluated revisions likewise, and the merge's reply's first line [[run-view-183](#run-view-183)] [[run-view-184](#run-view-184)];
+- one return line per call with its outcome's words, the merge, IR and task commits matching the receipts their transitions carry and the reviews' evaluated revisions likewise, and the merge's reply's first line [[run-view-183](#run-view-183)] [[run-view-184](#run-view-184)];
 - before the merge's outcome arrives, its line reads "← coder handed back" marked "judging" with no commit [[run-view-183](#run-view-183)] [[run-view-184](#run-view-184)];
-- the coder's lane names its three calls "decide › Propose a design", "decide › Merge the proposals" and "code › Implement", the merge's tooltip naming "dev › decide › Merge the proposals" [[run-view-186](#run-view-186)];
+- the coder's lane names its four calls "decide › Propose a design", "decide › Merge the proposals", "code › Implement" and "code › Implement an IR task", the merge's tooltip naming "dev › decide › Merge the proposals" [[run-view-186](#run-view-186)];
 - while both proposals run, the `decide` card holds both proposal steps active, each wearing its own player's running mark, and the thread shows one chip per proposal [[run-view-185](#run-view-185)] [[run-view-37](#run-view-37)];
 - activating a delegation line brings the lane into view, and activating the call's place lights its delegation line [[run-view-178](#run-view-178)] [[run-view-186](#run-view-186)];
 - the merge's delegation line is named "Handed to coder, Merge the proposals" and its return line "← coder committed ⟨commit⟩, ⟨duration⟩" [[run-view-178](#run-view-178)] [[run-view-184](#run-view-184)];
@@ -1766,7 +1766,7 @@ Where the harness boots with the demo project registered and a scripted workflow
 Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-journeys.md)) boots the served shell with the demo project registered and the real Captain shell running the built-in `/dev` on substitute agents that decide before coding, the reviewer's proposal running longer than the coder's, the test suite shall assert through the page:
 
 - while both proposals run, two chips name coder and reviewer each with "Propose a design", the `decide` card holds both proposal steps with their players' marks running, and activating the reviewer's chip brings its lane into view [[run-view-37](#run-view-37)] [[run-view-185](#run-view-185)];
-- once the run finishes, every call has its delegation and return line, the coder's code-step return line naming the commit the project's repository holds at HEAD, and the coder's lane names "decide › Merge the proposals", whose activation lights its delegation line [[run-view-178](#run-view-178)] [[run-view-184](#run-view-184)] [[run-view-186](#run-view-186)];
+- once the run finishes, every call has its delegation and return line, the coder's IR and task returns naming their respective commits, the latter at the project's HEAD, and the coder's lane names "decide › Merge the proposals", whose activation lights its delegation line [[run-view-178](#run-view-178)] [[run-view-184](#run-view-184)] [[run-view-186](#run-view-186)];
 - in a second session whose reviewer's proposal the Boss aborts, the card, the chip and the notice read aborted and Retry appears only for an advertised retry [[run-view-187](#run-view-187)] [[run-view-204](#run-view-204)].
 
 #### run-view-149
