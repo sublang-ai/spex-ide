@@ -67,13 +67,15 @@ test("dashboard-29, dashboard-10, dashboard-54, run-view-33: another runtime's s
   await expect(recovery).toContainText("Keep going on the parser");
   await expect(recovery.getByRole("button", { name: "Restore", exact: true })).toBeVisible();
 
-  // The reader stages the queued intent from its row's menu: no
-  // conversation continues here, so it waits in the Captain home.
+  // Start stages in the current conversation even while its interrupted
+  // turn blocks sending (run-view-86).
   await dashboard.click();
   await page.getByTestId(`upnext-menu-${waiting.id}`).click();
   await menu.getByRole("menuitem", { name: "Start" }).click();
-  await expect(page.getByTestId("start-composer")).toHaveValue("Document the parser");
+  await expect(page.getByTestId("boss-composer")).toHaveValue(waiting.text);
   await expect(page.getByTestId("staged-intent-chip")).toBeVisible();
+  await expect(recovery).toBeVisible();
+  await expect(page.getByTestId("send-button")).toBeDisabled();
 
   // The same records now stand on another runtime: the core restarts
   // under the page with another device in home.yaml.
@@ -84,12 +86,16 @@ test("dashboard-29, dashboard-10, dashboard-54, run-view-33: another runtime's s
   await app.start();
   await expect(page.getByText(/reconnecting to the spex core/i)).toHaveCount(0, { timeout: 15_000 });
 
-  // A turn naming the intent is refused with the phrase, and nothing
-  // runs: the staged send opens a session of this runtime's own and
-  // the core refuses the dispatch (core-service-47).
-  await page.getByTestId("start-send").click();
-  await expect(page.getByTestId("run-error")).toContainText(phrase);
-  await expect(page.getByTestId("captain-pane")).not.toContainText("Acknowledged by the real Captain.");
+  // The staged session is now history. Even a submission from this
+  // runtime's own session cannot dispatch the other runtime's intent.
+  await expect(page.getByTestId("history-notice")).toContainText(phrase);
+  await expect(page.getByTestId("boss-composer")).toHaveCount(0);
+  const local = await app.core.command("session.create", { projectId });
+  await expect(app.core.command("turn.submit", {
+    sessionId: local.id, text: waiting.text, intentId: waiting.id,
+  })).rejects.toThrow(`conflict ${phrase}`);
+  const sessions = await app.core.command("session.list", {});
+  expect(sessions.find((entry) => entry.id === local.id)?.turns).toBe(0);
 
   // Nothing of theirs summons here: no attention entry, no badge
   // (dashboard-10, dashboard-54).

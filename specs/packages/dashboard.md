@@ -688,7 +688,11 @@ Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-
 
 #### dashboard-67
 
-Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-journeys.md)) boots the served shell with the demo project registered and substitute agents ([DR-089](../decisions/089-every-fresh-user-scenario-walked-for-real.md)), when the journey lets one intent finish with a second queued behind it and the session interrupted, then restarts the core under another `device` in `home.yaml` so those records read as another runtime's, the test suite shall assert through the page that the queued row reads "Runs on <label>" with no Start and a menu offering only its provenance action [[dashboard-29](#dashboard-29)], and that the bands, the badge and the Running row show nothing for the finished intent and the interrupted session [[dashboard-10](#dashboard-10)] [[dashboard-54](#dashboard-54)].
+Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-journeys.md)) boots the served shell with the demo project registered and substitute agents ([DR-089](../decisions/089-every-fresh-user-scenario-walked-for-real.md)), when the journey lets one intent finish with a second queued behind it and the session interrupted, then restarts the core under another `device` in `home.yaml`, the test suite shall assert through the page:
+
+- Before the restart, Start stages the queued intent in the interrupted conversation with sending blocked [[dashboard-59](#dashboard-59)].
+- After the restart, the queued row reads "Runs on <label>" with no Start and a menu offering only its provenance action [[dashboard-29](#dashboard-29)].
+- The bands, the badge and the Running row show nothing for the other runtime's finished intent and interrupted session [[dashboard-10](#dashboard-10)] [[dashboard-54](#dashboard-54)].
 
 #### dashboard-68
 

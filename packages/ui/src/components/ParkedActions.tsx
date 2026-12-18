@@ -39,9 +39,9 @@ export function controlBlock(connected: boolean, turnActive: boolean) {
   if (turnActive) return i18n._("Wait for the running turn");
 }
 
-// Equal boxes reserve the longer busy labels. The row wraps only at
-// button boundaries, keeping Retry first even at the Captain pane floor.
-const button = "h-8 w-24 max-w-full rounded-md border px-0.5 text-xs font-medium disabled:opacity-50";
+// Keep two buttons side by side at 320px. “Investigating…” needs the
+// full width inside the border with Linux's default sans font.
+const button = "h-8 w-24 max-w-full rounded-md border text-xs font-medium disabled:opacity-50";
 const primary = `${button} border-brand-600 bg-brand-600 text-white hover:bg-brand-500`;
 const secondary = `${button} border-neutral-400 bg-white text-neutral-800 hover:border-brand-500 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100`;
 
