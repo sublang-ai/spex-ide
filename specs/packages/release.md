@@ -189,7 +189,7 @@ When a push reaches a pull request's branch, the CI workflow shall cancel the ru
 
 #### release-34
 
-When CI classifies an invocation, it shall run the applicable validation plan:
+When CI classifies a run for a pull request into `main` or for full app validation, it shall execute the applicable validation plan:
 
 - A pull request into `main` runs only the installed CLI’s spec lint if it changes at least one path and every changed path is under `docs/` or `specs/` or is a `.md` file outside all workspaces ([DR-255](../decisions/255-two-repositories-spex-and-spex-ide.md)).
 - Other pull requests into `main` run the build, type, catalog and spec gates and selected IDE workspace suites on Linux Node 22, adding selected UI, core platform and Git cancellation checks on Windows Node 22.

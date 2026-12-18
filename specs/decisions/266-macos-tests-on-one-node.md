@@ -28,9 +28,8 @@ Full validation runs workspace tests on Node 22 on Linux, macOS and Windows, and
 Each Linux and macOS row keeps the four core parts and one job for the remaining suites and gates ([DR-229](229-the-cores-suite-in-four-parts.md)).
 Windows keeps its single job and existing subset.
 
-Node 22 is the oldest supported major ([DR-079](079-the-core-speaks-the-homes-language.md)) and the version used for native packaging.
+Node 22 is the oldest supported major ([DR-079](079-the-core-speaks-the-homes-language.md)) and runs the native packaging tools.
 Choosing Node 24 alone would leave the workspace suites untested on macOS at that floor.
-The separate macOS journeys and desktop browser acceptance still run on Node 24.
 
 ## Consequences
 
@@ -38,6 +37,8 @@ The full test matrix shrinks from 21 jobs to 16, including five macOS jobs inste
 With journeys, desktop browser acceptance and packaging unchanged, App Release requests ten macOS jobs in total.
 These can still queue, and a cancelled validation job still blocks publication ([DR-199](199-release-gated-full-validation.md)).
 
+The shipped Mac app runs its core on Electron’s Node 24 ([DR-081](081-the-app-supplies-the-compiler.md)).
+On macOS, full validation exercises the core on that Node major only through browser journeys in the server shell and desktop browser acceptance in Electron.
 We accept that a regression specific to the combination of macOS and Node 24 can escape the workspace suites.
 
 ## References
