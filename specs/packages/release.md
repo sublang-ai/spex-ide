@@ -361,7 +361,7 @@ When the repository-system audit reads the workflows and drives isolated Git fix
 - A push cancels only the superseded pull-request run [[release-30](#release-30)].
 - Every CI job declares its specified time limit [[release-62](#release-62)].
 - Merging requires successful CI and artifact-policy results, and the merge-on-green script checks the current PR text [[release-44](#release-44)] [[release-29](#release-29)].
-- The pre-push check runs the local gates [[release-35](#release-35)] and the Linux parity command runs the selected suites on demand [[release-32](#release-32)].
+- The pre-push check runs the local gates [[release-35](#release-35)] and `npm run test:linux` points to the parity script configured for the CI runners’ Node and Git versions [[release-32](#release-32)].
 - The core suite reports resource leaks [[release-51](#release-51)].
 - The workflows reuse archives keyed by platform and version and seed the caches [[release-49](#release-49)] [[release-50](#release-50)].
 
