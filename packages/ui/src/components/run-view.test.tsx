@@ -1889,6 +1889,16 @@ describe("run-view-94/87: the delivery card and confirm-pulls-next", () => {
     }] };
   }
 
+  test("run-view-131: the delivery notice explains that ending a linked follow-up drops its intent", () => {
+    seedLedger(finishedWithStop());
+    renderRunWith([...TURN_ONE, ...MACHINE_FAILED], {
+      session: { ...SESSION, parked: { ...PARKED_FAILURE, closeDeliveredOffered: true } },
+    });
+    const notice = within(screen.getByTestId("failed-workflow"));
+    expect(notice.getByText("This IDE can’t close the run as delivered. End run drops the linked intent.")).toBeTruthy();
+    expect(notice.queryByRole("button", { name: /deliver/i })).toBeNull();
+  });
+
   test.each(["delivery-card-i1", "failed-workflow"])("a stopped follow-up remains linked on %s", async (surface) => {
     seedLedger(finishedWithStop());
     servedLedger = EMPTY_LEDGER;
@@ -3551,7 +3561,7 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
       ...PARKED_FAILURE, runId: "t-fail", closeDeliveredOffered: true,
     } } });
     const notice = within(screen.getByTestId("failed-workflow"));
-    expect(notice.getByText(/End run stops it without recording delivery/)).toBeTruthy();
+    expect(notice.getByText("This IDE can’t close the run as delivered. End run stops it without recording delivery.")).toBeTruthy();
     expect(notice.queryByRole("button", { name: /deliver/i })).toBeNull();
   });
 

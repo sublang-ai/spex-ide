@@ -522,7 +522,7 @@ While a session a Boss message continues [[core-service-32](core-service.md#core
 - Retry… and More options open their lists in place [[run-view-208](#run-view-208)].
 - a no-op or blocked action stays visible and disabled with its plain reason, including a single Retry and choices behind either opener;
 - without an advertised retry, the row has no Retry and no primary button.
-- only where the summary reports `closeDeliveredOffered`, explain beside the row that the IDE cannot close the run as delivered. End run drops a linked open intent or, for an unlinked run, stops the run without recording delivery.
+- only where the summary reports `closeDeliveredOffered`, the notice beside the row explains that the IDE cannot close the run as delivered and that End run drops a linked open intent or stops an unlinked run without recording delivery.
 - no delivery action is inferred from a message, a commit or the ending.
 
 #### run-view-207
@@ -1439,7 +1439,7 @@ Where a replayed fixture stream ends with a playbook run standing parked on the 
 - later recovery, a successful different run, and another failure in the same or a different run preserve each historical card's original command and step, with current control standings confined to the current failure park; a failure recorded before any run remains unnamed after a run appears [[run-view-147](#run-view-147)];
 - the notice stands between the Captain pane and the composer, naming the same command and failed step as the card, with one plain catalogue cause sentence and only an actionable remedy, while an unclaimed run names no invented command or step and keeps its playbook id and raw state in the title [[run-view-128](#run-view-128)];
 - the row draws primary Retry, advertised Investigate, More options where needed, then End run, with equal button sizes [[run-view-204](#run-view-204)] and the line preserving commits, branch, conversation, open pull requests and any requested auto-merge [[run-view-210](#run-view-210)].
-- a ready delivery offer on an unlinked run explains that End run stops it without recording delivery and adds no delivery button [[run-view-204](#run-view-204)].
+- with a ready delivery offer, the notice shows no delivery button and explains that the IDE cannot close as delivered and that End run drops a linked intent or stops an unlinked run without recording delivery [[run-view-204](#run-view-204)].
 - a commit or Captain reply alone adds neither the explanation nor a delivery button [[run-view-204](#run-view-204)].
 - a sole blocked or no-op retry remains visible as disabled Retry with its plain reason, and neither click nor keyboard sends a command [[run-view-204](#run-view-204)].
 - both choice lists open singly beneath the row, focus the first enabled choice or the list when all are disabled, support arrows and Enter, return focus on Escape or toggling and preserve the clicked control's focus on outside dismissal [[run-view-208](#run-view-208)].
