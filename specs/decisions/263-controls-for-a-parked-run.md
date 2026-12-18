@@ -48,12 +48,17 @@ A question still takes its answer through the composer.
 
 In controls, confirmations and explanatory text, call the shell's model-free give-up “End run” ([DR-062](062-ending-a-failed-workflow.md), [DR-073](073-letting-go-ends-the-parked-run.md)).
 Say beside it that the commits, branch and conversation stay.
+Ending a run neither closes an open pull request nor cancels requested auto-merge, so the pull request may still merge.
 Confirm inline that the run cannot resume and that any linked open intent will close as dropped.
 Keep “Drop” for a verdict alone ([DR-038](038-history-is-done-work.md)).
+
+Playbook 21 can separately offer `close-delivered` after proving delivery.
+Decline that action in the IDE and explain its absence beside the failed run's controls when the shell offers it.
+The shell can settle a run as delivered, but that would not supply the Boss's verdict on a linked intent ([DR-038](038-history-is-done-work.md)).
+End run still drops a linked open intent.
 
 ## Consequences
 
 A failed provider can prevent diagnosis without taking away the exit.
 Ending a run still takes one ruling, with a refusal leaving the work open.
-Reserve “Close as delivered” for a distinct action offered by the runtime.
 Neither a commit nor a Captain message establishes delivery ([DR-262](262-qualify-playbook-21-before-adoption.md)).

@@ -2082,9 +2082,10 @@ msgstr "规程 {playbookId} 的 {field} 已更改"
 msgid "playbook {playbookId}'s {role} role now binds {player} instead of {before}"
 msgstr "规程 {playbookId} 的 {role} 角色现在绑定 {player}，而非 {before}"
 
+#. Refusal to continue a session after a playbook upgrade; `changes` lists the changed definitions
 #: src/session.ts
-msgid "Playbook definitions changed since this session started. {changes}. Start a new session."
-msgstr "本会话开始后规程定义已更改。{changes}。请新建会话。"
+msgid "Playbook definitions changed since this session started: {changes}. Start a new session."
+msgstr "本会话开始后规程定义已更改：{changes}。请新建会话。"
 
 #. Config error; `playbooks` is the config file's own field name
 #. Config error; `playbooks` is the config file's own field name

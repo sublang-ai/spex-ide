@@ -1905,7 +1905,7 @@ describe("run-view-94/87: the delivery card and confirm-pulls-next", () => {
     expect(screen.getByTestId("delivery-confirm")).toBeTruthy();
     const end = () => card.getByRole("button", { name: "End run" });
     fireEvent.click(end());
-    expect(card.getByText("Your commits, branch and conversation stay.")).toBeTruthy();
+    expect(card.getByText("Your commits, branch and conversation stay. Ending the run won't close pull requests or cancel auto-merge.")).toBeTruthy();
     expect(card.getByText("This run cannot resume. The linked intent will close as dropped.")).toBeTruthy();
     fireEvent.click(card.getByRole("button", { name: "Keep" }));
     expect(command).not.toHaveBeenCalledWith("intent.close", expect.anything());
@@ -3543,6 +3543,16 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
     const row = screen.getByTestId("failed-workflow-row");
     expect(within(row).getAllByRole("button").map((button) => button.textContent)).toEqual(["End run"]);
     expect(within(screen.getByTestId("failed-workflow")).queryByRole("button", { name: /deliver|investigate|retry/i })).toBeNull();
+    expect(screen.getByTestId("failed-workflow").textContent).not.toContain("close the run as delivered");
+  });
+
+  test("a delivery offer explains the unavailable action without treating End run as delivery", () => {
+    renderFailed({ session: { ...PARKED, parked: {
+      ...PARKED_FAILURE, runId: "t-fail", closeDeliveredOffered: true,
+    } } });
+    const notice = within(screen.getByTestId("failed-workflow"));
+    expect(notice.getByText(/End run stops it without recording delivery/)).toBeTruthy();
+    expect(notice.queryByRole("button", { name: /deliver/i })).toBeNull();
   });
 
   test("the thread draws the failure as a card: what failed, why, and what now", () => {
@@ -3747,7 +3757,7 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
     });
     try {
       renderFailed({session: {...PARKED, parked: {...PARKED_FAILURE, runId: "run-1"}}});
-      const retained = "Your commits, branch and conversation stay.";
+      const retained = "Your commits, branch and conversation stay. Ending the run won't close pull requests or cancel auto-merge.";
       const notice = screen.getByTestId("failed-workflow");
       expect(notice.textContent).toContain(retained);
       // DR-010 §4: ending a run asks in place before it acts.
@@ -3868,7 +3878,7 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
       fireEvent.click(screen.getByTestId("failed-workflow-drop"));
       expect(screen.queryByTestId("failed-workflow-choices")).toBeNull();
       expect(screen.getByTestId("failed-workflow-confirm-ask").textContent).toBe("This run cannot resume.");
-      expect(screen.getByTestId("failed-workflow").textContent).toContain("Your commits, branch and conversation stay.");
+      expect(screen.getByTestId("failed-workflow").textContent).toContain("Your commits, branch and conversation stay. Ending the run won't close pull requests or cancel auto-merge.");
       expect(document.activeElement).toBe(screen.getByTestId("failed-workflow-drop-keep"));
       fireEvent.click(screen.getByTestId("failed-workflow-drop-keep"));
       expect(document.activeElement).toBe(screen.getByTestId("failed-workflow-drop"));
@@ -4176,7 +4186,7 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
         "The /code workflow is waiting for your answer.",
       );
       expect(notice.textContent).toContain("Answer below.");
-      expect(notice.textContent).toContain("Your commits, branch and conversation stay.");
+      expect(notice.textContent).toContain("Your commits, branch and conversation stay. Ending the run won't close pull requests or cancel auto-merge.");
       expect(screen.getByTestId("working-drop").textContent).toBe("End run");
       expect(notice.getAttribute("title")).toBe("playbook: code · state: awaitBossReply");
       // No recovery answers a question, so none is drawn (run-view-128).
@@ -4191,7 +4201,7 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
       expect(screen.getByTestId("failed-workflow-confirm-ask").textContent).toBe(
         "This run cannot resume. The linked intent will close as dropped.",
       );
-      expect(notice.textContent).toContain("Your commits, branch and conversation stay.");
+      expect(notice.textContent).toContain("Your commits, branch and conversation stay. Ending the run won't close pull requests or cancel auto-merge.");
       expect(document.activeElement).toBe(screen.getByTestId("failed-workflow-drop-keep"));
       expect(command).not.toHaveBeenCalled();
       await act(async () =>

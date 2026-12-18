@@ -606,7 +606,7 @@ export function PlaybookCard({
 /** The hints a card carries beside its roles (playbook-library-48,
  * playbook-library-89): a built-in `code` or `decide` that runs while no
  * `review` runs points at `/review`'s row; `dev` running without
- * `branch` and `pr` names each, a plain `/dev` still running. Neither
+ * `branch` or `pr` names each missing dependency of its default PR route. Neither
  * marks the entry invalid nor writes anything. */
 export function playbookHints(entry: PlaybookAvailability, running: ReadonlySet<string>): ReactNode {
   const notes: ReactNode[] = [];
@@ -636,8 +636,8 @@ export function playbookHints(entry: PlaybookAvailability, running: ReadonlySet<
       </p>,
     );
   }
-  // dev delivers issues through branch and pr (DR-059); without them a
-  // plain /dev still runs, so the card carries a hint, never an
+  // dev defaults to branch and pr when a remote exists (DR-059); local
+  // requests and repos without a remote still run, so this is a hint, never an
   // invalid mark (playbook-library-48).
   const missingDelivery = ["branch", "pr"].filter((id) => !running.has(id));
   if (entry.id === "dev" && entry.runs && missingDelivery.length > 0) {
@@ -645,8 +645,8 @@ export function playbookHints(entry: PlaybookAvailability, running: ReadonlySet<
       <p key="delivery" data-testid="dev-delivery-hint" className="text-xs text-amber-700 dark:text-amber-300">
         {/* One key phrase naming each missing playbook (playbook-library-48). */}
         {i18n._({
-          id: "Pull requests need {names} · /dev still runs",
-          comment: "a hint on the /dev card: delivering through a pull request needs these playbooks to run, while a plain /dev runs; {names} names them, such as /branch and /pr",
+          id: "Pull requests need {names} · /dev can still run locally",
+          comment: "a hint on the /dev card: delivering through a pull request needs these playbooks to run, while explicitly local requests or repos without a remote can still run; {names} names them, such as /branch and /pr",
           values: {
             // Two names at most, and the word between them is a text
             // of its own language, never English glue.

@@ -176,7 +176,11 @@ export class SettingsDriftError extends CoreError {
   constructor(readonly changes: string[], definitionChanged = false) {
     const values = { changes: changes.join(i18n._({ id: "; ", comment: "Separates reasons listed in one message" })) };
     super("invalid_config", definitionChanged
-      ? i18n._({ id: "Playbook definitions changed since this session started. {changes}. Start a new session.", values })
+      ? i18n._({
+          id: "Playbook definitions changed since this session started: {changes}. Start a new session.",
+          comment: "Refusal to continue a session after a playbook upgrade; `changes` lists the changed definitions",
+          values,
+        })
       : i18n._({
           id: "Settings changed since this session started: {changes}. Start a new session for the new settings, or change them back.",
           comment: "Refusal to continue a session; `changes` are the drift lines, themselves messages",
@@ -1092,7 +1096,7 @@ export class SessionManager {
   }
 
   /** Read the leaf's actions separately from the shell's. The shell's
-   * only ending is give-up. An unreadable control view advertises nothing
+   * only ending the IDE accepts is give-up. An unreadable view advertises nothing
    * rather than failing in a way a notice cannot explain. Fields the
    * installed runtime does not report are simply absent. */
   private advertised(entry: LiveSession, source: "runtime" | "shell"): ParkedRunAction[] {
@@ -1106,7 +1110,8 @@ export class SessionManager {
         ? controller.listRuntimeActions?.()
         : controller.listShellActions?.()) ?? [];
     } catch { offered = []; }
-    return offered.flatMap((action) => typeof action?.id === "string" && typeof action.label === "string" ? [{
+    return offered.flatMap((action) => typeof action?.id === "string" && typeof action.label === "string" &&
+      (source === "shell" || action.id !== "close-delivered") ? [{
       id: action.id, label: action.label,
       ...(action.standing ? {standing: action.standing} : {}),
       ...(action.reason ? {reason: action.reason} : {}),
@@ -1132,11 +1137,14 @@ export class SessionManager {
     const {runId, failed} = reason ? this.parkedTarget(entry) : {};
     const investigation = reason === "failure" && failed
       ? shell.find(({id}) => isInvestigationAction(id)) : undefined;
+    const closeDeliveredOffered = reason === "failure" && failed &&
+      shell.some(({id, standing}) => id === "close-delivered" && standing === "ready");
     try {
-      this.store.setParkedRun(id, reason && (actions.length > 0 || ending || investigation)
+      this.store.setParkedRun(id, reason && (actions.length > 0 || ending || investigation || closeDeliveredOffered)
         ? {reason, ...(runId ? {runId} : {}), actions,
           ...(ending ? {ending: {id: ending.id, label: ending.label}} : {}),
-          ...(investigation ? {investigation} : {})}
+          ...(investigation ? {investigation} : {}),
+          ...(closeDeliveredOffered ? {closeDeliveredOffered: true} : {})}
         : undefined);
     } catch (error) {
       console.error(`spex: parked-run controls not recorded: ${String(error)}`);

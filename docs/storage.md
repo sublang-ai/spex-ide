@@ -185,9 +185,9 @@ Before allowing the first new writer to run, coordinate everyone sharing the hom
 
 1. Stop every Playbook CLI, desktop and server Spex installation, and other embedded writer on every synced device.
 2. Snapshot each complete home while its writers are stopped, including ignored hints, local state and migration receipts. Snapshot any explicitly configured session stores too. Keep these private copies outside the live home.
-3. For sessions older than schema 9, follow the Playbook 20 conversion procedure below first. Keep all other writers stopped. The 20-to-21 transition itself keeps schema 9.
+3. If the home still holds records older than schema 7, desktop sidecars or former CLI-store inputs, use the earlier release that imports or migrates them before upgrading. Keep all other writers stopped. The 20-to-21 transition itself keeps schema 9.
 4. Upgrade every writer on every device to the compatible release set. Keep older installations stopped. Before resuming work, check that the new hosts can reopen copies of the sessions whose definitions and locations stayed unchanged.
-5. Restart only after every shared writer is upgraded. Sync complete session bundles and run each session on one device at a time.
+5. Before restarting, convert any schema 7 or 8 sessions with the procedure below. Restart only after every shared writer is upgraded and conversion is complete. Sync complete session bundles and run each session on one device at a time.
 
 Playbook's session store owns checkpoints, session leases and private provider hints.
 In Playbook 21, the Captain hint belongs to the session and player hints belong to a root call and player.
@@ -220,21 +220,20 @@ A session saved by an earlier release — schema 8 chunks, a schema 7 manifest, 
 The next sync takes a synced one out of the clone's Git; its files stay on every device that syncs through the app, while a clone merged by hand with Git loses them, as the [storage Git guide](storage-git.md) warns.
 To get such a session's history back, convert it, on each device that shares the home:
 
-1. Quit Spex, and every other app, server or Playbook CLI using the home.
-2. Snapshot the home, for example by copying the whole folder elsewhere, while nothing writes to it.
-3. Upgrade them all to releases on Playbook 20.
-4. Convert the home's sessions, its root `sessions/` and every clone's, with Node.js 20.6 or later:
+1. Follow steps 1–4 of the [coordinated writer upgrade](#coordinated-writer-upgrades) to stop all writers, snapshot each home, migrate older inputs and upgrade every writer to Playbook 21. Keep the hosts stopped.
+2. Use Node.js 20.6 or later to convert schema 7 and 8 sessions in the home's root `sessions/` and every clone's `sessions/` directory.
 
    ```sh
-   npx @sublang/playbook@20 sessions upgrade --recursive ~/.spex --dry-run
-   npx @sublang/playbook@20 sessions upgrade --recursive ~/.spex
+   npx @sublang/playbook@21 sessions upgrade --recursive ~/.spex --dry-run
+   npx @sublang/playbook@21 sessions upgrade --recursive ~/.spex
    ```
 
    Use your `SPEX_HOME` in place of `~/.spex` where you set one.
-   The first command lists what it would convert; the second converts each session after checking that its manifest and replay are unchanged, and keeps the former files in the clone's `.legacy-sessions/`, which never syncs.
-   A session another writer holds is skipped; run the command again once it is free.
+   The first command lists what it would convert.
+   The second verifies each session's manifest and replay and moves the old files to `.legacy-sessions/` beside its `sessions/` directory, outside sync.
+   If another writer holds a session, the converter skips it. Run the command again once it is free.
    A schema 2–6 record is skipped and stays hidden.
-5. Complete the [coordinated writer upgrade](#coordinated-writer-upgrades) before starting Spex and syncing.
+3. Once every shared writer is upgraded and every device has completed conversion, start the upgraded hosts and sync complete session bundles. Run each session on one device at a time.
 
 Conversion does not rewrite old Git commits or remove oversized blobs from prior history.
 

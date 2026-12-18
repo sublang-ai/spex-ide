@@ -1598,7 +1598,7 @@ msgstr "缺陷"
 msgid "bug fixed"
 msgstr "已修复缺陷"
 
-#: src/components/CaptainHome.tsx
+#: src/lib/playbook-intent.ts
 msgid "build and review step by step"
 msgstr "逐步开发和审阅"
 
@@ -5487,10 +5487,10 @@ msgstr "尚未验证发布权限"
 msgid "Publishing…"
 msgstr "发布中…"
 
-#. a hint on the /dev card: delivering through a pull request needs these playbooks to run, while a plain /dev runs; {names} names them, such as /branch and /pr
+#. a hint on the /dev card: delivering through a pull request needs these playbooks to run, while explicitly local requests or repos without a remote can still run; {names} names them, such as /branch and /pr
 #: src/components/PlaybookCard.tsx
-msgid "Pull requests need {names} · /dev still runs"
-msgstr "拉取请求需要 {names} · /dev 仍可运行"
+msgid "Pull requests need {names} · /dev can still run locally"
+msgstr "拉取请求需要 {names} · /dev 仍可在本地执行任务"
 
 #: src/components/NextCard.tsx
 msgid "Put this task in the message — Send starts it"
@@ -5918,6 +5918,11 @@ msgstr "自动模式下智能体可在常规范围之外写入的仓库相对路
 msgid "reported a blocker"
 msgstr "已报告阻碍"
 
+#. a call's outcome: the player reported a merged pull request; this is not merge confirmation
+#: src/lib/step-words.ts
+msgid "reported the pull request merged"
+msgstr "报告 PR 已合并"
+
 #. a field of Add…'s Git tab: the Git repository's address
 #: src/components/EnvironmentSection.tsx
 msgid "Repository"
@@ -6077,7 +6082,7 @@ msgstr "审查"
 msgid "Review again"
 msgstr "复审"
 
-#: src/components/CaptainHome.tsx
+#: src/lib/playbook-intent.ts
 msgid "review committed changes"
 msgstr "审阅已提交改动"
 
@@ -7540,6 +7545,14 @@ msgstr "未找到此文件夹。"
 msgid "This folder will be used for {count, plural, one {the conversation} other {all # conversations}} listed here."
 msgstr "此文件夹将用于这里的 {count, plural, other {全部 # 段会话}}。"
 
+#: src/components/ParkedActions.tsx
+msgid "This IDE can’t close the run as delivered. End run drops the linked intent."
+msgstr "此 IDE 无法以“已交付”状态关闭运行。结束运行会将关联意图记为已放弃。"
+
+#: src/components/ParkedActions.tsx
+msgid "This IDE can’t close the run as delivered. End run stops it without recording delivery."
+msgstr "此 IDE 无法以“已交付”状态关闭运行。结束运行不会记录交付。"
+
 #. the exact historical path displayed above is not a Git worktree root
 #: src/components/SpaceRepairs.tsx
 msgid "This is not the main folder of a Git project."
@@ -8169,8 +8182,8 @@ msgid "Your changes are saved; nothing is sent to {name} yet"
 msgstr "你的更改已保存；尚未向 {name} 发送任何内容"
 
 #: src/components/EndRun.tsx
-msgid "Your commits, branch and conversation stay."
-msgstr "你的提交、分支和对话都会保留。"
+msgid "Your commits, branch and conversation stay. Ending the run won't close pull requests or cancel auto-merge."
+msgstr "你的提交、分支和对话都会保留。结束运行不会关闭拉取请求，也不会取消自动合并。"
 
 #: src/components/CaptainHome.tsx
 msgid "Your config file has errors — playbooks are unavailable."

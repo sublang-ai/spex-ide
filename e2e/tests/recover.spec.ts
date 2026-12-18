@@ -59,7 +59,7 @@ test.describe("Simplified Chinese", () => {
     await expect(end).toHaveText("结束运行");
     await expect(end).toBeEnabled();
     await expect(page.getByTestId("failed-workflow-what")).toHaveText("/code 在 first phase 失败");
-    const retained = "你的提交、分支和对话都会保留。";
+    const retained = "你的提交、分支和对话都会保留。结束运行不会关闭拉取请求，也不会取消自动合并。";
     await checkEndingFit(page, retained);
     await end.click();
     await expect(page.getByTestId("failed-workflow-confirm-ask")).toHaveText("此运行将无法继续。");
@@ -102,7 +102,7 @@ test("run-view-132: the failed workflow's notice stands, refuses with its cause,
   const drop = page.getByTestId("failed-workflow-drop");
   await expect(drop).toBeEnabled();
   await expect(drop).toHaveText("End run");
-  await expect(notice).toContainText("Your commits, branch and conversation stay.");
+  await expect(notice).toContainText("Your commits, branch and conversation stay. Ending the run won't close pull requests or cancel auto-merge.");
   await expect(page.getByTestId("boss-composer")).toBeEnabled();
 
   // The chip beside the thread says what the notice says (run-view-59,
@@ -147,7 +147,7 @@ test("run-view-132: the failed workflow's notice stands, refuses with its cause,
     ).toBeLessThanOrEqual(control.rest + 0.5);
   }
 
-  await checkEndingFit(page, "Your commits, branch and conversation stay.");
+  await checkEndingFit(page, "Your commits, branch and conversation stay. Ending the run won't close pull requests or cancel auto-merge.");
   await setRail(page, true);
   await settleLayout(page);
 
@@ -170,7 +170,7 @@ test("run-view-132: the failed workflow's notice stands, refuses with its cause,
   // sent nothing (DR-010 §4).
   await page.getByTestId("failed-workflow-drop").click();
   await expect(page.getByTestId("failed-workflow-confirm-ask")).toHaveText("This run cannot resume.");
-  await expect(notice).toContainText("Your commits, branch and conversation stay.");
+  await expect(notice).toContainText("Your commits, branch and conversation stay. Ending the run won't close pull requests or cancel auto-merge.");
   await expect(page.getByTestId("failed-workflow-drop-keep")).toBeFocused();
   await page.getByTestId("failed-workflow-drop-keep").click();
   await expect(page.getByTestId("failed-workflow-drop")).toBeFocused();
@@ -198,7 +198,7 @@ test("run-view-146: a run parked on a question carries End run, and the composer
     "The /code workflow is waiting for your answer.",
   );
   await expect(notice).toContainText("Answer below.");
-  await expect(notice).toContainText("Your commits, branch and conversation stay.");
+  await expect(notice).toContainText("Your commits, branch and conversation stay. Ending the run won't close pull requests or cancel auto-merge.");
   await expect(notice).toHaveAttribute("title", "playbook: code · state: awaitBossReply");
   // A question advertises no recovery, so nothing offers one.
   await expect(page.getByTestId("failed-workflow-action")).toHaveCount(0);
@@ -224,7 +224,7 @@ test("run-view-146: a run parked on a question carries End run, and the composer
   // transcript and the question intact (run-view-130).
   await page.getByTestId("failed-workflow-drop").click();
   await expect(page.getByTestId("failed-workflow-confirm-ask")).toHaveText("This run cannot resume.");
-  await expect(notice).toContainText("Your commits, branch and conversation stay.");
+  await expect(notice).toContainText("Your commits, branch and conversation stay. Ending the run won't close pull requests or cancel auto-merge.");
   await expect(page.getByTestId("failed-workflow-drop-keep")).toBeFocused();
   await page.getByTestId("failed-workflow-drop-keep").click();
   await expect(page.getByTestId("failed-workflow-drop")).toBeFocused();

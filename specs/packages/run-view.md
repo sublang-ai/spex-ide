@@ -522,6 +522,7 @@ While a session a Boss message continues [[core-service-32](core-service.md#core
 - Retry… and More options open their lists in place [[run-view-208](#run-view-208)].
 - a no-op or blocked action stays visible and disabled with its plain reason, including a single Retry and choices behind either opener;
 - without an advertised retry, the row has no Retry and no primary button.
+- only where the summary reports `closeDeliveredOffered`, explain beside the row that the IDE cannot close the run as delivered and that End run drops any linked open intent.
 - no delivery action is inferred from a message, a commit or the ending.
 
 #### run-view-207
@@ -530,14 +531,14 @@ While the interface presents the shell's give-up action [[core-service-98](core-
 
 #### run-view-210
 
-While End run [[run-view-207](#run-view-207)] is offered on either park, the interface shall say beside it that commits, the branch and the conversation stay, keeping that line visible during confirmation [[run-view-211](#run-view-211)].
+While End run [[run-view-207](#run-view-207)] is offered on either park, the interface shall say beside it that commits, the branch and the conversation stay and open pull requests retain any auto-merge request, keeping that line visible during confirmation [[run-view-211](#run-view-211)].
 
 #### run-view-211
 
 When the reader activates End run [[run-view-207](#run-view-207)], the interface shall ask for confirmation inline ([DR-010](../decisions/010-interface-craft.md), [DR-263](../decisions/263-controls-for-a-parked-run.md)):
 
 - Close any open Retry… or More options list for that row [[run-view-208](#run-view-208)] before showing the confirmation.
-- Explain that the run cannot resume and any linked open intent will close as dropped [[run-view-112](#run-view-112)].
+- Explain that the run cannot resume and any linked open intent will close as dropped [[run-view-112](#run-view-112)], alongside the retained work and auto-merge notice [[run-view-210](#run-view-210)].
 - Focus Keep.
 - Keep or Escape sends nothing and returns focus to End run.
 - Only confirmation submits the ending [[run-view-112](#run-view-112)]. A refusal returns focus to End run.
@@ -818,7 +819,7 @@ Wherever the run view names a traced call's step or outcome [[run-view-178](#run
 | review | reviewAfterFix | Review the fixes | evaluatedRevision |
 | review | reviewAfterRejection | Review again | evaluatedRevision |
 | branch | createBranch | Create a branch | baseRevision |
-| pr | openPullRequest | Open a pull request | publishedHead on opened when supplied |
+| pr | openPullRequest | Open a pull request | publishedHead on opened or reportedMerged when supplied |
 | pr | diagnoseChecks | Diagnose failed checks | — |
 | inspect | inspecting | Inspect | — |
 
@@ -841,6 +842,7 @@ Wherever the run view names a traced call's step or outcome [[run-view-178](#run
 | branched | created the branch |
 | refused | refused |
 | opened | opened the pull request |
+| reportedMerged | reported the pull request merged |
 | notPublished | did not publish |
 | actionable | identified a fix |
 | blocked | reported a blocker |
@@ -1201,8 +1203,8 @@ Where synthetic trace streams pose what a recording cannot, the test suite shall
 | Case | Asserted |
 | --- | --- |
 | review follows up within one call before accepting `readyWithFindings`, then visits the step again | in both languages the two exchanges keep separate lines in the same round, the next visit reads as round 2 [[run-view-186](#run-view-186)], and only the exchange that earned the outcome shows "ready with findings" and the short evaluated revision [[run-view-183](#run-view-183)] [[run-view-188](#run-view-188)] |
-| pr accepts `opened` alone, with and without `publishedHead`, or accepts `notPublished` with that field present | in both languages only the `opened` line with the supplied field names the short published revision [[run-view-183](#run-view-183)] [[run-view-188](#run-view-188)] |
-| pr calls `diagnoseChecks` with outcomes `actionable`, `blocked` and `waitAgain` in separate runs | in both languages "Diagnose failed checks" returns "identified a fix", "reported a blocker" and "recommended waiting" respectively, with no revision [[run-view-188](#run-view-188)] |
+| pr calls `openPullRequest` with `opened` or `reportedMerged`, each with and without `publishedHead`, or accepts `notPublished` with that field present | in both languages only `opened` and `reportedMerged` lines with the supplied field name the short published revision, and `reportedMerged` reads "reported the pull request merged" [[run-view-183](#run-view-183)] [[run-view-188](#run-view-188)] |
+| pr calls `diagnoseChecks` with outcomes `actionable`, `blocked`, `waitAgain` and `reportedMerged` in separate runs, including a stray `publishedHead` on `reportedMerged` | in both languages "Diagnose failed checks" returns "identified a fix", "reported a blocker", "recommended waiting" and "reported the pull request merged" respectively, with no revision [[run-view-188](#run-view-188)] |
 | review walks its first step twice | each round's return line takes its own round's outcome, and the reviewer's lane names the second call's step with "round 2" [[run-view-186](#run-view-186)] |
 | two branches start and end apart | each branch's line takes its own step's outcome, a sibling's later call cutting off neither |
 | one transition accepts two outcomes, another run's record and the state telemetry between them | both lines read their outcome's words and neither names a commit |
@@ -1436,7 +1438,8 @@ Where a replayed fixture stream ends with a playbook run standing parked on the 
 - the thread draws that failure as a card in the bare status line's place, its what line naming the run's command and failed step in human words, its why line one plain catalogue cause sentence with the fixture's paths, its what-now line an actionable Boss step and the published no-op's standing, no inert Report it remedy, and the runtime's message with the raw state in its tooltip [[run-view-147](#run-view-147)] [[run-view-2](#run-view-2)];
 - later recovery, a successful different run, and another failure in the same or a different run preserve each historical card's original command and step, with current control standings confined to the current failure park; a failure recorded before any run remains unnamed after a run appears [[run-view-147](#run-view-147)];
 - the notice stands between the Captain pane and the composer, naming the same command and failed step as the card, with one plain catalogue cause sentence and only an actionable remedy, while an unclaimed run names no invented command or step and keeps its playbook id and raw state in the title [[run-view-128](#run-view-128)];
-- the row draws primary Retry, advertised Investigate, More options where needed, then End run, with equal button sizes [[run-view-204](#run-view-204)] and the line preserving commits, branch and conversation [[run-view-210](#run-view-210)].
+- the row draws primary Retry, advertised Investigate, More options where needed, then End run, with equal button sizes [[run-view-204](#run-view-204)] and the line preserving commits, branch, conversation, open pull requests and any requested auto-merge [[run-view-210](#run-view-210)].
+- a ready delivery offer adds the explanation without a delivery button [[run-view-204](#run-view-204)]. A commit or Captain reply alone adds neither.
 - a sole blocked or no-op retry remains visible as disabled Retry with its plain reason, and neither click nor keyboard sends a command [[run-view-204](#run-view-204)].
 - both choice lists open singly beneath the row, focus the first enabled choice or the list when all are disabled, support arrows and Enter, return focus on Escape or toggling and preserve the clicked control's focus on outside dismissal [[run-view-208](#run-view-208)].
 - one retry keeps its full long advertised label below the row and in Retry's title, while several retries draw Retry… and list every distinct full label and standing [[run-view-208](#run-view-208)] in advertised order, with no choice made on opening and no Retry where none is advertised [[run-view-204](#run-view-204)];

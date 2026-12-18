@@ -26,7 +26,7 @@ The mechanism is independent of application and tool names. For example, Claude 
 
 ## Native input limits
 
-The live inbox is a tool-permission interface, not a universal renderer for SDK dialogs. Native structured questions, selection forms, MCP elicitation, and URL authentication requests require their own typed responses. This release does not provide that typed answer transport; **Approve once** is not a form answer. Kimi may expose a question through a fallback permission request whose ambiguous choices admit only **Deny**. A native callback waiting inside a running call cannot be answered through a later Captain turn; cancelling it does not convert it into a durable workflow question. Authoring's queued text likewise cannot answer a waiting native form.
+The live inbox is a tool-permission interface, not a universal renderer for SDK dialogs. Native structured questions, selection forms, MCP elicitation, and URL authentication requests require their own typed responses. This release does not provide that typed answer transport; **Approve once** is not a form answer. A native callback waiting inside a running call cannot be answered through a later Captain turn; cancelling it does not convert it into a durable workflow question. Authoring's queued text likewise cannot answer a waiting native form.
 
 ## Permissions owned elsewhere
 

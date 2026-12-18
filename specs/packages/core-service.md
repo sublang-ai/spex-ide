@@ -138,7 +138,7 @@ Where a project is registered ([DR-006](../decisions/006-projects-and-forge.md))
 When a Boss turn settles on a live session, the core service shall release the session's runtime — the Playbook lease with it — and report the session as no longer live, so the runtime is held only for a turn and every later message opens it again with the current config [[core-service-73](#core-service-73)] ([DR-051](../decisions/051-runtime-held-for-a-turn.md), [DR-074](../decisions/074-a-parked-run-survives.md)):
 
 - unresolved repository effects hold nothing back: the settled checkpoint releases with them recorded, because reopening the session fences them [[1]];
-- the release first records what a run of that session standing parked on the Boss advertises — its identity, its own actions, the shell's ending and, for a failure park, its shell investigation, this being the only moment they can be read without opening the session — and records nothing where no run stands parked [[core-service-32](#core-service-32)];
+- the release first records what a run of that session standing parked on the Boss advertises — its identity, its own actions, the shell's ending and, for a failure park, its shell investigation and any ready delivery close, this being the only moment they can be read without opening the session — and records nothing where no run stands parked [[core-service-32](#core-service-32)];
 - a failed or aborted turn the shared lifecycle settled at its saved progress releases as a settled one does, its parked run's controls recorded; one left uncertain releases the runtime with its recovery reported and no parked controls kept [[core-service-32](#core-service-32)];
 - release preserves the checkpoint's eligible local hints for the session host to resume the corresponding conversations [[core-service-72](#core-service-72)];
 - session and project admission wait through release and the resulting stored-summary refresh and publication, on successful and failed turns alike.
@@ -236,6 +236,7 @@ When a client requests the session list, the core service shall reply with every
   - `runId` is the parked playbook instance's `sessionId` in the `playbook.trace` payload or the corresponding restored position [[core-service-82](#core-service-82)], using the new leaf's id after adoption [[core-service-107](#core-service-107)].
   - Without that identity, omit both `runId` and `investigation`.
   - For an identified failure, include as `investigation` only the shell's advertised `investigate:<n>` for the root containing that run.
+  - Set `closeDeliveredOffered` to true only for an identified failure whose shell advertises `close-delivered` as ready, otherwise omit it.
   - Every control carries its id, exact Boss-facing label and any reported standing and reason so a client can name it and its run [[core-service-98](#core-service-98)].
   - A question's controls leave on acceptance of the answering turn ([DR-119](../decisions/119-an-answer-continues-its-intent.md)), with settlement reading the run afresh.
 
@@ -358,6 +359,7 @@ When a client sends `session.control` with a `sessionId`, a control kind, an opt
 - the core opens the session before reading what it advertises, because the runtime is held only for a turn [[core-service-91](#core-service-91)] and a settled session holds no shell to ask;
 - the opened run must still advertise the selected action under that kind and its `runId` [[core-service-32](#core-service-32)] must match any supplied `expectedRunId`.
 - investigation requires both ids and a failed park, with the investigation's root containing that run.
+- `close-delivered` is information for the failure notice [[run-view-204](run-view.md#run-view-204)] and is refused under every control kind.
 - a missing, stale, wrong-kind or differently targeted selection is refused with its cause before a turn starts, releasing any runtime opened for it [[core-service-91](#core-service-91)].
 - from acceptance through settlement and release publication, the core identifies the active control by kind, action and target `runId` [[core-service-32](#core-service-32)] where known, adding the turn id when assigned.
 - the control turn keeps the exact runtime label as Boss text, with no intent dispatch or stamp [[core-service-47](#core-service-47)].
@@ -1438,6 +1440,7 @@ Where a dispatched intent has a queued successor and its run is parked in failur
 
 | Case | Expected result |
 | --- | --- |
+| A failed run with a ready shell `close-delivered` | the summary records the offer separately [[core-service-32](#core-service-32)]. No control kind accepts it or starts a turn [[core-service-98](#core-service-98)] |
 | Shell advertises no investigation | the summary carries none and a request for one is refused before a turn or agent call [[core-service-32](#core-service-32)] [[core-service-98](#core-service-98)] |
 | Settlement and core restart with an advertised investigation | the summary preserves the separate investigation with its exact id, label, standing and reason where supplied, and the target run identity [[core-service-32](#core-service-32)] [[core-service-91](#core-service-91)] |
 | Investigation sent as ending or recovery, missing either id, stale action or mismatched run | refusal before a turn or agent call writes no control marker [[core-service-98](#core-service-98)] and leaves the original failure and intent standing [[core-service-49](#core-service-49)] |

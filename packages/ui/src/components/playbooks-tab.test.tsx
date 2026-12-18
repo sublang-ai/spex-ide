@@ -741,7 +741,7 @@ describe("playbook-library-48/49: dev names the delivery built-ins it lacks", ()
   test("dev without branch or pr carries the hint naming both", async () => {
     await renderTab({ project: [], own: [configured("dev", { intent: "plan a development request" })] });
     const hint = screen.getByTestId("dev-delivery-hint");
-    expect(hint.textContent).toBe("Pull requests need /branch and /pr · /dev still runs");
+    expect(hint.textContent).toBe("Pull requests need /branch and /pr · /dev can still run locally");
     // A hint, not an invalid mark.
     expect(screen.queryByTestId("playbook-invalid-dev")).toBeNull();
   });
@@ -751,7 +751,7 @@ describe("playbook-library-48/49: dev names the delivery built-ins it lacks", ()
       own: [configured("dev")],
       project: [available({ id: "branch", repository: PROJECT_ID, placedBy: ["project"] })],
     });
-    expect(screen.getByTestId("dev-delivery-hint").textContent).toBe("Pull requests need /pr · /dev still runs");
+    expect(screen.getByTestId("dev-delivery-hint").textContent).toBe("Pull requests need /pr · /dev can still run locally");
   });
 
   test("dev with both running carries no hint", async () => {

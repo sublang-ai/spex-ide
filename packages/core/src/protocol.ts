@@ -638,6 +638,8 @@ export interface ParkedRun {
   ending?: { id: string; label: string };
   /** A separate read-only shell diagnosis, only for an identified failure. */
   investigation?: ParkedRunAction;
+  /** The shell offers a delivery close the IDE cannot submit (DR-263). */
+  closeDeliveredOffered?: true;
 }
 
 /** The topic of the record a restore leaves in the session's stream

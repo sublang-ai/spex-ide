@@ -2082,9 +2082,10 @@ msgstr "playbook {playbookId}'s {field} changed"
 msgid "playbook {playbookId}'s {role} role now binds {player} instead of {before}"
 msgstr "playbook {playbookId}'s {role} role now binds {player} instead of {before}"
 
+#. Refusal to continue a session after a playbook upgrade; `changes` lists the changed definitions
 #: src/session.ts
-msgid "Playbook definitions changed since this session started. {changes}. Start a new session."
-msgstr "Playbook definitions changed since this session started. {changes}. Start a new session."
+msgid "Playbook definitions changed since this session started: {changes}. Start a new session."
+msgstr "Playbook definitions changed since this session started: {changes}. Start a new session."
 
 #. Config error; `playbooks` is the config file's own field name
 #. Config error; `playbooks` is the config file's own field name

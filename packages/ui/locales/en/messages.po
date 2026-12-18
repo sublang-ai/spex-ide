@@ -1598,7 +1598,7 @@ msgstr "bug"
 msgid "bug fixed"
 msgstr "bug fixed"
 
-#: src/components/CaptainHome.tsx
+#: src/lib/playbook-intent.ts
 msgid "build and review step by step"
 msgstr "build and review step by step"
 
@@ -5487,10 +5487,10 @@ msgstr "Publishing rights not checked"
 msgid "Publishing…"
 msgstr "Publishing…"
 
-#. a hint on the /dev card: delivering through a pull request needs these playbooks to run, while a plain /dev runs; {names} names them, such as /branch and /pr
+#. a hint on the /dev card: delivering through a pull request needs these playbooks to run, while explicitly local requests or repos without a remote can still run; {names} names them, such as /branch and /pr
 #: src/components/PlaybookCard.tsx
-msgid "Pull requests need {names} · /dev still runs"
-msgstr "Pull requests need {names} · /dev still runs"
+msgid "Pull requests need {names} · /dev can still run locally"
+msgstr "Pull requests need {names} · /dev can still run locally"
 
 #: src/components/NextCard.tsx
 msgid "Put this task in the message — Send starts it"
@@ -5918,6 +5918,11 @@ msgstr "Repo-relative paths the agent may write under auto mode beyond its usual
 msgid "reported a blocker"
 msgstr "reported a blocker"
 
+#. a call's outcome: the player reported a merged pull request; this is not merge confirmation
+#: src/lib/step-words.ts
+msgid "reported the pull request merged"
+msgstr "reported the pull request merged"
+
 #. a field of Add…'s Git tab: the Git repository's address
 #: src/components/EnvironmentSection.tsx
 msgid "Repository"
@@ -6077,7 +6082,7 @@ msgstr "Review"
 msgid "Review again"
 msgstr "Review again"
 
-#: src/components/CaptainHome.tsx
+#: src/lib/playbook-intent.ts
 msgid "review committed changes"
 msgstr "review committed changes"
 
@@ -7540,6 +7545,14 @@ msgstr "This folder was not found."
 msgid "This folder will be used for {count, plural, one {the conversation} other {all # conversations}} listed here."
 msgstr "This folder will be used for {count, plural, one {the conversation} other {all # conversations}} listed here."
 
+#: src/components/ParkedActions.tsx
+msgid "This IDE can’t close the run as delivered. End run drops the linked intent."
+msgstr "This IDE can’t close the run as delivered. End run drops the linked intent."
+
+#: src/components/ParkedActions.tsx
+msgid "This IDE can’t close the run as delivered. End run stops it without recording delivery."
+msgstr "This IDE can’t close the run as delivered. End run stops it without recording delivery."
+
 #. the exact historical path displayed above is not a Git worktree root
 #: src/components/SpaceRepairs.tsx
 msgid "This is not the main folder of a Git project."
@@ -8169,8 +8182,8 @@ msgid "Your changes are saved; nothing is sent to {name} yet"
 msgstr "Your changes are saved; nothing is sent to {name} yet"
 
 #: src/components/EndRun.tsx
-msgid "Your commits, branch and conversation stay."
-msgstr "Your commits, branch and conversation stay."
+msgid "Your commits, branch and conversation stay. Ending the run won't close pull requests or cancel auto-merge."
+msgstr "Your commits, branch and conversation stay. Ending the run won't close pull requests or cancel auto-merge."
 
 #: src/components/CaptainHome.tsx
 msgid "Your config file has errors — playbooks are unavailable."

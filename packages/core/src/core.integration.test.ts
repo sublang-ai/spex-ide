@@ -2561,6 +2561,39 @@ test("core-service-164: standalone work keeps its opening title through a failed
     assert.equal((lastStart?.record.turn as {prompt?: string} | undefined)?.prompt, ending.label);
   });
 
+test("core-service-166: a ready delivery close is reported separately and cannot be submitted",
+  { timeout: 90_000 }, async (t) => {
+    const {service, projectDir} = await startHarness(VALID_CONFIG, { realShell: true, script: failingScript(), seedCommit: true });
+    const client = new Client(service.port());
+    t.after(async () => { client.close(); await service.stop(); });
+    await client.open();
+    const { id: projectId } = await client.expectOk("project.register", {path: projectDir});
+    const { id: sessionId } = await client.expectOk("session.create", {projectId});
+    await client.expectOk("subscribe", {channel: {kind: "session", sessionId}});
+    // Add the delivery offer to a real failed park without publishing a PR.
+    const live = service["sessions"].getLive(sessionId)!;
+    const {controller} = live;
+    const actionId = "close-delivered";
+    live.controller = {
+      ...controller,
+      listShellActions: () => [...controller.listShellActions(), {id: actionId, label: "Close /code as delivered", standing: "ready"}],
+    };
+    await client.expectOk("turn.submit", {sessionId, text: "Add a line to work.txt"});
+    const {parked} = await settledSession(client, sessionId, 1);
+    assert.equal(parked?.closeDeliveredOffered, true);
+    assert.ok(parked.runId);
+    assert.equal(parked.ending?.id, "give-up");
+    assert.ok(!parked.actions.some(({id}) => id === actionId));
+    const target = {sessionId, actionId, expectedRunId: parked.runId};
+    for (const kind of ["ending", "recovery", "investigation"] as const) {
+      const result = await client.command("session.control", {...target, kind});
+      assert.ok(!result.ok && result.error.code === "invalid_request", kind);
+    }
+    const current = (await client.expectOk("session.list", {})).find(({id}) => id === sessionId)!;
+    assert.equal(current.turns, 1);
+    assert.deepEqual(current.parked, parked);
+  });
+
 test("core-service-166: only the failed run's advertised shell investigation can diagnose it without advancing work",
   { timeout: 180_000 }, async (t) => {
     const script = failingScript();
@@ -2587,8 +2620,7 @@ test("core-service-166: only the failed run's advertised shell investigation can
     client.close();
     await service.stop();
 
-    // Ask Playbook independently. The locked shell offers only give-up,
-    // while a shell with diagnosis names the engaged root itself.
+    // Ask Playbook independently which investigation it offers for this root.
     const configPath = join(harness.dir, "playbook.config.yaml");
     const store = createSessionStore({sessionsDir: projectSessions(harness.dataDir, projectId)});
     const host = await openSessionHost({store, sessionId, mode: "continue", cwd: harness.projectDir,

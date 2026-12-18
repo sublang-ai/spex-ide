@@ -20,9 +20,12 @@
 
 import { i18n } from "../i18n.js";
 
+const CODE_INTENT = "implement and verify a coding request directly or through an intent record, then obtain one review of the requested scope and all phase commits";
+const REVIEW_INTENT = "assess committed changes against the requested intent, criteria, required checks and intended use";
+
 const BUILTIN_INTENTS: ReadonlyMap<string, () => string> = new Map([
   [
-    "implement and verify a coding request directly or through an intent record, then obtain one review of the requested scope and all phase commits",
+    CODE_INTENT,
     () =>
       i18n._({
         id: "implement and verify a coding request directly or through an intent record, then obtain one review of the requested scope and all phase commits",
@@ -30,7 +33,7 @@ const BUILTIN_INTENTS: ReadonlyMap<string, () => string> = new Map([
       }),
   ],
   [
-    "assess committed changes against the requested intent, criteria, required checks and intended use",
+    REVIEW_INTENT,
     () =>
       i18n._({
         id: "assess committed changes against the requested intent, criteria, required checks and intended use",
@@ -88,4 +91,11 @@ export function playbookIntent(intent: string | null): string | null {
   if (intent === null) return null;
   const phrase = BUILTIN_INTENTS.get(intent);
   return phrase ? phrase() : intent;
+}
+
+/** Abbreviate only the shipped intent under its own command. */
+export function playbookIntentPreview(command: string, intent: string): string {
+  if (command === "code" && intent === CODE_INTENT) return i18n._("build and review step by step");
+  if (command === "review" && intent === REVIEW_INTENT) return i18n._("review committed changes");
+  return playbookIntent(intent);
 }

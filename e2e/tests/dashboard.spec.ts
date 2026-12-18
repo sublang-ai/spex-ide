@@ -105,7 +105,7 @@ for (const park of ["failure", "question"] as const) {
       const ending = line.getByTestId("working-drop");
       await expect(line).toContainText(title);
       await expect(ending).toHaveText("End run");
-      const retained = "Your commits, branch and conversation stay.";
+      const retained = "Your commits, branch and conversation stay. Ending the run won't close pull requests or cancel auto-merge.";
       await expect(line).toContainText(retained);
       const bossTurns = page.getByTestId("boss-bubble");
       const before = await bossTurns.count();

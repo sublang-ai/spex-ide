@@ -345,18 +345,25 @@ describe.each(["en", "zh"] as const)("run-view-192: recorded REVIEW and PR outco
     ...opened, pullRequestRepository: "github.com/example/project", pullRequestBase: "main",
     deliveryBranch: "feature", mergePolicy: "repository", publishedHead: revision, coderOutput: "Done.",
   };
+  const reported = {
+    ...opened, guard: "reportedMerged", pullRequestRepository: "github.com/example/project",
+    pullRequestBase: "main", deliveryBranch: "feature", coderOutput: "Done.",
+  };
   test.each([
-    ["Playbook 20", opened, "waitForChecks", "opened the pull request", "已开 PR", []],
-    ["Playbook 21", published, "waitForChecks", "opened the pull request", "已开 PR", ["d251f80"]],
+    ["Playbook 20", "openPullRequest", opened, "waitForChecks", "opened the pull request", "已开 PR", []],
+    ["Playbook 21", "openPullRequest", published, "waitForChecks", "opened the pull request", "已开 PR", ["d251f80"]],
+    ["reported merge without revision", "openPullRequest", reported, "mergePullRequest", "reported the pull request merged", "报告 PR 已合并", []],
+    ["reported merge with revision", "openPullRequest", { ...reported, publishedHead: revision }, "mergePullRequest", "reported the pull request merged", "报告 PR 已合并", ["d251f80"]],
     // A stray field on a refusal is not a publication receipt.
-    ["refusal", { guard: "notPublished", coderOutput: "Done.", publishedHead: revision }, "notPublished", "did not publish", "未发布", []],
-    ["fix", { guard: "actionable", coderOutput: "Done." }, "fixChecks", "identified a fix", "已找到修复方案", []],
-    ["blocker", { guard: "blocked", coderOutput: "Done." }, "checksFailed", "reported a blocker", "已报告阻碍", []],
-    ["wait", { guard: "waitAgain", coderOutput: "Done." }, "waitForChecks", "recommended waiting", "建议继续等待", []],
-  ] as const)("PR %s", (_, output, target, en, cn, identities) => {
+    ["refusal", "openPullRequest", { guard: "notPublished", coderOutput: "Done.", publishedHead: revision }, "notPublished", "did not publish", "未发布", []],
+    ["fix", "diagnoseChecks", { guard: "actionable", coderOutput: "Done." }, "fixChecks", "identified a fix", "已找到修复方案", []],
+    ["blocker", "diagnoseChecks", { guard: "blocked", coderOutput: "Done." }, "checksFailed", "reported a blocker", "已报告阻碍", []],
+    ["wait", "diagnoseChecks", { guard: "waitAgain", coderOutput: "Done." }, "waitForChecks", "recommended waiting", "建议继续等待", []],
+    ["diagnosis reports merge", "diagnoseChecks", { guard: "reportedMerged", coderOutput: "Done." }, "mergePullRequest", "reported the pull request merged", "报告 PR 已合并", []],
+    ["diagnosis ignores stray revision", "diagnoseChecks", { guard: "reportedMerged", coderOutput: "Done.", publishedHead: revision }, "mergePullRequest", "reported the pull request merged", "报告 PR 已合并", []],
+  ] as const)("PR %s", (_, step, output, target, en, cn, identities) => {
     const { guard } = output;
-    const opening = guard === "opened" || guard === "notPublished";
-    const step = opening ? "openPullRequest" : "diagnoseChecks";
+    const opening = step === "openPullRequest";
     mount([
       rec(1, { type: "turn_started", turn: { id: 1, prompt: "/pr" } }),
       ...exchange(2, "pr", step, 1, "Done.", output === opened ? undefined : call),
