@@ -5,9 +5,9 @@
 
 ## Status
 
-Planned on `single-node-macos-tests` (2026-12-18).
+Task 1 complete on `single-node-macos-tests` (2026-12-18).
 The decision landed on this branch in `c3c7b4bf` with review corrections in `c6a9c6f9`.
-Task 1, independent review of the full change and pull-request delivery are pending.
+Independent review of the full change and pull-request delivery are pending.
 
 ## Intent
 
@@ -17,8 +17,8 @@ Keep both Node versions on Linux and accept the gap in macOS workspace coverage 
 ## Deliverables
 
 - [x] Record the decision and coverage tradeoff in [DR-266](../decisions/266-macos-tests-on-one-node.md), align [DR-199](../decisions/199-release-gated-full-validation.md), [DR-229](../decisions/229-the-cores-suite-in-four-parts.md) and the map, and specify the matrix [[release-34](../packages/release.md#release-34)] and its audit [[release-33](../packages/release.md#release-33)].
-- [ ] Task 1 generates the 16 full test jobs and checks the exact rows and parts in the workflow audit.
-- [ ] Task 1 preserves pull-request selection, Windows checks, journeys, desktop browser acceptance, packaging, job time limits and the final `checks` gate.
+- [x] Task 1 generates the 16 full test jobs and checks the exact rows and parts in the workflow audit.
+- [x] Task 1 preserves pull-request selection, Windows checks, journeys, desktop browser acceptance, packaging, job time limits and the final `checks` gate.
 
 ## Tasks
 
@@ -30,14 +30,15 @@ Keep both Node versions on Linux and accept the gap in macOS workspace coverage 
 
 ### Task 1
 
-From the repository root on Node 22 with `FORCE_COLOR` unset, run the following checks on the candidate.
+Verified from the repository root on Node 22.24.0 with `FORCE_COLOR` unset.
 
-- Run `npm run prepush` for spec lint, build, catalogs and type checks [[release-35](../packages/release.md#release-35)].
-- Run `npm run test:affected -- --base origin/main` and confirm the script suite passes, including the full matrix and unchanged pull-request cases in the workflow audit.
-- Run `CI_FULL=true CI_AFFECTED=all node scripts/ci-verdict.mjs --matrix` and inspect the 16 entries.
-  Linux on Node 22, Linux on Node 24 and macOS on Node 22 must each have `rest` and `core 1/4` through `core 4/4`, with just one Windows Node 22 `all` entry.
-- Run `git diff --check --merge-base origin/main` and inspect `git diff --merge-base origin/main -- scripts .github/workflows`.
-  Confirm the only script changes remove that row and its expectation, with no workflow edits.
+- `node --test --test-name-pattern='^release-33: the matrix' scripts/ci-workflow.test.mjs` rejected the five extra macOS Node 24 jobs before the generator change and passed afterward.
+- `npm run prepush` passed spec lint, build, catalogs and type checks [[release-35](../packages/release.md#release-35)] with the existing `core-service-41` and bundle size warnings.
+- `npm run test:affected -- --base origin/main` passed all 148 script tests, including the full matrix and unchanged pull-request cases, with loopback access for two tests blocked by the sandbox.
+- `CI_FULL=true CI_AFFECTED=all node scripts/ci-verdict.mjs --matrix` produced exactly 16 entries.
+  Linux on Node 22, Linux on Node 24 and macOS on Node 22 each had `rest` and `core 1/4` through `core 4/4`, with just one Windows Node 22 `all` entry.
+- `git diff --check --merge-base origin/main` passed.
+  Inspection of `git diff --merge-base origin/main -- scripts .github/workflows` confirmed only the macOS Node 24 row and its expectation were removed, with no workflow edits.
   The five macOS tests plus three journey shards, one desktop browser job and one package build bring App Release from 15 macOS jobs to 10.
 
 ### Review and delivery after task 1

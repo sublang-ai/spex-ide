@@ -76,7 +76,7 @@ test("release-33: the matrix runs affected Linux/Windows PR suites, the core's i
   assert.deepEqual(matrix(false, "packages/ui-extra"), { include: [linux] });
   assert.deepEqual(matrix(false, "packages/core-extra"), { include: [linux] });
   assert.deepEqual(matrix(true, "all"), { include: [
-    ...split("ubuntu-latest", 22), ...split("ubuntu-latest", 24), ...split("macos-latest", 22), ...split("macos-latest", 24), windows,
+    ...split("ubuntu-latest", 22), ...split("ubuntu-latest", 24), ...split("macos-latest", 22), windows,
   ] });
   assert.equal(workflow.jobs.test.strategy.matrix, "${{ fromJSON(needs.changes.outputs.matrix) }}");
   assert.equal(workflow.jobs.changes.outputs.matrix, "${{ steps.matrix.outputs.matrix }}");
