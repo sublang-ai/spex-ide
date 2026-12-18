@@ -189,13 +189,17 @@ When a push reaches a pull request's branch, the CI workflow shall cancel the ru
 
 #### release-34
 
-When a pull request targets `main`, CI shall run the affected IDE workspace suites and their applicable fast gates, running only the installed CLI’s spec lint for a documentation-only change ([DR-255](../decisions/255-two-repositories-spex-and-spex-ide.md)):
+When CI classifies an invocation, it shall run the applicable validation plan:
 
-- documentation alone contains at least one change and every path is under `docs/` or `specs/`, or is a `.md` file outside all workspaces;
-- changes to shared configuration or unknown source paths select all workspaces; otherwise select affected dependents using committed, working-tree and renamed paths [[release-43](#release-43)];
-- ordinary pull requests run the build, type, catalog and spec gates and selected suites on Linux Node 22, adding selected UI, core platform and Git cancellation checks on Windows Node 22;
-- full app validation selects the supported platform and Node matrix, including Windows Git cancellation, all browser journeys and native browser acceptance; selected Linux suites requiring Git LFS run with Git LFS installed;
-- failed classification or a missing selected result prevents merge through `checks` [[release-44](#release-44)].
+- A pull request into `main` runs only the installed CLI’s spec lint if it changes at least one path and every changed path is under `docs/` or `specs/` or is a `.md` file outside all workspaces ([DR-255](../decisions/255-two-repositories-spex-and-spex-ide.md)).
+- Other pull requests into `main` run the build, type, catalog and spec gates and selected IDE workspace suites on Linux Node 22, adding selected UI, core platform and Git cancellation checks on Windows Node 22.
+  - Shared configuration or unknown source paths select all workspaces.
+  - Other changes select affected dependents using committed, working-tree and renamed paths [[release-43](#release-43)].
+- Full app validation runs all browser journeys and native browser acceptance alongside exactly these test rows ([DR-266](../decisions/266-macos-tests-on-one-node.md)):
+  - Linux on Node 22, Linux on Node 24 and macOS on Node 22 each run all workspace suites in four jobs for the core and one for the remaining suites and gates ([DR-229](../decisions/229-the-cores-suite-in-four-parts.md)).
+  - Windows on Node 22 runs the UI, core platform and Git cancellation checks in one job.
+- Selected Linux suites requiring Git LFS run with Git LFS installed.
+- Failed classification or a missing selected result prevents merge through `checks` [[release-44](#release-44)].
 
 #### release-44
 
@@ -357,7 +361,8 @@ When the app release suite checks an adoption against manifest, lock and tagged-
 When the repository-system audit reads the workflows and drives isolated Git fixtures, it shall verify the following:
 
 - Documentation-only changes run the installed CLI’s spec lint, source changes select the affected IDE workspaces and unknown paths select all [[release-34](#release-34)] [[release-43](#release-43)].
-- Full validation includes every selected platform, the browser journeys and native acceptance [[release-34](#release-34)].
+- The generated full test matrix contains exactly four core parts and one job for the rest on each of Linux with Node 22, Linux with Node 24 and macOS with Node 22, plus one Windows job on Node 22 [[release-34](#release-34)].
+- Full validation also selects the browser journeys and native acceptance [[release-34](#release-34)].
 - A push cancels only the superseded pull-request run [[release-30](#release-30)].
 - Every CI job declares its specified time limit [[release-62](#release-62)].
 - Merging requires successful CI and artifact-policy results, and the merge-on-green script checks the current PR text [[release-44](#release-44)] [[release-29](#release-29)].

@@ -7,6 +7,7 @@
 
 Accepted (2026-11-09).
 Amends [DR-185](185-the-suites-a-change-reaches.md), [DR-199](199-release-gated-full-validation.md).
+Amended by [DR-266](266-macos-tests-on-one-node.md).
 
 ## Context
 
@@ -26,5 +27,6 @@ Amends [DR-185](185-the-suites-a-change-reaches.md), [DR-199](199-release-gated-
 ## Consequences
 
 - A pull request reaching the core takes about ten minutes, bounded by the heaviest file; splitting that file is the next lever.
-- Each row reaching the core pays four more runners' setup, about a minute each; full validation's 21 test jobs queue behind the Free plan's five concurrent macOS jobs.
+- Splitting a row adds setup on four runners, about a minute each.
+  During App Release, the macOS test parts compete with journeys, native acceptance and packaging for macOS runners.
 - A file whose duration departs far from its size unbalances its part until it is split or the measure revisited.
