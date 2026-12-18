@@ -19,12 +19,12 @@ import { parse as parseYaml } from "yaml";
 
 import { prefsFileOf, Store } from "./store.js";
 import { failureStands, foldLedger, type LiveLane } from "./ledger.js";
-import { BOSS_ABORT_REASON, controlRecord, restoredRecord, restoringRecord, runtimeRecord } from "./control-record.js";
+import { BOSS_ABORT_REASON, controlRecord, restoredRecord, restoringRecord, runtimeRecord, type TurnControlKind } from "./control-record.js";
 import { CoreService } from "./service.js";
 import { parseSpecTree } from "./specs.js";
 import { fakeAdapterImports, type FakeScript } from "./testing/fake-adapter.js";
 import { createScriptedCaptain } from "./testing/scripted-captain.js";
-import { askingScript, demoHistoryIntentId, seedHistorySession } from "./testing/demo.js";
+import { appendHistorySession, askingScript, demoHistoryIntentId, seedHistorySession } from "./testing/demo.js";
 import {
   UUID_PATTERN,
   type AssignedRuntime,
@@ -189,7 +189,7 @@ function markControl(
   store: Store,
   sessionId: string,
   turnId: number,
-  kind: "recovery" | "ending",
+  kind: TurnControlKind,
   at: number,
 ): void {
   store.appendRecord(
@@ -1000,7 +1000,9 @@ test("core-service-132: a run's own park in a turn that ended finished summons a
   finishTurn(store, "s1", 2, 2100);
   beginTurn(store, "s1", 3, "Keep going", 3000);
   restoreParked(store, "s1", 3, "Keep going", 3100);
-  assert.deepEqual(fold(store, own).attention.map(onsetOf), [["failure", true, undefined, 1, 1100, "run it"]]);
+  assert.deepEqual(fold(store, own).attention, first);
+  assert.deepEqual(first.map(({runId, playbookId, failedStep}) => [runId, playbookId, failedStep]),
+    [["root-code", "code", "firstPhase"]]);
   // The run leaving its failure state answers it.
   beginTurn(store, "s1", 4, "retry", 4000);
   moveRun(store, "s1", 4, 4050, "failed", "firstPhase");
@@ -1087,7 +1089,9 @@ test("core-service-132: a run's own park in a turn that ended finished summons a
   beginTurn(store, "s7", 2, "second", 9300);
   moveRun(store, "s7", 2, 9400, "firstPhase", "failed", "root-b");
   finishTurn(store, "s7", 2, 9500);
-  assert.deepEqual(entriesOf(fold(store, [lane("s7", projectId, false)]), "s7").map(onsetOf), [["failure", true, undefined, 2, 9400, "second"]]);
+  const second = entriesOf(fold(store, [lane("s7", projectId, false)]), "s7");
+  assert.deepEqual(second.map(onsetOf), [["failure", true, undefined, 2, 9400, "second"]]);
+  assert.equal(second[0]?.runId, "root-b");
 
   // An older stream's aggregate state report alone parks as the run's
   // own move does.
@@ -1523,7 +1527,8 @@ test("DR-062/dashboard-33: two intents' runs parked in failure each stand on the
   // A's run parks in its failure state in A's turn; B, dispatched in the
   // next turn — the core admits a dispatch during a failure park — parks
   // a run of its own there.
-  queueIntent(store, projectId, "A");
+  const fullTitle = "A".repeat(81);
+  queueIntent(store, projectId, "A", {text: fullTitle});
   beginTurn(store, "s1", 1, "first", 1000);
   stamp(store, "A", "s1", 1, 1000);
   parkInFailure(store, "s1", "run-1", 1, 1300, causeA);
@@ -1545,6 +1550,9 @@ test("DR-062/dashboard-33: two intents' runs parked in failure each stand on the
   assert.equal(stateOf(ledger, "A").reason, "failure");
   assert.equal(stateOf(ledger, "B").reason, "failure");
   assert.deepEqual(failureRows(ledger), both);
+  assert.deepEqual(ledger.attention.map(({runId, playbookId, failedStep}) => [runId, playbookId, failedStep]),
+    [["run-1", undefined, "coding"], ["run-2", undefined, "coding"]]);
+  assert.equal(ledger.attention[0]?.title, "A".repeat(79) + "…");
 
   // A later Boss turn answers neither park (DR-062). On the fold as it
   // was, this turn acknowledged B's failure as though nothing were
@@ -1560,6 +1568,10 @@ test("DR-062/dashboard-33: two intents' runs parked in failure each stand on the
   assert.equal(stateOf(ledger, "A").state, "interrupted");
   assert.equal(stateOf(ledger, "B").state, "interrupted");
   assert.deepEqual(failureRows(ledger), both);
+  // Changing the current conversation cannot acknowledge either park
+  // or make one intent borrow the other's cause (dashboard-10).
+  addSession(store, projectId, "s2");
+  assert.deepEqual(failureRows(fold(store, [lane("s2", projectId, false)])), both);
 
   // A's run disposed within a turn ends A's park alone: A's failure,
   // acknowledged long since, gives way to its finish, and B's stands.
@@ -1578,6 +1590,32 @@ test("DR-062/dashboard-33: two intents' runs parked in failure each stand on the
     ["interrupted", "failure", uid("B"), true, causeB, 3300],
     ["finished", "finish", uid("A"), undefined, undefined, 2000],
   ]);
+  assert.equal(ledger.attention[1]?.title, fullTitle);
+  store.close();
+});
+
+test("core-service-164: a later failure cannot supply an earlier park's title, age or run facts", () => {
+  const {store, projectId} = newProjectStore();
+  addSession(store, projectId, "s1");
+  const lanes = [lane("s1", projectId, false)];
+  beginTurn(store, "s1", 1, "Retry the review", 1000);
+  markControl(store, "s1", 1, "recovery", 1010);
+  // The opening request is missing from this history. A control
+  // label must never take its place, even at the start of the stream.
+  moveRun(store, "s1", 1, 1100, "review", "failed", "first");
+  finishTurn(store, "s1", 1, 1200);
+  const first = fold(store, lanes).attention[0]!;
+  assert.equal(first.title, "");
+  assert.equal(store.describeSession(uid("s1"))?.workTitle, undefined);
+  assert.equal(first.playbookId, "code");
+  assert.equal(first.failedStep, "review");
+  assert.equal(first.runId, "first");
+  assert.equal(first.since, 1100);
+  assert.equal(first.cause, undefined);
+  beginTurn(store, "s1", 2, "Another request", 2000);
+  parkInFailure(store, "s1", "second", 2, 2100, {code: "receipt-missing"});
+  finishTurn(store, "s1", 2, 2400);
+  assert.deepEqual(fold(store, lanes).attention, [first]);
   store.close();
 });
 
@@ -2016,6 +2054,14 @@ test("core-service-106: the parked failure's cause travels to its attention entr
   const entry = parked.attention.find((row) => row.kind === "failure");
   assert.equal(entry?.parked, true);
   assert.deepEqual(entry?.cause, cause);
+  beginTurn(store, "s1", 2, "Investigate /code", 2100);
+  markControl(store, "s1", 2, "investigation", 2110);
+  append(store, "s1", { type: "runtime_error", turnId: 2, timestamp: 2200, message: "Diagnosis refused" });
+  finishTurn(store, "s1", 2, 2300);
+  const after = fold(store, [lane("s1", projectId, false)]);
+  assert.deepEqual(after.attention.map(({cause, since, turnId}) => [cause, since, turnId]), [[cause, entry.since, 1]]);
+  assert.equal(after.attention[0]?.title, "/code fix it");
+  assert.equal(store.describeSession(uid("s1"))?.workTitle, "/code fix it");
   store.close();
 });
 
@@ -2051,6 +2097,9 @@ test("core-service-106: a cause the runtime never stated is left unstated", () =
   const entry = parked.attention.find((row) => row.kind === "failure");
   assert.equal(entry?.parked, true);
   assert.equal(entry?.cause, undefined);
+  assert.equal(entry.runId, undefined);
+  assert.equal(entry.playbookId, undefined);
+  assert.equal(entry.failedStep, undefined);
   store.close();
 });
 
@@ -2291,6 +2340,116 @@ test("DR-035: an un-ledgered finished turn stands in for review until the viewed
 // Restart identity (core-service-49/54): the same stored rows derive
 // the same states, with no live lane surviving the restart.
 // ---------------------------------------------------------------------------
+
+for (const linked of [false, true]) {
+  for (const sibling of ["none", "failure", "question"] as const) {
+    test(`dashboard-17: persisted ${linked ? "linked" : "standalone"} recovery preserves ${sibling} sibling attention across reopening`, async () => {
+      const path = join(scratchDir("spex-ledger-recovery-"), "state");
+      const { store, projectId } = newProjectStore(path);
+      const otherProject = store.registerProject("/tmp/ledger-other", "ledger-other", 2).id;
+      const targetCause = { code: "commit-residual", evidence: { run: "target" } };
+      const siblingCause = { code: "receipt-missing", evidence: { run: "sibling" } };
+      addSession(store, projectId, "s1");
+      addSession(store, otherProject, "s2");
+      if (linked) queueIntent(store, projectId, "A");
+      beginTurn(store, "s1", 1, "Keep the opening work", 1000);
+      if (linked) stamp(store, "A", "s1", 1, 1000);
+      parkInFailure(store, "s1", "target", 1, 1100, targetCause);
+      if (sibling === "failure") {
+        parkInFailure(store, "s1", "sibling", 1, 1500, siblingCause);
+      } else if (sibling === "question") {
+        moveRun(store, "s1", 1, 1500, "coding", "awaitBossReply", "sibling");
+      }
+      finishTurn(store, "s1", 1, 2000);
+      beginTurn(store, "s2", 1, "Unaffected work", 3000);
+      parkInFailure(store, "s2", "target", 1, 3100, siblingCause);
+      finishTurn(store, "s2", 1, 3500);
+      store.setPref(`viewed:${uid("s1")}`, 1);
+      store.setPref(`viewed:${uid("s2")}`, 1);
+      const lanes = [lane("s1", projectId, false), lane("s2", otherProject, false)];
+      const before = fold(store, lanes);
+      assert.equal(before.badge, 2);
+      const original = entriesOf(before, "s1")[0]!;
+      assert.equal(original.runId, "target");
+      assert.equal(original.since, 1100);
+      assert.deepEqual(original.cause, targetCause);
+      const unaffected = entriesOf(before, "s2");
+
+      const readRecovery = (turnId?: number, source = store) => foldLedger({
+        store: source,
+        lanes: [lane("s1", projectId, turnId !== undefined), lanes[1]!],
+        now: () => NOW,
+        recovery: (sessionId) => sessionId === uid("s1")
+          ? { runId: "target", originTurnId: 1, ...(turnId === undefined ? {} : { turnId }) }
+          : undefined,
+      });
+      const assertRecovery = (reading: LedgerState) => {
+        assert.deepEqual(entriesOf(reading, "s2"), unaffected);
+        const remaining = entriesOf(reading, "s1");
+        assert.equal(reading.badge, sibling === "none" ? 1 : 2);
+        if (sibling === "none") {
+          assert.deepEqual(remaining, []);
+          if (linked) assert.equal(stateOf(reading, "A").state, "working");
+        } else {
+          assert.equal(remaining.length, 1);
+          const entry = remaining[0]!;
+          assert.deepEqual(
+            [entry.band, entry.kind, entry.runId, entry.since, entry.turnId,
+              entry.intentId, entry.sessionId, entry.projectId, entry.title],
+            ["interrupted", sibling, "sibling", 1500, 1,
+              original.intentId, original.sessionId, original.projectId, original.title],
+          );
+          assert.deepEqual(entry.cause, sibling === "failure" ? siblingCause : undefined);
+          if (linked) {
+            assert.equal(stateOf(reading, "A").state, "interrupted");
+            assert.equal(stateOf(reading, "A").reason, sibling);
+          }
+        }
+      };
+      assertRecovery(readRecovery());
+      beginTurn(store, "s1", 2, "Retry", 4000);
+      markControl(store, "s1", 2, "recovery", 4001);
+      const records = store.getRecords(uid("s1"), { includeHidden: true });
+      assertRecovery(readRecovery(2));
+      assert.deepEqual(store.getRecords(uid("s1"), { includeHidden: true }), records,
+        "reading live recovery writes no attention or suppression state");
+      const persisted = fold(store, lanes);
+      assert.deepEqual(
+        persisted.attention.map(({ stats: _stats, ...entry }) => entry),
+        before.attention.map(({ stats: _stats, ...entry }) => entry),
+        "a control turn alone does not clear or replace the original interruption",
+      );
+      await persistSession(store, projectId, "s1");
+      await persistSession(store, otherProject, "s2");
+      store.close();
+
+      const reopened = new Store({ machineIdentity, dir: path });
+      await reopened.initializeSessions();
+      const replay = fold(reopened, lanes);
+      assert.deepEqual(replay.attention, persisted.attention);
+      assert.equal(replay.badge, before.badge);
+      if (linked) assert.equal(stateOf(replay, "A").reason, "failure");
+      assert.equal(reopened.getPref(`viewed:${uid("s1")}`), 1);
+      const control = reopened.getRecords(uid("s1"), { includeHidden: true }).find(({ record }) =>
+        record.type === "captain_telemetry" && record.topic === "spex.session.control");
+      assert.deepEqual(control?.record, controlRecord(2, "recovery", 4001),
+        "reopening retains the control record, without retaining its live exception");
+      // Follow the same stream past departure and another failure. A
+      // sibling from turn one keeps its own onset even after the first
+      // park disappears, including during release of the repeated failure.
+      moveRun(reopened, "s1", 2, 4100, "failed", "coding", "target");
+      assertRecovery(readRecovery(2, reopened));
+      const freshCause = {code: "player-failed", evidence: {player: "coder"}};
+      parkInFailure(reopened, "s1", "target", 2, 4200, freshCause);
+      finishTurn(reopened, "s1", 2, 4500);
+      assertRecovery(readRecovery(2, reopened));
+      const settled = entriesOf(fold(reopened, lanes), "s1")[0]!;
+      assert.deepEqual([settled.runId, settled.since, settled.cause], sibling === "failure"
+        ? ["sibling", 1500, siblingCause] : ["target", 4200, freshCause]);
+      reopened.close();
+    });
+  }
+}
 
 test("DR-035: reopening the store reproduces closed, queued, and finished; a dead session's dispatch releases", async () => {
   const ids = { s1: "73000000-0000-4000-8000-000000000001", s2: "73000000-0000-4000-8000-000000000002", closed: "73000000-0000-4000-8000-000000000003", queued: "73000000-0000-4000-8000-000000000004", finished: "73000000-0000-4000-8000-000000000005", working: "73000000-0000-4000-8000-000000000006" };
@@ -2864,7 +3023,7 @@ test("core-service-42..46: intent commands keep age order, dedup, and close guar
  * turn — a Drop's ending — narrates that parked run's disposal inside
  * the turn, as the runtime reports a run it ends: a Boss turn starting
  * no longer clears a question by itself (DR-085). */
-function parkingCaptain(): Parameters<typeof createScriptedCaptain>[0] {
+function parkingCaptain(ending: "dispose" | "fail" | "stay" = "dispose"): Parameters<typeof createScriptedCaptain>[0] {
   let turns = 0;
   return async (turn, context, session) => {
     turns += 1;
@@ -2889,7 +3048,8 @@ function parkingCaptain(): Parameters<typeof createScriptedCaptain>[0] {
       });
     };
     if (turns > 1) {
-      if (turns === 2) await trace("session.disposed", {}, 3);
+      if (turns === 2 && ending !== "stay") await trace("session.disposed", {}, 3);
+      if (ending === "fail") throw new Error("Ending failed after disposal");
       return;
     }
     await trace("session.started", {}, 1);
@@ -2952,14 +3112,12 @@ async function turnPrompts(client: Client, sessionId: string): Promise<string[]>
   });
 }
 
-test(
-  "core-service-104: a Drop on interrupted work ends its parked run, then rules",
-  { timeout: 30_000 },
-  async (t) => {
+for (const variant of ["with cached controls", "without cached controls", "hidden attention", "already ended", "failed ending", "still parked"]) {
+  test(`core-service-104: a linked verdict requires a successful ending (${variant})`, {timeout: 30_000}, async (t) => {
     // The real root the decision engages parks on its coder's question
     // too, so the shell holds it engaged while the fixture narrates.
     const harness = await startHarness({
-      captainScript: parkingCaptain(),
+      captainScript: parkingCaptain(variant === "failed ending" ? "fail" : variant === "still parked" ? "stay" : "dispose"),
       decision: START_CODE,
       rules: askingScript().rules,
     });
@@ -3007,11 +3165,103 @@ test(
       "interrupted",
     );
 
-    // The whole ruling, taken by the close alone (core-service-46).
+    const listed = (await client.expectOk("session.list", {})).find(
+      (item) => item.id === session.id,
+    );
+    assert.ok(listed?.parked?.runId, "the shell publishes the actual parked run");
+    const runId = listed.parked.runId;
+    assert.ok(listed.parked.ending, "the shell advertises its ending");
+    const endingLabel = listed.parked.ending.label;
+
+    // A target is a condition of the verdict too: an unrelated queued
+    // intent cannot borrow this session's parked run.
+    const refuseTarget = async (intentId: string, expectedRunId?: string) => {
+      const before = stateOf(await client.expectOk("ledger.get", {}), intentId);
+      const prompts = await turnPrompts(client, session.id);
+      const refused = await client.command("intent.close", {
+        intentId,
+        as: "dropped",
+        expectedRunId,
+      });
+      assert.ok(!refused.ok);
+      assert.equal(refused.error.code, "conflict");
+      if (!expectedRunId) assert.match(refused.error.message, /End run/);
+      assert.deepEqual(await turnPrompts(client, session.id), prompts);
+      const after = stateOf(await client.expectOk("ledger.get", {}), intentId);
+      assert.deepEqual(after.intent, before.intent, "refusal records no verdict");
+      assert.equal(after.state, before.state);
+    };
+    if (variant === "hidden attention") {
+      // A preference write problem hides the card without releasing the run.
+      const prefs = prefsFileOf(harness.dataDir);
+      mkdirSync(dirname(prefs), { recursive: true });
+      writeFileSync(prefs, "{bad JSON}");
+      assert.deepEqual((await client.expectOk("ledger.get", {})).attention, []);
+      const hidden = (await client.expectOk("session.list", {})).find((row) => row.id === session.id);
+      assert.ok(hidden);
+      assert.equal(hidden.parked, undefined);
+    }
+    await refuseTarget(parked.id);
+    await refuseTarget(parked.id, `${runId}-stale`);
+    await refuseTarget(untouched.id, runId);
+
+    if (variant === "failed ending" || variant === "still parked") {
+      const refused = await client.command("intent.close", {
+        intentId: parked.id, as: "dropped", expectedRunId: runId,
+      });
+      assert.ok(!refused.ok);
+      assert.match(refused.error.message, variant === "failed ending" ? /did not end successfully/ : /still parked/);
+      assert.deepEqual(await turnPrompts(client, session.id), [parked.text, endingLabel]);
+      const after = await client.expectOk("ledger.get", {});
+      assert.equal(stateOf(after, parked.id).intent.closedAt, undefined);
+      assert.equal(stateOf(after, untouched.id).intent.dispatched, undefined);
+      assert.equal(after.attention.some((row) => row.kind === "question" || row.parked), variant === "still parked");
+      return;
+    }
+
+    if (variant === "already ended") {
+      await client.expectOk("session.control", {
+        sessionId: session.id,
+        kind: "ending",
+        expectedRunId: runId,
+      });
+      await settledTurns(client, harness, session.id, 2);
+      const ended = (await client.expectOk("session.list", {})).find(
+        (item) => item.id === session.id,
+      );
+      assert.ok(ended);
+      assert.equal(ended.parked, undefined);
+      // The same target has ceased to exist. Refuse it even though an
+      // ordinary untargeted verdict can now close the finished intent.
+      await refuseTarget(parked.id, runId);
+    }
+
+    // The run has left its park during release, but the first close
+    // still owns the verdict until the settlement is published.
+    let concurrent: string | undefined;
+    if (variant === "with cached controls") {
+      const sessions = harness.service["sessions"];
+      const publish = sessions.onSessionState;
+      sessions.onSessionState = async (state) => {
+        await publish(state);
+        if (state.id !== session.id || state.live || state.turns !== 2) return;
+        sessions.onSessionState = publish;
+        const reply = await client.command("intent.close", {intentId: parked.id, as: "dropped"});
+        concurrent = reply.ok ? "accepted" : reply.error.code;
+      };
+    }
+
+    // Without cached controls, the recorded target still ends the run.
+    // A park already ended through session.control needs only the verdict.
+    if (variant === "without cached controls") {
+      harness.service["store"].setParkedRun(session.id, undefined);
+    }
     const dropped = await client.expectOk("intent.close", {
       intentId: parked.id,
       as: "dropped",
+      ...(variant === "already ended" ? {} : { expectedRunId: runId }),
     });
+    if (variant === "with cached controls") assert.equal(concurrent, "busy");
     assert.equal(dropped.closedAs, "dropped");
     // The ending ran as the session's own next turn, carrying the
     // control's label rather than any Boss text, and stamped no
@@ -3019,6 +3269,7 @@ test(
     const prompts = await turnPrompts(client, session.id);
     assert.equal(prompts.length, 2);
     assert.notEqual(prompts[1], parked.text);
+    assert.equal(prompts[1], endingLabel);
     assert.ok(
       prompts[1].includes("/code"),
       `the ending turn names the run it stopped; got ${prompts[1]}`,
@@ -3047,6 +3298,7 @@ test(
       );
     });
     assert.ok(disposed.length > 0, "the ended run reports its disposal");
+    if (variant === "hidden attention") return;
     // Nothing of that session still summons, and the work reads as
     // dropped in History (core-service-49, core-service-50).
     const after = await client.expectOk("ledger.get", {});
@@ -3091,8 +3343,8 @@ test(
       as: "dropped",
     });
     assert.deepEqual(await turnPrompts(client, session.id), prompts);
-  },
-);
+  });
+}
 
 test(
   "core-service-104: an ending the session cannot run refuses the Drop",
@@ -3134,12 +3386,27 @@ test(
     const listed = (await client.expectOk("session.list", {})).find((item) => item.id === session.id);
     assert.ok(listed);
     assert.equal(listed.parked?.ending, undefined);
+    harness.service["store"].setParkedRun(session.id, undefined);
+    const current = await client.expectOk("session.create", { projectId: project.id });
+    assert.equal(harness.service["sessions"].listLanes()[0]?.sessionId, current.id);
+    const later = await client.expectOk("ledger.get", {});
+    assert.equal(stateOf(later, parked.id).reason, "question");
+    const target = later.attention.find((row) => row.intentId === parked.id && row.kind === "question");
+    assert.ok(target?.runId);
+    const done = await client.command("intent.close", {intentId: parked.id, as: "done"});
+    assert.ok(!done.ok);
+    assert.equal(done.error.code, "conflict");
+    await client.expectOk("session.dispose", {sessionId: current.id});
     const refused = await client.command("intent.close", {
       intentId: parked.id,
       as: "dropped",
+      expectedRunId: target.runId,
     });
-    assert.ok(!refused.ok, "the close is refused with the ending's cause");
-    assert.match(refused.error.message, /end its run/);
+    assert.ok(!refused.ok);
+    assert.match(refused.error.message, /no longer waiting on the selected run/);
+    const ending = await client.command("session.control", { sessionId: session.id, kind: "ending" });
+    assert.ok(!ending.ok);
+    assert.match(ending.error.message, /no way to end its run/);
     assert.deepEqual(await turnPrompts(client, session.id), [parked.text]);
     const after = await client.expectOk("ledger.get", {});
     assert.equal(
@@ -3845,6 +4112,124 @@ function askingCaptain(): Parameters<typeof createScriptedCaptain>[0] {
   };
 }
 
+const QUESTION_RELAY = `**Approve** the [release](https://example.test/release) on <feature-x>?\n\nKeep \`the evidence\` <!-- draft --> — ${"🚀".repeat(230)}\nEnd.`;
+const QUESTION_PLAIN = `Approve the release on <feature-x>? Keep the evidence <!-- draft --> — ${"🚀".repeat(230)} End.`;
+
+for (const linked of [true, false]) {
+  test(`core-service-164: ${linked ? "linked" : "stand-in"} question context through clarification and replay`, {timeout: 45_000}, async (t) => {
+    const harness = await startHarness({
+      captainScript: askingCaptain(),
+      rules: [{match: "Select exactly one action", response: {result: "", resultFor: (prompt) =>
+        JSON.stringify({action: "respond", text: prompt.includes("Which target") ? "Use production." : QUESTION_RELAY})}}],
+    });
+    let client = new Client(harness.service.port());
+    t.after(async () => { client.close(); await harness.service.stop(); });
+    await client.open();
+    const project = await client.expectOk("project.register", { path: harness.projectDir });
+    const session = await client.expectOk("session.create", { projectId: project.id });
+    await client.expectOk("subscribe", { channel: { kind: "session", sessionId: session.id } });
+    const firstLine = `/release ${"🚀".repeat(85)} with evidence`;
+    const opening = `${firstLine}  \nKeep this complete second line in the saved request.`;
+    const intent = linked ? await client.queue({ projectId: project.id, text: opening }) : undefined;
+    await client.expectOk("turn.submit", {
+      sessionId: session.id, text: opening, ...(intent ? { intentId: intent.id } : {}),
+    });
+    await settledTurns(client, harness, session.id, 1);
+
+    const before = await client.expectOk("ledger.get", {});
+    assert.equal(before.badge, 1);
+    const asked = before.attention[0]!;
+    assert.equal(asked.kind, "question");
+    assert.equal(asked.band, "interrupted");
+    assert.equal(asked.intentId, intent?.id);
+    assert.equal(asked.title, `${Array.from(firstLine).slice(0, 79).join("")}…`);
+    const { records } = await client.expectOk("history.get", { sessionId: session.id });
+    const onset = records.find(({ record }) => record.type === "captain_telemetry" &&
+      record.topic === "playbook.trace" &&
+      (record.payload as { payload?: { to?: string } }).payload?.to === "awaitBossReply");
+    assert.ok(onset);
+    assert.equal(asked.since, onset.record.timestamp);
+    assert.equal(asked.turnId, 1);
+    assert.equal(asked.runId, "run-release-1");
+    assert.equal(asked.playbookId, "release");
+    assert.equal(asked.questionExcerpt, `${Array.from(QUESTION_PLAIN).slice(0, 239).join("")}…`);
+    assert.equal(Array.from(asked.questionExcerpt!).length, 240);
+
+    const preserved = async (prompts: string[]) => {
+      const summary = (await client.expectOk("session.list", {})).find((row) => row.id === session.id)!;
+      assert.equal(summary.title, opening);
+      assert.equal(summary.workTitle, opening);
+      assert.deepEqual(await turnPrompts(client, session.id), prompts);
+      if (intent) {
+        const ledger = await client.expectOk("ledger.get", {});
+        assert.equal(stateOf(ledger, intent.id).intent.text, opening);
+        const stored = readIntentFile(harness.service["store"].repository(project.id)!.intentsDir, intent.id);
+        assert.equal(stored.text, opening);
+      }
+    };
+    await preserved([opening]);
+    const clarification = "Which target do you mean?";
+    await client.expectOk("turn.submit", { sessionId: session.id, text: clarification });
+    await settledTurns(client, harness, session.id, 2);
+    const clarified = await client.expectOk("ledger.get", {});
+    const finished = clarified.attention.find((entry) => entry.sessionId === session.id)!;
+    assert.equal(finished.band, "finished");
+    assert.equal(finished.title, linked ? firstLine : opening);
+    assert.equal(finished.questionExcerpt, undefined);
+    await preserved([opening, clarification]);
+
+    const restart = async () => {
+      client.close();
+      await harness.restart();
+      client = new Client(harness.service.port());
+      await client.open();
+      return client.expectOk("ledger.get", {});
+    };
+    assert.deepEqual(await restart(), clarified);
+    await preserved([opening, clarification]);
+
+    // A peer's older stream has only a raw question. Neither the
+    // earlier speech, a hidden reply nor the next turn can supply it.
+    const at = Date.now();
+    await appendHistorySession(harness.service["store"].repository(project.id)!.sessionsDir, session.id, [
+      {type: "turn_started", turn: {id: 3, prompt: "Keep going"}, turnId: 3},
+      {type: "captain_reply", turnId: 3, text: "Unrelated progress."},
+      {type: "captain_telemetry", turnId: 3, topic: "playbook.fsm.state",
+        payload: {pendingBossQuestions: [{question: "Raw question"}]}},
+      {type: "captain_reply", turnId: 3, text: "Hidden relay", visibility: "hidden"},
+      {type: "turn_finished", turnId: 3},
+      {type: "turn_started", turn: {id: 4, prompt: "Explain"}, turnId: 4},
+      {type: "captain_reply", turnId: 4, text: "Later clarification."},
+      {type: "turn_finished", turnId: 4},
+    ].map((record, index) => ({ ...record, timestamp: at + index })));
+    const aggregate = await restart();
+    const unidentified = aggregate.attention[0]!;
+    assert.equal(unidentified.kind, "question");
+    assert.equal(unidentified.intentId, intent?.id);
+    assert.equal(unidentified.title, linked ? asked.title : "Keep going");
+    assert.equal(unidentified.turnId, 3);
+    assert.equal(unidentified.since, at + 2);
+    assert.equal(unidentified.runId, undefined);
+    assert.equal(unidentified.playbookId, undefined);
+    assert.equal(unidentified.questionExcerpt, undefined);
+    assert.equal((await client.expectOk("session.list", {})).find((row) => row.id === session.id)?.parked?.investigation, undefined);
+    assert.deepEqual(await restart(), aggregate);
+    if (intent) {
+      // core-service-104: no client can supply an identity the record lacks.
+      const prompts = await turnPrompts(client, session.id);
+      const verdict = { intentId: intent.id, as: "dropped" as const };
+      for (const expectedRunId of [undefined, "guessed-run"]) {
+        const close = await client.command("intent.close", { ...verdict, expectedRunId });
+        assert.ok(!close.ok);
+        assert.equal(close.error.code, "conflict");
+        assert.match(close.error.message, /record does not identify the waiting run/);
+        assert.deepEqual(await turnPrompts(client, session.id), prompts);
+        assert.deepEqual(await client.expectOk("ledger.get", {}), aggregate);
+      }
+    }
+  });
+}
+
 test(
   "dashboard-65/core-service-59: a stand-in leads with the turn that opened its work, never the answer",
   { timeout: 30_000 },
@@ -4265,6 +4650,78 @@ test("dashboard-10/33: dispatching another intent in a later Boss turn leaves th
   store.close();
 });
 
+for (const linked of [true, false]) {
+  test(`core-service-164: a failed reply keeps the question's own target (${linked ? "linked" : "stand-in"})`, () => {
+    const { store, projectId } = newProjectStore();
+    addSession(store, projectId, "s1");
+    const lanes = [lane("s1", projectId, false)];
+    const name = "release notes.pdf";
+    if (linked) queueIntent(store, projectId, "Q", { text: "", attachments: [
+      { assetId: `sha256:${"a".repeat(64)}`, name, mimeType: "application/pdf", byteLength: 12 },
+    ] });
+    beginTurn(store, "s1", 1, "Review the release", 1000);
+    if (linked) stamp(store, "Q", "s1", 1, 1000);
+    moveRun(store, "s1", 1, 1300, "plan", "awaitBossReply", "asking");
+    finishTurn(store, "s1", 1, 1500);
+    const title = linked ? name : "Review the release";
+    const asked = fold(store, lanes).attention[0]!;
+    assert.equal(asked.kind, "question");
+    assert.equal(asked.title, title);
+
+    beginTurn(store, "s1", 2, "Use main", 2000);
+    const cause = { code: "receipt-missing" };
+    append(store, "s1", { type: "runtime_error", turnId: 2, timestamp: 2500, message: "failed", cause });
+    finishTurn(store, "s1", 2, 2700);
+    const ledger = fold(store, lanes);
+    assert.equal(ledger.badge, 1);
+    const failure = ledger.attention[0]!;
+    assert.deepEqual([failure.kind, failure.title, failure.since, failure.turnId, failure.cause],
+      ["failure", title, 2500, 2, cause]);
+    assert.equal(failure.parked, undefined);
+    assert.equal(failure.runId, undefined);
+    assert.deepEqual(failure.controlPark, { reason: "question", runId: "asking", playbookId: "code", turnId: 1 });
+    store.close();
+  });
+}
+
+test("core-service-164: a stopped follow-up preserves its finish and a later error keeps the stopped run's control target", () => {
+  const { store, projectId } = newProjectStore();
+  addSession(store, projectId, "s1");
+  queueIntent(store, projectId, "Q");
+  beginTurn(store, "s1", 1, "Start the work", 1000);
+  stamp(store, "Q", "s1", 1, 1000);
+  finishTurn(store, "s1", 1, 1500);
+  beginTurn(store, "s1", 2, "Continue", 2000);
+  moveRun(store, "s1", 2, 2100, "coding", "failed", "stopped");
+  abortStoredTurn(store, "s1", 2, 2200, BOSS_ABORT_REASON);
+  const lanes = [lane("s1", projectId, false)];
+  const stopped = fold(store, lanes);
+  assert.equal(stateOf(stopped, "Q").state, "finished");
+  assert.equal(stopped.badge, 1);
+  assert.deepEqual(stopped.attention, [{
+    band: "finished",
+    kind: "finish",
+    intentId: uid("Q"),
+    title: "Intent Q",
+    projectId,
+    sessionId: uid("s1"),
+    turnId: 1,
+    since: 1500,
+    stats: { turns: 2, elapsedMs: 500 },
+    controlPark: { reason: "failure", runId: "stopped", playbookId: "code", turnId: 2 },
+  }]);
+
+  beginTurn(store, "s1", 3, "What happened?", 3000);
+  append(store, "s1", { type: "runtime_error", turnId: 3, timestamp: 3100, message: "failed" });
+  finishTurn(store, "s1", 3, 3200);
+  const [entry] = fold(store, lanes).attention;
+  assert.ok(entry);
+  assert.deepEqual([entry.intentId, entry.kind, entry.turnId, entry.since, entry.parked],
+    [uid("Q"), "failure", 3, 3100, undefined]);
+  assert.deepEqual(entry.controlPark, { reason: "failure", runId: "stopped", playbookId: "code", turnId: 2 });
+  store.close();
+});
+
 test("dashboard-10/core-service-107: a Boss clarification turn leaves the parked question standing", () => {
   const { store, projectId } = newProjectStore();
   addSession(store, projectId, "s1");
@@ -4497,5 +4954,89 @@ test("core-service-124: another runtime's dispatch is never released here, its w
     [["finish", uid("done")], ["review", uid("far4")]],
   );
   assert.equal(ledger.badge, 2);
+  store.close();
+});
+
+// Restored failures retain their run identity through attention selection.
+test("core-service-49/82: a newly restored failure cannot replace another run's onset in the same turn", () => {
+  for (const owned of [false, true]) {
+    const { store, projectId } = newProjectStore();
+    addSession(store, projectId, "s1");
+    beginTurn(store, "s1", 1, "original work", 1000);
+    if (owned) {
+      queueIntent(store, projectId, "A");
+      stamp(store, "A", "s1", 1, 1000);
+    }
+    finishTurn(store, "s1", 1, 1500);
+    beginTurn(store, "s1", 2, "continue work", 2000);
+    parkInFailure(store, "s1", "older-run", 2, 2100);
+    append(store, "s1", restoringRecord("continue work", 2500) as unknown as Record<string, unknown>);
+    beginTurn(store, "s1", 2, "continue work", 2510);
+    finishTurn(store, "s1", 2, 2520);
+    append(store, "s1", restoredRecord(2, ["older-run", "new-run"].map((sessionId) => ({
+      sessionId,
+      playbookId: "code",
+      depth: 0,
+      state: { value: "failed", stateId: "failed", tags: [], status: "active" },
+      pendingBossQuestions: [],
+    })), 2530) as unknown as Record<string, unknown>);
+    const ledger = fold(store, [lane("s1", projectId, false)]);
+    const entry = ledger.attention.find((candidate) => candidate.kind === "failure");
+    assert.ok(entry);
+    assert.deepEqual([entry.intentId, entry.runId, entry.turnId, entry.since, entry.parked],
+      [owned ? uid("A") : undefined, "older-run", 2, 2300, true]);
+    store.close();
+  }
+});
+
+test("core-service-49/82: every newly failed run in one restored position keeps its own failure evidence", () => {
+  for (const survivor of ["first-run", "second-run"]) {
+    const { store, projectId } = newProjectStore();
+    addSession(store, projectId, "s1");
+    beginTurn(store, "s1", 1, "restore this work", 1000);
+    append(store, "s1", restoringRecord("restore this work", 1500) as unknown as Record<string, unknown>);
+    beginTurn(store, "s1", 1, "restore this work", 1510);
+    finishTurn(store, "s1", 1, 1520);
+    append(store, "s1", restoredRecord(1, ["first-run", "second-run"].map((sessionId) => ({
+      sessionId,
+      playbookId: "code",
+      depth: 0,
+      state: { value: "failed", stateId: "failed", tags: [], status: "active" },
+      pendingBossQuestions: [],
+    })), 1530) as unknown as Record<string, unknown>);
+    const other = survivor === "first-run" ? "second-run" : "first-run";
+    moveRun(store, "s1", 1, 1600, "failed", "coding", other);
+    const entry = fold(store, [lane("s1", projectId, false)]).attention.find((candidate) => candidate.kind === "failure");
+    assert.ok(entry);
+    assert.deepEqual([entry.runId, entry.since, entry.parked], [survivor, 1530, true]);
+    store.close();
+  }
+});
+
+test("core-service-49: an unparked failure never borrows a different identified run's earlier onset", () => {
+  const { store, projectId } = newProjectStore();
+  addSession(store, projectId, "s1");
+  beginTurn(store, "s1", 1, "work on both", 1000);
+  moveRun(store, "s1", 1, 1100, "coding", "failed", "first-run");
+  moveRun(store, "s1", 1, 1200, "coding", "failed", "second-run");
+  finishTurn(store, "s1", 1, 1300);
+  moveRun(store, "s1", 1, 1400, "failed", "coding", "first-run");
+  moveRun(store, "s1", 1, 1500, "failed", "coding", "second-run");
+  const entry = fold(store, [lane("s1", projectId, false)]).attention.find((candidate) => candidate.kind === "failure");
+  assert.ok(entry);
+  assert.deepEqual([entry.since, entry.parked], [1200, undefined]);
+  store.close();
+});
+
+test("core-service-49: a genuine failure without a run id still supplies the identified park's onset", () => {
+  const { store, projectId } = newProjectStore();
+  addSession(store, projectId, "s1");
+  beginTurn(store, "s1", 1, "original work", 1000);
+  append(store, "s1", { type: "runtime_error", turnId: 1, timestamp: 1100, message: "run failed before its trace" });
+  moveRun(store, "s1", 1, 1200, "coding", "failed", "only-run");
+  finishTurn(store, "s1", 1, 1300);
+  const entry = fold(store, [lane("s1", projectId, false)]).attention.find((candidate) => candidate.kind === "failure");
+  assert.ok(entry);
+  assert.deepEqual([entry.runId, entry.since, entry.parked], ["only-run", 1100, true]);
   store.close();
 });

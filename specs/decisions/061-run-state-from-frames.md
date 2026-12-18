@@ -6,7 +6,7 @@
 ## Status
 
 Accepted (2026-09-13).
-Amended by [DR-062](062-ending-a-failed-workflow.md), [DR-066](066-every-summons-has-a-door.md).
+Amended by [DR-062](062-ending-a-failed-workflow.md), [DR-066](066-every-summons-has-a-door.md), [DR-264](264-what-needs-attention.md).
 
 ## Context
 
@@ -35,15 +35,16 @@ Amended by [DR-062](062-ending-a-failed-workflow.md), [DR-066](066-every-summons
 - The chip's failure tone comes from the run's frames, as its waiting tone already comes from the derived pending question.
   At rest, a run standing parked in its failure state makes the chip read the failure label in red and carry that run's own state in its tooltip, a reply owed the Boss still speaking first as it does today.
   Every other label stands, the during-turn "working" and "deciding" voices included, and the tooltip carries a raw id and never a phrase.
-- The interface's own attention derivation reads those same frames, so a parked failure keeps summoning until the run leaves that state — the answer the notice already gives.
+- The run's frames establish its failure.
+  While the core runs a recovery for that run, the shared fold sets its failure aside for attention ([DR-264](264-what-needs-attention.md)).
   The last turn's error keeps covering failures that parked no machine, and the quieter historical mark for a failure that no longer summons is untouched.
 - The project palette reads the core's one published attention fold rather than deriving a count of its own; a run's frames still answer for its state inside that fold ([DR-066](066-every-summons-has-a-door.md)).
-- The frames the parked-run notice reads ([DR-075](075-a-failure-says-what-and-what-now.md)) also drive the state chip and the interface's attention derivation.
+- The frames the parked-run notice reads ([DR-075](075-a-failure-says-what-and-what-now.md)) also drive the state chip.
 
 ## Consequences
 
-- The chip, the notice and the run view's own attention derivation answer from one source, so those surfaces cannot disagree about a parked workflow.
-- The core's ledger holds a parked failure on the terms the frames do ([DR-062](062-ending-a-failed-workflow.md)), so the Dashboard badge, the sidebar mark and the tab dot agree with the notice and the chip.
-- In the interface's own derivation a failure that parks summons until it is recovered rather than until the next turn succeeds, so asking the Captain a question in between costs neither that summons nor the way back.
+- The chip and the notice agree on which workflow is parked.
+- The Dashboard badge, sidebar mark and tab dot share the ledger's attention result ([DR-062](062-ending-a-failed-workflow.md), [DR-264](264-what-needs-attention.md)).
+- Asking the Captain a question leaves an unresolved failure and its controls in place.
 - Whatever else the interface wants to know about a leaf run has one place to ask, and the scalar's remaining duty is the chip's during-turn voice.
 - The rule costs one derivation over frames the fold already keeps; no record or protocol changes.

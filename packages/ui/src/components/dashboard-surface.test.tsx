@@ -32,6 +32,7 @@ import type {
   IntentSource,
   LedgerState,
   QueueSchedule,
+  SessionInfo,
   SpecTreeState,
 } from "@sublang/spex-core/protocol";
 
@@ -101,6 +102,8 @@ function seed(over: Record<string, unknown> = {}) {
     attachmentDraftTexts: {},
     attachmentDrafts: {},
     connection: "open",
+    configState: undefined,
+    projectConfigs: {},
     projects: PROJECTS,
     projectMeta: { "me/alpha-spex": {}, "me/beta-spex": {} },
     specTrees: { "me/alpha-spex": EMPTY_TREE, "me/beta-spex": EMPTY_TREE },
@@ -120,6 +123,8 @@ function seed(over: Record<string, unknown> = {}) {
 }
 
 beforeEach(() => {
+  // All fixture ages are relative to one instant, even in a slow suite.
+  vi.spyOn(Date, "now").mockReturnValue(NOW);
   commandMock.mockReset();
   commandMock.mockImplementation(async (type: string) => {
     if (type === "ledger.get") {
@@ -339,18 +344,18 @@ describe("dashboard-1/2/3/35: the two-band attention queue", () => {
     // on the row where the act is a ruling, an act line naming the
     // turn the session must run otherwise.
     expect(screen.getByTestId("attention-act-iq").textContent).toBe(
-      "Open to reply — the run is waiting.",
+      "Open to reply or choose End run.",
     );
-    expect(screen.getByTestId("attention-act-if").textContent).toBe(
-      "Open to retry or drop the run.",
-    );
+    expect(screen.queryByTestId("attention-act-if")).toBeNull();
     // A failure the fold carried a cause for says why, above its act
     // line, in the catalogue's phrase (dashboard-1, DR-075); one it
     // carried none for says nothing it cannot support.
-    expect(screen.getByTestId("attention-why-if").textContent).toBe(
-      "Uncommitted changes you had were lost: db/schema.sql, … and 2 more",
+    expect(within(screen.getByTestId("attention-if-failure")).getByTestId("attention-summary").textContent).toBe(
+      "Existing uncommitted changes were lost: db/schema.sql, … and 2 more.",
     );
-    expect(screen.queryByTestId("attention-why-s6")).toBeNull();
+    expect(within(screen.getByTestId("attention-s6-failure")).getByTestId("attention-summary").textContent).toBe(
+      "Open and send a message to pick it up.",
+    );
     expect(screen.getByTestId("attention-act-s6").textContent).toBe(
       "Open and send a message to pick it up.",
     );
@@ -367,9 +372,9 @@ describe("dashboard-1/2/3/35: the two-band attention queue", () => {
     expect(reviewed.getAttribute("aria-label")).toBe(
       "Mark chat about tests reviewed",
     );
-    // An interrupted intent carries Drop; a session stand-in carries
-    // none, its act being a turn (dashboard-56).
-    expect(screen.getByTestId("attention-drop-if")).toBeTruthy();
+    // Parked work carries End run; an unparked session stand-in
+    // owes no ledger verdict (dashboard-56).
+    expect(within(screen.getByTestId("attention-if-failure")).getByRole("button", { name: "End run" })).toBeTruthy();
     expect(screen.queryByTestId("attention-drop-s6")).toBeNull();
 
     // Finished stats: review rounds foremost, omitted when zero
@@ -424,7 +429,7 @@ describe("dashboard-1/2/3/35: the two-band attention queue", () => {
   });
 
   test("an interrupted intent's Drop asks before it rules", async () => {
-    seed({ ledger: { intents: [], attention: ATTENTION, badge: 6 } });
+    seed({ ledger: { intents: [], attention: ATTENTION.map((entry) => entry.intentId === "if" ? { ...entry, parked: undefined } : entry), badge: 6 } });
     commandMock.mockImplementation(async (type: string) =>
       type === "ledger.get" ? useAppStore.getState().ledger : {},
     );
@@ -451,10 +456,9 @@ describe("dashboard-1/2/3/35: the two-band attention queue", () => {
   });
 
   test("the interrupted Drop is one command, and its refusal stands on the row", async () => {
-    // The whole ruling is the close's (dashboard-56, DR-073): the core
-    // ends the parked run before it records the verdict, so the row
-    // orchestrates nothing — and a refused ending leaves the entry.
-    seed({ ledger: { intents: [], attention: ATTENTION, badge: 6 } });
+    // An independent ledger verdict is still one close. Its refusal
+    // stays on the card and does not send any session control.
+    seed({ ledger: { intents: [], attention: ATTENTION.map((entry) => entry.intentId === "if" ? { ...entry, parked: undefined } : entry), badge: 6 } });
     commandMock.mockImplementation(async (type: string) => {
       if (type === "intent.close") {
         throw new Error("the run is still parked, so the intent stays open");
@@ -494,9 +498,57 @@ describe("dashboard-1/2/3/35: the two-band attention queue", () => {
     renderSurface();
 
     expect(screen.getByTestId("attention-act-s7").textContent).toBe(
-      "Open to reply, or drop the run.",
+      "Open to reply or choose End run.",
     );
     expect(screen.queryByTestId("attention-drop-s7")).toBeNull();
+  });
+
+  test("dashboard-15: a stopped follow-up keeps Confirm but requires End run on its finished row", async () => {
+    const entry = { ...ATTENTION.find((item) => item.intentId === "id1")!,
+      controlPark: { reason: "failure" as const, runId: "stopped", turnId: 10 } };
+    const ledger = { intents: [], attention: [entry], badge: 1 };
+    seed({ ledger, stagedIntents: { s3: { intentId: "later", title: "Still queued" } } });
+    ledgerMock(ledger);
+    renderSurface();
+    const row = within(screen.getByTestId("attention-id1-finish"));
+    expect(row.getByRole("button", { name: "Confirm" })).toBeTruthy();
+    expect(row.queryByRole("button", { name: "Drop" })).toBeNull();
+    const end = () => row.getByRole("button", { name: "End run" });
+    fireEvent.click(end());
+    expect(row.getByText("Your commits, branch and conversation stay.")).toBeTruthy();
+    expect(row.getByText("This run cannot resume. The linked intent will close as dropped.")).toBeTruthy();
+    const keep = row.getByRole("button", { name: "Keep" });
+    expect(document.activeElement).toBe(keep);
+    fireEvent.click(keep);
+    expect(document.activeElement).toBe(end());
+    expect(callsOf("intent.close")).toEqual([]);
+    commandMock.mockRejectedValueOnce(new Error("The parked run has changed."));
+    fireEvent.click(end());
+    await act(async () => fireEvent.click(end()));
+    expect(row.getByRole("alert").textContent).toContain("The parked run has changed.");
+    expect(document.activeElement).toBe(end());
+    commandMock.mockClear();
+    fireEvent.click(end());
+    await act(async () => fireEvent.click(end()));
+    expect(callsOf("intent.close")).toEqual([{ intentId: "id1", as: "dropped", expectedRunId: "stopped" }]);
+    expect(callsOf("session.control")).toEqual([]);
+    expect(useAppStore.getState().stagedIntents.s3).toBeUndefined();
+    expect(screen.queryByTestId("attention-id1-finish")).toBeNull();
+  });
+
+  test("dashboard-15: history blocks a finished run's ending but permits its independent Confirm", async () => {
+    const entry = { ...ATTENTION.find((item) => item.intentId === "id1")!,
+      controlPark: { reason: "failure" as const, runId: "stopped" } };
+    const ledger = { intents: [], attention: [entry], badge: 1 };
+    seed({ ledger, sessions: [{ id: "s3", projectId: entry.projectId, live: false, continuable: false,
+      continuationReason: "The runtime cannot continue this session." }] });
+    ledgerMock(ledger);
+    renderSurface();
+    const row = within(screen.getByTestId("attention-id1-finish"));
+    expect(row.getByText("The runtime cannot continue this session.")).toBeTruthy();
+    expect(row.queryByRole("button", { name: /^(End run|Drop)$/ })).toBeNull();
+    await act(async () => fireEvent.click(row.getByRole("button", { name: "Confirm" })));
+    expect(callsOf("intent.close")).toEqual([{ intentId: "id1", as: "done" }]);
   });
 
   test("Confirm closes done with an in-frame busy state; Drop acts on the click", async () => {
@@ -582,6 +634,375 @@ describe("dashboard-1/2/3/35: the two-band attention queue", () => {
     const filteredEmpty = screen.getByTestId("attention-filter-empty");
     expect(filteredEmpty.textContent).toBe("Nothing in beta needs attention.");
     expect(document.activeElement).toBe(filteredEmpty);
+  });
+});
+
+// The core supplies the bounded title and interruption facts. These cases
+// drive that published reading through the real store and shared controls.
+describe("dashboard-15/16: interrupted cards", () => {
+  const CONFIG = { status: "valid", seeded: false, summary: {
+    path: "/tmp/config.yaml", standsAside: [], captain: { adapter: "claude" }, players: [],
+    playbooks: [{ id: "code", command: "code", from: "@sublang/playbook/code/registry",
+      intent: "Implement a change", roles: {}, origin: "own" }],
+  } };
+  const RETRY = { id: "retry:CODE", label: "Retry the coding step", standing: "ready" as const };
+  const INVESTIGATE = { id: "investigate:1", label: "Diagnose /code without changing the run", standing: "ready" as const };
+  const EARLIER = { id: "jump:PLAN", label: "Resume from the planning step", standing: "ready" as const };
+  const ABANDON = { id: "abandon:unresolved-effect", label: "Abandon unresolved effects", standing: "ready" as const };
+
+  function fixture(kind: "question" | "failure" = "failure", linked = true) {
+    const session: SessionInfo = {
+      id: "s-card", projectId: "me/alpha-spex", projectPath: "/tmp/alpha",
+      title: "Opening request", createdAt: NOW - 20 * MIN, live: true,
+      turnActive: false, endedAt: null, players: [], initialVisible: [],
+      turns: 3, failed: kind === "failure", continuable: true,
+      parked: { reason: kind, runId: "r-card", actions: [RETRY, EARLIER, ABANDON],
+        investigation: INVESTIGATE, ending: { id: "give-up", label: "Stop /code" } },
+    };
+    const entry: AttentionEntry = {
+      band: "interrupted", kind, parked: true, runId: "r-card", playbookId: "code",
+      title: "Opening request", projectId: session.projectId, sessionId: session.id,
+      turnId: 3, since: NOW - 5 * MIN,
+      ...(linked ? { intentId: "i-card" } : {}),
+      ...(kind === "question" ? { questionExcerpt: "Which account should receive the migration?" }
+        : { cause: { code: "pre-existing-lost", evidence: { paths: { lost: ["db/schema.sql"] } } } }),
+    };
+    const ledger: LedgerState = {
+      intents: linked ? [{ intent: info({ id: "i-card", projectId: session.projectId,
+        text: "Opening request", dispatched: { sessionId: session.id, turnId: 3, at: NOW - 20 * MIN } }), state: "interrupted" }] : [],
+      attention: [entry], badge: 1,
+    };
+    return { session, entry, ledger };
+  }
+
+  function row(entry: AttentionEntry) {
+    return screen.getByTestId(`attention-${entry.intentId ?? entry.sessionId}-${entry.kind}`);
+  }
+
+  function seedCard(session: SessionInfo, ledger: LedgerState) {
+    seed({ sessions: [session], ledger, configState: CONFIG,
+      composers: { [session.id]: { draft: "Keep my draft", queued: [] } },
+      stagedIntents: { [session.id]: { intentId: "next", title: "Staged next work" } },
+      runErrors: {} });
+  }
+
+  test.each([true, false])("question relay and failure cause lead with their context (linked: %s)", (linked) => {
+    const question = fixture("question", linked);
+    const failure = fixture("failure", !linked);
+    failure.session = { ...failure.session, id: "s-other" };
+    failure.entry = { ...failure.entry, sessionId: "s-other", ...(linked ? {} : { intentId: "i-other" }) };
+    seed({ sessions: [question.session, failure.session], configState: CONFIG, ledger: {
+      intents: question.ledger.intents, attention: [question.entry, failure.entry], badge: 2,
+    } });
+    const { onOpenSession } = renderSurface();
+    for (const entry of [question.entry, failure.entry]) {
+      const card = row(entry);
+      expect(within(card).getByTestId("attention-title").textContent).toBe("Opening request");
+      expect(within(card).getByTestId("attention-project").textContent).toBe("alpha");
+      expect(within(card).getByTestId("attention-command").textContent).toBe("/code");
+      expect(within(card).getByTestId("attention-age").getAttribute("title")).toBe(new Date(entry.since).toLocaleString(currentLocale()));
+      expect(within(card).getByTestId("attention-age").textContent).toBe("5m ago");
+    }
+    const asking = row(question.entry);
+    expect(within(asking).getByTestId("attention-summary").textContent).toBe(question.entry.questionExcerpt);
+    const opener = within(asking).getByRole("button", { name: /Open Opening request/ });
+    expect(opener).toBe(within(asking).getByRole("button", { description: /Which account.*alpha.*5m ago/ }));
+    expect(asking.textContent).not.toContain(RETRY.label);
+    expect(within(asking).queryByRole("button", { name: "Investigate" })).toBeNull();
+    fireEvent.click(within(asking).getByRole("button", { name: "Reply" }));
+    expect(onOpenSession).toHaveBeenCalledWith("s-card", 3);
+    expect(callsOf("session.control")).toEqual([]);
+    expect(callsOf("turn.submit")).toEqual([]);
+    expect(useAppStore.getState().ledger?.badge).toBe(2);
+    expect(within(row(failure.entry)).getByTestId("attention-summary").textContent).toBe("Existing uncommitted changes were lost: db/schema.sql.");
+  });
+
+  test("bounded opening titles distinguish matching failures and empty work uses the session marker", () => {
+    const { session, entry } = fixture();
+    // Already bounded by the core from a multiline request over 80 code
+    // points, including astral characters; the card preserves that bound.
+    const bounded = `${"😀".repeat(79)}…`;
+    const entries = [
+      { ...entry, title: bounded, cause: undefined, playbookId: undefined },
+      { ...entry, sessionId: "s-second", intentId: "i-second", title: "Different migration" },
+      { ...entry, sessionId: "s-untitled", intentId: undefined, title: "" },
+      { ...entry, sessionId: "s-third", intentId: "i-third", title: "Migrate a second account" },
+    ];
+    seed({ sessions: [session], ledger: { intents: [], attention: entries, badge: 4 } });
+    renderSurface();
+    const first = row(entries[0]);
+    expect(screen.getByRole("group", { name: bounded })).toBe(first);
+    expect(within(first).getByTestId("attention-title").textContent).toBe(bounded);
+    expect(within(first).getByRole("button", { name: `Open ${bounded} — failed` })).toBeTruthy();
+    expect(within(first).getByTestId("attention-title").getAttribute("title")).toBe(bounded);
+    expect(within(first).queryByTestId("attention-command")).toBeNull();
+    expect(within(first).getByTestId("attention-summary").textContent).toBe(within(first).getByTestId("attention-act-i-card").textContent);
+    expect(within(row(entries[1])).getByRole("button", { name: "Open Different migration — failed" })).toBeTruthy();
+    expect(within(row(entries[3])).getByRole("button", { name: "Open Migrate a second account — failed" })).toBeTruthy();
+    expect(within(row(entries[1])).getByTestId("attention-summary").textContent).toBe(
+      within(row(entries[3])).getByTestId("attention-summary").textContent,
+    );
+    expect(within(row(entries[2])).getByTestId("attention-title").textContent).toBe("new session");
+    expect(within(row(entries[2])).getByRole("button", { name: "Open new session — failed" })).toBeTruthy();
+  });
+
+  test.each(["restore", "discard", "external", "history"] as const)("%s access replaces parked controls while independent Drop remains", (access) => {
+    const { session, entry, ledger } = fixture();
+    const restricted = { ...session,
+      ...(access === "external" ? { externalWriter: "active" as const,
+        recovery: { state: "uncertain" as const, input: "Saved request", discardable: true } }
+        : access === "history" ? { continuable: false, continuationReason: "This configuration cannot continue." }
+        : { live: false, continuable: false, parked: undefined,
+          recovery: { state: "uncertain" as const, input: "Saved request", discardable: access === "discard" } }),
+    };
+    seedCard(restricted, ledger);
+    const { onOpenSession } = renderSurface();
+    const card = row(entry);
+    const guidance = access === "external" ? "Session is in use elsewhere"
+      : access === "history" ? "This configuration cannot continue."
+      : access === "discard" ? "Open the conversation to Restore or Discard the interrupted turn."
+      : "Open the conversation to Restore the interrupted turn.";
+    expect(card.textContent).toContain(guidance);
+    expect(within(card).queryByRole("button", { name: /^(Retry|Investigate|More options|End run|Drop)$/ })).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: /Open Opening request/ }));
+    expect(onOpenSession).toHaveBeenCalledWith(session.id, entry.turnId);
+    // An unparked failure is an independent ledger verdict under the
+    // same access restriction, never a surrogate session control.
+    act(() => useAppStore.setState({ sessions: [{ ...restricted, parked: undefined }], ledger: {
+      ...ledger, attention: [{ ...entry, parked: undefined }],
+    } }));
+    fireEvent.click(within(row(entry)).getByRole("button", { name: /Drop/ }));
+    expect(row(entry).textContent).toContain("Drop this work?");
+    expect(callsOf("session.control")).toEqual([]);
+  });
+
+  test.each([true, false])("a failed reply still offers the waiting question's controls (cached: %s)", async (cached) => {
+    const { session, entry, ledger } = fixture("question");
+    const failed: AttentionEntry = {
+      ...entry, kind: "failure", turnId: 4, cause: fixture().entry.cause,
+      parked: undefined, runId: undefined, playbookId: undefined, questionExcerpt: undefined,
+      controlPark: { reason: "question", runId: entry.runId, turnId: entry.turnId, playbookId: entry.playbookId },
+    };
+    seedCard({ ...session, turns: 4, failed: true, parked: cached ? session.parked : undefined },
+      { ...ledger, attention: [failed] });
+    const { onOpenSession } = renderSurface();
+    const card = within(row(failed));
+    expect(card.getByTestId("attention-summary").textContent).toContain("Existing uncommitted changes were lost");
+    expect(card.getByTestId("attention-command").textContent).toBe("/code");
+    expect(card.queryByRole("button", { name: /Drop|Retry|Investigate/ })).toBeNull();
+    expect(card.getByText("Your commits, branch and conversation stay.")).toBeTruthy();
+    expect(screen.getByTestId("now-drop-me/alpha-spex").textContent).toBe("End run");
+    fireEvent.click(card.getByRole("button", { name: "Reply" }));
+    expect(onOpenSession).toHaveBeenCalledWith(session.id, 3);
+    const end = () => card.getByRole("button", { name: "End run" });
+    fireEvent.click(end());
+    expect(card.getByText("This run cannot resume. The linked intent will close as dropped.")).toBeTruthy();
+    expect(callsOf("intent.close")).toEqual([]);
+    await act(async () => fireEvent.click(end()));
+    expect(callsOf("intent.close")).toEqual([{ intentId: "i-card", as: "dropped", expectedRunId: "r-card" }]);
+    expect(callsOf("session.control")).toEqual([]);
+    expect(callsOf("turn.submit")).toEqual([]);
+  });
+
+  test.each([true, false])("End run confirms, refuses and hands focus on (linked: %s)", async (linked) => {
+    const { session, entry, ledger } = fixture("question", linked);
+    let refuse = true;
+    let current = ledger;
+    commandMock.mockImplementation(async (type: string) => {
+      if (type === "intent.close" || type === "session.control") {
+        if (refuse) throw new Error("The parked run changed. Refresh before ending it.");
+        current = { intents: [], attention: [], badge: 0 };
+        useAppStore.setState({ ledger: current, sessions: [{ ...session, parked: undefined }] });
+      }
+      if (type === "ledger.get") return current;
+      return {};
+    });
+    seedCard(session, current);
+    renderSurface();
+    const card = row(entry);
+    const end = () => within(card).getByRole("button", { name: "End run" });
+    expect(card.textContent).toContain("Your commits, branch and conversation stay.");
+    fireEvent.click(end());
+    expect(card.textContent).toContain(linked ? "This run cannot resume. The linked intent will close as dropped." : "This run cannot resume.");
+    const keep = within(card).getByRole("button", { name: "Keep" });
+    expect(document.activeElement).toBe(keep);
+    fireEvent.keyDown(keep, { key: "Escape" });
+    expect(document.activeElement).toBe(end());
+    expect(callsOf("intent.close")).toEqual([]);
+    expect(callsOf("session.control")).toEqual([]);
+    fireEvent.click(end());
+    await act(async () => fireEvent.click(end()));
+    expect(within(card).getByRole("alert").textContent).toContain("The parked run changed. Refresh before ending it.");
+    expect(document.activeElement).toBe(end());
+    expect(useAppStore.getState().composers[session.id].draft).toBe("Keep my draft");
+    expect(useAppStore.getState().ledger?.badge).toBe(1);
+    refuse = false;
+    commandMock.mockClear();
+    fireEvent.click(end());
+    await act(async () => fireEvent.click(end()));
+    expect(callsOf("intent.close")).toEqual(linked ? [{ intentId: "i-card", as: "dropped", expectedRunId: "r-card" }] : []);
+    expect(callsOf("session.control")).toEqual(linked ? [] : [{ sessionId: session.id, kind: "ending", actionId: "give-up", expectedRunId: "r-card" }]);
+    expect(callsOf("turn.submit")).toEqual([]);
+    expect(screen.queryByTestId(`attention-${entry.intentId ?? entry.sessionId}-${entry.kind}`)).toBeNull();
+    expect(useAppStore.getState().ledger?.badge).toBe(0);
+    expect(document.activeElement).toBe(screen.getByTestId("attention-all-clear"));
+  });
+
+  test("missing captured controls retains End run and its refusal", async () => {
+    const { session, entry, ledger } = fixture("failure", false);
+    seedCard({ ...session, parked: undefined }, ledger);
+    commandMock.mockImplementation(async (type: string) => {
+      if (type === "session.control") throw new Error("No ending is available for this recorded run.");
+      return type === "ledger.get" ? ledger : {};
+    });
+    renderSurface();
+    const card = row(entry);
+    expect(within(card).queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(card.textContent).toContain("Your commits, branch and conversation stay.");
+    fireEvent.click(within(card).getByRole("button", { name: "End run" }));
+    await act(async () => fireEvent.click(within(card).getByRole("button", { name: "End run" })));
+    expect(within(card).getByRole("alert").textContent).toContain("No ending is available for this recorded run.");
+    expect(document.activeElement).toBe(within(card).getByRole("button", { name: "End run" }));
+    expect(useAppStore.getState().ledger?.badge).toBe(1);
+  });
+
+  test.each([false, true])("another run's controls cannot recover this card's run (later error: %s)", async (laterError) => {
+    const { session, entry, ledger } = fixture();
+    if (laterError) {
+      entry.controlPark = { reason: "failure", runId: entry.runId, turnId: entry.turnId };
+      entry.parked = undefined;
+      entry.runId = undefined;
+      entry.turnId = 4;
+    }
+    seedCard({ ...session, parked: { ...session.parked!, runId: "r-newer" } }, ledger);
+    renderSurface();
+    const card = row(entry);
+    expect(within(card).queryByRole("button", { name: /^(Retry|Investigate|More options|Drop)$/ })).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: "End run" }));
+    await act(async () => fireEvent.click(within(card).getByRole("button", { name: "End run" })));
+    expect(callsOf("intent.close")).toEqual([{ intentId: "i-card", as: "dropped", expectedRunId: "r-card" }]);
+    expect(callsOf("session.control")).toEqual([]);
+  });
+
+  test("recovery choices stay in the card with Escape focus and abandonment confirmation", async () => {
+    const { session, entry, ledger } = fixture();
+    seedCard(session, ledger);
+    renderSurface();
+    const card = row(entry);
+    const more = within(card).getByRole("button", { name: "More options" });
+    fireEvent.click(more);
+    const choices = within(card).getByTestId("failed-workflow-choices");
+    expect(card.contains(choices)).toBe(true);
+    expect(document.activeElement).toBe(within(choices).getByRole("button", { name: EARLIER.label }));
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(document.activeElement).toBe(more);
+    fireEvent.click(more);
+    fireEvent.click(within(card).getByRole("button", { name: ABANDON.label }));
+    expect(card.textContent).toContain("Abandoning ends this engagement without recording a verdict.");
+    const keep = within(card).getByRole("button", { name: "Keep" });
+    expect(document.activeElement).toBe(keep);
+    fireEvent.keyDown(keep, { key: "Escape" });
+    const abandon = within(card).getByRole("button", { name: ABANDON.label });
+    expect(document.activeElement).toBe(abandon);
+    expect(callsOf("session.control")).toEqual([]);
+    fireEvent.click(abandon);
+    await act(async () => fireEvent.click(within(card).getByRole("button", { name: ABANDON.label })));
+    expect(callsOf("session.control")).toEqual([{ sessionId: session.id, kind: "recovery", actionId: ABANDON.id, expectedRunId: "r-card" }]);
+    expect(callsOf("intent.close")).toEqual([]);
+    expect(callsOf("turn.submit")).toEqual([]);
+  });
+
+  test.each(["retry", "investigation", "disconnected"] as const)("%s preserves the draft, blocks duplicate acts and retains refused attention", async (kind) => {
+    const { session, entry, ledger } = fixture();
+    seedCard(session, ledger);
+    if (kind === "disconnected") useAppStore.setState({ connection: "closed" });
+    let reject!: (reason: Error) => void;
+    commandMock.mockImplementation(async (type: string) => {
+      if (type === "session.control") return new Promise((_, no) => { reject = no; });
+      return type === "ledger.get" ? ledger : {};
+    });
+    const { onOpenSession } = renderSurface();
+    const card = row(entry);
+    const button = within(card).getByRole("button", { name: kind === "investigation" ? "Investigate" : "Retry" }) as HTMLButtonElement;
+    fireEvent.click(button);
+    fireEvent.click(button);
+    if (kind === "disconnected") {
+      expect(button.disabled).toBe(true);
+      expect(callsOf("session.control")).toEqual([]);
+      return;
+    }
+    expect(button.disabled).toBe(true);
+    expect(button.textContent).toBe(kind === "investigation" ? "Investigating…" : "Retrying…");
+    expect(callsOf("session.control")).toEqual([{ sessionId: session.id,
+      kind: kind === "investigation" ? "investigation" : "recovery",
+      actionId: kind === "investigation" ? INVESTIGATE.id : RETRY.id, expectedRunId: "r-card" }]);
+    for (const control of within(card).getAllByRole("button").filter((control) => !control.getAttribute("aria-label")?.startsWith("Open "))) {
+      expect((control as HTMLButtonElement).disabled).toBe(true);
+    }
+    await act(async () => reject(new Error("That control no longer belongs to this run.")));
+    expect(within(card).getByRole("alert").textContent).toContain("That control no longer belongs to this run.");
+    expect(button.disabled).toBe(false);
+    expect(useAppStore.getState().composers[session.id].draft).toBe("Keep my draft");
+    expect(useAppStore.getState().stagedIntents[session.id]).toBeUndefined();
+    expect(useAppStore.getState().ledger?.badge).toBe(1);
+    expect(onOpenSession).not.toHaveBeenCalled();
+    expect(callsOf("turn.submit")).toEqual([]);
+    expect(callsOf("intent.close")).toEqual([]);
+  });
+
+  test.each([true, false])("accepted retry follows the published reading through running and repeat failure (linked: %s)", async (linked) => {
+    const { session, entry, ledger } = fixture("failure", linked);
+    const other: AttentionEntry = { ...entry, runId: "r-other", intentId: undefined,
+      title: "Another run", since: NOW - 9 * MIN };
+    seedCard(session, ledger);
+    let current = ledger;
+    commandMock.mockImplementation(async (type: string) => {
+      if (type === "ledger.get") return current;
+      return {};
+    });
+    const { onOpenSession } = renderSurface();
+    const publish = (attention: AttentionEntry[], active: boolean) => {
+      current = { ...ledger, intents: ledger.intents.map((item) => ({ ...item,
+        state: active ? "working" : "interrupted" })), attention, badge: attention.length };
+      act(() => useAppStore.setState({ ledger: current,
+        sessions: [{ ...session, turnActive: active, failed: !active }] }));
+    };
+    await act(async () => fireEvent.click(within(row(entry)).getByRole("button", { name: "Retry" })));
+    expect(callsOf("session.control")).toEqual([{
+      sessionId: session.id, kind: "recovery", actionId: RETRY.id, expectedRunId: "r-card",
+    }]);
+    expect(callsOf("turn.submit")).toEqual([]);
+    expect(useAppStore.getState().stagedIntents[session.id]).toBeUndefined();
+    publish([other], true);
+    expect(row(other).textContent).toContain("Another run");
+    if (linked) expect(screen.queryByTestId("attention-i-card-failure")).toBeNull();
+    expect(screen.getByTestId("running-empty")).toBeTruthy();
+    expect(useAppStore.getState().ledger?.badge).toBe(1);
+    // A separate run in this conversation still needs attention. Only
+    // the next published reading without that interruption admits Running.
+    publish([], true);
+    expect(screen.queryByTestId(`attention-${entry.intentId ?? entry.sessionId}-failure`)).toBeNull();
+    if (linked) expect(useAppStore.getState().ledger?.intents[0].state).toBe("working");
+    expect(screen.getByTestId("running-session-s-card").textContent).toContain("Opening request");
+    expect(screen.getByTestId("now-session-me/alpha-spex").textContent).toContain("Opening request");
+    expect(useAppStore.getState().ledger?.badge).toBe(0);
+    // A surviving failure returns at the original onset. Another failed
+    // attempt is a new interruption with a new age supplied by the core.
+    publish([entry], false);
+    expect(within(row(entry)).getByTestId("attention-age").textContent).toBe("5m ago");
+    const repeated = { ...entry, since: NOW - MIN };
+    publish([repeated], false);
+    expect(within(row(entry)).getByTestId("attention-age").textContent).toBe("1m ago");
+    expect(useAppStore.getState().ledger?.badge).toBe(1);
+    await act(async () => fireEvent.click(within(row(entry)).getByRole("button", { name: "Investigate" })));
+    expect(callsOf("session.control")).toEqual([
+      { sessionId: session.id, kind: "recovery", actionId: RETRY.id, expectedRunId: "r-card" },
+      { sessionId: session.id, kind: "investigation", actionId: INVESTIGATE.id, expectedRunId: "r-card" },
+    ]);
+    expect(callsOf("turn.submit")).toEqual([]);
+    expect(onOpenSession).toHaveBeenCalledWith(session.id);
+    expect(within(row(entry)).getByTestId("attention-title").textContent).toBe("Opening request");
+    expect(useAppStore.getState().ledger?.badge).toBe(1);
   });
 });
 
@@ -987,7 +1408,7 @@ describe("dashboard-26/29: groups and the queue band", () => {
         manualStart: false,
         cause: { code: "commit-missing" },
       },
-      phrase: "waiting — current work failed — Committed nothing",
+      phrase: "waiting — current work failed — The step did not create a commit.",
     },
     {
       name: "previous failure",
@@ -996,7 +1417,7 @@ describe("dashboard-26/29: groups and the queue band", () => {
         manualStart: true,
         cause: { code: "commit-missing" },
       },
-      phrase: "waiting — previous work failed — Committed nothing",
+      phrase: "waiting — previous work failed — The step did not create a commit.",
     },
     {
       name: "stopped work",
@@ -1838,6 +2259,164 @@ describe("dashboard-28: the Now band reads the live lane", () => {
     expect(note.getAttribute("role")).toBe("status");
     expect(note.textContent).toContain("Dropped “Fix login flow”");
     expect(document.activeElement).toBe(row);
+  });
+
+  describe("dashboard-23: the served intent's parked work", () => {
+    function parkedFixture(kind: "question" | "failure") {
+      const session = {
+        id: "s-now-park", projectId: "me/alpha-spex", projectPath: "/tmp/alpha",
+        title: "Fix login flow", createdAt: NOW - MIN, live: true,
+        turnActive: false, endedAt: null, players: [], initialVisible: [],
+        turns: 3, failed: kind === "failure", continuable: true,
+        parked: { reason: kind, runId: "r-park", actions: [], ending: { id: "give-up", label: "Stop /code" } },
+      };
+      const ledger: LedgerState = {
+        intents: [{
+          intent: info({ id: "w-now", projectId: session.projectId, text: "Fix login flow",
+            dispatched: { sessionId: session.id, turnId: 3, at: NOW - MIN } }),
+          state: "interrupted",
+        }],
+        attention: [{
+          band: "interrupted", kind, parked: true, runId: "r-park",
+          intentId: "w-now", projectId: session.projectId, sessionId: session.id,
+          title: "Fix login flow", turnId: 3, since: NOW - MIN,
+        }],
+        badge: 1,
+      };
+      return { session, ledger };
+    }
+
+    test.each(
+      (["Dashboard", "Overview"] as const).flatMap((surface) =>
+        (["question", "failure"] as const).map((kind) => ({ surface, kind }))),
+    )("$surface ends a linked $kind in one close, with cancellation, refusal and focus", async ({ surface, kind }) => {
+      const { session, ledger } = parkedFixture(kind);
+      const current = ledgerMock(ledger);
+      const accepted = commandMock.getMockImplementation()!;
+      let refuse = true;
+      commandMock.mockImplementation(async (type: string, fields) => {
+        if (type === "intent.close" && refuse) throw new Error("The parked run changed. Open the conversation again.");
+        return accepted(type, fields);
+      });
+      seed({ sessions: [session], ledger: current() });
+      if (surface === "Dashboard") renderSurface();
+      else renderOverview();
+      const now = screen.getByTestId("now-me/alpha-spex");
+      const row = screen.getByTestId("now-session-me/alpha-spex");
+      const end = () => screen.getByTestId("now-drop-me/alpha-spex");
+      expect(end().textContent).toBe("End run");
+      expect(now.textContent).toContain("Your commits, branch and conversation stay.");
+      fireEvent.click(end());
+      let confirm = screen.getByTestId("now-drop-confirm-me/alpha-spex");
+      expect(confirm.textContent).toContain("This run cannot resume. The linked intent will close as dropped.");
+      expect(now.textContent).toContain("Your commits, branch and conversation stay.");
+      let keep = within(confirm).getByRole("button", { name: "Keep" });
+      expect(document.activeElement).toBe(keep);
+      fireEvent.click(keep);
+      expect(document.activeElement).toBe(end());
+      expect(callsOf("intent.close")).toEqual([]);
+      fireEvent.click(end());
+      keep = within(screen.getByTestId("now-drop-confirm-me/alpha-spex")).getByRole("button", { name: "Keep" });
+      fireEvent.keyDown(keep, { key: "Escape" });
+      expect(screen.queryByTestId("now-drop-confirm-me/alpha-spex")).toBeNull();
+      expect(document.activeElement).toBe(end());
+      expect(callsOf("intent.close")).toEqual([]);
+
+      const timer = vi.spyOn(globalThis, "setTimeout");
+      fireEvent.click(end());
+      await act(async () => {
+        fireEvent.click(within(screen.getByTestId("now-drop-confirm-me/alpha-spex")).getByRole("button", { name: "End run" }));
+      });
+      const refusal = screen.getByTestId("now-note-me/alpha-spex");
+      expect(refusal.getAttribute("role")).toBe("status");
+      expect(refusal.textContent).toContain("The parked run changed. Open the conversation again.");
+      expect(row.getAttribute("data-intent-id")).toBe("w-now");
+      expect(document.activeElement).toBe(end());
+      const expireRefusal = timer.mock.calls.filter(([, delay]) => delay === 6_000).at(-1)?.[0];
+      expect(expireRefusal).toBeTypeOf("function");
+      act(() => (expireRefusal as () => void)());
+      expect(screen.queryByTestId("now-note-me/alpha-spex")).toBeNull();
+      expect(document.activeElement).toBe(end());
+
+      refuse = false;
+      commandMock.mockClear();
+      timer.mockClear();
+      fireEvent.click(end());
+      confirm = screen.getByTestId("now-drop-confirm-me/alpha-spex");
+      await act(async () => {
+        fireEvent.click(within(confirm).getByRole("button", { name: "End run" }));
+      });
+      expect(callsOf("intent.close")).toEqual([{ intentId: "w-now", as: "dropped", expectedRunId: "r-park" }]);
+      expect(callsOf("session.control")).toEqual([]);
+      expect(callsOf("turn.submit")).toEqual([]);
+      expect(screen.queryByTestId("now-drop-me/alpha-spex")).toBeNull();
+      expect(row.getAttribute("data-intent-id")).toBeNull();
+      expect(document.activeElement).toBe(row);
+      const outcome = screen.getByTestId("now-note-me/alpha-spex");
+      expect(outcome.getAttribute("role")).toBe("status");
+      expect(outcome.textContent).toContain("Run ended. Dropped “Fix login flow”.");
+      const expireSuccess = timer.mock.calls.filter(([, delay]) => delay === 6_000).at(-1)?.[0];
+      expect(expireSuccess).toBeTypeOf("function");
+      act(() => (expireSuccess as () => void)());
+      expect(screen.queryByTestId("now-note-me/alpha-spex")).toBeNull();
+      expect(document.activeElement).toBe(row);
+      timer.mockRestore();
+    });
+
+    test.each(
+      (["Dashboard", "Overview"] as const).flatMap((surface) =>
+        ([true, false] as const).map((discardable) => ({ surface, discardable }))),
+    )("$surface preserves an attributed park through uncertainty (discardable: $discardable)", ({ surface, discardable }) => {
+      const { session, ledger } = parkedFixture("question");
+      seed({ sessions: [{ ...session, live: false, continuable: false, parked: undefined,
+        recovery: { state: "uncertain", input: "Saved request", discardable } }], ledger });
+      if (surface === "Dashboard") renderSurface();
+      else renderOverview();
+      const now = screen.getByTestId("now-me/alpha-spex");
+      expect(screen.getByTestId("now-session-me/alpha-spex").textContent).toContain("interrupted");
+      expect(now.textContent).toContain(discardable
+        ? "Open the conversation to Restore or Discard the interrupted turn."
+        : "Open the conversation to Restore the interrupted turn.");
+      if (!discardable) expect(now.textContent).not.toContain("Discard");
+      expect(screen.queryByTestId("now-drop-me/alpha-spex")).toBeNull();
+      expect(within(now).queryByRole("button", { name: /^(Drop|End run)/ })).toBeNull();
+      expect(callsOf("intent.close")).toEqual([]);
+      // Without a park attributed to this intent, uncertainty limits
+      // session actions but does not remove the independent verdict.
+      act(() => useAppStore.setState({ ledger: { ...ledger, attention: [] } }));
+      expect(screen.getByTestId("now-drop-me/alpha-spex").textContent).toBe("Drop");
+      expect(within(now).queryByRole("button", { name: /^End run/ })).toBeNull();
+    });
+
+    test.each(["Dashboard", "Overview"] as const)("%s applies external and history restrictions without discarding independent verdicts", (surface) => {
+      const { session, ledger } = parkedFixture("failure");
+      const external = { ...session, externalWriter: "active" as const };
+      seed({ sessions: [external], ledger });
+      if (surface === "Dashboard") renderSurface();
+      else renderOverview();
+      const now = screen.getByTestId("now-me/alpha-spex");
+      expect(now.textContent).toContain("Session is in use elsewhere");
+      expect(screen.queryByTestId("now-drop-me/alpha-spex")).toBeNull();
+      // A displayed live conversation can become history-only. The
+      // core's own reason then replaces ownership and no close is offered.
+      act(() => useAppStore.setState({ sessions: [{ ...session, continuable: false,
+        continuationReason: "This recorded configuration cannot continue." }] }));
+      expect(now.textContent).toContain("This recorded configuration cannot continue.");
+      expect(screen.queryByTestId("now-drop-me/alpha-spex")).toBeNull();
+      expect(within(now).queryByRole("button", { name: /^(Drop|End run)/ })).toBeNull();
+      // Removing attribution preserves the ledger-only verdict even
+      // while the live conversation belongs to another writer.
+      act(() => useAppStore.setState({ sessions: [{ ...external, parked: undefined }],
+        ledger: { ...ledger, attention: [] } }));
+      expect(screen.getByTestId("now-drop-me/alpha-spex").textContent).toBe("Drop");
+      expect(within(now).queryByRole("button", { name: /^End run/ })).toBeNull();
+      expect(callsOf("intent.close")).toEqual([]);
+      // A non-live history-only conversation is excluded from Now.
+      act(() => useAppStore.setState({ sessions: [{ ...session, live: false,
+        continuable: false, continuationReason: "History only." }] }));
+      expect(screen.queryByTestId("now-session-me/alpha-spex")).toBeNull();
+      expect(now.textContent).toContain("Idle — no conversation yet.");
+    });
   });
 
   test("dashboard-66: serving no intent, both bands lead with the turn that opened the work, never the answer", () => {

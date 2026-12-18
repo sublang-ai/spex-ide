@@ -8,8 +8,7 @@
 // between the facts and the reader, and no surface composes its own
 // account of a failure.
 //
-// The voice is DR-069's: a phrase where it applies, never a sentence
-// explaining what a control already shows. A `bossStep` names what the
+// Each cause is one plain sentence (DR-263). A `bossStep` names what the
 // Boss does outside Spex, and exists only where something out there
 // answers the failure.
 //
@@ -18,7 +17,7 @@
 // join is a message of its own: a language orders and punctuates
 // "<phrase>: <detail>" its own way.
 
-import type { FailureCause } from "@sublang/spex-core/protocol";
+import type { FailureCause, ParkedRun } from "@sublang/spex-core/protocol";
 
 import { i18n } from "../i18n.js";
 import { failureRemedy, humanizeId, plainFailure } from "./labels.js";
@@ -33,7 +32,7 @@ import { playerNamer } from "./player-names.js";
 
 export type Evidence = Record<string, unknown> | undefined;
 
-/** One code's words: the phrase that says why, and what the Boss can
+/** One code's words: the sentence that says why, and what the Boss can
  * do about it outside Spex. */
 export interface FailureRow {
   phrase(evidence: Evidence, name?: PlayerNamer): string;
@@ -123,10 +122,18 @@ const joined = (label: string, why: string): string =>
     comment: "a phrase followed by the detail it stands on",
   });
 
-/** `<phrase>: <detail>` where a detail was given, the phrase alone
- * where none was — an empty evidence never leaves a dangling colon. */
+/** A complete cause sentence, with a detail only where evidence supplies one. */
+const sentence = (value: string): string =>
+  /[.!?…。！？]$/.test(value)
+    ? value
+    : i18n._({
+        id: "{sentence}.",
+        values: { sentence: value },
+        comment: "a cause sentence with its final punctuation",
+      });
+
 const withDetail = (phrase: string, detail: string | undefined): string =>
-  detail ? joined(phrase, detail) : phrase;
+  sentence(detail ? joined(phrase, detail) : phrase);
 
 /** The agent an evidence names, for a step that speaks to it: a
  * player by its name (run-view-177), a bare role as it came. */
@@ -189,10 +196,10 @@ export const FAILURE_CATALOGUE: Record<string, FailureRow> = {
     phrase: (evidence) => {
       const count = pathCount(evidence, "uncommitted");
       return count === 0
-        ? i18n._("Committed nothing")
+        ? i18n._("The step did not create a commit.")
         : withDetail(
             i18n._(
-              "{count, plural, one {Changed # file without committing} other {Changed # files without committing}}",
+              "{count, plural, one {The step changed # file without committing} other {The step changed # files without committing}}",
               { count },
             ),
             paths(evidence, "uncommitted"),
@@ -200,7 +207,7 @@ export const FAILURE_CATALOGUE: Record<string, FailureRow> = {
     },
     bossStep: (evidence) =>
       pathCount(evidence, "uncommitted") > 0
-        ? i18n._("Commit or discard them")
+        ? i18n._("Commit or discard the uncommitted changes.")
         : undefined,
   },
   "commit-residual": {
@@ -208,69 +215,67 @@ export const FAILURE_CATALOGUE: Record<string, FailureRow> = {
       const oid = shortOid(evidence?.commitOid);
       return withDetail(
         oid
-          ? i18n._("Committed {oid} but left changes uncommitted", { oid })
-          : i18n._("Committed, but left changes uncommitted"),
+          ? i18n._("The step created commit {oid} but left uncommitted changes", { oid })
+          : i18n._("The step left uncommitted changes"),
         paths(evidence, "uncommitted", "altered"),
       );
     },
-    bossStep: () => i18n._("Commit or discard what is left"),
+    bossStep: () => i18n._("Commit or discard the remaining changes."),
   },
   "pre-existing-lost": {
     phrase: (evidence) =>
       withDetail(
-        i18n._("Uncommitted changes you had were lost"),
+        i18n._("Existing uncommitted changes were lost"),
         paths(evidence, "lost"),
       ),
     bossStep: () =>
-      i18n._("Recover them from your editor's history, if it keeps one"),
+      i18n._("Recover the changes from your editor's history, if available."),
   },
   "commits-more-than-one": {
-    phrase: () => i18n._("Made more than one commit"),
-    bossStep: () => i18n._("Squash or reset them yourself"),
+    phrase: () => i18n._("The step created more than one commit."),
+    bossStep: () => i18n._("Squash the commits into one."),
   },
   "history-rewritten": {
     phrase: (evidence) => {
       const head = shortOid(evidence?.baselineHead);
       return withDetail(
-        i18n._("Rewrote history"),
+        i18n._("The step rewrote branch history"),
         head ? i18n._("{head} is no longer an ancestor", { head }) : undefined,
       );
     },
-    bossStep: () => i18n._("Restore the branch yourself"),
+    bossStep: () => i18n._("Restore the previous branch history."),
   },
   "foreign-change": {
     phrase: (evidence) =>
       withDetail(
-        i18n._("Changed the repository in a step that changes nothing"),
+        i18n._("A read-only step changed the repository"),
         paths(evidence, "changed"),
       ),
   },
   "observation-unstable": {
-    phrase: () => i18n._("Couldn't read the repository's state"),
+    phrase: () => i18n._("The repository state could not be read."),
   },
   "attribution-ambiguous": {
-    phrase: () => i18n._("Changes could not be attributed to the step"),
+    phrase: () => i18n._("The repository changes could not be attributed to this step."),
   },
   "receipt-missing": {
-    phrase: () => i18n._("The step left no record of what it changed"),
+    phrase: () => i18n._("The step left no record of its repository changes."),
   },
   "judge-failed": {
     // The runtime's reason names the step that failed ("judge
     // transport failed"); what the adapter said is why it did, so the
     // phrase carries both where both were attached.
     phrase: (evidence) => {
-      const head = withDetail(
-        i18n._("Couldn't judge the result"),
-        text(evidence?.reason),
-      );
+      const reason = text(evidence?.reason);
       const said = adapterSaid(evidence?.error);
-      return said
+      const detail = reason && said
         ? i18n._({
-            id: "{head} — {said}",
-            values: { head, said },
-            comment: "what failed, then what the agent said about it",
+            id: "{reason} — {said}",
+            values: { reason, said },
+            comment: "the failed check's reason followed by the adapter's message",
           })
-        : head;
+        : reason ?? said;
+      return withDetail(i18n._("The result could not be checked"), detail);
     },
   },
   "player-failed": {
@@ -295,12 +300,12 @@ export const FAILURE_CATALOGUE: Record<string, FailureRow> = {
       // The remedy is recognized by its kind, never by its words: the
       // words are the catalog's and change with the language.
       return remedy.kind === "sign-in" && who
-        ? i18n._("Sign in to {who} again", { who })
+        ? i18n._("Sign in to {who} again with its CLI.", { who })
         : remedy.text;
     },
   },
   aborted: {
-    phrase: () => i18n._("Stopped before it finished"),
+    phrase: () => i18n._("The step stopped before it finished."),
   },
   "child-failed": {
     // The child's own cause is the reason this run failed, so it is
@@ -319,9 +324,7 @@ export const FAILURE_CATALOGUE: Record<string, FailureRow> = {
   },
   "runtime-defect": {
     phrase: (evidence) =>
-      withDetail(i18n._("A Playbook defect"), text(evidence?.reason)),
-    bossStep: () =>
-      i18n._({ id: "Report it", comment: "what to do about a Playbook defect" }),
+      withDetail(i18n._("Playbook encountered an internal error"), text(evidence?.reason)),
   },
 };
 
@@ -367,19 +370,36 @@ export function readRecordFailure(
  * reads as its own humanized id rather than as nothing. */
 export function causePhrase(cause: FailureCause | undefined, name?: PlayerNamer): string | undefined {
   if (!cause) return undefined;
-  const row = FAILURE_CATALOGUE[cause.code];
+  const row = Object.hasOwn(FAILURE_CATALOGUE, cause.code)
+    ? FAILURE_CATALOGUE[cause.code]
+    : undefined;
   return row ? row.phrase(cause.evidence, name) : humanizeId(cause.code);
 }
 
 /** What the Boss does about it outside Spex, where anything answers it. */
 export function causeStep(cause: FailureCause | undefined, name?: PlayerNamer): string | undefined {
   if (!cause) return undefined;
-  return FAILURE_CATALOGUE[cause.code]?.bossStep?.(cause.evidence, name);
+  return Object.hasOwn(FAILURE_CATALOGUE, cause.code)
+    ? FAILURE_CATALOGUE[cause.code].bossStep?.(cause.evidence, name)
+    : undefined;
 }
 
 // ---------------------------------------------------------------------------
 // An advertised control's standing
 // ---------------------------------------------------------------------------
+
+/** The notice and the current failure card name the same choices.
+ * Classify by the published verb, never by the runtime's prose. */
+export function failureChoices(parked?: ParkedRun) {
+  const actions = parked?.reason === "failure" ? parked.actions : [];
+  const retries = actions.filter((action) => action.id.startsWith("retry:"));
+  return {
+    retries,
+    retry: retries.length === 1 ? retries[0] : undefined,
+    investigation: parked?.reason === "failure" && parked.runId ? parked.investigation : undefined,
+    options: actions.filter((action) => !action.id.startsWith("retry:")),
+  };
+}
 
 /** Playbook's standing reasons, phrased (Playbook DR-063 §3), each a
  * thunk read at the moment it is shown (localization-4). An unreported
@@ -396,19 +416,21 @@ const STANDING_REASONS: Record<string, () => string> = {
 export function standingReason(reason: string | undefined): string | undefined {
   const key = text(reason);
   if (!key) return undefined;
-  return STANDING_REASONS[key]?.() ?? humanizeId(key);
+  return Object.hasOwn(STANDING_REASONS, key)
+    ? STANDING_REASONS[key]()
+    : humanizeId(key);
 }
 
-/** What one advertised control's standing says, as the what-now line
- * and the control's tooltip read it: `<label>: <reason>` for a control
- * that would do nothing, and nothing at all for one that is ready. */
-export function standingLine(action: {
+type AdvertisedAction = {
   label: string;
   standing?: "ready" | "no-op" | "blocked";
   reason?: string;
-}): string | undefined {
+};
+
+/** The reason alone, for a choice already displaying its full label. */
+export function disabledReason(action: AdvertisedAction): string | undefined {
   if (!action.standing || action.standing === "ready") return undefined;
-  const why =
+  return (
     standingReason(action.reason) ??
     (action.standing === "no-op"
       ? i18n._({
@@ -418,7 +440,12 @@ export function standingLine(action: {
       : i18n._({
           id: "it can't run now",
           comment: "why a control is offered but blocked",
-        }));
-  // The label is the runtime's own word; only the join is ours.
-  return joined(action.label, why);
+        }))
+  );
+}
+
+/** A standing printed separately from its control also names the action. */
+export function standingLine(action: AdvertisedAction): string | undefined {
+  const why = disabledReason(action);
+  return why && joined(action.label, why);
 }

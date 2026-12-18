@@ -5,9 +5,9 @@
 
 ## Status
 
-Accepted (2026-09-02); revised (2026-10-01).
+Accepted (2026-09-02), revised (2026-12-14).
 Amends [DR-011](011-project-workspace.md), [DR-029](029-session-history-home.md), [DR-035](035-intent-ledger.md).
-Amended by [DR-045](045-unified-session-storage.md), [DR-051](051-runtime-held-for-a-turn.md), [DR-052](052-runtime-model-options.md), [DR-141](141-project-start-explains-the-task-and-slash-discovery.md).
+Amended by [DR-045](045-unified-session-storage.md), [DR-051](051-runtime-held-for-a-turn.md), [DR-052](052-runtime-model-options.md), [DR-141](141-project-start-explains-the-task-and-slash-discovery.md), [DR-263](263-controls-for-a-parked-run.md).
 
 ## Context
 
@@ -38,7 +38,8 @@ Amended by [DR-045](045-unified-session-storage.md), [DR-051](051-runtime-held-f
 ### Removing is not dropping
 
 - A queued intent's row action is Remove, and it acts on the click: no confirmation, no history — the cost of a mistaken removal is retyping one line.
-- Drop on a finished intent stays a verdict and lands in History, also without a confirmation: a verdict is one click by design, and the row it produces is the record of it; on an interrupted intent, whose work is still in play, Drop asks first ([DR-073](073-letting-go-ends-the-parked-run.md)).
+- Without a parked run, Drop records a verdict in History in one click on finished work and asks first on interrupted work.
+  Where dropping the intent would also end a parked run, both bands offer End run with confirmation ([DR-073](073-letting-go-ends-the-parked-run.md), [DR-263](263-controls-for-a-parked-run.md)).
 - The provenance action names what it opens — "Issue #42", "PR #7", "IR-⟨N⟩", "Session" — and an issue or pull request opens in the browser as before; the label "Open source" retires.
 - Capture keeps the source's labels beside its number and URL, so the bug tag derives from provenance rather than from a later forge read.
 

@@ -5,9 +5,9 @@
 
 ## Status
 
-Accepted (2026-08-28), revised (2026-12-13).
+Accepted (2026-08-28), revised (2026-12-14).
 Amends [DR-009](009-at-hand-interaction.md), [DR-011](011-project-workspace.md).
-Amended by [DR-036](036-file-state-store.md), [DR-038](038-history-is-done-work.md), [DR-051](051-runtime-held-for-a-turn.md), [DR-059](059-issue-delivery-through-dev.md), [DR-062](062-ending-a-failed-workflow.md), [DR-066](066-every-summons-has-a-door.md), [DR-077](077-up-next-is-a-committed-queue.md), [DR-085](085-boss-talks-through-captain.md), [DR-103](103-the-home-and-its-groups.md), [DR-119](119-an-answer-continues-its-intent.md), [DR-134](134-execution-ownership.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md).
+Amended by [DR-036](036-file-state-store.md), [DR-038](038-history-is-done-work.md), [DR-051](051-runtime-held-for-a-turn.md), [DR-059](059-issue-delivery-through-dev.md), [DR-062](062-ending-a-failed-workflow.md), [DR-066](066-every-summons-has-a-door.md), [DR-077](077-up-next-is-a-committed-queue.md), [DR-085](085-boss-talks-through-captain.md), [DR-103](103-the-home-and-its-groups.md), [DR-119](119-an-answer-continues-its-intent.md), [DR-134](134-execution-ownership.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-264](264-what-needs-attention.md).
 
 ## Context
 
@@ -36,18 +36,21 @@ The one new entity is the intent: the text of a Boss turn not yet sent, plus whe
 The stored intent is the Boss intent itself — the episodic want of [DR-017](017-intent-records.md), captured before its turn instead of only inside one — so no fourth referent joins the vocabulary.
 Its fields are acts and provenance only: project, text (the first line is the display title), source (issue, PR, intent record, chat, or none), and timestamps for capture, dispatch (session and turn, re-written by a later dispatch), and close (done or dropped); it is one file in its project's records, its acts appended ([DR-036](036-file-state-store.md), [DR-103](103-the-home-and-its-groups.md)).
 There is no stored state column.
-Every visible state folds deterministically from intents, the record stream, and review state — arrival-order-independent and restart-identical, the attention law extended [[dashboard-10](../packages/dashboard.md#dashboard-10)] [[dashboard-11](../packages/dashboard.md#dashboard-11)]:
+The fold combines intents, the record stream and review state with the active recovery target ([DR-264](264-what-needs-attention.md)).
+The same inputs give the same results regardless of arrival order [[dashboard-10](../packages/dashboard.md#dashboard-10)] and settled results survive restart [[dashboard-11](../packages/dashboard.md#dashboard-11)].
 
 | Derived state | Holds while | Tone |
 | --- | --- | --- |
 | Queued | not closed and not bound to a dispatch | neutral; the next row's standing says what precedes it ([DR-077](077-up-next-is-a-committed-queue.md)) |
-| Working | its latest attributed turn is active | the session's own tone, never recomputed |
+| Working | its latest attributed turn is active and no interruption needs the Boss, including during recovery of that run ([DR-264](264-what-needs-attention.md)) | the session's own tone, never recomputed |
 | Interrupted | its execution stands stopped on the Boss — a pending question or an unresolved failure among its turns | amber; red for the failure |
 | Finished | its last attributed turn completed and no verdict yet | amber, waiting on the human |
 | Done / Dropped | closed, by the verdict acts alone | quiet history |
 
 A session serves several intents over its life: an intent's turns run from its dispatch until the next intent's dispatch in that session, so the newest open intent owns the conversation — a follow-up turn returns it to Working — while its elders keep their own outcomes and await their verdicts.
-A Boss turn sent while a question waits continues the work that asked ([DR-119](119-an-answer-continues-its-intent.md)); a question clears only when the runtime reports it gone ([DR-085](085-boss-talks-through-captain.md)); a failure that parked a run stands until that run leaves its failure state ([DR-062](062-ending-a-failed-workflow.md)); the fold re-derives as each resolves.
+A Boss turn sent while a question waits continues the work that asked ([DR-119](119-an-answer-continues-its-intent.md)).
+A question clears only when the runtime reports it gone ([DR-085](085-boss-talks-through-captain.md)).
+A parked failure stands until that run leaves failure ([DR-062](062-ending-a-failed-workflow.md)), with attention suspended during its own recovery ([DR-264](264-what-needs-attention.md)).
 An aborted dispatch releases the intent: the binding clears, the text is editable again, and the row reappears in the queue — a session dying mid-turn releases the same way, so restart re-derives the same answer.
 Issues and PRs are provenance, never mirrored state: the intent keeps number, title, and URL, and the agents in the session reach the rest themselves with `gh` in the project cwd.
 Intent records stay legally untouched: the app never depends on a record's content, a record-sourced intent's text is just text if the record is deleted, and no spec cites an IR [[meta-18](../meta.md#meta-18)].
@@ -79,7 +82,7 @@ Text is editable while queued; from binding on it is history.
 Settled work advances the queue on its own ([DR-077](077-up-next-is-a-committed-queue.md)).
 
 **Execution has three outcomes, and attention lists two of them.**
-A dispatched intent works, then either stands interrupted on the Boss or finishes; only a verdict — Confirm or Drop — closes it, because a finish is a claim and the Boss rules on claims.
+A dispatched intent works, then either stands interrupted on the Boss or finishes; only a verdict — done or dropped — closes it, because a finish is a claim and the Boss rules on claims.
 The attention queue lists interrupted intents first, then finished ones, longest waiting first within each band; it and the verdicts count only this runtime's own records ([DR-134](134-execution-ownership.md)).
 This amends the four-kind table [[dashboard-1](../packages/dashboard.md#dashboard-1)] [[dashboard-2](../packages/dashboard.md#dashboard-2)]: the old kinds survive as the interruption reasons — question and failure, a permission request raising no entry ([DR-066](066-every-summons-has-a-door.md)) — and the finished band absorbs turn-awaiting-review.
 A session running outside the ledger still summons: its question, failure, or finished turn enters the same bands as a session entry, a finished chat turn cleared by viewing [[dashboard-4](../packages/dashboard.md#dashboard-4)], while an intent entry clears only with its state: resolution for interrupted, verdict for finished.
@@ -90,7 +93,10 @@ A turn that finishes reporting an engagement failure interrupts rather than fini
 Drop is a verdict on a worked intent; Done requires a finish, because confirming work that never ran would falsify the ledger; an intent dropped before it was worked leaves the ledger without a trace ([DR-038](038-history-is-done-work.md)).
 
 **A verdict shows the next.**
-Each finished intent's delivery card sits at its own turn's end in the thread — the intent's title, its provenance chip, Confirm foremost, Drop beside — and on either verdict it resolves in place into the project's next intent, its standing and Start as Up next shows them ([DR-077](077-up-next-is-a-committed-queue.md)).
+Each finished intent's delivery card sits at its own turn's end in the thread with the intent's title, its provenance chip and Confirm foremost.
+Beside Confirm, a parked follow-up takes End run.
+Otherwise the card offers Drop ([DR-038](038-history-is-done-work.md)).
+On either verdict it resolves in place into the project's next intent, its standing and Start as Up next shows them ([DR-077](077-up-next-is-a-committed-queue.md)).
 The two doorways name the next as well: the Captain home names the queue head, and the attention queue's all-clear state names the globally next head, first by sidebar order, with plain all-clear copy when nothing waits [[dashboard-8](../packages/dashboard.md#dashboard-8)].
 
 **The Dashboard reads as one question, top to bottom.**
@@ -98,8 +104,8 @@ The two doorways name the next as well: the Captain home names the queue head, a
 
 | Section | Content |
 | --- | --- |
-| Attention queue | interrupted intents, then finished ones, longest waiting first within each; entries lead with the intent's title, session entries standing in where no intent is bound; activating one opens the session at the intent's place |
-| Running | every live session whose turn is in flight and which no attention entry summons — the queue answers "what needs me", the band "what is working"; the badge counts the attention queue alone |
+| Attention queue | interrupted intents first, led by their question or cause ([DR-264](264-what-needs-attention.md)), then finished ones led by title, longest waiting first within each band, with session entries standing in where no intent is bound |
+| Running | live sessions working without an interruption requiring attention, even while an earlier delivery awaits a verdict ([DR-077](077-up-next-is-a-committed-queue.md)) |
 | Projects | one group per project in fixed sidebar order, four bands: **History** — done work newest first in a compact scroll that fetches older pages as the reader goes ([DR-038](038-history-is-done-work.md)); **Now** — the session's mark, playbook, human state, and elapsed with the open intent the lane serves, or the latest Boss turn for plain chat, which stays un-ledgered and free; **Up next** — the queue; **Sources** — a collapsed issues · PRs · open-records line with data age [[dashboard-14](../packages/dashboard.md#dashboard-14)], expanding in place to three tabs — issues, PRs, open records — each paginated, rows carrying their forge labels and Queue controls |
 
 Usage leaves the Dashboard; its rollups stay in the core read model for the planned Insights surface.

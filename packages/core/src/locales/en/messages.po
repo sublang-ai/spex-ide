@@ -2338,6 +2338,11 @@ msgstr "scaffold failed running {command}: {output}"
 msgid "Searching {registry} stopped: {cause} — Retry"
 msgstr "Searching {registry} stopped: {cause} — Retry"
 
+#. Refusal: an investigation needs the specific run and action
+#: src/session.ts
+msgid "Select both the failed run and its investigation."
+msgstr "Select both the failed run and its investigation."
+
 #. Refusal: a source write must carry one of the two, not both and not neither
 #: src/authoring.ts
 msgid "send either the source text or a file path"
@@ -2801,6 +2806,11 @@ msgstr "the path leads outside these records"
 msgid "the path must be relative to these records"
 msgstr "the path must be relative to these records"
 
+#. Refusal: an older record has no run identity for a safe ending
+#: src/service.ts
+msgid "The record does not identify the waiting run, so this intent stays open."
+msgstr "The record does not identify the waiting run, so this intent stays open."
+
 #. Guidance after Open here downloaded a project's records but not its code; Choose folder… is the row's control that pairs the records with a folder holding the code
 #: src/space.ts
 msgid "The records are here — Choose folder… for the code"
@@ -2856,6 +2866,11 @@ msgstr "the repair marker is malformed"
 #: src/installation-readiness.ts
 msgid "The repair targets {destinationTree}."
 msgstr "The repair targets {destinationTree}."
+
+#. Refusal: the ending turn failed or was stopped
+#: src/service.ts
+msgid "The run did not end successfully, so the intent stays open."
+msgstr "The run did not end successfully, so the intent stays open."
 
 #. Refusal: ending the parked run did not settle it
 #: src/service.ts
@@ -3004,6 +3019,11 @@ msgstr "This folder already contains a Git repository without an initial commit.
 msgid "This folder already contains a Git repository. Use Add to register it."
 msgstr "This folder already contains a Git repository. Use Add to register it."
 
+#. Refusal: a ledger verdict alone cannot end a parked run
+#: src/service.ts
+msgid "This intent has a waiting run. Choose “End run” to close it."
+msgstr "This intent has a waiting run. Choose “End run” to close it."
+
 #. Refusal of Add: a project's package is added from a folder only inside its project folder (environments-2), and this package lies elsewhere
 #: src/service.ts
 msgid "This package's folder is outside the project folder — add it in that project, or publish it and add it from the registry"
@@ -3017,6 +3037,11 @@ msgstr "This package's folder is outside your global records — add it in the p
 #: src/installation-readiness.ts
 msgid "This platform is unsupported ({platform}-{arch})."
 msgstr "This platform is unsupported ({platform}-{arch})."
+
+#. Refusal: the opened run is not parked on that failure or no longer offers the diagnosis
+#: src/session.ts
+msgid "This run does not offer that investigation."
+msgstr "This run does not offer that investigation."
 
 #. Refusal: the recovery the reader activated is no longer advertised; the id is the runtime's own
 #: src/session.ts
@@ -3037,6 +3062,11 @@ msgstr "this session has no compatible checkpoint"
 #: src/session.ts
 msgid "This session has no interrupted turn to restore"
 msgstr "This session has no interrupted turn to restore"
+
+#. Refusal: the opened session does not have the run the reader selected
+#: src/session.ts
+msgid "This session is no longer waiting on the selected run."
+msgstr "This session is no longer waiting on the selected run."
 
 #. Refusal: the ending the reader activated is no longer advertised; the id is the runtime's own
 #: src/session.ts

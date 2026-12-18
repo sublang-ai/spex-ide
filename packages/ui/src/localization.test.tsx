@@ -383,9 +383,16 @@ describe("localization-4: the Dashboard reads the resolved language", () => {
   test("with zh resolved its bands, its filter and a counted phrase read Chinese", async () => {
     speak("zh");
     serveLedger(LEDGER);
+    useAppStore.setState({
+      sessions: [{
+        ...SESSION, continuable: false,
+        recovery: { state: "uncertain", input: "Resume this work", discardable: false },
+      }],
+    });
     render(<Root />);
     await goTo("Dashboard");
     const dashboard = screen.getByTestId("dashboard-scroll");
+    expect(within(dashboard).getByTestId("now-session-p1").textContent).toContain("已中断");
     // Needs attention · Running · Projects — the three bands, whole.
     expect(
       within(dashboard)

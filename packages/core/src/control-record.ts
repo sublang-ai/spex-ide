@@ -9,7 +9,11 @@ import { isText, isUuid } from "@sublang/spex/files";
 import { i18n } from "./i18n.js";
 import { RESTORED_TOPIC, RESTORING_TOPIC, type AssignedRuntime, type FailureCause, type RestoredPosition, type RestoredRun, type TmuxPlayRecord } from "./protocol.js";
 
-export type TurnControlKind = "recovery" | "ending";
+export type TurnControlKind = "recovery" | "ending" | "investigation";
+
+export function isInvestigationAction(id: string): boolean {
+  return /^investigate:[1-9]\d*$/.test(id);
+}
 
 /** The runtime terminal's durable discriminator for an explicit Boss
  * abort. Runtime failures also end with `turn_aborted`, so status alone
@@ -48,6 +52,7 @@ export function controlKind(
   };
   if (telemetry.topic !== TOPIC) return undefined;
   return telemetry.payload?.kind === "recovery" ||
+    telemetry.payload?.kind === "investigation" ||
     telemetry.payload?.kind === "ending"
     ? telemetry.payload.kind
     : undefined;

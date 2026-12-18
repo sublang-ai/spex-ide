@@ -207,6 +207,7 @@ export function Composer({
   error,
   playbooks = [],
   staged,
+  focusOnMount = true,
   onCompileNew,
   onDraftChange,
   onSubmit,
@@ -214,6 +215,7 @@ export function Composer({
   onRemoveQueued,
   onDismissError,
   onDetachStaged,
+  onStagedFocusHandled,
   onQueueInstead,
   attachments,
 }: {
@@ -225,6 +227,8 @@ export function Composer({
   playbooks?: PlaybookSummary[];
   /** The intent staged into this composer, worn as a chip (DR-035). */
   staged?: StagedIntent;
+  /** Recovery arrival is focused by the run view; an in-place recovery must yield. */
+  focusOnMount?: boolean;
   onCompileNew?: () => void;
   /** Persist the draft in the store (DR-010: drafts survive). */
   onDraftChange?: (draft: string) => void;
@@ -234,6 +238,8 @@ export function Composer({
   onDismissError: () => void;
   /** Detach the staged chip without sending (DR-035). */
   onDetachStaged?: () => void;
+  /** Consume Start's handoff so a kept chip cannot refocus on arrival. */
+  onStagedFocusHandled?: () => void;
   /** Queue instead of send (DR-035): the typed text becomes a queued
    * intent for this project; nothing is sent. */
   onQueueInstead?: (text: string) => Promise<void>;
@@ -276,6 +282,14 @@ export function Composer({
   useEffect(() => {
     restoreUnclaimedFocus();
   }, [awaiting, view.turnActive]);
+
+  // Start may stage the draft after the conversation has opened at
+  // Restore. The draft takes focus, but sending stays blocked (run-view-86).
+  useEffect(() => {
+    if (!staged?.focusRequested) return;
+    textareaRef.current?.focus();
+    onStagedFocusHandled?.();
+  }, [staged, onStagedFocusHandled]);
 
   // The newest queued message is the one the Boss just wrote, so the
   // frame stays at its end as the queue grows (run-view-8).
@@ -421,7 +435,7 @@ export function Composer({
             <ComposerField
               fieldRef={textareaRef}
               data-testid="boss-composer"
-              autoFocus
+              autoFocus={focusOnMount}
               value={text}
               aria-controls={slash ? "slash-listbox" : undefined}
               aria-activedescendant={

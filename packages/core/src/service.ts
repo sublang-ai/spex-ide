@@ -82,8 +82,8 @@ import {
 import { resolveLanguage, type Language } from "./language.js";
 import { i18n, speak } from "./i18n.js";
 import { probeSignIn, type SignInProbe } from "./local-credentials.js";
-import { CoreError, SessionManager, assertRunsHere, currentSession, executionConfig, runsElsewhereRefusal, storedMembers, type CaptainFactory, type RecordEnvelope } from "./session.js";
-import { closedStats, foldConditions, foldLedger, intentTitle, queueSchedule, wasWorked } from "./ledger.js";
+import { CoreError, SessionManager, assertRunsHere, currentSession, executionConfig, runsElsewhereRefusal, staleRunRefusal, storedMembers, type CaptainFactory, type ControlSelection, type RecordEnvelope } from "./session.js";
+import { closedStats, foldConditions, foldLedgerDetail, intentTitle, queueSchedule, wasWorked } from "./ledger.js";
 import { CORE_STOP_REASON, runsElsewhere, type TurnControlKind } from "./control-record.js";
 import { StartedProcesses, StopBound } from "./process-tree.js";
 import { readStoredLanguage, Store, type SpexRepository } from "./store.js";
@@ -553,6 +553,9 @@ export class CoreService {
   private readonly standaloneCompiles = new Map<string, Set<AbortController>>();
   /** Projects whose ledger changed since the last broadcast (DR-035). */
   private readonly ledgerChanged = new Set<string>();
+  /** A linked ending and verdict are announced together (core-service-46).
+   * One working turn per project, with only its own verdict reserved. */
+  private readonly endingByProject = new Map<string, string>();
   private ledgerTimer?: NodeJS.Timeout;
   /** A superseded reload commits nothing. */
   private reloadGeneration = 0;
@@ -673,8 +676,13 @@ export class CoreService {
       this.events.onSessionState?.(session);
       await this.options.sessionStatePublished?.(session);
     };
-    this.sessions.onLedgerChange = (projectId) => {
-      this.queueLedgerChange([projectId]);
+    this.sessions.onLedgerChange = (projectId, recovery) => {
+      // Even a short recovery has two distinct ledger readings. Never
+      // coalesce its acceptance and settlement into one record burst.
+      if (recovery) {
+        this.ledgerChanged.delete(projectId);
+        this.publishLedgerChange([projectId]);
+      } else this.queueLedgerChange([projectId]);
     };
     this.sessions.onTurnSettled = (sessionId, turnId, intentId, control) => {
       if (this.stopping || intentId === undefined) return;
@@ -1196,13 +1204,15 @@ export class CoreService {
     if (this.ledgerTimer) return;
     this.ledgerTimer = setTimeout(() => {
       this.ledgerTimer = undefined;
-      const projects = [...this.ledgerChanged];
+      const projects = [...this.ledgerChanged].filter((id) => !this.endingByProject.has(id));
       this.ledgerChanged.clear();
-      if (projects.length > 0) {
-        this.broadcast({ type: "intents.changed", projectIds: projects });
-        this.events.onLedgerChange?.();
-      }
+      if (projects.length > 0) this.publishLedgerChange(projects);
     }, 200);
+  }
+
+  private publishLedgerChange(projectIds: string[]): void {
+    this.broadcast({ type: "intents.changed", projectIds });
+    this.events.onLedgerChange?.();
   }
 
   /** Attention owed on this core. */
@@ -1212,9 +1222,14 @@ export class CoreService {
 
   /** The one ledger fold (DR-035). */
   ledger(): import("./protocol.js").LedgerState {
-    return foldLedger({
+    return this.ledgerDetail().ledger;
+  }
+
+  private ledgerDetail() {
+    return foldLedgerDetail({
       store: this.store,
       lanes: this.ledgerLanes(),
+      recovery: (sessionId) => this.sessions.activeRecovery(sessionId),
       device: this.store.home.device,
       now: Date.now,
     });
@@ -2858,7 +2873,7 @@ export class CoreService {
       // so a parked run reached after a restart still answers, and stamps
       // no intent dispatch — the Boss is acting on the run, not sending work.
       case "session.control": {
-        await this.runControl(command.sessionId, command.kind, false, command.actionId);
+        await this.runControl(command);
         return { accepted: true };
       }
       case "turn.abort":
@@ -3297,8 +3312,21 @@ export class CoreService {
         return this.store.getIntent(intent.id);
       }
       case "intent.close": {
-        let intent = this.requireOpenIntent(command.intentId);
+        const intent = this.requireOpenIntent(command.intentId);
         this.requireOwnIntent(intent);
+        const sessionId = intent.dispatched?.sessionId;
+        if (this.endingByProject.get(intent.projectId) === intent.id) throw submissionBusy();
+        const parks = command.as === "dropped" && sessionId
+          ? this.ledgerDetail().parksByIntent.get(intent.id) ?? [] : [];
+        if (parks.length && parks.every((park) => !park.runId)) {
+          throw new CoreError("conflict", i18n._({
+            id: "The record does not identify the waiting run, so this intent stays open.",
+            comment: "Refusal: an older record has no run identity for a safe ending",
+          }));
+        }
+        if (command.expectedRunId !== undefined && !parks.some((park) => park.runId === command.expectedRunId)) {
+          throw staleRunRefusal("conflict");
+        }
         if (
           command.as === "done" &&
           this.deriveIntentState(intent.id) !== "finished"
@@ -3311,28 +3339,18 @@ export class CoreService {
             }),
           );
         }
-        // Letting go ends the parked run (DR-073): a Drop taken on work
-        // whose run stands parked on the Boss is one ruling, not two.
-        // The run is ended first, through the shell's own ending, and
-        // the verdict is recorded only once that turn has settled with
-        // nothing of the session's still parked. Nothing half-rules: a
-        // refused ending refuses the close and leaves the intent open.
-        const parkedSession =
-          command.as === "dropped" && this.parkedRun(intent.id)
-            ? intent.dispatched?.sessionId
-            : undefined;
-        if (parkedSession !== undefined) {
-          await this.runControl(parkedSession, "ending", true);
-          intent = this.requireOpenIntent(command.intentId);
-          if (this.parkedRun(intent.id)) {
-            throw new CoreError(
-              "conflict",
-              i18n._({
-                id: "the run is still parked, so the intent stays open",
-                comment: "Refusal: ending the parked run did not settle it",
-              }),
-            );
-          }
+        if (sessionId && parks.length) {
+          // A close against a recovering park must not wait for release
+          // and then end a newly failed attempt under the same run id.
+          if (this.sessions.activeRecovery(sessionId)) throw submissionBusy();
+          // A plain Drop never authorizes ending a run, even when the
+          // project cannot publish its attention entries (dashboard-54).
+          if (command.expectedRunId === undefined) throw new CoreError("conflict", i18n._({
+            id: "This intent has a waiting run. Choose “End run” to close it.",
+            comment: "Refusal: a ledger verdict alone cannot end a parked run",
+          }));
+          await this.runControl({sessionId, kind: "ending", expectedRunId: command.expectedRunId}, intent);
+          return this.store.getIntent(intent.id);
         }
         const at = Date.now();
         // A drop before any work deletes the file with its attachments,
@@ -4245,7 +4263,7 @@ export class CoreService {
     intentId: string,
     control?: TurnControlKind,
   ): QueueHandoff | undefined {
-    if (this.stopping || control === "ending") return;
+    if (this.stopping || control === "ending" || control === "investigation") return;
     const session = this.store.describeSession(sessionId);
     if (!session) return;
     const current = currentSession(this.sessions.listSessions(), session.projectId);
@@ -4364,10 +4382,7 @@ export class CoreService {
   }
 
   private admitSubmission(sessionId: string): () => void {
-    if (this.submitting.has(sessionId)) throw new CoreError("busy", i18n._({
-      id: "a turn is being submitted in this session",
-      comment: "Refusal: another send is already being admitted here",
-    }));
+    if (this.submitting.has(sessionId)) throw submissionBusy();
     let settled!: () => void;
     this.submitting.set(sessionId, new Promise<void>((resolve) => { settled = resolve; }));
     return () => { this.submitting.delete(sessionId); settled(); };
@@ -4483,31 +4498,12 @@ export class CoreService {
     return ledger.intents.find((entry) => entry.intent.id === intentId)?.state;
   }
 
-  /** Whether a run of this intent's session stands parked on the Boss
-   * within the turns the intent attributes (DR-073), read from the one
-   * fold rather than derived again here: a question entry is a parked
-   * run by definition, and a failure entry says whether one parked. */
-  private parkedRun(intentId: string): boolean {
-    const ledger = this.ledger();
-    const entry = ledger.attention.find(
-      (row) => row.intentId === intentId && row.band === "interrupted",
-    );
-    if (!entry) return false;
-    return entry.kind === "question" || entry.parked === true;
-  }
-
   /** core-service-98: open the session and run one control it advertises
    * as its next turn, under turn.submit's admission, so a parked run
-   * reached after a restart still answers. `awaitTurn` holds the caller
-   * until that turn has settled — the ruling of core-service-46 needs
-   * its outcome before it writes. `actionId` names which advertised
-   * control to run; without a name the first advertised one runs. */
-  private async runControl(
-    sessionId: string,
-    kind: "recovery" | "ending",
-    awaitTurn = false,
-    actionId?: string,
-  ): Promise<void> {
+   * reached after a restart still answers. A linked ending holds that
+   * admission through the verdict (core-service-46). */
+  private async runControl(selection: ControlSelection, intent?: IntentInfo): Promise<void> {
+    const {sessionId} = selection;
     const release = this.admitSubmission(sessionId);
     let opened = false;
     let submitted = false;
@@ -4518,10 +4514,31 @@ export class CoreService {
         await this.continueSession(sessionId);
         opened = true;
       }
-      if (awaitTurn) await this.sessions.runControl(sessionId, kind, actionId);
-      else this.sessions.submitControl(sessionId, kind, actionId);
+      const completion = this.sessions.submitControl(selection, intent && ((runId) => {
+        this.assertIntentUnchanged(intent);
+        // Recheck ownership after reopening the session.
+        const parks = this.ledgerDetail().parksByIntent.get(intent.id);
+        if (!parks?.some((park) => park.runId === runId)) throw staleRunRefusal("conflict");
+      }));
       submitted = true;
+      if (!intent) return;
+      this.endingByProject.set(intent.projectId, intent.id);
+      if (!await completion) throw new CoreError("conflict", i18n._({
+        id: "The run did not end successfully, so the intent stays open.",
+        comment: "Refusal: the ending turn failed or was stopped",
+      }));
+      this.assertIntentUnchanged(intent);
+      const remaining = foldConditions(this.store.getRecords(sessionId));
+      if (remaining.failure || remaining.question) throw new CoreError("conflict", i18n._({
+        id: "the run is still parked, so the intent stays open",
+        comment: "Refusal: ending the parked run did not settle it",
+      }));
+      this.store.closeIntent(intent.id, "dropped", Date.now());
     } finally {
+      if (intent && submitted) {
+        this.endingByProject.delete(intent.projectId);
+        this.queueLedgerChange([intent.projectId]);
+      }
       // A refused control starts no turn, so the runtime this command
       // opened to read what the session advertises is let go again: an
       // idle session never stands in its project's way (DR-074).
@@ -4542,6 +4559,13 @@ export class CoreService {
 }
 
 export const createCoreService = CoreService.start;
+
+function submissionBusy(): CoreError {
+  return new CoreError("busy", i18n._({
+    id: "a turn is being submitted in this session",
+    comment: "Refusal: another send is already being admitted here",
+  }));
+}
 
 /** A sign-in probe answering each agent and home once, for the probes
  * of one request. */

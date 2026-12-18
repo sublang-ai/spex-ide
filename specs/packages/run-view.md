@@ -55,11 +55,12 @@ Where a failure the record stream delivers carries the runtime's own account of 
 | Line | What it says |
 | --- | --- |
 | what failed | the command a configured playbook gives the run recorded at this failure, and the step it failed in — the state it left for its failure state — in the state vocabulary's human form [[run-view-59](#run-view-59)]; later recovery or runs never replace that identity or step, and neither is named where the stream named neither |
-| why | the catalogue's phrase for the structured cause the runtime attached, falling back to the runtime's own message spoken plain [[run-view-2](#run-view-2)] where it attached none |
+| why | the catalogue's one plain sentence for the structured cause the runtime attached, falling back to the runtime's own message spoken plain [[run-view-2](#run-view-2)] where it attached none |
 | what now | the Boss step the catalogue gives that cause, where it gives one, and the standing of each control the session summary publishes [[core-service-32](core-service.md#core-service-32)] only while this failure's own run remains in that failure park; absent where there is neither |
 
-- the catalogue holds one row per failure code the runtime exports [[run-view-148](#run-view-148)], each row a phrase and an optional Boss step — what to do outside Spex — derived from that code's bounded evidence: its repository paths printed as a comma-separated list ending in "… and N more" for the count the evidence says was omitted, never their content, and a nested failure phrased by the child's own cause;
-- a standing the runtime reports for a control reads as that control's label and the phrased reason it carries, so a control that would do nothing says so before it is pressed;
+- the catalogue holds one row per failure code the runtime exports [[run-view-148](#run-view-148)], each row one plain cause sentence and an optional actionable Boss step — what to do outside Spex — derived from that code's bounded evidence: its repository paths printed as a comma-separated list ending in "… and N more" for the count the evidence says was omitted, never their content, and a nested failure phrased by the child's own cause;
+- an outside remedy names an action the reader can take, with no inert "Report it" instruction for a runtime defect;
+- a control's standing pairs its interface name [[run-view-204](#run-view-204)] with its plain reason, so the shell's ending reads End run [[run-view-207](#run-view-207)] and a disabled choice says why before selection.
 - an adapter message a cause's evidence carries reads in the plain phrase the runtime mapping gives it [[run-view-2](#run-view-2)], and otherwise as itself, bounded to 120 characters ending in an ellipsis and carrying no Boss step;
 - a code the catalogue has no row for, and a standing reason it has no phrase for, read as their own identifiers in words rather than as nothing;
 - the runtime's own message and the raw state id ride the card's tooltip and never its copy ([DR-010](../decisions/010-interface-craft.md) §2);
@@ -318,7 +319,7 @@ The Boss composer shall accept free text and `/`-prefixed command text, be the o
 - when the active turn settles with no pending question, an already saved queued submission dispatches; a refused submission preserves its queued text and draft with the error shown, and uncertainty holds the queue until explicit recovery [[run-view-110](#run-view-110)];
 - a reply or replayed turn-start record does not establish settlement or current activity; a non-live session has no active turn, including after recovery, and its already saved queued submissions dispatch once its turn has settled without a pending question — the runtime is held only for a turn [[core-service-91](core-service.md#core-service-91)];
 - while a submission is being sent — the runtime opening on the current settings [[core-service-92](core-service.md#core-service-92)], then the turn starting — the primary control reads "Sending…" and stays disabled ([DR-010](../decisions/010-interface-craft.md) §3), and a refusal lands in the composer's frame with the draft kept;
-- asynchronous question, turn-state, and submission-completion updates restore focus to the available composer only when its field still holds focus or focus is otherwise unclaimed, preserving its draft and selection and any other surviving control or region the reader selected, including a player lane control [[run-view-116](#run-view-116)] or open agent editor [[run-view-138](#run-view-138)], except the working line's pending Drop handoff [[run-view-113](#run-view-113)]; explicit conversation arrival retains its navigation focus [[run-view-49](#run-view-49)];
+- asynchronous question, turn-state, and submission-completion updates restore focus to the available composer only when its field still holds focus or focus is otherwise unclaimed, preserving its draft and selection and any other surviving control or region the reader selected, including a player lane control [[run-view-116](#run-view-116)] or open agent editor [[run-view-138](#run-view-138)], except the working line's pending verdict or ending handoff [[run-view-113](#run-view-113)]; explicit conversation arrival retains its navigation focus [[run-view-49](#run-view-49)];
 - the primary control's tooltip names its keys — Enter sends, Shift+Enter adds a line — and, while a turn is active, says Captain is working.
 
 #### run-view-106
@@ -469,7 +470,7 @@ While a session's tab is shown, the run view shall read each agent's settings on
 When a session that is not live is opened [[run-view-68](#run-view-68)], the run view shall show a loading note while its stored transcript loads and, once it is shown, render it as a conversation a message continues, or — where the core lists it as history it cannot continue ([DR-045](../decisions/045-unified-session-storage.md)) — a history notice carrying the core's reason and, while its project has a working folder, a "New session" control that starts a new session for the same project, in the composer's place — nothing the user produced becomes unreachable ([DR-009](../decisions/009-at-hand-interaction.md), [DR-051](../decisions/051-runtime-held-for-a-turn.md)):
 
 - without a registered working folder, opening saved history [[space-46](space.md#space-46)] shows its transcript and title even while the home holds no registered project, with Back to Space, no project setup, composer, recovery or new-session controls, and a first-load failure remains in that reader with Retry; its guidance names Space → Files & history, and Back to Space opens Space with review open and focus on the Files & history control, retained as its closing return target [[space-55](space.md#space-55)], and dismissed folder tasks revealed [[space-124](space.md#space-124)]; locating project files remains a separate Space action [[space-47](space.md#space-47)] ([DR-195](../decisions/195-read-saved-conversations-before-locating-files.md), [DR-214](../decisions/214-project-navigation-and-contextual-recovery.md));
-- an uncertain session with a working folder shows recovery controls [[run-view-110](#run-view-110)];
+- an uncertain session with a working folder shows recovery controls [[run-view-110](#run-view-110)] unless an external writer takes precedence [[run-view-125](#run-view-125)];
 - a continuable session shows no notice at all: its composer is an ordinary composer, and nothing names it ended;
 - the notice wraps its control under its words when its pane is too narrow for both ([DR-041](../decisions/041-chrome-that-fits.md));
 - when the transcript fails to load, the run view says so and offers a retry that reloads it — a failed load never presents as an empty run.
@@ -482,7 +483,7 @@ When the core reconnects or reports replaced history [[core-service-92](core-ser
 
 #### run-view-110
 
-While a stored session is uncertain, the run view shall show "Interrupted turn" with the saved input, a Restore control using the core's restore command [[core-service-82](core-service.md#core-service-82)], and a Discard control using its discard command [[core-service-83](core-service.md#core-service-83)] only where the session summary calls the attempt discardable [[core-service-32](core-service.md#core-service-32)] ([DR-047](../decisions/047-explicit-session-recovery.md), [DR-088](../decisions/088-playbook-17-slc-0-12-cligent-0-27-adoption.md)):
+While a stored session is uncertain and has no external writer [[run-view-125](#run-view-125)], the run view shall show "Interrupted turn" with the saved input, a Restore control using the core's restore command [[core-service-82](core-service.md#core-service-82)], and a Discard control using its discard command [[core-service-83](core-service.md#core-service-83)] only where the session summary calls the attempt discardable [[core-service-32](core-service.md#core-service-32)] ([DR-047](../decisions/047-explicit-session-recovery.md), [DR-088](../decisions/088-playbook-17-slc-0-12-cligent-0-27-adoption.md)):
 
 - normal submission and queued sends remain blocked; drafts and queued input remain available;
 - Restore acts without a confirmation, its tooltip reading "Nothing is repeated";
@@ -496,40 +497,99 @@ While a session reports external ownership [[core-service-32](core-service.md#co
 
 #### run-view-128
 
-While a session a Boss message continues [[core-service-32](core-service.md#core-service-32)] holds a playbook run its record stream still reports underway [[run-view-14](#run-view-14)] [[run-view-74](#run-view-74)] standing parked on the Boss — in the recoverable failure state its machine card draws in the failure emphasis [[run-view-61](#run-view-61)], or awaiting the Boss's reply [[run-view-9](#run-view-9)] — the run view shall stand a parked-run notice between the Captain pane and the composer, saying in key phrases what that run waits for and what each of its controls does ([DR-010](../decisions/010-interface-craft.md) §2, [DR-069](../decisions/069-key-phrases-not-sentences.md), [DR-073](../decisions/073-letting-go-ends-the-parked-run.md), [DR-075](../decisions/075-a-failure-says-what-and-what-now.md)):
+While a session a Boss message continues [[core-service-32](core-service.md#core-service-32)] holds a playbook run its record stream still reports underway [[run-view-14](#run-view-14)] [[run-view-74](#run-view-74)] standing parked on the Boss — in its recoverable failure state or awaiting the Boss's reply [[run-view-9](#run-view-9)] — the run view shall stand a parked-run notice between the Captain pane and the composer explaining that park and its available acts ([DR-263](../decisions/263-controls-for-a-parked-run.md)):
 
-- the notice names the parked workflow by the command a configured playbook gives that run, and by no name at all where none does — an identifier is never dressed as a command — with that run's playbook id and the raw state carried in its title;
-- on the failure park the notice says why, in the catalogue's phrase for the cause the runtime attached [[run-view-147](#run-view-147)], and what now — the Boss step that cause carries and the standing of each control it draws ([DR-075](../decisions/075-a-failure-says-what-and-what-now.md));
-- on the failure park the notice draws one control per action the session summary publishes for that run [[core-service-32](core-service.md#core-service-32)], each labelled with that action's own label, and never chooses among them: a control the runtime called a no-op or blocked stands visible and disabled with its phrased reason in its tooltip;
-- the actions resuming from an earlier step — those whose id is `jump:<stateId>` — fold behind one secondary control reading "Resume from an earlier step…", which opens their list in place inside the notice, each row that action's control with its whole label wrapped, the list scrolling once it outgrows its bound; every other action stands in the notice's row beside Drop; both keep the summary's order ([DR-117](../decisions/117-the-earlier-steps-fold-behind-one-control.md));
-- Drop stands on either park and ends the run through the ending that summary publishes, and where no action is published — a run whose controls were never captured — Drop stands alone with the composer named as the way on [[run-view-8](#run-view-8)]; a run awaiting a reply carries Drop alone, its other door being the composer;
-- a control the opened run advertises nothing for refuses with its cause rather than being withheld, since a settled session holds no shell to read [[core-service-98](core-service.md#core-service-98)];
-- the notice wraps its row's controls under its words as one group when its pane is too narrow for both, and no control widens past the notice: a label too long for a row control's width ends there in an ellipsis, whole in that control's tooltip ([DR-041](../decisions/041-chrome-that-fits.md));
-- an uncertain session shows the interrupted-turn controls instead [[run-view-110](#run-view-110)], a session reporting external ownership shows no notice [[run-view-125](#run-view-125)], and history the core cannot continue shows its own notice [[run-view-33](#run-view-33)].
+- the notice names the configured command for that run, with its playbook id and raw state in the title, and a failure notice also names the failed step as the card does [[run-view-147](#run-view-147)], omitting each name the stream does not supply;
+- a failure cause is one plain sentence from the catalogue, followed only by an actionable outside remedy where the catalogue supplies one [[run-view-147](#run-view-147)];
+- a failed park carries the shared failure action row [[run-view-204](#run-view-204)];
+- a question park carries End run [[run-view-207](#run-view-207)] and the composer that answers it [[run-view-8](#run-view-8)], with no recovery or investigation control;
+- a run with no captured controls still carries End run [[run-view-207](#run-view-207)], whose activation can be refused with its cause after the core opens and checks the run [[core-service-98](core-service.md#core-service-98)], and names the composer as the way on;
+- an uncertain session shows Interrupted turn, Restore and any permitted Discard instead [[run-view-110](#run-view-110)], external ownership takes precedence with its ownership notice alone [[run-view-125](#run-view-125)], and history the core cannot continue shows its own notice [[run-view-33](#run-view-33)].
+
+#### run-view-204
+
+While a session a Boss message continues [[core-service-32](core-service.md#core-service-32)] holds a run parked in failure with neither uncertainty nor external ownership, the run view shall present one failure action row, using recovery and investigation only as the session summary advertises them [[core-service-32](core-service.md#core-service-32)] ([DR-263](../decisions/263-controls-for-a-parked-run.md), [DR-264](../decisions/264-what-needs-attention.md)):
+
+| Position | Control and meaning |
+| --- | --- |
+| first, where a `retry:<target>` action is advertised | primary Retry for one retry, invoking that exact action [[run-view-129](#run-view-129)], or primary Retry… for several, opening their choices in advertised order |
+| next, where investigation is advertised | Investigate, activating the separately named shell investigation [[run-view-205](#run-view-205)] |
+| next, where other recoveries are advertised | More options, opening every other recovery in advertised order, including reconciliation, abandonment and `jump:<stateId>` resumes identified visually and in their accessible descriptions as returns to earlier steps |
+| last | End run [[run-view-207](#run-view-207)] |
+
+- the short buttons have equal width and height on one row, preserving their order as the pane narrows and wrapping the group only as needed, without overlap or overflow and with the same size while busy;
+- one retry's full advertised label stands as explanatory text below the row and in Retry's title, without lengthening the button;
+- Retry… and More options open their lists in place [[run-view-208](#run-view-208)].
+- a no-op or blocked action stays visible and disabled with its plain reason, including a single Retry and choices behind either opener;
+- without an advertised retry, the row has no Retry and no primary button.
+- no delivery action is inferred from a message, a commit or the ending.
+
+#### run-view-207
+
+While the interface presents the shell's give-up action [[core-service-98](core-service.md#core-service-98)], it shall name that action “End run” in buttons, confirmations, explanatory text, tooltips and accessible copy, leaving the recorded Boss text to [[run-view-112](#run-view-112)] ([DR-263](../decisions/263-controls-for-a-parked-run.md)).
+
+#### run-view-210
+
+While End run [[run-view-207](#run-view-207)] is offered on either park, the interface shall say beside it that commits, the branch and the conversation stay, keeping that line visible during confirmation [[run-view-211](#run-view-211)].
+
+#### run-view-211
+
+When the reader activates End run [[run-view-207](#run-view-207)], the interface shall ask for confirmation inline ([DR-010](../decisions/010-interface-craft.md), [DR-263](../decisions/263-controls-for-a-parked-run.md)):
+
+- Close any open Retry… or More options list for that row [[run-view-208](#run-view-208)] before showing the confirmation.
+- Explain that the run cannot resume and any linked open intent will close as dropped [[run-view-112](#run-view-112)].
+- Focus Keep.
+- Keep or Escape sends nothing and returns focus to End run.
+- Only confirmation submits the ending [[run-view-112](#run-view-112)]. A refusal returns focus to End run.
+
+#### run-view-208
+
+While a Retry… or More options list is open [[run-view-204](#run-view-204)], the interface shall keep a single bounded, scrollable list directly below the row within the surface containing it ([DR-211](../decisions/211-a-panel-carries-its-own-way-out.md)):
+
+- Show each choice's whole wrapped label and standing, focusing the first enabled choice or the list if none is enabled.
+- Arrow keys move among enabled choices and Enter selects the focused choice.
+- Repeating the opener or pressing Escape closes the list and returns focus to the opener, except that an open abandonment confirmation [[run-view-209](#run-view-209)] takes Escape first.
+- A click outside dismisses the list without taking focus from the clicked control.
+
+#### run-view-209
+
+When the reader selects the advertised abandonment of unresolved effects (`abandon:unresolved-effect`) [[run-view-204](#run-view-204)], the interface shall ask for inline confirmation under the action's own label ([DR-010](../decisions/010-interface-craft.md), [DR-263](../decisions/263-controls-for-a-parked-run.md)):
+
+- Explain that abandonment ends the engagement without recording a verdict and focus Keep.
+- Keep or Escape cancels back to that choice, and only confirmation submits the recovery [[run-view-129](#run-view-129)].
+
+#### run-view-205
+
+When Investigate is activated for a failed parked run [[run-view-204](#run-view-204)], the interface shall invoke exactly the separately named shell investigation the session summary published, together with the published identity of that run [[core-service-32](core-service.md#core-service-32)], revalidated and executed as the session's next turn [[core-service-98](core-service.md#core-service-98)] ([DR-263](../decisions/263-controls-for-a-parked-run.md)):
+
+- the investigation requests a read-only diagnosis from a model in that conversation, leaving the failure parked with no automatic retry.
+- its Boss turn retains the runtime's advertised label verbatim;
+- no verdict is recorded and no staged intent is dispatched or stamped [[core-service-47](core-service.md#core-service-47)], with any staged intent detached [[run-view-86](#run-view-86)];
+- the busy and refusal behavior remains that of the parked-run notice [[run-view-130](#run-view-130)].
 
 #### run-view-129
 
-When one of the parked-run notice's recovery controls is activated [[run-view-128](#run-view-128)], the run view shall run that control's own action as the session's next turn [[core-service-98](core-service.md#core-service-98)] ([DR-062](../decisions/062-ending-a-failed-workflow.md), [DR-075](../decisions/075-a-failure-says-what-and-what-now.md)):
+When the reader commits a recovery choice [[run-view-204](#run-view-204)], after confirmation for abandonment [[run-view-209](#run-view-209)], the run view shall run that control's own action as the session's next turn [[core-service-98](core-service.md#core-service-98)] ([DR-062](../decisions/062-ending-a-failed-workflow.md), [DR-075](../decisions/075-a-failure-says-what-and-what-now.md)):
 
-- the control names the recovery kind and the id of the action it draws, as the summary published it [[core-service-32](core-service.md#core-service-32)], the core resolving that name against what the opened run advertises [[core-service-98](core-service.md#core-service-98)];
-- the turn renders in the thread as the Boss's own message carrying that action's own label, so the conversation records what was asked;
+- the control names the recovery kind and the id of the action it draws, as the summary published it [[core-service-32](core-service.md#core-service-32)], the request also carrying the expected parked-run identity where published and the core resolving both against what the opened run advertises [[core-service-98](core-service.md#core-service-98)];
+- the turn renders in the thread as the Boss's own message carrying the runtime's label verbatim, so the conversation records what was asked;
 - the submission carries no intent dispatch and stamps none [[core-service-47](core-service.md#core-service-47)] — a staged intent detaches rather than riding it [[run-view-86](#run-view-86)].
 
 #### run-view-112
 
-When the parked-run notice's Drop control is activated and its inline confirm taken [[run-view-128](#run-view-128)] ([DR-010](../decisions/010-interface-craft.md) §4), the run view shall end that run as the session's next turn, sending one command and no other ([DR-062](../decisions/062-ending-a-failed-workflow.md), [DR-073](../decisions/073-letting-go-ends-the-parked-run.md)):
+When the reader confirms End run [[run-view-211](#run-view-211)], the interface shall end that run as the session's next turn with one command ([DR-263](../decisions/263-controls-for-a-parked-run.md)):
 
 | The session serves | The one command |
 | --- | --- |
-| an open intent | that intent's Drop verdict, which ends the parked run before recording it [[core-service-46](core-service.md#core-service-46)] — one ruling taken once |
-| no intent | the ending control, named by the id the summary published for it [[core-service-32](core-service.md#core-service-32)] [[core-service-98](core-service.md#core-service-98)], ending the run being the whole of the act, with nothing further recorded |
+| an open intent | that intent's dropped verdict naming the parked run, using its recorded trace or restored position [[core-service-32](core-service.md#core-service-32)] when the attention entry and session summary lack the identity. The core requires a matching identity and ends the run before recording the verdict [[core-service-46](core-service.md#core-service-46)] |
+| no intent | the ending control, naming the exact id and expected parked-run identity wherever the summary published them [[core-service-32](core-service.md#core-service-32)], executed after the core revalidates it [[core-service-98](core-service.md#core-service-98)] |
 
-- the turn the core runs renders in the thread as the Boss's own message carrying the ending's own label, so the conversation records that the Boss stopped it;
-- the submission carries no intent dispatch and stamps none [[core-service-47](core-service.md#core-service-47)] — a staged intent detaches rather than riding it [[run-view-86](#run-view-86)].
+- the turn renders as the Boss's own message with the runtime's ending label verbatim;
+- the submission carries no intent dispatch and stamps none [[core-service-47](core-service.md#core-service-47)], with any staged intent detached [[run-view-86](#run-view-86)].
 
 #### run-view-130
 
-While a command the parked-run notice sent is in flight [[run-view-129](#run-view-129)] [[run-view-112](#run-view-112)], the run view shall show the activated control's busy form in place without widening it, accept no further activation of any of its controls, and present the outcome only as the conversation reports it ([DR-010](../decisions/010-interface-craft.md) §3, §5, [DR-041](../decisions/041-chrome-that-fits.md)):
+While a command the parked-run notice sent is in flight [[run-view-129](#run-view-129)] [[run-view-112](#run-view-112)] [[run-view-205](#run-view-205)], the run view shall show the activated control's busy form in place without widening it, accept no further activation of any of its controls, and present the outcome only as the conversation reports it ([DR-010](../decisions/010-interface-craft.md) §3, §5, [DR-041](../decisions/041-chrome-that-fits.md)):
 
 - every control the notice draws is disabled while the core connection is down and while a turn is active;
 - a refused command shows its cause beside the notice with the transcript and draft preserved, as a refused composer submission does [[run-view-8](#run-view-8)];
@@ -539,7 +599,7 @@ While a command the parked-run notice sent is in flight [[run-view-129](#run-vie
 
 While the shown session carries a failure entry [[dashboard-1](dashboard.md#dashboard-1)] with no run of its standing parked on the Boss [[run-view-128](#run-view-128)], no turn in flight, and an ordinary Boss message continuing it [[core-service-32](core-service.md#core-service-32)], the run view shall stand a notice where the parked-run notice stands saying that the last turn failed and that a message picks it up, with the composer beneath it ([DR-066](../decisions/066-every-summons-has-a-door.md)):
 
-- the notice says why, in the catalogue's phrase for the cause the runtime attached to that failure, and the Boss step that cause carries, each omitted where the catalogue gives none [[run-view-147](#run-view-147)] ([DR-075](../decisions/075-a-failure-says-what-and-what-now.md));
+- the notice says why, in the catalogue's cause sentence for the failure the runtime reported, and the Boss step that cause carries, each omitted where the catalogue gives none [[run-view-147](#run-view-147)] ([DR-075](../decisions/075-a-failure-says-what-and-what-now.md));
 - nothing is stuck, so the notice carries no control of its own: the act is the composer's, and the notice is void wherever the composer is [[run-view-8](#run-view-8)];
 - the notice leaves when the entry does — the next Boss turn starting [[dashboard-4](dashboard.md#dashboard-4)].
 
@@ -740,7 +800,7 @@ When the session record stream delivers a captain turn result reporting an error
 
 #### run-view-187
 
-Where a playbook run stands in its recoverable failure state with the runtime's `aborted` cause — the Boss stopped it — the run view shall read that run as aborted rather than failed, in quiet colours, on its machine card [[run-view-61](#run-view-61)], its failure card [[run-view-147](#run-view-147)] — "/⟨command⟩ aborted at ⟨step⟩" — and its parked-run notice [[run-view-128](#run-view-128)] — "The /⟨command⟩ workflow is aborted." — the notice keeping the controls the session summary publishes for it, and shall show no failure line for the runtime's error repeating the turn's abort reason just before the turn's aborted line, where that reason is one the core stops a turn with — the Boss's abort or Spex closing — a runtime failure ending its turn with its own error keeping its line ([DR-160](../decisions/160-the-captain-dispatches-in-plain-sight.md)).
+Where a playbook run stands in its recoverable failure state with the runtime's `aborted` cause — the Boss stopped it — the run view shall read that run as aborted rather than failed, in quiet colours, on its machine card [[run-view-61](#run-view-61)], its failure card [[run-view-147](#run-view-147)] — "/⟨command⟩ aborted at ⟨step⟩" — and its parked-run notice [[run-view-128](#run-view-128)] — "/⟨command⟩ aborted at ⟨step⟩" — the notice keeping the controls the session summary publishes for it, and shall show no failure line for the runtime's error repeating the turn's abort reason just before the turn's aborted line, where that reason is one the core stops a turn with — the Boss's abort or Spex closing — a runtime failure ending its turn with its own error keeping its line ([DR-160](../decisions/160-the-captain-dispatches-in-plain-sight.md)).
 
 #### run-view-188
 
@@ -906,7 +966,7 @@ The tab strip shall show the current project's open sessions, working and idle a
 
 - the strip holds the sessions the reader has opened — the working set, not the archive, which the sidebar keeps [[run-view-67](#run-view-67)];
 - session tabs are titled by the session's first Boss turn (truncated; "new session" before the first turn) with the full prompt and start time in the tooltip — never by the project name, which the sidebar carries ([DR-011](../decisions/011-project-workspace.md));
-- tabs carry the shared attention signal [[dashboard-9](dashboard.md#dashboard-9)]: a red dot for a failure and an amber one for every other entry, standing on the active tab as well as a background one — showing a session clears what showing settles [[run-view-134](#run-view-134)], so a dot that stands is one the reader still owes — with the detail in the tab tooltip — a failure entry's tooltip carrying the catalogue's phrase for the cause that entry names [[run-view-147](#run-view-147)] [[dashboard-1](dashboard.md#dashboard-1)] ([DR-075](../decisions/075-a-failure-says-what-and-what-now.md)) — and the tab's accessible name ending in that entry's own words — "failed", "needs your reply", "needs your verdict", "unread turn" — so the dot is never the only channel, and a tab of history the core cannot continue says "history" ([DR-051](../decisions/051-runtime-held-for-a-turn.md));
+- tabs carry the shared attention signal [[dashboard-9](dashboard.md#dashboard-9)]: a red dot for a failure and an amber one for every other entry, standing on the active tab as well as a background one — showing a session clears what showing settles [[run-view-134](#run-view-134)], so a dot that stands is one the reader still owes — with the detail in the tab tooltip — a failure entry's tooltip carrying the catalogue's cause sentence for the failure that entry names [[run-view-147](#run-view-147)] [[dashboard-1](dashboard.md#dashboard-1)] ([DR-075](../decisions/075-a-failure-says-what-and-what-now.md)) — and the tab's accessible name ending in that entry's own words — "failed", "needs your reply", "needs your verdict", "unread turn" — so the dot is never the only channel, and a tab of history the core cannot continue says "history" ([DR-051](../decisions/051-runtime-held-for-a-turn.md));
 - each tab's close control files the session out of the working set, stopping nothing and confirming nothing ([DR-029](../decisions/029-session-history-home.md)), and after a tab closes focus moves to a neighboring tab, never to the document body;
 - the strip scrolls horizontally when tabs overflow, keeps the new-task control — a plus glyph and a visible name identifying the task composer, with the same destination in its accessible name and tooltip ([DR-041](../decisions/041-chrome-that-fits.md)) — reachable, exposes tab-list semantics, and keeps the active tab scrolled into view; choosing it opens the composer but does not submit a task;
 - the strip has one Tab stop — the active tab — and Arrow Left, Arrow Right, Home, and End move focus between session tabs, the new-session control, and the pinned tabs without activating any;
@@ -992,14 +1052,16 @@ When the composer's add-to-Up-next action is activated, the Boss composer shall 
 
 When Start is activated on a queued intent, the run view shall stage the intent's text into the project's composer, focused — the current conversation's [[core-service-93](core-service.md#core-service-93)], or the Captain home's where the project has none — under a visible chip carrying the intent's title, and the chip governs what a send stamps ([DR-035](../decisions/035-intent-ledger.md), [DR-051](../decisions/051-runtime-held-for-a-turn.md)):
 
+- the current interrupted conversation remains the staging target even when it is not continuable, with or without an older continuable session, following the core's choice excluding `runsOn` sessions even while live and external writers from the non-live fallback [[core-service-93](core-service.md#core-service-93)], and staging preserves its recovery controls and draft [[run-view-110](#run-view-110)] without creating a session, resending saved input or dispatching a turn;
 - emptying the composer or dismissing the chip detaches the intent, and a send then stamps nothing — the intent simply stays queued;
 - sending with the chip attached passes the intent's id with the Boss submission [[core-service-5](core-service.md#core-service-5)];
 - while the submission waits in the composer queue [[run-view-8](#run-view-8)], the chip rides the pending bubble [[run-view-38](#run-view-38)] and the intent stays queued until its turn starts.
 
 #### run-view-87
 
-When a dispatched intent's final turn ends finished, the run view shall render the intent's delivery card at that turn's end in the Captain thread — a first-class settled card carrying the intent's title, its provenance chip where the intent carries a source, a run-stats line, and a primary Confirm control with Drop beside it ([DR-035](../decisions/035-intent-ledger.md)):
+While a dispatched intent stands finished [[core-service-49](core-service.md#core-service-49)], the run view shall render the intent's delivery card at the end of its attributed turns in the Captain thread — a first-class settled card carrying the intent's title, its provenance chip where the intent carries a source, a run-stats line, and a primary Confirm control ([DR-035](../decisions/035-intent-ledger.md)):
 
+- beside Confirm, offer Drop only when the intent has no parked run. A parked follow-up instead takes End run with the same ownership, recovery and history restrictions as the working line [[run-view-113](#run-view-113)], the retained-work line [[run-view-210](#run-view-210)] and inline confirmation [[run-view-211](#run-view-211)]. The confirmed ending targets the linked run [[run-view-112](#run-view-112)]. A refusal leaves the card open with the reason.
 - the run-stats line folds from the intent's own turns — its review rounds foremost, omitted when zero, then its turn count and its elapsed time from dispatch to the last turn's end, in the duration vocabulary [[run-view-145](#run-view-145)] — so the verdict is informed before the click;
 - the provenance chip with a canonical URL is a link that opens outside the page — a new browsing context, with no referrer — so the session never navigates away, and the same chip is the one the bound turn's bubble wears [[run-view-89](#run-view-89)];
 - the card says visibly that a follow-up message continues the intent only while it is the newest open dispatched intent owning the conversation [[run-view-90](#run-view-90)]; a successor admitted by clean settlement leaves this card and its verdict controls in place ([DR-077](../decisions/077-up-next-is-a-committed-queue.md));
@@ -1007,7 +1069,7 @@ When a dispatched intent's final turn ends finished, the run view shall render t
 - the visible Start label stays short while its accessible name identifies that queued intent ([DR-041](../decisions/041-chrome-that-fits.md));
 - only when the project queue holds no row does the card resolve into the inline add affordance;
 - the resolved row's queued-intent title and its standing phrase share its sole shrinkable text region and one line at and above the `@md` container step, each truncating with its full text in its title; below `@md` the phrase takes its own line within that region, while the `Queued` mark and available Start remain visible ([DR-041](../decisions/041-chrome-that-fits.md));
-- in an ended session the card replays identically from the stored fold [[run-view-14](#run-view-14)], its verdict controls still live wherever the intent is open — the ruling reads no runtime state and the Dashboard row takes the same act [[dashboard-56](dashboard.md#dashboard-56)] — and any resolved-card Start or add is inert there, a new turn being what it needs.
+- in an ended session the card replays identically from the stored fold [[run-view-14](#run-view-14)], its independent verdicts still available on open intents as on the Dashboard [[dashboard-56](dashboard.md#dashboard-56)], and any resolved-card Start or add is inert there, a new turn being what it needs.
 
 #### run-view-88
 
@@ -1026,7 +1088,7 @@ While a Boss turn is bound to an intent, that turn's outgoing bubble [[run-view-
 
 #### run-view-90
 
-While a session's lane holds an open dispatched intent, the run view shall show a slim working line above the Boss composer naming that intent — the newest open intent, which owns the conversation — with Drop beside it [[run-view-113](#run-view-113)], so re-entry is answered where the eye lands ([DR-035](../decisions/035-intent-ledger.md)).
+While a session's lane holds an open dispatched intent, the run view shall show a slim working line above the Boss composer naming that intent — the newest open intent, which owns the conversation — with any available verdict or ending beside it [[run-view-113](#run-view-113)], so re-entry is answered where the eye lands ([DR-035](../decisions/035-intent-ledger.md)).
 
 #### run-view-134
 
@@ -1040,7 +1102,7 @@ While a session is the workspace's shown session with its transcript loaded [[ru
 
 #### run-view-91
 
-When the workspace opens a session from an attention entry [[dashboard-1](dashboard.md#dashboard-1)], the run view shall focus that entry's place in the thread ([DR-035](../decisions/035-intent-ledger.md)):
+When the workspace opens a session from an attention entry [[dashboard-1](dashboard.md#dashboard-1)], the run view shall focus that entry's place in the thread unless ownership, recovery or history-only access takes precedence for an interruption [[dashboard-3](dashboard.md#dashboard-3)] ([DR-035](../decisions/035-intent-ledger.md)):
 
 | The entry stands on | The focused place |
 | --- | --- |
@@ -1051,11 +1113,15 @@ When the workspace opens a session from an attention entry [[dashboard-1](dashbo
 
 #### run-view-113
 
-While the working line names an open intent [[run-view-90](#run-view-90)], the run view shall offer Drop on the line, which — behind an inline confirm, Drop or Keep, since work is underway ([DR-010](../decisions/010-interface-craft.md) §4) — closes that intent dropped over the protocol while the turn keeps running ([DR-035](../decisions/035-intent-ledger.md)):
+While the working line names an open intent [[run-view-90](#run-view-90)], the run view shall offer the action permitted for that intent ([DR-263](../decisions/263-controls-for-a-parked-run.md)):
 
-- the outcome — the drop, or the refusal with its reason — announces in a status line where the working line stood, lasting six seconds;
-- Keep returns focus to the control; a drop hands it to the enabled composer, or to its outcome notice while input is disabled, once the line has left with its control ([DR-010](../decisions/010-interface-craft.md) §6);
-- while its outcome has continuously retained focus, the handoff reaches the composer when input becomes enabled, or before the notice expires if input is already enabled; if the notice expires while input is disabled, ordinary readiness hands body focus to the composer [[run-view-8](#run-view-8)]; a control the reader chose meanwhile retains focus through readiness and expiry.
+- with a parked run in the intent's turns [[core-service-46](core-service.md#core-service-46)], external ownership [[run-view-125](#run-view-125)], uncertainty [[run-view-110](#run-view-110)] or history the core cannot continue [[run-view-33](#run-view-33)] precludes both End run and Drop until resolved.
+- with an available parked run, End run uses the same retained-work line [[run-view-210](#run-view-210)], confirmation [[run-view-211](#run-view-211)] and single close as the notice [[run-view-112](#run-view-112)].
+- with no attributed park, confirming Drop records the dropped verdict [[core-service-46](core-service.md#core-service-46)], leaving an active turn running, while Keep sends nothing;
+- the outcome or refusal with its reason announces in a status line where the working line stood, lasting six seconds;
+- Keep returns focus to the control, and success hands it to the enabled composer or to its outcome notice while input is disabled, once the line has left with its control;
+- while its outcome continuously retains focus, the handoff reaches the composer as input becomes enabled or before the notice expires if input is already enabled, with ordinary readiness taking body focus if the notice expires while input is disabled [[run-view-8](#run-view-8)];
+- a control the reader chose meanwhile retains focus through readiness and expiry.
 
 #### run-view-114
 
@@ -1288,7 +1354,7 @@ While a replayed fixture stream holds a turn active, when the abort control is a
 When fixture turn and question states, real record-folded turns and deferred submission outcomes reach the rendered run view, integration verification shall assert the composer behavior through these cases:
 
 - an active turn disables input and preserves its draft, a stale busy submission is refused without queueing, and settlement re-enables input even when a question arrived first [[run-view-8](#run-view-8)];
-- question arrival, settlement, and a pending submission's success or refusal preserve another control's focus selected by the reader [[run-view-8](#run-view-8)];
+- question arrival, an interrupted turn appearing in place, settlement, and a pending submission's success or refusal preserve the reader's selected control and draft selection [[run-view-8](#run-view-8)];
 - settlement and submission completion return unclaimed focus to the available composer, preserving its draft and selection [[run-view-8](#run-view-8)];
 - a surviving agent-editor control keeps focus through settlement, and explicit new-conversation arrival still focuses the composer [[run-view-8](#run-view-8)].
 
@@ -1367,21 +1433,25 @@ The test suite shall assert first-hour failures surface at hand:
 
 Where a replayed fixture stream ends with a playbook run standing parked on the Boss [[run-view-14](#run-view-14)], the test suite shall assert the parked-run notice:
 
-- the thread draws that failure as a card in the bare status line's place, its what line naming the run's command and the step it left in human words, its why line the catalogue's phrase for the fixture's own cause with its paths, its what-now line the Boss step and the published no-op's standing, and the runtime's message with the raw state in its tooltip [[run-view-147](#run-view-147)] [[run-view-2](#run-view-2)];
+- the thread draws that failure as a card in the bare status line's place, its what line naming the run's command and failed step in human words, its why line one plain catalogue cause sentence with the fixture's paths, its what-now line an actionable Boss step and the published no-op's standing, no inert Report it remedy, and the runtime's message with the raw state in its tooltip [[run-view-147](#run-view-147)] [[run-view-2](#run-view-2)];
 - later recovery, a successful different run, and another failure in the same or a different run preserve each historical card's original command and step, with current control standings confined to the current failure park; a failure recorded before any run remains unnamed after a run appears [[run-view-147](#run-view-147)];
-- the notice stands between the Captain pane and the composer, naming the parked workflow by its command in key phrases with the raw state in its title, saying why the run failed and what to do about it, while a run no configured playbook claims names no command and carries its playbook id in that title instead [[run-view-128](#run-view-128)];
-- the notice draws one control per action the fixture summary publishes, in the summary's order and each in the action's own label, with the no-op among them visible, disabled, and carrying its phrased reason in its tooltip and in the what-now line, and Drop's tooltip carrying the published ending's own label [[run-view-128](#run-view-128)];
-- a published action whose label runs long draws a control holding no width of its own open and a label set to ellipse at that control's width, the whole of the label in the control's tooltip, while Drop holds its own width beside it [[run-view-128](#run-view-128)];
-- a summary publishing one retry, six resumes and an ending draws the retry in the row and, beside Drop, one collapsed "Resume from an earlier step…" control and no resume; opened, it lists the six in the summary's order, each in its whole label set to wrap rather than ellipse, the list bounded to scroll, and activating one dispatches exactly one control naming that resume's id [[run-view-128](#run-view-128)] [[run-view-129](#run-view-129)];
-- the same fixture whose summary publishes no controls draws Drop alone, no recovery, and names the composer as the way on [[run-view-128](#run-view-128)];
-- a fixture whose run waits for a Boss reply carries Drop with no recovery control beside it, the composer standing as that park's other door [[run-view-128](#run-view-128)];
-- activating a recovery control dispatches exactly one control over the protocol naming the recovery kind and that action's own id — not the first the run advertises — which then renders as a Boss bubble carrying that action's own label, while a staged intent detaches and no intent id rides it [[run-view-129](#run-view-129)];
-- activating Drop asks its confirm first — backing out sends nothing — and then sends exactly one command: for a fixture serving an open intent that intent's close as dropped and no control, the ending riding it, and for one serving none exactly one ending control naming the published ending's id and no close [[run-view-112](#run-view-112)];
-- while a command is in flight the activated control shows its busy form under the width rule it held at rest and no control of the notice can be activated; a refused command shows its cause beside the notice, which stands, with the transcript and draft intact [[run-view-130](#run-view-130)];
+- the notice stands between the Captain pane and the composer, naming the same command and failed step as the card, with one plain catalogue cause sentence and only an actionable remedy, while an unclaimed run names no invented command or step and keeps its playbook id and raw state in the title [[run-view-128](#run-view-128)];
+- the row draws primary Retry, advertised Investigate, More options where needed, then End run, with equal button sizes [[run-view-204](#run-view-204)] and the line preserving commits, branch and conversation [[run-view-210](#run-view-210)].
+- a sole blocked or no-op retry remains visible as disabled Retry with its plain reason, and neither click nor keyboard sends a command [[run-view-204](#run-view-204)].
+- both choice lists open singly beneath the row, focus the first enabled choice or the list when all are disabled, support arrows and Enter, return focus on Escape or toggling and preserve the clicked control's focus on outside dismissal [[run-view-208](#run-view-208)].
+- one retry keeps its full long advertised label below the row and in Retry's title, while several retries draw Retry… and list every distinct full label and standing [[run-view-208](#run-view-208)] in advertised order, with no choice made on opening and no Retry where none is advertised [[run-view-204](#run-view-204)];
+- a summary publishing reconciliation, abandonment and six earlier-step resumes lists them behind More options in advertised order, identifying resumes visibly and audibly as earlier steps, with whole wrapped labels and scrolling at the bound [[run-view-208](#run-view-208)], while no-op and blocked entries remain visible and disabled with plain reasons [[run-view-204](#run-view-204)];
+- the same fixture whose summary publishes no controls draws End run alone, no recovery or investigation, and names the composer as the way on [[run-view-128](#run-view-128)] [[run-view-204](#run-view-204)];
+- a question park carries End run and the composer without recovery or investigation [[run-view-128](#run-view-128)], and its explanation and confirmation name End run [[run-view-207](#run-view-207)] with commits, branch and conversation kept visible before and during confirmation [[run-view-210](#run-view-210)].
+- committing a single Retry, a later retry choice or a More options entry sends exactly one control naming the recovery kind, that action's exact id and the published expected run identity, rendering the runtime label verbatim in a Boss bubble, while a staged intent detaches and no intent id rides it [[run-view-129](#run-view-129)];
+- activating End run with either choice list open closes the list before confirmation [[run-view-211](#run-view-211)]. The confirmation states finality and any linked dropped verdict with the preservation line visible [[run-view-210](#run-view-210)], Keep focused and Keep or Escape returning focus to End run without sending [[run-view-211](#run-view-211)]. Confirmation sends one close-as-dropped command for the linked intent or one exactly named ending for a session serving none, each carrying the expected run identity wherever published, and the resulting Boss turn retaining the runtime label verbatim [[run-view-112](#run-view-112)].
+- while a command is in flight the activated control keeps its equal size in busy form and no control of the notice can be activated; a refused command shows its cause beside the notice, which stands, with the transcript and draft intact [[run-view-130](#run-view-130)]. A refused ending returns focus to End run [[run-view-211](#run-view-211)].
+- neither a commit nor a Captain message creates a delivery control, and unadvertised Retry or Investigate stays absent [[run-view-204](#run-view-204)];
 - a fixture whose stream then reports the run leaving its failure state removes the notice, one whose stream reports the run ended removes it too, and one whose next turn only answers leaves it standing [[run-view-130](#run-view-130)];
 - a fixture run calling its player when its writer stopped, then restored as a real core streams it — the marker, the report started again under the lost turn's id and message, and a recorded position holding the run in its failure state with no traced move — draws that run failed with no call running on its card or its lane, the saved message once, and a failure card at the position's place whose what line names the step it left and whose why line phrases the position's cause, and stands the notice saying the same why with the summary's controls under the Captain's report [[run-view-74](#run-view-74)] [[run-view-110](#run-view-110)] [[run-view-147](#run-view-147)] [[run-view-128](#run-view-128)];
 - a recorded position holding a run already parked in its failure state draws no second card, the notice keeping the cause the stop reported [[run-view-147](#run-view-147)];
 - a recorded position holding no run settles that run's card unfinished and stands no notice [[run-view-74](#run-view-74)], and one holding a run's pending question raises the wait for its asker while one holding none clears a standing wait [[run-view-9](#run-view-9)];
+- with the park linked to an open intent, uncertainty, external ownership or history-only access leaves neither End run nor Drop on its working line [[run-view-113](#run-view-113)], and all interface copy calls give-up End run, including explanations, tooltips and accessible names [[run-view-207](#run-view-207)].
 - the same fixture marked uncertain shows the interrupted-turn controls and no parked-run notice [[run-view-128](#run-view-128)] [[run-view-110](#run-view-110)], and marked externally owned shows neither [[run-view-125](#run-view-125)].
 
 #### run-view-133
@@ -1421,12 +1491,12 @@ While a replayed fixture stream holds a live session, when text is typed and the
 
 #### run-view-93
 
-Where a fixture project holds a manually startable queued intent and an idle continuable session, the test suite shall assert the staging flow:
+Where fixture projects hold a manually startable queued intent and a current conversation that is idle and continuable or interrupted with a recovery boundary and not continuable, with and without an older continuable conversation and with newer sessions assigned to another runtime even while live or a non-live session with an external writer, when Start is activated, the integration suite shall verify staging into the project's current conversation:
 
-- activating Start stages the intent's text into the session's composer, focused, under a chip carrying the intent's title [[run-view-86](#run-view-86)];
-- emptying the composer detaches the chip, and a subsequent send carries no intent id [[run-view-86](#run-view-86)];
-- staging again and sending passes the intent's id with the submission [[run-view-86](#run-view-86)];
-- while a fixture turn is active, an already saved queued submission carrying an intent renders with the chip riding its pending bubble [[run-view-86](#run-view-86)] [[run-view-38](#run-view-38)].
+- the intent's text and title chip appear in that conversation's focused composer, excluding the assigned-elsewhere and externally owned sessions from selection [[run-view-86](#run-view-86)];
+- interrupted cases retain the recovery controls and staged draft, create no session, resend no saved input and dispatch no turn, including after restoration settles [[run-view-86](#run-view-86)] [[run-view-110](#run-view-110)];
+- emptying the composer detaches the chip and a subsequent send carries no intent id, while staging again and sending after recovery or in an idle conversation passes the intent's id [[run-view-86](#run-view-86)];
+- an already saved queued submission carrying an intent during an active fixture turn keeps its chip on the pending bubble [[run-view-86](#run-view-86)] [[run-view-38](#run-view-38)].
 
 #### run-view-94
 
@@ -1434,8 +1504,10 @@ Where a replayed fixture stream dispatches a queued intent whose turn then ends 
 
 - the bound turn's bubble wears the intent's source chip, and a trailing line repeating the source's URL leaves the bubble [[run-view-89](#run-view-89)];
 - while the intent is open, the working line above the composer names it [[run-view-90](#run-view-90)];
-- Drop on the working line asks the inline confirm — Keep leaves the intent open with focus back on the control; Drop sends the close command as dropped, the line leaves with the outcome announced where it stood and focus in the enabled composer or the outcome notice while busy, then in the composer when input becomes available only if the notice retained focus; choosing a lane control before that handoff preserves it; a refused drop keeps the line and names the refusal [[run-view-113](#run-view-113)];
-- the delivery card at the final turn's end carries the intent's title, its provenance chip, its review rounds, turn count, and elapsed time, a primary Confirm with Drop beside, and the visible follow-up note [[run-view-87](#run-view-87)];
+- with no parked run, Drop on the working line asks its inline confirm, Keep leaves it open with focus back on the control, success sends one close-as-dropped command and hands focus to the enabled composer or its outcome notice, readiness taking focus from that notice only while it retains focus, another chosen control keeping focus and a refusal preserving the line with its reason [[run-view-113](#run-view-113)];
+- with a failed or question-parked run, the working line reads End run and uses the same finality, linked dropped verdict, Keep and one-command ending as the notice [[run-view-113](#run-view-113)] [[run-view-112](#run-view-112)];
+- after a stopped follow-up, the delivery card keeps Confirm and offers End run or shows the restriction, with no Drop. The card and the notice both confirm before ending the same linked run. A refusal preserves the card with the reason [[run-view-87](#run-view-87)] [[run-view-112](#run-view-112)] and returns focus to End run [[run-view-211](#run-view-211)].
+- the delivery card for work with no park carries the intent's title, its provenance chip, its review rounds, turn count, and elapsed time, a primary Confirm with Drop beside, and the visible follow-up note [[run-view-87](#run-view-87)];
 - while a clean-settlement successor runs, the earlier card retains Confirm and Drop, loses its follow-up note, and confirming it neither starts another turn nor changes the successor's attribution [[run-view-87](#run-view-87)];
 - giving a verdict sends a close command over the protocol and resolves the card in place into the project's next queued intent carrying `Queued` and its published scheduling phrase, with Start only in a manual-ready fixture and its accessible name identifying that intent [[run-view-87](#run-view-87)];
 - with an empty fixture queue, the card resolves into the inline add affordance instead [[run-view-87](#run-view-87)];
@@ -1447,14 +1519,25 @@ Where fixture projects hold queues whose next intents span the published schedul
 
 - every next card names its intent with `Queued` and counts the rest beside the task-start guidance [[run-view-88](#run-view-88)];
 - a manual-ready next carries Start whose accessible name identifies that intent, and activation stages the intent under its chip into the current conversation's composer when one exists and otherwise into the home composer [[run-view-88](#run-view-88)] [[run-view-86](#run-view-86)];
-- a next behind active work reads `after current work`, one behind a question park reads `waiting — your reply`, and one behind a parked failure reads `waiting — current work failed` with its catalogue phrase, each with no Start [[run-view-88](#run-view-88)];
+- a next behind active work reads `after current work`, one behind a question park reads `waiting — your reply`, and one behind a parked failure reads `waiting — current work failed` with its full catalogue cause sentence, each with no Start [[run-view-88](#run-view-88)];
 - an unparked failure reads `waiting — previous work failed` and a stopped turn reads `waiting — previous work stopped`, each with Start [[run-view-88](#run-view-88)];
 - Remove on a manual-ready head closes it dropped on the click — the Undo line taking focus from a keyboard activation and lapsing untouched after a pointer one — the card stands on that line alone once no next is served, and Undo re-queues the same text and provenance at the head with the restored intent's Start focused [[run-view-114](#run-view-114)];
 - Remove remains available on an `after-current-work` head with no Start, and Undo restores that same standing with focus on Remove [[run-view-114](#run-view-114)].
 
 #### run-view-96
 
-Where fixture streams hold one intent standing on a pending question, one holding an unacknowledged failure — recorded naming its turn, and recorded naming none while that turn was open, as earlier cores recorded their own — one finished awaiting its verdict, and an unowned session's failure recorded between turns, when each session is opened from its attention entry, the test suite shall assert the run view focuses the question's bubble, the failure's line, and the delivery card respectively, with the between-turn failure focusing its onset's line from its Dashboard entry even when a later error appears in the thread [[run-view-91](#run-view-91)].
+Where fixture streams cover the following entries, when each session opens from its attention entry, the test suite shall assert the first applicable focus destination:
+
+| Entry | Focus |
+| --- | --- |
+| Interruption under an external writer, even with an uncertain turn | ownership notice [[run-view-91](#run-view-91)] [[run-view-125](#run-view-125)] |
+| Interruption with an uncertain turn, even with a surviving park or a chip retained from an earlier Start | Restore [[run-view-91](#run-view-91)] [[run-view-110](#run-view-110)] |
+| Interruption in history the core cannot continue | the notice with the core's reason [[run-view-91](#run-view-91)] [[run-view-33](#run-view-33)] |
+| Intent awaiting an answer | the question's incoming bubble [[run-view-91](#run-view-91)] |
+| Intent with an unacknowledged failure, recorded with its turn id or without one while the turn was open | the failure's line [[run-view-91](#run-view-91)] |
+| Unbound session's failure recorded between turns, with a later error in the thread | the original onset's line [[run-view-91](#run-view-91)] |
+| Finished intent awaiting a verdict | the delivery card [[run-view-91](#run-view-91)] |
+| Unread turn | the end of that turn [[run-view-91](#run-view-91)] |
 
 #### run-view-137
 
@@ -1463,8 +1546,18 @@ Where a fixture holds a session whose last turn finished before the client learn
 - showing that session sends the marker naming the fold's own summoning turn, so an entry raised before the client connected clears with no live record arriving;
 - a session listed in the sidebar, subscribed, or held in a background tab is never marked, and neither is a pinned tab that is no conversation;
 - a fold naming no unread turn for the shown session sends nothing, so a turn in flight is never marked, and the marker is sent once per fold rather than on every render;
-- a session carrying a failure entry with no run parked stands the pick-it-up notice above its composer, carrying the catalogue's phrase for the cause its stream reported and that cause's Boss step [[run-view-135](#run-view-135)] [[run-view-147](#run-view-147)], which a parked run's own notice replaces [[run-view-135](#run-view-135)];
+- a session carrying a failure entry with no run parked stands the pick-it-up notice above its composer, carrying the catalogue's cause sentence for the failure its stream reported and that cause's Boss step [[run-view-135](#run-view-135)] [[run-view-147](#run-view-147)], which a parked run's own notice replaces [[run-view-135](#run-view-135)];
 - a player's permission request renders as its own line in that player's pane and raises no mark on the tab, the sidebar row, or the badge, and a recorded approval request reads as history naming its tool with the native reason where one was given [[run-view-136](#run-view-136)].
+
+#### run-view-206
+
+Where the run view and real core serve failed parks with a separately advertised shell investigation, an absent investigation, a stale run identity or a stale action, when the reader activates the advertised investigation, the integration suite shall verify the investigation case matrix:
+
+- the shown row offers Investigate only for the advertised failed park, with no investigation for absent publication or a question park [[run-view-204](#run-view-204)] [[run-view-128](#run-view-128)];
+- one request names the investigation and published expected run identity, and its accepted turn keeps the runtime label verbatim and returns read-only model output to the same session, with the failed park standing and no automatic retry [[run-view-205](#run-view-205)];
+- a staged intent detaches, no dispatch or verdict request is sent, and busy state prevents duplicate activation [[run-view-205](#run-view-205)] [[run-view-130](#run-view-130)];
+- a stale run or no-longer-advertised investigation is refused with its cause, leaving the notice, transcript and draft intact [[run-view-205](#run-view-205)] [[run-view-130](#run-view-130)];
+- the served-page journey over a real shell and a failing substitute player verifies omission when the shell offers no investigation. Where offered, Investigate returns the substitute model's diagnosis to the same conversation with the failure still parked [[run-view-205](#run-view-205)].
 
 ### Protocol Boundary Coverage
 
@@ -1481,7 +1574,7 @@ When an integration suite presents active and unprovable external ownership, it 
 Where the runtime's closed failure-code list is read at its boundary, the test suite shall assert that the failure catalogue phrases every code that list holds [[run-view-147](#run-view-147)] ([DR-075](../decisions/075-a-failure-says-what-and-what-now.md)):
 
 - the list under test is the runtime's own export reaching the interface through that boundary, never a copy the interface keeps, so the catalogue is never held against itself ([DR-241](../decisions/241-reviewable-builtin-gears.md));
-- each code has a row whose phrase is non-empty for a sample evidence carrying every member any code reads, and for no evidence at all;
+- each code has a row with a non-empty plain cause sentence for complete sample evidence and for no evidence, with remedies limited to actionable steps and no inert Report it instruction [[run-view-147](#run-view-147)];
 - the catalogue holds no code the list does not, so a code that leaves the runtime leaves the catalogue with it;
 - a code outside the list, and a standing reason the catalogue has no phrase for, still read as their own identifiers in words;
 - an adapter message the runtime mapping knows reads in its plain phrase with the Boss step that mapping gives it, and one it does not reads as the message itself, bounded with an ellipsis and carrying no step.
@@ -1572,9 +1665,11 @@ Where the harness boots with the demo project registered, when the journey break
 
 #### run-view-115
 
-Where the harness renders a session with a dispatched queued intent through the served page or the real run view and intent store, when the reader drops it from the working line, the test suite shall verify the handoff:
+Where the harness renders a session with a dispatched queued intent through the served page or the real run view and intent store, when the reader takes the working line's verdict or ending control, the test suite shall verify the handoff:
 
-- the served-page journey with the demo project and scripted Captain asserts that the confirm names work underway and Keep returns focus to the control, and that Drop removes the line with the outcome announced in its place and focus in the enabled composer or the outcome notice while busy [[run-view-113](#run-view-113)];
+- the served-page journey with the demo project asserts Drop for a verdict without a parked run and uses the real Captain shell with substitute agents for failed and question parks. It verifies End run, the retained-work line [[run-view-210](#run-view-210)], cannot-resume finality and a linked dropped verdict on the ending, Keep returning focus to End run [[run-view-211](#run-view-211)], and success removing the line with the outcome announced in its place and focus in the enabled composer or the outcome notice while busy [[run-view-113](#run-view-113)] [[run-view-112](#run-view-112)];
+- the real run view sends the published run identity with the single close or unlinked ending [[run-view-112](#run-view-112)]. Escape cancels without sending and restores focus to End run [[run-view-211](#run-view-211)].
+- with no attention entry or cached controls, both the working line and the notice send the recorded run identity on confirmation [[run-view-112](#run-view-112)]. Refusal returns focus to the initiating End run button [[run-view-211](#run-view-211)].
 - the record-folded busy-turn cases assert that settlement hands notice focus to the enabled composer, expiry before settlement allows ordinary readiness to focus it, and another control the reader chose keeps focus through both settlement and expiry [[run-view-113](#run-view-113)] [[run-view-8](#run-view-8)].
 
 #### run-view-118
@@ -1609,7 +1704,7 @@ Where the harness boots with the demo project registered, the Captain configured
 
 #### run-view-105
 
-Where the harness boots with the demo project registered and carrying closed work, including a delivered intent closed by verdict whose card resolves into a long-titled queued next behind an unparked failure whose catalogue phrase carries a long path, the scripted Captain, the authoring fake with a passing stub `slc`, and ten further projects each holding a session parked on a player question, when fresh journeys cover each surface in cohesive groups — the Captain home, a session carrying reported active time for the Captain and a player, the Dashboard, the project's Overview, the Specs tab with the graph shown, the Playbooks tab, the Packages tab, the Playbooks surface, a playbook draft's workspace at rest after its compile, and Settings — at the widths 320, 480, 640, 800, 1024, and 1280 pixels, each at 800 and 400 pixels tall, with the sidebar collapsed and, from 480 pixels, open ([DR-041](../decisions/041-chrome-that-fits.md): the open sidebar is 224 pixels wide), and at 1280 pixels the Captain pane is dragged to its floor, while a separate fresh registered demo-project journey completes a scripted turn, then at 1280 pixels collapses the session's other lanes and drags its vertical split from a roomy measured-player pane to that pane's floor first at rest and then with that player's next call held until aborted, the test suite shall assert fit through the page, naming every offending element:
+Where the harness boots with the demo project registered and carrying closed work, including a delivered intent closed by verdict whose card resolves into a long-titled queued next behind an unparked failure whose catalogue sentence carries a long path, the scripted Captain, the authoring fake with a passing stub `slc`, and ten further projects each holding a session parked on a player question, when fresh journeys cover each surface in cohesive groups — the Captain home, a session carrying reported active time for the Captain and a player, the Dashboard, the project's Overview, the Specs tab with the graph shown, the Playbooks tab, the Packages tab, the Playbooks surface, a playbook draft's workspace at rest after its compile, and Settings — at the widths 320, 480, 640, 800, 1024, and 1280 pixels, each at 800 and 400 pixels tall, with the sidebar collapsed and, from 480 pixels, open ([DR-041](../decisions/041-chrome-that-fits.md): the open sidebar is 224 pixels wide), and at 1280 pixels the Captain pane is dragged to its floor, while a separate fresh registered demo-project journey completes a scripted turn, then at 1280 pixels collapses the session's other lanes and drags its vertical split from a roomy measured-player pane to that pane's floor first at rest and then with that player's next call held until aborted, the test suite shall assert fit through the page, naming every offending element:
 
 - the page never scrolls sideways, and no element outside a sideways-scrolling canvas is wider than its box [[run-view-106](#run-view-106)] [[run-view-107](#run-view-107)] [[run-view-48](#run-view-48)];
 - the page never scrolls vertically, no scrolling box ends past the bottom of the viewport, and no positioned element lies past it with no scrolling box containing it — at either height, and again after the window is made short and tall within one page life [[run-view-119](#run-view-119)];
@@ -1628,8 +1723,8 @@ Where the harness boots with the demo project registered and carrying closed wor
 
 Where the harness boots with the demo project registered and a scripted workflow that parks on a player's question, the test suite shall assert that park's door through the page [[run-view-128](#run-view-128)]:
 
-- the notice appears naming the waiting workflow by its command with the raw state in its title, carrying Drop and no Retry, above a composer that still names the player it replies to [[run-view-128](#run-view-128)] [[run-view-9](#run-view-9)];
-- Drop's confirm backs out having sent nothing, and an ending the opened run cannot satisfy refuses with its cause, leaving the notice and the question standing [[run-view-130](#run-view-130)] [[run-view-112](#run-view-112)] — the served harness opens a continued session with no engagement restored, so a successful ending is not this lane's to prove;
+- the notice names the waiting workflow by its command with the raw state in its title, carrying End run [[run-view-207](#run-view-207)] with its retained-work line [[run-view-210](#run-view-210)] and no recovery or investigation, above a composer that still names the player it replies to [[run-view-128](#run-view-128)] [[run-view-9](#run-view-9)];
+- cancelling End run sends nothing [[run-view-211](#run-view-211)], and an ending the opened run cannot satisfy refuses with its cause, leaving the notice and the question standing [[run-view-130](#run-view-130)] [[run-view-112](#run-view-112)] — the served harness opens a continued session with no engagement restored, so a successful ending is not this lane's to prove;
 - answering in the composer leaves the park and takes the notice with it [[run-view-130](#run-view-130)].
 
 #### run-view-121
@@ -1659,7 +1754,12 @@ Where the harness boots with the demo project registered, when the journey leave
 
 #### run-view-132
 
-Where the harness boots with the demo project registered and a scripted workflow that parks in its recoverable failure state with no control captured for it, the test suite shall assert the Drop-alone round trip through the page [[run-view-128](#run-view-128)]: the notice appears naming the failed workflow by its command with the raw state in its title, and stands through the turn's settlement [[run-view-128](#run-view-128)], the settled turn leaving the state chip reading the failure in red with the parked run's state in its tooltip rather than the Captain shell's rest state [[run-view-59](#run-view-59)], the notice drawing no recovery and naming the composer as the way on [[run-view-128](#run-view-128)], a control the opened run cannot satisfy refusing with its cause, leaving the notice, the transcript and the composer intact, and Drop's confirm backing out having sent nothing [[run-view-130](#run-view-130)] [[run-view-112](#run-view-112)]; and that at a 320-pixel viewport with the rail collapsed [[run-view-71](#run-view-71)] every control the notice draws sits under its words, none overlapping them nor each other nor leaving the notice's box [[run-view-128](#run-view-128)], with the page still not scrolling sideways [[run-view-119](#run-view-119)] ([DR-041](../decisions/041-chrome-that-fits.md): a simulated document cannot measure layout).
+Where the harness boots with the demo project registered and a scripted workflow that parks in its recoverable failure state with no captured control, the test suite shall assert the End run round trip without published controls through the page:
+
+- the notice names the failed command and step with its raw state in the title and stands through settlement, carrying End run with no recovery or investigation and naming the composer as the way on [[run-view-128](#run-view-128)] [[run-view-204](#run-view-204)];
+- the settled chip still reads the leaf's failure in red with its own state in the tooltip [[run-view-59](#run-view-59)];
+- Keep sends nothing [[run-view-211](#run-view-211)], and an ending the opened run cannot satisfy reports its cause with the notice, transcript and draft intact [[run-view-112](#run-view-112)] [[run-view-130](#run-view-130)];
+- at 320 pixels with the rail collapsed in both interface languages, End run [[run-view-207](#run-view-207)] and its retained-work line [[run-view-210](#run-view-210)] fit inside the notice without overlap or sideways page scrolling [[run-view-204](#run-view-204)] [[run-view-119](#run-view-119)].
 
 #### run-view-193
 
@@ -1667,25 +1767,26 @@ Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-
 
 - while both proposals run, two chips name coder and reviewer each with "Propose a design", the `decide` card holds both proposal steps with their players' marks running, and activating the reviewer's chip brings its lane into view [[run-view-37](#run-view-37)] [[run-view-185](#run-view-185)];
 - once the run finishes, every call has its delegation and return line, the coder's code-step return line naming the commit the project's repository holds at HEAD, and the coder's lane names "decide › Merge the proposals", whose activation lights its delegation line [[run-view-178](#run-view-178)] [[run-view-184](#run-view-184)] [[run-view-186](#run-view-186)];
-- in a second session whose reviewer's proposal the Boss aborts, the card, the chip and the notice read aborted and no control reads "Retry" of its own making [[run-view-187](#run-view-187)].
+- in a second session whose reviewer's proposal the Boss aborts, the card, the chip and the notice read aborted and Retry appears only for an advertised retry [[run-view-187](#run-view-187)] [[run-view-204](#run-view-204)].
 
 #### run-view-149
 
-Where the harness boots the served shell with the demo project registered and a substitute coder that commits its phase and leaves a file uncommitted, so the runtime parks the run it started over that residual and really advertises its controls, the test suite shall assert the published-control round trip through the page ([DR-241](../decisions/241-reviewable-builtin-gears.md)):
+Where the harness boots the served shell with the demo project registered and a substitute coder that commits its phase and leaves a file uncommitted, the test suite shall verify the notice through the page for both repository outcomes:
 
-- the notice names the failed workflow by its command and says why in the catalogue's phrase for the cause the runtime attached, carrying the residual's own path [[run-view-128](#run-view-128)] [[run-view-147](#run-view-147)];
-- it draws one control per advertised action in the action's own label, the reconciliation the runtime reports as a no-op visible and disabled with its phrased reason in its tooltip and in the what-now line, the abandonment beside it activatable, and Drop's tooltip carrying the ending the shell advertised [[run-view-128](#run-view-128)];
-- at a 320-pixel viewport with the rail collapsed [[run-view-71](#run-view-71)] every control it drew, each in the runtime's own label, sits under its words and inside the notice's box [[run-view-128](#run-view-128)], with the page still not scrolling sideways [[run-view-119](#run-view-119)] ([DR-041](../decisions/041-chrome-that-fits.md): a simulated document cannot measure layout);
-- activating the abandonment runs it as the next turn, which lands in the thread under that action's own label and leaves the notice with the park, no refusal reported [[run-view-129](#run-view-129)] [[run-view-130](#run-view-130)].
+- with a residual file, the notice names the failed command and step and phrases the cause in one catalogue sentence carrying the residual's own path [[run-view-128](#run-view-128)] [[run-view-147](#run-view-147)];
+- with a pending deletion undone by the coder, the notice names the lost change and its path [[run-view-147](#run-view-147)] and offers the unresolved attempt’s controls [[run-view-204](#run-view-204)]:
+  - More options holds reconciliation and abandonment in advertised order with neither Retry nor another primary action [[run-view-204](#run-view-204)]. Reconciliation is visible and disabled with its plain reason when advertised as a no-op, and reachable by arrow key when ready [[run-view-208](#run-view-208)]. Abandonment remains available.
+  - at 320 pixels with the rail collapsed in both interface languages, the short equal buttons remain ordered inside the notice and the opened list wraps whole labels [[run-view-208](#run-view-208)] without overlap or sideways page scrolling [[run-view-204](#run-view-204)] [[run-view-119](#run-view-119)];
+  - selecting abandonment shows its whole label and the consequence of ending without a verdict, with Keep focused and Keep or the first Escape returning to the choice without a command [[run-view-209](#run-view-209)]. A second Escape closes the list and focuses More options [[run-view-208](#run-view-208)]. Reopening and confirming runs one next turn whose Boss message retains that action's label verbatim and removes the notice only after the park leaves [[run-view-129](#run-view-129)] [[run-view-130](#run-view-130)].
 
 #### run-view-165
 
-Where the harness boots the served shell with the demo project registered and a substitute coder whose call fails, so the runtime parks the run it started in its failure state and really advertises a retry of that step and a resume from an earlier one, the test suite shall assert the folded resumes through the page ([DR-117](../decisions/117-the-earlier-steps-fold-behind-one-control.md)):
+Where the harness boots the served shell with the demo project registered and a substitute coder whose call fails, so the runtime advertises a retry and earlier-step resumes, the test suite shall assert the shared failure row through the page ([DR-263](../decisions/263-controls-for-a-parked-run.md)):
 
-- the notice's row draws the retry in its own label and, beside Drop, one collapsed "Resume from an earlier step…" control, no resume drawn until it opens [[run-view-128](#run-view-128)];
-- opened, the list draws the resume in the runtime's own label, whole within its row [[run-view-128](#run-view-128)];
-- at a 320-pixel viewport with the rail collapsed [[run-view-71](#run-view-71)] and the list open, every control the notice draws sits under its words and inside the notice's box, each resume's label unclipped, with the page still not scrolling sideways [[run-view-128](#run-view-128)] [[run-view-119](#run-view-119)] ([DR-041](../decisions/041-chrome-that-fits.md): a simulated document cannot measure layout);
-- activating the resume runs it as the next turn, which lands in the thread under that action's own label with no refusal reported [[run-view-129](#run-view-129)] [[run-view-130](#run-view-130)].
+- Retry stands first as the primary short button, with its full advertised label below and in its title, followed by advertised Investigate, More options and End run, all equal in size [[run-view-204](#run-view-204)];
+- More options opens the earlier-step resumes in advertised order, identified as earlier steps, each whole label wrapped inside a bounded scrolling list [[run-view-204](#run-view-204)] [[run-view-208](#run-view-208)].
+- in English and Simplified Chinese the row preserves order and equal sizes at a 320px viewport with the rail collapsed and at the Captain-pane floor, wrapping only as needed with no overlap or sideways page scrolling, including while a control is busy [[run-view-204](#run-view-204)] [[run-view-130](#run-view-130)] [[run-view-119](#run-view-119)];
+- activating a resume runs exactly that action as one next turn whose Boss message retains its label verbatim [[run-view-129](#run-view-129)].
 
 #### run-view-150
 

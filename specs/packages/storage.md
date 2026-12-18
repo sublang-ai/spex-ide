@@ -105,7 +105,10 @@ The preference store shall encode `local/prefs.json` as exactly `{format: 1, pre
 - `space:repair:<repair>` records that this device's reader dismissed a folder reminder, keyed by the facts the repair names, so it remains available without counting as an issue here [[space-54](space.md#space-54)];
 - `authoring:<instance>:player` stores the roster player id answering the conversation of the authoring session with that instance [[storage-23](#storage-23)]; absent means the Captain's block; removed with the session.
 - `session:<id>:agents` maps each session agent id — the reserved `captain` or a roster player — to its settings. Model, subagent model, effort and subagent effort take a string or `false` for the runtime default. Fast mode, independent Ultracode and browser access take booleans. An absent field uses the configured value. These settings are removed with the session [[core-service-100](core-service.md#core-service-100)] [[media-9](media.md#media-9)].
-- `session:<id>:parked` stores what a run of that session standing parked on the Boss advertised at its last settlement — the park's reason, its actions and the shell's ending, each an id with its label and any standing the runtime reported [[core-service-32](core-service.md#core-service-32)]; absent means that settlement found no parked run advertising anything; the next settlement writes it again [[core-service-91](core-service.md#core-service-91)], and it is removed with the session.
+- `session:<id>:parked` stores the last settlement's park reason, `runId` where known [[core-service-32](core-service.md#core-service-32)], recovery actions, shell ending and any separate investigation for a failure, each control with its id, label and any standing and reason [[core-service-32](core-service.md#core-service-32)].
+  - An older reading without the run identity or investigation supplies neither.
+  - Settlement replaces the reading or removes it where no parked run advertises controls [[core-service-91](core-service.md#core-service-91)].
+  - Removing the session removes the reading.
 - `config:seed` stores the config the core seeded on this device as `{path, version}` — the file's absolute path and the SHA-256 of the bytes it wrote [[core-service-3](core-service.md#core-service-3)] [[core-service-137](core-service.md#core-service-137)]; absent means no seeded config stands untouched here ([DR-156](../decisions/156-an-untouched-seed-follows-the-credentials.md)).
 - `language` stores the home's interface language as an offered language code [[core-service-108](core-service.md#core-service-108)]; absent means the reader's system ([DR-078](../decisions/078-the-interface-speaks-the-readers-language.md)).
 
@@ -477,7 +480,12 @@ When integration tests import CLI sessions through a real home open and shared s
 
 ### storage-28
 
-When an integration suite changes the home's files beside a running store, it shall verify that a change to `home.yaml` keeps an editor's change made since the store wrote it [[4]]; that an intent edit whose file another writer rewrote during the edit's own wait is refused as changed meanwhile with that rewrite standing, and an intent written after its clone vanished is refused without recreating the clone [[storage-4](#storage-4)]; and that a preference write keeps a marker another writer cleared from `local/prefs.json` cleared, a read following the file [[storage-5](#storage-5)].
+When an integration suite exercises a real home under concurrent edits and across reopen, it shall verify these persistence cases:
+
+- writing `home.yaml` preserves an editor's intervening change [[4]].
+- editing an intent rewritten by another writer during the wait is refused as changed meanwhile with the other change standing, and a write after the clone vanishes is refused without recreating it [[storage-4](#storage-4)].
+- a preference write leaves a marker another writer cleared from `local/prefs.json` cleared, with the next read following the file [[storage-5](#storage-5)].
+- after a parked failure, reopening the home preserves the run identity, recoveries, ending and investigation separately, an older reading lacking the new fields still opens without inventing them and ending the run removes the reading [[storage-5](#storage-5)].
 
 ### storage-29
 

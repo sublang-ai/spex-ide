@@ -988,6 +988,7 @@ describe("RUN-36: history the core cannot continue renders read-only", () => {
         onDismissError={() => {}}
       />,
     );
+    expect(document.activeElement).toBe(screen.getByTestId("history-notice"));
     expect(screen.getByTestId("history-notice").textContent).toContain(
       "can't be continued",
     );
@@ -1880,6 +1881,64 @@ describe("run-view-94/87: the delivery card and confirm-pulls-next", () => {
     setClientForTests(undefined);
   });
 
+  function finishedWithStop(): LedgerState {
+    return { intents: [FINISHED], badge: 1, attention: [{
+      kind: "finish", band: "finished", intentId: "i1", projectId: "p1", sessionId: "s1",
+      title: FINISHED.intent.text, since: 1500, turnId: 1,
+      controlPark: { reason: "failure", runId: "t-fail", turnId: 14, playbookId: "code" },
+    }] };
+  }
+
+  test.each(["delivery-card-i1", "failed-workflow"])("a stopped follow-up remains linked on %s", async (surface) => {
+    seedLedger(finishedWithStop());
+    servedLedger = EMPTY_LEDGER;
+    // Stop immediately after the move into failure, before the Captain
+    // reports an error or finishes the follow-up.
+    renderRunWith([...TURN_ONE, ...MACHINE_FAILED.filter((item) => item.seq <= 705), {
+      seq: 706, record: { type: "turn_aborted", turnId: 14, timestamp: 14_011,
+        reason: "aborted by the Boss" } as TmuxPlayRecord,
+    }], {
+      session: { ...SESSION, parked: { ...PARKED_FAILURE, runId: "t-fail" } },
+    });
+    const card = within(screen.getByTestId(surface));
+    expect(screen.queryByTestId("delivery-drop")).toBeNull();
+    expect(screen.getByTestId("delivery-confirm")).toBeTruthy();
+    const end = () => card.getByRole("button", { name: "End run" });
+    fireEvent.click(end());
+    expect(card.getByText("Your commits, branch and conversation stay.")).toBeTruthy();
+    expect(card.getByText("This run cannot resume. The linked intent will close as dropped.")).toBeTruthy();
+    fireEvent.click(card.getByRole("button", { name: "Keep" }));
+    expect(command).not.toHaveBeenCalledWith("intent.close", expect.anything());
+    fireEvent.click(end());
+    await act(async () => fireEvent.click(end()));
+    expect(command.mock.calls.filter(([type]) => type === "intent.close" || type === "session.control"))
+      .toEqual([["intent.close", { intentId: "i1", as: "dropped", expectedRunId: "t-fail" }]]);
+    expect(screen.getByTestId("delivery-card-i1").getAttribute("data-settled")).toBe("1");
+  });
+
+  test("a refused ending leaves the finished delivery and its reason in place", async () => {
+    seedLedger(finishedWithStop());
+    renderRunWith(TURN_ONE);
+    const card = within(screen.getByTestId("delivery-card-i1"));
+    command.mockRejectedValueOnce(new Error("The parked run has changed."));
+    fireEvent.click(card.getByRole("button", { name: "End run" }));
+    await act(async () => fireEvent.click(card.getByRole("button", { name: "End run" })));
+    expect(card.getByRole("alert").textContent).toBe("The parked run has changed.");
+    expect(document.activeElement).toBe(card.getByRole("button", { name: "End run" }));
+    expect(card.queryByRole("button", { name: "Drop" })).toBeNull();
+    expect(command).toHaveBeenCalledWith("intent.close", { intentId: "i1", as: "dropped", expectedRunId: "t-fail" });
+  });
+
+  test("history keeps Confirm but cannot end a stopped follow-up from the delivery card", () => {
+    seedLedger(finishedWithStop());
+    renderRunWith(TURN_ONE, { readOnly: true, session: { ...SESSION, live: false, continuable: false,
+      continuationReason: "This session has no runtime." } });
+    const card = within(screen.getByTestId("delivery-card-i1"));
+    expect(card.getByText("This session has no runtime.")).toBeTruthy();
+    expect(card.queryByRole("button", { name: /^(End run|Drop)$/ })).toBeNull();
+    expect((card.getByRole("button", { name: "Confirm" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   test("a trailing line repeating the source URL leaves the bubble", () => {
     const url = "https://github.com/acme/demo/issues/7";
     const withUrl = TURN_ONE.map((entry, index) =>
@@ -2043,7 +2102,7 @@ describe("run-view-94/87: the delivery card and confirm-pulls-next", () => {
     expect(card.textContent).toContain("Published waiting row");
     expect(card.textContent).not.toContain("Unpublished earlier row");
     expect(within(card).getByTestId("resolved-next-standing").textContent).toBe(
-      "waiting — current work failed — Committed nothing",
+      "waiting — current work failed — The step did not create a commit.",
     );
     expect(within(card).queryByTestId("upnext-start")).toBeNull();
   });
@@ -2841,6 +2900,7 @@ describe("run-view-110: explicit uncertain-turn recovery", () => {
       onSubmit: vi.fn(async () => {}), onRecover: vi.fn(async () => {}),
       onStartNew: vi.fn(), onAbort: vi.fn(), onRemoveQueued: vi.fn(), onDismissError: vi.fn()};
     const rendered = render(<RunView {...props} />);
+    expect(document.activeElement).toBe(screen.getByTestId("session-external-owner"));
     expect(screen.getByTestId("session-external-owner").textContent).toContain(externalWriter === "active" ? "in use elsewhere" : "ownership is unknown");
     expect(screen.queryByTestId("session-last-active")).toBeNull();
     expect(screen.queryByTestId("history-notice")).toBeNull();
@@ -2927,6 +2987,7 @@ describe("run-view-110: explicit uncertain-turn recovery", () => {
     try {
       const restore = screen.getByRole("button", { name: "Restore" }) as HTMLButtonElement;
       // It repeats and discards nothing, so it asks nothing (run-view-110).
+      expect(document.activeElement).toBe(restore);
       expect(restore.getAttribute("title")).toBe("Nothing is repeated");
       // With no confirm between the click and the command, a repeated
       // click is what could send it twice (run-view-111).
@@ -3215,17 +3276,22 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
     // Plain words name the workflow by its command; the raw state id
     // rides the tooltip and never the copy (run-view-128, DR-010 §2).
     expect(screen.getByTestId("failed-workflow-what").textContent).toBe(
-      "The /code workflow failed and is waiting for you.",
+      "/code failed at first phase",
     );
-    expect(notice.getAttribute("title")).toBe("state: failed");
+    expect(notice.getAttribute("title")).toBe("playbook: code · state: failed");
+    expect(notice.textContent).not.toContain("Report it");
     // Why, from the catalogue's phrase for the cause the runtime
     // attached, and what to do about it outside Spex (run-view-128,
     // DR-075) — no model composed either.
     expect(screen.getByTestId("failed-workflow-why").textContent).toBe(
-      "Committed, but left changes uncommitted: stray-1.txt",
+      "The step left uncommitted changes: stray-1.txt.",
     );
-    // One control per advertised action, in the run's own labels, and
-    // the no-op's reason where the what-now line names it.
+    // Other recoveries stand behind More options; opening makes no choice.
+    expect(screen.queryAllByTestId("failed-workflow-action")).toEqual([]);
+    expect(screen.queryByTestId("failed-workflow-retries")).toBeNull();
+    expect(screen.queryByTestId("failed-workflow-investigate")).toBeNull();
+    expect(notice.querySelector('[data-primary="true"]')).toBeNull();
+    fireEvent.click(screen.getByTestId("failed-workflow-options"));
     const controls = screen.getAllByTestId("failed-workflow-action");
     expect(controls.map((button) => button.getAttribute("data-action-id"))).toEqual([
       RECONCILE.id,
@@ -3236,7 +3302,10 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
       ABANDON.label,
     ]);
     expect(screen.getByTestId("failed-workflow-next").textContent).toBe(
-      "Commit or discard what is left · Retry unresolved effect reconciliation: nothing has changed since it failed",
+      "Commit or discard the remaining changes.",
+    );
+    expect(action(RECONCILE.id).closest("li")?.textContent).toContain(
+      "nothing has changed since it failed",
     );
     // A no-op stays visible and disabled, its reason in its tooltip:
     // nothing is chosen for the Boss and nothing is hidden from him.
@@ -3247,136 +3316,229 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
     expect(action(ABANDON.id).disabled).toBe(false);
     expect(
       screen.getByTestId("failed-workflow-drop").getAttribute("title"),
-    ).toBe("Stop /code");
+    ).toBe("End run");
   });
 
-  test("a runtime's long label stays whole in the control and its tooltip", () => {
-    // The runtime labels an action with its own state description
-    // (run-view-128, DR-041): the control that carried this one grew
-    // to 844px inside a 349px notice and pushed Drop out of the box.
-    // It now yields with the group and ellipses the label at its
-    // width — the recover journey measures that at 320px — and keeps
-    // the whole of it in the tooltip: the label is still what the
-    // turn will carry, so the reader can read all of it.
-    const LABEL =
-      "Retry: Coder runs the first coding phase: a direct implementation, a new IR, or the next task of an existing IR.";
-    renderFailed({
-      session: {
-        ...SESSION,
-        parked: {
-          ...PARKED_FAILURE,
-          actions: [{ id: "retry:START_CODE", label: LABEL, standing: "ready" }],
-        },
-      },
-    });
-    const control = action("retry:START_CODE");
-    const label = control.querySelector("span")!;
-    expect(label.textContent).toBe(LABEL);
-    expect(control.getAttribute("title")).toBe(LABEL);
-  });
+  const RETRY = {
+    id: "retry:START_CODE",
+    label: "Retry: Coder runs the first coding phase: a direct implementation, a new IR, or the next task of an existing IR.",
+    standing: "ready" as const,
+  };
+  const INVESTIGATE = { id: "investigate:1", label: "Investigate /code without changing the repository", standing: "ready" as const };
+  const RESUMES = [1, 2, 3, 4, 5, 6].map((n) => ({
+    id: `jump:step${n}`,
+    label: `Resume from: Shaper runs step ${n} of the shaping pass, drafting the intent, checking every spec it cites, and recording what it changed.`,
+    standing: "ready" as const,
+  }));
+  const FULL: SessionInfo = { ...PARKED, turnActive: false, parked: {
+    ...PARKED_FAILURE, runId: "t-fail", investigation: INVESTIGATE,
+    actions: [RETRY, RECONCILE, ABANDON, ...RESUMES],
+  } };
 
-  test("the resumes fold behind one control that opens their whole labels in place", async () => {
-    // DR-117: a run interrupted under a running /shape drew one Retry,
-    // six near-identical "Resume from" rows and Drop. The row keeps the
-    // failure's own act and Drop; the resumes stand behind one control
-    // and read whole once it opens — each still its own control.
-    const RETRY = {
-      id: "retry:START_SHAPE",
-      label: "Retry: Shaper drafts the intent from the request and the specs it cites.",
-      standing: "ready" as const,
-    };
-    const RESUMES = [1, 2, 3, 4, 5, 6].map((n) => ({
-      id: `jump:step${n}`,
-      label: `Resume from: Shaper runs step ${n} of the shaping pass, drafting the intent, checking every spec it cites, and recording what it changed.`,
-      standing: "ready" as const,
-    }));
-    const FOLDED: SessionInfo = {
-      ...SESSION,
-      parked: {
-        reason: "failure",
-        actions: [RETRY, ...RESUMES],
-        ending: { id: "give-up", label: "Stop /shape" },
-      },
-    };
+  function seedControls(session: SessionInfo, command: ReturnType<typeof vi.fn>) {
     const previous = useAppStore.getState();
-    const command = vi.fn(async () => ({}));
-    setClientForTests({ command } as never);
+    setClientForTests({ command, subscribe: async () => {} } as never);
     useAppStore.setState({
-      sessions: [FOLDED],
-      views: { s1: failedView() },
-      composers: { s1: { queued: [] } },
-      stagedIntents: {},
-      specTrees: {},
-      activeSessionId: undefined,
+      sessions: [session], views: { s1: failedView() },
+      composers: { s1: { draft: "Keep my draft", queued: [] } },
+      stagedIntents: { s1: { intentId: "staged", title: "Next change" } },
+      runErrors: {}, ledger: undefined, specTrees: {}, activeSessionId: undefined,
     });
-    try {
-      renderFailed({ session: FOLDED });
-      // Folded: the retry in its own label, the one door to the resumes,
-      // Drop with the ending's label — and no resume drawn.
-      expect(
-        screen.getAllByTestId("failed-workflow-action").map((button) => button.getAttribute("data-action-id")),
-      ).toEqual([RETRY.id]);
-      expect(action(RETRY.id).textContent).toBe(RETRY.label);
-      const toggle = screen.getByTestId("failed-workflow-resumes");
-      expect(toggle.textContent).toBe("Resume from an earlier step…");
-      expect(toggle.getAttribute("aria-expanded")).toBe("false");
-      expect(screen.queryByTestId("failed-workflow-resume-list")).toBeNull();
-      expect(screen.getByTestId("failed-workflow-drop").getAttribute("title")).toBe("Stop /shape");
-      // Retry stands before the door, and Drop after it.
-      const row = [RETRY.id, "failed-workflow-resumes", "failed-workflow-drop"].map((id) =>
-        id === RETRY.id ? action(id) : screen.getByTestId(id),
-      );
-      for (let i = 1; i < row.length; i += 1) {
-        expect(row[i - 1].compareDocumentPosition(row[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      }
+    return () => { setClientForTests(undefined); useAppStore.setState(previous, true); };
+  }
 
-      // Opened in place: the six in the summary's order, each label
-      // whole and set to wrap rather than ellipse, the list bounded to
-      // scroll (run-view-128).
-      fireEvent.click(toggle);
-      expect(toggle.getAttribute("aria-expanded")).toBe("true");
-      const list = screen.getByTestId("failed-workflow-resume-list");
-      expect(screen.getByTestId("failed-workflow").contains(list)).toBe(true);
-      expect(toggle.getAttribute("aria-controls")).toBe(list.id);
-      expect(list.className).toMatch(/\bmax-h-48\b/);
-      expect(list.className).toMatch(/\boverflow-y-auto\b/);
-      const folded = within(list).getAllByTestId("failed-workflow-action");
-      expect(folded.map((button) => button.getAttribute("data-action-id"))).toEqual(RESUMES.map((resume) => resume.id));
-      for (const [i, button] of folded.entries()) {
-        const label = button.querySelector("span")!;
-        expect(label.textContent).toBe(RESUMES[i].label);
-        expect(label.className).not.toMatch(/\btruncate\b/);
-        expect(label.className).toMatch(/\bwhitespace-normal\b/);
-        expect((button as HTMLButtonElement).disabled).toBe(false);
-      }
-      // The retry in the row keeps its ellipsis rule.
-      expect(action(RETRY.id).querySelector("span")!.className).toMatch(/\btruncate\b/);
-
-      // A folded resume is a control of its own: exactly one control
-      // naming its id (run-view-129).
-      await act(async () => fireEvent.click(folded[3]));
-      expect(command).toHaveBeenCalledExactlyOnceWith("session.control", {
-        sessionId: "s1",
-        kind: "recovery",
-        actionId: RESUMES[3].id,
-      });
-    } finally {
-      setClientForTests(undefined);
-      useAppStore.setState(previous, true);
+  function publishTurn(label: string, reply?: string) {
+    const records = [
+      { type: "turn_started", turnId: 40, timestamp: 40_000, turn: { id: 40, prompt: label } },
+      ...(reply ? [{ type: "captain_reply", turnId: 40, timestamp: 40_001, text: reply }] : []),
+      { type: "turn_finished", turnId: 40, timestamp: 40_002 },
+    ];
+    for (const [index, record] of records.entries()) {
+      deliverServerMessageForTests({ type: "record", channel: "session", sessionId: "s1",
+        seq: 1000 + index, record: record as TmuxPlayRecord });
     }
+  }
+
+  test("the short primary Retry keeps its whole advertised explanation below the row and in its title", () => {
+    renderFailed({ session: FULL });
+    const retry = action(RETRY.id);
+    expect(retry.textContent).toBe("Retry");
+    expect(retry.title).toBe(RETRY.label);
+    expect(retry.getAttribute("data-primary")).toBe("true");
+    expect(screen.getByTestId("failed-workflow-retry-description").textContent).toBe(RETRY.label);
+    const row = screen.getByTestId("failed-workflow-row");
+    expect(within(row).getAllByRole("button").map((button) => button.textContent)).toEqual([
+      "Retry", "Investigate", "More options", "End run",
+    ]);
+    expect(row.querySelectorAll('[data-primary="true"]')).toHaveLength(1);
+    expect(row.className).toMatch(/\bflex-wrap\b/);
+    expect(screen.getByTestId("failed-workflow-investigate").getAttribute("data-action-id")).toBe(INVESTIGATE.id);
   });
 
-  test("where the summary published no controls, Drop stands alone and the composer is the other door", () => {
+  test("More options contains reconciliation, abandonment and six whole earlier-step labels in advertised order", () => {
+    renderFailed({ session: FULL });
+    const toggle = screen.getByTestId("failed-workflow-options");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByTestId("failed-workflow-choices")).toBeNull();
+    fireEvent.click(toggle);
+    const list = screen.getByTestId("failed-workflow-choices");
+    expect(list.tagName).toBe("UL");
+    expect(screen.getByTestId("failed-workflow").contains(list)).toBe(true);
+    expect(list.getAttribute("aria-labelledby")).toBe(toggle.id);
+    expect(list.className).toMatch(/\bmax-h-48\b/);
+    expect(list.className).toMatch(/\boverflow-y-auto\b/);
+    const choices = within(list).getAllByTestId("failed-workflow-action");
+    expect(choices.map((button) => button.getAttribute("data-action-id"))).toEqual([
+      RECONCILE.id, ABANDON.id, ...RESUMES.map((resume) => resume.id),
+    ]);
+    expect(document.activeElement).toBe(action(ABANDON.id));
+    for (const resume of RESUMES) {
+      const button = action(resume.id);
+      expect(button.textContent).toBe(resume.label);
+      expect(button.closest("li")?.textContent).toContain("Earlier step");
+      expect(within(list).getByRole("button", { name: resume.label, description: /Earlier step/ })).toBe(button);
+      expect(button.textContent).not.toContain("Earlier step");
+      expect(button.querySelector(".truncate")).toBeNull();
+    }
+    fireEvent.keyDown(list, { key: "Escape" });
+    expect(screen.queryByTestId("failed-workflow-choices")).toBeNull();
+    expect(document.activeElement).toBe(toggle);
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+    expect(document.activeElement).toBe(toggle);
+  });
+
+  test("retry choices open singly, skip disabled choices with arrows, and Enter submits the focused exact action", async () => {
+    const later = { ...RETRY, id: "retry:SECOND", label: "Retry from the saved second result without rerunning the first step" };
+    const blocked = { ...RETRY, id: "retry:BLOCKED", label: "Retry the unavailable result", standing: "blocked" as const, reason: "saved-result-missing" };
+    const session = { ...FULL, parked: { ...FULL.parked!, actions: [blocked, RETRY, later, RECONCILE, ...RESUMES] } };
+    const command = vi.fn(async () => ({}));
+    const restore = seedControls(session, command);
+    try {
+      render(<StoredSessionRun />);
+      const retries = screen.getByTestId("failed-workflow-retries");
+      const options = screen.getByTestId("failed-workflow-options");
+      expect(retries.textContent).toBe("Retry…");
+      expect(retries.getAttribute("data-primary")).toBe("true");
+      fireEvent.click(options);
+      fireEvent.click(retries);
+      expect(screen.getAllByTestId("failed-workflow-choices")).toHaveLength(1);
+      const list = screen.getByTestId("failed-workflow-choices");
+      expect(list.getAttribute("aria-labelledby")).toBe(retries.id);
+      expect(within(list).getAllByTestId("failed-workflow-action").map((button) => button.textContent)).toEqual([
+        blocked.label, RETRY.label, later.label,
+      ]);
+      expect(action(blocked.id).disabled).toBe(true);
+      expect(action(blocked.id).title).toContain("saved result missing");
+      expect(action(blocked.id).closest("li")?.textContent).toContain("saved result missing");
+      expect(document.activeElement).toBe(action(RETRY.id));
+      expect(command).not.toHaveBeenCalled();
+      fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
+      expect(document.activeElement).toBe(action(later.id));
+      fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+      expect(document.activeElement).toBe(action(RETRY.id));
+      fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+      expect(document.activeElement).toBe(action(later.id));
+      await act(async () => fireEvent.keyDown(document.activeElement!, { key: "Enter" }));
+      expect(command).toHaveBeenCalledExactlyOnceWith("session.control", {
+        sessionId: "s1", kind: "recovery", actionId: later.id, expectedRunId: "t-fail",
+      });
+      expect(useAppStore.getState().stagedIntents.s1).toBeUndefined();
+      act(() => publishTurn(later.label));
+      expect(screen.getAllByTestId("boss-bubble").filter((bubble) => bubble.textContent === later.label)).toHaveLength(1);
+    } finally { restore(); }
+  });
+
+  test("More options arrows skip an inert reconciliation and Enter submits the focused earlier step", async () => {
+    const command = vi.fn(async () => ({}));
+    const restore = seedControls(FULL, command);
+    try {
+      render(<StoredSessionRun />);
+      fireEvent.click(screen.getByTestId("failed-workflow-options"));
+      expect(document.activeElement).toBe(action(ABANDON.id));
+      fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
+      expect(document.activeElement).toBe(action(RESUMES[5].id));
+      fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+      expect(document.activeElement).toBe(action(ABANDON.id));
+      fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+      expect(document.activeElement).toBe(action(RESUMES[0].id));
+      await act(async () => fireEvent.keyDown(document.activeElement!, { key: "Enter" }));
+      expect(command).toHaveBeenCalledExactlyOnceWith("session.control", {
+        sessionId: "s1", kind: "recovery", actionId: RESUMES[0].id, expectedRunId: "t-fail",
+      });
+    } finally { restore(); }
+  });
+
+  test.each(["no-op", "blocked"] as const)("a sole %s Retry remains disabled for pointer and keyboard activation", (standing) => {
+    const command = vi.fn(async () => ({}));
+    const retry = { ...RETRY, standing, reason: "receipt-complete" };
+    const session = { ...FULL, parked: { ...FULL.parked!, actions: [retry], investigation: undefined } };
+    const restore = seedControls(session, command);
+    try {
+      renderFailed({ session });
+      const button = action(retry.id);
+      expect(button.textContent).toBe("Retry");
+      expect(button.disabled).toBe(true);
+      expect(button.title).toContain("nothing has changed since it failed");
+      expect(screen.getByTestId("failed-workflow").textContent).toContain("nothing has changed since it failed");
+      expect(screen.getByTestId("failure-card-next").textContent).toContain("Retry: nothing has changed since it failed");
+      fireEvent.click(button);
+      fireEvent.keyDown(button, { key: "Enter" });
+      expect(command).not.toHaveBeenCalled();
+    } finally { restore(); }
+  });
+
+  test.each(["retries", "options"])("an all-disabled %s list receives focus and outside pointer dismissal preserves the clicked control", (opener) => {
+    const actions = opener === "retries"
+      ? [{ ...RETRY, standing: "no-op" as const }, { ...RETRY, id: "retry:blocked", standing: "blocked" as const }]
+      : [RECONCILE, { ...ABANDON, standing: "blocked" as const }];
+    renderFailed({ session: { ...FULL, parked: { ...FULL.parked!, actions } } });
+    const toggle = screen.getByTestId(`failed-workflow-${opener}`);
+    fireEvent.click(toggle);
+    const list = screen.getByTestId("failed-workflow-choices");
+    expect(document.activeElement).toBe(list);
+    expect(list.getAttribute("tabindex")).toBe("-1");
+    fireEvent.keyDown(list, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(list);
+    fireEvent.keyDown(list, { key: "Escape" });
+    expect(document.activeElement).toBe(toggle);
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+    expect(screen.queryByTestId("failed-workflow-choices")).toBeNull();
+    expect(document.activeElement).toBe(toggle);
+    fireEvent.click(toggle);
+    const composer = screen.getByTestId("boss-composer");
+    composer.focus();
+    fireEvent.click(composer);
+    expect(screen.queryByTestId("failed-workflow-choices")).toBeNull();
+    expect(document.activeElement).toBe(composer);
+  });
+
+  test("where the summary published no controls, End run stands alone and the composer is the other door", () => {
     // A session parked before this rule, or one whose controls were
     // never captured (run-view-128): the notice offers no recovery it
     // cannot name, and says what does work.
     renderFailed({ session: SESSION });
     expect(screen.queryAllByTestId("failed-workflow-action")).toEqual([]);
     expect(screen.getByTestId("failed-workflow-drop")).toBeTruthy();
+    expect(screen.queryByTestId("failed-workflow-retries")).toBeNull();
+    expect(screen.queryByTestId("failed-workflow-options")).toBeNull();
+    expect(screen.queryByTestId("failed-workflow-investigate")).toBeNull();
+    expect(screen.getByTestId("failed-workflow").querySelector('[data-primary="true"]')).toBeNull();
     expect(screen.getByTestId("failed-workflow-next").textContent).toContain(
-      "Send a message to pick it up, or drop the run",
+      "Send a message to continue.",
     );
     expect(screen.getByTestId("boss-composer")).toBeTruthy();
+  });
+
+  test("a commit and a Captain claim of delivery infer no unadvertised action", () => {
+    renderFailed({ session: { ...PARKED, parked: { ...PARKED_FAILURE, actions: [] } }, view: failedView([
+      { seq: 800, record: { type: "captain_reply", turnId: 16, timestamp: 16_000,
+        text: "Committed abc123. The change is delivered." } as TmuxPlayRecord },
+    ]) });
+    const row = screen.getByTestId("failed-workflow-row");
+    expect(within(row).getAllByRole("button").map((button) => button.textContent)).toEqual(["End run"]);
+    expect(within(screen.getByTestId("failed-workflow")).queryByRole("button", { name: /deliver|investigate|retry/i })).toBeNull();
   });
 
   test("the thread draws the failure as a card: what failed, why, and what now", () => {
@@ -3389,10 +3551,10 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
       "/code failed at first phase",
     );
     expect(screen.getByTestId("failure-card-why").textContent).toBe(
-      "Committed, but left changes uncommitted: stray-1.txt",
+      "The step left uncommitted changes: stray-1.txt.",
     );
     expect(screen.getByTestId("failure-card-next").textContent).toBe(
-      "Commit or discard what is left · Retry unresolved effect reconciliation: nothing has changed since it failed",
+      "Commit or discard the remaining changes. · Retry unresolved effect reconciliation: nothing has changed since it failed",
     );
     expect(card.getAttribute("title")).toBe(
       "CODE governed outcome remains unresolved: repository-disposition-mismatch · step: firstPhase",
@@ -3439,7 +3601,7 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
     ]);
     renderFailed({ view, session: SESSION, playbooks: [CODE, DECIDE] });
     expect(screen.getByTestId("failure-card-what").textContent).toBe("/code failed at first phase");
-    expect(screen.getByTestId("failure-card-next").textContent).toBe("Commit or discard what is left");
+    expect(screen.getByTestId("failure-card-next").textContent).toBe("Commit or discard the remaining changes.");
     expect(screen.queryByTestId("failed-workflow")).toBeNull();
   });
 
@@ -3457,7 +3619,7 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
     const cards = screen.getAllByTestId("failure-card");
     expect(cards).toHaveLength(2);
     expect(within(cards[0]).getByTestId("failure-card-what").textContent).toBe("/code failed at first phase");
-    expect(within(cards[0]).getByTestId("failure-card-next").textContent).toBe("Commit or discard what is left");
+    expect(within(cards[0]).getByTestId("failure-card-next").textContent).toBe("Commit or discard the remaining changes.");
     expect(within(cards[1]).getByTestId("failure-card-what").textContent).toBe(
       same ? "/code failed at first phase" : "/decide failed at designing",
     );
@@ -3474,14 +3636,14 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
     renderFailed({ view });
     const cards = screen.getAllByTestId("failure-card");
     expect(within(cards[0]).getByTestId("failure-card-what").textContent).toBe("The workflow failed");
-    expect(within(cards[0]).getByTestId("failure-card-next").textContent).not.toContain(RECONCILE.label);
+    expect(within(cards[0]).queryByTestId("failure-card-next")).toBeNull();
     expect(within(cards[1]).getByTestId("failure-card-what").textContent).toBe("/code failed at first phase");
   });
 
   test("a question summary cannot lend its controls to a traced failure card", () => {
     renderFailed({ session: { ...PARKED, parked: { ...PARKED_FAILURE, reason: "question" } } });
     expect(screen.getByTestId("failure-card-what").textContent).toBe("/code failed at first phase");
-    expect(screen.getByTestId("failure-card-next").textContent).toBe("Commit or discard what is left");
+    expect(screen.getByTestId("failure-card-next").textContent).toBe("Commit or discard the remaining changes.");
   });
 
 
@@ -3492,77 +3654,75 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
     // sentence and the trace's own id rides the tooltip.
     renderFailed({ playbooks: [] });
     expect(screen.getByTestId("failed-workflow-what").textContent).toBe(
-      "The workflow failed and is waiting for you.",
+      "Failed at first phase",
     );
     expect(screen.getByTestId("failed-workflow").getAttribute("title")).toBe(
       "playbook: code · state: failed",
     );
   });
 
-  test("activating a control runs it as the next turn, stamping no intent", async () => {
-    const previous = useAppStore.getState();
-    const command = vi.fn(async () => ({}));
-    setClientForTests({ command } as never);
-    useAppStore.setState({
-      sessions: [PARKED],
-      views: { s1: failedView() },
-      composers: { s1: { queued: [] } },
-      stagedIntents: { s1: { intentId: "i1", title: "Address #7" } },
-      specTrees: {},
-      activeSessionId: undefined,
-    });
-    try {
-      const { rerender } = renderFailed();
-      await act(async () => fireEvent.click(action(ABANDON.id)));
-      // run-view-129: the action the Boss chose, named by the id the
-      // summary published — never the first the run advertised, and no
-      // prose for the Captain to interpret.
-      expect(command).toHaveBeenCalledExactlyOnceWith("session.control", {
-        sessionId: "s1",
-        kind: "recovery",
-        actionId: ABANDON.id,
-      });
-      // Nothing else rides the control turn (run-view-129).
-      expect(useAppStore.getState().stagedIntents.s1).toBeUndefined();
-
-      // The turn lands in the thread as the Boss's own message, in the
-      // action's own label.
-      const spoken = failedView([
-        {
-          seq: 800,
-          record: {
-            type: "turn_started",
-            turnId: 17,
-            timestamp: 17_000,
-            turn: { id: 17, prompt: "Retry the failing step" },
-          } as unknown as TmuxPlayRecord,
-        },
-      ]);
-      rerender(
-        <RunView
-          session={PARKED}
-          view={spoken}
-          composer={{ queued: [] }}
-          connected
-          playbooks={[CODE]}
-          onSubmit={async () => {}}
-          onAbort={() => {}}
-          onRemoveQueued={() => {}}
-          onDismissError={() => {}}
-        />,
-      );
-      expect(
-        screen
-          .getAllByTestId("boss-bubble")
-          .some((bubble) => bubble.textContent?.includes("Retry the failing step")),
-      ).toBe(true);
-    } finally {
-      setClientForTests(undefined);
-      useAppStore.setState(previous, true);
-    }
+  test("an unclaimed run with no recorded step invents neither a command nor a failed step", () => {
+    const view = applyRecords(initialSessionView(PLAYERS), machineRestored([{
+      sessionId: "unclaimed-run", playbookId: "unclaimed", depth: 1,
+      state: { value: "failed", activeStateIds: ["failed"], tags: ["playbook.parked"], status: "active", quiescent: true, stateId: "failed" },
+      pendingBossQuestions: [],
+      cause: { code: "runtime-defect" },
+    }]));
+    renderFailed({ session: SESSION, view });
+    expect(screen.getByTestId("failed-workflow-what").textContent).toBe("The workflow failed");
+    expect(screen.getByTestId("failed-workflow").title).toBe("playbook: unclaimed · state: failed");
   });
 
-  test("Drop asks its confirm, and Keep backs out having sent nothing", async () => {
+  test.each(["retry", "resume", "reconcile", "abandon"])("committing %s sends one named control and renders its runtime label without a staged intent", async (kind) => {
+    const reconcile = { ...RECONCILE, standing: "ready" as const };
+    const session = { ...FULL, parked: { ...FULL.parked!, actions: [RETRY, reconcile, ABANDON, ...RESUMES] } };
+    const command = vi.fn(async () => ({}));
+    const restore = seedControls(session, command);
+    try {
+      render(<StoredSessionRun />);
+      const selected = kind === "retry" ? RETRY : kind === "resume" ? RESUMES[3] : kind === "reconcile" ? reconcile : ABANDON;
+      if (kind !== "retry") fireEvent.click(screen.getByTestId("failed-workflow-options"));
+      fireEvent.click(action(selected.id));
+      if (kind === "abandon") {
+        expect(command).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(screen.getByTestId("failed-workflow-abandon-keep"));
+        expect(screen.getByTestId("failed-workflow-abandon-ask").textContent).toBe("Abandoning ends this engagement without recording a verdict.");
+        expect(screen.getByTestId("failed-workflow-abandon-confirm").textContent).toBe(ABANDON.label);
+        await act(async () => fireEvent.click(screen.getByTestId("failed-workflow-abandon-confirm")));
+      } else await act(async () => { await Promise.resolve(); });
+      expect(command).toHaveBeenCalledExactlyOnceWith("session.control", {
+        sessionId: "s1", kind: "recovery", actionId: selected.id, expectedRunId: "t-fail",
+      });
+      expect(useAppStore.getState().stagedIntents.s1).toBeUndefined();
+      act(() => publishTurn(selected.label));
+      expect(screen.getAllByTestId("boss-bubble").filter((bubble) => bubble.textContent === selected.label)).toHaveLength(1);
+      expect(screen.getByDisplayValue("Keep my draft")).toBeTruthy();
+    } finally { restore(); }
+  });
+
+  test("abandonment Keep and Escape return to the choice before Escape closes its list", () => {
+    const command = vi.fn(async () => ({}));
+    const restore = seedControls(FULL, command);
+    try {
+      renderFailed({ session: FULL });
+      const options = screen.getByTestId("failed-workflow-options");
+      fireEvent.click(options);
+      fireEvent.click(action(ABANDON.id));
+      expect(document.activeElement).toBe(screen.getByTestId("failed-workflow-abandon-keep"));
+      fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+      expect(screen.queryByTestId("failed-workflow-abandon-ask")).toBeNull();
+      expect(screen.getByTestId("failed-workflow-choices")).toBeTruthy();
+      expect(document.activeElement).toBe(action(ABANDON.id));
+      fireEvent.click(action(ABANDON.id));
+      fireEvent.click(screen.getByTestId("failed-workflow-abandon-keep"));
+      expect(document.activeElement).toBe(action(ABANDON.id));
+      fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+      expect(document.activeElement).toBe(options);
+      expect(command).not.toHaveBeenCalled();
+    } finally { restore(); }
+  });
+
+  test("End run on a failed run confirms inline and Keep or Escape cancels", async () => {
     const previous = useAppStore.getState();
     const command = vi.fn(async () => ({}));
     setClientForTests({ command } as never);
@@ -3575,10 +3735,19 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
       activeSessionId: undefined,
     });
     try {
-      renderFailed();
+      renderFailed({session: {...PARKED, parked: {...PARKED_FAILURE, runId: "run-1"}}});
+      const retained = "Your commits, branch and conversation stay.";
+      const notice = screen.getByTestId("failed-workflow");
+      expect(notice.textContent).toContain(retained);
       // DR-010 §4: ending a run asks in place before it acts.
       fireEvent.click(screen.getByTestId("failed-workflow-drop"));
       expect(screen.getByTestId("failed-workflow-confirm-ask")).toBeTruthy();
+      expect(notice.textContent).toContain(retained);
+      expect(screen.getByTestId("failed-workflow-confirm-ask").textContent).toBe("This run cannot resume.");
+      expect(document.activeElement).toBe(screen.getByTestId("failed-workflow-drop-keep"));
+      fireEvent.keyDown(document.activeElement!, {key: "Escape"});
+      expect(document.activeElement).toBe(screen.getByTestId("failed-workflow-drop"));
+      fireEvent.click(screen.getByTestId("failed-workflow-drop"));
       expect(command).not.toHaveBeenCalled();
       fireEvent.click(screen.getByTestId("failed-workflow-drop-keep"));
       expect(screen.queryByTestId("failed-workflow-confirm-ask")).toBeNull();
@@ -3594,6 +3763,7 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
         sessionId: "s1",
         kind: "ending",
         actionId: "give-up",
+        expectedRunId: "run-1",
       });
     } finally {
       setClientForTests(undefined);
@@ -3601,90 +3771,196 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
     }
   });
 
-  test("the busy form keeps the control's box, refuses a second activation, and a refusal shows its cause", async () => {
-    const previous = useAppStore.getState();
+  test.each(["retry", "retry choice", "reconcile", "abandon", "investigation", "ending"])("%s keeps its busy box, blocks all controls and preserves the draft on refusal", async (kind) => {
     let refuse!: (error: Error) => void;
-    const command = vi.fn(
-      () => new Promise<unknown>((_resolve, reject) => { refuse = reject; }),
-    );
-    setClientForTests({ command } as never);
-    useAppStore.setState({
-      sessions: [PARKED],
-      views: { s1: failedView() },
-      composers: { s1: { draft: "Keep my draft", queued: [] } },
-      stagedIntents: {},
-      specTrees: {},
-      activeSessionId: undefined,
-    });
+    const command = vi.fn(() => new Promise<unknown>((_resolve, reject) => { refuse = reject; }));
+    const second = { ...RETRY, id: "retry:SECOND", label: "Retry the second saved result" };
+    const session = { ...FULL, parked: { ...FULL.parked!, actions: [RETRY,
+      ...(kind === "retry choice" ? [second] : []),
+      { ...RECONCILE, standing: "ready" as const }, ABANDON, ...RESUMES] } };
+    const restore = seedControls(session, command);
     try {
-      renderFailed({
-        composer: { draft: "Keep my draft", queued: [] },
-        onDraftChange: () => {},
-      });
-      const abandon = action(ABANDON.id);
-      fireEvent.click(abandon);
-      fireEvent.click(abandon);
+      render(<StoredSessionRun />);
+      let button: HTMLButtonElement;
+      let busyLabel: string;
+      if (kind === "ending") {
+        fireEvent.click(screen.getByTestId("failed-workflow-drop"));
+        button = screen.getByTestId("failed-workflow-drop-confirm") as HTMLButtonElement;
+        busyLabel = "Ending…";
+      } else if (kind === "investigation") {
+        button = screen.getByTestId("failed-workflow-investigate") as HTMLButtonElement;
+        busyLabel = "Investigating…";
+      } else if (kind === "retry") {
+        button = action(RETRY.id);
+        busyLabel = "Retrying…";
+      } else {
+        fireEvent.click(screen.getByTestId(kind === "retry choice" ? "failed-workflow-retries" : "failed-workflow-options"));
+        button = action(kind === "retry choice" ? second.id : kind === "reconcile" ? RECONCILE.id : ABANDON.id);
+        busyLabel = "Working…";
+        if (kind === "abandon") {
+          fireEvent.click(button);
+          button = screen.getByTestId("failed-workflow-abandon-confirm") as HTMLButtonElement;
+        }
+      }
+      const stableClass = kind === "ending" || kind === "abandon" ? undefined : button.className;
+      fireEvent.click(button);
+      const pending = kind === "ending"
+        ? screen.getByTestId("failed-workflow-drop") as HTMLButtonElement
+        : kind === "abandon" ? action(ABANDON.id) : button;
+      expect(pending.textContent).toContain(busyLabel);
+      if (stableClass) expect(pending.className).toBe(stableClass);
+      expect(pending.disabled).toBe(true);
+      for (const control of within(screen.getByTestId("failed-workflow")).getAllByRole("button")) {
+        expect((control as HTMLButtonElement).disabled).toBe(true);
+        fireEvent.click(control);
+        fireEvent.keyDown(control, { key: "Enter" });
+      }
       expect(command).toHaveBeenCalledOnce();
-      // The label stays in the box, invisible, holding the width the
-      // busy form is laid over (run-view-130).
-      expect(abandon.textContent).toBe(`${ABANDON.label}Working…`);
-      expect(abandon.getAttribute("aria-busy")).toBe("true");
-      expect(abandon.disabled).toBe(true);
-      // run-view-130: no control may be activated while the turn this
-      // one started is in flight.
-      expect((screen.getByTestId("failed-workflow-drop") as HTMLButtonElement).disabled).toBe(true);
-      expect(screen.getByRole("status").textContent).toContain(
-        "Running the workflow's control",
-      );
       await act(async () => {
         refuse(new Error("A turn is already running."));
         await Promise.resolve();
       });
-      expect(screen.getByTestId("failed-workflow-error").textContent).toContain(
-        "A turn is already running.",
-      );
-      // The refusal costs neither the transcript nor the draft.
+      expect(screen.getByTestId("failed-workflow-error").textContent).toContain("A turn is already running.");
+      if (kind === "ending") expect(document.activeElement).toBe(pending);
       expect(systemLine("◇ /code started")).toBeTruthy();
       expect(screen.getByDisplayValue("Keep my draft")).toBeTruthy();
       expect(screen.getByTestId("failed-workflow")).toBeTruthy();
-    } finally {
-      setClientForTests(undefined);
-      useAppStore.setState(previous, true);
+      expect(useAppStore.getState().composers.s1).toEqual({ draft: "Keep my draft", queued: [] });
+    } finally { restore(); }
+  });
+
+  test.each(["disconnected", "active turn"])("all row controls are disabled during %s", (condition) => {
+    const command = vi.fn(async () => ({}));
+    const restore = seedControls(FULL, command);
+    try {
+      renderFailed({ session: FULL, connected: condition !== "disconnected",
+        view: condition === "active turn" ? { ...failedView(), turnActive: true } : failedView() });
+      const row = screen.getByTestId("failed-workflow-row");
+      for (const control of within(row).getAllByRole("button")) {
+        expect((control as HTMLButtonElement).disabled).toBe(true);
+        expect(control.title).toBe(condition === "disconnected" ? "Reconnecting…" : "Wait for the running turn");
+        fireEvent.click(control);
+        fireEvent.keyDown(control, { key: "Enter" });
+      }
+      expect(command).not.toHaveBeenCalled();
+    } finally { restore(); }
+  });
+
+  test.each(["retries", "options"])("End run closes the %s list before inline confirmation and cancellation returns focus", (opener) => {
+    const command = vi.fn(async () => ({}));
+    const session = { ...FULL, parked: { ...FULL.parked!, actions: [RETRY, { ...RETRY, id: "retry:SECOND" }, ...RESUMES] } };
+    const restore = seedControls(session, command);
+    try {
+      renderFailed({ session });
+      fireEvent.click(screen.getByTestId(`failed-workflow-${opener}`));
+      expect(screen.getByTestId("failed-workflow-choices")).toBeTruthy();
+      fireEvent.click(screen.getByTestId("failed-workflow-drop"));
+      expect(screen.queryByTestId("failed-workflow-choices")).toBeNull();
+      expect(screen.getByTestId("failed-workflow-confirm-ask").textContent).toBe("This run cannot resume.");
+      expect(screen.getByTestId("failed-workflow").textContent).toContain("Your commits, branch and conversation stay.");
+      expect(document.activeElement).toBe(screen.getByTestId("failed-workflow-drop-keep"));
+      fireEvent.click(screen.getByTestId("failed-workflow-drop-keep"));
+      expect(document.activeElement).toBe(screen.getByTestId("failed-workflow-drop"));
+      expect(command).not.toHaveBeenCalled();
+    } finally { restore(); }
+  });
+
+  test("run-view-206: accepted investigation renders its verbatim turn and read-only answer while the failure stays parked", async () => {
+    let accept!: (value: unknown) => void;
+    const command = vi.fn(() => new Promise<unknown>((resolve) => { accept = resolve; }));
+    const restore = seedControls(FULL, command);
+    try {
+      render(<StoredSessionRun />);
+      const investigate = screen.getByTestId("failed-workflow-investigate") as HTMLButtonElement;
+      expect(investigate.textContent).toBe("Investigate");
+      expect(investigate.getAttribute("data-action-id")).toBe(INVESTIGATE.id);
+      expect(investigate.getAttribute("data-primary")).toBeNull();
+      fireEvent.click(investigate);
+      fireEvent.click(investigate);
+      expect(investigate.disabled).toBe(true);
+      expect(investigate.textContent).toContain("Investigating…");
+      expect(command).toHaveBeenCalledExactlyOnceWith("session.control", {
+        sessionId: "s1", kind: "investigation", actionId: INVESTIGATE.id, expectedRunId: "t-fail",
+      });
+      expect(useAppStore.getState().stagedIntents.s1).toBeUndefined();
+      // The protocol supplies the actual turn and diagnosis; the pending
+      // request creates no optimistic conversation message.
+      expect(screen.getAllByTestId("boss-bubble").some((bubble) => bubble.textContent === INVESTIGATE.label)).toBe(false);
+      await act(async () => {
+        publishTurn(INVESTIGATE.label, "Read-only diagnosis: inspect the saved receipt before choosing a recovery.");
+        deliverServerMessageForTests({ type: "session.state", session: FULL });
+        accept({});
+      });
+      expect(screen.getAllByTestId("boss-bubble").filter((bubble) => bubble.textContent === INVESTIGATE.label)).toHaveLength(1);
+      expect(screen.getByText("Read-only diagnosis: inspect the saved receipt before choosing a recovery.")).toBeTruthy();
+      expect(screen.getByTestId("failed-workflow")).toBeTruthy();
+      expect(screen.getByDisplayValue("Keep my draft")).toBeTruthy();
+      expect(useAppStore.getState().sessions[0].parked).toEqual(FULL.parked);
+      // Exactly the investigation: no retry, dispatch, verdict or composer send.
+      expect(command).toHaveBeenCalledTimes(1);
+    } finally { restore(); }
+  });
+
+  test.each([
+    ["stale run", "The parked run has changed. Refresh before investigating."],
+    ["stale action", "That investigation is no longer advertised by this run."],
+  ])("run-view-206: a %s investigation refusal leaves the notice, transcript and draft intact", async (_kind, reason) => {
+    const command = vi.fn(async () => { throw new Error(reason); });
+    const restore = seedControls(FULL, command);
+    try {
+      render(<StoredSessionRun />);
+      const original = screen.getAllByTestId("boss-bubble").map((bubble) => bubble.textContent);
+      await act(async () => fireEvent.click(screen.getByTestId("failed-workflow-investigate")));
+      expect(command).toHaveBeenCalledExactlyOnceWith("session.control", {
+        sessionId: "s1", kind: "investigation", actionId: INVESTIGATE.id, expectedRunId: "t-fail",
+      });
+      expect(screen.getByTestId("failed-workflow-error").textContent).toContain(reason);
+      expect(screen.getByTestId("failed-workflow")).toBeTruthy();
+      expect(screen.getAllByTestId("boss-bubble").map((bubble) => bubble.textContent)).toEqual(original);
+      expect(screen.getByDisplayValue("Keep my draft")).toBeTruthy();
+      expect((screen.getByTestId("failed-workflow-investigate") as HTMLButtonElement).disabled).toBe(false);
+      expect(useAppStore.getState().composers.s1).toEqual({ draft: "Keep my draft", queued: [] });
+    } finally { restore(); }
+  });
+
+  test.each(["absent", "unidentified", "question"])("run-view-206: %s investigation publication presents no Investigate", (kind) => {
+    const session = { ...FULL, parked: { ...FULL.parked!,
+      ...(kind === "absent" ? { investigation: undefined }
+        : kind === "unidentified" ? { runId: undefined } : { reason: "question" as const }),
+    } };
+    renderFailed({ session, ...(kind === "question" ? { view: applyRecords(initialSessionView(PLAYERS), MACHINE_ASKED) } : {}) });
+    expect(screen.queryByTestId("failed-workflow-investigate")).toBeNull();
+  });
+
+  test("a blocked investigation explains its standing under its short name", () => {
+    renderFailed({ session: { ...FULL, parked: { ...FULL.parked!,
+      investigation: { ...INVESTIGATE, standing: "blocked", reason: "provider-unavailable" },
+    } } });
+    expect((screen.getByTestId("failed-workflow-investigate") as HTMLButtonElement).disabled).toBe(true);
+    for (const id of ["failed-workflow", "failure-card-next"]) {
+      expect(screen.getByTestId(id).textContent).toContain("Investigate: provider unavailable");
     }
   });
 
-  test("the control is disabled while disconnected and while a turn is active", () => {
-    const { rerender } = renderFailed({ connected: false });
-    const disconnected = action(ABANDON.id);
-    expect(disconnected.disabled).toBe(true);
-    expect(disconnected.getAttribute("title")).toBe("Reconnecting…");
-    const working = failedView([
-      {
-        seq: 801,
-        record: {
-          type: "turn_started",
-          turnId: 18,
-          timestamp: 18_000,
-          turn: { id: 18, prompt: "still going" },
-        } as unknown as TmuxPlayRecord,
-      },
-    ]);
-    rerender(
-      <RunView
-        session={PARKED}
-        view={working}
-        composer={{ queued: [] }}
-        connected
-        playbooks={[CODE]}
-        onSubmit={async () => {}}
-        onAbort={() => {}}
-        onRemoveQueued={() => {}}
-        onDismissError={() => {}}
-      />,
-    );
-    const busy = action(ABANDON.id);
-    expect(busy.disabled).toBe(true);
-    expect(busy.getAttribute("title")).toBe("Wait for the running turn");
+  test.each(["ending", "abandon"])("a turn starting during %s confirmation disables the whole notice", (kind) => {
+    const command = vi.fn(async () => ({}));
+    const restore = seedControls(FULL, command);
+    try {
+      render(<StoredSessionRun />);
+      const notice = within(screen.getByTestId("failed-workflow"));
+      if (kind === "ending") fireEvent.click(notice.getByTestId("failed-workflow-drop"));
+      else {
+        fireEvent.click(notice.getByTestId("failed-workflow-options"));
+        fireEvent.click(action(ABANDON.id));
+      }
+      expect(notice.getByRole("button", { name: "Keep" })).toBeTruthy();
+      act(() => deliverServerMessageForTests({ type: "session.state", session: { ...FULL, turnActive: true } }));
+      for (const button of notice.getAllByRole("button")) {
+        expect((button as HTMLButtonElement).disabled).toBe(true);
+        fireEvent.click(button);
+      }
+      expect(command).not.toHaveBeenCalled();
+    } finally { restore(); }
   });
 
   test("a restore's recorded position stands the run where it was restored, its call no longer running", () => {
@@ -3710,18 +3986,19 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
     expect(screen.getAllByTestId("boss-bubble")).toHaveLength(1);
     expect(screen.getByText(/The process stopped during the first phase/)).toBeTruthy();
     expect(screen.getByTestId("failed-workflow-what").textContent).toBe(
-      "The /code workflow failed and is waiting for you.",
+      "/code failed at first phase",
     );
-    expect(screen.getByTestId("failed-workflow").getAttribute("title")).toBe("state: failed");
+    expect(screen.getByTestId("failed-workflow").getAttribute("title")).toBe("playbook: code · state: failed");
     // Why and what now, from the cause the recorded position carries
     // (run-view-147): the card at the position's place and the notice
     // phrase it alike.
-    const why = "A Playbook defect: The process stopped during this step. Review the recorded work before choosing how to continue.";
+    const why = "Playbook encountered an internal error: The process stopped during this step. Review the recorded work before choosing how to continue.";
     expect(screen.getByTestId("failed-workflow-why").textContent).toBe(why);
     expect(screen.getByTestId("failure-card-what").textContent).toBe("/code failed at first phase");
     expect(screen.getByTestId("failure-card-why").textContent).toBe(why);
-    expect(screen.getByTestId("failure-card-next").textContent).toContain("Report it");
+    expect(screen.queryByText(/Report it/)).toBeNull();
     // The controls are the ones the restore's settlement published.
+    fireEvent.click(screen.getByTestId("failed-workflow-options"));
     expect(
       screen.getAllByTestId("failed-workflow-action").map((button) => button.getAttribute("data-action-id")),
     ).toEqual([RECONCILE.id, ABANDON.id]);
@@ -3826,7 +4103,28 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
     expect(screen.queryByRole("region", { name: "Interrupted turn" })).toBeNull();
   });
 
-  test("a run parked on a question carries Drop alone, and its Drop takes the verdict", async () => {
+  test.each(["uncertain", "external", "history"])("a linked failed park with %s access exposes neither End run nor Drop", (access) => {
+    const session: SessionInfo = { ...FULL,
+      ...(access === "external" ? { externalWriter: "active" as const }
+        : { live: false, continuable: false,
+          ...(access === "uncertain" ? { recovery: { state: "uncertain" as const, input: "Saved request", discardable: true } } : {}) }),
+    };
+    const command = vi.fn(async () => ({}));
+    const restore = seedControls(session, command);
+    useAppStore.setState({ ledger: { ...EMPTY_LEDGER, intents: [{
+      intent: makeIntent({ id: "linked", dispatched: { sessionId: "s1", turnId: 14, at: 1 } }),
+      state: "interrupted", reason: "failure",
+    }] } });
+    try {
+      renderFailed({ session, readOnly: true });
+      expect(screen.queryByTestId("failed-workflow")).toBeNull();
+      expect(screen.queryByTestId("working-drop")).toBeNull();
+      expect(screen.queryByRole("button", { name: /^(End run|Drop)$/ })).toBeNull();
+      expect(command).not.toHaveBeenCalled();
+    } finally { restore(); }
+  });
+
+  test("a run parked on a question carries End run alone, which also closes its intent", async () => {
     const previous = useAppStore.getState();
     const command = vi.fn(async (type: string) =>
       type === "ledger.get" ? { intents: [], attention: [], badge: 0 } : {},
@@ -3856,7 +4154,9 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
       },
     });
     try {
-      renderFailed({ view: asked });
+      renderFailed({view: asked, session: {...PARKED, parked: {
+        reason: "question", actions: [], runId: "asked-run", ending: PARKED_FAILURE.ending,
+      }}});
       const notice = screen.getByTestId("failed-workflow");
       // The park the run stands in is what the words name (DR-069):
       // no recovery answers a question, so Retry is absent rather than
@@ -3864,16 +4164,24 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
       expect(screen.getByTestId("failed-workflow-what").textContent).toBe(
         "The /code workflow is waiting for your answer.",
       );
-      expect(notice.textContent).toContain("Answer below, or drop the run");
-      expect(notice.getAttribute("title")).toBe("state: awaitBossReply");
+      expect(notice.textContent).toContain("Answer below.");
+      expect(notice.textContent).toContain("Your commits, branch and conversation stay.");
+      expect(screen.getByTestId("working-drop").textContent).toBe("End run");
+      expect(notice.getAttribute("title")).toBe("playbook: code · state: awaitBossReply");
       // No recovery answers a question, so none is drawn (run-view-128).
       expect(screen.queryAllByTestId("failed-workflow-action")).toEqual([]);
+      expect(screen.queryByTestId("failed-workflow-investigate")).toBeNull();
+      expect(screen.queryByTestId("failed-workflow-options")).toBeNull();
       // The composer is the question's other door (run-view-8).
       expect(screen.getByTestId("boss-composer")).toBeTruthy();
 
       // DR-010 §4: ending a run asks in place before it acts.
       fireEvent.click(screen.getByTestId("failed-workflow-drop"));
-      expect(screen.getByTestId("failed-workflow-confirm-ask")).toBeTruthy();
+      expect(screen.getByTestId("failed-workflow-confirm-ask").textContent).toBe(
+        "This run cannot resume. The linked intent will close as dropped.",
+      );
+      expect(notice.textContent).toContain("Your commits, branch and conversation stay.");
+      expect(document.activeElement).toBe(screen.getByTestId("failed-workflow-drop-keep"));
       expect(command).not.toHaveBeenCalled();
       await act(async () =>
         fireEvent.click(screen.getByTestId("failed-workflow-drop-confirm")),
@@ -3883,7 +4191,7 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
       // notice sends no control of its own.
       expect(
         command.mock.calls.filter(([type]) => type === "intent.close"),
-      ).toEqual([["intent.close", { intentId: "i1", as: "dropped" }]]);
+      ).toEqual([["intent.close", { intentId: "i1", as: "dropped", expectedRunId: "asked-run" }]]);
       expect(
         command.mock.calls.filter(([type]) => type === "session.control"),
       ).toEqual([]);
@@ -3893,7 +4201,10 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
     }
   });
 
-  test("a refused close leaves its cause beside the notice, which stands", async () => {
+  test.each([
+    ["working-drop", "working-note"],
+    ["failed-workflow-drop", "failed-workflow-error"],
+  ])("run-view-115: %s targets the recorded park without attention or cached controls and regains focus on refusal", async (button, error) => {
     const previous = useAppStore.getState();
     const command = vi.fn(async (type: string) => {
       if (type === "intent.close") {
@@ -3904,7 +4215,7 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
     setClientForTests({ command, subscribe: vi.fn(async () => {}) } as never);
     const asked = applyRecords(initialSessionView(PLAYERS), MACHINE_ASKED);
     useAppStore.setState({
-      sessions: [PARKED],
+      sessions: [SESSION],
       views: { s1: asked },
       composers: { s1: { queued: [] } },
       stagedIntents: {},
@@ -3926,57 +4237,53 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
       },
     });
     try {
-      renderFailed({ view: asked });
-      fireEvent.click(screen.getByTestId("failed-workflow-drop"));
-      await act(async () =>
-        fireEvent.click(screen.getByTestId("failed-workflow-drop-confirm")),
-      );
+      renderFailed({ view: asked, session: SESSION });
+      expect(screen.getByTestId(button).textContent).toBe("End run");
+      fireEvent.click(screen.getByTestId(button));
+      await act(async () => fireEvent.click(screen.getByTestId(`${button}-confirm`)));
+      expect(command.mock.calls).toEqual([
+        ["intent.close", { intentId: "i1", as: "dropped", expectedRunId: "t-ask" }],
+      ]);
       // The busy form stood until the one command resolved, and its
       // refusal reads where the act was taken (run-view-130).
-      expect(screen.getByTestId("failed-workflow-error").textContent).toContain(
+      expect(screen.getByTestId(error).textContent).toContain(
         "the run is still parked",
       );
+      expect(document.activeElement).toBe(screen.getByTestId(button));
       expect(screen.getByTestId("failed-workflow")).toBeTruthy();
-      expect(
-        (screen.getByTestId("failed-workflow-drop") as HTMLButtonElement)
-          .disabled,
-      ).toBe(false);
+      expect((screen.getByTestId(button) as HTMLButtonElement).disabled).toBe(false);
     } finally {
       setClientForTests(undefined);
       useAppStore.setState(previous, true);
     }
   });
 
-  test("a parked run the session serves no intent for closes nothing", async () => {
-    const previous = useAppStore.getState();
+  test("a parked run serving no intent ends by its exact identity and keeps the runtime's ending text in the thread", async () => {
     const command = vi.fn(async () => ({}));
-    setClientForTests({ command, subscribe: vi.fn(async () => {}) } as never);
-    useAppStore.setState({
-      sessions: [PARKED],
-      views: { s1: failedView() },
-      composers: { s1: { queued: [] } },
-      stagedIntents: {},
-      specTrees: {},
-      activeSessionId: undefined,
-      ledger: { intents: [], attention: [], badge: 0 },
-    });
+    const restore = seedControls(FULL, command);
     try {
-      renderFailed();
+      render(<StoredSessionRun />);
       fireEvent.click(screen.getByTestId("failed-workflow-drop"));
-      await act(async () =>
-        fireEvent.click(screen.getByTestId("failed-workflow-drop-confirm")),
-      );
-      // Ending the run is the whole of the act, so it is the whole of
-      // what is sent (run-view-112), by the ending's published id.
+      await act(async () => fireEvent.click(screen.getByTestId("failed-workflow-drop-confirm")));
       expect(command).toHaveBeenCalledExactlyOnceWith("session.control", {
-        sessionId: "s1",
-        kind: "ending",
-        actionId: "give-up",
+        sessionId: "s1", kind: "ending", actionId: "give-up", expectedRunId: "t-fail",
       });
-    } finally {
-      setClientForTests(undefined);
-      useAppStore.setState(previous, true);
-    }
+      expect(useAppStore.getState().stagedIntents.s1).toBeUndefined();
+      // An accepted command does not invent an outcome: only the records
+      // remove the park and supply the verbatim stored Boss turn.
+      expect(screen.getByTestId("failed-workflow")).toBeTruthy();
+      act(() => {
+        publishTurn(FULL.parked!.ending!.label);
+        deliverServerMessageForTests({ type: "record", channel: "session", sessionId: "s1",
+          seq: 1003, record: laterTrace(1003, "t-fail", "code", "session.disposed", {
+            state: { value: "failed", status: "stopped" },
+          }).record });
+        deliverServerMessageForTests({ type: "session.state", session: { ...FULL, parked: undefined } });
+      });
+      expect(screen.getAllByTestId("boss-bubble").filter((bubble) => bubble.textContent === "Stop /code")).toHaveLength(1);
+      expect(screen.queryByTestId("failed-workflow")).toBeNull();
+      expect(screen.getByDisplayValue("Keep my draft")).toBeTruthy();
+    } finally { restore(); }
   });
 });
 

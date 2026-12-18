@@ -34,12 +34,14 @@ import { currentLocale, i18n } from "../i18n.js";
 import { ParkedRun } from "./ParkedRun.js";
 import { Composer } from "./Composer.js";
 import { sessionAttachmentKey, useComposerAttachments } from "../lib/useComposerAttachments.js";
-import { DeliveryCard } from "./DeliveryCard.js";
+import { DeliveryCard, finishedEnding } from "./DeliveryCard.js";
 import { InlineConfirm } from "./InlineConfirm.js";
 import { MediaOwnerProvider } from "./StoredMedia.js";
 import { PlayerPane } from "./PlayerPane.js";
 import { AgentSettingsPopover } from "./AgentSettings.js";
 import { sessionAgents } from "../lib/session-agents.js";
+import { endRun, entryPark, intentPark, ownershipReason } from "./EndRun.js";
+import { submitParkedControl } from "./ParkedActions.js";
 import { WorkingLine } from "./WorkingLine.js";
 import { parkedRun, type MachineFrame } from "../lib/machine-frames.js";
 import type { FailureContext } from "./FailureCard.js";
@@ -97,10 +99,14 @@ function bringIntoBox(target: HTMLElement | null | undefined): void {
 
 function latestFailureCause(
   lines: readonly CaptainLine[],
+  frame?: MachineFrame,
 ): FailureCause | undefined {
   for (let index = lines.length - 1; index >= 0; index -= 1) {
     const line = lines[index];
     if (line.kind !== "status" && line.kind !== "error") continue;
+    if (frame && (line.failure?.traceSessionId !== frame.traceSessionId ||
+        line.failure.transitionCount !== frame.transitions.length ||
+        line.failure.transitionAt !== (frame.lastFired?.at ?? frame.openedAt))) continue;
     const cause = readRecordFailure(line.data)?.cause;
     if (cause) return cause;
   }
@@ -326,7 +332,7 @@ export function RunView({
   const store = useAppStore;
   const externalWriter = session.externalWriter;
   const media = useComposerAttachments(sessionAttachmentKey(session.id), { kind: "project", id: session.projectId });
-  readOnly ||= !!externalWriter;
+  readOnly ||= !!externalWriter || (session.continuable === false && !!session.continuationReason);
   // Stop animation without closing the record fold's open text segment:
   // another host can append its next delta while ownership is unknown.
   const activityView = useMemo(() => view.turnActive ? view : {
@@ -364,7 +370,7 @@ export function RunView({
   const ledger = store((state) => state.ledger);
   const staged = store((state) => state.stagedIntents[session.id]);
   const clearStagedIntent = store((state) => state.clearStagedIntent);
-  const submitSessionControl = store((state) => state.submitSessionControl);
+  const clearStagedFocus = store((state) => state.clearStagedFocus);
   const queueIntent = store((state) => state.queueIntent);
   const closeIntent = store((state) => state.closeIntent);
   const stageDispatch = store((state) => state.stageDispatch);
@@ -486,6 +492,8 @@ export function RunView({
         node: (
           <DeliveryCard
             derived={entry}
+            ending={finishedEnding(ledger?.attention.find((item) => item.intentId === entry.intent.id),
+              session, connected, view.turnActive)}
             closed={!stillOpen}
             live={!readOnly}
             ownsConversation={to === Number.POSITIVE_INFINITY}
@@ -506,6 +514,8 @@ export function RunView({
     delivered,
     dispatchTurns,
     view.captain,
+    view.turnActive,
+    connected,
     ledger,
     nextUp,
     session,
@@ -755,6 +765,28 @@ export function RunView({
   // is not the reader's business, so nothing here says "ended". Only
   // history the core cannot continue is named, with when it last spoke.
   const history = !externalWriter && readOnly && !uncertain;
+  const ownerNotice = useRef<HTMLSpanElement>(null);
+  const historyNotice = useRef<HTMLDivElement>(null);
+  const restoreControl = useRef<HTMLButtonElement>(null);
+  const previousArrival = useRef<{ sessionId: string; turn?: number; at?: number } | undefined>(undefined);
+  useEffect(() => {
+    const previous = previousArrival.current;
+    const arrival = previous?.sessionId !== session.id;
+    const attentionArrival = (focusTurn !== undefined || focusAt !== undefined) &&
+      (previous?.turn !== focusTurn || previous?.at !== focusAt);
+    previousArrival.current = { sessionId: session.id, turn: focusTurn, at: focusAt };
+    if (externalWriter) ownerNotice.current?.focus();
+    else if (history) historyNotice.current?.focus();
+    // Recovery appearing during a conversation preserves the reader's
+    // selected control. Navigation lands at Restore; Start has its own
+    // one-time handoff to the still-typable draft (run-view-86).
+    else if (uncertain && (arrival || attentionArrival) && !staged?.focusRequested) {
+      restoreControl.current?.focus();
+      if (focusTurn !== undefined || focusAt !== undefined) onFocusHandled?.();
+    }
+    // A consumed Start request or background records are not navigation.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session.id, externalWriter, history, uncertain, focusTurn, focusAt]);
   const loadError = view.loadError ?? (readOnly && !uncertain ? error : undefined);
   // The parked-run notice (run-view-128, DR-075, DR-073): the run the
   // stream still reports underway, standing parked on the Boss — in
@@ -764,9 +796,23 @@ export function RunView({
   // (DR-010 §2): where no configured playbook claims the run, the
   // trace's id rides the tooltip and the words name no command at
   // all, rather than dressing an id as one.
-  const parked = readOnly || uncertain
-    ? undefined
-    : parkedRun(activityView.frames);
+  const recordedPark = parkedRun(activityView.frames);
+  const parked = readOnly || uncertain ? undefined : recordedPark;
+  const attentionEntries = ledger?.attention ?? [];
+  // Unreadable preferences can hide both attention and cached controls.
+  // The recorded park still identifies the run for a confirmed ending.
+  const noticeRunId = session.parked?.runId ?? recordedPark?.frame.traceSessionId;
+  const workingPark = workingIntent && intentPark(attentionEntries, workingIntent.intent.id, session);
+  const servedPark = workingPark || (workingIntent && recordedPark &&
+    !attentionEntries.some((entry) => entry.sessionId === session.id))
+    ? { runId: workingPark?.runId ?? noticeRunId } : undefined;
+  // A stopped follow-up still belongs to its finished intent even
+  // though there is no working line. Match the notice's own run.
+  const noticeOwner = noticeRunId && attentionEntries.find((entry) =>
+    entry.intentId && entry.sessionId === session.id && entryPark(entry)?.runId === noticeRunId);
+  const linkedIntent = noticeOwner ? noticeOwner.intentId :
+    servedPark && servedPark.runId === noticeRunId
+      ? workingIntent?.intent.id : undefined;
   const parkedCommand = parked
     ? playbooks?.find((entry) => entry.id === parked.frame.playbookId)?.command
     : undefined;
@@ -784,10 +830,10 @@ export function RunView({
       name: names,
       ...(command ? { command } : {}),
       ...(failure.step ? { step: failure.step } : {}),
-      ...(current && session.parked?.actions ? { actions: session.parked.actions } : {}),
+      ...(current ? { parked: session.parked } : {}),
     };
   };
-  const failureCause = latestFailureCause(activityView.captain);
+  const failureCause = latestFailureCause(activityView.captain, parked?.frame);
   // What a card reads beyond its frame (run-view-185, run-view-186):
   // the player each step reaches, and whether a failure park is the
   // Boss's own stop.
@@ -818,12 +864,12 @@ export function RunView({
         {externalWriter ? (
           <span
             role="status"
+            ref={ownerNotice}
+            tabIndex={-1}
             data-testid="session-external-owner"
             className="text-xs text-neutral-500 dark:text-neutral-400"
           >
-            {externalWriter === "active"
-              ? i18n._("Session is in use elsewhere")
-              : i18n._("Session ownership is unknown · controls are unavailable")}
+            {ownershipReason(externalWriter)}
           </span>
         ) : history ? (
           <span
@@ -878,21 +924,23 @@ export function RunView({
             lanes={lanes}
             card={card}
           />
-          {!readOnly ? (
-            // The working line (run-view-90) with its Drop
-            // (run-view-113): the verdict closes the intent over the
-            // protocol while the turn keeps running.
-            <WorkingLine
-              intent={workingIntent?.intent}
-              inputAvailable={connected && !view.turnActive}
-              onDrop={(intent) => closeIntent(intent.id, "dropped")}
-            />
-          ) : null}
+          <WorkingLine
+            intent={workingIntent?.intent}
+            inputAvailable={connected && !view.turnActive && !readOnly && !uncertain}
+            ending={servedPark && {
+              runId: servedPark.runId,
+              unavailable: !!readOnly || uncertain,
+              disabled: !connected || !!(session.turnActive ?? view.turnActive),
+              submit: () => endRun(session, workingIntent?.intent.id, servedPark.runId),
+            }}
+            onDrop={(intent) => closeIntent(intent.id, "dropped")}
+          />
           {uncertain ? (
             <SessionRecovery
               input={session.recovery!.input}
               discardable={session.recovery!.discardable}
               connected={connected && !session.live}
+              restoreRef={restoreControl}
               onRecover={onRecover}
             />
           ) : null}
@@ -946,30 +994,24 @@ export function RunView({
           ) : null}
           {parked ? (
             <ParkedRun
+              key={session.parked?.runId ?? parked.frame.traceSessionId}
               reason={parked.reason}
               command={parkedCommand}
-              playbookId={parkedCommand ? undefined : parked.frame.playbookId}
+              step={parked.frame.lastFired?.from}
+              name={names}
+              linked={!!linkedIntent}
+              playbookId={parked.frame.playbookId}
               state={parked.frame.active ?? undefined}
               parked={session.parked}
               cause={failureCause}
               aborted={parked.reason === "failure" && abortedPark(parked.frame)}
               connected={connected}
-              turnActive={view.turnActive}
-              onControl={async ({ kind, actionId }) => {
-                // Nothing else rides this turn (run-view-129,
-                // run-view-112): a staged intent detaches rather than
-                // being stamped by a control it did not ask for
-                // (run-view-86).
-                if (staged) clearStagedIntent(session.id);
-                // One ruling, one command (run-view-112): where the
-                // session serves an open intent, the close is the whole
-                // act — the core ends the parked run and records the
-                // verdict together (core-service-46). Sending both from
-                // here would race that path.
-                const ruled = kind === "ending" ? workingIntent?.intent : undefined;
-                if (ruled) await closeIntent(ruled.id, "dropped");
-                else await submitSessionControl(session.id, kind, actionId);
-              }}
+              turnActive={view.turnActive || !!session.turnActive}
+              focusActions={attention === "failure" && (focusTurn !== undefined || focusAt !== undefined)}
+              onControl={(control) => submitParkedControl(
+                session.id, session.parked, linkedIntent,
+                control.kind === "ending" && linkedIntent ? noticeRunId : session.parked?.runId, control,
+              )}
             />
           ) : null}
           {history ? (
@@ -978,6 +1020,8 @@ export function RunView({
                   cannot continue, and the way on; its control wraps
                   under the words in a narrow pane. */}
               <div
+                ref={historyNotice}
+                tabIndex={-1}
                 data-testid="history-notice"
                 className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900"
               >
@@ -1012,6 +1056,8 @@ export function RunView({
               error={error}
               playbooks={playbooks}
               staged={staged}
+              focusOnMount={!uncertain}
+              onStagedFocusHandled={() => clearStagedFocus(session.id)}
               onCompileNew={onCompileNew}
               onDraftChange={onDraftChange}
               attachments={media.controls}

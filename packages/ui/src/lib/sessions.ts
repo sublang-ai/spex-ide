@@ -3,19 +3,21 @@
 
 import type { DerivedIntent, SessionInfo } from "@sublang/spex-core/protocol";
 
-/** A project's current conversation, derived exactly as the core derives
- * its lane (core-service-93, DR-051): the live session — a turn in
- * flight or settling — else the most recently active session that
- * continues and no other host owns. */
+/** Match the core's currentSession (core-service-93, DR-051). Now and
+ * Start must agree even when the latest conversation needs Restore. */
 export function currentSessionOf(
   sessions: readonly SessionInfo[],
   projectId: string,
 ): SessionInfo | undefined {
-  const own = sessions.filter((session) => session.projectId === projectId);
+  const own = sessions.filter(
+    (session) => session.projectId === projectId && session.runsOn === undefined,
+  );
   return (
     own.find((session) => session.live) ??
     own
-      .filter((session) => session.continuable && !session.externalWriter)
+      .filter(
+        (session) => !session.externalWriter && (session.continuable || session.recovery),
+      )
       .sort(
         (a, b) => (b.endedAt ?? b.createdAt) - (a.endedAt ?? a.createdAt),
       )[0]

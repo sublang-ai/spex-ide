@@ -81,8 +81,8 @@ import {
   type UsageEntry,
   type UsageTotals,
 } from "./stream-fold.js";
-import { answeringTurnIds, failureStands, openingTurn } from "./ledger.js";
-import { recordedRuntime, runsElsewhere, runsOnPhrase } from "./control-record.js";
+import { continuingTurnIds, failureStands, openingTurn } from "./ledger.js";
+import { isInvestigationAction, recordedRuntime, runsElsewhere, runsOnPhrase } from "./control-record.js";
 
 export type { UsageEntry, UsageTotals } from "./stream-fold.js";
 
@@ -331,8 +331,17 @@ function readParkedRun(value: unknown): ParkedRun | undefined {
   const actions = (Array.isArray(source.actions) ? source.actions : [])
     .map(control).filter((entry): entry is ParkedRunAction => entry !== undefined);
   const ending = control(source.ending);
-  if (actions.length === 0 && !ending) return undefined;
-  return {reason: source.reason, actions, ...(ending ? {ending: {id: ending.id, label: ending.label}} : {})};
+  const runId = typeof source.runId === "string" && source.runId ? source.runId : undefined;
+  const candidate = source.reason === "failure" && runId ? control(source.investigation) : undefined;
+  const investigation = candidate && isInvestigationAction(candidate.id) ? candidate : undefined;
+  if (actions.length === 0 && !ending && !investigation) return undefined;
+  return {
+    reason: source.reason,
+    ...(runId ? {runId} : {}),
+    actions,
+    ...(ending ? {ending: {id: ending.id, label: ending.label}} : {}),
+    ...(investigation ? {investigation} : {}),
+  };
 }
 
 /** One agent's stored tuning, read defensively: a hand-edited or
@@ -2193,12 +2202,8 @@ export class Store {
       hasPresentationHeader(entry.record) && !isHidden(entry.record)));
     const agentActiveMs = complete ? foldAgentActiveMs(records) : undefined;
     const agentReportedModels = complete ? foldAgentReportedModels(records) : undefined;
-    // The work the session is doing is named by the turn that opened
-    // it, as its stand-in entries are (core-service-49, DR-119): an
-    // answer sent while a question stood is a turn of that work.
-    const opening = turns.length > 1
-      ? openingTurn(turns, answeringTurnIds(this.getRecords(meta.id)))
-      : turns[0];
+    // An answer or a control can continue work, but never names it.
+    const opening = openingTurn(turns, continuingTurnIds(this, meta.id));
     const summary = sessionInfo(
       meta,
       path,

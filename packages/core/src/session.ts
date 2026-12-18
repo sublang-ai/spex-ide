@@ -20,9 +20,9 @@ import {
 import { resolveArtifacts } from "./artifacts.js";
 import { i18n } from "./i18n.js";
 import { delegatedModel, assertUltracode, assertSubagentEffort, assertSubagentModel, type ComposedConfig, type LoadModule } from "./config.js";
-import { BOSS_ABORT_REASON, CORE_STOP_REASON, controlRecord, pendingRestore, restoredRecord, restoredRuns, restoreReports, restoringRecord, runsOnPhrase, runtimeRecord, type TurnControlKind } from "./control-record.js";
-import { foldConditions } from "./ledger.js";
-import { CAPTAIN_AGENT_ID, type AssignedRuntime, type MediaAsset, type ParkedRunAction, type ProjectInfo, type SessionAgentSettings, type SessionInfo, type SessionAgentSettingsMap, type TmuxPlayRecord } from "./protocol.js";
+import { BOSS_ABORT_REASON, CORE_STOP_REASON, controlRecord, isInvestigationAction, pendingRestore, restoredRecord, restoredRuns, restoreReports, restoringRecord, runsOnPhrase, runtimeRecord, type TurnControlKind } from "./control-record.js";
+import { foldConditions, stateName } from "./ledger.js";
+import { CAPTAIN_AGENT_ID, type AssignedRuntime, type Command, type MediaAsset, type ParkedRunAction, type ProjectInfo, type SessionAgentSettings, type SessionInfo, type SessionAgentSettingsMap, type TmuxPlayRecord } from "./protocol.js";
 import { Store } from "./store.js";
 
 export class CoreError extends Error {
@@ -109,6 +109,24 @@ export interface RecordEnvelope {
   hidden: boolean;
   role?: string;
 }
+export type ControlSelection = Omit<Extract<Command, {type: "session.control"}>, "type" | "id">;
+
+export function staleRunRefusal(code: "invalid_request" | "conflict"): CoreError {
+  return new CoreError(code, i18n._({
+    id: "This session is no longer waiting on the selected run.",
+    comment: "Refusal: the opened session does not have the run the reader selected",
+  }));
+}
+
+interface ActiveControl {
+  kind: TurnControlKind;
+  controlId: string;
+  runId?: string;
+  /** The turn that owns the failure, even after the run leaves it. */
+  originTurnId?: number | null;
+  turnId?: number;
+}
+
 interface LiveSession {
   executionProjection?: SessionExecutionProjection;
   info: SessionInfo;
@@ -119,7 +137,7 @@ interface LiveSession {
   pendingIntentId?: string;
   /** Ownership at this turn's start, before a possible human verdict. */
   turnIntentId?: string;
-  operation?: Promise<void>;
+  operation?: Promise<boolean>;
   /** The reason of an abort requested while the runtime had no turn to
    * abort — during the lifecycle's preparation of the turn — applied as
    * the runtime begins it (core-service-6). */
@@ -442,6 +460,8 @@ export class SessionManager {
   private readonly store: Store;
   private readonly loadModule: LoadModule;
   private readonly live = new Map<string, LiveSession>();
+  // A control still owns its turn while the released session publishes.
+  private readonly activeControls = new Map<string, ActiveControl>();
   // Settlement outlives the runtime: admission must also wait for the
   // released checkpoint's refreshed metadata and publication.
   private readonly settling = new Map<string, {projectId: string; done: Promise<void>}>();
@@ -463,7 +483,7 @@ export class SessionManager {
   private readonly now: () => number;
   onRecord: (envelope: RecordEnvelope) => void = () => {};
   onSessionState: (session: SessionInfo) => unknown = () => {};
-  onLedgerChange: (projectId: string) => void = () => {};
+  onLedgerChange: (projectId: string, recovery?: "accepted" | "settled") => void = () => {};
   /** Local turn completion, after release and the durable read model agree. */
   onTurnSettled: (
     sessionId: string,
@@ -502,6 +522,11 @@ export class SessionManager {
     return lanes;
   }
   getLive(sessionId: string): LiveSession | undefined { return this.live.get(sessionId); }
+  activeRecovery(sessionId: string) {
+    const control = this.activeControls.get(sessionId);
+    return control?.kind === "recovery" && control.runId
+      ? { ...control, runId: control.runId } : undefined;
+  }
   /** Fence synchronously, before Core.stop awaits any other subsystem. */
   beginShutdown(): void {
     this.stopping = true;
@@ -748,6 +773,15 @@ export class SessionManager {
           return runtime;
         },
         onStoredRecord: async (record) => {
+          // The host awaits this callback before the Captain acts. Bind
+          // the kind to the real start even if the turn never finishes.
+          const control = record.record.type === "turn_started" ? this.activeControls.get(sessionId) : undefined;
+          if (entry && control && control.turnId === undefined) {
+            control.turnId = (record.record.turn as {id: number}).id;
+            // Mirror the start and its marker together, in stream order.
+            await this.appendControl(entry, control.turnId, control.kind);
+            return;
+          }
           this.record(sessionId, record, entry);
           const result = record.record.type === "captain_finished" ? record.record.result as {status?: string; error?: string; finalText?: string} : undefined;
           // English, deliberately (core-service-111): the page matches
@@ -919,7 +953,9 @@ export class SessionManager {
       live.turnIntentId = owner?.open ? owner.intentId : undefined;
     }
     this.onRecord({sessionId, seq: entry.seq, record, hidden: entry.record.visibility === "hidden", ...(entry.role ? {role:entry.role} : {})});
-    if (live) {
+    // A control's start and hidden marker are mirrored together.
+    // Publish the summary with the marker so its label never names work.
+    if (live && !(record.type === "turn_started" && this.activeControls.has(sessionId))) {
       void this.publish(sessionId);
       this.onLedgerChange(live.info.projectId);
     }
@@ -1038,22 +1074,36 @@ export class SessionManager {
     }
   }
 
-  /** What the opened shell advertises now (core-service-98): the
-   * parked leaf's own actions for a recovery, the shell's give-up
-   * for an ending. Other shell actions can investigate or close a
-   * delivery. An unreadable control view advertises nothing
+  /** While engaged the shell offers investigation for its current root
+   * alone. It can also offer one in chat or on a question. Only the
+   * failed leaf in that root's current stack qualifies (core-service-98). */
+  private parkedTarget(entry: LiveSession): {runId?: string; failed?: boolean} {
+    try {
+      const snapshot = entry.controller.shell.exportSnapshot();
+      if (snapshot?.mode !== "engaged.parked") return {};
+      const leaf = snapshot.frames.at(-1);
+      if (!leaf?.sessionId) return {};
+      return {
+        runId: leaf.sessionId,
+        failed: leaf.rootSessionId === snapshot.frames[0]?.sessionId && stateName(leaf.runtime.state) === "failed",
+      };
+    } catch { return {}; }
+  }
+
+  /** Read the leaf's actions separately from the shell's. The shell's
+   * only ending is give-up. An unreadable control view advertises nothing
    * rather than failing in a way a notice cannot explain. Fields the
    * installed runtime does not report are simply absent. */
-  private advertised(entry: LiveSession, kind: "recovery" | "ending"): ParkedRunAction[] {
+  private advertised(entry: LiveSession, source: "runtime" | "shell"): ParkedRunAction[] {
     const controller = entry.controller as {
       listRuntimeActions?(): readonly Partial<ParkedRunAction>[];
       listShellActions?(): readonly Partial<ParkedRunAction>[];
     };
     let offered: readonly Partial<ParkedRunAction>[] = [];
     try {
-      offered = (kind === "recovery"
+      offered = (source === "runtime"
         ? controller.listRuntimeActions?.()
-        : controller.listShellActions?.().filter((action) => action?.id === "give-up")) ?? [];
+        : controller.listShellActions?.()) ?? [];
     } catch { offered = []; }
     return offered.flatMap((action) => typeof action?.id === "string" && typeof action.label === "string" ? [{
       id: action.id, label: action.label,
@@ -1075,19 +1125,29 @@ export class SessionManager {
       ? [...records, { seq: Number.MAX_SAFE_INTEGER, record: restoredRecord(pending.turnId, restoredRuns(unrecorded), this.now()) }]
       : records);
     const reason = conditions.failure ? "failure" as const : conditions.question ? "question" as const : undefined;
-    const actions = reason ? this.advertised(entry, "recovery") : [];
-    const ending = reason ? this.advertised(entry, "ending")[0] : undefined;
+    const actions = reason ? this.advertised(entry, "runtime") : [];
+    const shell = reason ? this.advertised(entry, "shell") : [];
+    const ending = shell.find(({id}) => id === "give-up");
+    const {runId, failed} = reason ? this.parkedTarget(entry) : {};
+    const investigation = reason === "failure" && failed
+      ? shell.find(({id}) => isInvestigationAction(id)) : undefined;
     try {
-      this.store.setParkedRun(id, reason && (actions.length > 0 || ending)
-        ? {reason, actions, ...(ending ? {ending: {id: ending.id, label: ending.label}} : {})}
+      this.store.setParkedRun(id, reason && (actions.length > 0 || ending || investigation)
+        ? {reason, ...(runId ? {runId} : {}), actions,
+          ...(ending ? {ending: {id: ending.id, label: ending.label}} : {}),
+          ...(investigation ? {investigation} : {})}
         : undefined);
     } catch (error) {
       console.error(`spex: parked-run controls not recorded: ${String(error)}`);
     }
   }
 
-  /** core-service-98: run one advertised control as the next turn. */
-  submitControl(sessionId: string, kind: "recovery" | "ending", actionId?: string): void {
+  /** Admission is synchronous. A linked verdict also needs the outcome
+   * after settlement, including failures handled by the turn lifecycle. */
+  submitControl(
+    {sessionId, kind, actionId, expectedRunId}: ControlSelection,
+    checkTarget?: (runId: string | undefined) => void,
+  ): Promise<boolean> {
     const entry = this.requireLive(sessionId);
     if (entry.turnActive) throw new CoreError("busy", i18n._({
       id: "a turn is already running in this session",
@@ -1102,8 +1162,26 @@ export class SessionManager {
     // it is by the time this runs. The named control is validated here,
     // at activation, against what the opened shell advertises now,
     // never against the reading the client held.
-    const offered = this.advertised(entry, kind);
-    const control = actionId === undefined ? offered[0] : offered.find((action) => action.id === actionId);
+    const {runId, failed} = this.parkedTarget(entry);
+    if (expectedRunId !== undefined && runId !== expectedRunId) {
+      throw staleRunRefusal("invalid_request");
+    }
+    const offered = this.advertised(entry, kind === "recovery" ? "runtime" : "shell");
+    if (kind === "investigation") {
+      if (!expectedRunId || !actionId) throw new CoreError("invalid_request", i18n._({
+        id: "Select both the failed run and its investigation.",
+        comment: "Refusal: an investigation needs the specific run and action",
+      }));
+      if (!failed || !isInvestigationAction(actionId) || !offered.some(({id}) => id === actionId)) {
+        throw new CoreError("invalid_request", i18n._({
+          id: "This run does not offer that investigation.",
+          comment: "Refusal: the opened run is not parked on that failure or no longer offers the diagnosis",
+        }));
+      }
+      return this.startTurn(entry, undefined, false, {kind, controlId: actionId, runId});
+    }
+    const choices = kind === "ending" ? offered.filter(({id}) => id === "give-up") : offered;
+    const control = actionId === undefined ? choices[0] : choices.find((action) => action.id === actionId);
     if (!control) {
       throw new CoreError(
         "invalid_request",
@@ -1132,16 +1210,8 @@ export class SessionManager {
               }),
       );
     }
-    this.startTurn(entry, undefined, false, { kind, controlId: control.id });
-  }
-
-  /** The same control, awaited to its settlement (DR-073): a caller that
-   * rules on what the control did — the Drop that ends a parked run
-   * before it records its verdict — reads a settled session. */
-  async runControl(sessionId: string, kind: "recovery" | "ending", actionId?: string): Promise<void> {
-    this.submitControl(sessionId, kind, actionId);
-    await this.live.get(sessionId)?.operation;
-    await this.settled(sessionId);
+    checkTarget?.(runId);
+    return this.startTurn(entry, undefined, false, { kind, controlId: control.id, runId });
   }
 
   /** Publish independent session-owned copies before the core acknowledges a
@@ -1175,8 +1245,14 @@ export class SessionManager {
     this.startTurn(entry, attachments?.length ? {text, attachments} : text, false);
   }
 
-  private startTurn(entry: LiveSession, text: string | SessionTurnInput | undefined, restore: { input: string } | false, control?: { kind: "recovery" | "ending"; controlId: string }): void {
+  private startTurn(entry: LiveSession, text: string | SessionTurnInput | undefined, restore: { input: string } | false, control?: ActiveControl): Promise<boolean> {
     this.assertAdmission();
+    const recovery = control?.kind === "recovery" && control.runId;
+    if (recovery) {
+      control.originTurnId = foldConditions(this.store.getRecords(entry.info.id))
+        .failures?.find((park) => park.runId === recovery)?.turnId;
+    }
+    if (control) this.activeControls.set(entry.info.id, control);
     entry.turnIntentId = undefined;
     entry.pendingAbort = undefined;
     entry.turnActive = true;
@@ -1191,6 +1267,7 @@ export class SessionManager {
       try { this.store.setParkedRun(entry.info.id, undefined); }
       catch (error) { console.error(`spex: parked-run controls not cleared: ${String(error)}`); }
     }
+    if (recovery) this.onLedgerChange(entry.info.projectId, "accepted");
     void this.publish(entry.info.id);
     entry.operation = (async () => {
       let failed = false;
@@ -1207,8 +1284,6 @@ export class SessionManager {
           await (control.kind === "recovery"
             ? controller.submitRuntimeAction(control.controlId)
             : controller.submitShellAction(control.controlId));
-          const turnId = this.store.listTurns(entry.info.id).at(-1)?.turnId;
-          if (turnId !== undefined) await this.appendControl(entry, turnId, control.kind);
         } else await entry.controller.handleBossTurn(text!);
       } catch (error) {
         failed = true;
@@ -1229,7 +1304,7 @@ export class SessionManager {
         entry.turnActive = false;
         entry.pendingAbort = undefined;
         entry.pendingIntentId = undefined;
-        const turnId = this.store.listTurns(entry.info.id).at(-1)?.turnId;
+        const turnId = control ? control.turnId : this.store.listTurns(entry.info.id).at(-1)?.turnId;
         const intentId = entry.turnIntentId;
         // Register before cleanup starts, including the failed/aborted
         // path, and keep the barrier after cleanup removes the runtime.
@@ -1259,13 +1334,15 @@ export class SessionManager {
           }
           await this.store.refreshSession(entry.info.id, this.live.has(entry.info.id));
           await this.publish(entry.info.id);
-          this.onLedgerChange(entry.info.projectId);
+          if (!recovery) this.onLedgerChange(entry.info.projectId);
         });
         this.settling.set(entry.info.id, {projectId: entry.info.projectId, done});
         try { await done; }
         finally {
+          this.activeControls.delete(entry.info.id);
           this.settling.delete(entry.info.id);
           this.intentionalStops.delete(entry.info.id);
+          if (recovery && !this.abandoned) this.onLedgerChange(entry.info.projectId, "settled");
         }
         // A restore only reports: what runs next is the Boss's choice,
         // so it hands no queued intent on (core-service-82, DR-088).
@@ -1273,7 +1350,16 @@ export class SessionManager {
           this.onTurnSettled(entry.info.id, turnId, intentId, control?.kind);
         }
       }
-    })().catch((error) => console.error(`spex: session state refresh failed: ${String(error)}`));
+      if (failed || this.abandoned || this.live.has(entry.info.id)) return false;
+      if (!control) return true;
+      const last = this.store.listTurns(entry.info.id).at(-1);
+      return last?.status === "finished" && last.turnId === control.turnId &&
+        !this.store.getRecords(entry.info.id, {afterSeq: operationSeq}).some(({record}) => record.type === "runtime_error");
+    })().catch((error) => {
+      console.error(`spex: session state refresh failed: ${String(error)}`);
+      return false;
+    });
+    return entry.operation;
   }
 
   abortTurn(sessionId: string): boolean {

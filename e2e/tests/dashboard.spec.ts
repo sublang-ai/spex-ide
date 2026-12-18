@@ -8,6 +8,8 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { ASKING } from "@sublang/spex-core/testing";
+
 import { test, expect, open, nav, runTurn, send } from "../src/harness";
 
 test.use({ appOptions: { project: true, agentDelayMs: 2500 } });
@@ -35,6 +37,7 @@ test("run-view-115, dashboard-39: an intent dropped from the working line leaves
   // confirm, and Keep hands focus back to the control.
   const line = page.getByTestId("working-line");
   await expect(line).toContainText("Drop me midway");
+  await expect(page.getByTestId("working-drop")).toHaveText("Drop");
   await page.getByTestId("working-drop").click();
   await expect(line).toContainText(/work is underway/i);
   await page.getByRole("button", { name: "Keep", exact: true }).click();
@@ -66,6 +69,83 @@ test("run-view-115, dashboard-39: an intent dropped from the working line leaves
   await expect(history).toContainText(/dropped/i);
   await expect(page.getByTestId(/^attention-confirm-/)).toHaveCount(0);
 });
+
+// Successful endings need the real shell: the demo Captain's narrated
+// parks have no engagement for give-up to restore (recover.spec.ts).
+for (const park of ["failure", "question"] as const) {
+  test.describe(`the working line over a ${park} park`, () => {
+    test.use({
+      appOptions: {
+        project: true,
+        agentDelayMs: 1,
+        ...(park === "failure" ? { failPlayer: true } : { ask: true }),
+      },
+    });
+
+    test(`run-view-115: End run keeps work and closes the linked ${park} intent as dropped`, async ({ page, app }) => {
+      test.setTimeout(120_000);
+      await open(page, app);
+      await nav(page, "Dashboard").click();
+      const title = park === "question" ? ASKING.request : "End the failed implementation";
+      const add = page.getByRole("textbox", { name: /add an intent to demo-project/i });
+      await add.fill(title);
+      await add.press("Enter");
+      const queued = page.getByTestId(/^upnext-row-/).filter({ hasText: title });
+      await expect(queued).toBeVisible();
+      const intentId = (await queued.getAttribute("data-intent-id"))!;
+      await page.getByTestId("all-clear-start").click();
+      await expect(page.getByTestId("start-composer")).toHaveValue(title);
+      await page.getByTestId("start-send").click();
+
+      const notice = page.getByTestId("failed-workflow");
+      await expect(notice).toHaveAttribute("data-reason", park, { timeout: 60_000 });
+      const box = page.getByTestId("boss-composer");
+      await expect(box).toBeEnabled();
+      const line = page.getByTestId("working-line");
+      const ending = line.getByTestId("working-drop");
+      await expect(line).toContainText(title);
+      await expect(ending).toHaveText("End run");
+      const retained = "Your commits, branch and conversation stay.";
+      await expect(line).toContainText(retained);
+      const bossTurns = page.getByTestId("boss-bubble");
+      const before = await bossTurns.count();
+
+      await ending.click();
+      await expect(line).toContainText("This run cannot resume. The linked intent will close as dropped.");
+      await expect(line).toContainText(retained);
+      const keep = line.getByRole("button", { name: "Keep", exact: true });
+      await expect(keep).toBeFocused();
+      await keep.click();
+      await expect(ending).toBeFocused();
+      await expect(bossTurns).toHaveCount(before);
+      await expect(notice).toBeVisible();
+      await expect(line).toContainText(title);
+
+      await ending.click();
+      await line.getByRole("button", { name: "End run", exact: true }).click();
+      await expect(line).toHaveCount(0);
+      const outcome = page.getByTestId("working-note");
+      await expect(outcome).toHaveAttribute("role", "status");
+      await expect(outcome).toHaveText(`Run ended. Dropped “${title}”.`);
+      // While the ending settles the outcome may own focus; readiness
+      // hands it to the enabled composer.
+      await expect.poll(async () => {
+        if (await box.isEnabled()) return box.evaluate((el) => el === document.activeElement);
+        return outcome.evaluate((el) => el === document.activeElement);
+      }).toBe(true);
+      await expect(box).toBeEnabled();
+      await expect(box).toBeFocused();
+      await expect(notice).toHaveCount(0);
+      await expect(bossTurns).toHaveCount(before + 1);
+      // The runtime's recorded label is historical Boss text.
+      await expect(bossTurns.last()).toHaveText("Stop /code");
+
+      await nav(page, "Dashboard").click();
+      await expect(page.getByTestId(`history-row-${intentId}`)).toHaveAttribute("data-verdict", "dropped");
+      await expect(page.getByTestId(`now-drop-${app.projectId}`)).toHaveCount(0);
+    });
+  });
+}
 
 test("dashboard-46: a History record opens in the reader and Back returns to its row", async ({
   page,

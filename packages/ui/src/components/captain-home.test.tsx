@@ -741,7 +741,7 @@ describe("run-view-88: the Captain home names the queue's head", () => {
         manualStart: false,
         cause: { code: "commit-missing" },
       },
-      phrase: "waiting — current work failed — Committed nothing",
+      phrase: "waiting — current work failed — The step did not create a commit.",
     },
     {
       name: "a parked question",
@@ -755,7 +755,7 @@ describe("run-view-88: the Captain home names the queue's head", () => {
         manualStart: true,
         cause: { code: "commit-missing" },
       },
-      phrase: "waiting — previous work failed — Committed nothing",
+      phrase: "waiting — previous work failed — The step did not create a commit.",
     },
     {
       name: "stopped work",

@@ -7,7 +7,7 @@
 
 Accepted (2026-09-02) on the owner's review.
 Amends [DR-010](010-interface-craft.md), [DR-030](030-workspace-chrome.md).
-Amended by [DR-078](078-the-interface-speaks-the-readers-language.md), [DR-085](085-boss-talks-through-captain.md), [DR-141](141-project-start-explains-the-task-and-slash-discovery.md), [DR-172](172-surfaces-a-fresh-user-reads.md), [DR-209](209-a-project-row-with-one-menu.md), [DR-225](225-bounded-surfaces-and-attached-records.md).
+Amended by [DR-078](078-the-interface-speaks-the-readers-language.md), [DR-085](085-boss-talks-through-captain.md), [DR-141](141-project-start-explains-the-task-and-slash-discovery.md), [DR-172](172-surfaces-a-fresh-user-reads.md), [DR-209](209-a-project-row-with-one-menu.md), [DR-225](225-bounded-surfaces-and-attached-records.md), [DR-263](263-controls-for-a-parked-run.md), [DR-264](264-what-needs-attention.md).
 
 ## Context
 
@@ -33,7 +33,7 @@ Amended by [DR-078](078-the-interface-speaks-the-readers-language.md), [DR-085](
   A budget counts the English text, and its translation fits the control the English text fits ([DR-078](078-the-interface-speaks-the-readers-language.md)).
   A menu's entry and a row's act fixed as a whole phrase ([DR-172](172-surfaces-a-fresh-user-reads.md)), and a project row's standing phrase and code-status control ([DR-209](209-a-project-row-with-one-menu.md)), keep their whole wording and wrap within their row.
 - In every row exactly one child owns the slack — minimum width zero, growing, truncating with the full text in its title; marks, chips, ages, and controls refuse to shrink only when narrower than about 6rem; no text child is both unshrinkable and unbounded.
-- The ladder, applied in order as the container narrows: the action row wraps, primary last and right; free text truncates with its title; at-a-glance duplicates hide first — usage, ages, rollups, the words beside counts — information the surface repeats elsewhere; a labelled control collapses to icon plus tooltip with its accessible name and its taxonomy unchanged; side-by-side panes stack; only canvases — a machine drawing, the graph, a table — scroll sideways, inside their own scrolling container with the fade mask.
+- The ladder, applied in order as the container narrows: the action row wraps, primary last and right except for the Retry row ([DR-263](263-controls-for-a-parked-run.md)); free text truncates with its title; at-a-glance duplicates hide first — usage, ages, rollups, the words beside counts — information the surface repeats elsewhere, keeping the interrupted card's identifying facts and age ([DR-264](264-what-needs-attention.md)); a labelled control collapses to icon plus tooltip with its accessible name and its taxonomy unchanged; side-by-side panes stack; only canvases — a machine drawing, the graph, a table — scroll sideways, inside their own scrolling container with the fade mask.
   Overlap and clipping are never on the ladder, and the page body never scrolls sideways.
 - The shell fills the window at every size and every surface scrolls inside its own box: a surface root is height-constrained, so no surface can grow the shell, and every box that scrolls is a positioned box, so the content it holds — a screen-reader-only span, a popover, a badge — is contained by the box it belongs to rather than carried by the page.
   The page itself never scrolls, vertically any more than sideways, and a window made shorter or taller re-fits with no reload.

@@ -11,7 +11,7 @@
 // derived — the surface writes only Boss acts (queue, close) and its
 // reader-owned project disclosure preference.
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import type {
   AttentionEntry,
   DerivedIntent,
@@ -22,11 +22,13 @@ import type {
 } from "@sublang/spex-core/protocol";
 
 import { useAppStore } from "../state/store.js";
-import { causePhrase } from "../lib/failure-catalogue.js";
+import { causePhrase, FAILURE_CATALOGUE } from "../lib/failure-catalogue.js";
 import { absoluteTitle, duration, relativeAge } from "../lib/time.js";
 import { i18n } from "../i18n.js";
-import { intentTitle } from "./DeliveryCard.js";
+import { FinishedEndRun, finishedEnding, intentTitle } from "./DeliveryCard.js";
 import { Rich } from "./Rich.js";
+import { entryPark, parkRestriction } from "./EndRun.js";
+import { controlBlock, ParkedActions, submitParkedControl } from "./ParkedActions.js";
 import { RunningMark } from "./RunningMark.js";
 import { QueueStandingPhrase } from "./QueuedIntentPresentation.js";
 import {
@@ -67,31 +69,6 @@ const REASON_LABEL: Record<AttentionEntry["kind"], () => string> = {
   review: () =>
     i18n._({ id: "unread turn", comment: "attention row: a turn nobody has read" }),
 };
-
-/** What the reader does next, in the row's own words (dashboard-53):
- * every entry names the act that ends it, whether that act is a
- * control here or a turn the conversation runs. */
-function actLine(entry: AttentionEntry): string | undefined {
-  switch (entry.kind) {
-    case "review":
-      return i18n._("Nothing owed — open it, or mark it reviewed.");
-    case "question":
-      // Both doors (dashboard-4, DR-073): a session's question ends on
-      // a reply or on the run's own ending, and an intent's row carries
-      // the Drop that takes both, so its line names the reply alone.
-      return entry.intentId
-        ? i18n._("Open to reply — the run is waiting.")
-        : i18n._("Open to reply, or drop the run.");
-    case "failure":
-      return entry.parked
-        ? i18n._("Open to retry or drop the run.")
-        : i18n._("Open and send a message to pick it up.");
-    default:
-      // A finish carries its stats line instead: the verdict's
-      // controls are right here, and the stats inform it.
-      return undefined;
-  }
-}
 
 /** Band tones (DR-029): amber waits on the human, red means chase
  * this — only the unacknowledged failure wears it. */
@@ -151,8 +128,101 @@ function publishedNextHead(
 // Attention queue
 // ---------------------------------------------------------------------------
 
+/** Keep the activation separate from the actions. Opening a card never
+ * sends a turn, and an unavailable session still opens at its reason. */
+function Interruption({
+  entry, projectName, now, onOpen, onClosed,
+}: {
+  entry: AttentionEntry;
+  projectName: string;
+  now: number;
+  onOpen: (destination?: "diagnosis" | "reply") => void;
+  onClosed: () => void;
+}) {
+  const description = useId();
+  const park = entryPark(entry);
+  const session = useAppStore((state) => state.sessions.find((s) => s.id === entry.sessionId));
+  const inTranscript = useAppStore((state) => state.views[entry.sessionId]?.turnActive);
+  const connected = useAppStore((state) => state.connection === "open");
+  const command = useAppStore((state) => {
+    const project = state.projectConfigs[entry.projectId];
+    const config = project?.status === "valid" ? project : state.configState;
+    return config?.status === "valid"
+      ? config.summary.playbooks.find((item) => item.id === (park?.playbookId ?? entry.playbookId))?.command
+      : undefined;
+  });
+  const title = entry.title || i18n._("new session");
+  const reason = REASON_LABEL[entry.kind]();
+  const muted = TONE_MUTED[entryTone(entry)];
+  const question = park?.reason === "question";
+  const restriction = session && parkRestriction(session);
+  // An intent can still own an older park in this conversation. Never
+  // borrow a newer run's actions or target it with the older card.
+  const cached = session?.parked;
+  const matching = park && cached?.reason === park.reason &&
+    (park.runId === undefined || park.runId === cached.runId) ? cached : undefined;
+  const evidence = entry.kind === "question" ? entry.questionExcerpt
+    : entry.cause && Object.hasOwn(FAILURE_CATALOGUE, entry.cause.code) ? causePhrase(entry.cause) : undefined;
+  const act = restriction ?? (question
+    ? i18n._("Open to reply or choose End run.")
+    : !park
+      ? i18n._("Open and send a message to pick it up.")
+      : matching?.actions.length
+        ? i18n._("Choose a recovery option or End run.")
+        : i18n._("Send a message to continue."));
+  const showAct = evidence && (restriction || !park);
+  const actLine = <span data-testid={`attention-act-${entry.intentId ?? entry.sessionId}`}>{act}</span>;
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => onOpen()}
+        aria-label={i18n._("Open {title} — {reason}", { title, reason })}
+        aria-describedby={`${description}-what ${description}-facts${showAct ? " " + description + "-act" : ""}`}
+        className="block w-full space-y-1 text-left"
+      >
+        <span
+          id={`${description}-what`}
+          data-testid="attention-summary"
+          title={evidence ?? act}
+          className="line-clamp-2 font-medium"
+        >{evidence ?? actLine}</span>
+        <span id={`${description}-facts`} className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-xs ${muted}`}>
+          <span data-testid="attention-reason" className="rounded-full border border-current px-2 py-0.5 font-medium">{reason}</span>
+          <span data-testid="attention-project">{projectName}</span>
+          {command && <span data-testid="attention-command">/{command}</span>}
+          <span data-testid="attention-age" title={absoluteTitle(entry.since)}>{relativeAge(entry.since, now)}</span>
+        </span>
+        <span data-testid="attention-title" title={title} className={`block text-xs ${muted}`}>{title}</span>
+        {showAct && (
+          <span id={`${description}-act`} className="block text-xs">{actLine}</span>
+        )}
+      </button>
+      {!restriction && park && (
+        <ParkedActions
+          failure={question ? undefined : matching}
+          linked={!!entry.intentId}
+          blocked={controlBlock(connected, session?.turnActive ?? !!inTranscript)}
+          onReply={question ? () => onOpen("reply") : undefined}
+          onControl={async (control) => {
+            await submitParkedControl(entry.sessionId, matching, entry.intentId, park.runId ?? matching?.runId, control);
+            if (control.kind === "investigation") onOpen("diagnosis");
+            else onClosed();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function entryKey(entry: AttentionEntry) {
+  const park = entryPark(entry);
+  return JSON.stringify([entry.sessionId, entry.intentId, entry.kind, park?.reason, park?.runId, entry.since]);
+}
+
 function AttentionRow({
   entry,
+  ending,
   projectName,
   now,
   onOpen,
@@ -161,9 +231,10 @@ function AttentionRow({
   onClosed,
 }: {
   entry: AttentionEntry;
+  ending?: ReturnType<typeof finishedEnding>;
   projectName: string;
   now: number;
-  onOpen: () => void;
+  onOpen: (destination?: "diagnosis" | "reply") => void;
   onClose: (as: "done" | "dropped") => Promise<void>;
   onReviewed: () => Promise<void>;
   /** An act landed and this row is leaving: the parent hands focus
@@ -175,12 +246,11 @@ function AttentionRow({
   const [confirmDrop, setConfirmDrop] = useState(false);
   const tone = entryTone(entry);
   const muted = TONE_MUTED[tone];
-  // A verdict is one click by design (DR-038): Confirm and Drop both
-  // act on the click, and the History row is the record of it.
   const close = (as: "done" | "dropped") => {
     setBusy(as);
     setError(undefined);
-    void onClose(as)
+    const result = as === "dropped" && ending ? ending.submit() : onClose(as);
+    void result
       .then(onClosed, (cause: Error) => setError(cause.message))
       .finally(() => setBusy(undefined));
   };
@@ -194,90 +264,79 @@ function AttentionRow({
       .finally(() => setBusy(undefined));
   };
   const finishedIntent = entry.kind === "finish" && entry.intentId;
-  // An interrupted intent's work is still in play, so its Drop asks
-  // first — and it takes the whole ruling: the core ends a run of that
-  // session standing parked before it records the verdict, so a refused
-  // ending leaves the intent open and says so here (dashboard-56).
-  const interruptedIntent =
-    entry.band === "interrupted" && entry.intentId !== undefined;
-  const act = actLine(entry);
-  const why = causePhrase(entry.cause);
+  const interrupted = entry.band === "interrupted";
+  const interruptedIntent = interrupted && entry.intentId && !entryPark(entry);
+  const act = entry.kind === "review" && i18n._("Nothing owed — open it, or mark it reviewed.");
   return (
     <div
       data-testid={`attention-${entry.intentId ?? entry.sessionId}-${entry.kind}`}
       data-band={entry.band}
+      role={interrupted ? "group" : undefined}
+      aria-label={interrupted ? entry.title || i18n._("new session") : undefined}
       data-tone={tone}
-      // The row fits its pane (dashboard-1, DR-041): the title owns
-      // the slack; the project name hides below @xs and the age
-      // below @md.
-      className={`@container flex items-center gap-3 rounded-lg border px-4 py-2.5 text-sm ${TONE_ROW[tone]}`}
+      className={`rounded-lg border py-2.5 text-sm ${TONE_ROW[tone]} ${interrupted
+        ? "min-w-0 px-2 [overflow-wrap:anywhere] @xs:px-4"
+        : `@container flex items-center gap-3 px-4 ${ending ? "flex-wrap" : ""}`}`}
     >
-      <button
-        type="button"
-        onClick={onOpen}
-        aria-label={i18n._("Open {title} — {reason}", {
-          title: entry.title,
-          reason: REASON_LABEL[entry.kind](),
-        })}
-        className="flex min-w-0 flex-1 items-center gap-3 text-left"
-      >
-        <span className="shrink-0 rounded-full border border-current px-2 py-0.5 text-xs font-medium">
-          {REASON_LABEL[entry.kind]()}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate">{entry.title}</span>
-          {entry.stats ? (
-            <span
-              className={`block truncate text-xs ${muted}`}
-              data-testid={`attention-stats-${entry.intentId ?? entry.sessionId}`}
-            >
-              {statsLine(entry.stats)}
-            </span>
-          ) : null}
-          {/* Why it failed, in the catalogue's phrase (DR-075): the
-              row says what happened, not only that something did. */}
-          {why ? (
-            <span
-              className={`block truncate text-xs ${muted}`}
-              data-testid={`attention-why-${entry.intentId ?? entry.sessionId}`}
-              title={why}
-            >
-              {why}
-            </span>
-          ) : null}
-          {act ? (
-            <span
-              className={`block truncate text-xs ${muted}`}
-              data-testid={`attention-act-${entry.intentId ?? entry.sessionId}`}
-            >
-              {act}
-            </span>
-          ) : null}
-          {error ? (
-            <span className="block truncate text-xs" role="alert">
-              {entry.kind === "review"
-                ? i18n._("Couldn't mark it reviewed: {reason}", {
-                    reason: error,
-                  })
-                : i18n._("Couldn't record the verdict: {reason}", {
-                    reason: error,
-                  })}
-            </span>
-          ) : null}
-        </span>
-        <span
-          className={`hidden min-w-0 max-w-40 truncate text-xs @xs:inline ${muted}`}
-          title={projectName}
+      {interrupted ? (
+        <Interruption entry={entry} projectName={projectName} now={now} onOpen={onOpen} onClosed={onClosed} />
+      ) : (
+        <button
+          type="button"
+          onClick={() => onOpen()}
+          aria-label={i18n._("Open {title} — {reason}", {
+            title: entry.title,
+            reason: REASON_LABEL[entry.kind](),
+          })}
+          className="flex min-w-0 flex-1 items-center gap-3 text-left"
         >
-          {projectName}
-        </span>
-        <span
-          className={`hidden shrink-0 text-xs @md:inline ${muted}`}
-          title={absoluteTitle(entry.since)}
-        >
-          {relativeAge(entry.since, now)}
-        </span>
-      </button>
+          <span className="shrink-0 rounded-full border border-current px-2 py-0.5 text-xs font-medium">
+            {REASON_LABEL[entry.kind]()}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate">{entry.title}</span>
+            {entry.stats ? (
+              <span
+                className={`block truncate text-xs ${muted}`}
+                data-testid={`attention-stats-${entry.intentId ?? entry.sessionId}`}
+              >
+                {statsLine(entry.stats)}
+              </span>
+            ) : null}
+            {act ? (
+              <span
+                className={`block truncate text-xs ${muted}`}
+                data-testid={`attention-act-${entry.intentId ?? entry.sessionId}`}
+              >
+                {act}
+              </span>
+            ) : null}
+            {error ? (
+              <span className="block truncate text-xs" role="alert">
+                {entry.kind === "review"
+                  ? i18n._("Couldn't mark it reviewed: {reason}", {
+                      reason: error,
+                    })
+                  : i18n._("Couldn't record the verdict: {reason}", {
+                      reason: error,
+                    })}
+              </span>
+            ) : null}
+          </span>
+          <span
+            className={`hidden min-w-0 max-w-40 truncate text-xs @xs:inline ${muted}`}
+            title={projectName}
+          >
+            {projectName}
+          </span>
+          <span
+            className={`hidden shrink-0 text-xs @md:inline ${muted}`}
+            title={absoluteTitle(entry.since)}
+          >
+            {relativeAge(entry.since, now)}
+          </span>
+        </button>
+      )}
       {entry.kind === "review" ? (
         <span className="flex shrink-0 items-center gap-1.5">
           <button
@@ -319,7 +378,7 @@ function AttentionRow({
                   comment: "verdict control: accept the delivered work",
                 })}
           </button>
-          <button
+          {!ending && <button
             type="button"
             disabled={busy !== undefined}
             data-testid={`attention-drop-${entry.intentId}`}
@@ -335,11 +394,19 @@ function AttentionRow({
                   id: "Drop",
                   comment: "verdict control: let this work go, unaccepted",
                 })}
-          </button>
+          </button>}
         </span>
       ) : null}
+      {ending && (
+        <span className="basis-full">
+          <FinishedEndRun ending={ending} busy={busy} refused={error !== undefined} testId={`attention-end-${entry.intentId}`} onEnd={() => close("dropped")} />
+        </span>
+      )}
       {interruptedIntent ? (
-        <span className="flex shrink-0 items-center gap-1.5">
+        <span className="mt-1 flex flex-wrap items-center gap-1.5">
+          {error && <span role="alert" className="w-full text-xs">
+            {i18n._("Couldn't record the verdict: {reason}", { reason: error })}
+          </span>}
           {confirmDrop ? (
             <>
               <span className="text-xs">{i18n._("Drop this work?")}</span>
@@ -379,7 +446,7 @@ function AttentionRow({
               type="button"
               disabled={busy !== undefined}
               data-testid={`attention-drop-${entry.intentId}`}
-              aria-label={i18n._("Drop {title}", { title: entry.title })}
+              aria-label={i18n._("Drop {title}", { title: entry.title || i18n._("new session") })}
               onClick={() => setConfirmDrop(true)}
               className={`min-h-6 rounded px-1.5 py-0.5 text-xs ${muted} hover:text-current disabled:opacity-40`}
             >
@@ -502,6 +569,16 @@ export function DashboardSurface({
   const loadLedger = useAppStore((state) => state.loadLedger);
   const connection = useAppStore((state) => state.connection);
   const queue = connection === "mismatch" ? [] : ledger?.attention ?? [];
+  // Project commands can override the global catalog even when this
+  // reader has never opened the conversation in the Workspace.
+  useEffect(() => {
+    if (connection !== "open" || !ledger) return;
+    const state = home.getState();
+    const ids = new Set(ledger.attention.filter((entry) => entry.playbookId || entry.controlPark?.playbookId).map((entry) => entry.projectId));
+    for (const id of ids) {
+      if (!state.projectConfigs[id]) void state.loadProjectConfig(id).catch(() => {});
+    }
+  }, [connection, ledger]);
   // Reading is an act on the ledger, so it is takeable from the row
   // itself — it depends on no runtime state of the session, and works
   // for a conversation this core could never continue (dashboard-53).
@@ -543,7 +620,7 @@ export function DashboardSurface({
   // ledger owns standing interruptions; a transcript may be missing
   // or still catching up and cannot overrule that fold.
   const summoned = new Set(
-    (ledger?.attention ?? [])
+    queue
       .filter((entry) => entry.band === "interrupted")
       .map((entry) => entry.sessionId),
   );
@@ -562,15 +639,16 @@ export function DashboardSurface({
   const globalAttentionEmpty = queue.length === 0;
   const projectName = (projectId: string) =>
     projects.find((project) => project.id === projectId)?.name ?? projectId;
-  const projectNameOf = (projectId: string) => projects.find((project) => project.id === projectId)?.name ?? projectId;
 
   // A verdict removes its row; focus moves on to the entry that took
   // its place, else the previous one, else the all-clear — never the
   // page body (DR-010 §6).
   const queueRef = useRef<HTMLDivElement>(null);
-  const [handOff, setHandOff] = useState<{ index: number }>();
+  const [handOff, setHandOff] = useState<{ index: number; key: string }>();
   useEffect(() => {
-    if (!handOff) return;
+    // A successful control can return before the ledger drops its
+    // entry. Wait for the published change before handing focus on.
+    if (!handOff || attention.some((entry) => entryKey(entry) === handOff.key)) return;
     const box = queueRef.current;
     if (!box) return;
     const rows = Array.from(box.querySelectorAll<HTMLElement>("[data-band]"));
@@ -583,7 +661,7 @@ export function DashboardSurface({
       box.querySelector<HTMLElement>("button");
     target?.focus();
     setHandOff(undefined);
-  }, [handOff]);
+  }, [handOff, attention]);
 
   // The element the guidance's own words sit inside (localization-4):
   // a link where the App wired one, and the bare words where it did
@@ -662,27 +740,32 @@ export function DashboardSurface({
         </div>
         <div
           ref={queueRef}
-          className="flex flex-col gap-2"
+          className="@container flex flex-col gap-2"
           data-testid="attention-queue"
         >
           {attention.map((entry, index) => (
             <AttentionRow
-              key={`${entry.intentId ?? entry.sessionId}-${entry.kind}`}
+              key={entryKey(entry)}
               entry={entry}
-              projectName={projectNameOf(entry.projectId)}
+              ending={entry.controlPark && entry.kind === "finish" ? finishedEnding(entry,
+                sessions.find((session) => session.id === entry.sessionId), connection === "open",
+                !!views[entry.sessionId]?.turnActive) : undefined}
+              projectName={projectName(entry.projectId)}
               now={now}
-              onOpen={() =>
-                entry.kind === "failure" && entry.turnId === undefined
-                  ? onOpenSession(entry.sessionId, undefined, entry.since)
-                  : onOpenSession(entry.sessionId, entry.turnId)
-              }
+              onOpen={(destination) => {
+                if (destination === "diagnosis") onOpenSession(entry.sessionId);
+                else if (destination === "reply") onOpenSession(entry.sessionId, entryPark(entry)?.turnId);
+                else if (entry.kind === "failure" && entry.turnId === undefined) {
+                  onOpenSession(entry.sessionId, undefined, entry.since);
+                } else onOpenSession(entry.sessionId, entry.turnId);
+              }}
               onClose={(as) =>
                 entry.intentId
                   ? home.getState().closeIntent(entry.intentId, as)
                   : Promise.resolve()
               }
               onReviewed={() => markReviewed(entry)}
-              onClosed={() => setHandOff({ index })}
+              onClosed={() => setHandOff({ index, key: entryKey(entry) })}
             />
           ))}
           {/* No false all-clear (dashboard-8): the box says it is

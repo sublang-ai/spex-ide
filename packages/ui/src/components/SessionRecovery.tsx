@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { i18n } from "../i18n.js";
 import { InlineConfirm } from "./InlineConfirm.js";
 
@@ -21,11 +21,12 @@ const discardLabel = (): string =>
 /** Restore repeats and discards nothing, so it acts at once; Discard,
  * drawn only where the summary says nothing was recorded, asks first.
  * Where Discard is not offered it is simply absent (DR-069). */
-export function SessionRecovery({ input, discardable, connected, onRecover }: {
+export function SessionRecovery({ input, discardable, connected, onRecover, restoreRef }: {
   input: string;
   discardable: boolean;
   connected: boolean;
   onRecover?: (action: Action) => Promise<void>;
+  restoreRef?: RefObject<HTMLButtonElement | null>;
 }) {
   const [confirm, setConfirm] = useState<"discard">();
   const [pending, setPending] = useState<Action>();
@@ -81,6 +82,7 @@ export function SessionRecovery({ input, discardable, connected, onRecover }: {
         ) : (
           <div className="flex flex-wrap gap-2">
             <button
+              ref={restoreRef}
               type="button"
               data-action="restore"
               disabled={disabled}

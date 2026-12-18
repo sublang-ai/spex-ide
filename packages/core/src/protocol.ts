@@ -632,8 +632,12 @@ export interface ParkedRunAction {
  * shell was still held at settlement (core-service-32, DR-074). */
 export interface ParkedRun {
   reason: "failure" | "question";
+  /** Playbook's parked leaf session id, absent on older readings. */
+  runId?: string;
   actions: ParkedRunAction[];
   ending?: { id: string; label: string };
+  /** A separate read-only shell diagnosis, only for an identified failure. */
+  investigation?: ParkedRunAction;
 }
 
 /** The topic of the record a restore leaves in the session's stream
@@ -1011,19 +1015,25 @@ export interface AttentionEntry {
    * "review" names the un-ledgered turn the reader has not read yet.
    * Every kind here has an act that ends it (DR-066). */
   kind: "question" | "failure" | "finish" | "review";
-  /** Set on a failure whose run stands parked in its failure state:
-   * the conversation carries Retry and Drop, so the row can name the
-   * reader's next step honestly (dashboard-53, DR-062). */
+  /** The failure itself parked a run (dashboard-53, DR-062). */
   parked?: true;
+  /** A failed reply or a finish before a stopped follow-up can still
+   * own a park. Keep its control target separate from the entry's facts. */
+  controlPark?: { reason: "question" | "failure"; runId?: string; playbookId?: string; turnId?: number };
   /** The parked failure's own cause, where the runtime attached one
    * (core-service-49, DR-075): the row phrases it rather than saying
    * only that something failed. */
   cause?: FailureCause;
+  /** Facts recorded for this interruption alone (core-service-49).
+   * The step is a state id. The relay is plain Captain prose. */
+  runId?: string;
+  playbookId?: string;
+  failedStep?: string;
+  questionExcerpt?: string;
   /** Absent for session stand-in entries. */
   intentId?: string;
-  /** The intent's title, or, for a session stand-in, the text of the
-   * Boss turn that opened the work the entry stands for — never an
-   * answer sent while a question stood (DR-119). */
+  /** The intent or opening Boss turn. Only interrupted entries use
+   * a bounded first line (DR-264). */
   title: string;
   projectId: string;
   sessionId: string;
@@ -1281,15 +1291,15 @@ export const commandSchema = z.discriminatedUnion("type", [
     intentId: z.string().min(1).optional(),
   }),
   /** core-service-98: one advertised control run as the session's next
-   * turn — a recovery the parked run offers, or the shell's own ending.
-   * `actionId` names which one, as the summary published it; without a
-   * name the core runs the first the opened shell advertises. */
+   * turn. An investigation requires both the action and the parked
+   * run id. Recovery and ending allow the first advertised action. */
   z.object({
     type: z.literal("session.control"),
     id,
     sessionId: z.string().min(1),
-    kind: z.enum(["recovery", "ending"]),
+    kind: z.enum(["recovery", "ending", "investigation"]),
     actionId: z.string().min(1).optional(),
+    expectedRunId: z.string().min(1).optional(),
   }).strict(),
   /** core-service-100: one agent's settings for one session, above the
    * config and touching no file the launcher reads (DR-067) — the same
@@ -1423,6 +1433,7 @@ export const commandSchema = z.discriminatedUnion("type", [
     id,
     intentId: z.string().min(1),
     as: z.enum(["done", "dropped"]),
+    expectedRunId: z.string().min(1).optional(),
   }),
   z.object({
     /** Retire a closed intent from History and every other read

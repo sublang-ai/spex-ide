@@ -2338,6 +2338,11 @@ msgstr "执行 {command} 时 scaffold 失败：{output}"
 msgid "Searching {registry} stopped: {cause} — Retry"
 msgstr "搜索 {registry} 已停止：{cause} — 请重试"
 
+#. Refusal: an investigation needs the specific run and action
+#: src/session.ts
+msgid "Select both the failed run and its investigation."
+msgstr "请选择失败的运行及其排查操作。"
+
 #. Refusal: a source write must carry one of the two, not both and not neither
 #: src/authoring.ts
 msgid "send either the source text or a file path"
@@ -2801,6 +2806,11 @@ msgstr "该路径指向这些记录之外"
 msgid "the path must be relative to these records"
 msgstr "路径必须相对于这些记录"
 
+#. Refusal: an older record has no run identity for a safe ending
+#: src/service.ts
+msgid "The record does not identify the waiting run, so this intent stays open."
+msgstr "记录中没有等待处理的运行标识，无法关闭此意图。"
+
 #. Guidance after Open here downloaded a project's records but not its code; Choose folder… is the row's control that pairs the records with a folder holding the code
 #: src/space.ts
 msgid "The records are here — Choose folder… for the code"
@@ -2856,6 +2866,11 @@ msgstr "修复标记文件格式有误"
 #: src/installation-readiness.ts
 msgid "The repair targets {destinationTree}."
 msgstr "修复目标为 {destinationTree}。"
+
+#. Refusal: the ending turn failed or was stopped
+#: src/service.ts
+msgid "The run did not end successfully, so the intent stays open."
+msgstr "未能成功结束运行，因此意图保持未结束状态。"
 
 #. Refusal: ending the parked run did not settle it
 #: src/service.ts
@@ -3004,6 +3019,11 @@ msgstr "此文件夹已包含 Git 仓库，但尚无初始提交。请在终端�
 msgid "This folder already contains a Git repository. Use Add to register it."
 msgstr "此文件夹已包含 Git 仓库。请使用“添加”注册该仓库。"
 
+#. Refusal: a ledger verdict alone cannot end a parked run
+#: src/service.ts
+msgid "This intent has a waiting run. Choose “End run” to close it."
+msgstr "此意图仍有运行在等待处理。请选择“结束运行”来关闭此意图。"
+
 #. Refusal of Add: a project's package is added from a folder only inside its project folder (environments-2), and this package lies elsewhere
 #: src/service.ts
 msgid "This package's folder is outside the project folder — add it in that project, or publish it and add it from the registry"
@@ -3017,6 +3037,11 @@ msgstr "此规约包的文件夹不在你的全局记录内 — 请在项目中�
 #: src/installation-readiness.ts
 msgid "This platform is unsupported ({platform}-{arch})."
 msgstr "不支持此平台（{platform}-{arch}）。"
+
+#. Refusal: the opened run is not parked on that failure or no longer offers the diagnosis
+#: src/session.ts
+msgid "This run does not offer that investigation."
+msgstr "此运行不提供该排查操作。"
 
 #. Refusal: the recovery the reader activated is no longer advertised; the id is the runtime's own
 #: src/session.ts
@@ -3037,6 +3062,11 @@ msgstr "该会话没有兼容的检查点"
 #: src/session.ts
 msgid "This session has no interrupted turn to restore"
 msgstr "此会话没有可“恢复”的中断轮次"
+
+#. Refusal: the opened session does not have the run the reader selected
+#: src/session.ts
+msgid "This session is no longer waiting on the selected run."
+msgstr "此会话已不再等待所选运行。"
 
 #. Refusal: the ending the reader activated is no longer advertised; the id is the runtime's own
 #: src/session.ts

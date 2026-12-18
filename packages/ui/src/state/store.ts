@@ -182,6 +182,8 @@ export interface HistoryState {
 export interface StagedIntent {
   intentId: string;
   title: string;
+  /** Start's one-time focus handoff, consumed by the session composer. */
+  focusRequested?: boolean;
 }
 
 export interface AppState extends AttachmentState {
@@ -590,17 +592,13 @@ export interface AppState extends AttachmentState {
    * the delete reply both land here, idempotently. */
   forgetSession(sessionId: string, projectId: string): void;
   submitBossText(sessionId: string, text: string, attachments?: readonly MediaAsset[]): Promise<void>;
-  /** run-view-129 / run-view-112: run one control the session already
-   * advertises as its next turn. */
-  /** One advertised control run as the session's next turn
-   * (core-service-98): `actionId` names which one the summary
-   * published, the core re-validating it against what the opened
-   * shell advertises; without a name the core takes the first
-   * (DR-074, DR-075). */
+  /** The core revalidates the advertised action and parked run before
+   * starting the control turn (core-service-98). */
   submitSessionControl(
     sessionId: string,
-    kind: "recovery" | "ending",
+    kind: Extract<Command, { type: "session.control" }>["kind"],
     actionId?: string,
+    expectedRunId?: string,
   ): Promise<void>;
   /** Re-pull the one ledger fold (DR-035). */
   loadLedger(): Promise<void>;
@@ -615,7 +613,7 @@ export interface AppState extends AttachmentState {
   }): Promise<IntentInfo>;
   /** Edit a queued intent's text (DR-035: from dispatch on, history). */
   editIntent(intentId: string, text: string, attachments?: readonly MediaAsset[]): Promise<void>;
-  closeIntent(intentId: string, as: "done" | "dropped"): Promise<void>;
+  closeIntent(intentId: string, as: "done" | "dropped", expectedRunId?: string): Promise<void>;
   /** Mark a session's unread finished turn read, without opening it
    * (dashboard-55): the act reports its own refusal, so the caller
    * awaits it. */
@@ -627,6 +625,8 @@ export interface AppState extends AttachmentState {
    * the current conversation's, else the Captain home's. Returns the
    * staged composer key ("home" or the session id). */
   stageDispatch(intent: IntentInfo): Promise<string>;
+  /** Consume Start's focus handoff without detaching its staged chip. */
+  clearStagedFocus(key: string): void;
   /** Detach a staged chip without sending (DR-035). */
   clearStagedIntent(key: string): void;
   /** Persist the viewed marker so the review summons clears (DR-035). */
@@ -2510,8 +2510,9 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
 
     async submitSessionControl(
       sessionId: string,
-      kind: "recovery" | "ending",
+      kind: Extract<Command, { type: "session.control" }>["kind"],
       actionId?: string,
+      expectedRunId?: string,
     ): Promise<void> {
       const state = get();
       const session = state.sessions.find((s) => s.id === sessionId);
@@ -2531,6 +2532,7 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
           sessionId,
           kind,
           ...(actionId !== undefined ? { actionId } : {}),
+          ...(expectedRunId !== undefined ? { expectedRunId } : {}),
         });
       } catch (cause) {
         const error = cause as { code?: string; message: string };
@@ -2664,8 +2666,10 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
       await get().loadLedger();
     },
 
-    async closeIntent(intentId, as): Promise<void> {
-      await getClient().command("intent.close", { intentId, as });
+    async closeIntent(intentId, as, expectedRunId): Promise<void> {
+      await getClient().command("intent.close", {
+        intentId, as, ...(expectedRunId !== undefined ? { expectedRunId } : {}),
+      });
       noteSpaceChange();
       await get().loadLedger();
     },
@@ -2706,7 +2710,7 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
         set({
           stagedIntents: {
             ...get().stagedIntents,
-            [current.id]: { intentId: intent.id, title },
+            [current.id]: { intentId: intent.id, title, focusRequested: true },
           },
         });
         return current.id;
@@ -2724,6 +2728,13 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
         },
       });
       return "home";
+    },
+
+    clearStagedFocus(key: string): void {
+      const staged = get().stagedIntents[key];
+      if (!staged?.focusRequested) return;
+      const { focusRequested: _, ...rest } = staged;
+      set({ stagedIntents: { ...get().stagedIntents, [key]: rest } });
     },
 
     clearStagedIntent(key: string): void {
