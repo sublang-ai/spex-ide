@@ -201,6 +201,18 @@ When a pull request targets `main`, CI shall run the affected IDE workspace suit
 
 When a CI invocation reaches its final result, its `checks` job shall evaluate the selected plan even after a dependency fails or is skipped, succeeding only when classification and every selected job succeeded and every unselected job was skipped [[release-34](#release-34)], with any failure, cancellation, missing result or unexpected skip blocking success and no stand-in job impersonating a suite ([DR-199](../decisions/199-release-gated-full-validation.md)).
 
+#### release-62
+
+In every invocation of `.github/workflows/ci.yml`, each job shall set `timeout-minutes` to cancel the job after the following time on a runner, counted separately for each matrix row ([DR-265](../decisions/265-ci-job-time-limits.md)):
+
+| Job | Time limit |
+| --- | --- |
+| `changes` | 10 minutes |
+| `test` | 90 minutes |
+| `journeys` | 60 minutes |
+| `desktop-browser` | 30 minutes |
+| `checks` | 10 minutes |
+
 #### release-35
 
 Before pushing IDE changes, the maintainer shall run the repository’s prepush checks, which reject conflict markers and run the build, spec lint, catalogs, type checks and the selected IDE checks.
@@ -342,7 +354,16 @@ When the app release suite checks an adoption against manifest, lock and tagged-
 
 #### release-33
 
-When the repository-system audit reads the workflows and drives isolated Git fixtures, it shall verify that documentation-only changes run the installed CLI’s spec lint, source changes select the affected IDE workspaces, unknown paths select all [[release-34](#release-34)] [[release-43](#release-43)], and full validation includes every selected platform, the browser journeys and native acceptance; it shall verify superseding runs [[release-30](#release-30)], the required CI and artifact-policy results and the current PR text check [[release-44](#release-44)] [[release-29](#release-29)], local gates [[release-35](#release-35)] [[release-32](#release-32)], resource-leak reporting [[release-51](#release-51)] and platform/version-keyed archive reuse and cache seeding [[release-49](#release-49)] [[release-50](#release-50)].
+When the repository-system audit reads the workflows and drives isolated Git fixtures, it shall verify the following:
+
+- Documentation-only changes run the installed CLI’s spec lint, source changes select the affected IDE workspaces and unknown paths select all [[release-34](#release-34)] [[release-43](#release-43)].
+- Full validation includes every selected platform, the browser journeys and native acceptance [[release-34](#release-34)].
+- A push cancels only the superseded pull-request run [[release-30](#release-30)].
+- Every CI job declares its specified time limit [[release-62](#release-62)].
+- Merging requires successful CI and artifact-policy results, and the merge-on-green script checks the current PR text [[release-44](#release-44)] [[release-29](#release-29)].
+- The pre-push check runs the local gates [[release-35](#release-35)] and `npm run test:linux` points to the parity script configured for the CI runners’ Node and Git versions [[release-32](#release-32)].
+- The core suite reports resource leaks [[release-51](#release-51)].
+- The workflows reuse archives keyed by platform and version and seed the caches [[release-49](#release-49)] [[release-50](#release-50)].
 
 #### release-45
 

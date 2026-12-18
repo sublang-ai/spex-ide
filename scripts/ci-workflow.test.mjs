@@ -40,6 +40,17 @@ test("release-33: PRs cancel only their superseded run; CI has reusable/manual f
   assert.deepEqual(workflow.permissions, { contents: "read" });
 });
 
+test("release-33: every CI job declares its time limit (release-62)", () => {
+  const limits = Object.fromEntries(Object.entries(workflow.jobs).map(([name, job]) => [name, job["timeout-minutes"]]));
+  assert.deepEqual(limits, {
+    changes: 10,
+    test: 90,
+    journeys: 60,
+    "desktop-browser": 30,
+    checks: 10,
+  });
+});
+
 test("release-33: the matrix runs affected Linux/Windows PR suites, the core's in four parts beside the rest, and retains every full platform row (release-34)", () => {
   const matrix = (full, affected) => {
     const run = spawnSync(process.execPath, [join(root, "scripts/ci-verdict.mjs"), "--matrix"], {
