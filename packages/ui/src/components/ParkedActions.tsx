@@ -290,6 +290,11 @@ export function ParkedActions({
       {investigation && disabledReason(investigation) && (
         <p>{standingLine({ ...investigation, label: i18n._("Investigate") })}</p>
       )}
+      {failure?.closeDeliveredOffered && (
+        <p>{linked
+          ? i18n._("This IDE can’t close the run as delivered. End run drops the linked intent.")
+          : i18n._("This IDE can’t close the run as delivered. End run stops it without recording delivery.")}</p>
+      )}
       <p><RetainedWork /></p>
       {pending && (
         <p role="status" className="sr-only">

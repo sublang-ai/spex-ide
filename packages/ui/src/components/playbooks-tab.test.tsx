@@ -738,10 +738,13 @@ describe("playbook-library-89/90: packaged work names its required review", () =
 });
 
 describe("playbook-library-48/49: dev names the delivery built-ins it lacks", () => {
-  test("dev without branch or pr carries the hint naming both", async () => {
+  test.each(["en", "zh"] as const)("dev without branch or pr carries the hint naming both (%s)", async (language) => {
+    activateLanguage(language);
     await renderTab({ project: [], own: [configured("dev", { intent: "plan a development request" })] });
     const hint = screen.getByTestId("dev-delivery-hint");
-    expect(hint.textContent).toBe("Pull requests need /branch and /pr · /dev still runs");
+    expect(hint.textContent).toBe(
+      language === "zh" ? "PR 需要 /branch 和 /pr · /dev 仍可在本地执行任务" : "Pull requests need /branch and /pr · /dev can still run locally",
+    );
     // A hint, not an invalid mark.
     expect(screen.queryByTestId("playbook-invalid-dev")).toBeNull();
   });
@@ -751,7 +754,7 @@ describe("playbook-library-48/49: dev names the delivery built-ins it lacks", ()
       own: [configured("dev")],
       project: [available({ id: "branch", repository: PROJECT_ID, placedBy: ["project"] })],
     });
-    expect(screen.getByTestId("dev-delivery-hint").textContent).toBe("Pull requests need /pr · /dev still runs");
+    expect(screen.getByTestId("dev-delivery-hint").textContent).toBe("Pull requests need /pr · /dev can still run locally");
   });
 
   test("dev with both running carries no hint", async () => {

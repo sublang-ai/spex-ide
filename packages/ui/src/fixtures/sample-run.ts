@@ -880,25 +880,23 @@ export const MACHINE_FAILED: FixtureEntry[] = [
     // The runtime's own account of the failure (Playbook DR-063,
     // DR-075): the error it marked as the FSM failure, with the closed
     // cause attached. Captured verbatim from a real core with
-    // substitute agents under Playbook 17 (DR-241, DR-088) — the core's own
-    // `parkingScript`, whose coder committed its phase and left one
-    // file behind. The observation could name no single commit, so the
-    // evidence carries none. The same script runs in the core's
-    // integration suite and in the browser lane, so a Playbook that
-    // changed this shape fails a test rather than aging this fixture.
+    // substitute agents under Playbook 21 (DR-241, DR-088): the
+    // core-service-99 scenario deletes work.txt before `parkingScript`
+    // commits its phase, losing that pre-existing uncommitted change.
+    // Revision identities are those of the disposable capture repository.
     data: {
       lastError: {
         name: "Error",
         message:
-          "CODE governed outcome remains unresolved: repository-disposition-mismatch",
+          "CODE governed outcome remains unresolved: repository check failed",
         cause: {
-          code: "commit-residual",
+          code: "pre-existing-lost",
           evidence: {
             required: "one-descendant-commit",
             observed: "observation-ambiguous",
-            baselineHead: "a74bbf2213d6a16fa6a247babe0b3eacfe831260",
-            afterHead: "9677ec4a938aed509e487eb9aa8df011691cc4d3",
-            paths: { uncommitted: ["stray-1.txt"], altered: [] },
+            baselineHead: "2dcfc270c58776051381e1f2f9c3a9d9f88f3747",
+            afterHead: "a6f7a79ebd304450e4d9d892512c6bb45326c644",
+            paths: { lost: ["work.txt"] },
           },
         },
       },
@@ -941,20 +939,18 @@ export const MACHINE_FAILED: FixtureEntry[] = [
 ];
 
 /** What the session summary publishes for the run MACHINE_FAILED parks
- * (core-service-32, DR-074): every action the run advertised, with the
- * standing the runtime reported for it, and the shell's own ending.
- * The reconciliation is the `no-op` a complete receipt makes pointless
- * — the case DR-075 was written on, where a host that took the first
- * advertised action offered a Retry that could never work. Captured
- * from the same real core run as MACHINE_FAILED (DR-241, DR-088). */
+ * (core-service-32, DR-074): captured from the same Playbook 21 real
+ * core-service-99 run as its failure above (DR-241, DR-088), with the
+ * run identity normalized to this fixture's t-fail. Reconciliation and
+ * the shell's investigation are both advertised as ready. */
 export const PARKED_FAILURE: ParkedRun = {
   reason: "failure",
+  runId: "t-fail",
   actions: [
     {
       id: "reconcile:unresolved-effect",
       label: "Retry unresolved effect reconciliation",
-      standing: "no-op",
-      reason: "receipt-complete",
+      standing: "ready",
     },
     {
       id: "abandon:unresolved-effect",
@@ -963,6 +959,11 @@ export const PARKED_FAILURE: ParkedRun = {
     },
   ],
   ending: { id: "give-up", label: "Stop /code" },
+  investigation: {
+    id: "investigate:1",
+    label: "Investigate /code",
+    standing: "ready",
+  },
 };
 
 /** A run parked on a Boss question (run-view-128, DR-073):

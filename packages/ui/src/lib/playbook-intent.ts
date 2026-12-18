@@ -20,52 +20,55 @@
 
 import { i18n } from "../i18n.js";
 
+const CODE_INTENT = "implement and verify a coding request directly or through an intent record, then obtain one review of the requested scope and all phase commits";
+const REVIEW_INTENT = "assess committed changes against the requested intent, criteria, required checks and intended use";
+
 const BUILTIN_INTENTS: ReadonlyMap<string, () => string> = new Map([
   [
-    "implement a coding intent in reviewed, one-commit phases, using an intent record when needed",
+    CODE_INTENT,
     () =>
       i18n._({
-        id: "implement a coding intent in reviewed, one-commit phases, using an intent record when needed",
+        id: "implement and verify a coding request directly or through an intent record, then obtain one review of the requested scope and all phase commits",
         comment: "the built-in /code playbook's intent, as its registry entry states it",
       }),
   ],
   [
-    "review a supplied scope of committed work until no unsettled findings remain",
+    REVIEW_INTENT,
     () =>
       i18n._({
-        id: "review a supplied scope of committed work until no unsettled findings remain",
+        id: "assess committed changes against the requested intent, criteria, required checks and intended use",
         comment: "the built-in /review playbook's intent, as its registry entry states it",
       }),
   ],
   [
-    "synthesize independent Coder and Reviewer proposals into an approved spec-design commit",
+    "synthesize independent Coder and Reviewer proposals into one design commit and review it against the topic and any stated use",
     () =>
       i18n._({
-        id: "synthesize independent Coder and Reviewer proposals into an approved spec-design commit",
+        id: "synthesize independent Coder and Reviewer proposals into one design commit and review it against the topic and any stated use",
         comment: "the built-in /decide playbook's intent, as its registry entry states it",
       }),
   ],
   [
-    "plan the development path for a request: direct implementation, or a durable decision first, delivered through a pull request when the request names a GitHub issue or asks for one",
+    "carry a development request through any needed design decision, an intent record, verified implementation and review, then merge through a pull request by default unless Boss asks for local work or the repository has no remote",
     () =>
       i18n._({
-        id: "plan the development path for a request: direct implementation, or a durable decision first, delivered through a pull request when the request names a GitHub issue or asks for one",
+        id: "carry a development request through any needed design decision, an intent record, verified implementation and review, then merge through a pull request by default unless Boss asks for local work or the repository has no remote",
         comment: "the built-in /dev playbook's intent, as its registry entry states it",
       }),
   ],
   [
-    "create and check out a new branch for a GitHub issue or request before pull-request delivery",
+    "confirm the pull-request destination and check out a new branch for the issue or request at the current commit, preserving local changes",
     () =>
       i18n._({
-        id: "create and check out a new branch for a GitHub issue or request before pull-request delivery",
+        id: "confirm the pull-request destination and check out a new branch for the issue or request at the current commit, preserving local changes",
         comment: "the built-in /branch playbook's intent, as its registry entry states it",
       }),
   ],
   [
-    "publish a reviewed branch as a pull request, wait for its checks, fix red checks once through code, and merge it",
+    "publish a branch head with clean independent review and passing verification for the full proposed delivery, wait for its pull request checks, repair actionable failures through code, and merge it",
     () =>
       i18n._({
-        id: "publish a reviewed branch as a pull request, wait for its checks, fix red checks once through code, and merge it",
+        id: "publish a branch head with clean independent review and passing verification for the full proposed delivery, wait for its pull request checks, repair actionable failures through code, and merge it",
         comment:
           "the built-in /pr playbook's intent, as its registry entry states it; `code` is the /code playbook",
       }),
@@ -88,4 +91,11 @@ export function playbookIntent(intent: string | null): string | null {
   if (intent === null) return null;
   const phrase = BUILTIN_INTENTS.get(intent);
   return phrase ? phrase() : intent;
+}
+
+/** Abbreviate only the shipped intent under its own command. */
+export function playbookIntentPreview(command: string, intent: string): string {
+  if (command === "code" && intent === CODE_INTENT) return i18n._("build and review step by step");
+  if (command === "review" && intent === REVIEW_INTENT) return i18n._("review committed changes");
+  return playbookIntent(intent);
 }

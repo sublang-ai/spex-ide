@@ -6,7 +6,7 @@
 
 import { useState } from "react";
 import { adapterNameSchema } from "@sublang/spex-core/protocol";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import {
   act,
   cleanup,
@@ -38,7 +38,7 @@ import type { ComposerAttachmentControls } from "./ComposerAttachments.js";
 import type { AgentPatch } from "../lib/config-ops.js";
 import { keyLabel } from "../lib/shortcuts.js";
 import { spaceState, instanceState } from "../fixtures/space-state.js";
-import { activateLanguage } from "../i18n.js";
+import { activateLanguage, i18n } from "../i18n.js";
 import {
   setClientForTests,
   useAppStore,
@@ -63,6 +63,18 @@ const READY: ReadinessEntry[] = [
     fastModeSupported: true, subagentModelSupported: true,
   },
 ];
+
+// Read the shipped registry independently of the UI's translation table.
+const builtinIntents: Record<string, string> = {};
+beforeAll(async () => {
+  for (const id of ["code", "review", "inspect"]) {
+    const module = (await import(/* @vite-ignore */ `@sublang/playbook/${id}/registry`)) as {
+      default: { id: string; intent: string };
+    };
+    expect(module.default.id).toBe(id);
+    builtinIntents[id] = module.default.intent;
+  }
+});
 
 const PLAYBOOKS: PlaybookSummary[] = [
   {
@@ -233,14 +245,14 @@ describe("RUN-29: captain home structure and one-motion start", () => {
   test("a quiet preview explains only configured playbooks without another command control", () => {
     const inspect: PlaybookSummary = {
       id: "inspect", from: "@sublang/playbook/inspect/registry", command: "inspect",
-      intent: "inspect supplied material or a running web interface and explain observed evidence without changing the repository",
+      intent: builtinIntents.inspect,
       roles: {},
       origin: "own",
     };
     renderHome({ playbooks: [
-      { ...PLAYBOOKS[1], intent: "review a supplied scope of committed work until no unsettled findings remain" },
+      { ...PLAYBOOKS[1], intent: builtinIntents.review },
       inspect,
-      { ...PLAYBOOKS[0], intent: "implement a coding intent in reviewed, one-commit phases, using an intent record when needed" },
+      { ...PLAYBOOKS[0], intent: builtinIntents.code },
     ] });
     const preview = screen.getByTestId("playbook-preview");
     expect(preview.textContent).toContain("a workflow written in plain language");
@@ -254,7 +266,51 @@ describe("RUN-29: captain home structure and one-motion start", () => {
     expect(preview.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(preview.textContent).toContain("build and review step by step");
     expect(preview.textContent).toContain("review committed changes");
+    for (const command of ["code", "review"]) {
+      expect(within(preview).getByTitle(builtinIntents[command])).toBeTruthy();
+    }
     expect(preview.querySelector("code")?.className).toBe(hint.querySelector("code")?.className);
+  });
+
+  test("Chinese previews keep the full translated intent in their tooltip", () => {
+    activateLanguage("zh");
+    try {
+      renderHome({ playbooks: PLAYBOOKS.map((playbook) => ({
+        ...playbook, intent: builtinIntents[playbook.command],
+      })) });
+      const preview = screen.getByTestId("playbook-preview");
+      for (const phrase of ["build and review step by step", "review committed changes"]) {
+        expect(i18n._(phrase)).not.toBe(phrase);
+        expect(within(preview).getByText(i18n._(phrase))).toBeTruthy();
+      }
+      for (const command of ["code", "review"]) {
+        const translated = i18n._(builtinIntents[command]);
+        expect(translated).not.toBe(builtinIntents[command]);
+        expect(within(preview).getByTitle(translated)).toBeTruthy();
+      }
+    } finally {
+      activateLanguage("en");
+    }
+  });
+
+  test("custom playbooks using built-in command names keep their own intents", () => {
+    renderHome();
+    const preview = screen.getByTestId("playbook-preview");
+    for (const playbook of PLAYBOOKS) {
+      expect(within(preview).getByText(playbook.intent).title).toBe(playbook.intent);
+    }
+    expect(preview.textContent).not.toContain("build and review step by step");
+    expect(preview.textContent).not.toContain("review committed changes");
+  });
+
+  test("built-in intents under other commands keep their full text", () => {
+    renderHome({ playbooks: PLAYBOOKS.map((playbook) => ({
+      ...playbook, command: `custom-${playbook.command}`, intent: builtinIntents[playbook.command],
+    })) });
+    const preview = screen.getByTestId("playbook-preview");
+    for (const command of ["code", "review"]) {
+      expect(within(preview).getByText(builtinIntents[command])).toBeTruthy();
+    }
   });
 
   test("no playbook preview appears without configured playbooks", () => {

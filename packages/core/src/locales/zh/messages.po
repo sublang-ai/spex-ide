@@ -29,7 +29,6 @@ msgstr "、"
 #. Separates reasons listed in one message
 #. Separates reasons listed in one message
 #. Separates reasons listed in one message
-#. Separates reasons listed in one message
 #: src/config.ts
 #: src/environments.ts
 #: src/service.ts
@@ -47,11 +46,6 @@ msgstr "；缺少角色 {roles}"
 #: src/i18n.ts
 msgid "; optional {fields}"
 msgstr "；可选字段 {fields}"
-
-#. Tail of an adapter's requirement: the steps no install performs, in the runtime's own words
-#: src/config.ts
-msgid "; then: {steps}"
-msgstr "；随后：{steps}"
 
 #. Clause of the role-coverage config error: the bound roles the manifest never declares
 #: src/config.ts
@@ -117,16 +111,6 @@ msgstr "{count, plural, other {# 条记录从未到达任何 Space。}}"
 #: src/space.ts
 msgid "{count, plural, one {# turn} other {# turns}}"
 msgstr "{count, plural, other {# 个轮次}}"
-
-#. Adapter requirement; `described` is the runtime's own verdict and `npm install` the command to run
-#: src/config.ts
-msgid "{described} — bundled with Spex; reinstall the app, or run npm install in a checkout"
-msgstr "{described} — 随 Spex 内置；请重新安装应用，或在源码目录中运行 npm install"
-
-#. Adapter requirement; `described` is the runtime's own verdict and the npm line is the command to run
-#: src/config.ts
-msgid "{described} — install with: npm install -g {spec}{steps}"
-msgstr "{described} — 安装方式：npm install -g {spec}{steps}"
 
 #. Refusal on a damaged draft: the diagnostic already composed, then the way out
 #: src/authoring.ts
@@ -2098,6 +2082,11 @@ msgstr "规程 {playbookId} 的 {field} 已更改"
 msgid "playbook {playbookId}'s {role} role now binds {player} instead of {before}"
 msgstr "规程 {playbookId} 的 {role} 角色现在绑定 {player}，而非 {before}"
 
+#. Refusal to continue a session after a playbook upgrade; `changes` lists the changed definitions
+#: src/session.ts
+msgid "Playbook definitions changed since this session started: {changes}. Start a new session."
+msgstr "本会话开始后规程定义已更改：{changes}。请新建会话。"
+
 #. Config error; `playbooks` is the config file's own field name
 #. Config error; `playbooks` is the config file's own field name
 #: src/config.ts
@@ -2640,21 +2629,6 @@ msgstr "请输入文字或添加附件。"
 #: src/service.ts
 msgid "That turn has not ended, so it cannot be marked as read."
 msgstr "该轮次尚未结束，无法标记为已读。"
-
-#. Adapter requirement; the adapter's name, the platform package's name, the platform and architecture, and `npm ci` stay as they are
-#: src/config.ts
-msgid "the {adapter} executable is missing: {package} is not installed for {platform}-{arch} — run npm ci in the checkout, or reinstall the app"
-msgstr "缺少 {adapter} 可执行文件：{package} 未针对 {platform}-{arch} 安装 — 请在源码目录中运行 npm ci，或重新安装应用"
-
-#. Adapter requirement; the adapter's name and `npm install` stay as they are
-#: src/config.ts
-msgid "the {adapter} runtime failed to load — reinstall the app, or run npm install in a checkout"
-msgstr "{adapter} 运行时加载失败 — 请重新安装应用，或在源码目录中运行 npm install"
-
-#. Adapter requirement; the adapter's name and the platform and architecture stay as they are
-#: src/config.ts
-msgid "the {adapter} SDK publishes no executable for {platform}-{arch}"
-msgstr "{adapter} SDK 未发布适用于 {platform}-{arch} 的可执行文件"
 
 #. Why a state-root lock cannot be verified
 #: src/root-lease.ts

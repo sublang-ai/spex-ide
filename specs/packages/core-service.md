@@ -138,7 +138,7 @@ Where a project is registered ([DR-006](../decisions/006-projects-and-forge.md))
 When a Boss turn settles on a live session, the core service shall release the session's runtime — the Playbook lease with it — and report the session as no longer live, so the runtime is held only for a turn and every later message opens it again with the current config [[core-service-73](#core-service-73)] ([DR-051](../decisions/051-runtime-held-for-a-turn.md), [DR-074](../decisions/074-a-parked-run-survives.md)):
 
 - unresolved repository effects hold nothing back: the settled checkpoint releases with them recorded, because reopening the session fences them [[1]];
-- the release first records what a run of that session standing parked on the Boss advertises — its identity, its own actions, the shell's ending and, for a failure park, its shell investigation, this being the only moment they can be read without opening the session — and records nothing where no run stands parked [[core-service-32](#core-service-32)];
+- the release first records what a run of that session standing parked on the Boss advertises — its identity, its own actions, the shell's ending and, for a failure park, its shell investigation and any ready delivery close, this being the only moment they can be read without opening the session — and records nothing where no run stands parked [[core-service-32](#core-service-32)];
 - a failed or aborted turn the shared lifecycle settled at its saved progress releases as a settled one does, its parked run's controls recorded; one left uncertain releases the runtime with its recovery reported and no parked controls kept [[core-service-32](#core-service-32)];
 - release preserves the checkpoint's eligible local hints for the session host to resume the corresponding conversations [[core-service-72](#core-service-72)];
 - session and project admission wait through release and the resulting stored-summary refresh and publication, on successful and failed turns alike.
@@ -153,6 +153,7 @@ When a session's runtime is opened for a message [[core-service-73](#core-servic
 | Same structure, changed model, subagent model, effort, subagent effort, fast mode, Ultracode, or browser access [[media-9](media.md#media-9)] | the runtime opens on the new projection, applied from the next call |
 | A stored playbook disabled, or changed in its source, intent, command, options, or a binding's player; the Captain's or a stored player's adapter, instruction, or permissions changed; a stored player gone | refused `invalid_config` naming each changed field and offering a new session, the runtime never opened |
 
+- a changed playbook intent calls for a new session without suggesting that reverting settings will undo a definition upgrade ([DR-262](../decisions/262-qualify-playbook-21-before-adoption.md));
 - a playbook or player the session never had is left out of the projection and changes nothing;
 - a host held idle since session creation is reopened for the first message only when its effective execution projection changed, so configuration and session tuning edited before that message apply to its first call;
 - a pending config reload is awaited before the projection is taken, so the settings applied are the file's latest;
@@ -235,6 +236,7 @@ When a client requests the session list, the core service shall reply with every
   - `runId` is the parked playbook instance's `sessionId` in the `playbook.trace` payload or the corresponding restored position [[core-service-82](#core-service-82)], using the new leaf's id after adoption [[core-service-107](#core-service-107)].
   - Without that identity, omit both `runId` and `investigation`.
   - For an identified failure, include as `investigation` only the shell's advertised `investigate:<n>` for the root containing that run.
+  - Set `closeDeliveredOffered` to true only for an identified failure whose shell advertises `close-delivered` as ready, otherwise omit it. Exclude that id from recovery actions [[core-service-98](#core-service-98)].
   - Every control carries its id, exact Boss-facing label and any reported standing and reason so a client can name it and its run [[core-service-98](#core-service-98)].
   - A question's controls leave on acceptance of the answering turn ([DR-119](../decisions/119-an-answer-continues-its-intent.md)), with settlement reading the run afresh.
 
@@ -357,6 +359,7 @@ When a client sends `session.control` with a `sessionId`, a control kind, an opt
 - the core opens the session before reading what it advertises, because the runtime is held only for a turn [[core-service-91](#core-service-91)] and a settled session holds no shell to ask;
 - the opened run must still advertise the selected action under that kind and its `runId` [[core-service-32](#core-service-32)] must match any supplied `expectedRunId`.
 - investigation requires both ids and a failed park, with the investigation's root containing that run.
+- `close-delivered` is information for the failure notice [[run-view-204](run-view.md#run-view-204)] and is refused under every control kind.
 - a missing, stale, wrong-kind or differently targeted selection is refused with its cause before a turn starts, releasing any runtime opened for it [[core-service-91](#core-service-91)].
 - from acceptance through settlement and release publication, the core identifies the active control by kind, action and target `runId` [[core-service-32](#core-service-32)] where known, adding the turn id when assigned.
 - the control turn keeps the exact runtime label as Boss text, with no intent dispatch or stamp [[core-service-47](#core-service-47)].
@@ -604,10 +607,8 @@ When a client requests adapter readiness, the core service shall report an entry
 
 - The entry carries the new-player model choices that Cligent supplies for this adapter for the environment and home used when seeding [[core-service-3](#core-service-3)], or an empty selection when that provider supplies its own defaults ([DR-237](../decisions/237-published-agent-runtime-floors.md)).
 - Cligent checks the requirements of the adapter as launched, including the executable its SDK spawns ([DR-090](../decisions/090-readiness-names-what-cligent-finds-missing.md)).
-- With installation-specific verdicts, any `missing` or `unsupported` target or a failed probe makes the runtime unusable, while `satisfied`, `untested` and `unknown` are usable.
-- For those verdicts Spex phrases states and guidance kinds in the home's language and relays the supplied diagnostic, commands, locations and instructions unchanged [[core-service-111](#core-service-111)], offering no install remedy where Cligent gives none.
-- With version-only classification, the availability probe and supported floors govern, with pinned global setup for a missing or unsupported `PATH` tool and reinstall guidance for a bundled SDK.
-- For an otherwise unexplained version-only Claude or Codex load failure, Cligent's executable lookup determines the message — a missing platform package with platform, architecture and the `npm ci` or reinstall repair, an unsupported host without repair, or a generic load failure.
+- Any `missing` or `unsupported` target or a failed probe makes the runtime unusable, while `satisfied`, `untested` and `unknown` are usable.
+- Spex phrases states and guidance kinds in the home's language and relays the supplied diagnostic, commands, locations and instructions unchanged [[core-service-111](#core-service-111)], offering no install remedy where Cligent gives none.
 - While the config is missing or invalid, the `claude` and `codex` entries are the only ones, with no positions: no earlier config's positions carry over.
 - Each entry lists its faults, each of kind `runtime` or `credential` with its own requirement, and keeps the requirement string joining them.
 - The `claude` entry carries its base URL's state, `ANTHROPIC_BASE_URL` read where a Claude run reads it — the `env` of Claude Code's user settings file, `settings.json` in `CLAUDE_CONFIG_DIR` or `~/.claude`, over the core's environment: `unset` where it is unset or names the host `api.anthropic.com`, `third-party` with the host name alone — no scheme, path or secret — where it names another host, `unknown` where it does not parse as a URL with a host.
@@ -1103,6 +1104,7 @@ When an integration suite changes stored history and folder pairs through a runn
 When the integration suite settles and restarts a shared-store session, it shall verify that either a desktop- or CLI-created supported checkpoint lists continuable [[core-service-32](#core-service-32)], that its runtime was released at settlement with the provider hints kept [[core-service-91](#core-service-91)], continues with the same identities and stream [[core-service-74](#core-service-74)], and persists recovery without provider tokens [[core-service-72](#core-service-72)]; that a first message refused for structural drift reports `invalid_config` before any call, that a message opens it on the current tuning while an added playbook changes nothing and a structural change is refused naming the field [[core-service-92](#core-service-92)]; and that active leases and turns in flight, history-only recovery, damaged digests, uncertain work, missing bindings and path/config drift shall refuse before a turn or intent stamp [[core-service-73](#core-service-73)]:
 
 - listing and state reports after configuration or binding changes name deterministic continuation refusals before submission, restore normal continuability when those causes are removed, and preserve exact checkpoint/replay/hint bytes and session lease state without opening a runtime or calling an agent [[core-service-32](#core-service-32)] [[core-service-34](#core-service-34)]; concurrent input edits produce no stale positive reading, lose no settlement notification, and never republish a removed session;
+- a changed intent in the recorded catalog directs the reader to a new session without suggesting a settings reversal [[core-service-92](#core-service-92)];
 - with job-scoped hints, reopening a job preserves its player's conversation across nested calls and retries, adoption transfers that continuity, and a new job reusing the player starts fresh while the Captain continues [[core-service-72](#core-service-72)] [[core-service-91](#core-service-91)];
 - on reopening an active job with v1 Captain and player hints, the job-scoped host resumes only the Captain for a matching session and checkpoint, and neither participant if either binding differs [[core-service-72](#core-service-72)].
 - a session parked on a question keeps its summons across the release and answers where it waited [[core-service-93](#core-service-93)];
@@ -1331,8 +1333,6 @@ When the core reports readiness over the protocol with credentials satisfied, th
 | Missing SDK or native executable, unsupported runtime or failed probe | Not ready, with a runtime fault |
 | Installation-specific command, host or manual guidance | The home's language for Spex's wording, with the supplied diagnostic, commands, paths and instructions preserved [[core-service-111](#core-service-111)] |
 | Installation-specific verdict with no install remedy | No install command |
-| Version-only classification with a missing or unsupported target | Pinned global setup for a `PATH` tool and reinstall guidance for a bundled SDK |
-| Version-only probe with an unexplained Claude or Codex failure | The missing package, platform and architecture with checkout or app repair, the unsupported host without repair, or the generic load failure according to Cligent's lookup |
 
 ### Batch Edit Coverage
 
@@ -1434,6 +1434,13 @@ When an integration suite parks a real session's run in its recoverable failure 
 - the abandoned run then stands interrupted on nobody, the session's only attention entry being its finished turn's [[core-service-49](#core-service-49)];
 - a repeated request starts no duplicate turn [[core-service-5](#core-service-5)].
 
+#### core-service-167
+
+Where a failed run's shell advertises a ready `close-delivered` and the runtime also lists that id, when the integration suite requests it through each kind of `session.control`, it shall verify that the offer remains informational:
+
+- the settled summary records the offer separately from the shell's `give-up` and excludes it from recovery actions [[core-service-32](#core-service-32)].
+- with the offer still advertised on each reopen, every kind refuses the request before a turn starts, leaves the park unchanged and releases the runtime [[core-service-98](#core-service-98)].
+
 #### core-service-166
 
 Where a dispatched intent has a queued successor and its run is parked in failure, when the integration suite exercises investigation through the real shell over the protocol, it shall verify refusals before a turn on every shell, including refusal when investigation is unavailable, and the remaining cases only when the shell advertises investigation:
@@ -1496,7 +1503,7 @@ Where two homes pair one project at the same working-folder path and sync its re
 - a session created on the first home carries its runtime record before its first turn [[core-service-4](#core-service-4)], and on the second reads `runsOn` with the first's label, not continuable, with no `recovery` [[core-service-32](#core-service-32)], refuses continuation, `session.control`, Restore and Discard with `invalid_request` and the phrase [[core-service-73](#core-service-73)] [[core-service-82](#core-service-82)] [[core-service-83](#core-service-83)], is never the second's lane [[core-service-93](#core-service-93)], and raises no attention there [[core-service-49](#core-service-49)];
 - an intent captured on the first home carries the first's runtime [[core-service-42](#core-service-42)], and on the second is listed in its queue with `runsOn`, never next [[core-service-107](#core-service-107)], never advanced into [[core-service-94](#core-service-94)], and refused `conflict` on a turn, an edit and a close [[core-service-47](#core-service-47)] [[core-service-43](#core-service-43)] [[core-service-46](#core-service-46)], while a remove of it once closed on the first succeeds;
 - an open dispatch of the first's session is not derived as released on the second [[core-service-47](#core-service-47)];
-- a session and an intent carrying no runtime keep today's readings on both homes, and an intent without a runtime is next on either [[core-service-107](#core-service-107)];
+- after a CLI writer stops mid-step in a project with a baseline commit, both homes list its unassigned session as interrupted with the saved input and no Discard [[core-service-32](#core-service-32)], and both mark the unassigned intent next [[core-service-107](#core-service-107)];
 - deleting the first's session from the second succeeds as any deletion does.
 
 #### core-service-141

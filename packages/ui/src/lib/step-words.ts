@@ -68,6 +68,7 @@ const OUTCOMES: Record<string, Words> = {
   branched: () => i18n._({ id: "created the branch", comment: "a call's outcome: the branch exists" }),
   refused: () => i18n._({ id: "refused", comment: "a call's outcome: the player declined the step" }),
   opened: () => i18n._({ id: "opened the pull request", comment: "a call's outcome: the pull request exists" }),
+  reportedMerged: () => i18n._({ id: "reported the pull request merged", comment: "a call's outcome: the player reported a merged pull request; this is not merge confirmation" }),
   notPublished: () => i18n._({ id: "did not publish", comment: "a call's outcome: no pull request was opened" }),
   actionable: () => i18n._({ id: "identified a fix", comment: "a call's outcome: the failed checks have an actionable fix" }),
   blocked: () => i18n._({ id: "reported a blocker", comment: "a call's outcome: a blocker prevents fixing the failed checks" }),
@@ -126,7 +127,7 @@ export function effectIdentities(
   const fields = EFFECT_FIELDS[playbookId]?.[stateId] ?? [];
   if (!output || typeof output !== "object") return [];
   return fields
-    .filter((field) => field !== "publishedHead" || outcome === "opened")
+    .filter((field) => field !== "publishedHead" || outcome === "opened" || outcome === "reportedMerged")
     .map((field) => (output as Record<string, unknown>)[field])
     .filter((value): value is string => typeof value === "string" && /^[0-9a-f]{7,64}$/u.test(value))
     .map((value) => value.slice(0, 7));

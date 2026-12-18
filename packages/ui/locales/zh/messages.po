@@ -1405,6 +1405,11 @@ msgstr "已请求编译"
 msgid "asks you"
 msgstr "向你提问"
 
+#. the built-in /review playbook's intent, as its registry entry states it
+#: src/lib/playbook-intent.ts
+msgid "assess committed changes against the requested intent, criteria, required checks and intended use"
+msgstr "根据请求的意图、标准、必需检查和预期用途评估已提交的改动"
+
 #. where a running machine stands
 #. where a running machine stands
 #: src/components/MachineCard.tsx
@@ -1593,7 +1598,7 @@ msgstr "缺陷"
 msgid "bug fixed"
 msgstr "已修复缺陷"
 
-#: src/components/CaptainHome.tsx
+#: src/lib/playbook-intent.ts
 msgid "build and review step by step"
 msgstr "逐步开发和审阅"
 
@@ -1723,6 +1728,11 @@ msgstr "Captain 正在工作。请等待本轮结束。"
 #: src/components/Composer.tsx
 msgid "Captain is working…"
 msgstr "Captain 工作中…"
+
+#. the built-in /dev playbook's intent, as its registry entry states it
+#: src/lib/playbook-intent.ts
+msgid "carry a development request through any needed design decision, an intent record, verified implementation and review, then merge through a pull request by default unless Boss asks for local work or the repository has no remote"
+msgstr "完成开发请求所需的设计决策、意图记录、实现、验证和审阅，再默认通过 PR 合并，除非 Boss 要求本地工作或未配置远程仓库"
 
 #. guard block row label: the guard's permitted and forbidden cases
 #: src/components/SpecItemRows.tsx
@@ -2322,6 +2332,11 @@ msgstr "确认"
 msgid "Confirm the command, intent and players, then add it"
 msgstr "确认命令、意图和 Player，然后添加"
 
+#. the built-in /branch playbook's intent, as its registry entry states it
+#: src/lib/playbook-intent.ts
+msgid "confirm the pull-request destination and check out a new branch for the issue or request at the current commit, preserving local changes"
+msgstr "确认 PR 的目标位置，并从当前提交创建并切换到用于该 Issue 或请求的新分支，保留本地改动"
+
 #. verdict control, busy: the verdict is in flight
 #. verdict control, busy: the verdict is in flight
 #: src/components/DashboardSurface.tsx
@@ -2578,11 +2593,6 @@ msgstr "创建新项目…"
 #: src/components/ProjectPalette.tsx
 msgid "Create a new repository at this path"
 msgstr "在此路径新建一个仓库"
-
-#. the built-in /branch playbook's intent, as its registry entry states it
-#: src/lib/playbook-intent.ts
-msgid "create and check out a new branch for a GitHub issue or request before pull-request delivery"
-msgstr "在以 PR 交付之前，为 GitHub Issue 或请求创建并检出新分支"
 
 #: src/components/ProjectPalette.tsx
 msgid "Create project"
@@ -3698,15 +3708,15 @@ msgstr "图片"
 msgid "Implement"
 msgstr "实现"
 
-#. the built-in /code playbook's intent, as its registry entry states it
-#: src/lib/playbook-intent.ts
-msgid "implement a coding intent in reviewed, one-commit phases, using an intent record when needed"
-msgstr "分阶段实现编码意图，每个阶段经审阅、形成一个提交，必要时使用意图记录"
-
 #. a step: the coder implements the next task of an intent record
 #: src/lib/step-words.ts
 msgid "Implement an IR task"
 msgstr "实现 IR 任务"
+
+#. the built-in /code playbook's intent, as its registry entry states it
+#: src/lib/playbook-intent.ts
+msgid "implement and verify a coding request directly or through an intent record, then obtain one review of the requested scope and all phase commits"
+msgstr "直接或通过意图记录实现并验证编码请求，再对请求范围及所有阶段提交进行一次审阅"
 
 #: src/App.tsx
 #: src/components/NavRail.tsx
@@ -5224,11 +5234,6 @@ msgstr "把六行示例放为你的第一条消息"
 msgid "Placing…"
 msgstr "放入中…"
 
-#. the built-in /dev playbook's intent, as its registry entry states it
-#: src/lib/playbook-intent.ts
-msgid "plan the development path for a request: direct implementation, or a durable decision first, delivered through a pull request when the request names a GitHub issue or asks for one"
-msgstr "为请求规划开发路径：直接实现，或先形成持久的决策；当请求指明 GitHub Issue 或要求 PR 时，经由 PR 交付"
-
 #: src/lib/failure-catalogue.ts
 msgid "Playbook encountered an internal error"
 msgstr "Playbook 遇到了内部错误"
@@ -5442,8 +5447,8 @@ msgstr "将 {name} {version} 发布到 {registry}"
 
 #. the built-in /pr playbook's intent, as its registry entry states it; `code` is the /code playbook
 #: src/lib/playbook-intent.ts
-msgid "publish a reviewed branch as a pull request, wait for its checks, fix red checks once through code, and merge it"
-msgstr "将经审阅的分支发布为 PR，等待其检查，经由 code 修复一次未通过的检查，然后合并"
+msgid "publish a branch head with clean independent review and passing verification for the full proposed delivery, wait for its pull request checks, repair actionable failures through code, and merge it"
+msgstr "在拟交付的全部改动经独立审阅确认无遗留问题且验证通过后，发布分支的最新提交，等待 PR 检查，通过 code 修复能解决的检查问题，然后合并 PR"
 
 #. heading for publishing a local package
 #: src/components/PublishSetup.tsx
@@ -5482,10 +5487,10 @@ msgstr "尚未验证发布权限"
 msgid "Publishing…"
 msgstr "发布中…"
 
-#. a hint on the /dev card: delivering through a pull request needs these playbooks to run, while a plain /dev runs; {names} names them, such as /branch and /pr
+#. a hint on the /dev card: delivering through a pull request needs these playbooks to run, while explicitly local requests or repos without a remote can still run; {names} names them, such as /branch and /pr
 #: src/components/PlaybookCard.tsx
-msgid "Pull requests need {names} · /dev still runs"
-msgstr "拉取请求需要 {names} · /dev 仍可运行"
+msgid "Pull requests need {names} · /dev can still run locally"
+msgstr "PR 需要 {names} · /dev 仍可在本地执行任务"
 
 #: src/components/NextCard.tsx
 msgid "Put this task in the message — Send starts it"
@@ -5913,6 +5918,11 @@ msgstr "自动模式下智能体可在常规范围之外写入的仓库相对路
 msgid "reported a blocker"
 msgstr "已报告阻碍"
 
+#. a call's outcome: the player reported a merged pull request; this is not merge confirmation
+#: src/lib/step-words.ts
+msgid "reported the pull request merged"
+msgstr "报告 PR 已合并"
+
 #. a field of Add…'s Git tab: the Git repository's address
 #: src/components/EnvironmentSection.tsx
 msgid "Repository"
@@ -6067,17 +6077,12 @@ msgstr "返回（Alt+←）"
 msgid "Review"
 msgstr "审查"
 
-#. the built-in /review playbook's intent, as its registry entry states it
-#: src/lib/playbook-intent.ts
-msgid "review a supplied scope of committed work until no unsettled findings remain"
-msgstr "审阅给定范围内已提交的工作，直到没有未解决的审阅意见"
-
 #. a step: the reviewer reviews again after the coder rejected the findings
 #: src/lib/step-words.ts
 msgid "Review again"
 msgstr "复审"
 
-#: src/components/CaptainHome.tsx
+#: src/lib/playbook-intent.ts
 msgid "review committed changes"
 msgstr "审阅已提交改动"
 
@@ -7096,8 +7101,8 @@ msgstr "同步中…"
 
 #. the built-in /decide playbook's intent, as its registry entry states it
 #: src/lib/playbook-intent.ts
-msgid "synthesize independent Coder and Reviewer proposals into an approved spec-design commit"
-msgstr "将 Coder 与 Reviewer 各自独立的提案综合为一个获批准的规约设计提交"
+msgid "synthesize independent Coder and Reviewer proposals into one design commit and review it against the topic and any stated use"
+msgstr "将 Coder 与 Reviewer 各自独立的提案综合为一个设计提交，并根据议题及明确提出的用途审阅该提交"
 
 #: src/components/SettingsSurface.tsx
 msgid "System"
@@ -7177,6 +7182,10 @@ msgstr "/{command} 工作流正在等待你的答复。"
 #: src/lib/labels.ts
 msgid "The agent process exited unexpectedly ({code})"
 msgstr "智能体进程意外退出（{code}）"
+
+#: src/lib/failure-catalogue.ts
+msgid "The agent returned no reply"
+msgstr "智能体未作回复"
 
 #: src/components/DraftConversation.tsx
 msgid "The agent's replies land here."
@@ -7325,6 +7334,14 @@ msgid "the reload failed"
 msgstr "重新加载失败"
 
 #: src/lib/failure-catalogue.ts
+msgid "The reply did not give a final result for this step"
+msgstr "回复未给出该步骤的最终结果"
+
+#: src/lib/failure-catalogue.ts
+msgid "The reply did not match any outcome for this step"
+msgstr "回复与该步骤的任何预设结果都不匹配"
+
+#: src/lib/failure-catalogue.ts
 msgid "The repository changes could not be attributed to this step."
 msgstr "无法确定仓库更改是否由该步骤产生。"
 
@@ -7355,6 +7372,10 @@ msgid "The Spex window and its core speak different protocol versions — restar
 msgstr "Spex 窗口与其核心的协议版本不一致 — 请重启应用（或更新 Spex）来修复。"
 
 #: src/lib/failure-catalogue.ts
+msgid "The step could not prepare the repository"
+msgstr "该步骤无法准备好仓库"
+
+#: src/lib/failure-catalogue.ts
 msgid "The step created commit {oid} but left uncommitted changes"
 msgstr "该步骤创建了提交 {oid}，但仍有未提交的更改"
 
@@ -7365,6 +7386,10 @@ msgstr "该步骤创建了多个提交。"
 #: src/lib/failure-catalogue.ts
 msgid "The step did not create a commit."
 msgstr "该步骤未创建提交。"
+
+#: src/lib/failure-catalogue.ts
+msgid "The step ended without a result"
+msgstr "该步骤结束时没有得到结果"
 
 #: src/lib/failure-catalogue.ts
 msgid "The step left no record of its repository changes."
@@ -7519,6 +7544,14 @@ msgstr "未找到此文件夹。"
 #: src/components/SpaceRepairs.tsx
 msgid "This folder will be used for {count, plural, one {the conversation} other {all # conversations}} listed here."
 msgstr "此文件夹将用于这里的 {count, plural, other {全部 # 段会话}}。"
+
+#: src/components/ParkedActions.tsx
+msgid "This IDE can’t close the run as delivered. End run drops the linked intent."
+msgstr "此 IDE 无法以“已交付”状态关闭运行。结束运行会将关联意图记为已放弃。"
+
+#: src/components/ParkedActions.tsx
+msgid "This IDE can’t close the run as delivered. End run stops it without recording delivery."
+msgstr "此 IDE 无法以“已交付”状态关闭运行。结束运行不会记录交付。"
 
 #. the exact historical path displayed above is not a Git worktree root
 #: src/components/SpaceRepairs.tsx
@@ -8149,8 +8182,8 @@ msgid "Your changes are saved; nothing is sent to {name} yet"
 msgstr "你的更改已保存；尚未向 {name} 发送任何内容"
 
 #: src/components/EndRun.tsx
-msgid "Your commits, branch and conversation stay."
-msgstr "你的提交、分支和对话都会保留。"
+msgid "Your commits, branch and conversation stay. Ending the run won't close pull requests or cancel auto-merge."
+msgstr "你的提交、分支和对话都会保留。结束运行不会关闭 PR，也不会取消自动合并。"
 
 #: src/components/CaptainHome.tsx
 msgid "Your config file has errors — playbooks are unavailable."

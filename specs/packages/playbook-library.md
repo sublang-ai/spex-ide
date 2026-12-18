@@ -384,7 +384,8 @@ While the global environment places the built-in spec package [[environments-11]
 
 While `dev` runs and `branch` or `pr` does not, the Playbooks tab shall mark `dev`'s pull-request delivery unavailable on its card, naming each missing built-in ([DR-059](../decisions/059-issue-delivery-through-dev.md)):
 
-- the mark reads as a hint beside the card's roles, not as an invalid entry [[playbook-library-2](#playbook-library-2)], because a plain `/dev` request still runs;
+- the hint beside the card's roles says local work remains available, since explicitly local requests and repositories without a remote can still run `dev`.
+- the entry remains valid [[playbook-library-2](#playbook-library-2)] even though pull-request delivery is the default with a remote.
 - the mark disappears once both run.
 
 #### playbook-library-89
@@ -785,7 +786,7 @@ Where the global environment places the built-in spec package, the global config
 
 #### playbook-library-49
 
-Where the validated catalog lists the built-in `dev` running without `branch` or `pr`, the test suite shall assert that the `dev` card carries the pull-request delivery hint naming each missing built-in, and that a catalog listing all three running renders no hint [[playbook-library-48](#playbook-library-48)].
+Where the validated catalog lists the built-in `dev` running without `branch` or `pr`, the test suite shall assert that the `dev` card carries the pull-request delivery hint naming each missing built-in and identifying local work as available, and that a catalog listing all three running renders no hint [[playbook-library-48](#playbook-library-48)].
 
 #### playbook-library-90
 

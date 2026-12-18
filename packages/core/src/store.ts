@@ -334,13 +334,15 @@ function readParkedRun(value: unknown): ParkedRun | undefined {
   const runId = typeof source.runId === "string" && source.runId ? source.runId : undefined;
   const candidate = source.reason === "failure" && runId ? control(source.investigation) : undefined;
   const investigation = candidate && isInvestigationAction(candidate.id) ? candidate : undefined;
-  if (actions.length === 0 && !ending && !investigation) return undefined;
+  const closeDeliveredOffered = source.reason === "failure" && runId && source.closeDeliveredOffered === true;
+  if (actions.length === 0 && !ending && !investigation && !closeDeliveredOffered) return undefined;
   return {
     reason: source.reason,
     ...(runId ? {runId} : {}),
     actions,
     ...(ending ? {ending: {id: ending.id, label: ending.label}} : {}),
     ...(investigation ? {investigation} : {}),
+    ...(closeDeliveredOffered ? {closeDeliveredOffered: true} : {}),
   };
 }
 

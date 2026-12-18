@@ -1405,6 +1405,11 @@ msgstr "Asked to compile"
 msgid "asks you"
 msgstr "asks you"
 
+#. the built-in /review playbook's intent, as its registry entry states it
+#: src/lib/playbook-intent.ts
+msgid "assess committed changes against the requested intent, criteria, required checks and intended use"
+msgstr "assess committed changes against the requested intent, criteria, required checks and intended use"
+
 #. where a running machine stands
 #. where a running machine stands
 #: src/components/MachineCard.tsx
@@ -1593,7 +1598,7 @@ msgstr "bug"
 msgid "bug fixed"
 msgstr "bug fixed"
 
-#: src/components/CaptainHome.tsx
+#: src/lib/playbook-intent.ts
 msgid "build and review step by step"
 msgstr "build and review step by step"
 
@@ -1723,6 +1728,11 @@ msgstr "Captain is working. Wait for the turn to finish."
 #: src/components/Composer.tsx
 msgid "Captain is working…"
 msgstr "Captain is working…"
+
+#. the built-in /dev playbook's intent, as its registry entry states it
+#: src/lib/playbook-intent.ts
+msgid "carry a development request through any needed design decision, an intent record, verified implementation and review, then merge through a pull request by default unless Boss asks for local work or the repository has no remote"
+msgstr "carry a development request through any needed design decision, an intent record, verified implementation and review, then merge through a pull request by default unless Boss asks for local work or the repository has no remote"
 
 #. guard block row label: the guard's permitted and forbidden cases
 #: src/components/SpecItemRows.tsx
@@ -2322,6 +2332,11 @@ msgstr "Confirm"
 msgid "Confirm the command, intent and players, then add it"
 msgstr "Confirm the command, intent and players, then add it"
 
+#. the built-in /branch playbook's intent, as its registry entry states it
+#: src/lib/playbook-intent.ts
+msgid "confirm the pull-request destination and check out a new branch for the issue or request at the current commit, preserving local changes"
+msgstr "confirm the pull-request destination and check out a new branch for the issue or request at the current commit, preserving local changes"
+
 #. verdict control, busy: the verdict is in flight
 #. verdict control, busy: the verdict is in flight
 #: src/components/DashboardSurface.tsx
@@ -2578,11 +2593,6 @@ msgstr "Create a new project…"
 #: src/components/ProjectPalette.tsx
 msgid "Create a new repository at this path"
 msgstr "Create a new repository at this path"
-
-#. the built-in /branch playbook's intent, as its registry entry states it
-#: src/lib/playbook-intent.ts
-msgid "create and check out a new branch for a GitHub issue or request before pull-request delivery"
-msgstr "create and check out a new branch for a GitHub issue or request before pull-request delivery"
 
 #: src/components/ProjectPalette.tsx
 msgid "Create project"
@@ -3698,15 +3708,15 @@ msgstr "image"
 msgid "Implement"
 msgstr "Implement"
 
-#. the built-in /code playbook's intent, as its registry entry states it
-#: src/lib/playbook-intent.ts
-msgid "implement a coding intent in reviewed, one-commit phases, using an intent record when needed"
-msgstr "implement a coding intent in reviewed, one-commit phases, using an intent record when needed"
-
 #. a step: the coder implements the next task of an intent record
 #: src/lib/step-words.ts
 msgid "Implement an IR task"
 msgstr "Implement an IR task"
+
+#. the built-in /code playbook's intent, as its registry entry states it
+#: src/lib/playbook-intent.ts
+msgid "implement and verify a coding request directly or through an intent record, then obtain one review of the requested scope and all phase commits"
+msgstr "implement and verify a coding request directly or through an intent record, then obtain one review of the requested scope and all phase commits"
 
 #: src/App.tsx
 #: src/components/NavRail.tsx
@@ -5224,11 +5234,6 @@ msgstr "Places the six-line example as your first message"
 msgid "Placing…"
 msgstr "Placing…"
 
-#. the built-in /dev playbook's intent, as its registry entry states it
-#: src/lib/playbook-intent.ts
-msgid "plan the development path for a request: direct implementation, or a durable decision first, delivered through a pull request when the request names a GitHub issue or asks for one"
-msgstr "plan the development path for a request: direct implementation, or a durable decision first, delivered through a pull request when the request names a GitHub issue or asks for one"
-
 #: src/lib/failure-catalogue.ts
 msgid "Playbook encountered an internal error"
 msgstr "Playbook encountered an internal error"
@@ -5442,8 +5447,8 @@ msgstr "Publish {name} {version} to {registry}"
 
 #. the built-in /pr playbook's intent, as its registry entry states it; `code` is the /code playbook
 #: src/lib/playbook-intent.ts
-msgid "publish a reviewed branch as a pull request, wait for its checks, fix red checks once through code, and merge it"
-msgstr "publish a reviewed branch as a pull request, wait for its checks, fix red checks once through code, and merge it"
+msgid "publish a branch head with clean independent review and passing verification for the full proposed delivery, wait for its pull request checks, repair actionable failures through code, and merge it"
+msgstr "publish a branch head with clean independent review and passing verification for the full proposed delivery, wait for its pull request checks, repair actionable failures through code, and merge it"
 
 #. heading for publishing a local package
 #: src/components/PublishSetup.tsx
@@ -5482,10 +5487,10 @@ msgstr "Publishing rights not checked"
 msgid "Publishing…"
 msgstr "Publishing…"
 
-#. a hint on the /dev card: delivering through a pull request needs these playbooks to run, while a plain /dev runs; {names} names them, such as /branch and /pr
+#. a hint on the /dev card: delivering through a pull request needs these playbooks to run, while explicitly local requests or repos without a remote can still run; {names} names them, such as /branch and /pr
 #: src/components/PlaybookCard.tsx
-msgid "Pull requests need {names} · /dev still runs"
-msgstr "Pull requests need {names} · /dev still runs"
+msgid "Pull requests need {names} · /dev can still run locally"
+msgstr "Pull requests need {names} · /dev can still run locally"
 
 #: src/components/NextCard.tsx
 msgid "Put this task in the message — Send starts it"
@@ -5913,6 +5918,11 @@ msgstr "Repo-relative paths the agent may write under auto mode beyond its usual
 msgid "reported a blocker"
 msgstr "reported a blocker"
 
+#. a call's outcome: the player reported a merged pull request; this is not merge confirmation
+#: src/lib/step-words.ts
+msgid "reported the pull request merged"
+msgstr "reported the pull request merged"
+
 #. a field of Add…'s Git tab: the Git repository's address
 #: src/components/EnvironmentSection.tsx
 msgid "Repository"
@@ -6067,17 +6077,12 @@ msgstr "Return (Alt+Left)"
 msgid "Review"
 msgstr "Review"
 
-#. the built-in /review playbook's intent, as its registry entry states it
-#: src/lib/playbook-intent.ts
-msgid "review a supplied scope of committed work until no unsettled findings remain"
-msgstr "review a supplied scope of committed work until no unsettled findings remain"
-
 #. a step: the reviewer reviews again after the coder rejected the findings
 #: src/lib/step-words.ts
 msgid "Review again"
 msgstr "Review again"
 
-#: src/components/CaptainHome.tsx
+#: src/lib/playbook-intent.ts
 msgid "review committed changes"
 msgstr "review committed changes"
 
@@ -7096,8 +7101,8 @@ msgstr "Syncing…"
 
 #. the built-in /decide playbook's intent, as its registry entry states it
 #: src/lib/playbook-intent.ts
-msgid "synthesize independent Coder and Reviewer proposals into an approved spec-design commit"
-msgstr "synthesize independent Coder and Reviewer proposals into an approved spec-design commit"
+msgid "synthesize independent Coder and Reviewer proposals into one design commit and review it against the topic and any stated use"
+msgstr "synthesize independent Coder and Reviewer proposals into one design commit and review it against the topic and any stated use"
 
 #: src/components/SettingsSurface.tsx
 msgid "System"
@@ -7177,6 +7182,10 @@ msgstr "The /{command} workflow is waiting for your answer."
 #: src/lib/labels.ts
 msgid "The agent process exited unexpectedly ({code})"
 msgstr "The agent process exited unexpectedly ({code})"
+
+#: src/lib/failure-catalogue.ts
+msgid "The agent returned no reply"
+msgstr "The agent returned no reply"
 
 #: src/components/DraftConversation.tsx
 msgid "The agent's replies land here."
@@ -7325,6 +7334,14 @@ msgid "the reload failed"
 msgstr "the reload failed"
 
 #: src/lib/failure-catalogue.ts
+msgid "The reply did not give a final result for this step"
+msgstr "The reply did not give a final result for this step"
+
+#: src/lib/failure-catalogue.ts
+msgid "The reply did not match any outcome for this step"
+msgstr "The reply did not match any outcome for this step"
+
+#: src/lib/failure-catalogue.ts
 msgid "The repository changes could not be attributed to this step."
 msgstr "The repository changes could not be attributed to this step."
 
@@ -7355,6 +7372,10 @@ msgid "The Spex window and its core speak different protocol versions — restar
 msgstr "The Spex window and its core speak different protocol versions — restart the app (or update Spex) to fix this."
 
 #: src/lib/failure-catalogue.ts
+msgid "The step could not prepare the repository"
+msgstr "The step could not prepare the repository"
+
+#: src/lib/failure-catalogue.ts
 msgid "The step created commit {oid} but left uncommitted changes"
 msgstr "The step created commit {oid} but left uncommitted changes"
 
@@ -7365,6 +7386,10 @@ msgstr "The step created more than one commit."
 #: src/lib/failure-catalogue.ts
 msgid "The step did not create a commit."
 msgstr "The step did not create a commit."
+
+#: src/lib/failure-catalogue.ts
+msgid "The step ended without a result"
+msgstr "The step ended without a result"
 
 #: src/lib/failure-catalogue.ts
 msgid "The step left no record of its repository changes."
@@ -7519,6 +7544,14 @@ msgstr "This folder was not found."
 #: src/components/SpaceRepairs.tsx
 msgid "This folder will be used for {count, plural, one {the conversation} other {all # conversations}} listed here."
 msgstr "This folder will be used for {count, plural, one {the conversation} other {all # conversations}} listed here."
+
+#: src/components/ParkedActions.tsx
+msgid "This IDE can’t close the run as delivered. End run drops the linked intent."
+msgstr "This IDE can’t close the run as delivered. End run drops the linked intent."
+
+#: src/components/ParkedActions.tsx
+msgid "This IDE can’t close the run as delivered. End run stops it without recording delivery."
+msgstr "This IDE can’t close the run as delivered. End run stops it without recording delivery."
 
 #. the exact historical path displayed above is not a Git worktree root
 #: src/components/SpaceRepairs.tsx
@@ -8149,8 +8182,8 @@ msgid "Your changes are saved; nothing is sent to {name} yet"
 msgstr "Your changes are saved; nothing is sent to {name} yet"
 
 #: src/components/EndRun.tsx
-msgid "Your commits, branch and conversation stay."
-msgstr "Your commits, branch and conversation stay."
+msgid "Your commits, branch and conversation stay. Ending the run won't close pull requests or cancel auto-merge."
+msgstr "Your commits, branch and conversation stay. Ending the run won't close pull requests or cancel auto-merge."
 
 #: src/components/CaptainHome.tsx
 msgid "Your config file has errors — playbooks are unavailable."

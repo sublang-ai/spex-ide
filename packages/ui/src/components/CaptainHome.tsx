@@ -16,7 +16,7 @@ import { i18n } from "../i18n.js";
 import { canSubmitContent, type ComposerAttachmentControls } from "./ComposerAttachments.js";
 import type { AgentPatch } from "../lib/config-ops.js";
 import { keyLabel } from "../lib/shortcuts.js";
-import { playbookIntent } from "../lib/playbook-intent.js";
+import { playbookIntent, playbookIntentPreview } from "../lib/playbook-intent.js";
 import { treeCounts } from "../lib/spec-view-model.js";
 import { useAppStore, type StagedIntent } from "../state/store.js";
 import { anySignedIn } from "../lib/instances.js";
@@ -122,16 +122,6 @@ export function popoverRoom(
   return above >= below
     ? { direction: "up", room: Math.max(above, 0) }
     : { direction: "down", room: Math.max(below, 0) };
-}
-
-function previewIntent(playbook: PlaybookSummary): string {
-  if (playbook.command === "code" && playbook.intent === "implement a coding intent in reviewed, one-commit phases, using an intent record when needed") {
-    return i18n._("build and review step by step");
-  }
-  if (playbook.command === "review" && playbook.intent === "review a supplied scope of committed work until no unsettled findings remain") {
-    return i18n._("review committed changes");
-  }
-  return playbookIntent(playbook.intent);
 }
 
 function CaptainBubble({ children }: { children: React.ReactNode }) {
@@ -964,7 +954,7 @@ export function CaptainHome(props: CaptainHomeProps) {
                     <span key={playbook.id}>
                       {index > 0 ? " · " : null}
                       <code className="font-mono">/{playbook.command}</code>{" "}
-                      <span className="inline-block max-w-44 truncate align-bottom" title={playbookIntent(playbook.intent)}>{previewIntent(playbook)}</span>
+                      <span className="inline-block max-w-44 truncate align-bottom" title={playbookIntent(playbook.intent)}>{playbookIntentPreview(playbook.command, playbook.intent)}</span>
                     </span>
                   ))}
                 </p>

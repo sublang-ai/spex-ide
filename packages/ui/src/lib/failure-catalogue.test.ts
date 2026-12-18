@@ -36,7 +36,10 @@ const SAMPLE = {
     changed: ["src/changed.ts"],
     truncated: 3,
   },
+  phase: "claim",
   reason: "the candidate stayed invalid",
+  reply: "not-yet",
+  account: "The agent is still working.",
   roleId: "coder",
   playerId: "dev.coder",
   error: { name: "Error", message: "HTTP 429 rate limit exceeded" },
@@ -76,6 +79,16 @@ describe("run-view-148: every Playbook failure code is phrased", () => {
 });
 
 describe("run-view-147: the phrases and their evidence", () => {
+  test("repository entry and inconclusive replies explain the recorded cause", () => {
+    expect(causePhrase({ code: "repository-entry-failed", evidence: { phase: "claim", reason: "Another run holds the working tree." } }))
+      .toBe("The step could not prepare the repository: Another run holds the working tree.");
+    expect(causePhrase({ code: "no-outcome", evidence: { reply: "empty" } })).toBe("The agent returned no reply.");
+    expect(causePhrase({ code: "no-outcome", evidence: { reply: "not-yet", account: "Only the plan was ready." } }))
+      .toBe("The reply did not give a final result for this step: Only the plan was ready.");
+    expect(causePhrase({ code: "no-outcome", evidence: { reply: "none-can-fit" } }))
+      .toBe("The reply did not match any outcome for this step.");
+  });
+
   test("paths print as a list with the omitted count", () => {
     expect(
       causePhrase({

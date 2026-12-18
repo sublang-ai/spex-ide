@@ -117,13 +117,25 @@
     {
       "id": "reportedReviewFailure",
       "kind": "final",
-      "description": "DECIDE reported review's abort, failure, or unestablished result to its caller with the last decide-owned commit.",
+      "description": "DECIDE could not obtain a valid review assessment and reported the last decision commit.",
+      "tags": []
+    },
+    {
+      "id": "reviewBlocked",
+      "kind": "final",
+      "description": "The decision review found issues that block readiness and returned the complete assessment with the last decision commit.",
       "tags": []
     },
     {
       "id": "done",
       "kind": "final",
-      "description": "DECIDE completed: review established no unsettled findings for the decide-owned commit at the reported evaluated revision.",
+      "description": "The decision review completed with no remaining findings at the reported evaluated revision.",
+      "tags": []
+    },
+    {
+      "id": "passedWithFindings",
+      "kind": "final",
+      "description": "The decision review established readiness for the stated use and returned the remaining findings.",
       "tags": []
     }
   ],
@@ -280,6 +292,18 @@
     },
     {
       "id": "reviewCommit::done::1::0",
+      "from": "reviewCommit",
+      "to": "passedWithFindings",
+      "event": "done"
+    },
+    {
+      "id": "reviewCommit::done::2::0",
+      "from": "reviewCommit",
+      "to": "reviewBlocked",
+      "event": "done"
+    },
+    {
+      "id": "reviewCommit::done::3::0",
       "from": "reviewCommit",
       "to": "reportedReviewFailure",
       "event": "done"

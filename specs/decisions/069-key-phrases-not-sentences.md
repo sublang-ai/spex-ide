@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted (2026-09-16).
+Accepted (2026-09-16), revised (2026-12-18).
 Amends [DR-010](010-interface-craft.md), [DR-068](068-an-agents-settings-where-the-agent-is.md).
 Amended by [DR-075](075-a-failure-says-what-and-what-now.md), [DR-172](172-surfaces-a-fresh-user-reads.md), [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md), [DR-194](194-saved-work-is-a-choice-not-setup-debt.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-263](263-controls-for-a-parked-run.md).
 
@@ -23,7 +23,7 @@ Amended by [DR-075](075-a-failure-says-what-and-what-now.md), [DR-172](172-surfa
 
 - A surface explains nothing its controls already show: a heading is a name, an option label carries its own meaning ("from Settings (claude-opus-5)"), and a mark or a value stands where a sentence about it stood.
 - A scope or a boundary is a phrase at the place it applies — a subtitle, a caption, an option label — never a paragraph after the fields.
-- What a surface does not offer is not explained on it; the reader finds every other setting where the product keeps it.
+- Omit explanations of controls absent from the surface except when the shell offers to close a failed run as delivered and the IDE cannot do so ([DR-263](263-controls-for-a-parked-run.md)).
 - A fact the reader needs only sometimes lives in a title or at the moment it matters — a refusal at Save, not a warning above the fields.
 - A failure's cause gets one plain sentence and the consequences of ending stay beside the action ([DR-263](263-controls-for-a-parked-run.md)).
 - A required fact keeps its place but takes the shortest form that still states it: a label and a value, a phrase, a list in one caption.

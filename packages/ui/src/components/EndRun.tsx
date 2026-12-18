@@ -76,7 +76,7 @@ export function endedNote(title: string) {
 export function RetainedWork() {
   return (
     <span className="min-w-0 text-neutral-600 dark:text-neutral-400">
-      {i18n._("Your commits, branch and conversation stay.")}
+      {i18n._("Your commits, branch and conversation stay. Ending the run won't close pull requests or cancel auto-merge.")}
     </span>
   );
 }

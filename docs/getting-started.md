@@ -63,6 +63,11 @@ Open **Settings → Agents**. Choose the Captain's adapter and model, save,
 and follow its readiness instructions. Check the players your playbooks
 use too. Coding-agent sign-in is separate from Space sign-in. Captain
 coordinates; players inspect files, implement, and review through playbooks.
+The IDE supports Claude Code, Codex and OpenCode.
+
+`/dev` defaults to pull-request delivery when the repository has a remote,
+using `/branch` and `/pr` to publish and merge the work. Request local work
+explicitly to keep it local. Repositories without a remote use local delivery.
 
 ## Install and use a package
 
@@ -97,9 +102,11 @@ field never selects a package registry or account.
    [Publish specs, skills, and playbooks](#publish-specs-skills-and-playbooks).
 
 Skills and specs take effect at once too. Spex places skills in
-`.claude/skills/` for Claude Code and `.agents/skills/` for Codex,
-Gemini CLI, Kimi Code, and OpenCode, so each agent finds them its own
-way. Playbook launch skills are placed for Claude Code alone; with other
+`.claude/skills/` for Claude Code and `.agents/skills/` for Codex and
+OpenCode, so each supported agent finds them its own way. The package
+library may also export skills for external agents such as Gemini CLI and
+Kimi Code. The IDE cannot run those two agents.
+Playbook launch skills are placed for Claude Code alone. With other
 agents, run playbooks from Spex's `/` menu. A package's spec is
 placed in `specs/packages/<pkg>.md`, beside your own specs, and agents
 and `spex lint` read it as any spec. Its first line names the package

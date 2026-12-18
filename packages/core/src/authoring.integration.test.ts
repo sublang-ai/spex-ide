@@ -18,7 +18,6 @@ import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import type { PermissionPolicy } from "@sublang/cligent";
 import { mapPermissionsToClaudeOptions } from "@sublang/cligent/adapters/claude-code";
 import { mapPermissionsToCodexOptions } from "@sublang/cligent/adapters/codex";
-import { KNOWN_PLAYER_ADAPTERS } from "@sublang/cligent/tmux-play";
 import { mapPermissionsToOpenCodeOptions } from "@sublang/cligent/adapters/opencode";
 
 import { CoreService } from "./service.js";
@@ -339,12 +338,6 @@ const SOURCE = AUTHORING_SOURCE.replaceAll("<id>", "triage");
 const permissionMappers: ((policy: PermissionPolicy | undefined) => unknown)[] = [mapPermissionsToClaudeOptions, mapPermissionsToOpenCodeOptions];
 // Cligent refuses Codex isolation on native Windows (DR-178).
 if (process.platform !== "win32") permissionMappers.push(mapPermissionsToCodexOptions);
-for (const name of KNOWN_PLAYER_ADAPTERS as readonly string[]) {
-  if (name === "gemini" || name === "kimi") {
-    const adapter = await import(`@sublang/cligent/adapters/${name}`);
-    permissionMappers.push(name === "gemini" ? adapter.mapPermissionsToGeminiToolConfig : adapter.mapPermissionsToKimiOptions);
-  }
-}
 
 /** Check the options captured from real authoring turns at Cligent's
  * native permission boundary; the scripted adapter alone accepts even

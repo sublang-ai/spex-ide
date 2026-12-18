@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted (2026-12-13), revised (2026-12-14).
+Accepted (2026-12-13), revised (2026-12-17).
 Amends [DR-241](241-reviewable-builtin-gears.md).
 
 ## Context
@@ -27,9 +27,8 @@ It grants no exception to the dependency checks on the delivered tree.
 
 ### Adopt one compatible set
 
-Keep the published ranges in [DR-241](241-reviewable-builtin-gears.md) until Playbook 21.0.0 and a compatible slc are published and verified.
+Adopt the floors in [DR-241](241-reviewable-builtin-gears.md) together after verifying the published Playbook 21.0.0 and compatible slc releases.
 The compiler's required Playbook peer must admit 21.0.0 and its Cligent range must admit 0.41.0.
-Move the core to Cligent `^0.41.0`, all Playbook consumers to `^21.0.0` and both shells to a caret on that published compiler release.
 Stage the built-ins from the installed Playbook and verify the clean registry installation again.
 Changes requiring the new contract land with these floors.
 

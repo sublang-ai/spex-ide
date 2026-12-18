@@ -19,7 +19,7 @@ import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { Store } from "./store.js";
 import { foldDiagnostics } from "./app-storage.js";
 import { WebSocket } from "ws";
-import { isKnownPlayerAdapter, KNOWN_PLAYER_ADAPTERS, loadTmuxPlayConfig } from "@sublang/cligent/tmux-play";
+import { KNOWN_PLAYER_ADAPTERS, loadTmuxPlayConfig } from "@sublang/cligent/tmux-play";
 import { openSessionStore, createSessionStore, validateSessionManifest } from "@sublang/playbook/session-store";
 import { openSessionHost, loadLaunchPlan, executionConfigFromPlan } from "@sublang/playbook/session-host";
 
@@ -52,7 +52,6 @@ import { scratchDir } from "./testing/scratch.js";
 import { installedSpexBin } from "./testing/installed-spex.js";
 import { FIRST_SEGMENT, readSessionManifest, writeSession, writeSessionManifest, readSessionReplay, writeSessionReplay } from "./testing/session-storage.js";
 import { builtinLaunchModules } from "./testing/launch-modules.js";
-import { builtinPackage } from "./builtins.js";
 
 const machineIdentity = "machine-id:v1:00000000-0000-4000-8000-0000000000aa";
 
@@ -1174,19 +1173,18 @@ test("settings-36: model discovery uses the captured environment without opening
     subagentEffortValues: ["minimal", "low", "medium", "high", "xhigh", "max"],
     discovery: { status: "unavailable", reason: "Fixture discovery failed" },
   });
-  // Keep the published runtime's additional adapters covered without
-  // asking a newer installation for an adapter it no longer supplies.
+  // OpenCode's options stay independent of Claude and Codex.
   const otherAdapters = KNOWN_PLAYER_ADAPTERS.filter((name) => name !== "claude" && name !== "codex");
   for (const adapter of otherAdapters) {
     assert.deepEqual(await client.expectOk("agent.options", { adapter }), {
       adapter,
-      effortValues: String(adapter) === "kimi" ? ["off", "on"] : ["minimal", "low", "medium", "high", "xhigh", "max"],
+      effortValues: ["minimal", "low", "medium", "high", "xhigh", "max"],
       fastModeSupported: false, ultracodeSupported: false, subagentModelSupported: false, subagentEffortValues: [],
       discovery: { status: "unavailable", reason: "Fixture runtime is offline" },
     });
   }
   const expectedCalls = ["claude", "codex", ...otherAdapters];
-  const unavailableAdapters = ["unknown", "gemini", "kimi"].filter((name) => !isKnownPlayerAdapter(name));
+  const unavailableAdapters = ["unknown", "gemini", "kimi"];
   for (const adapter of unavailableAdapters) {
     const id = `unavailable-adapter-${adapter}`;
     client.sendRaw(JSON.stringify({ type: "agent.options", id, adapter }));
@@ -2563,6 +2561,63 @@ test("core-service-164: standalone work keeps its opening title through a failed
     assert.equal((lastStart?.record.turn as {prompt?: string} | undefined)?.prompt, ending.label);
   });
 
+test("core-service-167: a ready delivery close is reported separately and cannot be submitted",
+  { timeout: 90_000 }, async (t) => {
+    const {service, projectDir} = await startHarness(VALID_CONFIG, { realShell: true, script: failingScript(), seedCommit: true });
+    const client = new Client(service.port());
+    t.after(async () => { client.close(); await service.stop(); });
+    await client.open();
+    const { id: projectId } = await client.expectOk("project.register", {path: projectDir});
+    const { id: sessionId } = await client.expectOk("session.create", {projectId});
+    await client.expectOk("subscribe", {channel: {kind: "session", sessionId}});
+    // Settlement releases the host. Supply the same offer to every new
+    // controller, including a conflicting recovery id to exercise the filter.
+    const actionId = "close-delivered";
+    const offer = {id: actionId, label: "Close /code as delivered", standing: "ready"} as const;
+    const reads = new Set<string>();
+    function advertise(id: string) {
+      const live = service["sessions"].getLive(id)!;
+      const {controller} = live;
+      live.controller = {
+        ...controller,
+        listShellActions: () => {
+          const actions = [...controller.listShellActions(), offer];
+          reads.add("shell");
+          return actions;
+        },
+        listRuntimeActions: () => {
+          const actions = [...controller.listRuntimeActions(), offer];
+          reads.add("runtime");
+          return actions;
+        },
+      };
+    }
+    advertise(sessionId);
+    const reopen = service["continueSession"].bind(service);
+    service["continueSession"] = async (id) => {
+      await reopen(id);
+      advertise(id);
+    };
+    await client.expectOk("turn.submit", {sessionId, text: "Add a line to work.txt"});
+    const {parked} = await settledSession(client, sessionId, 1);
+    assert.ok(reads.has("runtime") && reads.has("shell"));
+    assert.equal(parked?.closeDeliveredOffered, true);
+    assert.ok(parked.runId);
+    assert.equal(parked.ending?.id, "give-up");
+    assert.ok(!parked.actions.some(({id}) => id === actionId));
+    const target = {sessionId, actionId, expectedRunId: parked.runId};
+    for (const kind of ["ending", "recovery", "investigation"] as const) {
+      reads.clear();
+      const result = await client.command("session.control", {...target, kind});
+      assert.ok(reads.has(kind === "recovery" ? "runtime" : "shell"), `${kind} saw the offer on reopen`);
+      assert.ok(!result.ok && result.error.code === "invalid_request", kind);
+      assert.equal(service["sessions"].getLive(sessionId), undefined);
+    }
+    const current = (await client.expectOk("session.list", {})).find(({id}) => id === sessionId)!;
+    assert.equal(current.turns, 1);
+    assert.deepEqual(current.parked, parked);
+  });
+
 test("core-service-166: only the failed run's advertised shell investigation can diagnose it without advancing work",
   { timeout: 180_000 }, async (t) => {
     const script = failingScript();
@@ -2589,8 +2644,7 @@ test("core-service-166: only the failed run's advertised shell investigation can
     client.close();
     await service.stop();
 
-    // Ask Playbook independently. The locked shell offers only give-up,
-    // while a shell with diagnosis names the engaged root itself.
+    // Ask Playbook independently which investigation it offers for this root.
     const configPath = join(harness.dir, "playbook.config.yaml");
     const store = createSessionStore({sessionsDir: projectSessions(harness.dataDir, projectId)});
     const host = await openSessionHost({store, sessionId, mode: "continue", cwd: harness.projectDir,
@@ -2867,13 +2921,16 @@ test(
   "core-service-133: a real coder failure parking the run summons as a failure, for the session's own entry and for its intent",
   { timeout: 180_000 },
   async (t) => {
-    // The real /code coder's call fails before it touches the repository
-    // (DR-117): the run parks in its failure state inside a turn that
-    // finishes, the stream's one runtime_error naming no turn — the park
-    // the fold used to read as an unread turn, or as an intent's finish.
+    // Park on the coder's failure, then fail the Captain's report too.
+    // The run's move must own the onset even with a later runtime_error.
+    const script = failingScript();
+    script.rules!.unshift({
+      match: "An action just settled for the current Boss turn",
+      response: { result: "The Captain could not report the failure.", status: "error" },
+    });
     const harness = await startHarness(VALID_CONFIG, {
       realShell: true,
-      script: failingScript(),
+      script,
       seedCommit: true,
     });
     const client = new Client(harness.service.port());
@@ -4616,7 +4673,7 @@ test("core-service-77: continuation summaries follow current configuration witho
   const drifted = await listed();
   assert.equal(drifted?.continuable, undefined);
   assert.match(drifted?.continuationReason ?? "", /dev\.coder/);
-  assert.match(drifted?.continuationReason ?? "", /new session/);
+  assert.match(drifted?.continuationReason ?? "", /new session.*change them back/);
   assert.ok(client.messages.slice(broadcastStart).some((message) => message.type === "session.state" &&
     message.session.id === session.id && message.session.continuationReason === drifted?.continuationReason));
   await unchanged();
@@ -4901,7 +4958,7 @@ export default { id:'probe',command:'probe',intent:'exercise classified continua
 // Exercise the host with real parked jobs. Only the providers are scripted.
 // A v1 sidecar here isolates hint selection on a readable checkpoint. The
 // release audit separately exercises unedited stores written by Playbook 20.
-const jobHints = { timeout: 120_000, skip: builtinPackage().version.startsWith("20.") && "requires job-scoped hints" };
+const jobHints = { timeout: 120_000 };
 
 async function parkedRun(t: TestContext, playbookId: "code" | "dev", bound = false) {
   const coderPrompt = /^Role: coder\b/;

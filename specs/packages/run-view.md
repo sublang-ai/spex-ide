@@ -522,6 +522,7 @@ While a session a Boss message continues [[core-service-32](core-service.md#core
 - Retry… and More options open their lists in place [[run-view-208](#run-view-208)].
 - a no-op or blocked action stays visible and disabled with its plain reason, including a single Retry and choices behind either opener;
 - without an advertised retry, the row has no Retry and no primary button.
+- only where the summary reports `closeDeliveredOffered`, the notice beside the row explains that the IDE cannot close the run as delivered and that End run drops a linked open intent or stops an unlinked run without recording delivery.
 - no delivery action is inferred from a message, a commit or the ending.
 
 #### run-view-207
@@ -530,14 +531,14 @@ While the interface presents the shell's give-up action [[core-service-98](core-
 
 #### run-view-210
 
-While End run [[run-view-207](#run-view-207)] is offered on either park, the interface shall say beside it that commits, the branch and the conversation stay, keeping that line visible during confirmation [[run-view-211](#run-view-211)].
+While End run [[run-view-207](#run-view-207)] is offered on either park, the interface shall say beside it that commits, the branch and the conversation stay and open pull requests retain any auto-merge request, keeping that line visible during confirmation [[run-view-211](#run-view-211)].
 
 #### run-view-211
 
 When the reader activates End run [[run-view-207](#run-view-207)], the interface shall ask for confirmation inline ([DR-010](../decisions/010-interface-craft.md), [DR-263](../decisions/263-controls-for-a-parked-run.md)):
 
 - Close any open Retry… or More options list for that row [[run-view-208](#run-view-208)] before showing the confirmation.
-- Explain that the run cannot resume and any linked open intent will close as dropped [[run-view-112](#run-view-112)].
+- Explain that the run cannot resume and any linked open intent will close as dropped [[run-view-112](#run-view-112)], alongside the retained work and auto-merge notice [[run-view-210](#run-view-210)].
 - Focus Keep.
 - Keep or Escape sends nothing and returns focus to End run.
 - Only confirmation submits the ending [[run-view-112](#run-view-112)]. A refusal returns focus to End run.
@@ -818,7 +819,7 @@ Wherever the run view names a traced call's step or outcome [[run-view-178](#run
 | review | reviewAfterFix | Review the fixes | evaluatedRevision |
 | review | reviewAfterRejection | Review again | evaluatedRevision |
 | branch | createBranch | Create a branch | baseRevision |
-| pr | openPullRequest | Open a pull request | publishedHead on opened when supplied |
+| pr | openPullRequest | Open a pull request | publishedHead on opened or reportedMerged when supplied |
 | pr | diagnoseChecks | Diagnose failed checks | — |
 | inspect | inspecting | Inspect | — |
 
@@ -841,6 +842,7 @@ Wherever the run view names a traced call's step or outcome [[run-view-178](#run
 | branched | created the branch |
 | refused | refused |
 | opened | opened the pull request |
+| reportedMerged | reported the pull request merged |
 | notPublished | did not publish |
 | actionable | identified a fix |
 | blocked | reported a blocker |
@@ -1179,12 +1181,12 @@ Where failures arrive for the Captain's own turn and for causes naming `dev.revi
 
 #### run-view-190
 
-Where a fixture stream recorded from the real runtime on substitute agents runs `/dev`, whose analyst picks deciding before coding, through `decide` — the coder's and the reviewer's proposals in parallel, the reviewer's ending later, the coder merging and committing, its nested review passing — and then `code`, whose commit its own review passes, the test suite shall assert, rendering it from its records taken one at a time, as live, and again from the stored records at once, with the same lines, labels and cards:
+Where a fixture stream recorded from the real runtime on substitute agents runs `/dev`, whose analyst picks deciding before coding, through `decide` — the coder's and the reviewer's proposals in parallel, the reviewer's ending later, the coder merging and committing, its nested review passing — and then `code`, whose review passes after the IR and its task are committed, the test suite shall assert, rendering it from its records taken one at a time, as live, and again from the stored records at once, with the same lines, labels and cards:
 
 - one delegation line per call naming its player and step, the model only at each player's first call [[run-view-178](#run-view-178)] [[run-view-188](#run-view-188)];
-- one return line per call with its outcome's words, the merge's and the code step's commits matching the receipts their transitions carry and the reviews' evaluated revisions likewise, and the merge's reply's first line [[run-view-183](#run-view-183)] [[run-view-184](#run-view-184)];
+- one return line per call with its outcome's words, the merge, IR and task commits matching the receipts their transitions carry and the reviews' evaluated revisions likewise, and the merge's reply's first line [[run-view-183](#run-view-183)] [[run-view-184](#run-view-184)];
 - before the merge's outcome arrives, its line reads "← coder handed back" marked "judging" with no commit [[run-view-183](#run-view-183)] [[run-view-184](#run-view-184)];
-- the coder's lane names its three calls "decide › Propose a design", "decide › Merge the proposals" and "code › Implement", the merge's tooltip naming "dev › decide › Merge the proposals" [[run-view-186](#run-view-186)];
+- the coder's lane names its four calls "decide › Propose a design", "decide › Merge the proposals", "code › Implement" and "code › Implement an IR task", the merge's tooltip naming "dev › decide › Merge the proposals" [[run-view-186](#run-view-186)];
 - while both proposals run, the `decide` card holds both proposal steps active, each wearing its own player's running mark, and the thread shows one chip per proposal [[run-view-185](#run-view-185)] [[run-view-37](#run-view-37)];
 - activating a delegation line brings the lane into view, and activating the call's place lights its delegation line [[run-view-178](#run-view-178)] [[run-view-186](#run-view-186)];
 - the merge's delegation line is named "Handed to coder, Merge the proposals" and its return line "← coder committed ⟨commit⟩, ⟨duration⟩" [[run-view-178](#run-view-178)] [[run-view-184](#run-view-184)];
@@ -1201,8 +1203,8 @@ Where synthetic trace streams pose what a recording cannot, the test suite shall
 | Case | Asserted |
 | --- | --- |
 | review follows up within one call before accepting `readyWithFindings`, then visits the step again | in both languages the two exchanges keep separate lines in the same round, the next visit reads as round 2 [[run-view-186](#run-view-186)], and only the exchange that earned the outcome shows "ready with findings" and the short evaluated revision [[run-view-183](#run-view-183)] [[run-view-188](#run-view-188)] |
-| pr accepts `opened` alone, with and without `publishedHead`, or accepts `notPublished` with that field present | in both languages only the `opened` line with the supplied field names the short published revision [[run-view-183](#run-view-183)] [[run-view-188](#run-view-188)] |
-| pr calls `diagnoseChecks` with outcomes `actionable`, `blocked` and `waitAgain` in separate runs | in both languages "Diagnose failed checks" returns "identified a fix", "reported a blocker" and "recommended waiting" respectively, with no revision [[run-view-188](#run-view-188)] |
+| pr calls `openPullRequest` with `opened` or `reportedMerged`, each with and without `publishedHead`, or accepts `notPublished` with that field present | in both languages only `opened` and `reportedMerged` lines with the supplied field name the short published revision, and `reportedMerged` reads "reported the pull request merged" [[run-view-183](#run-view-183)] [[run-view-188](#run-view-188)] |
+| pr calls `diagnoseChecks` with outcomes `actionable`, `blocked`, `waitAgain` and `reportedMerged` in separate runs, including a stray `publishedHead` on `reportedMerged` | in both languages "Diagnose failed checks" returns "identified a fix", "reported a blocker", "recommended waiting" and "reported the pull request merged" respectively, with no revision [[run-view-188](#run-view-188)] |
 | review walks its first step twice | each round's return line takes its own round's outcome, and the reviewer's lane names the second call's step with "round 2" [[run-view-186](#run-view-186)] |
 | two branches start and end apart | each branch's line takes its own step's outcome, a sibling's later call cutting off neither |
 | one transition accepts two outcomes, another run's record and the state telemetry between them | both lines read their outcome's words and neither names a commit |
@@ -1436,13 +1438,15 @@ Where a replayed fixture stream ends with a playbook run standing parked on the 
 - the thread draws that failure as a card in the bare status line's place, its what line naming the run's command and failed step in human words, its why line one plain catalogue cause sentence with the fixture's paths, its what-now line an actionable Boss step and the published no-op's standing, no inert Report it remedy, and the runtime's message with the raw state in its tooltip [[run-view-147](#run-view-147)] [[run-view-2](#run-view-2)];
 - later recovery, a successful different run, and another failure in the same or a different run preserve each historical card's original command and step, with current control standings confined to the current failure park; a failure recorded before any run remains unnamed after a run appears [[run-view-147](#run-view-147)];
 - the notice stands between the Captain pane and the composer, naming the same command and failed step as the card, with one plain catalogue cause sentence and only an actionable remedy, while an unclaimed run names no invented command or step and keeps its playbook id and raw state in the title [[run-view-128](#run-view-128)];
-- the row draws primary Retry, advertised Investigate, More options where needed, then End run, with equal button sizes [[run-view-204](#run-view-204)] and the line preserving commits, branch and conversation [[run-view-210](#run-view-210)].
+- the row draws primary Retry, advertised Investigate, More options where needed, then End run, with equal button sizes [[run-view-204](#run-view-204)] and the line preserving commits, branch, conversation, open pull requests and any requested auto-merge [[run-view-210](#run-view-210)].
+- with a ready delivery offer, the notice shows no delivery button and explains that the IDE cannot close as delivered and that End run drops a linked intent or stops an unlinked run without recording delivery [[run-view-204](#run-view-204)].
+- a commit or Captain reply alone adds neither the explanation nor a delivery button [[run-view-204](#run-view-204)].
 - a sole blocked or no-op retry remains visible as disabled Retry with its plain reason, and neither click nor keyboard sends a command [[run-view-204](#run-view-204)].
 - both choice lists open singly beneath the row, focus the first enabled choice or the list when all are disabled, support arrows and Enter, return focus on Escape or toggling and preserve the clicked control's focus on outside dismissal [[run-view-208](#run-view-208)].
 - one retry keeps its full long advertised label below the row and in Retry's title, while several retries draw Retry… and list every distinct full label and standing [[run-view-208](#run-view-208)] in advertised order, with no choice made on opening and no Retry where none is advertised [[run-view-204](#run-view-204)];
 - a summary publishing reconciliation, abandonment and six earlier-step resumes lists them behind More options in advertised order, identifying resumes visibly and audibly as earlier steps, with whole wrapped labels and scrolling at the bound [[run-view-208](#run-view-208)], while no-op and blocked entries remain visible and disabled with plain reasons [[run-view-204](#run-view-204)];
 - the same fixture whose summary publishes no controls draws End run alone, no recovery or investigation, and names the composer as the way on [[run-view-128](#run-view-128)] [[run-view-204](#run-view-204)];
-- a question park carries End run and the composer without recovery or investigation [[run-view-128](#run-view-128)], and its explanation and confirmation name End run [[run-view-207](#run-view-207)] with commits, branch and conversation kept visible before and during confirmation [[run-view-210](#run-view-210)].
+- a question park carries End run and the composer without recovery or investigation [[run-view-128](#run-view-128)], and its explanation and confirmation name End run [[run-view-207](#run-view-207)] with the line about commits, branch, conversation, open pull requests and requested auto-merge visible before and during confirmation [[run-view-210](#run-view-210)].
 - committing a single Retry, a later retry choice or a More options entry sends exactly one control naming the recovery kind, that action's exact id and the published expected run identity, rendering the runtime label verbatim in a Boss bubble, while a staged intent detaches and no intent id rides it [[run-view-129](#run-view-129)];
 - activating End run with either choice list open closes the list before confirmation [[run-view-211](#run-view-211)]. The confirmation states finality and any linked dropped verdict with the preservation line visible [[run-view-210](#run-view-210)], Keep focused and Keep or Escape returning focus to End run without sending [[run-view-211](#run-view-211)]. Confirmation sends one close-as-dropped command for the linked intent or one exactly named ending for a session serving none, each carrying the expected run identity wherever published, and the resulting Boss turn retaining the runtime label verbatim [[run-view-112](#run-view-112)].
 - while a command is in flight the activated control keeps its equal size in busy form and no control of the notice can be activated; a refused command shows its cause beside the notice, which stands, with the transcript and draft intact [[run-view-130](#run-view-130)]. A refused ending returns focus to End run [[run-view-211](#run-view-211)].
@@ -1766,7 +1770,7 @@ Where the harness boots with the demo project registered and a scripted workflow
 Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-journeys.md)) boots the served shell with the demo project registered and the real Captain shell running the built-in `/dev` on substitute agents that decide before coding, the reviewer's proposal running longer than the coder's, the test suite shall assert through the page:
 
 - while both proposals run, two chips name coder and reviewer each with "Propose a design", the `decide` card holds both proposal steps with their players' marks running, and activating the reviewer's chip brings its lane into view [[run-view-37](#run-view-37)] [[run-view-185](#run-view-185)];
-- once the run finishes, every call has its delegation and return line, the coder's code-step return line naming the commit the project's repository holds at HEAD, and the coder's lane names "decide › Merge the proposals", whose activation lights its delegation line [[run-view-178](#run-view-178)] [[run-view-184](#run-view-184)] [[run-view-186](#run-view-186)];
+- once the run finishes, every call has its delegation and return line, the coder's IR and task returns naming their respective commits, the latter at the project's HEAD, and the coder's lane names "decide › Merge the proposals", whose activation lights its delegation line [[run-view-178](#run-view-178)] [[run-view-184](#run-view-184)] [[run-view-186](#run-view-186)];
 - in a second session whose reviewer's proposal the Boss aborts, the card, the chip and the notice read aborted and Retry appears only for an advertised retry [[run-view-187](#run-view-187)] [[run-view-204](#run-view-204)].
 
 #### run-view-149

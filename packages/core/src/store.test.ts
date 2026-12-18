@@ -409,8 +409,9 @@ test("storage-28: reopening preserves a parked run's identity and separate inves
     { ...parked, investigation: { id: "investigate:1" } },
   ];
   const store = new Store(options);
-  store.setParkedRun(SESSION, parked);
+  store.setParkedRun(SESSION, { ...parked, closeDeliveredOffered: true });
   store.setPref("session:older:parked", older);
+  store.setPref("session:unknown-run:parked", { ...older, closeDeliveredOffered: true });
   store.setPref("session:identified-older:parked", identifiedOlder);
   store.setPref("session:investigation-only:parked", investigationOnly);
   badInvestigations.forEach((reading, index) => store.setPref(`session:bad-${index}:parked`, reading));
@@ -418,8 +419,9 @@ test("storage-28: reopening preserves a parked run's identity and separate inves
 
   const reopened = new Store(options);
   try {
-    assert.deepEqual(reopened.parkedRun(SESSION), parked);
+    assert.deepEqual(reopened.parkedRun(SESSION), { ...parked, closeDeliveredOffered: true });
     assert.deepEqual(reopened.parkedRun("older"), older, "an older reading invents neither run identity nor investigation");
+    assert.deepEqual(reopened.parkedRun("unknown-run"), older, "a delivery offer must identify the failed run");
     assert.deepEqual(reopened.parkedRun("identified-older"), identifiedOlder, "an identified older reading invents no investigation");
     const { ending: _ending, ...soleControl } = investigationOnly;
     assert.deepEqual(reopened.parkedRun("investigation-only"), soleControl, "investigation may be the sole advertised control");

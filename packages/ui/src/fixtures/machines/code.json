@@ -22,7 +22,7 @@
       "id": "irTaskPhase",
       "kind": "state",
       "role": "coder",
-      "description": "Coder implements the identified IR's next unfinished task.",
+      "description": "Coder implements the next IR task and verifies the completed implementation before REVIEW.",
       "tags": [
         "playbook.busy"
       ]
@@ -30,7 +30,7 @@
     {
       "id": "reviewIntent",
       "kind": "state",
-      "description": "REVIEW examines every commit of this coding intent.",
+      "description": "REVIEW assesses the requested scope and every phase commit.",
       "tags": [
         "playbook.suspended"
       ]
@@ -52,15 +52,27 @@
       ]
     },
     {
+      "id": "reviewBlocked",
+      "kind": "final",
+      "description": "CODE stopped because the final review found a blocker.",
+      "tags": []
+    },
+    {
       "id": "reviewFailed",
       "kind": "final",
-      "description": "CODE stopped because review did not pass the intent's commits and reports the failure with its last code-owned commit.",
+      "description": "CODE stopped without a valid final review assessment.",
       "tags": []
     },
     {
       "id": "done",
       "kind": "final",
-      "description": "CODE completed: the intent's review passed with no unsettled findings.",
+      "description": "CODE completed with a clean final review.",
+      "tags": []
+    },
+    {
+      "id": "passedWithFindings",
+      "kind": "final",
+      "description": "CODE completed with remaining findings that permit the stated use.",
       "tags": []
     }
   ],
@@ -151,6 +163,18 @@
     },
     {
       "id": "reviewIntent::done::1::0",
+      "from": "reviewIntent",
+      "to": "passedWithFindings",
+      "event": "done"
+    },
+    {
+      "id": "reviewIntent::done::2::0",
+      "from": "reviewIntent",
+      "to": "reviewBlocked",
+      "event": "done"
+    },
+    {
+      "id": "reviewIntent::done::3::0",
       "from": "reviewIntent",
       "to": "reviewFailed",
       "event": "done"

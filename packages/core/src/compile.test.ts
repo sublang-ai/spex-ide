@@ -688,18 +688,14 @@ test("the compile's agent reaches slc unless the environment configures it (play
   assert.deepEqual(compilerAgentEnv({ SLC_FAST_MODE: "true" }, captain), {});
   assert.deepEqual(compilerAgentEnv({ SLC_ULTRACODE: "false" }, captain), {});
   assert.deepEqual(compilerAgentEnv({}, { adapter: "claude", effort: "high", ultracode: false }), { SLC_AGENT: "claude-code", SLC_EFFORT: "high", SLC_ULTRACODE: "false" });
-  // Compiler choices follow the installation, retaining the published
-  // Gemini mapping only on hosts whose runtime still supports it.
-  const runtimeAdapters: readonly string[] = adapterNameSchema.options;
-  const compilerAdapters = runtimeAdapters.filter((adapter) => adapter !== "kimi");
+  // Every supported runtime adapter reaches the compiler.
+  const compilerAdapters: readonly string[] = adapterNameSchema.options;
   for (const adapter of compilerAdapters) {
     assert.deepEqual(compilerAgentEnv({}, { adapter }), {
       SLC_AGENT: adapter === "claude" ? "claude-code" : adapter,
     });
   }
-  const unsupported = ["gemini", "kimi", "unavailable", "constructor"].filter(
-    (adapter) => !compilerAdapters.includes(adapter),
-  );
+  const unsupported = ["gemini", "kimi", "unavailable", "constructor"];
   for (const adapter of unsupported) {
     assert.deepEqual(compilerAgentEnv({}, { adapter, model: "unused" }), {});
   }

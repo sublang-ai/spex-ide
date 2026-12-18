@@ -515,7 +515,7 @@ describe("dashboard-1/2/3/35: the two-band attention queue", () => {
     expect(row.queryByRole("button", { name: "Drop" })).toBeNull();
     const end = () => row.getByRole("button", { name: "End run" });
     fireEvent.click(end());
-    expect(row.getByText("Your commits, branch and conversation stay.")).toBeTruthy();
+    expect(row.getByText("Your commits, branch and conversation stay. Ending the run won't close pull requests or cancel auto-merge.")).toBeTruthy();
     expect(row.getByText("This run cannot resume. The linked intent will close as dropped.")).toBeTruthy();
     const keep = row.getByRole("button", { name: "Keep" });
     expect(document.activeElement).toBe(keep);
@@ -686,6 +686,16 @@ describe("dashboard-15/16: interrupted cards", () => {
       runErrors: {} });
   }
 
+  test("the delivery offer explains what ending the linked run would do", () => {
+    const { session, entry, ledger } = fixture();
+    session.parked!.closeDeliveredOffered = true;
+    seedCard(session, ledger);
+    renderSurface();
+    const card = within(row(entry));
+    expect(card.getByText(/close the run as delivered. End run drops the linked intent/)).toBeTruthy();
+    expect(card.queryByRole("button", { name: /deliver/i })).toBeNull();
+  });
+
   test.each([true, false])("question relay and failure cause lead with their context (linked: %s)", (linked) => {
     const question = fixture("question", linked);
     const failure = fixture("failure", !linked);
@@ -790,7 +800,7 @@ describe("dashboard-15/16: interrupted cards", () => {
     expect(card.getByTestId("attention-summary").textContent).toContain("Existing uncommitted changes were lost");
     expect(card.getByTestId("attention-command").textContent).toBe("/code");
     expect(card.queryByRole("button", { name: /Drop|Retry|Investigate/ })).toBeNull();
-    expect(card.getByText("Your commits, branch and conversation stay.")).toBeTruthy();
+    expect(card.getByText("Your commits, branch and conversation stay. Ending the run won't close pull requests or cancel auto-merge.")).toBeTruthy();
     expect(screen.getByTestId("now-drop-me/alpha-spex").textContent).toBe("End run");
     fireEvent.click(card.getByRole("button", { name: "Reply" }));
     expect(onOpenSession).toHaveBeenCalledWith(session.id, 3);
@@ -821,7 +831,7 @@ describe("dashboard-15/16: interrupted cards", () => {
     renderSurface();
     const card = row(entry);
     const end = () => within(card).getByRole("button", { name: "End run" });
-    expect(card.textContent).toContain("Your commits, branch and conversation stay.");
+    expect(card.textContent).toContain("Your commits, branch and conversation stay. Ending the run won't close pull requests or cancel auto-merge.");
     fireEvent.click(end());
     expect(card.textContent).toContain(linked ? "This run cannot resume. The linked intent will close as dropped." : "This run cannot resume.");
     const keep = within(card).getByRole("button", { name: "Keep" });
@@ -858,7 +868,7 @@ describe("dashboard-15/16: interrupted cards", () => {
     renderSurface();
     const card = row(entry);
     expect(within(card).queryByRole("button", { name: "Retry" })).toBeNull();
-    expect(card.textContent).toContain("Your commits, branch and conversation stay.");
+    expect(card.textContent).toContain("Your commits, branch and conversation stay. Ending the run won't close pull requests or cancel auto-merge.");
     fireEvent.click(within(card).getByRole("button", { name: "End run" }));
     await act(async () => fireEvent.click(within(card).getByRole("button", { name: "End run" })));
     expect(within(card).getByRole("alert").textContent).toContain("No ending is available for this recorded run.");
@@ -874,9 +884,10 @@ describe("dashboard-15/16: interrupted cards", () => {
       entry.runId = undefined;
       entry.turnId = 4;
     }
-    seedCard({ ...session, parked: { ...session.parked!, runId: "r-newer" } }, ledger);
+    seedCard({ ...session, parked: { ...session.parked!, runId: "r-newer", closeDeliveredOffered: true } }, ledger);
     renderSurface();
     const card = row(entry);
+    expect(card.textContent).not.toContain("close the run as delivered");
     expect(within(card).queryByRole("button", { name: /^(Retry|Investigate|More options|Drop)$/ })).toBeNull();
     fireEvent.click(within(card).getByRole("button", { name: "End run" }));
     await act(async () => fireEvent.click(within(card).getByRole("button", { name: "End run" })));
@@ -2305,11 +2316,11 @@ describe("dashboard-28: the Now band reads the live lane", () => {
       const row = screen.getByTestId("now-session-me/alpha-spex");
       const end = () => screen.getByTestId("now-drop-me/alpha-spex");
       expect(end().textContent).toBe("End run");
-      expect(now.textContent).toContain("Your commits, branch and conversation stay.");
+      expect(now.textContent).toContain("Your commits, branch and conversation stay. Ending the run won't close pull requests or cancel auto-merge.");
       fireEvent.click(end());
       let confirm = screen.getByTestId("now-drop-confirm-me/alpha-spex");
       expect(confirm.textContent).toContain("This run cannot resume. The linked intent will close as dropped.");
-      expect(now.textContent).toContain("Your commits, branch and conversation stay.");
+      expect(now.textContent).toContain("Your commits, branch and conversation stay. Ending the run won't close pull requests or cancel auto-merge.");
       let keep = within(confirm).getByRole("button", { name: "Keep" });
       expect(document.activeElement).toBe(keep);
       fireEvent.click(keep);

@@ -240,7 +240,8 @@ test("playbook-library-41: the tabs' and the surface's words, an override under 
   const code = playbookCard(global, "code");
   const review = playbookCard(global, "review");
   await expect(code).toContainText("/code");
-  await expect(code).toContainText("implement a coding intent in reviewed, one-commit phases");
+  const { default: codeRegistry } = await import("@sublang/playbook/code/registry");
+  await expect(code).toContainText(codeRegistry.intent);
   await expect(code.getByTestId("playbook-from-code")).toHaveText(new RegExp(`^from ${BUILTINS} \\d+\\.\\d+\\.\\d+$`));
   await expect(code.getByTestId("role-binding-code-coder")).toHaveText("Ccoder");
   await expect(code.getByTestId("role-binding-code-coder")).toHaveAttribute("title", /^dev\.coder · /);
