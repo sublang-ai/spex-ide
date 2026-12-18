@@ -292,6 +292,9 @@ test("core-service-124: what the first home creates or captures runs there alone
 
 test("core-service-124: a session and an intent carrying no runtime keep today's readings on both homes", { timeout: 180_000 }, async (t) => {
   const { a, b, key, aClone } = await pairedHomes("unassigned", t);
+  // Playbook 21 would otherwise need the runner's Git identity to create
+  // the first commit before reaching the coder call we interrupt.
+  fixture.git(a.projectDir, "commit", "--allow-empty", "-qm", "baseline");
   // An intent written by a Spex that recorded no runtime, and a session
   // the Playbook CLI wrote in the shared folder and left mid-step: no
   // runtime record in either.

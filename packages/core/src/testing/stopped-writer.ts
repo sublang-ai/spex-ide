@@ -95,6 +95,13 @@ host = await openSessionHost({
 });
 // Assigned before its first turn, under its lease (storage-43).
 if (runtime && !continued) await host.lease.append(runtimeRecord(runtime, Date.now()));
-// The turn never ends: the process is killed while the call is held.
-void host.handleBossTurn(input).catch(() => {});
-setInterval(() => {}, 1 << 30);
+// Keep the held call alive until the parent kills this process. If the
+// turn settles or throws first, let the parent see the failed setup.
+const keepAlive = setInterval(() => {}, 1 << 30);
+try {
+  await host.handleBossTurn(input);
+  throw new Error("The writer's turn settled before reaching the held call");
+} finally {
+  clearInterval(keepAlive);
+  await host.dispose();
+}
