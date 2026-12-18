@@ -2806,6 +2806,11 @@ msgstr "该路径指向这些记录之外"
 msgid "the path must be relative to these records"
 msgstr "路径必须相对于这些记录"
 
+#. Refusal: an older record has no run identity for a safe ending
+#: src/service.ts
+msgid "The record does not identify the waiting run, so this intent stays open."
+msgstr "记录中没有等待处理的运行标识，无法关闭此意图。"
+
 #. Guidance after Open here downloaded a project's records but not its code; Choose folder… is the row's control that pairs the records with a folder holding the code
 #: src/space.ts
 msgid "The records are here — Choose folder… for the code"

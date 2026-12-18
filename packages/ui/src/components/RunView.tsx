@@ -799,18 +799,19 @@ export function RunView({
   const recordedPark = parkedRun(activityView.frames);
   const parked = readOnly || uncertain ? undefined : recordedPark;
   const attentionEntries = ledger?.attention ?? [];
-  const servedPark = workingIntent && (
-    intentPark(attentionEntries, workingIntent.intent.id, session) ??
-    (recordedPark && !attentionEntries.some((entry) => entry.sessionId === session.id)
-      ? {runId: session.parked?.runId} : undefined)
-  );
+  // Unreadable preferences can hide both attention and cached controls.
+  // The recorded park still identifies the run for a confirmed ending.
+  const noticeRunId = session.parked?.runId ?? recordedPark?.frame.traceSessionId;
+  const workingPark = workingIntent && intentPark(attentionEntries, workingIntent.intent.id, session);
+  const servedPark = workingPark || (workingIntent && recordedPark &&
+    !attentionEntries.some((entry) => entry.sessionId === session.id))
+    ? { runId: workingPark?.runId ?? noticeRunId } : undefined;
   // A stopped follow-up still belongs to its finished intent even
   // though there is no working line. Match the notice's own run.
-  const noticeRunId = session.parked?.runId ?? parked?.frame.traceSessionId;
   const noticeOwner = noticeRunId && attentionEntries.find((entry) =>
     entry.intentId && entry.sessionId === session.id && entryPark(entry)?.runId === noticeRunId);
   const linkedIntent = noticeOwner ? noticeOwner.intentId :
-    servedPark && (!noticeRunId || !servedPark.runId || servedPark.runId === noticeRunId)
+    servedPark && servedPark.runId === noticeRunId
       ? workingIntent?.intent.id : undefined;
   const parkedCommand = parked
     ? playbooks?.find((entry) => entry.id === parked.frame.playbookId)?.command
@@ -1009,8 +1010,7 @@ export function RunView({
               focusActions={attention === "failure" && (focusTurn !== undefined || focusAt !== undefined)}
               onControl={(control) => submitParkedControl(
                 session.id, session.parked, linkedIntent,
-                control.kind === "ending" && linkedIntent
-                  ? (noticeOwner ? noticeRunId : servedPark?.runId) : session.parked?.runId, control,
+                control.kind === "ending" && linkedIntent ? noticeRunId : session.parked?.runId, control,
               )}
             />
           ) : null}

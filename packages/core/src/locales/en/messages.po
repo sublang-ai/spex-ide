@@ -2806,6 +2806,11 @@ msgstr "the path leads outside these records"
 msgid "the path must be relative to these records"
 msgstr "the path must be relative to these records"
 
+#. Refusal: an older record has no run identity for a safe ending
+#: src/service.ts
+msgid "The record does not identify the waiting run, so this intent stays open."
+msgstr "The record does not identify the waiting run, so this intent stays open."
+
 #. Guidance after Open here downloaded a project's records but not its code; Choose folder… is the row's control that pairs the records with a folder holding the code
 #: src/space.ts
 msgid "The records are here — Choose folder… for the code"

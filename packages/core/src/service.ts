@@ -3318,6 +3318,12 @@ export class CoreService {
         if (this.endingByProject.get(intent.projectId) === intent.id) throw submissionBusy();
         const parks = command.as === "dropped" && sessionId
           ? this.ledgerDetail().parksByIntent.get(intent.id) ?? [] : [];
+        if (parks.length && parks.every((park) => !park.runId)) {
+          throw new CoreError("conflict", i18n._({
+            id: "The record does not identify the waiting run, so this intent stays open.",
+            comment: "Refusal: an older record has no run identity for a safe ending",
+          }));
+        }
         if (command.expectedRunId !== undefined && !parks.some((park) => park.runId === command.expectedRunId)) {
           throw staleRunRefusal("conflict");
         }

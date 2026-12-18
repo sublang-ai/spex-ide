@@ -581,7 +581,7 @@ When the reader confirms End run [[run-view-211](#run-view-211)], the interface 
 
 | The session serves | The one command |
 | --- | --- |
-| an open intent | that intent's dropped verdict with the expected parked-run identity wherever published, ending that run before recording it [[core-service-46](core-service.md#core-service-46)] |
+| an open intent | that intent's dropped verdict naming the parked run, using its recorded trace or restored position [[core-service-32](core-service.md#core-service-32)] when the attention entry and session summary lack the identity. The core requires a matching identity and ends the run before recording the verdict [[core-service-46](core-service.md#core-service-46)] |
 | no intent | the ending control, naming the exact id and expected parked-run identity wherever the summary published them [[core-service-32](core-service.md#core-service-32)], executed after the core revalidates it [[core-service-98](core-service.md#core-service-98)] |
 
 - the turn renders as the Boss's own message with the runtime's ending label verbatim;
@@ -1669,6 +1669,7 @@ Where the harness renders a session with a dispatched queued intent through the 
 
 - the served-page journey with the demo project asserts Drop for a verdict without a parked run and uses the real Captain shell with substitute agents for failed and question parks. It verifies End run, the retained-work line [[run-view-210](#run-view-210)], cannot-resume finality and a linked dropped verdict on the ending, Keep returning focus to End run [[run-view-211](#run-view-211)], and success removing the line with the outcome announced in its place and focus in the enabled composer or the outcome notice while busy [[run-view-113](#run-view-113)] [[run-view-112](#run-view-112)];
 - the real run view sends the published run identity with the single close or unlinked ending [[run-view-112](#run-view-112)]. Escape cancels without sending and restores focus to End run [[run-view-211](#run-view-211)].
+- with no attention entry or cached controls, both the working line and the notice send the recorded run identity on confirmation [[run-view-112](#run-view-112)]. Refusal returns focus to the initiating End run button [[run-view-211](#run-view-211)].
 - the record-folded busy-turn cases assert that settlement hands notice focus to the enabled composer, expiry before settlement allows ordinary readiness to focus it, and another control the reader chose keeps focus through both settlement and expiry [[run-view-113](#run-view-113)] [[run-view-8](#run-view-8)].
 
 #### run-view-118

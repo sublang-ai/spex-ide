@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted (2026-09-17).
+Accepted (2026-09-17); revised (2026-12-17).
 Amends [DR-062](062-ending-a-failed-workflow.md), [DR-066](066-every-summons-has-a-door.md), [DR-075](075-a-failure-says-what-and-what-now.md).
 Amended by [DR-263](263-controls-for-a-parked-run.md), [DR-264](264-what-needs-attention.md).
 
@@ -24,6 +24,7 @@ Amended by [DR-263](263-controls-for-a-parked-run.md), [DR-264](264-what-needs-a
 
 **One ruling ends a parked run and closes its work.**
 When an open intent is closed as `dropped` and a run stands parked on the Boss within its turns, the core ends the run through the shell first.
+The close must name that run by its recorded identity, so even an older record with no identity cannot turn a plain Drop into an ending.
 It records the verdict only after that turn settles with the run ended.
 A refusal or a run still parked leaves the intent open and the cause visible.
 The client sends one command.

@@ -3197,8 +3197,9 @@ for (const variant of ["with cached controls", "without cached controls", "hidde
       mkdirSync(dirname(prefs), { recursive: true });
       writeFileSync(prefs, "{bad JSON}");
       assert.deepEqual((await client.expectOk("ledger.get", {})).attention, []);
-      await refuseTarget(parked.id);
-      return;
+      const hidden = (await client.expectOk("session.list", {})).find((row) => row.id === session.id);
+      assert.ok(hidden);
+      assert.equal(hidden.parked, undefined);
     }
     await refuseTarget(parked.id);
     await refuseTarget(parked.id, `${runId}-stale`);
@@ -3297,6 +3298,7 @@ for (const variant of ["with cached controls", "without cached controls", "hidde
       );
     });
     assert.ok(disposed.length > 0, "the ended run reports its disposal");
+    if (variant === "hidden attention") return;
     // Nothing of that session still summons, and the work reads as
     // dropped in History (core-service-49, core-service-50).
     const after = await client.expectOk("ledger.get", {});
@@ -4212,6 +4214,19 @@ for (const linked of [true, false]) {
     assert.equal(unidentified.questionExcerpt, undefined);
     assert.equal((await client.expectOk("session.list", {})).find((row) => row.id === session.id)?.parked?.investigation, undefined);
     assert.deepEqual(await restart(), aggregate);
+    if (intent) {
+      // core-service-104: no client can supply an identity the record lacks.
+      const prompts = await turnPrompts(client, session.id);
+      const verdict = { intentId: intent.id, as: "dropped" as const };
+      for (const expectedRunId of [undefined, "guessed-run"]) {
+        const close = await client.command("intent.close", { ...verdict, expectedRunId });
+        assert.ok(!close.ok);
+        assert.equal(close.error.code, "conflict");
+        assert.match(close.error.message, /record does not identify the waiting run/);
+        assert.deepEqual(await turnPrompts(client, session.id), prompts);
+        assert.deepEqual(await client.expectOk("ledger.get", {}), aggregate);
+      }
+    }
   });
 }
 

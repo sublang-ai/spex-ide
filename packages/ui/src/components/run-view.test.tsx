@@ -4201,7 +4201,10 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
     }
   });
 
-  test("a refused close leaves its cause beside the notice, which stands", async () => {
+  test.each([
+    ["working-drop", "working-note"],
+    ["failed-workflow-drop", "failed-workflow-error"],
+  ])("run-view-115: %s targets the recorded park without attention or cached controls and regains focus on refusal", async (button, error) => {
     const previous = useAppStore.getState();
     const command = vi.fn(async (type: string) => {
       if (type === "intent.close") {
@@ -4212,7 +4215,7 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
     setClientForTests({ command, subscribe: vi.fn(async () => {}) } as never);
     const asked = applyRecords(initialSessionView(PLAYERS), MACHINE_ASKED);
     useAppStore.setState({
-      sessions: [PARKED],
+      sessions: [SESSION],
       views: { s1: asked },
       composers: { s1: { queued: [] } },
       stagedIntents: {},
@@ -4234,22 +4237,21 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
       },
     });
     try {
-      renderFailed({ view: asked });
-      fireEvent.click(screen.getByTestId("failed-workflow-drop"));
-      await act(async () =>
-        fireEvent.click(screen.getByTestId("failed-workflow-drop-confirm")),
-      );
+      renderFailed({ view: asked, session: SESSION });
+      expect(screen.getByTestId(button).textContent).toBe("End run");
+      fireEvent.click(screen.getByTestId(button));
+      await act(async () => fireEvent.click(screen.getByTestId(`${button}-confirm`)));
+      expect(command.mock.calls).toEqual([
+        ["intent.close", { intentId: "i1", as: "dropped", expectedRunId: "t-ask" }],
+      ]);
       // The busy form stood until the one command resolved, and its
       // refusal reads where the act was taken (run-view-130).
-      expect(screen.getByTestId("failed-workflow-error").textContent).toContain(
+      expect(screen.getByTestId(error).textContent).toContain(
         "the run is still parked",
       );
-      expect(document.activeElement).toBe(screen.getByTestId("failed-workflow-drop"));
+      expect(document.activeElement).toBe(screen.getByTestId(button));
       expect(screen.getByTestId("failed-workflow")).toBeTruthy();
-      expect(
-        (screen.getByTestId("failed-workflow-drop") as HTMLButtonElement)
-          .disabled,
-      ).toBe(false);
+      expect((screen.getByTestId(button) as HTMLButtonElement).disabled).toBe(false);
     } finally {
       setClientForTests(undefined);
       useAppStore.setState(previous, true);

@@ -56,7 +56,7 @@ When the user activates an Interrupted card's act [[dashboard-7](#dashboard-7)],
 | Recovery | one named recovery command as the session's next turn, with no intent dispatch [[run-view-129](run-view.md#run-view-129)] [[core-service-98](core-service.md#core-service-98)] |
 | Investigate | one advertised investigation command with no intent dispatch, opening the session to see the diagnosis [[run-view-205](run-view.md#run-view-205)] [[core-service-98](core-service.md#core-service-98)] |
 | Reply | open the pending question with the composer focused [[dashboard-3](#dashboard-3)], sending nothing |
-| End run after confirmation | one ending command for an unlinked run, or one dropped-intent close that ends its parked run before recording the verdict [[run-view-112](run-view.md#run-view-112)] [[core-service-98](core-service.md#core-service-98)] [[core-service-46](core-service.md#core-service-46)] |
+| End run after confirmation | one ending command for an unlinked run, or one dropped-intent close that must identify and end its parked run before recording the verdict [[run-view-112](run-view.md#run-view-112)] [[core-service-98](core-service.md#core-service-98)] [[core-service-46](core-service.md#core-service-46)] |
 
 - the card uses the session controls' disabled and busy behavior, accepting no duplicate activation while a command is pending and showing any refusal on the card with its cause and the draft preserved [[run-view-130](run-view.md#run-view-130)].
 
@@ -492,7 +492,7 @@ When the integration suite drives the Dashboard's attention entries through reso
 - a reply or clarification leaves a question standing until the runtime reports it gone [[dashboard-4](#dashboard-4)].
 - Reviewed clears just the unread turn without opening its session, or reports a refusal on the row and keeps the entry [[dashboard-55](#dashboard-55)] [[dashboard-4](#dashboard-4)].
 - a finished verdict moves focus to the next available entry, then to the all-clear's Start or region according to availability, or to the filtered empty note when another project's entries remain [[dashboard-4](#dashboard-4)] [[dashboard-32](#dashboard-32)] [[dashboard-59](#dashboard-59)].
-- confirmed End run on linked work sends one close and unparked work keeps Drop [[dashboard-13](#dashboard-13)] [[dashboard-56](#dashboard-56)]. A refusal keeps the entry with its cause and a refused ending returns focus to End run [[dashboard-7](#dashboard-7)].
+- confirmed End run on linked work sends one close and unparked work keeps Drop [[dashboard-13](#dashboard-13)] [[dashboard-56](#dashboard-56)]. A refusal keeps the entry with its cause [[dashboard-13](#dashboard-13)] [[dashboard-56](#dashboard-56)] and a refused ending returns focus to End run [[dashboard-7](#dashboard-7)] [[dashboard-56](#dashboard-56)].
 - an ordinary Boss turn acknowledges an unparked failure and leaves a parked failure standing until its run leaves failure or is disposed within a turn [[dashboard-10](#dashboard-10)] [[dashboard-4](#dashboard-4)].
 - Retry and Investigate on a card each send exactly one command of their own kind with the advertised action and expected run identity and no intent dispatch [[dashboard-13](#dashboard-13)].
 - accepted recovery sets aside only its target failure, retaining another run's interruption [[dashboard-18](#dashboard-18)]. Settlement restores a surviving failure with its original age [[dashboard-18](#dashboard-18)] [[dashboard-5](#dashboard-5)]. Investigation and refused recovery leave attention intact [[dashboard-18](#dashboard-18)].
