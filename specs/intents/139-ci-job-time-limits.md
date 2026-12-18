@@ -5,9 +5,9 @@
 
 ## Status
 
-Planned on `ci-job-timeouts` (2026-12-18).
+Task 1 complete on `ci-job-timeouts` (2026-12-18).
 The decision and its review corrections are in `24e9435c`, `20f43d1c` and `f4527fc5`.
-Task 1 is pending.
+Independent review and pull-request delivery are pending.
 
 ## Intent
 
@@ -17,8 +17,8 @@ Preserve all other workflow behavior.
 ## Deliverables
 
 - [x] Record the limits alongside the pull-request checks [[release-62](../packages/release.md#release-62)] and require coverage in the merge gate audit [[release-33](../packages/release.md#release-33)].
-- [ ] Apply the specified limit to every CI job in every invocation.
-- [ ] Make the workflow audit detect any missing or incorrect job limit.
+- [x] Apply the specified limit to every CI job in every invocation.
+- [x] Make the workflow audit detect any missing or incorrect job limit.
 
 ## Tasks
 
@@ -28,11 +28,12 @@ Preserve all other workflow behavior.
 
 ## Verification
 
-For task 1, use Node 22 as in pull-request CI.
+Task 1 passed on Node 22.24.0.
 
-- Run `npm run prepush` for spec lint, build, catalog and type checks [[release-35](../packages/release.md#release-35)].
-- Run `npm run test:affected -- --base origin/main` and confirm the script suite runs and passes the new workflow audit.
-- Run `git diff --check --merge-base origin/main` and inspect `git diff --merge-base origin/main -- .github/workflows` for exactly one added limit per job matching [[release-62](../packages/release.md#release-62)] and no other workflow changes.
+- `npm run prepush` passed spec lint, build, catalog and type checks [[release-35](../packages/release.md#release-35)].
+- `npm run test:affected -- --base origin/main` ran the script suite and passed all 148 tests, including the new workflow audit.
+- The audit failed before the limits were added and rejected a wrong value, a missing limit and an extra job without a limit in isolated copies.
+- `git diff --check --merge-base origin/main` passed and `git diff --merge-base origin/main -- .github/workflows` showed exactly one added limit per job matching [[release-62](../packages/release.md#release-62)] and no other workflow changes.
 
 ### Review and delivery after task 1
 
