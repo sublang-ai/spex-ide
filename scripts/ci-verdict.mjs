@@ -36,7 +36,17 @@ export function testMatrix(full, affected) {
   return { include };
 }
 
-export function verifyChecks(needs) {
+// The server stages the UI without a manifest dependency, so a UI change
+// alone can reach the browser without selecting e2e (DR-199).
+function journeyPlatforms(full, affected, event = "pull_request") {
+  if (full) return ["ubuntu-latest", "macos-latest"];
+  if (event !== "pull_request") return [];
+  const workspaces = new Set(affected.split(/\s+/));
+  const selected = ["all", "packages/ui", "apps/server", "packages/core", "e2e"].some((name) => workspaces.has(name));
+  return selected ? ["ubuntu-latest"] : [];
+}
+
+export function verifyChecks(needs, event) {
   if (needs?.changes?.result !== "success") throw new Error("changes did not succeed");
   const outputs = needs.changes.outputs;
   const full = boolean(outputs?.full, "full");
@@ -50,8 +60,11 @@ export function verifyChecks(needs) {
   if (full && (docsOnly || affected !== "all")) {
     throw new Error("full validation has an incomplete selection");
   }
-  const fullApp = full && outputs.channel === "app";
-  const expected = { test: !docsOnly, journeys: fullApp, "desktop-browser": fullApp };
+  const expected = {
+    test: !docsOnly,
+    journeys: journeyPlatforms(full, affected, event).length > 0,
+    "desktop-browser": full,
+  };
   const results = [];
   for (const [name, selected] of Object.entries(expected)) {
     const wanted = selected ? "success" : "skipped";
@@ -64,11 +77,14 @@ export function verifyChecks(needs) {
 
 if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
   try {
+    const event = process.env.GITHUB_EVENT_NAME;
     if (process.argv[2] === "--matrix") {
-      console.log(`matrix=${JSON.stringify(testMatrix(process.env.CI_FULL, process.env.CI_AFFECTED))}`);
+      const { CI_FULL: full, CI_AFFECTED: affected } = process.env;
+      console.log(`matrix=${JSON.stringify(testMatrix(full, affected))}`);
+      console.log(`journeys=${JSON.stringify(journeyPlatforms(full === "true", affected, event))}`);
     } else {
       if (process.argv.length > 2) throw new Error("unknown argument");
-      console.log(verifyChecks(JSON.parse(process.env.CI_NEEDS ?? "null")).join("\n"));
+      console.log(verifyChecks(JSON.parse(process.env.CI_NEEDS ?? "null"), event).join("\n"));
     }
   } catch (error) {
     console.error(`CI checks: ${error.message}`);
