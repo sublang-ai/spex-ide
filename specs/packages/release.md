@@ -195,7 +195,9 @@ When CI classifies a run for a pull request into `main` or for full app validati
 - Other pull requests into `main` run the build, type, catalog and spec gates and selected IDE workspace suites on Linux Node 22, adding selected UI, core platform and Git cancellation checks on Windows Node 22.
   - Shared configuration or unknown source paths select all workspaces.
   - Other changes select affected dependents using committed, working-tree and renamed paths [[release-43](#release-43)].
-- Full app validation runs all browser journeys and native browser acceptance alongside exactly these test rows ([DR-266](../decisions/266-macos-tests-on-one-node.md)):
+  - Run all three browser journey shards in parallel on `ubuntu-latest` alone for a selection of all workspaces or one containing `packages/ui`, `apps/server`, `packages/core` or `e2e` ([DR-199](../decisions/199-release-gated-full-validation.md)). Otherwise skip journeys without delaying `checks` [[release-44](#release-44)].
+  - Skip native browser acceptance.
+- Full app validation runs all three browser journey shards and native browser acceptance on both Linux and macOS alongside exactly these test rows ([DR-266](../decisions/266-macos-tests-on-one-node.md)):
   - Linux on Node 22, Linux on Node 24 and macOS on Node 22 each run all workspace suites in four jobs for the core and one for the remaining suites and gates ([DR-229](../decisions/229-the-cores-suite-in-four-parts.md)).
   - Windows on Node 22 runs the UI, core platform and Git cancellation checks in one job.
 - Selected Linux suites requiring Git LFS run with Git LFS installed.
@@ -362,7 +364,11 @@ When the repository-system audit reads the workflows and drives isolated Git fix
 
 - Documentation-only changes run the installed CLI’s spec lint, source changes select the affected IDE workspaces and unknown paths select all [[release-34](#release-34)] [[release-43](#release-43)].
 - The generated full test matrix contains exactly four core parts and one job for the rest on each of Linux with Node 22, Linux with Node 24 and macOS with Node 22, plus one Windows job on Node 22 [[release-34](#release-34)].
-- Full validation also selects the browser journeys and native acceptance [[release-34](#release-34)].
+- The pull-request matrix schedules all three journey shards in parallel on `ubuntu-latest` alone for each of the UI, server, core and `e2e` workspaces individually, for a mixed selection containing one of them and for all workspaces [[release-34](#release-34)].
+- For documentation alone, an empty workspace selection or the desktop alone, CI skips journeys without queuing a runner or delaying `checks` [[release-34](#release-34)].
+- Pull requests never select native browser acceptance [[release-34](#release-34)].
+- Full validation selects all three journey shards and native browser acceptance on both Linux and macOS [[release-34](#release-34)].
+- The `checks` job waits for selected journeys and rejects a failed, cancelled, missing or skipped result, accepting only a skipped result for unselected journeys [[release-44](#release-44)].
 - A push cancels only the superseded pull-request run [[release-30](#release-30)].
 - Every CI job declares its specified time limit [[release-62](#release-62)].
 - Merging requires successful CI and artifact-policy results, and the merge-on-green script checks the current PR text [[release-44](#release-44)] [[release-29](#release-29)].

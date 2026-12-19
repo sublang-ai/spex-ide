@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted (2026-11-02).
+Accepted (2026-11-02); revised (2026-12-18).
 Amends [DR-145](145-merge-on-green.md).
 Amended by [DR-199](199-release-gated-full-validation.md), [DR-229](229-the-cores-suite-in-four-parts.md), [DR-255](255-two-repositories-spex-and-spex-ide.md).
 
@@ -24,11 +24,11 @@ Amended by [DR-199](199-release-gated-full-validation.md), [DR-229](229-the-core
 
 - Paths under `docs/` or `specs/` and `.md` files outside every workspace count as documentation. A documentation-only change runs the installed CLI’s spec lint.
 - A change inside a workspace, including to its Markdown, selects that workspace and its transitive dependents. Unclassified paths select all workspaces. Local selection matches CI.
-- Linux pull-request checks use Node 22 and journeys have three shards.
+- On pull requests, Linux workspace suites use Node 22. Browser journeys have three shards.
 
 ## Consequences
 
 - An interface-only pull request's test job falls from twenty-seven minutes to about four, and a documentation-only pull request merges in minutes; a core change stays bounded by its own suite.
-- A Node 24-only or macOS-only difference is found by full validation before publication ([DR-199](199-release-gated-full-validation.md)), and the owner's own machine runs the suites on macOS before a push.
+- A Node 24-only or macOS-only difference in a workspace suite is found by full validation before publication ([DR-199](199-release-gated-full-validation.md)), and the owner's own machine runs the suites on macOS before a push.
 - A dependency a workspace uses without declaring it in its `package.json` is unseen by the selection; from here a workspace declares every workspace it imports.
 - `release-34` names the reach, the one Node and the shards; `release-43` the local command; `release-33` the audit's assertions; the workflow audit and the script's own tests change in the same commit as the workflow.

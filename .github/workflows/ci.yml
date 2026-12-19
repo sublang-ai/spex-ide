@@ -53,6 +53,7 @@ jobs:
       channel: ${{ steps.classify.outputs.channel }}
       cli-tag: ${{ steps.registry.outputs.cli-tag }}
       matrix: ${{ steps.matrix.outputs.matrix }}
+      journeys: ${{ steps.matrix.outputs.journeys }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -158,11 +159,11 @@ jobs:
 
   journeys:
     needs: changes
-    if: needs.changes.result == 'success' && needs.changes.outputs.full == 'true' && needs.changes.outputs.channel == 'app'
+    if: needs.changes.result == 'success' && needs.changes.outputs.journeys != '[]'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(needs.changes.outputs.journeys) }}
         shard: [1, 2, 3]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60

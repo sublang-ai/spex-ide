@@ -5,26 +5,30 @@
 
 ## Status
 
-Accepted (2026-11-02).
+Accepted (2026-11-02); revised (2026-12-18).
 Amends [DR-040](040-source-only-app-releases.md), [DR-086](086-tests-in-tiers.md), [DR-087](087-beta-app-releases.md), [DR-145](145-merge-on-green.md), [DR-185](185-the-suites-a-change-reaches.md).
 Amended by [DR-220](220-tags-own-release-versions.md), [DR-228](228-ci-keeps-its-downloads.md), [DR-229](229-the-cores-suite-in-four-parts.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-255](255-two-repositories-spex-and-spex-ide.md), [DR-266](266-macos-tests-on-one-node.md).
 
 ## Context
 
-- The owner directed that CI and local checks be faster, nightly runs removed, and broad validation kept at release.
-- Every code change still runs all browser journeys and native browser acceptance despite affected-workspace selection, and a merge repeats the full matrix on `main` before a nightly repeats it again.
-- The selected workspace suites already provide direct behavior coverage; exhaustive per-behavior journey ownership would add a fragile second dependency model.
-- Release workflows currently poll for a successful CI run before publishing, so removing automatic `main` CI requires an explicit replacement at the exact release commit.
+- The owner wants fast local and pull-request checks and full validation of the exact release commit without repeat runs on `main` or a nightly schedule.
+- On 2026-12-18, pull requests #39 and #40 merged with five broken Chromium journeys. App Release run 50265343525 first exposed a button-padding defect and an outdated journey. The fix in #42 cost about three hours at release time.
+- The server stages a copy of the UI without declaring a workspace dependency on it. A UI-only change therefore selects the UI alone, even though the journeys exercise it.
+- The three Linux shards start together and take about seven to ten minutes. macOS runners can spend much longer in the queue.
 
 ## Decision
 
-Protect `main` behind one `checks` result with affected Linux and Windows suites.
-Before publication or adoption of a breaking CLI prerelease, full validation runs workspace tests on Linux, macOS and Windows, plus journeys and native acceptance.
+Protect `main` behind one `checks` result covering the affected Linux and Windows suites and the selected browser journeys.
+On pull requests with changes beyond documentation, select browser journeys when the affected workspaces ([DR-185](185-the-suites-a-change-reaches.md)) include the UI, the server, the core the page drives or `e2e`.
+Run all three selected shards in parallel on `ubuntu-latest` alone.
+The `checks` result waits for every selected shard and requires each to pass.
+Other pull requests skip journeys without waiting for them.
+Before publication or adoption of a breaking CLI prerelease, full validation runs workspace tests on Linux, macOS and Windows, plus all journey shards and native browser acceptance on Linux and macOS.
 A cache seed on `main` runs no validation.
 
 ## Consequences
 
-- Pull requests and local runs avoid unrelated whole-application acceptance work; no per-pull-request waiver is needed.
-- Cross-feature and deferred platform regressions may reach `main`; full validation catches them before publication, rather than promising a nightly detection deadline.
-- Workspace selection is a conservative testing scope, not proof that omitted journeys cannot reveal a regression.
+- Selecting the entire journey suite by workspace avoids maintaining a second dependency graph for individual journeys.
+- macOS-specific and native browser regressions can still reach `main`. Full validation checks both before publication.
+- Local affected tests continue to omit journeys and native browser acceptance.
 - Smoke, live smoke, manual and live-regression release requirements keep their existing scopes.

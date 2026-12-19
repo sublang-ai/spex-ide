@@ -16,15 +16,26 @@ const workflow = parse(readFileSync(join(root, ".github/workflows/ci.yml"), "utf
 const AFFECTED = "needs.changes.outputs.affected";
 const SUITE_CONDITION = "needs.changes.result == 'success' && needs.changes.outputs.docs-only != 'true'";
 const FULL_APP_CONDITION = "needs.changes.result == 'success' && needs.changes.outputs.full == 'true' && needs.changes.outputs.channel == 'app'";
-const invokeVerdict = (needs) => spawnSync(process.execPath, [join(root, "scripts/ci-verdict.mjs")], {
-  encoding: "utf8", env: { ...process.env, CI_NEEDS: JSON.stringify(needs) },
+const invokeVerdict = (needs, event = "pull_request") => spawnSync(process.execPath, [join(root, "scripts/ci-verdict.mjs")], {
+  encoding: "utf8", env: { ...process.env, GITHUB_EVENT_NAME: event, CI_NEEDS: JSON.stringify(needs) },
 });
-const selected = ({ full = false, channel = "app", docsOnly = false, affected = "" } = {}) => ({
+const selected = ({ full = false, channel = "app", docsOnly = false, affected = "", journeys = full } = {}) => ({
   changes: { result: "success", outputs: { full: String(full), channel, "docs-only": String(docsOnly), ...(affected ? { affected } : {}), "affected-json": JSON.stringify(affected) } },
   test: { result: docsOnly ? "skipped" : "success" },
-  journeys: { result: full && channel === "app" ? "success" : "skipped" },
+  journeys: { result: journeys ? "success" : "skipped" },
   "desktop-browser": { result: full && channel === "app" ? "success" : "skipped" },
 });
+
+function invokeMatrix(full, affected, event = "pull_request") {
+  const run = spawnSync(process.execPath, [join(root, "scripts/ci-verdict.mjs"), "--matrix"], {
+    encoding: "utf8", env: { ...process.env, GITHUB_EVENT_NAME: event, CI_FULL: String(full), CI_AFFECTED: affected },
+  });
+  assert.equal(run.status, 0, run.stderr);
+  return Object.fromEntries(run.stdout.trim().split(/\r?\n/).map((line) => {
+    const separator = line.indexOf("=");
+    return [line.slice(0, separator), JSON.parse(line.slice(separator + 1))];
+  }));
+}
 
 test("release-33: PRs cancel only their superseded run; CI has reusable/manual full validation and no nightly or main push (release-30, release-34)", () => {
   assert.equal(workflow.concurrency.group, "ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}");
@@ -52,13 +63,7 @@ test("release-33: every CI job declares its time limit (release-62)", () => {
 });
 
 test("release-33: the matrix runs affected Linux/Windows PR suites, the core's in four parts beside the rest, and retains every full platform row (release-34)", () => {
-  const matrix = (full, affected) => {
-    const run = spawnSync(process.execPath, [join(root, "scripts/ci-verdict.mjs"), "--matrix"], {
-      encoding: "utf8", env: { ...process.env, CI_FULL: String(full), CI_AFFECTED: affected },
-    });
-    assert.equal(run.status, 0, run.stderr);
-    return JSON.parse(run.stdout.trim().replace(/^matrix=/, ""));
-  };
+  const matrix = (full, affected) => invokeMatrix(full, affected).matrix;
   const row = (os, version, part = "all") => ({ os, "node-version": version, part });
   // A row whose selection reaches the core: one runner for the rest, four for the core's parts.
   const split = (os, version) => ["rest", "core 1/4", "core 2/4", "core 3/4", "core 4/4"].map((part) => row(os, version, part));
@@ -83,12 +88,40 @@ test("release-33: the matrix runs affected Linux/Windows PR suites, the core's i
   const step = workflow.jobs.changes.steps.find((step) => step.id === "matrix");
   assert.equal(step.run, 'node scripts/ci-verdict.mjs --matrix >> "$GITHUB_OUTPUT"');
   assert.deepEqual(step.env, { CI_FULL: "${{ steps.classify.outputs.full }}", CI_AFFECTED: "${{ steps.classify.outputs.affected }}" });
-  for (const name of ["journeys", "desktop-browser"]) {
-    assert.equal(workflow.jobs[name].needs, "changes");
-    assert.equal(workflow.jobs[name].if, FULL_APP_CONDITION);
-    assert.deepEqual(workflow.jobs[name].strategy.matrix.os, ["ubuntu-latest", "macos-latest"]);
+  const desktop = workflow.jobs["desktop-browser"];
+  assert.equal(desktop.needs, "changes");
+  assert.equal(desktop.if, FULL_APP_CONDITION);
+  assert.deepEqual(desktop.strategy.matrix.os, ["ubuntu-latest", "macos-latest"]);
+});
+
+test("release-33: the journey matrix and verdict select Linux only for affected PRs and both platforms for full validation (release-34, release-44)", () => {
+  const check = ({ affected, full = false, docsOnly = false }, platforms, event = "pull_request") => {
+    assert.deepEqual(invokeMatrix(full, affected, event).journeys, platforms, `${event} ${affected}`);
+    const plan = selected({ full, docsOnly, affected, journeys: platforms.length > 0 });
+    const verdict = invokeVerdict(plan, event);
+    assert.equal(verdict.status, 0, verdict.stderr);
+  };
+  for (const affected of ["packages/ui", "apps/server", "packages/core", "e2e", "apps/desktop packages/ui", "all"]) {
+    check({ affected }, ["ubuntu-latest"]);
   }
-  assert.deepEqual(workflow.jobs.journeys.strategy.matrix.shard, [1, 2, 3]);
+  for (const affected of ["", "apps/desktop", "packages/ui-extra", "apps/server-old", "packages/core-extra", "e2e-tools", "packages/small"]) {
+    check({ affected }, []);
+  }
+  check({ docsOnly: true, affected: "" }, []);
+  check({ affected: "all" }, [], "workflow_dispatch");
+  check({ affected: "all" }, [], "push");
+  check({ full: true, affected: "all" }, ["ubuntu-latest", "macos-latest"], "push");
+
+  const { changes, journeys } = workflow.jobs;
+  assert.equal(changes.outputs.journeys, "${{ steps.matrix.outputs.journeys }}");
+  assert.equal(journeys.needs, "changes");
+  assert.equal(journeys.if, "needs.changes.result == 'success' && needs.changes.outputs.journeys != '[]'");
+  assert.deepEqual(journeys.strategy, {
+    "fail-fast": false,
+    matrix: { os: "${{ fromJSON(needs.changes.outputs.journeys) }}", shard: [1, 2, 3] },
+  });
+  assert.equal(journeys["runs-on"], "${{ matrix.os }}");
+  assert.equal(journeys["continue-on-error"], undefined);
 });
 
 test("release-33: classification chooses the exact full channel and keeps shared documentation gates; app provenance precedes installs (release-34, release-41)", () => {
@@ -194,7 +227,7 @@ test("release-33: one checks gate always evaluates every job with no stand-in or
 });
 
 test("release-33: the real verdict accepts the selected PR, documentation and full channel plans and refuses failed, cancelled, skipped or missing work (release-44)", () => {
-  const plans = [selected(), selected({ affected: "packages/ui" }), selected({ docsOnly: true }),
+  const plans = [selected(), selected({ affected: "packages/ui", journeys: true }), selected({ docsOnly: true }),
     selected({ full: true, affected: "all" })];
   for (const plan of plans) {
     const pass = invokeVerdict(plan);
@@ -227,6 +260,8 @@ test("release-33: the real verdict accepts the selected PR, documentation and fu
 test("release-33: each journey shard runs its third of the journeys and keeps its own report (release-34, DR-185)", () => {
   const steps = workflow.jobs.journeys.steps;
   const journeys = steps.find((step) => step.name === "Browser journeys");
+  assert.equal(journeys.if, undefined);
+  assert.equal(journeys["continue-on-error"], undefined);
   assert.equal(journeys.run, "npm run e2e -- --shard=${{ matrix.shard }}/3");
   // npm reads an option after a script's name as its own unless a `--` precedes it, so the root script ends with one.
   assert.equal(JSON.parse(readFileSync(join(root, "package.json"), "utf8")).scripts.e2e, "npm run journeys -w e2e --", "the shard reaches Playwright");
