@@ -157,15 +157,17 @@ While a file node is displayed for a package holding a guard's rule or guard ite
 
 While a guard's check record is read [[spec-view-74](#spec-view-74)], the spec view shall phrase the guard's check by the record's parts ([DR-261](../decisions/261-guards-in-the-spec-view.md)):
 
-| model | code | Check | Tone |
-| --- | --- | --- | --- |
-| `same` | `same` | `checked` | emerald |
-| `same` | `changed` | `code changed since check` | amber |
-| `same` | `none` | `model checked only` | amber |
-| `changed` | any | `model changed since check` | amber |
-| `none` | `none` | `not checked` | muted |
-| `none` | `same` or `changed` | `model not checked` | amber |
-| `unknown` | any | none shown | — |
+| model | code | faults | Check | Tone |
+| --- | --- | --- | --- | --- |
+| `same` | `same` | `same` | `checked` | emerald |
+| `same` | `same` | `changed` | `kept faults changed since check` | amber |
+| `same` | `same` | `none` | `kept faults not checked` | amber |
+| `same` | `changed` | any | `code changed since check` | amber |
+| `same` | `none` | any | `model checked only` | amber |
+| `changed` | any | any | `model changed since check` | amber |
+| `none` | `none` | any | `not checked` | muted |
+| `none` | `same` or `changed` | any | `model not checked` | amber |
+| `unknown` | any | any | none shown | — |
 
 - a part reads `same` where its digest is the guard's as it stands, `changed` where it is another, `none` where the record holds no such part or cannot be read, and `unknown` for a guard not read whole [[4]];
 - each tone is the status palette's, its text clearing 4.5:1 on the view's surfaces in both themes;
@@ -684,7 +686,7 @@ Where a fixture project holds two guards the built CLI has approved, then varian
 
 - `specs.get` carries each guard with its guard item, rule, cited items, cases with their steps, binding with the names of its folder's files, translations with proof files, kept faults and the state `approved` with no problem, beside the parsed tree [[spec-view-74](#spec-view-74)];
 - the variants carry the state `changed` with the edited input, the state `none`, and the state `unknown` with the problem and no binding, and the project with no `guards/` folder carries no guard and no notice [[spec-view-74](#spec-view-74)];
-- each guard carries its check record's parts as `none` where it has none and `unknown` with a problem, and in the variant with the record both parts `same` with the record's versions, then `code` `changed` after a code file is edited, `model` `changed` after a translation is edited, and both `none` with the cause where the record cannot be read [[spec-view-74](#spec-view-74)];
+- each guard carries its check record's parts as `none` where it has none and `unknown` with a problem, and in the variant with the record all three parts `same` with the record's versions, then `code` and `faults` `changed` after a code file is edited, `model` and `faults` `changed` after a translation is edited, only `faults` `changed` after only a kept fault is edited, and all three `none` with the cause where the record cannot be read [[spec-view-74](#spec-view-74)];
 - `guards.read` replies with the text of a translation, a proof file, the binding's declaration and the approval record [[spec-view-75](#spec-view-75)];
 - `guards.read` rejects an absolute path, a `..` segment, a path under `specs/`, a symlink out of `guards/`, a file over 1 MiB and a file that is not UTF-8 with `invalid_request`, replies `not_found` for a missing file and for a folder, and leaves the project's files as they were [[spec-view-75](#spec-view-75)].
 

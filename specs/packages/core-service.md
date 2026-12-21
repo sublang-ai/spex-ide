@@ -59,7 +59,7 @@ On every load and reload:
 - On success, the resulting config state is broadcast to all connected clients.
 - On failure, a config error naming the offending entry and the violated rule is broadcast, and session creation requests are rejected while no valid config is active.
 - A turn in flight keeps the config it opened with; the next message opens with the current config, or is refused naming the config error [[core-service-73](#core-service-73)] ([DR-051](../decisions/051-runtime-held-for-a-turn.md)).
-- The state is a cache of the files it was composed from — both config files, the environments' locks and install records, the presence of selected registry and Git files that establishes module availability [[environments-9](environments.md#environments-9)], each module entry those locks place a playbook at, a missing one as absent, and the home's pairing where a selected project's folder supplies option context — at the versions read: a command, turn or compile taking anything from it checks them first and reads again where one changed, with or without a watcher's notice, while what was already broadcast stays as broadcast ([DR-111](../decisions/111-the-core-coordinates-as-git-does.md)).
+- The state is a cache of the files it was composed from — both config files, the environments' requests, locks and install records, the presence of selected registry and Git files that establishes module availability [[environments-9](environments.md#environments-9)], each module entry those locks place a playbook at, a missing one as absent, and the home's pairing where a selected project's folder supplies option context — at the versions read: a command, turn or compile taking anything from it checks them first and reads again where one changed, with or without a watcher's notice, while what was already broadcast stays as broadcast ([DR-111](../decisions/111-the-core-coordinates-as-git-does.md)).
 - A project config write or new-session admission whose selected pairing changes during validation is refused as `conflict` before the config is written or the session host opens.
 - A load, composition, broadcast or readiness probe whose files changed while it ran publishes nothing it read, valid or not: it may read once more, else the command is refused as `conflict`, "changed meanwhile; retry".
 - Where the file is a profiles-era config, the load migrates it in place per the launcher's semantics ([DR-019](../decisions/019-inline-agent-configuration.md)): named profiles inline into agent blocks, the `profiles` map is deleted, the pre-migration file is backed up beside the config with comments surviving, and a `profile` naming a missing entry is a config error that leaves the file untouched.
@@ -731,7 +731,9 @@ The core service shall expose independent registry commands `registry.get`, `reg
 - sign-in uses the shell's existing browser or device flow with registry purpose, and stores no Space entry or placement;
 - sign-out, refresh and a refused registry grant affect only its registry slot, even when a Space shares its origin; a start cancelled before its first reply stores no grant, and an old read or sign-in completion cannot restore an account after cancellation or sign-out;
 - `registry.orgs` reports every namespace the environment's registry account may publish to, with provider metadata, and directory discovery returns only public names, origins and sign-in kinds [[9]];
-- explicit registry selection writes the environment's registry origin through a comment-preserving version-checked edit, retaining format, extension fields, Space, requests and existing lock provenance [[10]].
+- An explicit registry choice updates `registry` in format 2 `spex.yaml` under the version read, preserving comments, Space, package requests and locked provenance [[10]].
+- Only a current lock advances its `requests` digest to match the exact saved bytes, keeping installed playbooks usable and all other lock fields intact.
+- A stale lock stays byte-identical and unsupported inputs are refused without changing either file.
 
 ## Internal Behavior
 
@@ -882,7 +884,7 @@ When the core suite inspects its manifest and sources against the installed libr
 
 ### core-service-144
 
-When a real-core integration suite drives registry and Space accounts at one origin, it shall verify separate sign-in, refresh and sign-out, a registry sign-in creating no Space entry, registry status discovering a CLI-created credential, public package reads before registry sign-in and private refusal until registry sign-in, cancellation during the initial device request, directory and namespace replies without backend metadata, and explicit registry selection retaining comments, extension fields, format, Space and exact lock bytes [[core-service-143](#core-service-143)].
+When a real-core integration suite drives registry and Space accounts at one origin, it shall verify separate sign-in, refresh and sign-out, a registry sign-in creating no Space entry, registry status discovering a CLI-created credential, public package reads before registry sign-in and private refusal until registry sign-in, cancellation during the initial device request, directory and namespace replies without backend metadata, and explicit registry selection retaining comments, format 2 requests, Space and locked provenance with only a current lock’s `requests` digest updated and its playbooks still runnable, a stale lock byte-identical and unsupported inputs refused unchanged [[core-service-143](#core-service-143)].
 
 ### Session Coverage
 
