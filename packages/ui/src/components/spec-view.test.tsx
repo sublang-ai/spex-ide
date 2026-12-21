@@ -3540,7 +3540,7 @@ describe("spec-view-77: guards in the spec view", () => {
     translations: [],
     faults: [],
     approval: { state: "approved", changed: [], added: [], gone: [] },
-    checked: { model: "none", code: "none", versions: null, unreadable: null },
+    checked: { model: "none", code: "none", faults: "none", versions: null, unreadable: null },
     problems: [],
     ...partial,
   });
@@ -3584,7 +3584,7 @@ describe("spec-view-77: guards in the spec view", () => {
         cases: [
           { kind: "permitted", label: "shut", words: "it stays shut", steps: [] },
         ],
-        checked: { model: "same", code: "same", versions: VERSIONS, unreadable: null },
+        checked: { model: "same", code: "same", faults: "same", versions: VERSIONS, unreadable: null },
       }),
       guard({
         name: "lock-10",
@@ -3594,7 +3594,7 @@ describe("spec-view-77: guards in the spec view", () => {
           { kind: "permitted", label: "passes", words: "it passes", steps: [] },
           { kind: "forbidden", label: "stays", words: "it stays", steps: [] },
         ],
-        checked: { model: "same", code: "changed", versions: VERSIONS, unreadable: null },
+        checked: { model: "same", code: "changed", faults: "changed", versions: VERSIONS, unreadable: null },
       }),
       guard({
         name: "lock-11",
@@ -3648,13 +3648,13 @@ describe("spec-view-77: guards in the spec view", () => {
         item: at("gate-2", "gate", 14),
         rule: at("gate-1", "gate", 8),
         approval: { state: "none", changed: [], added: [], gone: [] },
-        checked: { model: "changed", code: "same", versions: VERSIONS, unreadable: null },
+        checked: { model: "changed", code: "same", faults: "changed", versions: VERSIONS, unreadable: null },
       }),
       guard({
         name: "gate-3",
         item: at("gate-3", "gate", 18),
         approval: { state: "unknown", changed: [], added: [], gone: [] },
-        checked: { model: "unknown", code: "unknown", versions: null, unreadable: null },
+        checked: { model: "unknown", code: "unknown", faults: "unknown", versions: null, unreadable: null },
         problems: ["guards/bindings/nowhere: no such binding"],
       }),
     ],
@@ -3862,15 +3862,18 @@ describe("spec-view-77: guards in the spec view", () => {
       ...GUARDED,
       guards: GUARDED.guards!.map((entry) => (entry.name === "door-2" ? { ...entry, checked } : entry)),
     });
-    const part = (model: Checked["model"], code: Checked["code"], unreadable: string | null = null): Checked => ({
+    const part = (model: Checked["model"], code: Checked["code"], faults: Checked["faults"] = "none"): Checked => ({
       model,
       code,
+      faults,
       versions: model === "same" || model === "changed" ? VERSIONS : null,
-      unreadable,
+      unreadable: null,
     });
     // The phrase table (spec-view-79), as the row reads it.
     const matrix: [Checked, string, string][] = [
-      [part("same", "same"), "checked", "text-emerald-700"],
+      [part("same", "same", "same"), "checked", "text-emerald-700"],
+      [part("same", "same", "changed"), "kept faults changed since check", "text-amber-700"],
+      [part("same", "same", "none"), "kept faults not checked", "text-amber-700"],
       [part("same", "changed"), "code changed since check", "text-amber-700"],
       [part("same", "none"), "model checked only", "text-amber-700"],
       [part("changed", "same"), "model changed since check", "text-amber-700"],
@@ -3888,7 +3891,7 @@ describe("spec-view-77: guards in the spec view", () => {
       // Directly after the approval row (spec-view-70).
       expect(screen.getByTestId("guard-approval-door-2").nextElementSibling).toBe(row);
       const said = screen.getByTestId("guard-check-phrase-door-2");
-      expect(said.textContent, `${checked.model}/${checked.code}`).toBe(phrase);
+      expect(said.textContent, `${checked.model}/${checked.code}/${checked.faults}`).toBe(phrase);
       expect(said.className).toContain(tone);
       // The versions of the model part, where the record holds one.
       const versions = screen.queryByTestId("guard-check-versions-door-2");
@@ -3909,7 +3912,7 @@ describe("spec-view-77: guards in the spec view", () => {
     // A record that cannot be read counts as none, with its cause as
     // code; the command copies and acknowledges in words.
     const { unmount } = render(
-      <Harness tree={withCheck(part("none", "none", "not readable as JSON"))} />,
+      <Harness tree={withCheck({ ...part("none", "none"), unreadable: "not readable as JSON" })} />,
     );
     open("door");
     expandItem("door-2");
@@ -3926,7 +3929,7 @@ describe("spec-view-77: guards in the spec view", () => {
 
     // A guard not read whole shows no check: no row, nothing in its
     // `guarded by` entry.
-    render(<Harness tree={withCheck(part("unknown", "unknown"))} />);
+    render(<Harness tree={withCheck(part("unknown", "unknown", "unknown"))} />);
     open("door", "gate");
     expandItem("door-2");
     expect(screen.getByTestId("guard-approval-door-2")).toBeTruthy();

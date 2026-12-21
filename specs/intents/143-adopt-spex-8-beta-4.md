@@ -6,7 +6,7 @@
 ## Status
 
 Decision recorded on 2026-12-21.
-Tasks 1–5 complete. Task 6 and validation pending.
+Tasks 1–6 complete. Independent review, full validation and merge pending.
 
 ## Intent
 
@@ -16,7 +16,8 @@ Keep the IDE working with the published beta and provide the validated adoption 
 
 - [x] Decide the format change and handling of existing environments in [DR-267](../decisions/267-adopting-spec-package-format-3.md).
 - [x] Adopt the exact beta across the IDE with the matching lock and references [[release-53](../packages/release.md#release-53)].
-- [ ] Verify the affected behavior and merge one validated pull request into `main`.
+- [x] Verify the affected behavior in a detached worktree.
+- [ ] Merge one reviewed and validated pull request into `main`.
 
 ## Tasks
 

@@ -8,7 +8,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeRelease } from "@sublang/spex-core/testing";
-import { HOST_LOGIN, addPackages, expect, open, packageRow, packageSource, packagesSection, pickPersonalSpace, playbooksSurface, projectTab, signInCore, signInRegistryCore, selectRegistryCore, test } from "../src/harness";
+import { HOST_LOGIN, SECOND_HOST_NAME, addPackages, expect, open, packageRow, packageSource, packagesSection, pickPersonalSpace, playbooksSurface, projectTab, signInCore, signInRegistryCore, selectRegistryCore, test } from "../src/harness";
 
 test.use({ appOptions: { project: true, signedIn: true, host: { registry: true, second: { registry: true } } } });
 
@@ -120,8 +120,9 @@ test("playbook-library-117: install a private known package with explicit requir
   await expect(unlisted).toContainText(`${refusedName} · not listed publicly`);
   await unlisted.getByTestId("known-package-version").fill("1.2.3");
   await unlisted.getByTestId("known-package-request-submit").click();
-  await expect(packages.getByTestId("environment-error")).toContainText(refusedName);
-  await expect(packages.getByTestId("environment-error")).toContainText(/not shared with you at .+ — ask its owner/);
+  await expect(packages.getByTestId("environment-error")).toHaveText(
+    `${refusedName} is not at ${SECOND_HOST_NAME}, or not shared with you — check the name, or ask its owner`,
+  );
   await expect(packageRow(packages, refusedName).getByTestId(`env-installed-${refusedName}`)).toHaveText(/^Not installed/);
   expect(registry.script.received.some((request) => request.path === `/api/v1/packages/${refusedName}` && request.instance === instance.url && request.account === HOST_LOGIN && request.bearer)).toBe(true);
   registry.script.setPrivate(refusedOrg, [instance.url]);

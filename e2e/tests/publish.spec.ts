@@ -166,7 +166,7 @@ test("playbook-library-95: Publish from a project at the second instance reads t
   await expect(done.getByTestId("publish-link")).toHaveAttribute("href", `${second.url}/${PACKAGE}`);
   expect((await fetch(`${secondRegistry.url}/api/v1/packages/${PACKAGE}/0.1.0`)).status).toBe(200);
   expect(secondRegistry.script.received.filter((request) => request.method === "PUT")).toEqual([
-    { method: "PUT", path: `/api/v1/packages/${PACKAGE}/0.1.0`, instance: second.url, account: HOST_LOGIN, bearer: true },
+    { method: "PUT", path: `/api/v1/packages/${PACKAGE}/0.1.0`, query: "", instance: second.url, account: HOST_LOGIN, bearer: true },
   ]);
   expect((await fetch(`${firstRegistry.url}/api/v1/packages/${PACKAGE}/0.1.0`)).status).toBe(404);
   expect(firstRegistry.script.received.filter((request) => request.method === "PUT")).toEqual([]);

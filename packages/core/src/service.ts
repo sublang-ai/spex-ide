@@ -711,24 +711,25 @@ export class CoreService {
       ...(options.compileRuntime?.modulePaths ? { modulePaths: options.compileRuntime.modulePaths } : {}),
       builtin: CoreService.shippedBuiltin(options),
       ...(options.registryFetch ? { fetch: options.registryFetch } : {}),
-      // An environment's instance is its spex repository's (storage-31);
-      // its registry presents the access secret that instance's client
-      // keeps current, asked only where the home is signed in there
-      // (environments-12, git-host-4, DR-127), an instance that cannot
-      // be reached, or asks to wait, read as it answered (git-host-11).
       placedAt: (key) => this.space.instanceOriginOf(key),
+      // Only the registry pair used by this request can be signed out
+      // on its refusal, even at a shared Space origin (git-host-4, DR-168).
       tokenFor: async (origin) => {
-        try { return await this.registry.client(origin).accessSecret(); }
-        catch (error) { throw new Error(relayHostError(error, this.registry.name(origin))); }
+        try {
+          const client = this.registry.client(origin);
+          const pair = await client.accessCredential();
+          if (!pair) return null;
+          return {
+            access: pair.access,
+            refused: async () => {
+              if (!(await client.signOutRefused(pair))) throw new CredentialChanged();
+            },
+          };
+        } catch (error) { throw new Error(relayHostError(error, this.registry.name(origin))); }
       },
       // The instance a publish goes to, named by its display name as last
       // read, else its host name (environments-10, playbook-library-93).
       instanceName: (origin) => this.registry.name(origin),
-      // Package refusals affect only the registry grant, even when the
-      // same origin also serves a Space (environments-12, DR-168).
-      refused: async (origin, token) => {
-        if (!(await this.registry.client(origin).signOutRefused(token))) throw new CredentialChanged();
-      },
       // A Git source at a signed-in instance's Git origin takes the
       // credential that instance brokers, through the app's helper, and
       // reads as an instance's name, the environment's own instance

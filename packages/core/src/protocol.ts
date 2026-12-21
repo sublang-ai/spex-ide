@@ -2120,6 +2120,8 @@ export interface SpecGuardChecked {
   model: SpecGuardCheckedState;
   /** The code the guard passed on. */
   code: SpecGuardCheckedState;
+  /** The kept faults checked against that model and code. */
+  faults: SpecGuardCheckedState;
   /** The versions of Spex, TLC and the proof system the record names
    * for its model part; null where it holds none. */
   versions: { spex: string; tlc: string; proofs: string } | null;

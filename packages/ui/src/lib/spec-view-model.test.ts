@@ -298,7 +298,7 @@ describe("guards: standing, index and the lens (spec-view-68, spec-view-72, spec
     translations: [],
     faults: [],
     approval: { state: "approved", changed: [], added: [], gone: [] },
-    checked: { model: "none", code: "none", versions: null, unreadable: null },
+    checked: { model: "none", code: "none", faults: "none", versions: null, unreadable: null },
     problems: [],
     ...partial,
   });
@@ -306,8 +306,8 @@ describe("guards: standing, index and the lens (spec-view-68, spec-view-72, spec
 
   test("a guard's check is phrased by its record's parts, none shown where unknown (spec-view-79)", () => {
     type State = SpecGuardInfo["checked"]["model"];
-    const of = (model: State, code: State) =>
-      guardCheck({ checked: { model, code, versions: null, unreadable: null } });
+    const of = (model: State, code: State, faults: State = "same") =>
+      guardCheck({ checked: { model, code, faults, versions: null, unreadable: null } });
     const cases: [State, State, GuardCheck | null][] = [
       ["same", "same", "checked"],
       ["same", "changed", "codeChanged"],
@@ -322,7 +322,11 @@ describe("guards: standing, index and the lens (spec-view-68, spec-view-72, spec
       ["unknown", "same", null],
     ];
     for (const [model, code, check] of cases) expect(of(model, code), `${model}/${code}`).toBe(check);
+    expect(of("same", "same", "changed")).toBe("faultsChanged");
+    expect(of("same", "same", "none")).toBe("faultsNotChecked");
     expect(CHECK_PHRASE.checked()).toBe("checked");
+    expect(CHECK_PHRASE.faultsChanged()).toBe("kept faults changed since check");
+    expect(CHECK_PHRASE.faultsNotChecked()).toBe("kept faults not checked");
     expect(CHECK_PHRASE.codeChanged()).toBe("code changed since check");
     expect(CHECK_PHRASE.modelOnly()).toBe("model checked only");
     expect(CHECK_PHRASE.modelChanged()).toBe("model changed since check");
@@ -330,6 +334,8 @@ describe("guards: standing, index and the lens (spec-view-68, spec-view-72, spec
     expect(CHECK_PHRASE.modelNotChecked()).toBe("model not checked");
     expect(CHECK_TONE).toEqual({
       checked: "good",
+      faultsChanged: "warn",
+      faultsNotChecked: "warn",
       codeChanged: "warn",
       modelOnly: "warn",
       modelChanged: "warn",

@@ -1569,7 +1569,6 @@ test("PROJ: the create flow runs its supplied scaffold command and refuses a mis
     if (exitCode === 0) {
       mkdirSync(join(args[args.length - 1], "specs"), { recursive: true });
       writeFileSync(join(args[args.length - 1], "specs", "map.md"), "# map\n");
-      writeFileSync(join(args[args.length - 1], "LICENSE"), "test license\n");
     }
     return { code: exitCode, stdout: "", stderr: exitCode ? `${command} refused` : "" };
   };
@@ -1680,6 +1679,10 @@ test("projects-18: real scaffolding uses the requested language or the core's la
     await client.open();
     for (const requested of [undefined, "en"] as const) {
       const path = join(harness.dir, requested ?? "host-language");
+      if (requested) {
+        mkdirSync(path, { recursive: true });
+        writeFileSync(join(path, "LICENSE"), "Existing license\n");
+      }
       await client.expectOk("project.create", {
         path,
         scaffold: true,
@@ -1687,9 +1690,12 @@ test("projects-18: real scaffolding uses the requested language or the core's la
       });
       assert.match(readFileSync(join(path, "specs", "meta.md"), "utf8"),
         new RegExp(`Authoring language: ${requested ?? "zh"}`));
+      if (requested) assert.equal(readFileSync(join(path, "LICENSE"), "utf8"), "Existing license\n");
+      else assert.ok(!existsSync(join(path, "LICENSE")), "scaffolding creates no license");
       // Every generated file committed; the environment pairing wrote at
       // the root is the reader's to commit (environments-26).
-      assert.equal(execFileSync("git", ["status", "--porcelain"], { cwd: path, encoding: "utf8" }).trim(), "?? .gitattributes\n?? spex.lock\n?? spex.yaml", "[environments-44] .gitattributes beside the two files");
+      const untrackedFiles = [".gitattributes", ...(requested ? ["LICENSE"] : []), "spex.lock", "spex.yaml"];
+      assert.equal(execFileSync("git", ["status", "--porcelain"], { cwd: path, encoding: "utf8" }).trim(), untrackedFiles.map((name) => `?? ${name}`).join("\n"), "[environments-44] only existing files and the environment remain untracked");
     }
   } finally {
     client.close();

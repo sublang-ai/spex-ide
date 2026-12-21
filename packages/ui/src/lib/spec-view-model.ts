@@ -717,6 +717,8 @@ export const STANDING_PHRASE: Record<GuardStanding, () => string> = {
  * holds of the guard as it stands. */
 export type GuardCheck =
   | "checked"
+  | "faultsChanged"
+  | "faultsNotChecked"
   | "codeChanged"
   | "modelOnly"
   | "modelChanged"
@@ -724,10 +726,12 @@ export type GuardCheck =
   | "modelNotChecked";
 
 /** The tone of each check (spec-view-79): emerald where the record
- * holds of model and code, the muted neutral where there is none,
+ * holds of model, code and kept faults, the muted neutral where there is none,
  * amber otherwise. */
 export const CHECK_TONE: Record<GuardCheck, "good" | "warn" | "muted"> = {
   checked: "good",
+  faultsChanged: "warn",
+  faultsNotChecked: "warn",
   codeChanged: "warn",
   modelOnly: "warn",
   modelChanged: "warn",
@@ -736,16 +740,20 @@ export const CHECK_TONE: Record<GuardCheck, "good" | "warn" | "muted"> = {
 };
 
 /** A guard's check by its record's parts, or null where none is shown:
- * a guard not read whole is `unknown` in both parts (spec-view-79). */
+ * a guard not read whole is `unknown` in all parts (spec-view-79). */
 export function guardCheck(guard: Pick<SpecGuardInfo, "checked">): GuardCheck | null {
   // A core older than the check record sends none: nothing is shown.
   const checked = guard.checked as SpecGuardInfo["checked"] | undefined;
   if (checked === undefined) return null;
-  const { model, code } = checked;
+  const { model, code, faults = "none" } = checked;
   if (model === "unknown") return null;
   if (model === "changed") return "modelChanged";
   if (model === "same") {
-    if (code === "same") return "checked";
+    if (code === "same") {
+      if (faults === "same") return "checked";
+      if (faults === "changed") return "faultsChanged";
+      return faults === "none" ? "faultsNotChecked" : null;
+    }
     if (code === "changed") return "codeChanged";
     if (code === "none") return "modelOnly";
     return null;
@@ -759,7 +767,11 @@ export function guardCheck(guard: Pick<SpecGuardInfo, "checked">): GuardCheck | 
 /** A guard's check as its phrase (spec-view-79). */
 export const CHECK_PHRASE: Record<GuardCheck, () => string> = {
   checked: () =>
-    i18n._({ id: "checked", comment: "a guard's check: its check record holds of its model and its code as they stand" }),
+    i18n._({ id: "checked", comment: "a guard's check: the model, code and kept faults all match the check record" }),
+  faultsChanged: () =>
+    i18n._({ id: "kept faults changed since check", comment: "a guard's check: its model and code match but its kept faults changed" }),
+  faultsNotChecked: () =>
+    i18n._({ id: "kept faults not checked", comment: "a guard's check: the record covers the model and code but omits the kept faults" }),
   codeChanged: () =>
     i18n._({ id: "code changed since check", comment: "a guard's check: its model is as checked, the code it depends on changed since" }),
   modelOnly: () =>

@@ -168,18 +168,15 @@ export interface EnvironmentManagerOptions {
    * instance itself is the `space` its `spex.yaml` names, else the home's
    * default instance (environments-2, DR-165). */
   placedAt: (key: string) => string | null;
-  /** The registry grant's current access secret, independent of Space
-   * entries and grants (environments-12). */
-  tokenFor: (origin: string) => Promise<string | null>;
+  /** The registry grant's access secret and a refusal bound to the
+   * pair that supplied it (environments-12, git-host-4). */
+  tokenFor: (origin: string) => Promise<{ access: string; refused: () => Promise<void> } | null>;
   /** A registry's name in what the core says of it: the display name
    * its descriptor gave when last read, else its host name, never a
    * Space's — the registry every package phrase and a publish's
    * preview name (environments-10, playbook-library-93, core-service-145,
    * DR-172). */
   instanceName: (origin: string) => string;
-  /** Told the registry token refused by the package service; where it
-   * throws, the refused call fails with what it threw. */
-  refused?: (origin: string, token: string) => void | Promise<void>;
   /** The brokered credential for a Git source (environments-13): the
    * one an instance the home is signed in to brokers at whose Git origin
    * the source lies, the environment's own instance — `preferred` —
@@ -836,11 +833,9 @@ export class EnvironmentManager {
     const at = canonicalOrigin(origin);
     let registry = this.registries.get(at);
     if (!registry) {
-      const refused = this.options.refused;
       const remote = new RegistryClient({
         url: at,
         token: () => this.tokenAt(at),
-        ...(refused ? { refused: (token: string) => refused(at, token) } : {}),
         ...(this.options.fetch ? { fetch: this.options.fetch } : {}),
       });
       registry = { origin: at, remote, source: compositeRegistry(this.builtinSource(), remote) };
@@ -862,7 +857,7 @@ export class EnvironmentManager {
 
   /** The registry account's access secret, kept current by its scoped
    * client (environments-12), independent of Space membership. */
-  private tokenAt(origin: string): Promise<string | null> {
+  private tokenAt(origin: string) {
     return this.options.tokenFor(origin);
   }
 

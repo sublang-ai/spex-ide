@@ -1808,7 +1808,7 @@ msgstr "检查智能体就绪状态"
 msgid "Check browser"
 msgstr "检查浏览器"
 
-#. a guard's check: its check record holds of its model and its code as they stand
+#. a guard's check: the model, code and kept faults all match the check record
 #: src/lib/spec-view-model.ts
 msgid "checked"
 msgstr "已检查"
@@ -4016,6 +4016,16 @@ msgstr "保存在 {space}"
 #: src/components/SpecItemRows.tsx
 msgid "kept faults"
 msgstr "留存缺陷"
+
+#. a guard's check: its model and code match but its kept faults changed
+#: src/lib/spec-view-model.ts
+msgid "kept faults changed since check"
+msgstr "检查后留存缺陷已改"
+
+#. a guard's check: the record covers the model and code but omits the kept faults
+#: src/lib/spec-view-model.ts
+msgid "kept faults not checked"
+msgstr "留存缺陷未检查"
 
 #: src/components/SettingsSurface.tsx
 msgid "Keyboard shortcuts"

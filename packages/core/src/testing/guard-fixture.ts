@@ -394,7 +394,7 @@ export function approveGuard(projectDir: string, guard: string): void {
 }
 
 /** The versions a seeded check record names for its model part. */
-export const GUARD_CHECK_VERSIONS = { spex: "7.0.0", tlc: "2.19", proofs: "1.6.0" } as const;
+export const GUARD_CHECK_VERSIONS = { spex: "8.0.0-beta.4", tlc: "2.19", proofs: "1.6.0" } as const;
 
 function sha256(bytes: Buffer | string): string {
   return createHash("sha256").update(bytes).digest("hex");
@@ -417,7 +417,8 @@ function mapDigest(map: Record<string, string>): string {
  * approval record's items, the guard file, the binding's declaration,
  * the translations and the proofs; the code part over the binding's
  * code, which in this fixture is `src/lock.mjs` alone (its `files`
- * name `src` and it names no `code`). Needs the guard approved. */
+ * name `src` and it names no `code`); and the faults part over those
+ * two digests, the binding files and the kept faults. Needs the guard approved. */
 export function writeCheckRecord(projectDir: string, guard: string): void {
   const read = (rel: string): Buffer => readFileSync(join(projectDir, ...rel.split("/")));
   const approval = JSON.parse(read(`guards/${guard}/approval.json`).toString("utf8")) as {
@@ -434,12 +435,20 @@ export function writeCheckRecord(projectDir: string, guard: string): void {
     if (match) model[match[1] as string] = sha256(read(rel));
   }
   const code = mapDigest({ [GUARD_FIXTURE.paths.src]: sha256(read(GUARD_FIXTURE.paths.src)) });
+  const modelDigest = mapDigest(model);
+  const faults: Record<string, string> = { model: modelDigest, code };
+  for (const rel of Object.keys(guardFixtureFiles())) {
+    if (rel.startsWith(`${GUARD_FIXTURE.paths.binding}/`) || rel.startsWith(`guards/${guard}/faults/`)) {
+      faults[`file ${rel}`] = sha256(read(rel));
+    }
+  }
   const record = {
     code: { sha256: code },
-    format: 1,
+    faults: { sha256: mapDigest(faults) },
+    format: 2,
     model: {
       proofs: GUARD_CHECK_VERSIONS.proofs,
-      sha256: mapDigest(model),
+      sha256: modelDigest,
       spex: GUARD_CHECK_VERSIONS.spex,
       tlc: GUARD_CHECK_VERSIONS.tlc,
     },
