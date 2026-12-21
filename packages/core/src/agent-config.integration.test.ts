@@ -211,7 +211,7 @@ test("settings-19: readiness takes each credential form, always names Claude and
       assert.deepEqual(map.get("codex")?.usedBy, [], entry.label);
       // The built-ins the config names no entry for compose on their
       // default bindings too (core-service-2).
-      assert.deepEqual(map.get("claude")?.usedBy, ["dev.coder (code.coder, review.coder, review.reviewer, branch.coder, decide.coder, pr.coder)"], entry.label);
+      assert.deepEqual(map.get("claude")?.usedBy, ["dev.coder (code.coder, review.coder, review.reviewer, decide.coder, branch.coder, pr.coder)"], entry.label);
       // The players those defaults name and the roster lacks stand in on
       // the Captain's block (core-service-2).
       assert.deepEqual(map.get("opencode")?.usedBy, ["captain", "dev.reviewer (decide.reviewer)", "dev.analyst (dev.analyst)", "dev.inspector (inspect.inspector)"], entry.label);

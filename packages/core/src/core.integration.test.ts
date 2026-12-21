@@ -1101,7 +1101,7 @@ test("CORE-23: readiness is adapter-keyed with positions and requirements", asyn
   // entries' first, then each built-in no entry binds, on its default
   // `dev.<role>` (core-service-2).
   assert.deepEqual(byAdapter.get("claude")?.usedBy, [
-    "dev.coder (code.coder, review.coder, branch.coder, decide.coder, pr.coder)",
+    "dev.coder (code.coder, review.coder, decide.coder, branch.coder, pr.coder)",
   ]);
   assert.equal(byAdapter.get("codex")?.ready, false);
   assert.match(byAdapter.get("codex")?.requirement ?? "", /OPENAI_API_KEY/);
@@ -1412,7 +1412,7 @@ test("CORE-28: scalar shorthands compose and share adapter entries", async () =>
     const coder = state.summary.players.find(
       (player) => player.id === "dev.coder",
     );
-    assert.deepEqual(coder?.boundBy, ["code.coder", "review.coder", "branch.coder", "decide.coder", "pr.coder"]);
+    assert.deepEqual(coder?.boundBy, ["code.coder", "review.coder", "decide.coder", "branch.coder", "pr.coder"]);
   }
 
   const readiness = await client.expectOk("readiness.get", {});
@@ -1424,7 +1424,7 @@ test("CORE-28: scalar shorthands compose and share adapter entries", async () =>
   assert.equal(claude[0].ready, true);
   assert.deepEqual(claude[0].usedBy, [
     "captain",
-    "dev.coder (code.coder, review.coder, branch.coder, decide.coder, pr.coder)",
+    "dev.coder (code.coder, review.coder, decide.coder, branch.coder, pr.coder)",
     "dev.analyst (dev.analyst)",
     "dev.inspector (inspect.inspector)",
   ]);
