@@ -904,13 +904,13 @@ The core shall build each `space.tree` level by reading one directory of the clo
 
 #### space-117
 
-When a project's placement selects a Space, the core shall name that Space as the environment's collaboration and Git-broker preference while preserving its explicit registry selection [[4]] and all existing locked package pins and source provenance, advancing only a lock digest that matched the manifest before this Space-only edit and leaving an already-stale, malformed or unreadable lock unchanged ([DR-168](../decisions/168-independent-package-registry.md)).
+When a project's placement selects a Space, the core shall leave both files unchanged on an earlier or newer environment format [[environments-60](environments.md#environments-60)] and otherwise name that Space as the environment's collaboration and Git-broker preference while preserving its explicit registry selection [[4]] and all existing locked package pins and source provenance, advancing only a lock digest that matched the manifest before this Space-only edit and leaving an already-stale, malformed or unreadable lock unchanged ([DR-168](../decisions/168-independent-package-registry.md)).
 
 ## Verification
 
 #### space-118
 
-When a real-core integration suite places a fresh project at a second signed-in Space, the suite shall assert the environment reports and records that Space for brokerage while retaining its public registry origin and every package pin, a previously current lock changing only its requests digest without a stale hint, and a previously stale lock remaining byte-identical and stale, and a malformed lock remaining byte-identical without blocking the Space binding [[space-117](#space-117)].
+When a real-core integration suite places a fresh project at a second signed-in Space, the suite shall assert the environment reports and records that Space for brokerage while retaining its public registry origin and every package pin, a previously current lock changing only its requests digest without a stale hint, and a previously stale lock remaining byte-identical and stale, a malformed lock remaining byte-identical without blocking the Space binding, and an earlier or newer lock leaving both inputs byte-identical [[space-117](#space-117)].
 
 #### space-116
 

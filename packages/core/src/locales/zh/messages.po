@@ -92,6 +92,16 @@ msgstr "（未知）"
 msgid "{cause} — Check the project requests, then run spex update."
 msgstr "{cause} — 请检查项目的规约包请求，然后运行 spex update。"
 
+#. The global lock is stale. Update is the control that resolves package requests.
+#: src/environments.ts
+msgid "{cause} — In Playbooks, choose Update."
+msgstr "{cause} — 请在“规程”中选择“更新”。"
+
+#. Lookup failed and the global inputs cannot be reset, for example a mixed pair of incompatible files.
+#: src/environments.ts
+msgid "{cause} — Repair the global environment files or update Spex."
+msgstr "{cause} — 请修复全局环境文件或更新 Spex。"
+
 #. Project requests need review. Both spex commands are literal CLI commands.
 #: src/environments.ts
 msgid "{cause} — Use spex migrate for format 2 package folders. Correct the requests, then run spex update."
@@ -159,6 +169,11 @@ msgstr "{file}：{reason}"
 #: src/authoring.ts
 msgid "{file}: damaged transcript after record {seq}"
 msgstr "{file}：记录 {seq} 之后的对话记录已损坏"
+
+#. Keep the CLI command spex migrate unchanged. The folder contains an older authoring package.
+#: src/drafts.ts
+msgid "{folder} uses format 2. Run spex migrate before editing or compiling this playbook."
+msgstr "{folder} 使用格式 2。请先运行 spex migrate，再编辑或编译此规程。"
 
 #. A package Git source failed without a recognized status; raw backing-host or unclassified stderr stays inside the core
 #: src/space.ts
@@ -1233,6 +1248,11 @@ msgstr "无法连接 {host}"
 msgid "Could not refresh Space projects; try again"
 msgstr "无法刷新 Space 项目，请重试"
 
+#. The global reset failed before installation. The cause comes from the library or filesystem.
+#: src/environments.ts
+msgid "Could not reset to built-in playbooks: {cause}"
+msgstr "无法重置为内置规程：{cause}"
+
 #. Storage diagnostic; Delete is the control's own name on the draft's row
 #: src/authoring.ts
 msgid "damaged transcript after record {seq}; the draft refuses everything but Delete"
@@ -1467,6 +1487,11 @@ msgstr "H1 标识符“{identifier}”与文件名“{basename}”不一致"
 #: src/compile.ts
 msgid "Install Node >= 23.6 first; slc runs on it."
 msgstr "请先安装 Node >= 23.6；slc 依赖它运行。"
+
+#. The installer skipped the named built-in releases but published the rest of the installation.
+#: src/environments.ts
+msgid "Installation finished without {releases}. Neither the built-ins nor the registry could supply this release."
+msgstr "安装已完成，但未安装 {releases}。内置资源和注册中心均无法提供这个版本。"
 
 #. Installing a project's packages failed and kept the files installed before; {cause} is the library's or the registry's own words. Retry is the control that runs it again
 #: src/environments.ts

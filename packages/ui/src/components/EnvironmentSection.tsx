@@ -755,7 +755,7 @@ export function EnvironmentSection({
                   type="button"
                   data-testid="environment-reset"
                   aria-describedby={resetWarningId}
-                  disabled={pending === "reset"}
+                  disabled={!connected || pending === "reset"}
                   onClick={() => act("reset")}
                   className={PRIMARY}
                 >

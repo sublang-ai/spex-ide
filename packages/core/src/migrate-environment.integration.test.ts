@@ -132,10 +132,24 @@ test("environments-51, storage-25, storage-24: a home whose project clones hold 
     await home.client.expectOk("environment.registry.set", { repository: key, origin: registry.url });
     await home.client.expectOk("environment.request", { repository: key, name: "acme/kit", request: { kind: "registry", version: "^1.0.0" }, wait: true });
   }
+  const incompatible: { input: "requests" | "lock"; key: string; folder: string; clone: string; files: ReturnType<typeof withoutSpace> }[] = [];
+  for (const input of ["requests", "lock"] as const) {
+    const folder = gitFolder(`earlier-${input}`);
+    const key = await pickAt(home, (await addFolder(home, folder)).key, host, `earlier-${input}`);
+    await environmentOf(home, key, (state) => installed(state, BUILTIN_PACKAGE_NAME));
+    incompatible.push({ input, key, folder, clone: clonePath(home.dataDir, key), files: withoutSpace(folder) });
+  }
   const folders = Object.fromEntries([one, two, three].map((key) => [key, (home.service as unknown as { store: { home: { folderOf(key: string): { path: string } | undefined } } }).store.home.folderOf(key)!.path]));
   const clones = Object.fromEntries([one, two, three].map((key) => [key, clonePath(home.dataDir, key)]));
   const own = ownClone(home.dataDir);
   await home.stop();
+
+  for (const entry of incompatible) {
+    entry.files[entry.input] = "format: 1\npackages: {}\n";
+    writeFileSync(join(entry.clone, "spex.yaml"), entry.files.requests);
+    writeFileSync(join(entry.clone, "spex.lock"), entry.files.lock);
+    for (const file of FILES) rmSync(join(entry.folder, file));
+  }
 
   // The former layout: each project's environment and installed trees in
   // its clone — the first's committed there and pushed to the host, as
@@ -224,6 +238,19 @@ test("environments-51, storage-25, storage-24: a home whose project clones hold 
   const missing = await home.client.expectOk("environment.get", { repository: three });
   assert.deepEqual([missing.pathRoot !== null && existsSync(missing.pathRoot), missing.packages], [false, []]);
 
+  // [storage-24] Earlier inputs move without conversion or a Space added,
+  // even where only the lock is incompatible with otherwise current requests.
+  const assertIncompatible = async (): Promise<void> => {
+    for (const entry of incompatible) {
+      const state = await environmentOf(home, entry.key, (value) => value.error !== null);
+      assert.match(state.error!, entry.input === "requests" ? /spex\.yaml format 1/ : /spex\.lock.*format 1/);
+      assert.deepEqual(state.packages, [], "refused inputs infer no installed packages");
+      assert.deepEqual(FILES.map((file) => readFileSync(join(entry.folder, file))), [Buffer.from(entry.files.requests), Buffer.from(entry.files.lock)], "the earlier pair moves byte-for-byte, with no Space added");
+      for (const file of FILES) assert.equal(existsSync(join(entry.clone, file)), false, `the earlier ${entry.input} clone holds no ${file}`);
+    }
+  };
+  await assertIncompatible();
+
   // [storage-24] The global records repository keeps its two files, naming the
   // instance its own repository's remote names, its trees under .spex/.
   const ownState = await environmentOf(home, HOST_OWN, (state) => installed(state, BUILTIN_PACKAGE_NAME));
@@ -238,7 +265,7 @@ test("environments-51, storage-25, storage-24: a home whose project clones hold 
   let receipts = environmentReceipts(home);
   assert.equal(receipts.length, 1, "one receipt");
   assert.equal(receipts[0]!.complete, true);
-  assert.deepEqual(receipts[0]!.steps.map((entry) => [entry.step, entry.key, entry.outcome]).sort(), [["own", HOST_OWN, "own"], ["project", one, "moved"], ["project", two, "folder"]].sort());
+  assert.deepEqual(receipts[0]!.steps.map((entry) => [entry.step, entry.key, entry.outcome]).sort(), [["own", HOST_OWN, "own"], ["project", one, "moved"], ["project", two, "folder"], ...incompatible.map((entry) => ["project", entry.key, "moved"])].sort());
 
   // [storage-24] A restart repeats nothing.
   const settled = [folders[one]!, folders[two]!, own].map((root) => FILES.map((file) => readFileSync(join(root, file), "utf8")));
@@ -250,6 +277,7 @@ test("environments-51, storage-25, storage-24: a home whose project clones hold 
   assert.equal(JSON.stringify(environmentReceipts(home)), receiptBefore, "the receipt is as it was");
   assert.deepEqual([folders[one]!, folders[two]!, own].map((root) => FILES.map((file) => readFileSync(join(root, file), "utf8"))), settled, "no file moved again");
   assert.ok(existsSync(join(clones[three]!, "spex.yaml")), "the third's clone still keeps its files");
+  await assertIncompatible();
 
   // [storage-24] The third's folder paired: its move runs then, its
   // tree, whose record matches no lock, deleted and the lock installed

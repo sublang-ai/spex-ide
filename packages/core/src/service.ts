@@ -1024,7 +1024,7 @@ export class CoreService {
    * file presence that establish availability, then each requested
    * module entry's full version — a missing one as absent, so its repair
    * is a change (DR-111). Other files' bytes are not recorded. */
-  private modulesRead(projectId: string | null, inputs: ConfigInputs): PlaybookModules {
+  private modulesRead(projectId: string | null, inputs: ConfigInputs, forSession = false): PlaybookModules {
     const keys = [...new Set([...(projectId === null ? [] : [projectId]), this.store.home.own()])];
     for (const key of keys) {
       if (this.store.repository(key)) {
@@ -1055,7 +1055,7 @@ export class CoreService {
         }
       }
     }
-    const modules = this.modules(projectId);
+    const modules = this.environments.modulesFor(projectId, forSession);
     for (const location of modules.placed?.() ?? []) {
       if (location.present) inputs.set(location.module, inputVersion(location.module));
     }
@@ -1717,7 +1717,7 @@ export class CoreService {
    */
   private async composedFor(projectId: string): Promise<ComposedConfig> {
     await this.settledConfig();
-    return this.composeProject(projectId, true);
+    return this.composeProject(projectId, { ready: true, forSession: true });
   }
 
   /** A selected folder's option context, guarded until its write or
@@ -1737,7 +1737,7 @@ export class CoreService {
    * when it settles (environments-17). The files are read after that
    * wait and checked after composing: one changed meanwhile composes
    * once more, then the caller is refused to retry (DR-111). */
-  private async composeProject(projectId: string, ready: boolean, observedInputs?: ConfigInputs): Promise<ComposedConfig> {
+  private async composeProject(projectId: string, { ready, forSession = false }: { ready: boolean; forSession?: boolean }, observedInputs?: ConfigInputs): Promise<ComposedConfig> {
     const own = (): ComposedConfig => {
       if (this.configState.status !== "valid" || !this.composed) {
         throw new CoreError("invalid_config", this.configRefusal());
@@ -1759,7 +1759,7 @@ export class CoreService {
       const current = this.store.repository(projectId);
       if (!current) throw noProject(projectId);
       let result: { composed: ComposedConfig } | { error: unknown };
-      try { result = { composed: await this.composeProjectOnce(current.configPath, projectId, inputs) }; }
+      try { result = { composed: await this.composeProjectOnce(current.configPath, projectId, inputs, forSession) }; }
       catch (error) { result = { error }; }
       const changed = changedInput(inputs);
       if (changed === undefined) {
@@ -1773,7 +1773,7 @@ export class CoreService {
 
   /** One read and composition of a project's configuration, recording
    * each file read in `inputs`. */
-  private async composeProjectOnce(projectPath: string, projectId: string, inputs: ConfigInputs): Promise<ComposedConfig> {
+  private async composeProjectOnce(projectPath: string, projectId: string, inputs: ConfigInputs, forSession: boolean): Promise<ComposedConfig> {
     let file = this.configPath;
     const cause = (error: unknown): CoreError => new CoreError("invalid_config", i18n._({
       id: "{file}: {reason}", comment: "A storage fault as one line: the file, then the reason — itself a message",
@@ -1800,7 +1800,7 @@ export class CoreService {
     await this.environments.prepareForUse(projectId);
     try {
       return await composeConfig(ownTop, this.options.loadModule, this.configPath, {
-        modules: this.modulesRead(projectId, inputs),
+        modules: this.modulesRead(projectId, inputs, forSession),
         ...(file === projectPath && resolve(projectPath) !== resolve(this.configPath) ? { project: { top: projectTop, path: projectPath } } : {}),
         cwd: this.store.getProject(projectId)?.path,
       });
@@ -1821,7 +1821,7 @@ export class CoreService {
     if (!repository) throw noProject(projectId);
     try {
       const inputs = this.configInputs;
-      const composed = await this.composeProject(projectId, ready);
+      const composed = await this.composeProject(projectId, { ready });
       // The global config state, its notifications and theme, as its files
       // still stand after composing.
       const changed = this.cacheChanged(inputs);
@@ -1903,7 +1903,7 @@ export class CoreService {
           try {
             let configuration = configurations.get(session.projectId);
             if (!configuration) {
-              configuration = this.composeProject(session.projectId, false, inputs);
+              configuration = this.composeProject(session.projectId, { ready: false, forSession: true }, inputs);
               configurations.set(session.projectId, configuration);
             }
             const project = this.store.getProject(session.projectId);
@@ -3676,7 +3676,7 @@ export class CoreService {
         this.environments.use(command.repository);
         return this.environments.state(command.repository);
       case "environment.reset":
-        await this.environments.reset(command.repository);
+        this.environments.reset(command.repository);
         return { accepted: true };
       case "environment.request": {
         // A dry run replies what the request would take and writes
@@ -3801,7 +3801,7 @@ export class CoreService {
     let composed: ComposedConfig | undefined;
     try {
       await this.settledConfig();
-      composed = projectRepository ? await this.composeProject(projectRepository.key, false) : this.composed;
+      composed = projectRepository ? await this.composeProject(projectRepository.key, { ready: false }) : this.composed;
     } catch (error) {
       if (error instanceof CoreError && error.code === "conflict") throw error;
       composed = undefined;

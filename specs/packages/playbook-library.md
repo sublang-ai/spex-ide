@@ -26,12 +26,12 @@ When a project's Playbooks tab is shown, the tab shall list every playbook that 
 
 #### playbook-library-122
 
-When the Playbooks surface is shown — the rail's Playbooks entry [[run-view-67](run-view.md#run-view-67)] — the surface shall list every spec package the global environment requests, each it requires beneath the one that required it [[environments-14](environments.md#environments-14)], each as the Packages tab's row reads it, with its overflow [[playbook-library-92](#playbook-library-92)] [[playbook-library-113](#playbook-library-113)], and beneath it the playbooks it places, each as the project tab lists it [[playbook-library-1](#playbook-library-1)], under a header carrying the global environment's registry and the account there [[playbook-library-119](#playbook-library-119)] and "Add…" as the Packages tab offers it [[playbook-library-92](#playbook-library-92)], followed by the Authoring section [[playbook-library-50](#playbook-library-50)] and "New playbook" [[playbook-library-51](#playbook-library-51)] ([DR-176](../decisions/176-global-playbooks-and-a-placed-playbook-runs.md)):
+When the Playbooks surface is shown — the rail's Playbooks entry [[run-view-67](run-view.md#run-view-67)] — the surface shall present the global environment in one of these layouts, listing no project's playbook and naming no project ([DR-176](../decisions/176-global-playbooks-and-a-placed-playbook-runs.md), [DR-267](../decisions/267-adopting-spec-package-format-3.md)):
 
-- ✎ on a role edits the global entry [[playbook-library-4](#playbook-library-4)], and every act on the surface writes the global config or the global environment;
-- the surface lists no project's playbook and names no project;
-- while the global environment is readable and requests no package, the list reads "No playbooks yet" above "Add…".
-- Only while the global environment qualifies for reset [[playbook-library-129](#playbook-library-129)], even if its inputs prevent configuration loading, the surface shows “Reset to built-in playbooks” beside the library’s refusal, warning that this replaces all global package requests and the lock.
+| Global environment | Layout |
+| --- | --- |
+| Eligible for reset [[playbook-library-129](#playbook-library-129)] | The registry and account header [[playbook-library-119](#playbook-library-119)], the library's refusal, a warning that reset replaces all global package requests and the lock, and one package action, “Reset to built-in playbooks”, disabled while disconnected; no Add, Authoring or New playbook, even when configuration is unavailable |
+| Otherwise | Every requested spec package with its dependencies beneath it [[environments-14](environments.md#environments-14)], the Packages tab's rows and overflow [[playbook-library-92](#playbook-library-92)] [[playbook-library-113](#playbook-library-113)], and each package's playbooks beneath it as the project tab lists them [[playbook-library-1](#playbook-library-1)]; a header carrying the global registry and account [[playbook-library-119](#playbook-library-119)] and “Add…” [[playbook-library-92](#playbook-library-92)]; then Authoring [[playbook-library-50](#playbook-library-50)] and “New playbook” [[playbook-library-51](#playbook-library-51)]; ✎ edits the global role entry [[playbook-library-4](#playbook-library-4)], every act writes the global config or environment, and a readable environment requesting nothing reads “No playbooks yet” above “Add…” |
 
 #### playbook-library-129
 
@@ -39,7 +39,7 @@ When a client requests `environment.reset` for a repository, the core shall rese
 
 - Recheck eligibility and refuse a project, a current environment or an unrelated error, including a newer format, without writing.
 - Resolve the fresh home’s format 2 requests for the shipped built-ins alone [[environments-11](environments.md#environments-11)] before replacing either file, preserving both on resolution failure.
-- Write the requests and their format 2 lock under the versions read, install the shipped release offline [[environments-60](environments.md#environments-60)] and announce the resulting state [[environments-14](environments.md#environments-14)].
+- Write the requests and their format 2 lock under the versions read, then reply `{ accepted: true }` without awaiting the shipped release's offline installation as `environment.install` does [[environments-60](environments.md#environments-60)], reporting the outcome through environment state [[environments-14](environments.md#environments-14)].
 
 #### playbook-library-128
 
@@ -172,7 +172,7 @@ When a compiler or packaging job is asked for a playbook artifact's folder while
 
 #### playbook-library-50
 
-When a project's Playbooks tab or the Playbooks surface is shown, it shall list every authoring session of that project, or of the global environment [[core-service-96](core-service.md#core-service-96)], [[playbook-library-70](#playbook-library-70)] in an "Authoring" section after the playbooks, each row carrying the playbook id, its state chip, the age of its last activity, and an "Open" control ([DR-058](../decisions/058-chat-assisted-playbook-authoring.md)):
+When a project's Playbooks tab or the Playbooks surface's ordinary layout [[playbook-library-122](#playbook-library-122)] is shown, it shall list every authoring session of that project, or of the global environment [[core-service-96](core-service.md#core-service-96)], [[playbook-library-70](#playbook-library-70)] in an "Authoring" section after the playbooks, each row carrying the playbook id, its state chip, the age of its last activity, and an "Open" control ([DR-058](../decisions/058-chat-assisted-playbook-authoring.md)):
 
 - the chip reads "No source", "Draft", "Compiling", "Failed", "Interrupted", "Compiled", "Changed", or "Added" — the failed phase and the compile's age in its title, never in the chip ([DR-041](../decisions/041-chrome-that-fits.md) §9);
 - a session whose spec package folder is gone from its environment's folder reads "Source missing" and offers only Delete;
@@ -622,10 +622,11 @@ When an authoring session's playbook is added, the Add path shall re-package the
 
 #### playbook-library-70
 
-When an authoring session is created, opened, written, recorded, listed, or deleted, the authoring store shall keep the spec package under development in the working folder [[environments-10](environments.md#environments-10)] and the session's state, queue, and transcript in the project's spex repository [[storage-23](storage.md#storage-23)], read from their files at each use and written atomically under the version read or appended under the home lease [[storage-14](storage.md#storage-14)]:
+When an authoring package or its session is used, the authoring store shall apply these cases, keeping the spec package under development in the working folder [[environments-10](environments.md#environments-10)] and the session's state, queue, and transcript in the project's spex repository [[storage-23](storage.md#storage-23)], read from their files at each use and written atomically under the version read or appended under the home lease [[storage-14](storage.md#storage-14)]:
 
 | Case | Behavior |
 | --- | --- |
+| format 2 package | Refuse creation, writes and compilation, including a one-shot compile, before creating or changing files or starting the compiler, naming the package and `spex migrate`; list or open an existing session with that diagnostic, leaving the package alone and compatible sibling sessions available |
 | create | make `<working folder>/spex-packages/<org>/<id>/` [[environments-10](environments.md#environments-10)], `<org>` as the creation names it or `local` when omitted, with, where the folder holds none, `meta.yaml` — `format: 3`, `org` as the creation names it or `local` when omitted, `license` only where explicitly supplied [[playbook-library-51](#playbook-library-51)], `name` `<id>`, version `0.1.0`, `description` "The `<id>` playbook", and `main: [playbooks/<id>]` without a playbook language — and its `playbooks/<id>/` folder, plus `authoring/<id>.json` in the clone with a fresh instance. Preserve existing metadata when adopting a folder [[playbook-library-51](#playbook-library-51)]. Choose the session's language from the project's authoring language where the working folder's `specs/meta.md` declares one by its marker line [[meta-27](../meta.md#meta-27)], else the home's interface language [[core-service-108](core-service.md#core-service-108)], recorded in the session file [[storage-23](storage.md#storage-23)] for source prose and prompts alone. Refuse an id a playbook of either environment or an authoring session of any project holds, and, leaving it in place, a transcript of that id standing in the clone without its session file |
 | open | serve the state, the source with its version token, and the stored records after a given sequence, then stream new ones |
 | write source | replace `<id>.md` atomically under the token, whatever runs beside it |
@@ -786,12 +787,12 @@ Where a scratch home's global environment requests the built-in spec package, at
 
 #### playbook-library-130
 
-When the integration suite opens Playbooks through a real core on an offline scratch home with format 1 global requests and lock, it shall verify the reset in one flow:
+When the integration suite exercises reset through a real core on offline scratch homes with refused environment inputs, it shall verify these cases:
 
-- Startup leaves both files byte-identical and offers no global playbook [[playbook-library-129](#playbook-library-129)].
-  The surface shows the refusal, the consequence and one “Reset to built-in playbooks” action [[playbook-library-122](#playbook-library-122)].
-- Activating it replaces the pair with format 2 files for the shipped release alone and makes its playbooks runnable [[playbook-library-129](#playbook-library-129)].
+- Format 1 global requests and lock remain byte-identical at startup, with no global playbook offered [[playbook-library-129](#playbook-library-129)]; the surface keeps its registry and account header and shows the refusal, the consequence and one reset action, without Add, Authoring or New playbook even with configuration unavailable, and disables reset while disconnected [[playbook-library-122](#playbook-library-122)].
+- Activating reset replaces the pair with format 2 files for the shipped release alone and replies accepted without awaiting installation, whose reported success makes its playbooks runnable [[playbook-library-129](#playbook-library-129)].
 - The action disappears [[playbook-library-122](#playbook-library-122)] and repeating the command against the current home is refused without writing [[playbook-library-129](#playbook-library-129)].
+- A project reset is refused with both inputs unchanged, and a shipped seed that cannot resolve replaces neither global input [[playbook-library-129](#playbook-library-129)].
 
 ### Binding Coverage
 
@@ -872,7 +873,7 @@ Where the core runs with the scripted fake adapter and a stub `slc` emitting a t
 
 #### playbook-library-102
 
-Where the core runs with the scripted fake adapter, when authoring sessions are created and one message sent to each, the test suite shall assert as an explicit case matrix the session file's `language`, its playbook folder `playbooks/<id>/` and source path, a new manifest's format 3 and `main: [playbooks/<id>]` without a playbook language, and adopted metadata unchanged [[playbook-library-70](#playbook-library-70)], and the first prompt naming the session's language, with the words kept in English, the lead-in "in quotes (`>`)" among them, for a language other than English alone, and the one-word role name rule, a step's three repository effects, a prompt carrying only its role's own step and a prompt's text standing in the source's order in every case [[playbook-library-65](#playbook-library-65)]:
+Where the core runs with the scripted fake adapter, when the suite exercises authoring creation, language selection and format 2 refusal cases, the test suite shall assert as an explicit case matrix the session file's `language`, its playbook folder `playbooks/<id>/` and source path, a new manifest's format 3 and `main: [playbooks/<id>]` without a playbook language, and adopted metadata unchanged [[playbook-library-70](#playbook-library-70)], and the first prompt naming the session's language, with the words kept in English, the lead-in "in quotes (`>`)" among them, for a language other than English alone, and the one-word role name rule, a step's three repository effects, a prompt carrying only its role's own step and a prompt's text standing in the source's order in every case [[playbook-library-65](#playbook-library-65)]:
 
 | Project | Home | Language |
 | --- | --- | --- |
@@ -882,6 +883,7 @@ Where the core runs with the scripted fake adapter, when authoring sessions are 
 | a folder brought in with existing metadata and no project marker | `en` | `en`, the `meta.yaml` unchanged |
 
 - a session created on a `zh` home keeps its recorded language after the home's language changes [[playbook-library-70](#playbook-library-70)].
+- a format 2 package refuses creation, source and session writes, session compilation and a one-shot compile with `spex migrate` before any file changes or compiler start; its existing session lists and opens with that diagnostic, its package is unchanged, and a compatible sibling session remains usable [[playbook-library-70](#playbook-library-70)].
 
 #### playbook-library-104
 

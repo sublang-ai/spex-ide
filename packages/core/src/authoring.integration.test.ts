@@ -1304,6 +1304,63 @@ test("playbook-library-102: a session takes its project's, else the home's langu
   await harness.service.stop();
 });
 
+test("playbook-library-102: a format 2 authoring package requires spex migrate without changing its files", async (t) => {
+  const harness = await startHarness({ script: {}, slc: stubSlcSource("['Helper']") });
+  const { dir, projectId, clone } = harness;
+  const client = new Client(harness.service.port());
+  t.after(async () => { client.close(); await harness.service.stop(); });
+  await client.open();
+  await client.expectOk("draft.create", { projectId, draftId: "legacy", ...NEW_PACKAGE });
+  const packageDir = join(dir, "project", "spex-packages", "acme", "legacy");
+  const artifactDir = join(packageDir, "playbooks", "legacy");
+  const legacyDir = join(packageDir, "playbooks", "en", "legacy");
+  const manifestFile = join(packageDir, "meta.yaml");
+  const sourceFile = join(legacyDir, "legacy.md");
+  const manifest = "format: 2\norg: acme\nname: legacy\nversion: 0.1.0\ndescription: The legacy playbook\nlicense: MIT\nartifacts:\n  legacy:\n    kind: playbook\n    language: en\n";
+  const source = "# Legacy\n\nRoles:\n\n- Helper\n";
+  // Reproduce a released IDE package without leaving a format 3 artifact folder.
+  rmSync(artifactDir, { recursive: true });
+  mkdirSync(legacyDir, { recursive: true });
+  writeFileSync(manifestFile, manifest);
+  writeFileSync(sourceFile, source);
+  const recordFile = authoringFiles(clone, "legacy").record;
+  const record = readFileSync(recordFile, "utf8");
+  rmSync(recordFile);
+  const create = await client.expectError("draft.create", { projectId, draftId: "legacy", ...NEW_PACKAGE }, "invalid_request");
+  assert.match(create.message, /spex migrate/);
+  assert.equal(existsSync(recordFile), false, "refused adoption creates no session");
+  writeFileSync(recordFile, record);
+
+  const listed = await client.expectOk("draft.list", {});
+  assert.match(listed.find((draft) => draft.id === "legacy")?.diagnostic ?? "", /spex migrate/);
+  const opened = await client.expectOk("draft.open", { projectId, draftId: "legacy" });
+  assert.match(opened.draft.diagnostic ?? "", /spex migrate/);
+  const write = await client.expectError("draft.source.write", { projectId, draftId: "legacy", content: "# Replacement\n" }, "invalid_request");
+  assert.match(write.message, /spex migrate/);
+  const compile = await client.expectError("draft.compile", { projectId, draftId: "legacy" }, "invalid_request");
+  assert.match(compile.message, /spex migrate/);
+  const send = await client.expectError("draft.send", { projectId, draftId: "legacy", text: "Revise this" }, "invalid_request");
+  assert.match(send.message, /spex migrate/);
+  const oneShot = await client.expectError("compile.run", {
+    projectId, playbookId: "legacy", sourceText: source, roles: ["Helper"],
+    command: "legacy", intent: "a legacy workflow", bindings: { Helper: "dev.coder" },
+  }, "invalid_request");
+  assert.match(oneShot.message, /spex migrate/);
+  assert.equal(existsSync(artifactDir), false, "no language-free artifact folder was created");
+  assert.equal(existsSync(join(artifactDir, "legacy.md")), false, "no language-free source was created");
+  assert.equal(readFileSync(manifestFile, "utf8"), manifest, "the original manifest is unchanged");
+  assert.equal(readFileSync(sourceFile, "utf8"), source, "the original source is unchanged");
+  assert.equal(readFileSync(recordFile, "utf8"), record, "the session is unchanged");
+  assert.equal(harness.slcCalls.length, 0, "no refused request started the compiler");
+  assert.equal(harness.stats.runs.length, 0, "the refused message started no agent");
+
+  await client.expectOk("draft.create", { projectId, draftId: "compatible", ...NEW_PACKAGE });
+  await client.expectOk("draft.source.write", { projectId, draftId: "compatible", content: source });
+  const sibling = await client.expectOk("draft.open", { projectId, draftId: "compatible" });
+  assert.equal(sibling.draft.diagnostic, undefined, "the compatible sibling opens normally");
+  assert.equal(sibling.source?.markdown, source, "the compatible sibling remains writable");
+});
+
 // ---------------------------------------------------------------------------
 // playbook-library-104: a new playbook's org and license
 // ---------------------------------------------------------------------------

@@ -6,7 +6,8 @@
 ## Status
 
 Decision recorded on 2026-12-21.
-Tasks 1–6 complete. Independent review, full validation and merge pending.
+Tasks 1–6 complete.
+Independent review, full validation and merge pending.
 
 ## Intent
 

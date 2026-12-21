@@ -5765,7 +5765,7 @@ test("playbook-library-32: compile.run binds derived roles however the form case
   // (environments-10, playbook-library-69).
   const otherOrg = join(harness.projectDir, "spex-packages", "aaa", "pair");
   mkdirSync(otherOrg, { recursive: true });
-  writeFileSync(join(otherOrg, "meta.yaml"), "format: 3\norg: aaa\nname: pair\nversion: 1.0.0\nmain: []\n");
+  writeFileSync(join(otherOrg, "meta.yaml"), "format: 3\norg: aaa\nname: pair\nversion: 1.0.0\ndescription: Pair\nmain: [playbooks/pair]\n");
   // The form keys one binding as the role reads and one lowercased;
   // both must land on the derived ids. The compile writes the spec
   // package under development in the project's working folder and

@@ -92,6 +92,16 @@ msgstr "(unknown)"
 msgid "{cause} — Check the project requests, then run spex update."
 msgstr "{cause} — Check the project requests, then run spex update."
 
+#. The global lock is stale. Update is the control that resolves package requests.
+#: src/environments.ts
+msgid "{cause} — In Playbooks, choose Update."
+msgstr "{cause} — In Playbooks, choose Update."
+
+#. Lookup failed and the global inputs cannot be reset, for example a mixed pair of incompatible files.
+#: src/environments.ts
+msgid "{cause} — Repair the global environment files or update Spex."
+msgstr "{cause} — Repair the global environment files or update Spex."
+
 #. Project requests need review. Both spex commands are literal CLI commands.
 #: src/environments.ts
 msgid "{cause} — Use spex migrate for format 2 package folders. Correct the requests, then run spex update."
@@ -159,6 +169,11 @@ msgstr "{file}: {reason}"
 #: src/authoring.ts
 msgid "{file}: damaged transcript after record {seq}"
 msgstr "{file}: damaged transcript after record {seq}"
+
+#. Keep the CLI command spex migrate unchanged. The folder contains an older authoring package.
+#: src/drafts.ts
+msgid "{folder} uses format 2. Run spex migrate before editing or compiling this playbook."
+msgstr "{folder} uses format 2. Run spex migrate before editing or compiling this playbook."
 
 #. A package Git source failed without a recognized status; raw backing-host or unclassified stderr stays inside the core
 #: src/space.ts
@@ -1233,6 +1248,11 @@ msgstr "Could not reach {host}"
 msgid "Could not refresh Space projects; try again"
 msgstr "Could not refresh Space projects; try again"
 
+#. The global reset failed before installation. The cause comes from the library or filesystem.
+#: src/environments.ts
+msgid "Could not reset to built-in playbooks: {cause}"
+msgstr "Could not reset to built-in playbooks: {cause}"
+
 #. Storage diagnostic; Delete is the control's own name on the draft's row
 #: src/authoring.ts
 msgid "damaged transcript after record {seq}; the draft refuses everything but Delete"
@@ -1467,6 +1487,11 @@ msgstr "H1 identifier \"{identifier}\" disagrees with basename \"{basename}\""
 #: src/compile.ts
 msgid "Install Node >= 23.6 first; slc runs on it."
 msgstr "Install Node >= 23.6 first; slc runs on it."
+
+#. The installer skipped the named built-in releases but published the rest of the installation.
+#: src/environments.ts
+msgid "Installation finished without {releases}. Neither the built-ins nor the registry could supply this release."
+msgstr "Installation finished without {releases}. Neither the built-ins nor the registry could supply this release."
 
 #. Installing a project's packages failed and kept the files installed before; {cause} is the library's or the registry's own words. Retry is the control that runs it again
 #: src/environments.ts

@@ -34,7 +34,7 @@ import { basename, dirname, join } from "node:path";
 import { stringify as stringifyYaml } from "yaml";
 
 import { knownFormat, StorageFormatError, type StorageDiagnostic } from "./app-storage.js";
-import { isLanguageTag } from "@sublang/spex/environment";
+import { isLanguageTag, parseManifestText } from "@sublang/spex/environment";
 import type { RegistryOrg } from "@sublang/spex/environment";
 import { mediaAttachmentsSchema, UUID_PATTERN, type MessageContent } from "./protocol.js";
 import { i18n } from "./i18n.js";
@@ -397,9 +397,28 @@ export interface NewPackageFields {
   license?: string;
 }
 
+/** A released draft may still store its source under a language folder. */
+export function authoringPackage(dir: string | null) {
+  if (!dir) return {};
+  let text: string;
+  try { text = readFileSync(join(dir, "meta.yaml"), "utf8"); }
+  catch { return {}; }
+  const { manifest, issues } = parseManifestText(text);
+  if (issues.some((issue) => issue.rule === "format" && issue.format === 2)) {
+    return { reason: i18n._({
+      id: "{folder} uses format 2. Run spex migrate before editing or compiling this playbook.",
+      comment: "Keep the CLI command spex migrate unchanged. The folder contains an older authoring package.",
+      values: { folder: dir },
+    }) };
+  }
+  return { manifest };
+}
+
 /** Drafts and one-shot compiles use the same package layout. Keep an
  * adopted manifest, even one created concurrently (playbook-library-70). */
 export function prepareAuthoringPackage(dir: string, id: string, fields: NewPackageFields): string {
+  const { reason } = authoringPackage(dir);
+  if (reason) throw new StorageFormatError(join(dir, "meta.yaml"), reason);
   const libraryDir = join(dir, "playbooks");
   mkdirSync(join(libraryDir, id), { recursive: true });
   const manifest = stringifyYaml({

@@ -33,8 +33,7 @@ import { stripLeadingComments } from "./artifacts.js";
 import { ArtifactFolderBusy, compilePlaybook, compilerAgentOf, unpackedPath, type CompileResult, type CompilerAgent, type LineSpawner, type ToolchainRuntime } from "./compile.js";
 import { subagentTuningOf, type ComposedConfig, type ResolvedAgent } from "./config.js";
 import { parseDirectives, type MalformedBlock } from "./directives.js";
-import { DraftChangedError, DraftStore, legacyInstance, sessionLanguage, type NewPackageFields, type StoredDraft, type StoredDraftCompile } from "./drafts.js";
-import { parseManifestText } from "@sublang/spex/environment";
+import { DraftChangedError, DraftStore, authoringPackage, legacyInstance, sessionLanguage, type NewPackageFields, type StoredDraft, type StoredDraftCompile } from "./drafts.js";
 import { i18n } from "./i18n.js";
 import type { ApplicationMedia, AssetPlace } from "./media.js";
 import type {
@@ -679,8 +678,8 @@ export class AuthorManager {
     const id = draft.id;
     const live = this.liveOf(draft.instance);
     // The transcript's state is part of the draft's, read as it stands.
-    const damaged = this.transcriptDamage(id)?.message;
     const dir = this.drafts.draftDir(id);
+    const damaged = this.transcriptDamage(id)?.message;
     const dirExists = dir !== null && existsSync(dir);
     const source = dirExists ? this.drafts.readSource(id) : undefined;
     const activity = this.activity(id, draft.instance);
@@ -726,18 +725,12 @@ export class AuthorManager {
   /** Where the session's spec package stands (playbook-library-52,
    * -56, -70): its name as its manifest gives it, its folder and its
    * source relative to the working folder. */
-  private packageFields(id: string, packagePath: string, dir: string | null): Pick<DraftInfo, "package" | "packageLicense" | "packagePath" | "sourcePath"> {
-    let name: string | undefined;
-    let license: string | undefined;
-    if (dir !== null) {
-      try {
-        const manifest = parseManifestText(readFileSync(join(dir, "meta.yaml"), "utf8")).manifest;
-        if (manifest) { name = `${manifest.org}/${manifest.name}`; license = manifest.license; }
-      } catch { /* a folder without a readable manifest names none */ }
-    }
+  private packageFields(id: string, packagePath: string, dir: string | null): Pick<DraftInfo, "package" | "packageLicense" | "packagePath" | "sourcePath" | "diagnostic"> {
+    const { manifest, reason } = authoringPackage(dir);
     return {
-      ...(name ? { package: name } : {}),
-      ...(license !== undefined ? { packageLicense: license } : {}),
+      ...(reason ? { diagnostic: reason } : {}),
+      ...(manifest ? { package: `${manifest.org}/${manifest.name}` } : {}),
+      ...(manifest?.license !== undefined ? { packageLicense: manifest.license } : {}),
       packagePath,
       sourcePath: [packagePath, "playbooks", id, `${id}.md`].join("/"),
     };
@@ -821,6 +814,8 @@ export class AuthorManager {
 
   /** A damaged transcript blocks the draft (playbook-library-70). */
   private assertReadable(id: string): void {
+    const { reason } = authoringPackage(this.drafts.draftDir(id));
+    if (reason) throw new CoreError("invalid_request", reason);
     const damaged = this.transcriptDamage(id)?.message;
     if (damaged) {
       throw new CoreError(
@@ -1785,10 +1780,10 @@ export class AuthorManager {
    */
   beginCompile(id: string, instance: string, by: "boss" | "agent"): { ok: true; done: Promise<CompileSettled> } | { ok: false; code: CoreError["code"]; message: string } {
     const live = this.liveOf(instance);
-    const damaged = this.transcriptDamage(id)?.message;
+    const packageDir = this.drafts.draftDir(id);
+    const damaged = this.transcriptDamage(id)?.message ?? authoringPackage(packageDir).reason;
     if (damaged) return { ok: false, code: "invalid_request", message: damaged };
     const sourcePath = this.drafts.sourcePath(id);
-    const packageDir = this.drafts.draftDir(id);
     if (sourcePath === null || packageDir === null || !existsSync(sourcePath)) {
       return {
         ok: false,

@@ -198,6 +198,21 @@ afterEach(() => {
 });
 
 describe("playbook-library-94: each heading and its rows", () => {
+  test("the global reset waits while disconnected and becomes enabled once connected", async () => {
+    environments[OWN_KEY] = {
+      ...environments[OWN_KEY]!,
+      error: "Unsupported requests format 1.",
+      resetAvailable: true,
+    };
+    seed({ connection: "closed", environments });
+    render(<EnvironmentSection repository={OWN_KEY} />);
+    const reset = globalSection().getByTestId("environment-reset") as HTMLButtonElement;
+    expect(reset.disabled).toBe(true);
+    expect(commandMock).not.toHaveBeenCalledWith("environment.reset", expect.anything());
+    act(() => useAppStore.setState({ connection: "open" }));
+    await vi.waitFor(() => expect(reset.disabled).toBe(false));
+  });
+
   test("a project's earlier-format refusal retains its CLI guidance and offers no global reset", async () => {
     const refusal = "Unsupported requests format 1. Run spex migrate for a format 2 package folder, or correct the requests and run spex update.";
     environments[PROJECT_ID] = {

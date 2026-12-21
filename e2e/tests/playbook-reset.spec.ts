@@ -12,6 +12,7 @@ test.use({ appOptions: { project: true, host: { registry: true }, independentReg
 
 test("playbook-library-130: explicitly reset an earlier global environment offline", async ({ page, app }) => {
   test.setTimeout(120_000);
+  await app.core.command("draft.create", { projectId: app.ownKey, draftId: "reset-draft", org: "acme", license: "MIT" });
   await app.stop();
   const root = clonePath(app.dataDir, app.ownKey);
   const requestsPath = join(root, "spex.yaml");
@@ -33,6 +34,9 @@ test("playbook-library-130: explicitly reset an earlier global environment offli
   await expect(surface.getByTestId("environment-reset-warning")).toHaveText("Replaces all global package requests and the lock.");
   const reset = surface.getByRole("button", { name: "Reset to built-in playbooks", exact: true });
   await expect(reset).toHaveCount(1);
+  await expect(surface.getByTestId("add-open")).toHaveCount(0);
+  await expect(surface.getByTestId("drafts-section")).toHaveCount(0);
+  await expect(surface.getByTestId("new-playbook")).toHaveCount(0);
   await expect(surface.getByTestId(/^playbook-card-/)).toHaveCount(0);
   expect((await app.core.command("library.builtins", {})).builtins).toEqual([]);
   expect(readFileSync(requestsPath, "utf8")).toBe(earlierRequests);
@@ -42,6 +46,10 @@ test("playbook-library-130: explicitly reset an earlier global environment offli
   await expect(reset).toHaveCount(0);
   await expect(surface.getByTestId("environment-error")).toHaveCount(0);
   await expect(surface.getByTestId("playbook-card-dev")).toBeVisible();
+  await expect(surface.getByTestId("add-open")).toBeVisible();
+  await expect(surface.getByTestId("drafts-section")).toContainText("reset-draft");
+  await expect(surface.getByRole("heading", { name: "Authoring", exact: true })).toBeVisible();
+  await expect(surface.getByTestId("new-playbook")).toBeVisible();
   const shipped = builtinPackage().version;
   expect(parse(readFileSync(requestsPath, "utf8"))).toEqual({
     format: 2,

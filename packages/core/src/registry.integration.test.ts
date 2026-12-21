@@ -124,10 +124,14 @@ test("core-service-144: a standalone core signed into a private Space installs c
     await makeRelease(folder, { format: 3, org, name: "guide", version: "1.0.0", description: "A guide", license: "MIT", main: [`skills/${org}-guide`] }, { [`skills/${org}-guide/SKILL.md`]: `---\nname: ${org}-guide\ndescription: A guide\n---\nUse it.\n` });
     await publishRelease(registry.publisher(org), folder);
   }
+  let forbid = false;
   registry.script.setPrivate("private", [publicHost.url]);
   registry.script.setOrgs(publicHost.url, [{ name: "private", path: "private", role: "Owner" }, { name: "other", path: "other", role: "Owner" }]);
   const registryFetch: typeof fetch = (input, init) => {
     const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+    if (forbid && url.pathname.includes("/private/")) {
+      return Promise.resolve(Response.json({ error: { code: "forbidden", message: "Private package" } }, { status: 403 }));
+    }
     return fetch(url.origin === PUBLIC_REGISTRY_ORIGIN ? `${publicHost.url}${url.pathname}${url.search}` : input, init);
   };
   const home = await harness.startHome("registry-independent", { host: selfhost, project: false, extra: { registryFetch } });
@@ -143,6 +147,10 @@ test("core-service-144: a standalone core signed into a private Space installs c
   assert.equal((await home.client.expectOk("environment.get", { repository: own })).error, "private/guide is private or not at Public registry — Sign in to Public registry");
   assert.equal(await fileCredentialStore(home.dataDir, PUBLIC_REGISTRY_ORIGIN, "registry").read(), null);
   await registrySignIn(home, PUBLIC_REGISTRY_ORIGIN, publicHost);
+  forbid = true;
+  assert.equal((await home.client.command("environment.resolve", { repository: own, wait: true })).ok, false);
+  assert.equal((await home.client.expectOk("environment.get", { repository: own })).error, "private/guide is not shared with you at Public registry — ask its owner");
+  forbid = false;
   const allowed = await home.client.expectOk("environment.resolve", { repository: own, wait: true });assert.ok(allowed);
   const installed = await home.client.expectOk("environment.get", { repository: own });assert.ok(installed.packages.find((p) => p.name === "private/guide")?.installed);
   assert.deepEqual((await home.client.expectOk("registry.orgs", { repository: own })).orgs.map((org) => org.name), ["other", "private"]);
@@ -284,7 +292,7 @@ test("space-118: placement changes only the Space binding and a current lock dig
   first.script.deviceInterval = 0;second.script.deviceInterval = 0;
   const home = await harness.startHome("registry-placement", { host: first, project: false });t.after(() => home.stop());
   await harness.signIn(home, first);await harness.signIn(home, second);
-  for (const condition of ["fresh", "stale", "malformed"]) {
+  for (const condition of ["fresh", "stale", "malformed", "earlier", "newer"]) {
     const name = `placement-${condition}`;
     const folder = harness.gitFolder(name);
     const project = await harness.addFolder(home, folder);
@@ -293,12 +301,22 @@ test("space-118: placement changes only the Space binding and a current lock dig
     const lockPath = join(root, "spex.lock");
     const pins = parseLock(readFileSync(lockPath, "utf8")).packages;
     if (condition === "stale") writeFileSync(lockPath, readFileSync(lockPath, "utf8").replace(/^requests: .+$/m, `requests: ${"f".repeat(64)}`));
-    if (condition === "malformed") writeFileSync(lockPath, "format: 99\n");
+    if (condition === "malformed") writeFileSync(lockPath, "format: 2\npackages: []\n");
+    if (condition === "earlier") writeFileSync(lockPath, "format: 1\n");
+    if (condition === "newer") writeFileSync(lockPath, "format: 99\n");
     const lockedText = readFileSync(lockPath, "utf8");
     const requested = readFileSync(join(root, "spex.yaml"), "utf8");
     assert.match(requested, /^registry: https:\/\/spex.sublang.ai$/m);
     const from = home.client.messages.length;
     await home.client.expectOk("space.pick", { repository: project.key, choice: { kind: "create", instance: second.url, name } });
+    if (condition === "earlier" || condition === "newer") {
+      const key = hostKey(second, `ada/${name}-spex`);
+      await home.client.waitRepository(from, key, (row) => row.sync.phase === "done");
+      assert.ok((await home.client.expectOk("environment.get", { repository: key })).error);
+      assert.equal(readFileSync(join(root, "spex.yaml"), "utf8"), requested);
+      assert.equal(readFileSync(lockPath, "utf8"), lockedText);
+      continue;
+    }
     const message = await home.client.waitFor((entry) => home.client.messages.indexOf(entry) >= from && entry.type === "environment.state" && entry.state.pathRoot === folder && entry.state.instance === second.url);
     assert.equal(message.type, "environment.state");if (message.type !== "environment.state") throw new Error("Expected the placed environment");
     assert.deepEqual(message.state.registry, { origin: PUBLIC_REGISTRY_ORIGIN, legacy: false });
