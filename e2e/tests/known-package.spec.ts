@@ -31,9 +31,9 @@ test("playbook-library-117: install a private known package with explicit requir
     const path = `spex-packages/${namespace}/${pkg}`;
     const artifact = pkg === "notes" ? "note-reader" : "unreadable-reader";
     await makeRelease(join(app.projectDir, path), {
-      format: 2, org: namespace, name: pkg, version, description: "Notes package", license: "MIT",
-      artifacts: { [artifact]: { kind: "skill", language: "en" } },
-    }, { [`skills/en/${artifact}/SKILL.md`]: skill.replaceAll("note-reader", artifact) });
+      format: 3, org: namespace, name: pkg, version, description: "Notes package", license: "MIT",
+      main: [`skills/${artifact}`],
+    }, { [`skills/${artifact}/SKILL.md`]: skill.replaceAll("note-reader", artifact) });
     await app.core.command("environment.publish", { repository: project.key, name: `${namespace}/${pkg}` });
     await expect.poll(async () => {
       const state = await app.core.command("environment.get", { repository: project.key });
@@ -45,9 +45,9 @@ test("playbook-library-117: install a private known package with explicit requir
   // A distinct exported name avoids an unrelated export-name collision.
   const publicPath = "spex-packages/public/notes";
   await makeRelease(join(app.projectDir, publicPath), {
-    format: 2, org: "public", name: "notes", version: "1.0.0", description: "Public notes", license: "MIT",
-    artifacts: { "public-reader": { kind: "skill", language: "en" } },
-  }, { "skills/en/public-reader/SKILL.md": skill.replaceAll("note-reader", "public-reader") });
+    format: 3, org: "public", name: "notes", version: "1.0.0", description: "Public notes", license: "MIT",
+    main: ["skills/public-reader"],
+  }, { "skills/public-reader/SKILL.md": skill.replaceAll("note-reader", "public-reader") });
   await app.core.command("environment.publish", { repository: project.key, name: "public/notes" });
   await expect.poll(async () => (await app.core.command("environment.get", { repository: project.key })).published?.name).toBe("public/notes");
   registry.script.setPrivate(org, [instance.url]);

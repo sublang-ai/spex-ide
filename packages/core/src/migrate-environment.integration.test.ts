@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { chmodSync, cpSync, existsSync, lstatSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { BUILTIN_PACKAGE_NAME, INSTALL_RECORD, parseLock, parseRequests, publishRelease, RegistryClient, requestsDigest, serializeLock } from "@sublang/spex/environment";
+import { BUILTIN_PACKAGE_NAME, INSTALL_RECORD, parseLock, parseRequests, publishRelease, requestsDigest, serializeLock } from "@sublang/spex/environment";
 import { builtinPackage } from "./builtins.js";
 import type { EnvironmentState } from "./protocol.js";
 import { bareOf, clonePath, createSpaceHarness, hostKey, ownClone, OWN_KEY } from "./testing/space-harness.js";
@@ -110,10 +110,10 @@ function fetchesOf(registry: StandinRegistry, from: number, name: string): strin
 test("environments-51, storage-25, storage-24: a home whose project clones hold their environments moves each into its working folder at start, the folder's own standing, a missing folder's moving once paired, the global environment staying in the global records repository, each naming its instance as space, the installed trees moved without a fetch where their record matches and installed from the store where not, one receipt standing that a restart does not repeat, and the clone's deletion pushed by its sync", { timeout: 300_000 }, async (t) => {
   const registry = await startStandinRegistry({ dir: join(scratch, "migrate-registry") });
   t.after(() => registry.close());
-  await publishRelease(new RegistryClient({ url: registry.url }), await makeRelease(join(scratch, "releases", "kit"), {
-    format: 2, org: "acme", name: "kit", version: "1.0.0", description: "The kit", license: "Apache-2.0",
-    artifacts: { "kit-skill": { kind: "skill", language: "en" } },
-  }, { "skills/en/kit-skill/SKILL.md": "---\nname: kit-skill\ndescription: The kit skill\n---\n\nUse the kit.\n" }));
+  await publishRelease(registry.publisher("acme"), await makeRelease(join(scratch, "releases", "kit"), {
+    format: 3, org: "acme", name: "kit", version: "1.0.0", description: "The kit", license: "Apache-2.0",
+    main: ["skills/kit-skill"],
+  }, { "skills/kit-skill/SKILL.md": "---\nname: kit-skill\ndescription: The kit skill\n---\n\nUse the kit.\n" }));
   const host = await startHost({ registry });
   let home = await startHome("migrate", { host, project: false });
   t.after(() => home.stop());
@@ -260,7 +260,7 @@ test("environments-51, storage-25, storage-24: a home whose project clones hold 
   assert.equal(third.stale, null);
   assert.deepEqual(FILES.map((file) => readFileSync(join(away, file), "utf8")), formerFiles[three], "the clone's files moved, local only, naming no space");
   for (const entry of [...FILES, "packages", "skills"]) assert.equal(existsSync(join(clones[three]!, entry)), false, `the third's clone holds no ${entry}`);
-  assert.ok(existsSync(join(away, ".spex", "packages", "acme", "kit", "skills", "en", "kit-skill", "SKILL.md")), "installed under .spex/");
+  assert.ok(existsSync(join(away, ".spex", "packages", "acme", "kit", "skills", "kit-skill", "SKILL.md")), "installed under .spex/");
   assert.deepEqual(fetchesOf(registry, pairing, "acme/kit"), [], "from the store");
   receipts = environmentReceipts(home);
   assert.equal(receipts.length, 1, "still one receipt");
@@ -390,8 +390,8 @@ test("storage-25: an interrupted global environment plan cannot be bootstrapped 
   t.after(() => home.stop());
   const clone = ownClone(home.dataDir);
   await home.stop();
-  const yaml = "format: 1\nregistry: https://private.example\npackages: {}\n";
-  const lock = serializeLock({ format: 1, requests: requestsDigest(yaml), packages: {} });
+  const yaml = "format: 2\nregistry: https://private.example\npackages: {}\n";
+  const lock = serializeLock({ format: 2, requests: requestsDigest(yaml), packages: {} });
   writeFileSync(join(clone, "spex.yaml"), yaml);
   writeFileSync(join(clone, "spex.lock"), lock);
   interrupt(home.dataDir, { key: OWN_KEY, clone, own: true, folder: null, instance: "https://space.example" }, "written");

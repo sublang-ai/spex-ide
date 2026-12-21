@@ -25,7 +25,7 @@
     "@opencode-ai/sdk": "*",
     "@sublang/playbook": "^21.0.0",
     "@sublang/slc": "^0.25.0",
-    "@sublang/spex": "8.0.0-beta.2",
+    "@sublang/spex": "8.0.0-beta.4",
     "@sublang/spex-core": "*"
   },
   "devDependencies": {

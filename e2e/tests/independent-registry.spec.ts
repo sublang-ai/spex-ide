@@ -193,7 +193,7 @@ test.describe("a legacy project with distinct registry and Space identities", ()
     const key = (await refreshProjectKey(app))!;
     // This is the old project shape that incorrectly selected the Space
     // as its package registry. Reading it must not rewrite the manifest.
-    const legacy = `format: 1\nspace: ${spaceHost.url}\npackages: {}\n`;
+    const legacy = `format: 2\nspace: ${spaceHost.url}\npackages: {}\n`;
     writeFileSync(join(app.projectDir, "spex.yaml"), legacy);
     await open(page, app);
     await projectTab(page, "Playbooks");

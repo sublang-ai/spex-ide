@@ -5,9 +5,9 @@
 // Stage the built-in spec package (DR-104, environments-11): the
 // playbooks the installed @sublang/playbook ships, laid out as the
 // release `sublang/playbooks` at Playbook's version under
-// assets/builtins/<version>/. Each playbook is an artifact in `en`: its
-// text at playbooks/en/<id>/<id>.md and its shipped folder at
-// playbooks/en/<id>/<id>.playbook/, with the JavaScript, Markdown and
+// assets/builtins/<version>/. Each playbook is an artifact: its
+// text at playbooks/<id>/<id>.md and its shipped folder at
+// playbooks/<id>/<id>.playbook/, with the JavaScript, Markdown and
 // JSON files kept, with each machine's `.fsm.ts` source the Playbooks
 // surface reads, and the other TypeScript sources, declarations and
 // launcher template left out. A package.json marks the folder's JavaScript as
@@ -37,7 +37,6 @@ function findPlaybook() {
 }
 
 const PLAYBOOKS = ["code", "review", "decide", "dev", "branch", "pr", "inspect"];
-const REQUIRES = { code: ["review"], decide: ["review"] };
 const KEPT = new Set([".js", ".mjs", ".cjs", ".md", ".json"]);
 const LEFT_OUT = new Set(["playbook.config.template.yaml"]);
 
@@ -72,16 +71,14 @@ function copyPlaybookFolder(from, to) {
 }
 
 rmSync(root, { recursive: true, force: true });
-const artifacts = {};
 for (const id of PLAYBOOKS) {
   const text = join(sdlc, `${id}.md`);
   const folder = join(sdlc, `${id}.playbook`);
   if (!existsSync(text) || !existsSync(folder)) throw new Error(`stage-builtins: Playbook ${version} ships no ${id} playbook`);
-  const artifactDir = join(target, "playbooks", "en", id);
+  const artifactDir = join(target, "playbooks", id);
   copyFile(text, join(artifactDir, `${id}.md`));
   copyPlaybookFolder(folder, join(artifactDir, `${id}.playbook`));
   writeFileSync(join(artifactDir, "package.json"), `${JSON.stringify({ type: "module", private: true }, null, 2)}\n`);
-  artifacts[id] = { kind: "playbook", language: "en", ...(REQUIRES[id] ? { requires: REQUIRES[id] } : {}) };
 }
 if (existsSync(join(playbookDir, "LICENSE"))) copyFile(join(playbookDir, "LICENSE"), join(target, "LICENSE"));
 writeFileSync(join(target, "README.md"), [
@@ -91,13 +88,13 @@ writeFileSync(join(target, "README.md"), [
   "",
 ].join("\n"));
 writeFileSync(join(target, "meta.yaml"), stringify({
-  format: 2,
+  format: 3,
   org: "sublang",
   name: "playbooks",
   version,
   description: "The built-in playbooks Playbook ships: code, review, decide, dev, branch, pr and inspect",
   license: "Apache-2.0",
   repository: "https://github.com/sublang-ai/playbook",
-  artifacts,
+  main: PLAYBOOKS.map((id) => `playbooks/${id}`),
 }, { lineWidth: 0 }));
 console.log(`staged built-in spec package sublang/playbooks ${version} -> ${target}`);

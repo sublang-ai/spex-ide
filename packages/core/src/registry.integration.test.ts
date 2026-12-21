@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync, mkdirSync, writeFileSync, rmSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileCredentialStore, GitHostClient } from "@sublang/spex/git-host";
-import { PUBLIC_REGISTRY_ORIGIN, publishRelease, RegistryClient, parseLock, parseRequests, requestsDigest } from "@sublang/spex/environment";
+import { PUBLIC_REGISTRY_ORIGIN, publishRelease, parseLock, parseRequests, requestsDigest } from "@sublang/spex/environment";
 import { makeRelease, startStandinRegistry } from "@sublang/spex/testing";
 import { holdingFetch, samePair } from "./testing/holding-fetch.js";
 import { createSpaceHarness, instanceOf, ownClone, environmentRoot, clonePath, hostKey, rowsOf } from "./testing/space-harness.js";
@@ -121,8 +121,8 @@ test("core-service-144: a standalone core signed into a private Space installs c
   const selfhost = await harness.startHost({ displayName: "Team Space" }); selfhost.script.deviceInterval = 0;
   for (const org of ["public", "private"]) {
     const folder = join(harness.scratch, `${org}-release`);
-    await makeRelease(folder, { format: 2, org, name: "guide", version: "1.0.0", description: "A guide", license: "MIT", artifacts: { [`${org}-guide`]: { kind: "skill", language: "en" } } }, { [`skills/en/${org}-guide/SKILL.md`]: `---\nname: ${org}-guide\ndescription: A guide\n---\nUse it.\n` });
-    await publishRelease(new RegistryClient({ url: registry.url }), folder);
+    await makeRelease(folder, { format: 3, org, name: "guide", version: "1.0.0", description: "A guide", license: "MIT", main: [`skills/${org}-guide`] }, { [`skills/${org}-guide/SKILL.md`]: `---\nname: ${org}-guide\ndescription: A guide\n---\nUse it.\n` });
+    await publishRelease(registry.publisher(org), folder);
   }
   registry.script.setPrivate("private", [publicHost.url]);
   registry.script.setOrgs(publicHost.url, [{ name: "private", path: "private", role: "Owner" }, { name: "other", path: "other", role: "Owner" }]);
@@ -150,27 +150,27 @@ test("core-service-144: a standalone core signed into a private Space installs c
 });
 
 
-test("core-service-144: explicit registry selection preserves comments, extension fields, Space and the exact lock, including migration at the same origin", async (t) => {
+test("core-service-144: explicit registry selection preserves comments, language, Space and a stale lock at the same origin", async (t) => {
   const home = await harness.startHome("registry-document", { project: false });t.after(() => home.stop());
   const own = "tester/tester-spex";
   const folder = ownClone(home.dataDir);
   const file = join(folder, "spex.yaml");
   const lock = readFileSync(join(folder, "spex.lock"));
   const text = `# Registry routing is a separate choice.
-format: 1 # Keep this format comment.
+format: 2 # Keep this format comment.
 space: https://team.example
-x-team-note: preserve-me
+language: en
 packages: {} # Preserve the package map comment.
 `;
   writeFileSync(file, text);
   const state = await home.client.expectOk("environment.registry.set", { repository: own, origin: "https://team.example" });
   assert.deepEqual(state.registry, { origin: "https://team.example", legacy: false });assert.equal(state.instance, "https://team.example");
   const after = readFileSync(file, "utf8");
-  for (const kept of ["# Registry routing is a separate choice.", "format: 1 # Keep this format comment.", "space: https://team.example", "x-team-note: preserve-me", "packages: {} # Preserve the package map comment."]) assert.ok(after.includes(kept), kept);
+  for (const kept of ["# Registry routing is a separate choice.", "format: 2 # Keep this format comment.", "space: https://team.example", "language: en", "packages: {} # Preserve the package map comment."]) assert.ok(after.includes(kept), kept);
   assert.deepEqual(readFileSync(join(folder, "spex.lock")), lock);
   rmSync(file);
   await home.client.expectOk("environment.registry.set", { repository: own, origin: "https://packages.example" });
-  const created = readFileSync(file, "utf8");assert.match(created, /^format: 1$/m);assert.match(created, /^packages: {}$/m);assert.match(created, /^registry: https:\/\/packages.example$/m);
+  const created = readFileSync(file, "utf8");assert.match(created, /^format: 2$/m);assert.match(created, /^packages: {}$/m);assert.match(created, /^registry: https:\/\/packages.example$/m);
   assert.deepEqual(readFileSync(join(folder, "spex.lock")), lock);
 });
 

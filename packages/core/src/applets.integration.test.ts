@@ -152,7 +152,7 @@ const CAPABILITY_PATH = /^\/applets\/[A-Za-z0-9_-]{43}\/$/;
 test("applets-7: applet.open answers each capability, the core's endpoint serves the applet and the working folder by the table, refuses the rest, and stops serving once the package leaves", { timeout: 240_000 }, async (t) => {
   const registry = await startStandinRegistry({ dir: scratchDir("spex-applets-registry-") });
   t.after(() => registry.close());
-  const releaseDir = await publishAppletRelease(join(scratchDir("spex-applets-release-"), "report-kit"), registry.url);
+  const releaseDir = await publishAppletRelease(join(scratchDir("spex-applets-release-"), "report-kit"), registry);
 
   const dir = scratchDir("spex-applets-");
   const configPath = join(dir, "playbook.config.yaml");
@@ -184,8 +184,8 @@ test("applets-7: applet.open answers each capability, the core's endpoint serves
   const notesDir = join(working, "spex-packages", "notes-view");
   const notesEntry = "<!doctype html>\n<title>Notes</title>\n<p>first</p>\n";
   await makeRelease(notesDir, {
-    format: 2, org: "acme", name: "notes-view", version: "0.1.0", description: "Notes", license: "Apache-2.0",
-    artifacts: { notes: { kind: "applet" } },
+    format: 3, org: "acme", name: "notes-view", version: "0.1.0", description: "Notes", license: "Apache-2.0",
+    main: ["applets/notes"],
   }, { "applets/notes/index.html": notesEntry });
   const { id: key } = await client.expectOk("project.register", { path: working });
   const own = `${OWN}/${OWN}-spex`;

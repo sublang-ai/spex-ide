@@ -193,9 +193,9 @@ test("playbook-library-41: the tabs' and the surface's words, an override under 
   // protocol), so its Packages tab holds a row of its own.
   await requestBuiltinsInProject(app);
   await makeRelease(join(app.projectDir, NOTES_PATH), {
-    format: 2, org: "acme", name: "notes-kit", version: "0.1.0", description: "A note reader", license: "Apache-2.0",
-    artifacts: { "notes-reader": { kind: "skill", language: "en" } },
-  }, { "skills/en/notes-reader/SKILL.md": "---\nname: notes-reader\ndescription: Read a note\n---\nRead the note without changes.\n" });
+    format: 3, org: "acme", name: "notes-kit", version: "0.1.0", description: "A note reader", license: "Apache-2.0",
+    main: ["skills/notes-reader"],
+  }, { "skills/notes-reader/SKILL.md": "---\nname: notes-reader\ndescription: Read a note\n---\nRead the note without changes.\n" });
   await app.core.command("environment.request", { repository: app.projectId!, name: NOTES, request: { kind: "path", path: NOTES_PATH } });
   // The project's config holds a comment and an entry of its own.
   app.writeProjectConfig(PROJECT_CONFIG);

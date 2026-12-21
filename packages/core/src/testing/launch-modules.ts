@@ -22,7 +22,7 @@ export function builtinLaunchModules(configPath: string): Record<string, string>
   const { dir } = builtinPackage();
   const modules: Record<string, string> = {};
   for (const id of Object.keys(top?.playbooks ?? {})) {
-    const module = playbookModuleCandidates(join(dir, "playbooks", "en", id), id).find((candidate) => existsSync(candidate));
+    const module = playbookModuleCandidates(join(dir, "playbooks", id), id).find((candidate) => existsSync(candidate));
     if (!module) throw new Error(`the built-in spec package exports no playbook ${id}`);
     modules[id] = module;
   }

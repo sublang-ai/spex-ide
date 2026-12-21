@@ -608,14 +608,11 @@ async function assertSurfaceMatrix(
       name: "Packages tab",
       show: async () => {
         await makeRelease(join(app.projectDir, FIT_PACKAGE_PATH), {
-          format: 2, org: "acme", name: "measured-kit", version: "0.1.0", description: "A kit to measure", license: "Apache-2.0",
-          artifacts: {
-            "measured-reader": { kind: "skill", language: "en" },
-            "measured-guide": { kind: "skill", language: "en" },
-          },
+          format: 3, org: "acme", name: "measured-kit", version: "0.1.0", description: "A kit to measure", license: "Apache-2.0",
+          main: ["skills/measured-reader", "skills/measured-guide"],
         }, {
-          "skills/en/measured-reader/SKILL.md": "---\nname: measured-reader\ndescription: Read a note\n---\nRead the note.\n",
-          "skills/en/measured-guide/SKILL.md": "---\nname: measured-guide\ndescription: Guide a reader\n---\nGuide the reader.\n",
+          "skills/measured-reader/SKILL.md": "---\nname: measured-reader\ndescription: Read a note\n---\nRead the note.\n",
+          "skills/measured-guide/SKILL.md": "---\nname: measured-guide\ndescription: Guide a reader\n---\nGuide the reader.\n",
         });
         await app.core.command("environment.request", {
           repository: app.projectId!,
@@ -1596,9 +1593,9 @@ test.describe("the Packages tab's popovers at the narrowest width", () => {
     app,
   }) => {
     await makeRelease(join(app.projectDir, FIT_PACKAGE_PATH), {
-      format: 2, org: "acme", name: "measured-kit", version: "0.1.0", description: "A kit to measure", license: "Apache-2.0",
-      artifacts: { "measured-reader": { kind: "skill", language: "en" } },
-    }, { "skills/en/measured-reader/SKILL.md": "---\nname: measured-reader\ndescription: Read a note\n---\nRead the note.\n" });
+      format: 3, org: "acme", name: "measured-kit", version: "0.1.0", description: "A kit to measure", license: "Apache-2.0",
+      main: ["skills/measured-reader"],
+    }, { "skills/measured-reader/SKILL.md": "---\nname: measured-reader\ndescription: Read a note\n---\nRead the note.\n" });
     await app.core.command("environment.request", { repository: app.projectId!, name: FIT_PACKAGE, request: { kind: "path", path: FIT_PACKAGE_PATH } });
     await open(page, app);
     await setRail(page, false);

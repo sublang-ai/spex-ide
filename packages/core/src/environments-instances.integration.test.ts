@@ -44,32 +44,29 @@ test.after(() => fixture.dispose());
 
 type Home = Awaited<ReturnType<typeof fixture.startHome>>;
 
-// These compatibility journeys start with actual old manifests, without a
-// registry setting, before the core prepares their builtin request and lock.
+// These journeys start with compatible manifests without a registry
+// setting, before the core prepares their built-in request and lock.
 async function startHome(name: string, options: Parameters<typeof fixture.startHome>[1] = {}): Promise<Home> {
   if (options.dataDir) return fixture.startHome(name, options);
-  const dataDir = mkdtempSync(join(scratch, `${name}-legacy-`));
-  seedLegacy(ownClone(dataDir));
+  const dataDir = mkdtempSync(join(scratch, `${name}-default-registry-`));
+  seedWithoutRegistry(ownClone(dataDir));
   return fixture.startHome(name, { ...options, dataDir });
 }
-function seedLegacy(clone: string): void {
+function seedWithoutRegistry(clone: string): void {
   mkdirSync(clone, { recursive: true });
-  // The global environment as an earlier core left it: the
-  // built-in spec package requested, no registry setting, no lock yet
+  // A global environment with the built-in spec package requested,
+  // no registry setting and no lock yet
   // (environments-11).
-  writeFileSync(join(clone, "spex.yaml"), `format: 1\npackages:\n  ${BUILTIN_PACKAGE_NAME}:\n    version: ^${builtinPackage().version}\n`);
+  writeFileSync(join(clone, "spex.yaml"), `format: 2\npackages:\n  ${BUILTIN_PACKAGE_NAME}:\n    version: ^${builtinPackage().version}\n`);
 }
 async function addFolder(home: Home, path: string) {
   const added = await fixture.addFolder(home, path);
-  // Restore a pre-migration project snapshot after allocating its real key:
-  // the environment a pairing wrote before the independent registry and
-  // the global built-ins (DR-168, DR-176) — the built-in spec package
-  // requested with no registry setting, locked at the default instance's
-  // registry. Precreating its directory would make registration allocate
-  // another key.
+  // Keep a project fixture with a built-in request and no explicit registry,
+  // pinned to the default Space's registry. Allocate its real key first so
+  // precreating the records clone does not change registration's key.
   const root = environmentRoot(home.dataDir, added.key);
   const pkg = builtinPackage();
-  const text = `format: 1\npackages:\n  ${BUILTIN_PACKAGE_NAME}:\n    version: ^${pkg.version}\n`;
+  const text = `format: 2\npackages:\n  ${BUILTIN_PACKAGE_NAME}:\n    version: ^${pkg.version}\n`;
   const origin = (await home.client.expectOk("space.get", {})).defaultInstance!;
   writeFileSync(join(root, "spex.yaml"), text);
   writeFileSync(join(root, "spex.lock"), serializeLock(builtinLock(pkg, origin, text)));
@@ -108,14 +105,15 @@ async function release(name: string, version = "1.0.0", dir?: string): Promise<s
   const [org, pkg] = name.split("/") as [string, string];
   const skill = `${pkg}-skill`;
   return makeRelease(dir ?? join(scratch, "releases", org, pkg, version), {
-    format: 2, org, name: pkg, version, description: `The ${name} spec package`, license: "Apache-2.0",
-    artifacts: { [skill]: { kind: "skill", language: "en" } },
-  }, { [`skills/en/${skill}/SKILL.md`]: `---\nname: ${skill}\ndescription: The ${pkg} skill\n---\n\nUse ${pkg}.\n` });
+    format: 3, org, name: pkg, version, description: `The ${name} spec package`, license: "Apache-2.0",
+    main: [`skills/${skill}`],
+  }, { [`skills/${skill}/SKILL.md`]: `---\nname: ${skill}\ndescription: The ${pkg} skill\n---\n\nUse ${pkg}.\n` });
 }
 
 /** Publish a release folder to a stand-in registry directly. */
 async function publishTo(registry: StandinRegistry, folder: string): Promise<string> {
-  return (await publishRelease(new RegistryClient({ url: registry.url }), folder)).checksum;
+  const manifest = parseYaml(readFileSync(join(folder, "meta.yaml"), "utf8")) as { org: string };
+  return (await publishRelease(registry.publisher(manifest.org), folder)).checksum;
 }
 
 /** An environment as `environment.get` reads it once no operation runs
@@ -168,7 +166,7 @@ function receivedFor(registry: StandinRegistry, from: number, name: string): [st
 /** Resolve a registry request outside the core to supply the
  * resolution recorded by another home. */
 async function resolvedAt(registry: RegistryClient, name: string, version: string): Promise<Resolution> {
-  const text = `format: 1\npackages:\n  ${name}:\n    version: ${version}\n`;
+  const text = `format: 2\npackages:\n  ${name}:\n    version: ${version}\n`;
   const result = await resolve({ requests: parseRequests(text), requestsText: text, registry, pathRoot: null, git: gitSource(join(scratch, "resolve-cache")) });
   assert.ok(result.ok, JSON.stringify(result));
   return result.lock.packages[name]!;
@@ -400,7 +398,7 @@ test("environments-38, environments-5, environments-12, environments-3, environm
   // (environments-2), the files kept as they stand.
   const localYaml = join(environmentRoot(home.dataDir, local), "spex.yaml");
   const localText = readFileSync(localYaml, "utf8");
-  writeFileSync(localYaml, localText.replace("format: 1\n", "format: 1\nspace: http://example.com\n"));
+  writeFileSync(localYaml, localText.replace("format: 2\n", "format: 2\nspace: http://example.com\n"));
   await home.client.expectOk("environment.resolve", { repository: local });
   state = await environmentOf(home, local, (candidate) => candidate.error !== null);
   // The library's own words name the value; the core says what to do.

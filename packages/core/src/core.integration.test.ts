@@ -4829,12 +4829,12 @@ test("core-service-77: a finished classified playbook reopens with exact new tex
   t.after(async () => { client.close(); await harness.service.stop(); rmSync(harness.dir, { recursive: true, force: true }); });
   await client.open();
   const folder = join(harness.projectDir, "tools", "classified");
-  const artifact = join(folder, "playbooks", "en", "probe");
+  const artifact = join(folder, "playbooks", "probe");
   mkdirSync(artifact, { recursive: true });
   writeFileSync(join(folder, "meta.yaml"), stringifyYaml({
-    format: 2, org: "fixture", name: "classified", version: "1.0.0",
+    format: 3, org: "fixture", name: "classified", version: "1.0.0",
     description: "Classified-entry continuation integration fixture", license: "Apache-2.0",
-    artifacts: { probe: { kind: "playbook", language: "en" } },
+    main: ["playbooks/probe"],
   }));
   writeFileSync(join(artifact, "probe.md"), "# Probe\n\nA classified-entry integration fixture.\n");
   writeFileSync(join(artifact, "probe.registry.mjs"), String.raw`

@@ -77,6 +77,6 @@ The check record’s model, code and faults parts determine the phrase and tone 
 
 ## References
 
-[1]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/guards.md#guards-2 "Spex guards-2"
-[2]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/guards.md#guards-73 "Spex guards-73"
-[3]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/guards.md#guards-75 "Spex guards-75"
+[1]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/guards.md#guards-2 "Spex guards-2"
+[2]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/guards.md#guards-73 "Spex guards-73"
+[3]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/guards.md#guards-75 "Spex guards-75"

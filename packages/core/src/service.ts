@@ -130,6 +130,7 @@ import {
   isPathSource,
   isKebabName,
   isSkillName,
+  packageRoot,
   playbookModuleCandidates,
   prepareBuiltinEnvironment,
   prepareProjectEnvironment,
@@ -973,9 +974,9 @@ export class CoreService {
   private reservedPlaybookIds(projectId: string): string[] {
     const ids = new Set(this.composed?.playbooks.map((playbook) => playbook.id) ?? []);
     for (const key of new Set([projectId, this.store.home.own()])) {
-      for (const resolution of Object.values(this.environments.lockOf(key)?.packages ?? {})) {
-        for (const [exported, artifact] of Object.entries(resolution.exports)) {
-          const own = isPathSource(resolution.source) && key === projectId && isDraftPackagePath(resolution.source.path, artifact);
+      for (const pkg of this.environments.state(key).packages) {
+        for (const { name: exported, artifact } of pkg.exports) {
+          const own = pkg.source.kind === "path" && key === projectId && isDraftPackagePath(pkg.source.detail, artifact);
           if (!own) { ids.add(exported); ids.add(artifact); }
         }
       }
@@ -1030,11 +1031,22 @@ export class CoreService {
         // and under its `.spex/` (environments-26); none without a root.
         const root = this.environments.rootOf(key);
         if (root === null) continue;
+        inputs.set(join(root, "spex.yaml"), inputVersion(join(root, "spex.yaml")));
         inputs.set(join(root, "spex.lock"), inputVersion(join(root, "spex.lock")));
         const installed = join(installedDir(root), INSTALL_RECORD);
         inputs.set(installed, inputVersion(installed));
         for (const [name, resolution] of Object.entries(this.environments.lockOf(key)?.packages ?? {})) {
-          if (isPathSource(resolution.source)) continue;
+          if (isPathSource(resolution.source)) {
+            const dir = packageRoot(name, resolution, installedDir(root), this.environments.pathRoot(key));
+            if (!dir) continue;
+            const manifest = join(dir, "meta.yaml");
+            inputs.set(manifest, inputVersion(manifest));
+            for (const path of resolution.main) {
+              if (!path.startsWith("playbooks/")) continue;
+              for (const entry of playbookModuleCandidates(join(dir, path), basename(path))) inputs.set(entry, existsSync(entry));
+            }
+            continue;
+          }
           for (const file of resolution.files) {
             const path = join(installedDir(root), ...name.split("/"), ...file.path.split("/"));
             if (!inputs.has(path)) inputs.set(path, existsSync(path));
@@ -1042,34 +1054,11 @@ export class CoreService {
         }
       }
     }
-    const located = keys.map((key) => this.environments.locations(key));
     const modules = this.modules(projectId);
-    // A module entry's full version: a missing one stands at its first
-    // candidate, and any of them appearing repairs it.
-    const record = (location: { module: string; id: string; present: boolean }): void => {
-      const entries = location.present ? [location.module] : playbookModuleCandidates(dirname(dirname(location.module)), location.id);
-      for (const entry of entries) {
-        if (!inputs.has(entry) || typeof inputs.get(entry) === "boolean") inputs.set(entry, inputVersion(entry));
-      }
-    };
-    return {
-      repository: modules.repository,
-      find: (id) => {
-        for (const locations of located) {
-          for (const [name, location] of locations) {
-            if (name === id || location.id === id) record(location);
-          }
-        }
-        return modules.find(id);
-      },
-      // Every placed playbook's module is an input as `find`'s are: a
-      // placed playbook runs on its default binding (core-service-2).
-      placed: () => {
-        const placed = modules.placed?.() ?? [];
-        for (const location of placed) record(location);
-        return placed;
-      },
-    };
+    for (const location of modules.placed?.() ?? []) {
+      if (location.present) inputs.set(location.module, inputVersion(location.module));
+    }
+    return modules;
   }
 
   /** The players every project's file names that the global roster lacks (core-service-2,
@@ -3906,7 +3895,7 @@ export class CoreService {
         }
         // The artifact's folder: the module stands in it, or in its
         // `<id>.playbook/` (playbook-library-29).
-        const near = dirname(location.module);
+        const near = location.present ? dirname(location.module) : undefined;
         out.push({
           name,
           id: location.id,
@@ -3930,7 +3919,7 @@ export class CoreService {
           present: location.present,
           bindings,
           ...(projectWritten || ownWritten ? { written: { ...(projectWritten ? { project: projectWritten } : {}), ...(ownWritten ? { own: ownWritten } : {}) } } : {}),
-          folder: basename(near) === `${location.id}.playbook` ? dirname(near) : near,
+          folder: near && basename(near) === `${location.id}.playbook` ? dirname(near) : near,
         });
       }
       return out;

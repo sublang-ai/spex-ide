@@ -30,10 +30,10 @@ async function registryWithPackage(name: string) {
   const registry = await startStandinRegistry({ dir });
   const release = join(harness.scratch, `${name}-release`);
   await makeRelease(release, {
-    format: 2, org: name, name: "guide", version: "1.0.0", description: "A guide", license: "MIT",
-    artifacts: { guide: { kind: "skill", language: "en" } },
-  }, { "skills/en/guide/SKILL.md": "---\nname: guide\ndescription: A guide\n---\nRead it.\n" });
-  await publishRelease(new RegistryClient({ url: registry.url }), release);
+    format: 3, org: name, name: "guide", version: "1.0.0", description: "A guide", license: "MIT",
+    main: ["skills/guide"],
+  }, { "skills/guide/SKILL.md": "---\nname: guide\ndescription: A guide\n---\nRead it.\n" });
+  await publishRelease(registry.publisher(name), release);
   return registry;
 }
 
@@ -60,7 +60,7 @@ test("environments-38, environments-40, environments-27: missing registry config
   await harness.signIn(home, space);
   const key = (await home.client.expectOk("space.get", {})).repositories.find((repository) => repository.own)!.key;
   const root = ownClone(home.dataDir);
-  const text = `# An older environment retains its collaboration choice.\nformat: 1\nspace: ${space.url}\npackages:\n  public/guide:\n    version: ^1.0.0\n`;
+  const text = `# An older environment retains its collaboration choice.\nformat: 2\nspace: ${space.url}\npackages:\n  public/guide:\n    version: ^1.0.0\n`;
   writeFileSync(join(root, "spex.yaml"), text);
   const spacePair = await fileCredentialStore(home.dataDir, space.url, "space").read();
   assert.ok(spacePair);
@@ -100,7 +100,7 @@ test("environments-38, environments-40: an old pinned package source needs its o
   await signInRegistry(maker, host.url, host);
   const pair = await fileCredentialStore(maker.dataDir, host.url, "registry").read();
   assert.ok(pair);
-  const text = `format: 1\nspace: ${host.url}\npackages:\n  locked/guide:\n    version: ^1.0.0\n`;
+  const text = `format: 2\nspace: ${host.url}\npackages:\n  locked/guide:\n    version: ^1.0.0\n`;
   const resolved = await resolve({ requests: parseRequests(text), requestsText: text,
     registry: new RegistryClient({ url: host.url, token: async () => pair.access }), pathRoot: ownClone(maker.dataDir), git: gitSource(join(harness.scratch, "registry-git")) });
   assert.ok(resolved.ok);

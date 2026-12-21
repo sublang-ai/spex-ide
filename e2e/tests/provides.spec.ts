@@ -16,7 +16,7 @@
 
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { publishRelease, RegistryClient } from "@sublang/spex/environment";
+import { publishRelease } from "@sublang/spex/environment";
 import { makeRelease } from "@sublang/spex-core/testing";
 import type { Locator } from "@playwright/test";
 
@@ -75,40 +75,35 @@ test("playbook-library-94, spec-view-67: a provided spec is placed in specs/, it
   test.setTimeout(90_000);
   const registry = app.registry;
   if (!registry) throw new Error("a stand-in registry is required");
-  const client = new RegistryClient({ url: registry.url });
+  const client = registry.publisher("acme");
   const release = async (pkg: string, manifest: Record<string, unknown>, files: Record<string, string>): Promise<void> => {
     const dir = await makeRelease(join(app.home, "releases", pkg), {
-      format: 2, org: "acme", name: pkg, version: "1.0.0", license: "Apache-2.0", ...manifest,
+      format: 3, org: "acme", name: pkg, version: "1.0.0", license: "Apache-2.0", ...manifest,
     }, files);
     await publishRelease(client, dir);
   };
-  // A skill the handbook's spec requires is that spec's support, whatever
-  // `provides` lists (environments-1).
+  // The handbook exposes its spec; the skill remains private support
+  // outside `main` (environments-1).
   await release("handbook", {
     description: "The house rules for a project's pages",
     dependencies: { [GLOSSARY]: "^1.0.0" },
-    provides: ["spec", "skill"],
-    artifacts: {
-      handbook: { kind: "spec", language: "en", requires: ["handbook-checks"] },
-      "handbook-checks": { kind: "skill", language: "en" },
-    },
+    main: ["spec"],
   }, {
-    "specs/en/handbook.md": HANDBOOK_SPEC,
-    "skills/en/handbook-checks/SKILL.md": "---\nname: handbook-checks\ndescription: Check a page against the handbook\n---\nCheck the page against each handbook item.\n",
+    "spec/handbook.md": HANDBOOK_SPEC,
+    "skills/handbook-checks/SKILL.md": "---\nname: handbook-checks\ndescription: Check a page against the handbook\n---\nCheck the page against each handbook item.\n",
   });
   await release("glossary", {
     description: "The terms a project's pages use",
-    provides: ["spec"],
-    artifacts: { glossary: { kind: "spec", language: "en" } },
-  }, { "specs/en/glossary.md": GLOSSARY_SPEC });
+    main: ["spec"],
+  }, { "spec/glossary.md": GLOSSARY_SPEC });
   await release("style", {
     description: "How a project's pages read",
-    artifacts: { style: { kind: "spec", language: "en" } },
-  }, { "specs/en/style.md": STYLE_SPEC });
+    main: ["spec"],
+  }, { "spec/style.md": STYLE_SPEC });
   await release("platform-services", {
     description: "The services a platform offers",
-    artifacts: { "platform-services": { kind: "spec", language: "en" } },
-  }, { "specs/en/platform-services.md": SERVICES_SPEC });
+    main: ["spec"],
+  }, { "spec/platform-services.md": SERVICES_SPEC });
   // The global environment requests the handbook beside the
   // built-in spec package (arranged over the protocol).
   await app.core.command("environment.request", { repository: app.ownKey, name: HANDBOOK, request: { kind: "registry", version: "^1.0.0" }, wait: true });

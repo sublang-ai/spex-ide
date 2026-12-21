@@ -36,7 +36,7 @@ async function installedBuiltins(): Promise<Map<string, ModuleLocation>> {
   const registry = compositeRegistry(builtinRegistrySource({ store, cacheDir: cache, shipped }), new RegistryClient({ url: "http://127.0.0.1:9" }));
   const clone = join(home, "workspace", "me", "me-spex");
   mkdirSync(clone, { recursive: true });
-  const text = stringify({ format: 1, packages: { "sublang/playbooks": { version: `^${shipped.version}` } } });
+  const text = stringify({ format: 2, packages: { "sublang/playbooks": { version: `^${shipped.version}` } } });
   writeFileSync(join(clone, "spex.yaml"), text);
   const result = await resolve({ requests: parseRequests(text), requestsText: text, registry, pathRoot: null, git: gitSource(cache) });
   assert.ok(result.ok);

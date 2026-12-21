@@ -50,13 +50,13 @@ before(async () => {
   for (const version of ["1.0.0", "1.1.0"]) {
     const dir = join(scratchDir("spex-release-"), "release");
     await makeRelease(dir, {
-      format: 2, org: "acme", name: "kit", version, description: "The acme/kit spec package", license: "Apache-2.0",
-      artifacts: { tidy: { kind: "skill", language: "en" } },
+      format: 3, org: "acme", name: "kit", version, description: "The acme/kit spec package", license: "Apache-2.0",
+      main: ["skills/tidy"],
     }, {
-      "skills/en/tidy/SKILL.md": `---\nname: tidy\ndescription: The tidy skill\n---\n\nRelease ${version}.\n`,
-      "skills/en/tidy/run.sh": { data: `echo ${version}\n`, executable: true },
+      "skills/tidy/SKILL.md": `---\nname: tidy\ndescription: The tidy skill\n---\n\nRelease ${version}.\n`,
+      "skills/tidy/run.sh": { data: `echo ${version}\n`, executable: true },
     });
-    await publishRelease(client, dir);
+    await publishRelease(registry.publisher("acme"), dir);
   }
 });
 
@@ -64,7 +64,7 @@ after(async () => {
   await registry.close();
 });
 
-const requestsOf = (version: string): string => `format: 1\npackages:\n  acme/kit:\n    version: ${version}\n`;
+const requestsOf = (version: string): string => `format: 2\npackages:\n  acme/kit:\n    version: ${version}\n`;
 
 /** Resolve `acme/kit` at `version` in `root`, writing its `spex.yaml`. */
 async function lockAt(root: string, cache: string, version: string): Promise<Lock> {
@@ -121,7 +121,7 @@ function asFormerTree(root: string, lock: Lock, store: ContentStore): void {
     }
   }
   const record = JSON.parse(readFileSync(join(tree, INSTALL_RECORD), "utf8")) as { format: number };
-  assert.equal(record.format, 2, "an install records a tree of copies");
+  assert.equal(record.format, 3, "an install records a tree of copies");
   writeFileSync(join(tree, INSTALL_RECORD), JSON.stringify({ ...record, format: 1 }));
 }
 
@@ -305,7 +305,7 @@ function scratchInstalls() {
   };
   const leftIn = (dir: string): string[] => (existsSync(dir) ? readdirSync(dir) : []);
   const assertSealed = (lock: Lock, when: string): void => assertStored(store, lock, when);
-  const skillOf = (at: string): string => join(at, ".spex", "packages", "acme", "kit", "skills", "en", "tidy", "SKILL.md");
+  const skillOf = (at: string): string => join(at, ".spex", "packages", "acme", "kit", "skills", "tidy", "SKILL.md");
   /** Assert the tree at `at` holds every file of `lock` as a copy: its
    * bytes, sharing none with the store, writable. */
   const assertCopies = (at: string, lock: Lock, when: string): void => {
@@ -342,7 +342,7 @@ test("environments-53: installs replacing, failing and emptying trees leave none
   assertSealed(first, "after a failed install");
 
   // An emptied lock's install removes the package's installed tree.
-  const emptied = "format: 1\npackages: {}\n";
+  const emptied = "format: 2\npackages: {}\n";
   writeFileSync(join(root, "spex.yaml"), emptied);
   const none = await resolve({ requests: parseRequests(emptied), requestsText: emptied, registry: client, pathRoot: null, git: gitSource(cache) });
   if (!none.ok) assert.fail("an empty request resolves");
@@ -362,7 +362,7 @@ test("environments-53: an obsolete tree holding links, as a playbook artifact's 
     mkdirSync(join(modules, name), { recursive: true });
     writeFileSync(join(modules, name, "package.json"), "{}\n");
   }
-  const folder = join(installed, "acme", "kit", "skills", "en", "tidy");
+  const folder = join(installed, "acme", "kit", "skills", "tidy");
   const links = provisionEngineLinks(folder, [modules]);
   assert.equal(links.length, ENGINE_LINKS.length, "the installed folder holds the engine's links");
   for (const link of links) assert.ok(lstatSync(link).isSymbolicLink());
@@ -456,26 +456,25 @@ test("environments-53: an install replaces a former tree of read-only hard links
   asFormerTree(peer, lock, store);
   const record = (at: string): { format: number } => JSON.parse(readFileSync(join(at, ".spex", "packages", INSTALL_RECORD), "utf8")) as { format: number };
   assert.ok(readOnly(skillOf(root)) && statSync(skillOf(root)).nlink > 1, "a former tree's file is a read-only hard link into the store");
-  assert.ok(installedPackages(root, lock).has("acme/kit"), "[environments-7] a former tree reads installed");
+  assert.equal(installedPackages(root, lock).has("acme/kit"), false, "[environments-7] the former record no longer establishes installation");
 
   // The registry unreachable: the copies come from the store, an
   // executable file's from its former copy apart.
   const unreachable = new RegistryClient({ url: "http://127.0.0.1:9" });
   const report = await run(lock, { registry: unreachable });
   assert.deepEqual(report.installed, ["acme/kit"], "[environments-7] the next install replaces the former tree");
-  assert.equal(record(root).format, 2, "[environments-7] under a record of format 2");
+  assert.equal(record(root).format, 3, "[environments-7] under a record of format 3");
   assertCopies(root, lock, "a former tree replaced");
   assertSealed(lock, "a former tree replaced");
   assert.deepEqual(leftIn(join(cache, "trash")), [], "[environments-7] no obsolete tree stays, its read-only links removed");
   assert.equal((await run(lock, { registry: unreachable })).unchanged, true, "[environments-7] a tree of copies is the lock's installed tree");
 
-  // The second former tree stands as it was, reading installed, until
-  // its own next install.
+  // The second former tree stays on disk until its own next install.
   assert.equal(record(peer).format, 1);
   for (const file of lockedFiles(lock)) {
     assert.equal(sha256Hex(readFileSync(join(peer, ".spex", "packages", "acme", "kit", ...file.path.split("/")))), file.sha256, `[environments-7] the second former tree holds ${file.path} with its bytes`);
   }
-  assert.ok(installedPackages(peer, lock).has("acme/kit"));
+  assert.equal(installedPackages(peer, lock).has("acme/kit"), false);
   assert.deepEqual((await run(lock, { registry: unreachable }, peer)).installed, ["acme/kit"]);
   assertCopies(peer, lock, "the second former tree replaced");
 

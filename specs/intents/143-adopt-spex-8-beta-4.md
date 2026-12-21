@@ -6,7 +6,7 @@
 ## Status
 
 Decision recorded on 2026-12-21.
-Implementation and validation pending.
+Tasks 1 and 2 complete. Tasks 3–6 and validation pending.
 
 ## Intent
 
@@ -15,7 +15,7 @@ Keep the IDE working with the published beta and provide the validated adoption 
 ## Deliverables
 
 - [x] Decide the format change and handling of existing environments in [DR-267](../decisions/267-adopting-spec-package-format-3.md).
-- [ ] Adopt the exact beta across the IDE with the matching lock and references [[release-53](../packages/release.md#release-53)].
+- [x] Adopt the exact beta across the IDE with the matching lock and references [[release-53](../packages/release.md#release-53)].
 - [ ] Verify the affected behavior and merge one validated pull request into `main`.
 
 ## Tasks
@@ -32,5 +32,6 @@ Keep the IDE working with the published beta and provide the validated adoption 
 
 Use a detached scratch worktree for installs, builds and affected tests, then remove it.
 Run `npm exec --offline -- spex lint`, check the tagged references with `node scripts/release-spec-references.mjs` after pinning, and run only the suites each change reaches.
+Obtain a clean independent review of the entire change from the merge base with `main` through the final head.
 Request full validation on the final pull-request head under [DR-255](../decisions/255-two-repositories-spex-and-spex-ide.md) and [DR-199](../decisions/199-release-gated-full-validation.md).
 Merge only after that run and the required checks pass on that head.

@@ -85,7 +85,6 @@ export const environmentRequestSchema = z.union([
   z.object({ kind: z.literal("path"), path: z.string().min(1) }),
   z.object({ kind: z.literal("git"), git: z.string().min(1), rev: z.string().min(1), path: z.string().min(1).optional() }),
 ]).and(z.object({
-  select: z.array(z.object({ artifact: z.string().min(1), language: z.string().min(1).optional() }).strict()).optional(),
   alias: z.record(z.string(), z.string()).optional(),
 }));
 /** A canonical lowercase UUID, the identity of an intent (storage-4). */
@@ -448,13 +447,13 @@ export type EnvironmentRequest = (
   | { kind: "registry"; version: string }
   | { kind: "path"; path: string }
   | { kind: "git"; git: string; rev: string; path?: string }
-) & { select?: { artifact: string; language?: string }[]; alias?: Record<string, string> };
+) & { alias?: Record<string, string> };
 /** Display-only sources: a Git label is never accepted as a command locator. */
 export type EnvironmentRequestSummary = Readonly<(
   | { kind: "registry"; version: string }
   | { kind: "path"; path: string }
   | { kind: "git"; repository: string; rev: string; path?: string }
-) & { select?: readonly { artifact: string; language?: string }[]; alias?: Readonly<Record<string, string>> }>;
+) & { alias?: Readonly<Record<string, string>> }>;
 export interface EnvironmentPackage {
   name: string;
   version: string | null;
@@ -466,12 +465,7 @@ export interface EnvironmentPackage {
     kind: "source" | "spec" | "skill" | "playbook" | "applet";
     language: string | null;
     fallback: boolean;
-    /** The release provides it — its `provides` absent or listing its
-     * kind, no sibling naming it in `from` and no sibling of another kind
-     * naming it in `requires` (environments-1); one not provided is its
-     * sibling's support, installed and placed nowhere (environments-6).
-     * True for every artifact while the package's manifest is not here
-     * to read. */
+    /** Format 3 lists only the public entries of main. */
     provided: boolean;
   }[];
   exports: { name: string; artifact: string }[];

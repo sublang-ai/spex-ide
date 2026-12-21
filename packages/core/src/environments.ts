@@ -73,11 +73,11 @@ import {
   parseManifestText,
   parseRequirement,
   parseRequests,
-  placeOf,
   prepareBuiltinEnvironment,
   prepareEnvironment,
   prepareProjectEnvironment,
-  providedArtifacts,
+  publicEntries,
+  publicNameConflicts,
   publishIssues,
   preparePublication,
   PUBLIC_REGISTRY_ORIGIN,
@@ -330,7 +330,7 @@ function stalePhrases(lock: Lock, requestsText: string | null, pathRoot: string 
   for (const name of Object.keys(lock.packages).sort()) {
     const resolution = lock.packages[name]!;
     if (!isPathSource(resolution.source)) continue;
-    const single: Lock = { format: 1, requests: requestsText === null ? "" : requestsDigest(requestsText), packages: { [name]: resolution } };
+    const single: Lock = { format: 2, requests: requestsText === null ? "" : requestsDigest(requestsText), packages: { [name]: resolution } };
     const verdict = lockStaleness(single, requestsText, (path) => {
       if (pathRoot === null) return null;
       const file = join(pathRoot, ...path.split("/"), "meta.yaml");
@@ -465,10 +465,7 @@ function folderPhrase(error: ResolveError): string | null {
 }
 
 function requestOf(request: Request, label: (repo: string) => string): EnvironmentRequestSummary {
-  const extras = {
-    ...(request.select ? { select: request.select.map((entry) => ({ ...entry })) } : {}),
-    ...(request.alias ? { alias: { ...request.alias } } : {}),
-  };
+  const extras = request.alias ? { alias: { ...request.alias } } : {};
   if (isRegistryRequest(request)) return { kind: "registry", version: request.version, ...extras };
   if (isPathRequest(request)) return { kind: "path", path: request.path, ...extras };
   return { kind: "git", repository: label(request.git), rev: request.rev, ...(request.path !== undefined ? { path: request.path } : {}), ...extras };
@@ -476,10 +473,7 @@ function requestOf(request: Request, label: (repo: string) => string): Environme
 
 /** A protocol request as `spex.yaml` holds it (environments-2). */
 export function toRequest(request: EnvironmentRequest): Request {
-  const extras = {
-    ...(request.select ? { select: request.select.map((entry) => ({ ...entry })) } : {}),
-    ...(request.alias ? { alias: { ...request.alias } } : {}),
-  };
+  const extras = request.alias ? { alias: { ...request.alias } } : {};
   if (request.kind === "registry") return { version: request.version, ...extras };
   if (request.kind === "path") return { path: request.path, ...extras };
   return { git: request.git, rev: request.rev, ...(request.path !== undefined ? { path: request.path } : {}), ...extras };
@@ -972,7 +966,7 @@ export class EnvironmentManager {
   }
 
   /** Advance only the global registry request to this app's release.
-   * Resolve its selections offline before touching either file, keeping
+   * Resolve the release offline before touching either file, keeping
    * every unrelated resolution and its immutable source unchanged. */
   private async advanceGlobalBuiltin(root: string, key: string): Promise<void> {
     const builtin = this.options.builtin;
@@ -1024,14 +1018,8 @@ export class EnvironmentManager {
             const requirement = dependencies[BUILTIN_PACKAGE_NAME];
             if (!requirement || !satisfies(builtin.version, requirement)) throw new Error(`${name} requires ${BUILTIN_PACKAGE_NAME} ${requirement ?? "at an unknown version"}; Update must resolve the conflict with ${builtin.version}`);
           }
-          // A dependency selects every artifact in the ordinary resolver,
-          // while a direct selection still chooses its explicit languages.
-          const select = old.requiredBy.length > 0
-            ? [...(request.select ?? []), ...Object.keys(manifest.artifacts).filter((artifact) => !request.select?.some((entry) => entry.artifact === artifact)).map((artifact) => ({ artifact }))]
-            : request.select;
           const result = await resolve({
-            requests: { ...requests, packages: { [BUILTIN_PACKAGE_NAME]: { ...request, version: builtin.version, select } } },
-            requestsText: next,
+            requests: { ...requests, packages: { [BUILTIN_PACKAGE_NAME]: { ...request, version: builtin.version } } },
             registry: { ...this.builtinSource(), url: source.registry },
             pathRoot: root, confined: true, git: this.git,
           });
@@ -1040,11 +1028,8 @@ export class EnvironmentManager {
           if (!replacement) throw new Error(`${BUILTIN_PACKAGE_NAME}: the shipped release did not resolve`);
           replacement.requiredBy = [...old.requiredBy];
           const packages = { ...locked.lock.packages, [BUILTIN_PACKAGE_NAME]: replacement };
-          for (const [name, resolution] of Object.entries(packages)) {
-            if (name === BUILTIN_PACKAGE_NAME) continue;
-            const collision = Object.keys(replacement.exports).find((exported) => exported in resolution.exports);
-            if (collision) throw new Error(`${BUILTIN_PACKAGE_NAME} and ${name} both export ${collision}; Update must resolve the alias conflict`);
-          }
+          const conflicts = publicNameConflicts(packages, requests, true);
+          if (conflicts.length) throw new Error(this.conflictPhrase(conflicts));
           const nextLock = serializeLock({ ...locked.lock, requests: requestsDigest(next), packages });
           if (this.stopped) return;
           // No await separates the two CAS writes. An interrupted pair is
@@ -1401,13 +1386,17 @@ export class EnvironmentManager {
       // while both still stand as this install left them, so no export
       // mixes two locks (environments-8).
       if (fileVersion(lockPath) !== lockVersion) throw new VersionConflictError(lockPath);
-      if (!this.installedWhole(root, lock)) throw new VersionConflictError(installedDir(root));
+      if (!this.installedWhole(root, lock, report.left)) throw new VersionConflictError(installedDir(root));
       const exportedTo = this.workingFolder(key);
       const exported = await this.exportNow(root, key, lock, exportedTo);
       this.removeFormerTrees(dir, root);
       state.unexported = exported.skipped.length > 0 || exported.missing.length > 0
         ? { folder: exportedTo, skipped: exported.skipped, missing: exported.missing }
         : null;
+      if (report.left?.length) {
+        const left = report.left.map((name) => `${name} ${resolutionVersion(lock.packages[name]!)}`);
+        throw new Error(`${left.join(", ")}: unavailable from the seed and registry`);
+      }
       // A success clears a failure only while its files still stand as
       // it read and wrote them; its exports stand either way.
       obsolete = this.changedSince(requestsPath, read?.version ?? null, lockPath, lockVersion);
@@ -1433,9 +1422,9 @@ export class EnvironmentManager {
 
   /** Every registry and Git source of a lock installed as it locks it
    * under the root's `.spex/`. */
-  private installedWhole(root: string, lock: Lock): boolean {
+  private installedWhole(root: string, lock: Lock, left: string[] = []): boolean {
     const installed = installedPackages(root, lock);
-    return Object.entries(lock.packages).every(([name, resolution]) => isPathSource(resolution.source) || installed.has(name));
+    return Object.entries(lock.packages).every(([name, resolution]) => isPathSource(resolution.source) || left.includes(name) || installed.has(name));
   }
 
   /** Export the installed environment into its root's `.spex/skills/`,
@@ -2009,9 +1998,8 @@ export class EnvironmentManager {
   }
 
   /** An applet a spex repository's environment installs (applets-3,
-   * DR-161): the first spec package of its lock, by name, that selects
-   * an applet of that id — the one artifact kind a lock records with no
-   * language (environments-3) — with its version and its folder on this
+   * DR-161): the first spec package of its lock, by name, that lists
+   * this applet in main, with its version and its folder on this
    * device: the installed copy under the root's `.spex/packages/`, or a path
    * source's folder where its path resolves (environments-2); `present`
    * where that folder stands, installed as the lock locks it
@@ -2025,7 +2013,7 @@ export class EnvironmentManager {
     const envRoot = this.rootOf(key);
     for (const name of Object.keys(lock.packages).sort()) {
       const resolution = lock.packages[name]!;
-      if (resolution.artifacts[id]?.language !== null) continue;
+      if (!resolution.main.includes(`applets/${id}`)) continue;
       const root = isPathSource(resolution.source) || envRoot !== null ? packageRoot(name, resolution, installedDir(envRoot ?? ""), pathRoot) : null;
       const folder = root === null ? null : join(root, "applets", id);
       const standing = folder !== null && isDirectory(folder);
@@ -2039,17 +2027,19 @@ export class EnvironmentManager {
     return undefined;
   }
 
-  /** Each playbook a clone's environment exports, by exported name. */
-  locations(key: string): Map<string, ModuleLocation> {
+  /** Listing can show no playbooks on refusal. Composition must stop
+   * before it can substitute a playbook from the other environment. */
+  locations(key: string, strict = false): Map<string, ModuleLocation> {
     const root = this.rootOf(key);
-    const lock = this.lockOf(key);
-    if (root === null || !lock) return new Map();
-    const locations = moduleLocations(lock, root, this.pathRoot(key));
-    const installed = installedPackages(root, lock);
-    for (const location of locations.values()) {
-      if (!isPathSource(lock.packages[location.package]!.source) && !installed.has(location.package)) location.present = false;
+    if (root === null) return new Map();
+    try {
+      readRequestsAt(join(root, "spex.yaml"));
+      const lock = readLockAt(join(root, "spex.lock"))?.lock;
+      return lock ? moduleLocations(lock, root, this.pathRoot(key)) : new Map();
+    } catch (error) {
+      if (strict) throw new CoreError("invalid_config", `${root}: ${error instanceof Error ? error.message : String(error)}`);
+      return new Map();
     }
-    return locations;
   }
 
   /** Where a session's playbooks come from (environments-9): the
@@ -2060,25 +2050,16 @@ export class EnvironmentManager {
    * (core-service-2). */
   modulesFor(projectKey: string | null): PlaybookModules {
     const own = this.store.home.own();
-    const ownLocations = this.locations(own);
-    const project = projectKey !== null && projectKey !== own ? this.locations(projectKey) : null;
+    const ownLocations = this.locations(own, true);
+    const project = projectKey !== null && projectKey !== own ? this.locations(projectKey, true) : null;
     const placedOf = (locations: Map<string, ModuleLocation> | null, environment: "project" | "own", repository: string): PlacedPlaybook[] =>
-      [...(locations?.values() ?? [])].map((location) => ({
-        id: location.id,
-        module: location.module,
-        builtin: location.builtin,
-        package: location.package,
-        version: location.version,
-        environment,
-        repository,
-        present: location.present,
-      }));
+      [...(locations?.values() ?? [])].map((location) => ({ ...location, environment, repository }));
     const placed = [...placedOf(project, "project", projectKey ?? own), ...placedOf(ownLocations, "own", own)];
     const pick = (locations: Map<string, ModuleLocation> | null, environment: "project" | "own", repository: string, id: string): PlaybookModule | undefined => {
       if (!locations) return undefined;
       let location = locations.get(id);
       if (!location?.present) location = [...locations.values()].find((entry) => entry.id === id && entry.present);
-      return location
+      return location?.present
         ? { module: location.module, builtin: location.builtin, package: location.package, version: location.version, environment, repository }
         : undefined;
     };
@@ -2131,7 +2112,7 @@ export class EnvironmentManager {
     // preferred, read only where one is shown (environments-29).
     const envGit = this.gitOf(key, requests);
     let lock: Lock | null = null;
-    try { lock = envRoot === null ? null : readLockSync(join(envRoot, "spex.lock")); }
+    try { if (envRoot !== null && requestsVersion !== undefined) lock = readLockSync(join(envRoot, "spex.lock")); }
     catch (cause) { error = unreadablePhrase("spex.lock", cause); }
     const installedNames = lock && envRoot !== null ? installedPackages(envRoot, lock) : new Set<string>();
     const conflicts = clone.conflicts !== null && clone.conflicts.requests === requestsVersion ? clone.conflicts.conflicts : null;
@@ -2161,36 +2142,15 @@ export class EnvironmentManager {
       const missing = pathSource && (root === null || manifest === null);
       const installed = pathSource ? !missing : installedNames.has(name);
       const pkg = name.split("/")[1]!;
-      const kindOf = (id: string): EnvironmentPackage["artifacts"][number]["kind"] => {
-        const declared = manifest?.artifacts[id]?.kind;
-        if (declared) return declared;
-        for (const file of resolution.files) {
-          const place = placeOf(file.path, pkg);
-          if (place && !place.root && place.id === id) return place.kind;
-        }
-        // A lock records an applet alone with no language (environments-3):
-        // a path source missing here keeps its applet's kind.
-        if (resolution.artifacts[id]?.language === null) return "applet";
-        return "playbook";
-      };
-      // What the release provides (environments-1, environments-6), read
-      // by the library from its manifest where its files stand here at
-      // the version locked; a release whose files are not here reads as
-      // its lock names its artifacts, every one provided, since a lock
-      // records the manifest's digest alone, never its fields.
-      const locked = resolutionVersion(resolution);
-      const provided = manifest !== null && (locked === undefined || manifest.version === locked) ? providedArtifacts(manifest) : null;
-      const artifacts = Object.keys(resolution.artifacts).sort().map((id) => ({
-        id,
-        kind: kindOf(id),
-        language: resolution.artifacts[id]!.language,
-        fallback: resolution.artifacts[id]!.fallback,
-        provided: provided === null || provided.has(id),
+      const artifacts: EnvironmentPackage["artifacts"] = resolution.main.map((path) => ({
+        id: path === "spec" ? pkg : path.split("/")[1]!,
+        kind: path === "spec" ? "spec" : path.startsWith("skills/") ? "skill" : path.startsWith("playbooks/") ? "playbook" : "applet",
+        language: null,
+        fallback: false,
+        provided: true,
       }));
-      // A spec's placement only while the release provides it: a copy
-      // its release no longer provides, left as the project's own, is no
-      // placement of the package (environments-14).
-      const spec = artifacts.some((artifact) => artifact.kind === "spec" && artifact.provided) ? specs.get(name) : undefined;
+      const entries = publicEntries(name, resolution.main, requests?.packages[name]?.alias);
+      const spec = resolution.main.includes("spec") ? specs.get(name) : undefined;
       const builtin = name === BUILTIN_PACKAGE_NAME && isRegistrySource(source);
       packages.push({
         name,
@@ -2203,7 +2163,7 @@ export class EnvironmentManager {
         direct: requests?.packages[name] !== undefined,
         requiredBy: [...resolution.requiredBy],
         artifacts,
-        exports: Object.keys(resolution.exports).sort().map((exported) => ({ name: exported, artifact: resolution.exports[exported]! })),
+        exports: entries.map(({ exportedName, id }) => ({ name: exportedName, artifact: id })),
         installed,
         missingPath: missing && pathSource ? source.path : null,
         ...(spec ? { placement: { spec: specPlacementOf(spec) } } : {}),

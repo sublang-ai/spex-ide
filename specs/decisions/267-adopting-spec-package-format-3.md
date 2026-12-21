@@ -10,7 +10,7 @@ Amends [DR-104](104-spec-package-format-and-client-environments.md), [DR-174](17
 
 ## Context
 
-A home can still hold earlier requests and locks the IDE wrote for its global playbooks.
+The package manager now refuses earlier requests and locks, including those the IDE wrote for its global playbooks [[1]].
 Treating a refused lookup as an empty environment could overwrite the reader’s choices or run a different playbook under the same command.
 
 ## Decision
@@ -27,3 +27,7 @@ Treating a refused lookup as an empty environment could overwrite the reader’s
 
 Reset replaces all global package requests, including custom sources, with the fresh home’s single built-in request and lock.
 Compatible homes retain normal built-in upgrades [[environments-11](../packages/environments.md#environments-11)].
+
+## References
+
+[1]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-80 "Spex environments-80"

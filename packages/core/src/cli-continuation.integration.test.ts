@@ -203,7 +203,7 @@ test("core-service-77: a Spex-created session returns from the real CLI to Spex"
     // the project's environment (environments-9) — with none supplied
     // (core-service-16, DR-105).
     const moduleUrl = before.structuralProjection.catalog.code.from as string;
-    assert.match(moduleUrl, /^file:.*\/packages\/sublang\/playbooks\/playbooks\/en\/code\//);
+    assert.match(moduleUrl, /^file:.*\/packages\/sublang\/playbooks\/playbooks\/code\//);
     const cliHome = join(scratch, "cli-home");
     await mkdir(join(cliHome, "config"), { recursive: true, mode: 0o700 });
     assert.doesNotMatch(CONFIG, /\bfrom:/);
