@@ -52,7 +52,7 @@ When a working folder is paired with a spex repository [[storage-6](storage.md#s
 When the core starts or pairs a folder, starts a session, places an environment or answers `environment.get`, it shall read the environment at that use through the package manager [[9]]:
 
 - it supplies the project's working folder on this device, or the global records clone; global path requests are confined under that clone [[environments-32](#environments-32)];
-- the core reports incompatible inputs [[28]] in environment state [[environments-14](#environments-14)] and skips automatic resolution, upgrades, installation and placement without changing the files or blocking startup.
+- the core reports incompatible inputs in environment state [[environments-14](#environments-14)] and skips automatic resolution, upgrades, installation and placement without changing the files or blocking startup.
 - for compatible inputs, `environment.resolve` and an absent lock invoke the resolver [[6]]; `environment.install`, a resolve or a global sync that changed the lock, and a use that reads a different lock invoke the installer [[7]];
 - a built-in release the installer leaves out [[7]] is reported as an install failure naming the package and locked version, with the other packages installed.
 - each app install and each use that hands the launcher playbook module locations prepares the locked artifacts, including path sources and already installed packages, on the app's engine [[environments-9](#environments-9)]; the former clone-level `packages/` and `skills/` are removed after the installed tree stands;
@@ -61,13 +61,15 @@ When the core starts or pairs a folder, starts a session, places an environment 
 
 #### environments-9
 
-When a session starts in a working folder, the core shall supply the launcher with the present modules of the playbooks in its composed configuration [[core-service-2](core-service.md#core-service-2)] without writing their paths into shared files ([DR-104](../decisions/104-spec-package-format-and-client-environments.md), [DR-165](../decisions/165-one-package-manager-hosted-by-the-cli-and-the-app.md)):
+When loading a session’s configuration [[core-service-2](core-service.md#core-service-2)], the core shall resolve the playbook modules for the launcher from both environments without writing their paths into shared files ([DR-267](../decisions/267-adopting-spec-package-format-3.md)):
 
-- Look up each playbook by its exported name [[29]] in the project environment first and then the global environment.
-- If the library refuses lookup for a stale lock or unreadable input [[29]], report its reason and refuse the session without falling through to another environment.
+- If either environment refuses lookup because its lock is stale or its inputs are incompatible or unreadable, refuse the session even if the other environment is healthy.
+- Report the library’s reason and the affected environment, pointing to “Reset to built-in playbooks” in Playbooks for an eligible global home [[playbook-library-122](playbook-library.md#playbook-library-122)] or to the applicable `spex migrate` or `spex update` command for a project [[playbook-library-92](playbook-library.md#playbook-library-92)].
+- After both lookups succeed, use each playbook’s exported name, preferring the project module to the global one.
 - Use the installed module under that environment’s `.spex/` or its live module for a path source [[11]], prepared on the app’s engine at this use [[playbook-library-46](playbook-library.md#playbook-library-46)].
-- Registry and Git modules must match the current installation [[environments-14](#environments-14)], excluding files retained from another lock even after a failed install [[7]].
-- A written entry with no placement or no module stands aside without blocking the session, naming the playbook and the repository missing it [[core-service-2](core-service.md#core-service-2)].
+- Registry and Git modules must match the current installation [[environments-14](#environments-14)].
+  Files retained from another lock are never imported during configuration loading, even after a failed install [[7]].
+- If successful lookup finds no placement or module for a written entry, set that entry aside without blocking the session and name the missing playbook and repository [[core-service-2](core-service.md#core-service-2)].
 - A placed playbook without a written entry uses its default binding [[core-service-2](core-service.md#core-service-2)].
 
 ### Authoring and Publishing
@@ -94,7 +96,7 @@ When the core starts, it shall seed `sublang/playbooks` from the installed Playb
 - The upgrade requires a current lock where one exists, a compatible retained dependency graph, no new external dependency and collision-free public names [[6]] [[15]].
 - An incompatible dependency or public name leaves the upgrade to normal resolution.
 - Version-checked writes [[6]] never mark changed requests or a partially written pair current.
-- The core leaves earlier-format inputs unchanged [[28]] unless the reader explicitly resets the global environment [[playbook-library-129](playbook-library.md#playbook-library-129)].
+- The core leaves earlier-format inputs unchanged [[environments-60](#environments-60)] unless the reader explicitly resets the global environment [[playbook-library-129](playbook-library.md#playbook-library-129)].
 - a path or Git request in the global environment, and every other environment's selection, stays explicit; the older release remains seeded while a lock selects it;
 - the built-in release's resolution, made from the seed offline, records the environment's independently selected registry [[14]] as the one it was resolved at [[6]]; a pick recording a local-only clone's first placement at an instance [[storage-35](storage.md#storage-35)] writes `space` naming that instance without changing its registry selection or locked package provenance ([DR-216](../decisions/216-registry-and-space-accounts-stay-apart.md));
 - the seeded release's checksum is that of the release archive this device packs from its seed;
@@ -107,7 +109,7 @@ When the core starts, it shall seed `sublang/playbooks` from the installed Playb
 
 When a client sends `environment.get` for a spex repository, the core shall report the environment from the package manager’s current inspection [[17]] of its inputs and installed files ([DR-104](../decisions/104-spec-package-format-and-client-environments.md), [DR-111](../decisions/111-the-core-coordinates-as-git-does.md)):
 
-- For incompatible inputs, infer no installation or placement from the old tree and report the library’s refusal [[28]] with `spex.yaml` taking precedence over `spex.lock`, and whether the global reset is available [[playbook-library-129](playbook-library.md#playbook-library-129)].
+- For incompatible inputs, infer no installation or placement from the old tree and report the library’s refusal with `spex.yaml` taking precedence over `spex.lock`, and whether the global reset is available [[playbook-library-129](playbook-library.md#playbook-library-129)].
 - Report the Space for collaboration and Git brokerage, or none if `spex.yaml` is unreadable [[11]], and the independent registry as `{origin, legacy: false}`, defaulting to the public registry without a Space fallback [[14]].
 - List each request with its source and each resolved package with its version, source, dependents, entries provided by `main` and their placements [[15]].
 - A registry or Git package reads installed only with a matching record of its source, `main` and files and every locked file present [[7]].
@@ -200,7 +202,8 @@ When the core integration suite applies package placements to a working folder a
 
 - the test compares the library’s project and user skill folders with Cligent’s for every adapter the embedded runtime supports, ignoring other rows, and with no home folder of a reader in the scratch user home, no user-level `.agents/skills/` and no agent home folder is made, while the working folder still receives both project-level folders [[19]];
 - a session started in the folder hands the launcher the module location of every playbook either environment places — the project's installed module, the global environment's where the project lacks it, the path source's in the folder for a path request — a playbook no written entry binds launching on its default binding, and a written entry naming a playbook no environment places stands aside, reported naming the playbook and the spex repository whose environment lacks it, while the session starts [[environments-9](#environments-9)];
-- with a stale project lock for a playbook also placed globally, starting a session reports the stale input and runs neither copy [[environments-9](#environments-9)].
+- with a stale project lock for a playbook also placed globally, starting a session reports the stale input and `spex update` and runs neither copy [[environments-9](#environments-9)].
+- with a runnable project playbook and format 1 global requests, session start is refused with the global cause and “Reset to built-in playbooks” in Playbooks, and no project playbook runs [[environments-9](#environments-9)].
 - through a real core, a failed startup restoration leaves another lock's files unavailable without importing them; one successful resolve installs and prepares the selected release and makes the same process's configuration valid without a restart or a session; a Git source absent from the install record does not import retained files [[environments-9](#environments-9)] [[7]];
 - through a real core, a spec-only spec package requested from the stand-in registry by `environment.request` in a project whose working folder holds `specs/` places its spec at `specs/packages/<pkg>.md`, opening with the marker line, and into no agent folder [[10]] [[18]]; requested in the global environment, it stands as a generated skill in the scratch user home's `.claude/skills/<org>-<pkg>/`, its `<pkg>.md` byte-equal to the release's spec file [[10]]; and after `environment.remove` and its install, the placed file, the skill and its copy in the user home are gone [[10]] [[environments-15](#environments-15)];
 - through a real core, a project whose environment requests two skills from the stand-in registry and a path source in its working folder, once installed and rebound to a second working folder, broadcasts its state [[environments-17](#environments-17)] and has both skills in the second folder's `.claude/skills/` and the one the reader did not shadow in its `.agents/skills/`, each listed in its `.git/info/exclude`, with no environment command sent [[environments-31](#environments-31)]; the reader's folder under the other skill's name in `.agents/skills/` stays byte for byte [[10]], the path source the second folder lacks has its skill in neither agent folder there [[10]], and `environment.get` names that skill with `.agents/skills`, and that path source, as left out [[environments-14](#environments-14)]; once the reader's folder is moved away and the path source copied in, `environment.install` places both there and the state names nothing left out [[10]] [[environments-14](#environments-14)]; rebound to a third working folder while the registry spec package's installed files are gone, it installs them [[7]] and places both skills there with no environment command sent [[environments-31](#environments-31)], the state naming the path source the third folder lacks as left out [[environments-14](#environments-14)]; and rebound to a fourth whose path source states another version, so the lock is stale there, the state names nothing left out [[environments-14](#environments-14)].
@@ -320,5 +323,3 @@ When a real core's environment migration moves a project's environment into its 
 [25]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/environments.md#environments-18 "Spex environments-18"
 [26]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/environments.md#environments-3 "Spex environments-3"
 [27]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/environments.md#environments-49 "Spex environments-49"
-[28]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-80 "Spex environments-80"
-[29]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-84 "Spex environments-84"

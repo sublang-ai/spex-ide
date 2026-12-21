@@ -10,8 +10,8 @@ Amends [DR-104](104-spec-package-format-and-client-environments.md), [DR-174](17
 
 ## Context
 
-The package manager now refuses earlier requests and locks, including those the IDE wrote for its global playbooks [[1]].
-Treating that refusal as an empty environment could overwrite the reader’s choices or run a different playbook under the same command.
+A home can still hold earlier requests and locks the IDE wrote for its global playbooks.
+Treating a refused lookup as an empty environment could overwrite the reader’s choices or run a different playbook under the same command.
 
 ## Decision
 
@@ -20,14 +20,10 @@ Treating that refusal as an empty environment could overwrite the reader’s cho
   The global Playbooks surface offers one explicit reset to the shipped package [[playbook-library-129](../packages/playbook-library.md#playbook-library-129)].
   Project files stay under the project’s control, with the library’s explanation and CLI guidance in Packages [[playbook-library-92](../packages/playbook-library.md#playbook-library-92)].
 - If neither the seed nor the registry serves a locked built-in, the IDE reports the failed install by release and keeps the other packages available [[environments-60](../packages/environments.md#environments-60)].
-- A stale or unreadable environment cannot supply or silently redirect a launch [[environments-9](../packages/environments.md#environments-9)].
+- Refused lookup in either environment blocks the session even if the other environment has a runnable playbook [[environments-9](../packages/environments.md#environments-9)].
   Registry selection therefore keeps a current lock current without moving any package pin [[core-service-143](../packages/core-service.md#core-service-143)], as Space placement does [[space-117](../packages/space.md#space-117)].
 
 ## Consequences
 
 Reset replaces all global package requests, including custom sources, with the fresh home’s single built-in request and lock.
 Compatible homes retain normal built-in upgrades [[environments-11](../packages/environments.md#environments-11)].
-
-## References
-
-[1]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-80 "Spex environments-80"
