@@ -121,7 +121,7 @@ import { migrateManagedLibraryConfig } from "./config-migrate.js";
 import { resolveArtifacts } from "./artifacts.js";
 import { builtinPackage, loadBuiltinCatalog } from "./builtins.js";
 import { AuthorManager } from "./authoring.js";
-import { authoringLanguage, authoringManifest, DraftStore, isDraftPackagePath, newPackageDefaults, packageFolderFor } from "./drafts.js";
+import { DraftStore, isDraftPackagePath, newPackageDefaults, packageFolderFor, prepareAuthoringPackage } from "./drafts.js";
 import { EnvironmentManager, toRequest } from "./environments.js";
 import {
   INSTALL_RECORD,
@@ -1111,8 +1111,8 @@ export class CoreService {
 
   /** The home's interface language as it resolves now (core-service-108,
    * localization-2) — the stored choice, else the reader's system, else
-   * `en` — the language a new playbook is authored in where neither its
-   * package nor its project names one (playbook-library-70). */
+   * `en` — the language a new playbook is authored in where its
+   * project names none (playbook-library-70). */
   private homeLanguage(): Language {
     return resolveLanguage(this.store.interfaceLanguage(), this.preferredLanguages());
   }
@@ -3048,21 +3048,9 @@ export class CoreService {
             ? this.drafts.packagePath(command.playbookId)
             : packageFolderFor(project.path, org, command.playbookId);
           const packageDir = join(project.path, ...packagePath.split("/"));
-          // The language its manifest already names, else the project's
-          // authoring language, else the home's (playbook-library-70).
-          const language = authoringLanguage(project.path, packageDir, command.playbookId, this.homeLanguage());
-          mkdirSync(join(packageDir, "playbooks", language), { recursive: true });
-          if (!existsSync(join(packageDir, "meta.yaml"))) {
-            const fields = { org, ...(defaults.license !== null ? { license: defaults.license } : {}) };
-            // A manifest made while the registry was asked stands.
-            try {
-              writeFileSync(join(packageDir, "meta.yaml"), authoringManifest(command.playbookId, fields, language), { flag: "wx" });
-            } catch (error) {
-              if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-            }
-          }
+          const fields = { org, ...(defaults.license !== null ? { license: defaults.license } : {}) };
+          const libraryDir = prepareAuthoringPackage(packageDir, command.playbookId, fields);
           excludeEngineLinks(project.path);
-          const libraryDir = join(packageDir, "playbooks", language);
           let result;
           try {
             result = await compilePlaybook({

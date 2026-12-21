@@ -1490,7 +1490,7 @@ test("CORE-27: a second compile.run for the same playbook and project is refused
   assert.match(second.error.message, /^a compile is writing /);
   // A new local compile uses no publishing identity (DR-218,
   // environments-10, playbook-library-69).
-  assert.ok(second.error.message.includes(join("spex-packages", "local", "demo", "playbooks", "en", "demo")), second.error.message);
+  assert.ok(second.error.message.includes(join("spex-packages", "local", "demo", "playbooks", "demo")), second.error.message);
   await sleep(50);
   assert.equal(working(), 1, "the refused compile spawned nothing");
 
@@ -5759,7 +5759,7 @@ test("playbook-library-32: compile.run binds derived roles however the form case
   // (environments-10, playbook-library-69).
   const otherOrg = join(harness.projectDir, "spex-packages", "aaa", "pair");
   mkdirSync(otherOrg, { recursive: true });
-  writeFileSync(join(otherOrg, "meta.yaml"), "format: 2\norg: aaa\nname: pair\nversion: 1.0.0\nartifacts: {}\n");
+  writeFileSync(join(otherOrg, "meta.yaml"), "format: 3\norg: aaa\nname: pair\nversion: 1.0.0\nmain: []\n");
   // The form keys one binding as the role reads and one lowercased;
   // both must land on the derived ids. The compile writes the spec
   // package under development in the project's working folder and
@@ -5783,7 +5783,11 @@ test("playbook-library-32: compile.run binds derived roles however the form case
   // Local compilation starts without a publishing identity (DR-218,
   // environments-10).
   const org = "local";
-  const artifactDir = join(harness.projectDir, "spex-packages", org, "pair", "playbooks", "en", "pair");
+  const packageDir = join(harness.projectDir, "spex-packages", org, "pair");
+  const manifest = parseYaml(readFileSync(join(packageDir, "meta.yaml"), "utf8"));
+  assert.equal(manifest.format, 3);
+  assert.deepEqual(manifest.main, ["playbooks/pair"]);
+  const artifactDir = join(packageDir, "playbooks", "pair");
   assert.ok(existsSync(join(artifactDir, "pair.registry.mjs")), "the module stands in the playbook artifact's folder");
   assert.deepEqual(readdirSync(otherOrg), ["meta.yaml"], "the other org's package of that id is untouched");
   // The project's environment requests the local package by path

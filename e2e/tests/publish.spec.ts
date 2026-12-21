@@ -157,7 +157,7 @@ test("playbook-library-95: Publish from a project at the second instance reads t
   const summary = publish.getByTestId("publish-summary");
   await expectPreview(summary, PACKAGE, SECOND_HOST_NAME, second.url);
   await expect(summary.getByTestId("publish-files")).toContainText("meta.yaml");
-  await expect(summary.getByTestId("publish-files")).toContainText(`playbooks/en/${ID}/${ID}.md`);
+  await expect(summary.getByTestId("publish-files")).toContainText(`playbooks/${ID}/${ID}.md`);
   await expect(summary.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
   await expect(summary.getByRole("button", { name: "Publish", exact: true })).toBeVisible();
   await summary.getByTestId("publish-confirm").click();

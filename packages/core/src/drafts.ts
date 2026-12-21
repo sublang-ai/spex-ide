@@ -8,7 +8,7 @@
 // `authoring/<id>.assets/` — written under the Spex home lease the
 // store holds; its spec package under development stands in the
 // project's working folder at `spex-packages/<org>/<id>/`, the source at
-// `playbooks/<language>/<id>/<id>.md` in the session's language
+// `playbooks/<id>/<id>.md` in the session's language
 // (environments-10). No provider token
 // enters any file. Nothing here is a picture of the files: every
 // location, package path and transcript fact is read at use (DR-111),
@@ -31,7 +31,7 @@ import {
 } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { basename, dirname, join } from "node:path";
-import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+import { stringify as stringifyYaml } from "yaml";
 
 import { knownFormat, StorageFormatError, type StorageDiagnostic } from "./app-storage.js";
 import { isLanguageTag } from "@sublang/spex/environment";
@@ -81,7 +81,7 @@ export interface StoredDraft {
   touchedAt: number;
   /** The spec package under development, relative to the working folder. */
   package: string;
-  /** The playbook artifact's language, decided at creation; a file
+  /** The session's language, decided at creation; a file
    * without it reads as `en` (storage-23, playbook-library-70). */
   language?: string;
   queued: MessageContent[];
@@ -120,19 +120,13 @@ export function packageFolderFor(workingFolder: string, org: string, id: string)
   return !holds(current) && holds(former) ? former : current;
 }
 
-/** A session file's `package` and `language`, read without validating
- * the rest: a damaged file still names where its package and source
- * are, else the defaults. */
-function readPackagePlace(file: string, id: string): { package: string; language: string } {
-  let value: { package?: unknown; language?: unknown } = {};
+/** Even a damaged session file can still name its package. */
+function readPackagePath(file: string, id: string): string {
+  let path: unknown;
   try {
-    value = JSON.parse(readFileSync(file, "utf8")) as typeof value;
-  } catch { /* the defaults below */ }
-  const path = value?.package;
-  return {
-    package: typeof path === "string" && path.length > 0 && !path.startsWith("/") && !path.split("/").includes("..") ? path : formerDraftPackagePath(id),
-    language: isLanguageTag(value?.language) ? value.language : DEFAULT_AUTHORING_LANGUAGE,
-  };
+    path = JSON.parse(readFileSync(file, "utf8"))?.package;
+  } catch { /* use the former path below */ }
+  return typeof path === "string" && path.length > 0 && !path.startsWith("/") && !path.split("/").includes("..") ? path : formerDraftPackagePath(id);
 }
 
 /** The instance a file written before `instance` existed reads as
@@ -372,8 +366,10 @@ export interface ReadDraftRecords {
  * and the working folder on this device holding its spec package. */
 export interface AuthoringLocation { key: string; authoringDir: string; workingFolder: string | null }
 
-/** The language a session file without one reads as (storage-23). */
-export const DEFAULT_AUTHORING_LANGUAGE = "en";
+/** A session without a recorded language reads as English (storage-23). */
+export function sessionLanguage(draft: StoredDraft): string {
+  return draft.language ?? "en";
+}
 
 /** The marker line declaring a specs tree's authoring language
  * (meta-27), as the scaffold reads it. */
@@ -393,29 +389,6 @@ export function projectAuthoringLanguage(workingFolder: string): string | undefi
   return isLanguageTag(code) ? code : undefined;
 }
 
-/** The language a spec package folder's `meta.yaml` gives the playbook
- * artifact `<id>`, read without validating the rest: a folder brought
- * in by Git keeps its own (playbook-library-51). */
-export function manifestLanguage(packageDir: string, id: string): string | undefined {
-  try {
-    const value = parseYaml(readFileSync(join(packageDir, "meta.yaml"), "utf8")) as unknown;
-    const artifacts = isObject(value) ? value.artifacts : undefined;
-    const artifact = isObject(artifacts) ? artifacts[id] : undefined;
-    const language = isObject(artifact) ? artifact.language : undefined;
-    return isLanguageTag(language) ? language : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** The language a new playbook of the spec package under development is
- * authored in (playbook-library-70): the one its folder's manifest
- * already names, else the project's authoring language, else the
- * home's interface language. */
-export function authoringLanguage(workingFolder: string, packageDir: string, id: string, homeLanguage: string): string {
-  return manifestLanguage(packageDir, id) ?? projectAuthoringLanguage(workingFolder) ?? homeLanguage;
-}
-
 /** Who a new spec package under development names as its org, and
  * the license it is published under (playbook-library-51): a license
  * none is known for is left out of the manifest. */
@@ -424,19 +397,26 @@ export interface NewPackageFields {
   license?: string;
 }
 
-/** The `meta.yaml` of a new spec package under development
- * (playbook-library-70): the org and license given, one playbook
- * artifact in the session's language, version 0.1.0. */
-export function authoringManifest(id: string, fields: NewPackageFields, language: string): string {
-  return stringifyYaml({
-    format: 2,
+/** Drafts and one-shot compiles use the same package layout. Keep an
+ * adopted manifest, even one created concurrently (playbook-library-70). */
+export function prepareAuthoringPackage(dir: string, id: string, fields: NewPackageFields): string {
+  const libraryDir = join(dir, "playbooks");
+  mkdirSync(join(libraryDir, id), { recursive: true });
+  const manifest = stringifyYaml({
+    format: 3,
     org: fields.org,
     name: id,
     version: "0.1.0",
     description: `The ${id} playbook`,
     ...(fields.license !== undefined ? { license: fields.license } : {}),
-    artifacts: { [id]: { kind: "playbook", language } },
+    main: [`playbooks/${id}`],
   }, { lineWidth: 0 });
+  try {
+    writeFileSync(join(dir, "meta.yaml"), manifest, { flag: "wx" });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  }
+  return libraryDir;
 }
 
 /** The SPDX id a working folder's `LICENSE` names by its opening words,
@@ -529,14 +509,7 @@ export class DraftStore {
    * the session file names it now. */
   packagePath(id: string): string {
     const location = this.locate(id);
-    return location ? readPackagePlace(join(location.authoringDir, `${id}.json`), id).package : formerDraftPackagePath(id);
-  }
-
-  /** The playbook artifact's language (storage-23), as the session file
-   * names it now; `en` where it names none. */
-  language(id: string): string {
-    const location = this.locate(id);
-    return location ? readPackagePlace(join(location.authoringDir, `${id}.json`), id).language : DEFAULT_AUTHORING_LANGUAGE;
+    return location ? readPackagePath(join(location.authoringDir, `${id}.json`), id) : formerDraftPackagePath(id);
   }
 
   /** The spec package under development: `<working folder>/<package>`
@@ -546,11 +519,11 @@ export class DraftStore {
     return workingFolder === null ? null : join(workingFolder, ...this.packagePath(id).split("/"));
   }
 
-  /** The playbook artifact's folder, `playbooks/<language>/<id>/` of
+  /** The playbook artifact's folder, `playbooks/<id>/` of
    * the package, where the compiler runs (playbook-library-12). */
   artifactDir(id: string): string | null {
     const dir = this.draftDir(id);
-    return dir === null ? null : join(dir, "playbooks", this.language(id), id);
+    return dir === null ? null : join(dir, "playbooks", id);
   }
 
   /** The playbook's text the compiler reads: `<artifact>/<id>.md`. */
@@ -683,9 +656,8 @@ export class DraftStore {
     // becoming its package (playbook-library-51).
     const packagePath = packageFolderFor(location.workingFolder, fields.org, id);
     const dir = join(location.workingFolder, ...packagePath.split("/"));
-    const language = authoringLanguage(location.workingFolder, dir, id, homeLanguage);
-    mkdirSync(join(dir, "playbooks", language, id), { recursive: true });
-    if (!existsSync(join(dir, "meta.yaml"))) writeFileSync(join(dir, "meta.yaml"), authoringManifest(id, fields, language));
+    const language = projectAuthoringLanguage(location.workingFolder) ?? homeLanguage;
+    prepareAuthoringPackage(dir, id, fields);
     // `authoring/` inside a clone that stands: a clone gone is not made.
     if (!existsSync(location.authoringDir)) mkdirSync(location.authoringDir, { mode: 0o700 });
     const draft: StoredDraft = { format: 1, id, instance: randomUUID(), createdAt: now, touchedAt: now, package: packagePath, language, queued: [], failures: 0 };

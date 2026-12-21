@@ -392,7 +392,7 @@ test("playbook-library-72: a draft is authored, compiled, proposed, and register
   // The spec package under development stands in the project's working
   // folder, the source in its playbook artifact (environments-10).
   const draftDir = join(harness.dir, "project", "spex-packages", "acme", "triage");
-  const artifactDir = join(draftDir, "playbooks", "en", "triage");
+  const artifactDir = join(draftDir, "playbooks", "triage");
 
   // The channel exists once the draft does (core-service-96).
   const created = await client.expectOk("draft.create", { projectId, draftId: "triage", ...NEW_PACKAGE });
@@ -405,14 +405,14 @@ test("playbook-library-72: a draft is authored, compiled, proposed, and register
   assert.equal(created.added, false);
   assert.equal(created.package, "acme/triage");
   assert.equal(created.packagePath, "spex-packages/acme/triage");
-  assert.equal(created.sourcePath, "spex-packages/acme/triage/playbooks/en/triage/triage.md");
+  assert.equal(created.sourcePath, "spex-packages/acme/triage/playbooks/triage/triage.md");
   assert.ok(existsSync(draftDir), "the spec package folder is made");
   // playbook-library-70: its manifest names the org and license given
-  // and one playbook in en, 0.1.0.
+  // and one playbook in main, 0.1.0.
   const meta = parseYaml(readFileSync(join(draftDir, "meta.yaml"), "utf8")) as Record<string, unknown>;
   assert.deepEqual(meta, {
-    format: 2, org: "acme", name: "triage", version: "0.1.0", description: "The triage playbook", license: "MIT",
-    artifacts: { triage: { kind: "playbook", language: "en" } },
+    format: 3, org: "acme", name: "triage", version: "0.1.0", description: "The triage playbook", license: "MIT",
+    main: ["playbooks/triage"],
   });
   // storage-23: the record lands in the project's spex repository.
   const record = JSON.parse(readFileSync(files.record, "utf8")) as Record<string, unknown>;
@@ -535,8 +535,8 @@ test("playbook-library-72: a draft is authored, compiled, proposed, and register
   assert.equal(state.status, "valid");
   const requests = parseYaml(readFileSync(join(harness.dir, "project", "spex.yaml"), "utf8")) as { packages: Record<string, unknown> };
   assert.deepEqual(requests.packages["acme/triage"], { path: "spex-packages/acme/triage" });
-  const lock = parseYaml(readFileSync(join(harness.dir, "project", "spex.lock"), "utf8")) as { packages: Record<string, { exports: Record<string, string>; source: Record<string, unknown> }> };
-  assert.deepEqual(lock.packages["acme/triage"]?.exports, { triage: "triage" });
+  const lock = parseYaml(readFileSync(join(harness.dir, "project", "spex.lock"), "utf8")) as { packages: Record<string, { main: string[]; source: Record<string, unknown> }> };
+  assert.deepEqual(lock.packages["acme/triage"]?.main, ["playbooks/triage"]);
   assert.equal(lock.packages["acme/triage"]?.source.path, "spex-packages/acme/triage");
   const own = parseYaml(readFileSync(configPath, "utf8")) as { players: Record<string, unknown>; playbooks: Record<string, unknown> };
   assert.deepEqual(own.players["dev.triager"], { adapter: "claude" }, "the new player joins your own roster");
@@ -789,7 +789,7 @@ test("playbook-library-74: messages queue behind a turn or compile; every other 
   assert.ok(!client.turnStarts("matrix").includes("second"), "the queue waits for the compile");
   const second = await client.expectError("draft.compile", { projectId, draftId: "matrix" }, "busy");
   assert.match(second.message, /^a compile is writing /);
-  assert.ok(second.message.includes(join("spex-packages", "acme", "matrix", "playbooks", "en", "matrix")), second.message);
+  assert.ok(second.message.includes(join("spex-packages", "acme", "matrix", "playbooks", "matrix")), second.message);
   await sleep(100);
   assert.equal(blocking(), 1, "the refused compile ran no compiler");
   assert.deepEqual(await client.expectOk("draft.send", { projectId, draftId: "matrix", text: "third" }), { accepted: true, queued: true });
@@ -966,7 +966,7 @@ test("playbook-library-75: a restart replays the draft, reseeds the conversation
   assert.equal(await client3.expectOk("draft.delete", { projectId, draftId: "persist" }), null);
   await client3.waitFor((m) => m.type === "draft.removed" && m.draftId === "persist" && m.projectId === projectId);
   for (const path of Object.values(files)) assert.ok(!existsSync(path), `${path} is gone`);
-  assert.ok(existsSync(join(dir, "project", "spex-packages", "acme", "persist", "playbooks", "en", "persist", "persist.md")), "the spec package folder stays");
+  assert.ok(existsSync(join(dir, "project", "spex-packages", "acme", "persist", "playbooks", "persist", "persist.md")), "the spec package folder stays");
   assert.equal(JSON.parse(readFileSync(prefsFile, "utf8")).prefs[playerPref], undefined);
   assert.deepEqual(await client3.expectOk("draft.list", {}), []);
   await client3.expectError("draft.open", { projectId, draftId: "persist" }, "not_found");
@@ -1204,7 +1204,7 @@ test("playbook-library-106: an unreadable block is relayed to the agent at once,
 // playbook-library-102: the session's language
 // ---------------------------------------------------------------------------
 
-test("playbook-library-102: a session takes its folder's, its project's, else the home's language, and its prompt names it", {timeout: 120_000}, async () => {
+test("playbook-library-102: a session takes its project's, else the home's language, with format 3 paths and preserved adopted metadata", {timeout: 120_000}, async () => {
   const harness = await startHarness({ script: {}, slc: stubSlcSource("['Triager', 'Verifier']") });
   const { dir, dataDir, projectId, stats } = harness;
   const client = new Client(harness.service.port());
@@ -1216,9 +1216,9 @@ test("playbook-library-102: a session takes its folder's, its project's, else th
   writeFileSync(join(declared, "specs", "meta.md"), "# meta: Spec Definition\n\n### meta-27\n\nAuthoring language: zh\n");
   const plain = workingFolder(join(dir, "plain"));
   const plainId = await pairedProject(harness.service.port(), plain);
-  // A spec package folder brought in by Git, its playbook in Chinese.
-  const keptManifest = "format: 2\norg: acme\nname: kept\nversion: 0.2.0\nartifacts:\n  kept:\n    kind: playbook\n    language: zh\n";
-  mkdirSync(join(plain, "spex-packages", "acme", "kept", "playbooks", "zh", "kept"), { recursive: true });
+  // A spec package folder brought in by Git keeps its own release metadata.
+  const keptManifest = "format: 3\norg: acme\nname: kept\nversion: 0.2.0\ndescription: 保留的工作流\nlicense: BSD-3-Clause\nmain: [playbooks/kept]\n";
+  mkdirSync(join(plain, "spex-packages", "acme", "kept", "playbooks", "kept"), { recursive: true });
   writeFileSync(join(plain, "spex-packages", "acme", "kept", "meta.yaml"), keptManifest);
 
   /** Create a session, send it one message, and read where it stands
@@ -1229,20 +1229,28 @@ test("playbook-library-102: a session takes its folder's, its project's, else th
     const first = () => stats.runs.find((run) => run.prompt.includes(`Boss: Draft ${id}`));
     await until(() => first() !== undefined && client.latest(id)?.activity === "idle", 60_000, `the first turn of ${id}`);
     const packageDir = join(folder, "spex-packages", "acme", id);
+    const record = JSON.parse(readFileSync(join(dataDir, "workspace", ...project.split("/"), "authoring", `${id}.json`), "utf8")) as { language?: string };
+    const source = record.language === "zh" ? "# 整理议题\n\nRoles:\n\n- Triager\n- Verifier\n" : `# ${id}\n\nRoles:\n\n- Triager\n- Verifier\n`;
+    await client.expectOk("draft.source.write", { projectId: project, draftId: id, content: source });
     return {
       created,
+      source,
       prompt: first()!.prompt,
       manifest: readFileSync(join(packageDir, "meta.yaml"), "utf8"),
-      record: JSON.parse(readFileSync(join(dataDir, "workspace", ...project.split("/"), "authoring", `${id}.json`), "utf8")) as { language?: string },
+      record,
       packageDir,
     };
   };
   const expectLanguage = (session: Awaited<ReturnType<typeof author>>, id: string, language: string, name: string) => {
-    assert.equal(session.created.sourcePath, `spex-packages/acme/${id}/playbooks/${language}/${id}/${id}.md`, `${id}: the source path`);
-    assert.ok(existsSync(join(session.packageDir, "playbooks", language, id)), `${id}: the playbook folder`);
-    assert.equal((parseYaml(session.manifest) as { artifacts: Record<string, { language?: string }> }).artifacts[id]?.language, language, `${id}: the manifest's language`);
+    assert.equal(session.created.sourcePath, `spex-packages/acme/${id}/playbooks/${id}/${id}.md`, `${id}: the source path`);
+    assert.ok(existsSync(join(session.packageDir, "playbooks", id)), `${id}: the playbook folder`);
+    assert.equal(readFileSync(join(session.packageDir, "playbooks", id, `${id}.md`), "utf8"), session.source, `${id}: the written source`);
+    const manifest = parseYaml(session.manifest) as Record<string, unknown>;
+    assert.equal(manifest.format, 3, `${id}: the manifest format`);
+    assert.deepEqual(manifest.main, [`playbooks/${id}`], `${id}: the manifest's playbook`);
+    assert.ok(!("language" in manifest) && !("artifacts" in manifest), `${id}: no playbook language in the manifest`);
     assert.equal(session.record.language, language, `${id}: the session file's language`);
-    assert.ok(session.prompt.includes(join("spex-packages", "acme", id, "playbooks", language, id, `${id}.md`)), `${id}: the prompt's source path`);
+    assert.ok(session.prompt.includes(join("spex-packages", "acme", id, "playbooks", id, `${id}.md`)), `${id}: the prompt's source path`);
     assert.ok(session.prompt.includes(`Write the playbook in ${name} (\`${language}\`)`), `${id}: the prompt names ${name}`);
     // A role name is one word in every language (playbook-library-65).
     assert.ok(session.prompt.includes('Each role name is one word: slc reads only the first word after "Captain shall prompt" and refuses a role name with a space, so write a two-word role as one CamelCase word, e.g. `RiskOfficer`, `ClientAdvocate`.'), `${id}: the one-word role rule`);
@@ -1278,16 +1286,19 @@ test("playbook-library-102: a session takes its folder's, its project's, else th
   expectLanguage(sorter, "sorter", "en", "English");
   assert.doesNotMatch(sorter.prompt, /Keep in English/);
   assert.doesNotMatch(sorter.prompt, LEAD_IN);
-  // A session keeps the folder it was created in when the home's
-  // language changes.
+  // A session keeps its language when the home's language changes.
   const listed = await client.expectOk("draft.list", {});
-  assert.equal(listed.find((draft) => draft.id === "relabel")?.sourcePath, "spex-packages/acme/relabel/playbooks/zh/relabel/relabel.md");
+  assert.equal(listed.find((draft) => draft.id === "relabel")?.sourcePath, "spex-packages/acme/relabel/playbooks/relabel/relabel.md");
 
-  // A folder brought in keeps its manifest's language, the file untouched.
+  const relabelRecord = JSON.parse(readFileSync(join(dataDir, "workspace", ...plainId.split("/"), "authoring", "relabel.json"), "utf8")) as { language?: string };
+  assert.equal(relabelRecord.language, "zh", "the session keeps its recorded language");
+
+  // Adopting a folder preserves its metadata and takes the home's language.
   const kept = await author(plainId, plain, "kept");
-  expectLanguage(kept, "kept", "zh", "Chinese");
+  expectLanguage(kept, "kept", "en", "English");
   assert.equal(kept.manifest, keptManifest);
-  assert.match(kept.prompt, KEPT);
+  assert.doesNotMatch(kept.prompt, KEPT);
+  assert.doesNotMatch(kept.prompt, LEAD_IN);
 
   client.close();
   await harness.service.stop();
@@ -1324,7 +1335,7 @@ test("playbook-library-104: New playbook uses the first authorized registry name
   // the project's instance as its Space (environments-11,
   // environments-26).
   for (const [name, origin] of [["graph-first", first.url], ["graph-second", second.url]] as const) {
-    writeFileSync(join(dir, name, "spex.yaml"), `format: 1\nspace: ${origin}\npackages: {}\n`);
+    writeFileSync(join(dir, name, "spex.yaml"), `format: 2\nspace: ${origin}\npackages: {}\n`);
   }
   const pair = (access: string) => ({ access, accessExpiresAt: Date.now() + 3_600_000, refresh: "refresh" });
   writeFileSync(join(state, "local", "credentials.yaml"), stringifyYaml({
@@ -1335,9 +1346,10 @@ test("playbook-library-104: New playbook uses the first authorized registry name
   const client = new Client(harness.service.port());
   t.after(async () => { client.close(); await harness.service.stop(); });
   await client.open();
-  await client.expectOk("environment.registry.set", { repository: projectId, origin: first.url });
-  await client.expectOk("environment.registry.set", { repository: atFirst, origin: first.url });
-  await client.expectOk("environment.registry.set", { repository: atSecond, origin: second.url });
+  for (const [repository, origin] of [[projectId, first.url], [atFirst, first.url], [atSecond, second.url]] as const) {
+    await client.expectOk("environment.registry.set", { repository, origin });
+    await client.expectOk("environment.resolve", { repository, wait: true });
+  }
   const folder = join(dir, "project");
   const license = join(folder, "LICENSE");
   assert.equal(projectId, "tester/project-spex", "the local-only project lives in the personal records folder");
@@ -1752,7 +1764,7 @@ test("playbook-library-100: one compile or packaging job writes a playbook artif
   const other = (await client.expectOk("project.register", { path: workingFolder(join(dir, "other")) })).id;
   // The session's explicit org is acme. The other project's implicit
   // compile will use its independent registry's authorized namespace.
-  const artifactDir = (id: string, folder = "project") => join(dir, folder, "spex-packages", folder === "project" ? "acme" : "registry-org", id, "playbooks", "en", id);
+  const artifactDir = (id: string, folder = "project") => join(dir, folder, "spex-packages", folder === "project" ? "acme" : "registry-org", id, "playbooks", id);
   const release = (id: string, folder = "project") => writeFileSync(join(artifactDir(id, folder), STUB_SLC_RELEASE_FILE), "");
   let writer: number | undefined;
   // However the test ends, every hold is released before the stop.
@@ -1772,6 +1784,7 @@ test("playbook-library-100: one compile or packaging job writes a playbook artif
     hosts: { [`registry:${registry.url}`]: { access: "compile-token", accessExpiresAt: Date.now() + 3_600_000, refresh: "compile-refresh" } },
   }), { mode: 0o600 });
   await client.expectOk("environment.registry.set", { repository: other, origin: registry.url });
+  await client.expectOk("environment.resolve", { repository: other, wait: true });
   // The session's working folder again, through a link to it: a project
   // of its own whose artifact folders are the session's.
   const linked = join(dir, "project-link");
@@ -1809,7 +1822,7 @@ test("playbook-library-100: one compile or packaging job writes a playbook artif
   assert.equal(client.latest("solo")?.activity, "turn", "the refusal comes while the turn runs");
   const refused = (await client.expectError("draft.compile", { projectId, draftId: "solo" }, "busy")).message;
   assert.match(refused, /^a compile is writing /);
-  assert.ok(refused.includes(join("spex-packages", "acme", "solo", "playbooks", "en", "solo")), refused);
+  assert.ok(refused.includes(join("spex-packages", "acme", "solo", "playbooks", "solo")), refused);
   // A one-shot compile of the id in the session's working folder too,
   // and through the project at the link to that folder.
   assert.match((await client.expectError("compile.run", { ...ONE_SHOT, projectId }, "busy")).message, /a compile is writing/);
@@ -1923,7 +1936,7 @@ test("playbook-library-100: a canceled compile holds its folder until its compil
   const harness = await startHarness({ script: { fallback: { deltas: ["Noted."], result: "Noted." } }, slc: STUBBORN_SLC });
   const { dir, projectId } = harness;
   const client = new Client(harness.service.port());
-  const folder = join(dir, "project", "spex-packages", "acme", "late", "playbooks", "en", "late");
+  const folder = join(dir, "project", "spex-packages", "acme", "late", "playbooks", "late");
   const exit = () => { if (existsSync(folder)) writeFileSync(join(folder, ".stub-exit"), ""); };
   try {
     await client.open();
@@ -1983,7 +1996,7 @@ test("playbook-library-100: a compile whose project was rebound as it started wr
     for (const [at, id, to] of [["config", "moved", "rebound"], ["probe", "probed", "rebound-again"]] as const) {
       await client.expectOk("draft.create", { projectId, draftId: id, ...NEW_PACKAGE });
       await client.expectOk("draft.source.write", { projectId, draftId: id, content: `# ${id}\n\nRoles:\n\n- Helper\n` });
-      const folder = join(paired, "spex-packages", "acme", id, "playbooks", "en", id);
+      const folder = join(paired, "spex-packages", "acme", id, "playbooks", id);
       const before = readdirSync(folder).sort();
       const source = readFileSync(join(folder, `${id}.md`), "utf8");
       const record = authoringFiles(clone, id).record;
@@ -2002,7 +2015,7 @@ test("playbook-library-100: a compile whose project was rebound as it started wr
       assert.match(reply.error.message, new RegExp(`${id} changed meanwhile; retry`));
       assert.deepEqual(readdirSync(folder).sort(), before, `${at}: the folder paired at its start is unchanged`);
       assert.equal(readFileSync(join(folder, `${id}.md`), "utf8"), source);
-      assert.ok(!existsSync(join(rebound, "spex-packages", "acme", id, "playbooks", "en", id)), `${at}: nor is the folder paired now made`);
+      assert.ok(!existsSync(join(rebound, "spex-packages", "acme", id, "playbooks", id)), `${at}: nor is the folder paired now made`);
       assert.equal(harness.slcCalls.length, 0, `${at}: no compiler ran`);
       if (at === "probe") {
         // Refused before its start writes a marker.
@@ -2053,7 +2066,7 @@ test("playbook-library-100: a compile whose probe returns after a rebind and a n
     const content = "# race\n\nRoles:\n\n- Helper\n";
     await client.expectOk("draft.create", { projectId, draftId: "race", ...NEW_PACKAGE });
     await client.expectOk("draft.source.write", { projectId, draftId: "race", content });
-    const oldFolder = join(dir, "project", "spex-packages", "acme", "race", "playbooks", "en", "race");
+    const oldFolder = join(dir, "project", "spex-packages", "acme", "race", "playbooks", "race");
     const oldListing = readdirSync(oldFolder).sort();
     const oldSource = readFileSync(join(oldFolder, "race.md"), "utf8");
     const record = authoringFiles(clone, "race").record;
@@ -2063,7 +2076,7 @@ test("playbook-library-100: a compile whose probe returns after a rebind and a n
     const raced = workingFolder(join(dir, "raced"));
     await client.expectOk("project.rebind", { projectId, path: raced });
     await client.expectOk("draft.source.write", { projectId, draftId: "race", content });
-    heldCompiler = join(raced, "spex-packages", "acme", "race", "playbooks", "en", "race");
+    heldCompiler = join(raced, "spex-packages", "acme", "race", "playbooks", "race");
     const newer = client.command("draft.compile", { projectId, draftId: "race" });
     await until(() => harness.slcCalls.length === 1 && client.progress("race").some((line) => line.startsWith("→ normalize")), 20_000, "the newer compile's compiler held");
     const newerMarker = marker();
@@ -2131,7 +2144,7 @@ test("playbook-library-100: a compile canceled while its toolchain or config is 
       await client.expectOk("draft.source.write", { projectId, draftId: id, content: `# ${id}\n\nRoles:\n\n- Helper\n` });
       const record = authoringFiles(clone, id).record;
       const marker = () => (JSON.parse(readFileSync(record, "utf8")) as { compile?: { at: number; outcome: string } }).compile;
-      const folder = join(dir, "project", "spex-packages", "acme", id, "playbooks", "en", id);
+      const folder = join(dir, "project", "spex-packages", "acme", id, "playbooks", id);
       const recordBefore = readFileSync(record, "utf8");
       const listing = readdirSync(folder).sort();
       const source = readFileSync(join(folder, `${id}.md`), "utf8");
@@ -2196,7 +2209,7 @@ test("playbook-library-96: the authoring store reads its files at use and writes
   const { dir, projectId, clone, dataDir } = harness;
   const client = new Client(harness.service.port());
   await client.open();
-  const artifactDir = (id: string) => join(dir, "project", "spex-packages", "acme", id, "playbooks", "en", id);
+  const artifactDir = (id: string) => join(dir, "project", "spex-packages", "acme", id, "playbooks", id);
   const held = (id: string) => client.waitFor((m) => m.type === "compile.progress" && m.playbookId === id && m.line.startsWith("→ normalize"), 20_000);
   const release = (id: string) => writeFileSync(join(artifactDir(id), STUB_SLC_RELEASE_FILE), "");
   // However the test ends, every hold is released before the stop.
@@ -2577,7 +2590,7 @@ test("playbook-library-96: work goes on beside work, settling only what is its o
   const { dir, projectId, clone } = harness;
   const client = new Client(harness.service.port());
   await client.open();
-  const artifactDir = (id: string) => join(dir, "project", "spex-packages", "acme", id, "playbooks", "en", id);
+  const artifactDir = (id: string) => join(dir, "project", "spex-packages", "acme", id, "playbooks", id);
   const release = (id: string) => writeFileSync(join(artifactDir(id), STUB_SLC_RELEASE_FILE), "");
   // However the test ends, every hold is released before the stop.
   t.after(async () => {

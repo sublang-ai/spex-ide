@@ -64,7 +64,7 @@ const COMPILE_BLOCK = "```spex\nkind: compile\n```";
 
 /** Where the agent writes the source, relative to the spec package it
  * runs in: the playbook artifact's folder (playbook-library-64). */
-export const SOURCE_PATH = "playbooks/en/<id>/<id>.md";
+export const SOURCE_PATH = "playbooks/<id>/<id>.md";
 
 /** A reply as an adapter streams it: the text in deltas — the prose,
  * then any directive block — and the same text as the done result,

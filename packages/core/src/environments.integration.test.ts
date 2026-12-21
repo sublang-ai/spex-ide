@@ -901,9 +901,9 @@ test("environments-24: a playbook authored in a project compiles, is requested b
   const latest = () => core.client.messages.filter((m) => m.type === "draft.state" && m.draft.id === "triage").map((m) => (m as { draft: CommandResults["draft.create"] }).draft).at(-1);
   await until(() => latest()?.activity === "idle" && latest()?.proposal !== undefined, 120_000, "the compiled proposal");
   assert.equal(latest()?.state, "compiled");
-  assert.ok(existsSync(join(folder, "playbooks", "en", "triage", "triage.registry.mjs")), "compiled in the playbook artifact");
+  assert.ok(existsSync(join(folder, "playbooks", "triage", "triage.registry.mjs")), "compiled in the playbook artifact");
   // The engine links stay out of the working folder's Git.
-  assert.match(readFileSync(join(working, ".git", "info", "exclude"), "utf8"), /^\*\*\/playbooks\/\*\/\*\/node_modules\/$/m);
+  assert.match(readFileSync(join(working, ".git", "info", "exclude"), "utf8"), /^\*\*\/playbooks\/\*\/node_modules\/$/m);
 
   // Add requests it by path, installs and writes the project's entry.
   await core.client.expectOk("draft.register", {
@@ -917,11 +917,11 @@ test("environments-24: a playbook authored in a project compiles, is requested b
   const manifestFile = join(clone, "sessions", `${session.id}.json`);
   await until(() => existsSync(manifestFile), 10_000, "the session's manifest");
   const catalog = (await createSessionStore({ sessionsDir: join(clone, "sessions") }).readManifest(session.id) as { structuralProjection: { catalog: Record<string, { from: string }> } }).structuralProjection.catalog;
-  assert.equal(catalog.triage?.from, pathToFileURL(join(folder, "playbooks", "en", "triage", "triage.registry.mjs")).href);
+  assert.equal(catalog.triage?.from, pathToFileURL(join(folder, "playbooks", "triage", "triage.registry.mjs")).href);
 
   // The pipeline's history, verifier support, generated checks and
   // introspection bundle are no folder release files (environments-1).
-  const playbookFolder = join(folder, "playbooks", "en", "triage");
+  const playbookFolder = join(folder, "playbooks", "triage");
   const compilerOwn = [
     ".slc/builds/0001/triage.md", "triage.playbook/.slc/latest", "triage.playbook/.slc-verify/support.mjs",
     "triage.playbook/triage.fsm.coverage.test.ts", "triage.playbook/triage.fsm.introspect.test.ts",
@@ -932,7 +932,7 @@ test("environments-24: a playbook authored in a project compiles, is requested b
     mkdirSync(dirname(join(playbookFolder, path)), { recursive: true });
     if (!existsSync(join(playbookFolder, path))) writeFileSync(join(playbookFolder, path), `${path}\n`);
   }
-  const ownedByCompiler = (path: string): boolean => compilerOwn.some((file) => path === `playbooks/en/triage/${file}`);
+  const ownedByCompiler = (path: string): boolean => compilerOwn.some((file) => path === `playbooks/triage/${file}`);
   const retained = [
     "triage.md", "triage.ts", "triage.registry.ts", "triage.registry.mjs",
     "triage.playbook/triage.fsm.ts", "triage.playbook/triage.playbook.ts", "triage.playbook/triage.gears.md",
@@ -976,7 +976,7 @@ test("environments-24: a playbook authored in a project compiles, is requested b
   assert.deepEqual(preview.preview, { instance: preview.preview?.instance, name: `${ORG}/triage`, version: "0.1.0", checksum: preview.preview?.checksum, orgVerified: true, files: declared.map((file) => file.path).sort() });
   assert.ok(!preview.preview?.files.some((path) => path.includes("node_modules")), "engine links never upload");
   assert.deepEqual(preview.preview?.files.filter(ownedByCompiler), [], "the compiler's own files never upload");
-  for (const path of retained) assert.ok(preview.preview?.files.includes(`playbooks/en/triage/${path}`), `${path} uploads`);
+  for (const path of retained) assert.ok(preview.preview?.files.includes(`playbooks/triage/${path}`), `${path} uploads`);
   const from = core.client.mark();
   assert.deepEqual(await core.client.expectOk("environment.publish", { repository: project.id, name: `${ORG}/triage` }), { accepted: true });
   const published = await core.client.environment(project.id, from, (state) => state.busy === null && (state.published !== null && state.published !== undefined || state.error !== null));
@@ -999,7 +999,7 @@ test("environments-24: a playbook authored in a project compiles, is requested b
   const installed = await other.client.environment(otherProject.id, mark, (state) => state.busy === null && state.packages.some((pkg) => pkg.name === `${ORG}/triage` && pkg.installed));
   const pkg = installed.packages.find((entry) => entry.name === `${ORG}/triage`)!;
   assert.deepEqual([pkg.version, pkg.source.kind, pkg.direct], ["0.1.0", "registry", true]);
-  const installedPlaybook = join(second, "project", ".spex", "packages", ORG, "triage", "playbooks", "en", "triage");
+  const installedPlaybook = join(second, "project", ".spex", "packages", ORG, "triage", "playbooks", "triage");
   for (const path of compilerOwn) assert.equal(existsSync(join(installedPlaybook, path)), false, `${path} stays out of the install`);
   for (const path of retained) assert.ok(existsSync(join(installedPlaybook, path)), `${path} stays available after installation`);
   const playbooks = await other.client.expectOk("environment.playbooks", { projectId: otherProject.id });
@@ -3304,7 +3304,7 @@ test("id-only authoring publishes explicit metadata snapshots without renaming l
   const draft = { id: "triage", instance: created.instance! };
   await core.client.expectOk("draft.send", { projectId: key, draftId: draft.id, instance: draft.instance, text: "I want a playbook that triages new issues." });
   await until(() => core.client.messages.some((m) => m.type === "draft.state" && m.draft.id === "triage" && m.draft.state === "compiled" && m.draft.activity === "idle"), 120_000, "id-only author's successful compile");
-  const source = join(folder, "playbooks", "en", "triage", "triage.md");
+  const source = join(folder, "playbooks", "triage", "triage.md");
   const files = (await readRelease(folder)).files.map((file) => join(folder, file.path));
   const unchanged = [...files, join(working, "spex.yaml"), join(working, "spex.lock")];
   const before = unchanged.map((file) => readFileSync(file));
@@ -3350,7 +3350,7 @@ test("id-only authoring publishes explicit metadata snapshots without renaming l
   const release = await client.version("workshop/triage", "0.1.0");
   assert.equal(release.org, "workshop");
   assert.equal(release.license, "MIT");
-  assert.equal(release.files?.find((file) => file.path === "playbooks/en/triage/triage.md")?.sha256, sha256Hex(sourceBefore), "[environments-10] upload uses the validated capture");
+  assert.equal(release.files?.find((file) => file.path === "playbooks/triage/triage.md")?.sha256, sha256Hex(sourceBefore), "[environments-10] upload uses the validated capture");
   writeFileSync(source, sourceBefore);
   assert.deepEqual(unchanged.map((file) => readFileSync(file)), before, "publication preserves local package identity and source");
   await core.client.expectError("environment.publish", { ...request, publication: { org: "workshop", license: "Apache-2.0" }, wait: true }, "invalid_request", /already/);

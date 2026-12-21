@@ -15,7 +15,7 @@ import { projectCaptainSessionStructure, type SessionExecutionProjection, type S
 
 import { StateRootHeldError, Store } from "./store.js";
 import { prepareStorageGitFiles } from "./storage-git.js";
-import { DraftChangedError, DraftStore, legacyInstance, type StoredDraft } from "./drafts.js";
+import { DraftChangedError, DraftStore, legacyInstance, sessionLanguage, type StoredDraft } from "./drafts.js";
 import { StorageFormatError } from "./app-storage.js";
 import { ownConfigPath } from "./config.js";
 import { Home, InstanceRefused, remoteNamesIn, remoteSectionOrder } from "./home.js";
@@ -1343,8 +1343,8 @@ test("storage-23: authoring session encodings are written and read back exactly"
   // with its manifest (environments-10, playbook-library-70).
   const packageDir = join(workingFolder, "spex-packages", "local", "triage");
   assert.equal(drafts.draftDir("triage"), packageDir);
-  assert.equal(drafts.sourcePath("triage"), join(packageDir, "playbooks", "en", "triage", "triage.md"));
-  assert.match(readFileSync(join(packageDir, "meta.yaml"), "utf8"), /^format: 2\norg: local\nname: triage\nversion: 0\.1\.0\n/);
+  assert.equal(drafts.sourcePath("triage"), join(packageDir, "playbooks", "triage", "triage.md"));
+  assert.match(readFileSync(join(packageDir, "meta.yaml"), "utf8"), /^format: 3\norg: local\nname: triage\nversion: 0\.1\.0\n/);
   assert.equal(drafts.recordFile("triage"), join(authoringDir, "triage.json"));
   assert.equal(drafts.projectOf("triage"), "tester/proj-spex");
   // Creation mints the session's instance, a fresh UUID each time.
@@ -1379,9 +1379,9 @@ test("storage-23: authoring session encodings are written and read back exactly"
   assert.equal(derived, legacyInstance("triage", 1000));
   // A file without `language` reads as `en`, and its next write adds none.
   assert.equal(drafts.read("triage").language, undefined);
-  assert.equal(drafts.language("triage"), "en");
+  assert.equal(sessionLanguage(drafts.read("triage")), "en");
   // It keeps the package path it recorded (playbook-library-70).
-  assert.equal(drafts.sourcePath("triage"), join(workingFolder, "spex-packages", "triage", "playbooks", "en", "triage", "triage.md"));
+  assert.equal(drafts.sourcePath("triage"), join(workingFolder, "spex-packages", "triage", "playbooks", "triage", "triage.md"));
   assert.match(derived, /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   assert.equal(new DraftStore(() => [{ key: "elsewhere/proj-spex", authoringDir: otherDir, workingFolder: null }]).read("triage").instance, derived);
   const old = drafts.load("triage");
