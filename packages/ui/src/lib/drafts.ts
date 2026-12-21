@@ -73,7 +73,7 @@ export function draftPackagePath(draft: DraftInfo): string {
 /** The playbook artifact's `<id>.md`, in the working folder
  * (playbook-library-56). */
 export function draftSourcePath(draft: DraftInfo): string {
-  return draft.sourcePath ?? `${draftPackagePath(draft)}/playbooks/en/${draft.id}/${draft.id}.md`;
+  return draft.sourcePath ?? `${draftPackagePath(draft)}/playbooks/${draft.id}/${draft.id}.md`;
 }
 
 /** The chip's word (playbook-library-50): at most 14 characters, the

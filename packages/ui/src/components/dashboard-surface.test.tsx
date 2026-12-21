@@ -858,6 +858,29 @@ describe("dashboard-15/16: interrupted cards", () => {
     expect(document.activeElement).toBe(screen.getByTestId("attention-all-clear"));
   });
 
+  test.each([false, true])("dashboard-16: an unread turn replaces the all-clear after End run (focus moved: %s)", async (moved) => {
+    const { session, entry, ledger } = fixture("question", false);
+    seedCard(session, ledger);
+    renderSurface();
+    const end = () => within(row(entry)).getByRole("button", { name: "End run" });
+    fireEvent.click(end());
+    await act(async () => fireEvent.click(end()));
+
+    // The ending clears the question before its finished turn is published.
+    act(() => useAppStore.setState({ ledger: EMPTY_LEDGER, sessions: [{ ...session, parked: undefined }] }));
+    expect(document.activeElement).toBe(screen.getByTestId("attention-all-clear"));
+    const filter = screen.getByRole("combobox", { name: "Filter by project" });
+    if (moved) filter.focus();
+
+    const unread: AttentionEntry = {
+      band: "finished", kind: "review", title: entry.title,
+      projectId: session.projectId, sessionId: session.id, turnId: 4, since: NOW,
+    };
+    act(() => useAppStore.setState({ ledger: { ...ledger, attention: [unread] } }));
+    const open = within(row(unread)).getByRole("button", { name: /^Open / });
+    expect(document.activeElement).toBe(moved ? filter : open);
+  });
+
   test("missing captured controls retains End run and its refusal", async () => {
     const { session, entry, ledger } = fixture("failure", false);
     seedCard({ ...session, parked: undefined }, ledger);

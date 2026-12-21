@@ -1101,7 +1101,7 @@ test("CORE-23: readiness is adapter-keyed with positions and requirements", asyn
   // entries' first, then each built-in no entry binds, on its default
   // `dev.<role>` (core-service-2).
   assert.deepEqual(byAdapter.get("claude")?.usedBy, [
-    "dev.coder (code.coder, review.coder, branch.coder, decide.coder, pr.coder)",
+    "dev.coder (code.coder, review.coder, decide.coder, branch.coder, pr.coder)",
   ]);
   assert.equal(byAdapter.get("codex")?.ready, false);
   assert.match(byAdapter.get("codex")?.requirement ?? "", /OPENAI_API_KEY/);
@@ -1412,7 +1412,7 @@ test("CORE-28: scalar shorthands compose and share adapter entries", async () =>
     const coder = state.summary.players.find(
       (player) => player.id === "dev.coder",
     );
-    assert.deepEqual(coder?.boundBy, ["code.coder", "review.coder", "branch.coder", "decide.coder", "pr.coder"]);
+    assert.deepEqual(coder?.boundBy, ["code.coder", "review.coder", "decide.coder", "branch.coder", "pr.coder"]);
   }
 
   const readiness = await client.expectOk("readiness.get", {});
@@ -1424,7 +1424,7 @@ test("CORE-28: scalar shorthands compose and share adapter entries", async () =>
   assert.equal(claude[0].ready, true);
   assert.deepEqual(claude[0].usedBy, [
     "captain",
-    "dev.coder (code.coder, review.coder, branch.coder, decide.coder, pr.coder)",
+    "dev.coder (code.coder, review.coder, decide.coder, branch.coder, pr.coder)",
     "dev.analyst (dev.analyst)",
     "dev.inspector (inspect.inspector)",
   ]);
@@ -1490,7 +1490,7 @@ test("CORE-27: a second compile.run for the same playbook and project is refused
   assert.match(second.error.message, /^a compile is writing /);
   // A new local compile uses no publishing identity (DR-218,
   // environments-10, playbook-library-69).
-  assert.ok(second.error.message.includes(join("spex-packages", "local", "demo", "playbooks", "en", "demo")), second.error.message);
+  assert.ok(second.error.message.includes(join("spex-packages", "local", "demo", "playbooks", "demo")), second.error.message);
   await sleep(50);
   assert.equal(working(), 1, "the refused compile spawned nothing");
 
@@ -1569,7 +1569,6 @@ test("PROJ: the create flow runs its supplied scaffold command and refuses a mis
     if (exitCode === 0) {
       mkdirSync(join(args[args.length - 1], "specs"), { recursive: true });
       writeFileSync(join(args[args.length - 1], "specs", "map.md"), "# map\n");
-      writeFileSync(join(args[args.length - 1], "LICENSE"), "test license\n");
     }
     return { code: exitCode, stdout: "", stderr: exitCode ? `${command} refused` : "" };
   };
@@ -1680,6 +1679,10 @@ test("projects-18: real scaffolding uses the requested language or the core's la
     await client.open();
     for (const requested of [undefined, "en"] as const) {
       const path = join(harness.dir, requested ?? "host-language");
+      if (requested) {
+        mkdirSync(path, { recursive: true });
+        writeFileSync(join(path, "LICENSE"), "Existing license\n");
+      }
       await client.expectOk("project.create", {
         path,
         scaffold: true,
@@ -1687,9 +1690,12 @@ test("projects-18: real scaffolding uses the requested language or the core's la
       });
       assert.match(readFileSync(join(path, "specs", "meta.md"), "utf8"),
         new RegExp(`Authoring language: ${requested ?? "zh"}`));
+      if (requested) assert.equal(readFileSync(join(path, "LICENSE"), "utf8"), "Existing license\n");
+      else assert.ok(!existsSync(join(path, "LICENSE")), "scaffolding creates no license");
       // Every generated file committed; the environment pairing wrote at
       // the root is the reader's to commit (environments-26).
-      assert.equal(execFileSync("git", ["status", "--porcelain"], { cwd: path, encoding: "utf8" }).trim(), "?? .gitattributes\n?? spex.lock\n?? spex.yaml", "[environments-44] .gitattributes beside the two files");
+      const untrackedFiles = [".gitattributes", ...(requested ? ["LICENSE"] : []), "spex.lock", "spex.yaml"];
+      assert.equal(execFileSync("git", ["status", "--porcelain"], { cwd: path, encoding: "utf8" }).trim(), untrackedFiles.map((name) => `?? ${name}`).join("\n"), "[environments-44] only existing files and the environment remain untracked");
     }
   } finally {
     client.close();
@@ -4829,12 +4835,12 @@ test("core-service-77: a finished classified playbook reopens with exact new tex
   t.after(async () => { client.close(); await harness.service.stop(); rmSync(harness.dir, { recursive: true, force: true }); });
   await client.open();
   const folder = join(harness.projectDir, "tools", "classified");
-  const artifact = join(folder, "playbooks", "en", "probe");
+  const artifact = join(folder, "playbooks", "probe");
   mkdirSync(artifact, { recursive: true });
   writeFileSync(join(folder, "meta.yaml"), stringifyYaml({
-    format: 2, org: "fixture", name: "classified", version: "1.0.0",
+    format: 3, org: "fixture", name: "classified", version: "1.0.0",
     description: "Classified-entry continuation integration fixture", license: "Apache-2.0",
-    artifacts: { probe: { kind: "playbook", language: "en" } },
+    main: ["playbooks/probe"],
   }));
   writeFileSync(join(artifact, "probe.md"), "# Probe\n\nA classified-entry integration fixture.\n");
   writeFileSync(join(artifact, "probe.registry.mjs"), String.raw`
@@ -5759,7 +5765,7 @@ test("playbook-library-32: compile.run binds derived roles however the form case
   // (environments-10, playbook-library-69).
   const otherOrg = join(harness.projectDir, "spex-packages", "aaa", "pair");
   mkdirSync(otherOrg, { recursive: true });
-  writeFileSync(join(otherOrg, "meta.yaml"), "format: 2\norg: aaa\nname: pair\nversion: 1.0.0\nartifacts: {}\n");
+  writeFileSync(join(otherOrg, "meta.yaml"), "format: 3\norg: aaa\nname: pair\nversion: 1.0.0\ndescription: Pair\nmain: [playbooks/pair]\n");
   // The form keys one binding as the role reads and one lowercased;
   // both must land on the derived ids. The compile writes the spec
   // package under development in the project's working folder and
@@ -5783,7 +5789,11 @@ test("playbook-library-32: compile.run binds derived roles however the form case
   // Local compilation starts without a publishing identity (DR-218,
   // environments-10).
   const org = "local";
-  const artifactDir = join(harness.projectDir, "spex-packages", org, "pair", "playbooks", "en", "pair");
+  const packageDir = join(harness.projectDir, "spex-packages", org, "pair");
+  const manifest = parseYaml(readFileSync(join(packageDir, "meta.yaml"), "utf8"));
+  assert.equal(manifest.format, 3);
+  assert.deepEqual(manifest.main, ["playbooks/pair"]);
+  const artifactDir = join(packageDir, "playbooks", "pair");
   assert.ok(existsSync(join(artifactDir, "pair.registry.mjs")), "the module stands in the playbook artifact's folder");
   assert.deepEqual(readdirSync(otherOrg), ["meta.yaml"], "the other org's package of that id is untouched");
   // The project's environment requests the local package by path

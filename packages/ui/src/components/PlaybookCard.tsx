@@ -502,6 +502,21 @@ export function InvalidEntryRow({
   );
 }
 
+/** Lookup refused a written entry's placement (playbook-library-1). */
+export function RefusedEntryRow({ entry }: { entry: Pick<InvalidPlaybookEntry, "playbook" | "reason"> }) {
+  return (
+    <div
+      data-testid={`playbook-card-${entry.playbook}`}
+      className="flex flex-col gap-1 rounded-lg border border-red-300 bg-white px-4 py-3 dark:border-red-900 dark:bg-neutral-900"
+    >
+      <span className="font-mono text-sm font-semibold">{entry.playbook}</span>
+      <p data-testid={`playbook-refused-${entry.playbook}`} className="text-xs text-red-600 [overflow-wrap:anywhere] dark:text-red-400">
+        {entry.reason}
+      </p>
+    </div>
+  );
+}
+
 /** One listed playbook (playbook-library-1, playbook-library-122). */
 export function PlaybookCard({
   entry,

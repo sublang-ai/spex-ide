@@ -921,19 +921,19 @@ test("core-service-2: command overrides land in captain options; of two playbook
 function placedModules(locations: { id: string; package: string; environment: "project" | "own"; present?: boolean; module?: string }[], repository = "acme/app-spex"): PlaybookModules {
   const placed = locations.map((location) => ({
     id: location.id,
-    module: location.module ?? `@sublang/playbook/${location.id}/registry`,
+    ...(location.present === false ? { present: false as const }
+      : { present: true as const, module: location.module ?? `@sublang/playbook/${location.id}/registry` }),
     builtin: true,
     package: location.package,
     version: "1.0.0",
     environment: location.environment,
     repository: location.environment === "project" ? repository : "me/me-spex",
-    present: location.present ?? true,
   }));
   return {
     repository,
     find: (id) => {
       const found = placed.find((location) => location.id === id && location.present);
-      if (!found) return undefined;
+      if (!found?.present) return undefined;
       const { id: _id, present: _present, ...module } = found;
       return module;
     },

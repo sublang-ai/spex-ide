@@ -103,12 +103,12 @@ after(async () => {
   await registry.close();
 });
 
-function manifestOf(name: string, version: string, artifacts: Record<string, unknown>, dependencies?: Record<string, string>): Record<string, unknown> {
+function manifestOf(name: string, version: string, main: string[], dependencies?: Record<string, string>): Record<string, unknown> {
   const [org, pkg] = name.split("/");
   return {
-    format: 2, org, name: pkg, version, description: `The ${name} spec package`, license: "Apache-2.0",
+    format: 3, org, name: pkg, version, description: `The ${name} spec package`, license: "Apache-2.0",
     ...(dependencies ? { dependencies } : {}),
-    artifacts,
+    main,
   };
 }
 
@@ -116,14 +116,14 @@ function skillText(id: string, body = `Use ${id}.`): string {
   return `---\nname: ${id}\ndescription: The ${id} skill\n---\n\n${body}\n`;
 }
 
-function skillFiles(id: string, language = "en", body?: string): Record<string, ReleaseFixture> {
-  return { [`skills/${language}/${id}/SKILL.md`]: skillText(id, body) };
+function skillFiles(id: string, body?: string): Record<string, ReleaseFixture> {
+  return { [`skills/${id}/SKILL.md`]: skillText(id, body) };
 }
 
-function playbookFiles(id: string, language = "en"): Record<string, ReleaseFixture> {
+function playbookFiles(id: string): Record<string, ReleaseFixture> {
   return {
-    [`playbooks/${language}/${id}/${id}.md`]: `# ${id}\n\nRoles:\n\n- Worker\n`,
-    [`playbooks/${language}/${id}/${id}.playbook/${id}.registry.mjs`]: `export default { id: ${JSON.stringify(id)} };\n`,
+    [`playbooks/${id}/${id}.md`]: `# ${id}\n\nRoles:\n\n- Worker\n`,
+    [`playbooks/${id}/${id}.playbook/${id}.registry.mjs`]: `export default { id: ${JSON.stringify(id)} };\n`,
   };
 }
 
@@ -133,10 +133,10 @@ function specText(pkg: string): string {
 }
 
 /** Publish a release to the stand-in through the real publish path. */
-async function publish(manifest: Record<string, unknown>, files: Record<string, ReleaseFixture>, through: RegistryClient = client): Promise<void> {
+async function publish(manifest: Record<string, unknown>, files: Record<string, ReleaseFixture>, through: StandinRegistry = registry): Promise<void> {
   const dir = join(scratchDir("spex-release-"), "release");
   await makeRelease(dir, manifest, files);
-  await publishRelease(through, dir);
+  await publishRelease(through.publisher(String(manifest.org)), dir);
 }
 
 interface Home {
@@ -180,7 +180,7 @@ function locked(result: ResolveResult): Lock {
 }
 
 const requestsYaml = (packages: Record<string, unknown>, language?: string): string =>
-  `# The environment's requests.\nformat: 1\n${language ? `language: ${language}\n` : ""}packages:\n${Object.entries(packages)
+  `# The environment's requests.\nformat: 2\n${language ? `language: ${language}\n` : ""}packages:\n${Object.entries(packages)
     .map(([name, request]) => `  ${name}: ${JSON.stringify(request)}\n`).join("")}`;
 
 function hermeticGit(scratch: string): { env: NodeJS.ProcessEnv; run: RunGit; git: (cwd: string, args: string[]) => string } {
@@ -232,7 +232,7 @@ async function compiledReview(): Promise<{ folder: string; compiled: Buffer; car
     if (args[0] === "--version") { onLine("v24.1.0"); return 0; }
     return defaultSpawner(command, args, cwd, onLine);
   };
-  const libraryDir = join(dir, "playbooks", "en");
+  const libraryDir = join(dir, "playbooks");
   await compilePlaybook({
     playbookId: LINKED_ID, source: { text: readFileSync(join(fixture, `${LINKED_ID}.md`), "utf8") }, roles: ["coder", "reviewer"],
     command: LINKED_ID, intent: "Review a change", libraryDir, env: { SPEX_SLC: `${process.execPath} ${stub}` }, spawner,
@@ -254,22 +254,19 @@ test("playbook-library-108: an install bundles again a module carrying its engin
   assert.ok(carriesEngine(carried.toString("utf8")), "the fixture's module carries its engine, as an earlier app bundled it");
   // One release ships the whole artifact; beside it a playbook whose
   // module ships without the wrapper it was bundled from.
-  await publish(manifestOf("acme/review-kit", "1.0.0", {
-    [LINKED_ID]: { kind: "playbook", language: "en" },
-    nudge: { kind: "playbook", language: "en" },
-  }), {
-    ...folderFiles(folder, `playbooks/en/${LINKED_ID}`),
-    "playbooks/en/nudge/nudge.md": "# Nudge\n\nRoles:\n\n- Coder\n",
-    "playbooks/en/nudge/nudge.registry.mjs": carried,
+  await publish(manifestOf("acme/review-kit", "1.0.0", [`playbooks/${LINKED_ID}`, "playbooks/nudge"]), {
+    ...folderFiles(folder, `playbooks/${LINKED_ID}`),
+    "playbooks/nudge/nudge.md": "# Nudge\n\nRoles:\n\n- Coder\n",
+    "playbooks/nudge/nudge.registry.mjs": carried,
   });
   // A path source in the working folder, its module carrying the engine.
   const scratch = scratchDir("spex-review-wf-");
   const { git } = hermeticGit(scratch);
   const workingFolder = join(scratch, "project");
   git(scratch, ["init", "--quiet", "-b", "main", workingFolder]);
-  await makeRelease(join(workingFolder, "tools", "local"), manifestOf("acme/local-kit", "0.1.0", { walk: { kind: "playbook", language: "en" } }), {
-    "playbooks/en/walk/walk.md": "# Walk\n\nRoles:\n\n- Walker\n",
-    "playbooks/en/walk/walk.registry.mjs": carried,
+  await makeRelease(join(workingFolder, "tools", "local"), manifestOf("acme/local-kit", "0.1.0", ["playbooks/walk"]), {
+    "playbooks/walk/walk.md": "# Walk\n\nRoles:\n\n- Walker\n",
+    "playbooks/walk/walk.registry.mjs": carried,
   });
 
   const home = makeHome("acme/review-spex");
@@ -279,9 +276,9 @@ test("playbook-library-108: an install bundles again a module carrying its engin
   const report = await installAsOnDisk(base);
   assert.deepEqual(report.installed, ["acme/review-kit"]);
 
-  const installed = join(home.clone, ".spex", "packages", "acme", "review-kit", "playbooks", "en");
+  const installed = join(home.clone, ".spex", "packages", "acme", "review-kit", "playbooks");
   const module = join(installed, LINKED_ID, `${LINKED_ID}.registry.mjs`);
-  const lockedModule = lock.packages["acme/review-kit"]!.files.find((file) => file.path === `playbooks/en/${LINKED_ID}/${LINKED_ID}.registry.mjs`)!;
+  const lockedModule = lock.packages["acme/review-kit"]!.files.find((file) => file.path === `playbooks/${LINKED_ID}/${LINKED_ID}.registry.mjs`)!;
   const assertEngineImported = (when: string): void => {
     // [playbook-library-46] bundled again by the compile's own rule: the
     // very bytes the compile packaged, the engine imported.
@@ -317,7 +314,7 @@ test("playbook-library-108: an install bundles again a module carrying its engin
 
   // [playbook-library-46] a path source's playbook gets the engine links
   // alone, ignored by the working folder's Git, its module as it was.
-  const walk = join(workingFolder, "tools", "local", "playbooks", "en", "walk");
+  const walk = join(workingFolder, "tools", "local", "playbooks", "walk");
   for (const name of ["xstate", "@sublang/playbook"]) assert.ok(lstatSync(join(walk, "node_modules", name)).isSymbolicLink(), `[playbook-library-46] ${name} is linked in the path source`);
   assert.ok(readFileSync(join(walk, "walk.registry.mjs")).equals(carried), "[playbook-library-46] a path source's files are left as they are");
   assert.match(readFileSync(join(workingFolder, ".git", "info", "exclude"), "utf8"), new RegExp(`^${ENGINE_LINKS_EXCLUDE.replaceAll("*", "\\*")}$`, "m"));
@@ -363,9 +360,9 @@ test("environments-21: a Git source at a branch locks its commit and installs it
   git(scratch, ["init", "--quiet", "--bare", "-b", "main", join(root, "acme", "tools.git")]);
   const work = join(scratch, "work");
   git(scratch, ["init", "--quiet", "-b", "main", work]);
-  await makeRelease(work, manifestOf("acme/tools", "1.0.0", { sharpen: { kind: "skill", language: "en" } }), {
-    ...skillFiles("sharpen", "en", "first commit"),
-    "skills/en/sharpen/hone.sh": { data: "#!/bin/sh\necho hone\n", executable: true },
+  await makeRelease(work, manifestOf("acme/tools", "1.0.0", ["skills/sharpen"]), {
+    ...skillFiles("sharpen", "first commit"),
+    "skills/sharpen/hone.sh": { data: "#!/bin/sh\necho hone\n", executable: true },
   });
   git(work, ["add", "-A"]);
   git(work, ["commit", "--quiet", "-m", "first"]);
@@ -385,10 +382,10 @@ test("environments-21: a Git source at a branch locks its commit and installs it
 
     const lock = locked(await resolveText(home.clone, text, { git: source, gitCredential: credential }));
     assert.deepEqual(lock.packages["acme/tools"]!.source, { git: repo, commit: first });
-    assert.ok(lock.packages["acme/tools"]!.files.some((file) => file.path === "skills/en/sharpen/hone.sh" && file.executable));
+    assert.ok(lock.packages["acme/tools"]!.files.some((file) => file.path === "skills/sharpen/hone.sh" && file.executable));
 
     // The branch moves on; the lock holds the commit, and installs it.
-    writeFileSync(join(work, "skills/en/sharpen/SKILL.md"), skillText("sharpen", "second commit"));
+    writeFileSync(join(work, "skills/sharpen/SKILL.md"), skillText("sharpen", "second commit"));
     git(work, ["commit", "--quiet", "-am", "second"]);
     git(work, ["push", "--quiet", join(root, "acme", "tools.git"), "main"]);
     const elsewhere = makeHome();
@@ -402,8 +399,8 @@ test("environments-21: a Git source at a branch locks its commit and installs it
     });
     assert.deepEqual(report.installed, ["acme/tools"]);
     assert.ok(host.refused > refusedBefore, "the fetch went through the host's credential challenge");
-    assert.match(readFileSync(join(elsewhere.clone, ".spex/packages/acme/tools/skills/en/sharpen/SKILL.md"), "utf8"), /first commit/);
-    assert.ok(statSync(join(elsewhere.clone, ".spex/packages/acme/tools/skills/en/sharpen/hone.sh")).mode & 0o100);
+    assert.match(readFileSync(join(elsewhere.clone, ".spex/packages/acme/tools/skills/sharpen/SKILL.md"), "utf8"), /first commit/);
+    assert.ok(statSync(join(elsewhere.clone, ".spex/packages/acme/tools/skills/sharpen/hone.sh")).mode & 0o100);
   } finally {
     await host.close();
   }
@@ -445,21 +442,22 @@ test("environments-18: one stand-in registry answers at each instance relaying t
       return true;
     };
     const versionsOf = async (registry: RegistryClient, name: string): Promise<string[]> => (await registry.index(name)).versions.map((entry) => entry.version);
-    const get = (path: string, instance: string | null, account: string | null, bearer: boolean) => ({ method: "GET", path, instance, account, bearer });
+    const get = (path: string, instance: string | null, account: string | null, bearer: boolean) => ({ method: "GET", path, query: "", instance, account, bearer });
 
-    // A private org whose readers are both instances, published to
-    // through the first as its account: it reads with either instance's
-    // token, finds nothing without one, and is forbidden through the
-    // third, which it does not list, and to the first's token presented
-    // to the registry directly, through no instance.
+    // Only the two listed instances can read this private org.
+    // Other readers see the same response as for an absent package.
     shared.script.setPrivate("vault", [first.url, second.url]);
+    shared.script.setOrgs(first.url, [{ name: "vault", path: "vault", role: "owner" }]);
     const vault = join(scratch, "vault");
-    await makeRelease(vault, manifestOf("vault/secrets", "1.0.0", { keep: { kind: "skill", language: "en" } }), skillFiles("keep"));
+    await makeRelease(vault, manifestOf("vault/secrets", "1.0.0", ["skills/keep"]), skillFiles("keep"));
     let from = shared.script.received.length;
     const { checksum } = await publishRelease(at(first, one), vault);
-    assert.deepEqual(shared.script.received.slice(from), [{ method: "PUT", path: "/api/v1/packages/vault/secrets/1.0.0", instance: first.url, account: "ada", bearer: true }]);
+    assert.deepEqual(shared.script.received.slice(from), [{ method: "PUT", path: "/api/v1/packages/vault/secrets/1.0.0", query: "", instance: first.url, account: "ada", bearer: true }]);
     from = shared.script.received.length;
-    await assert.rejects(at(first, spaceToken).index("vault/secrets"), refusedAs("forbidden", "wrong_scope"));
+    // The relay rejects the Space token before the registry protocol applies.
+    const denied = await fetch(`${first.url}/api/v1/packages/vault/secrets`, { headers: { authorization: `Bearer ${spaceToken}` } });
+    assert.equal(denied.status, 403);
+    assert.equal((await denied.json() as { error: { code: string } }).error.code, "wrong_scope");
     assert.equal(shared.script.received.length, from, "a Space grant is refused before the package request reaches the shared registry");
     await space.signOut();
     assert.equal(await space.accessSecret(), null);
@@ -468,8 +466,8 @@ test("environments-18: one stand-in registry answers at each instance relaying t
     assert.equal((await at(first, one).version("vault/secrets", "1.0.0")).checksum, checksum);
     assert.deepEqual(await versionsOf(at(second, two), "vault/secrets"), ["1.0.0"]);
     await assert.rejects(at(first).index("vault/secrets"), refusedAs("not_found"));
-    await assert.rejects(at(third, three).index("vault/secrets"), refusedAs("forbidden"));
-    await assert.rejects(at(shared, one).index("vault/secrets"), refusedAs("forbidden"));
+    await assert.rejects(at(third, three).index("vault/secrets"), refusedAs("not_found"));
+    await assert.rejects(at(shared, one).index("vault/secrets"), refusedAs("not_found"));
     assert.deepEqual(shared.script.received.slice(from), [
       get("/api/v1/packages/vault/secrets/1.0.0", first.url, "ada", true),
       get("/api/v1/packages/vault/secrets", second.url, "bob", true),
@@ -482,7 +480,7 @@ test("environments-18: one stand-in registry answers at each instance relaying t
     const forged = await fetch(`${third.url}/api/v1/packages/vault/secrets`, {
       headers: { authorization: `Bearer ${three}`, [RELAY_HEADERS.instance]: second.url, [RELAY_HEADERS.account]: "bob" },
     });
-    assert.equal(forged.status, 403);
+    assert.equal(forged.status, 404);
     await forged.arrayBuffer();
     assert.deepEqual(shared.script.received.at(-1), get("/api/v1/packages/vault/secrets", third.url, "grace", true));
 
@@ -490,8 +488,8 @@ test("environments-18: one stand-in registry answers at each instance relaying t
     // never issued — is refused 401 invalid_token on every route, a public
     // spec package's among them, which reads there with no token.
     const open = join(scratch, "open");
-    await makeRelease(open, manifestOf("acme/open", "1.0.0", { tidy: { kind: "skill", language: "en" } }), skillFiles("tidy"));
-    await publishRelease(at(second, two), open);
+    await makeRelease(open, manifestOf("acme/open", "1.0.0", ["skills/tidy"]), skillFiles("tidy"));
+    await publishRelease(shared.publisher("acme"), open);
     const never = `spexa_${"A".repeat(43)}`;
     from = shared.script.received.length;
     for (const [host, token] of [[first, two], [second, never]] as const) {
@@ -516,7 +514,7 @@ test("environments-18: one stand-in registry answers at each instance relaying t
       assert.equal((await at(second, two).version("vault/secrets", "1.0.0")).checksum, checksum);
       assert.deepEqual(await versionsOf(at(first), "acme/open"), ["1.0.0"]);
       shared.script.refuseTokens(second.url, "reauth_required");
-      await assert.rejects(at(second, two).index("acme/open"), refusedAs("unauthenticated", "reauth_required"));
+      await assert.rejects(at(second, two).index("acme/open"), refusedAs("forbidden", "reauth_required"));
     } finally {
       shared.script.refuseTokens(null);
     }
@@ -551,21 +549,21 @@ test("environments-18: one stand-in registry answers at each instance relaying t
     // A raw file and a release archive arrive through the relay, a private
     // one's only to its readers.
     from = shared.script.received.length;
-    assert.equal(Buffer.from(await at(first, one).file("vault/secrets", "1.0.0", "skills/en/keep/SKILL.md")).toString("utf8"), skillText("keep"));
+    assert.equal(Buffer.from(await at(first, one).file("vault/secrets", "1.0.0", "skills/keep/SKILL.md")).toString("utf8"), skillText("keep"));
     assert.equal(sha256Hex(await at(second, two).archive("vault/secrets", "1.0.0")), checksum);
-    assert.equal(Buffer.from(await at(third).file("acme/open", "1.0.0", "skills/en/tidy/SKILL.md")).toString("utf8"), skillText("tidy"));
-    await assert.rejects(at(third, three).file("vault/secrets", "1.0.0", "skills/en/keep/SKILL.md"), refusedAs("forbidden"));
+    assert.equal(Buffer.from(await at(third).file("acme/open", "1.0.0", "skills/tidy/SKILL.md")).toString("utf8"), skillText("tidy"));
+    await assert.rejects(at(third, three).file("vault/secrets", "1.0.0", "skills/keep/SKILL.md"), refusedAs("not_found"));
     assert.deepEqual(shared.script.received.slice(from), [
-      get("/vault/secrets/1.0.0/skills/en/keep/SKILL.md", first.url, "ada", true),
+      get("/vault/secrets/1.0.0/skills/keep/SKILL.md", first.url, "ada", true),
       get("/api/v1/packages/vault/secrets/1.0.0/download", second.url, "bob", true),
-      get("/acme/open/1.0.0/skills/en/tidy/SKILL.md", third.url, null, false),
-      get("/vault/secrets/1.0.0/skills/en/keep/SKILL.md", third.url, "grace", true),
+      get("/acme/open/1.0.0/skills/tidy/SKILL.md", third.url, null, false),
+      get("/vault/secrets/1.0.0/skills/keep/SKILL.md", third.url, "grace", true),
     ]);
     assert.deepEqual(shared.script.requests.slice(-4), [
-      "GET /vault/secrets/1.0.0/skills/en/keep/SKILL.md",
+      "GET /vault/secrets/1.0.0/skills/keep/SKILL.md",
       "GET /api/v1/packages/vault/secrets/1.0.0/download",
-      "GET /acme/open/1.0.0/skills/en/tidy/SKILL.md",
-      "GET /vault/secrets/1.0.0/skills/en/keep/SKILL.md",
+      "GET /acme/open/1.0.0/skills/tidy/SKILL.md",
+      "GET /vault/secrets/1.0.0/skills/keep/SKILL.md",
     ]);
     shared.script.clearRequests();
     assert.deepEqual([shared.script.requests, shared.script.received], [[], []]);
@@ -597,14 +595,14 @@ test("environments-5: a resolution keeps the registry its lock records where it 
     // hold it at one checksum; another spec package is published at one
     // version as a release of its own to each; a third has a newer
     // version at the second alone.
-    const same = await makeRelease(join(scratch, "same"), manifestOf("acme/same", "1.0.0", { same: { kind: "skill", language: "en" } }), skillFiles("same"));
-    assert.equal((await publishRelease(one, same)).checksum, (await publishRelease(two, same)).checksum);
-    await publish(manifestOf("acme/differs", "1.0.0", { differs: { kind: "skill", language: "en" } }), skillFiles("differs", "en", "the first's release"), one);
-    await publish(manifestOf("acme/differs", "1.0.0", { differs: { kind: "skill", language: "en" } }), skillFiles("differs", "en", "the second's release"), two);
-    const newer = await makeRelease(join(scratch, "newer"), manifestOf("acme/newer", "1.0.0", { newer: { kind: "skill", language: "en" } }), skillFiles("newer"));
-    await publishRelease(one, newer);
-    await publishRelease(two, newer);
-    await publish(manifestOf("acme/newer", "1.1.0", { newer: { kind: "skill", language: "en" } }), skillFiles("newer", "en", "newer"), two);
+    const same = await makeRelease(join(scratch, "same"), manifestOf("acme/same", "1.0.0", ["skills/same"]), skillFiles("same"));
+    assert.equal((await publishRelease(r1.publisher("acme"), same)).checksum, (await publishRelease(r2.publisher("acme"), same)).checksum);
+    await publish(manifestOf("acme/differs", "1.0.0", ["skills/differs"]), skillFiles("differs", "the first's release"), r1);
+    await publish(manifestOf("acme/differs", "1.0.0", ["skills/differs"]), skillFiles("differs", "the second's release"), r2);
+    const newer = await makeRelease(join(scratch, "newer"), manifestOf("acme/newer", "1.0.0", ["skills/newer"]), skillFiles("newer"));
+    await publishRelease(r1.publisher("acme"), newer);
+    await publishRelease(r2.publisher("acme"), newer);
+    await publish(manifestOf("acme/newer", "1.1.0", ["skills/newer"]), skillFiles("newer", "newer"), r2);
 
     const home = makeHome();
     const text = requestsYaml({ "acme/same": { version: "^1.0.0" }, "acme/differs": { version: "^1.0.0" }, "acme/newer": { version: "^1.0.0" } });
@@ -659,28 +657,21 @@ test("environments-5: a resolution keeps the registry its lock records where it 
 });
 
 test("environments-22: skills and playbooks export to agent folders, the user's home and the launcher", async () => {
-  await publish(manifestOf("acme/kit2", "1.0.0", {
-    lint: { kind: "skill", language: "en" },
-    fmt: { kind: "skill", language: "en" },
-    ship: { kind: "playbook", language: "en" },
-  }), { ...skillFiles("lint", "en", "the project's lint"), ...skillFiles("fmt"), ...playbookFiles("ship") });
-  await publish(manifestOf("acme/mine", "1.0.0", {
-    lint: { kind: "skill", language: "en" },
-    "own-pb": { kind: "playbook", language: "en" },
-  }), { ...skillFiles("lint", "en", "my own lint"), ...playbookFiles("own-pb") });
+  await publish(manifestOf("acme/kit2", "1.0.0", ["skills/lint", "skills/fmt", "playbooks/ship"]), { ...skillFiles("lint", "the project's lint"), ...skillFiles("fmt"), ...playbookFiles("ship") });
+  await publish(manifestOf("acme/mine", "1.0.0", ["skills/lint", "playbooks/own-pb"]), { ...skillFiles("lint", "my own lint"), ...playbookFiles("own-pb") });
 
   const scratch = scratchDir("spex-export-");
   const { git } = hermeticGit(scratch);
   const home = makeHome("acme/kit2-spex");
   const workingFolder = join(scratch, "project");
   git(scratch, ["init", "--quiet", "-b", "main", workingFolder]);
-  await makeRelease(join(workingFolder, "tools", "walk"), manifestOf("acme/walker", "0.1.0", { walk: { kind: "playbook", language: "en" }, walker: { kind: "spec", language: "en" } }), { ...playbookFiles("walk"), "specs/en/walker.md": specText("walker") });
+  await makeRelease(join(workingFolder, "tools", "walk"), manifestOf("acme/walker", "0.1.0", ["playbooks/walk", "spec"]), { ...playbookFiles("walk"), "spec/walker.md": specText("walker") });
   const userHome = join(scratch, "user");
   const projectKey = "acme/kit2-spex";
   const ownKey = "me/me-spex";
   const ownClone = cloneOf(home, ownKey);
 
-  const projectText = requestsYaml({ "acme/kit2": { version: "^1.0.0", alias: { fmt: "format-code" } }, "acme/walker": { path: "tools/walk" } });
+  const projectText = requestsYaml({ "acme/kit2": { version: "1.0.0", alias: { "skills/fmt": "format-code" } }, "acme/walker": { path: "tools/walk" } });
   const projectLock = locked(await resolveText(home.clone, projectText, { workingFolder }));
   const base = { store: home.store, cache: home.cache, registry: client, git: gitSource(home.cache) };
   await installAsOnDisk({ ...base, root: home.clone, lock: projectLock, pathRoot: workingFolder });
@@ -708,7 +699,7 @@ test("environments-22: skills and playbooks export to agent folders, the user's 
   // An aliased skill is copied with its name rewritten; the verified file is not changed.
   assert.match(readFileSync(join(workingFolder, ".claude/skills/format-code/SKILL.md"), "utf8"), /^---\nname: format-code\n/);
   assert.match(readFileSync(join(workingFolder, ".agents/skills/format-code/SKILL.md"), "utf8"), /^---\nname: format-code\n/);
-  assert.match(readFileSync(join(home.clone, ".spex/packages/acme/kit2/skills/en/fmt/SKILL.md"), "utf8"), /^---\nname: fmt\n/);
+  assert.match(readFileSync(join(home.clone, ".spex/packages/acme/kit2/skills/fmt/SKILL.md"), "utf8"), /^---\nname: fmt\n/);
   // A name YAML would read as another type is written as a string, so an
   // agent reading the skill by its name finds the one it is exported under.
   const frontName = (text: string): unknown => (parseYaml(/^---\n([\s\S]*?)\n---\n/.exec(text)![1]!) as { name: unknown }).name;
@@ -800,8 +791,8 @@ test("environments-22: skills and playbooks export to agent folders, the user's 
   // folder's spec file byte for byte, beside a SKILL.md naming the
   // spec package's org, name, version and description.
   const walkerDir = join(workingFolder, ".claude/skills/acme-walker");
-  assert.deepEqual(readdirSync(walkerDir).sort(), ["SKILL.md", "walker.md"]);
-  assert.ok(readFileSync(join(walkerDir, "walker.md")).equals(readFileSync(join(workingFolder, "tools/walk/specs/en/walker.md"))));
+  assert.deepEqual(readdirSync(walkerDir).sort(), [".spex-placed", "SKILL.md", "walker.md"]);
+  assert.ok(readFileSync(join(walkerDir, "walker.md")).equals(readFileSync(join(workingFolder, "tools/walk/spec/walker.md"))));
   const walker = readFileSync(join(walkerDir, "SKILL.md"), "utf8");
   const walkerFront = parseYaml(/^---\n([\s\S]*?)\n---\n/.exec(walker)![1]!) as Record<string, string>;
   assert.deepEqual(Object.keys(walkerFront), ["name", "description"]);
@@ -846,10 +837,10 @@ test("environments-22: skills and playbooks export to agent folders, the user's 
   const launch = launchModules(["ship", "own-pb", "walk"], project, own);
   assert.ok(launch.ok);
   if (launch.ok) {
-    assert.equal(launch.modules.get("ship")!.module, join(home.clone, ".spex/packages/acme/kit2/playbooks/en/ship/ship.playbook/ship.registry.mjs"));
+    assert.equal(launch.modules.get("ship")!.module, join(home.clone, ".spex/packages/acme/kit2/playbooks/ship/ship.playbook/ship.registry.mjs"));
     assert.equal(launch.modules.get("ship")!.repository, projectKey);
     assert.equal(launch.modules.get("own-pb")!.repository, ownKey);
-    assert.equal(launch.modules.get("walk")!.module, join(workingFolder, "tools/walk/playbooks/en/walk/walk.playbook/walk.registry.mjs"));
+    assert.equal(launch.modules.get("walk")!.module, join(workingFolder, "tools/walk/playbooks/walk/walk.playbook/walk.registry.mjs"));
     for (const location of launch.modules.values()) assert.ok(location.present);
     const loaded = (await import(pathToFileURL(launch.modules.get("ship")!.module).href)) as { default: { id: string } };
     assert.equal(loaded.default.id, "ship");
@@ -859,7 +850,10 @@ test("environments-22: skills and playbooks export to agent folders, the user's 
   // A re-export removes a skill the lock no longer selects and leaves a reader's.
   mkdirSync(join(workingFolder, ".claude/skills/mine"), { recursive: true });
   writeFileSync(join(workingFolder, ".claude/skills/mine/SKILL.md"), skillText("mine"));
-  const narrowed = locked(await resolveText(home.clone, requestsYaml({ "acme/kit2": { version: "^1.0.0", select: [{ artifact: "ship" }, { artifact: "fmt" }], alias: { fmt: "format-code" } } }), { workingFolder }));
+  await publish(manifestOf("acme/kit2", "1.1.0", ["playbooks/ship", "skills/fmt"]), {
+    ...skillFiles("fmt"), ...playbookFiles("ship"),
+  });
+  const narrowed = locked(await resolveText(home.clone, requestsYaml({ "acme/kit2": { version: "1.1.0", alias: { "skills/fmt": "format-code" } } }), { workingFolder }));
   await installAsOnDisk({ ...base, root: home.clone, lock: narrowed, pathRoot: workingFolder });
   const again = await exportEnvironment({ root: home.clone, lock: narrowed, workingFolder, userHome: null, agents: ["claude"] });
   assert.deepEqual(again.removed.sort(), ["acme-walker", "lint", "walk"]);
@@ -891,17 +885,13 @@ test("environments-22: skills and playbooks export to agent folders, the user's 
   assert.deepEqual(lacking.skipped, []);
   assert.ok(existsSync(join(bare, ".claude/skills/lint/SKILL.md")));
   assert.equal(existsSync(join(bare, ".claude/skills/walk")), false);
-  // A path source whose manifest still declares a playbook its folder
-  // lacks: no skill runs that playbook, its spec still stands, and the
-  // export names the spec package (environments-8).
+  // A path source whose public playbook is absent is stale; placement
+  // refuses it before exporting any entry (environments-9).
   const gutted = join(scratch, "gutted");
   git(scratch, ["init", "--quiet", "-b", "main", gutted]);
-  await makeRelease(join(gutted, "tools", "walk"), manifestOf("acme/walker", "0.1.0", { walk: { kind: "playbook", language: "en" }, walker: { kind: "spec", language: "en" } }), { "specs/en/walker.md": specText("walker") });
-  const gap = await exportEnvironment({ root: home.clone, lock: widenedLock, workingFolder: gutted, userHome: null, agents: ["claude"] });
-  assert.deepEqual(gap.missing, ["acme/walker"]);
-  assert.ok(!gap.skills.includes("walk"));
-  assert.equal(existsSync(join(gutted, ".claude/skills/walk")), false);
-  assert.ok(existsSync(join(gutted, ".claude/skills/acme-walker/walker.md")));
+  await makeRelease(join(gutted, "tools", "walk"), manifestOf("acme/walker", "0.1.0", ["playbooks/walk", "spec"]), { "spec/walker.md": specText("walker") });
+  await assert.rejects(exportEnvironment({ root: home.clone, lock: widenedLock, workingFolder: gutted, userHome: null, agents: ["claude"] }), /stale|main entry playbooks\/walk is absent/i);
+  assert.equal(existsSync(join(gutted, ".claude/skills")), false);
 });
 
 test("environments-23: the built-in spec package seeds, resolves offline, launches, and a newer release seeds beside the older", async () => {
@@ -922,7 +912,7 @@ test("environments-23: the built-in spec package seeds, resolves offline, launch
   for (const clone of [ownClone, projectClone]) {
     const lock = locked(await resolveText(clone, text, { through: source() }));
     assert.deepEqual(lock.packages["sublang/playbooks"]!.source, { registry: offline.url, version: shipped.version, checksum: seeded.checksum });
-    assert.deepEqual(Object.keys(lock.packages["sublang/playbooks"]!.artifacts), ["branch", "code", "decide", "dev", "inspect", "pr", "review"]);
+    assert.deepEqual([...lock.packages["sublang/playbooks"]!.main].sort(), ["playbooks/branch", "playbooks/code", "playbooks/decide", "playbooks/dev", "playbooks/inspect", "playbooks/pr", "playbooks/review"]);
     await writeLock(join(clone, "spex.lock"), lock);
     const report = await installAsOnDisk({ root: clone, lock, store: home.store, cache: home.cache, registry: source(), git: gitSource(home.cache), pathRoot: null });
     assert.deepEqual(report.installed, ["sublang/playbooks"]);
@@ -934,7 +924,7 @@ test("environments-23: the built-in spec package seeds, resolves offline, launch
   assert.deepEqual([...locations.keys()].sort(), ["branch", "code", "decide", "dev", "inspect", "pr", "review"]);
   for (const [id, location] of locations) {
     assert.ok(location.builtin && location.present, id);
-    assert.ok(location.module.startsWith(join(projectClone, ".spex", "packages", "sublang", "playbooks", "playbooks", "en", id)), location.module);
+    assert.ok(location.module.startsWith(join(projectClone, ".spex", "packages", "sublang", "playbooks", "playbooks", id)), location.module);
     const entry = ((await import(pathToFileURL(location.module).href)) as { default: unknown }).default;
     assert.ok(isValidRegistryEntry(entry), id);
     assert.equal((entry as { id: string }).id, id);

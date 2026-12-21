@@ -121,8 +121,8 @@ import { migrateManagedLibraryConfig } from "./config-migrate.js";
 import { resolveArtifacts } from "./artifacts.js";
 import { builtinPackage, loadBuiltinCatalog } from "./builtins.js";
 import { AuthorManager } from "./authoring.js";
-import { authoringLanguage, authoringManifest, DraftStore, isDraftPackagePath, newPackageDefaults, packageFolderFor } from "./drafts.js";
-import { EnvironmentManager, toRequest } from "./environments.js";
+import { DraftStore, isDraftPackagePath, newPackageDefaults, packageFolderFor, prepareAuthoringPackage } from "./drafts.js";
+import { EnvironmentLookupError, EnvironmentManager, toRequest } from "./environments.js";
 import {
   INSTALL_RECORD,
   installedDir,
@@ -130,6 +130,7 @@ import {
   isPathSource,
   isKebabName,
   isSkillName,
+  packageRoot,
   playbookModuleCandidates,
   prepareBuiltinEnvironment,
   prepareProjectEnvironment,
@@ -315,6 +316,11 @@ const changedInput = (inputs: ConfigInputs): string | undefined => {
   return undefined;
 };
 const changedMeanwhile = (file: string): CoreError => new CoreError("conflict", new VersionConflictError(file).message);
+
+interface PlaybookInventory {
+  locations: ReturnType<EnvironmentManager["locations"]>;
+  refusal?: string;
+}
 
 /** What a sync tells the environments once it applied a lock or moved a
  * clone (environments-8, environments-17): optional on the Space host. */
@@ -710,24 +716,25 @@ export class CoreService {
       ...(options.compileRuntime?.modulePaths ? { modulePaths: options.compileRuntime.modulePaths } : {}),
       builtin: CoreService.shippedBuiltin(options),
       ...(options.registryFetch ? { fetch: options.registryFetch } : {}),
-      // An environment's instance is its spex repository's (storage-31);
-      // its registry presents the access secret that instance's client
-      // keeps current, asked only where the home is signed in there
-      // (environments-12, git-host-4, DR-127), an instance that cannot
-      // be reached, or asks to wait, read as it answered (git-host-11).
       placedAt: (key) => this.space.instanceOriginOf(key),
+      // Only the registry pair used by this request can be signed out
+      // on its refusal, even at a shared Space origin (git-host-4, DR-168).
       tokenFor: async (origin) => {
-        try { return await this.registry.client(origin).accessSecret(); }
-        catch (error) { throw new Error(relayHostError(error, this.registry.name(origin))); }
+        try {
+          const client = this.registry.client(origin);
+          const pair = await client.accessCredential();
+          if (!pair) return null;
+          return {
+            access: pair.access,
+            refused: async () => {
+              if (!(await client.signOutRefused(pair))) throw new CredentialChanged();
+            },
+          };
+        } catch (error) { throw new Error(relayHostError(error, this.registry.name(origin))); }
       },
       // The instance a publish goes to, named by its display name as last
       // read, else its host name (environments-10, playbook-library-93).
       instanceName: (origin) => this.registry.name(origin),
-      // Package refusals affect only the registry grant, even when the
-      // same origin also serves a Space (environments-12, DR-168).
-      refused: async (origin, token) => {
-        if (!(await this.registry.client(origin).signOutRefused(token))) throw new CredentialChanged();
-      },
       // A Git source at a signed-in instance's Git origin takes the
       // credential that instance brokers, through the app's helper, and
       // reads as an instance's name, the environment's own instance
@@ -973,9 +980,9 @@ export class CoreService {
   private reservedPlaybookIds(projectId: string): string[] {
     const ids = new Set(this.composed?.playbooks.map((playbook) => playbook.id) ?? []);
     for (const key of new Set([projectId, this.store.home.own()])) {
-      for (const resolution of Object.values(this.environments.lockOf(key)?.packages ?? {})) {
-        for (const [exported, artifact] of Object.entries(resolution.exports)) {
-          const own = isPathSource(resolution.source) && key === projectId && isDraftPackagePath(resolution.source.path, artifact);
+      for (const pkg of this.environments.state(key).packages) {
+        for (const { name: exported, artifact } of pkg.exports) {
+          const own = pkg.source.kind === "path" && key === projectId && isDraftPackagePath(pkg.source.detail, artifact);
           if (!own) { ids.add(exported); ids.add(artifact); }
         }
       }
@@ -1022,7 +1029,7 @@ export class CoreService {
    * file presence that establish availability, then each requested
    * module entry's full version — a missing one as absent, so its repair
    * is a change (DR-111). Other files' bytes are not recorded. */
-  private modulesRead(projectId: string | null, inputs: ConfigInputs): PlaybookModules {
+  private modulesRead(projectId: string | null, inputs: ConfigInputs, forSession = false): PlaybookModules {
     const keys = [...new Set([...(projectId === null ? [] : [projectId]), this.store.home.own()])];
     for (const key of keys) {
       if (this.store.repository(key)) {
@@ -1030,11 +1037,22 @@ export class CoreService {
         // and under its `.spex/` (environments-26); none without a root.
         const root = this.environments.rootOf(key);
         if (root === null) continue;
+        inputs.set(join(root, "spex.yaml"), inputVersion(join(root, "spex.yaml")));
         inputs.set(join(root, "spex.lock"), inputVersion(join(root, "spex.lock")));
         const installed = join(installedDir(root), INSTALL_RECORD);
         inputs.set(installed, inputVersion(installed));
         for (const [name, resolution] of Object.entries(this.environments.lockOf(key)?.packages ?? {})) {
-          if (isPathSource(resolution.source)) continue;
+          if (isPathSource(resolution.source)) {
+            const dir = packageRoot(name, resolution, installedDir(root), this.environments.pathRoot(key));
+            if (!dir) continue;
+            const manifest = join(dir, "meta.yaml");
+            inputs.set(manifest, inputVersion(manifest));
+            for (const path of resolution.main) {
+              if (!path.startsWith("playbooks/")) continue;
+              for (const entry of playbookModuleCandidates(join(dir, path), basename(path))) inputs.set(entry, existsSync(entry));
+            }
+            continue;
+          }
           for (const file of resolution.files) {
             const path = join(installedDir(root), ...name.split("/"), ...file.path.split("/"));
             if (!inputs.has(path)) inputs.set(path, existsSync(path));
@@ -1042,34 +1060,11 @@ export class CoreService {
         }
       }
     }
-    const located = keys.map((key) => this.environments.locations(key));
-    const modules = this.modules(projectId);
-    // A module entry's full version: a missing one stands at its first
-    // candidate, and any of them appearing repairs it.
-    const record = (location: { module: string; id: string; present: boolean }): void => {
-      const entries = location.present ? [location.module] : playbookModuleCandidates(dirname(dirname(location.module)), location.id);
-      for (const entry of entries) {
-        if (!inputs.has(entry) || typeof inputs.get(entry) === "boolean") inputs.set(entry, inputVersion(entry));
-      }
-    };
-    return {
-      repository: modules.repository,
-      find: (id) => {
-        for (const locations of located) {
-          for (const [name, location] of locations) {
-            if (name === id || location.id === id) record(location);
-          }
-        }
-        return modules.find(id);
-      },
-      // Every placed playbook's module is an input as `find`'s are: a
-      // placed playbook runs on its default binding (core-service-2).
-      placed: () => {
-        const placed = modules.placed?.() ?? [];
-        for (const location of placed) record(location);
-        return placed;
-      },
-    };
+    const modules = this.environments.modulesFor(projectId, forSession);
+    for (const location of modules.placed?.() ?? []) {
+      if (location.present) inputs.set(location.module, inputVersion(location.module));
+    }
+    return modules;
   }
 
   /** The players every project's file names that the global roster lacks (core-service-2,
@@ -1122,8 +1117,8 @@ export class CoreService {
 
   /** The home's interface language as it resolves now (core-service-108,
    * localization-2) — the stored choice, else the reader's system, else
-   * `en` — the language a new playbook is authored in where neither its
-   * package nor its project names one (playbook-library-70). */
+   * `en` — the language a new playbook is authored in where its
+   * project names none (playbook-library-70). */
   private homeLanguage(): Language {
     return resolveLanguage(this.store.interfaceLanguage(), this.preferredLanguages());
   }
@@ -1727,7 +1722,7 @@ export class CoreService {
    */
   private async composedFor(projectId: string): Promise<ComposedConfig> {
     await this.settledConfig();
-    return this.composeProject(projectId, true);
+    return this.composeProject(projectId, { ready: true, forSession: true });
   }
 
   /** A selected folder's option context, guarded until its write or
@@ -1747,7 +1742,7 @@ export class CoreService {
    * when it settles (environments-17). The files are read after that
    * wait and checked after composing: one changed meanwhile composes
    * once more, then the caller is refused to retry (DR-111). */
-  private async composeProject(projectId: string, ready: boolean, observedInputs?: ConfigInputs): Promise<ComposedConfig> {
+  private async composeProject(projectId: string, { ready, forSession = false }: { ready: boolean; forSession?: boolean }, observedInputs?: ConfigInputs): Promise<ComposedConfig> {
     const own = (): ComposedConfig => {
       if (this.configState.status !== "valid" || !this.composed) {
         throw new CoreError("invalid_config", this.configRefusal());
@@ -1769,7 +1764,7 @@ export class CoreService {
       const current = this.store.repository(projectId);
       if (!current) throw noProject(projectId);
       let result: { composed: ComposedConfig } | { error: unknown };
-      try { result = { composed: await this.composeProjectOnce(current.configPath, projectId, inputs) }; }
+      try { result = { composed: await this.composeProjectOnce(current.configPath, projectId, inputs, forSession) }; }
       catch (error) { result = { error }; }
       const changed = changedInput(inputs);
       if (changed === undefined) {
@@ -1783,7 +1778,7 @@ export class CoreService {
 
   /** One read and composition of a project's configuration, recording
    * each file read in `inputs`. */
-  private async composeProjectOnce(projectPath: string, projectId: string, inputs: ConfigInputs): Promise<ComposedConfig> {
+  private async composeProjectOnce(projectPath: string, projectId: string, inputs: ConfigInputs, forSession: boolean): Promise<ComposedConfig> {
     let file = this.configPath;
     const cause = (error: unknown): CoreError => new CoreError("invalid_config", i18n._({
       id: "{file}: {reason}", comment: "A storage fault as one line: the file, then the reason — itself a message",
@@ -1808,9 +1803,10 @@ export class CoreService {
     // The session's playbooks run on the app's engine, whichever host
     // installed them (environments-9, playbook-library-46).
     await this.environments.prepareForUse(projectId);
+    const modules = this.modulesRead(projectId, inputs, forSession);
     try {
       return await composeConfig(ownTop, this.options.loadModule, this.configPath, {
-        modules: this.modulesRead(projectId, inputs),
+        modules,
         ...(file === projectPath && resolve(projectPath) !== resolve(this.configPath) ? { project: { top: projectTop, path: projectPath } } : {}),
         cwd: this.store.getProject(projectId)?.path,
       });
@@ -1831,7 +1827,7 @@ export class CoreService {
     if (!repository) throw noProject(projectId);
     try {
       const inputs = this.configInputs;
-      const composed = await this.composeProject(projectId, ready);
+      const composed = await this.composeProject(projectId, { ready });
       // The global config state, its notifications and theme, as its files
       // still stand after composing.
       const changed = this.cacheChanged(inputs);
@@ -1913,7 +1909,7 @@ export class CoreService {
           try {
             let configuration = configurations.get(session.projectId);
             if (!configuration) {
-              configuration = this.composeProject(session.projectId, false, inputs);
+              configuration = this.composeProject(session.projectId, { ready: false, forSession: true }, inputs);
               configurations.set(session.projectId, configuration);
             }
             const project = this.store.getProject(session.projectId);
@@ -3059,21 +3055,9 @@ export class CoreService {
             ? this.drafts.packagePath(command.playbookId)
             : packageFolderFor(project.path, org, command.playbookId);
           const packageDir = join(project.path, ...packagePath.split("/"));
-          // The language its manifest already names, else the project's
-          // authoring language, else the home's (playbook-library-70).
-          const language = authoringLanguage(project.path, packageDir, command.playbookId, this.homeLanguage());
-          mkdirSync(join(packageDir, "playbooks", language), { recursive: true });
-          if (!existsSync(join(packageDir, "meta.yaml"))) {
-            const fields = { org, ...(defaults.license !== null ? { license: defaults.license } : {}) };
-            // A manifest made while the registry was asked stands.
-            try {
-              writeFileSync(join(packageDir, "meta.yaml"), authoringManifest(command.playbookId, fields, language), { flag: "wx" });
-            } catch (error) {
-              if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-            }
-          }
+          const fields = { org, ...(defaults.license !== null ? { license: defaults.license } : {}) };
+          const libraryDir = prepareAuthoringPackage(packageDir, command.playbookId, fields);
           excludeEngineLinks(project.path);
-          const libraryDir = join(packageDir, "playbooks", language);
           let result;
           try {
             result = await compilePlaybook({
@@ -3697,6 +3681,9 @@ export class CoreService {
         // installed is installed, reported through state.
         this.environments.use(command.repository);
         return this.environments.state(command.repository);
+      case "environment.reset":
+        this.environments.reset(command.repository);
+        return { accepted: true };
       case "environment.request": {
         // A dry run replies what the request would take and writes
         // nothing (environments-15).
@@ -3814,16 +3801,14 @@ export class CoreService {
     // Each listed playbook's module is read on the app's engine
     // (environments-9, playbook-library-46).
     await this.environments.prepareForUse(projectRepository ? projectId! : null);
-    // The composition a session there runs with, as its files stand
-    // (DR-111); none while a config will not compose, every playbook
-    // then reading as not running, the cause listed as invalid.
+    // A refused session leaves every playbook stopped. It says nothing
+    // about an individual binding or a command clash (playbook-library-1).
     let composed: ComposedConfig | undefined;
     try {
       await this.settledConfig();
-      composed = projectRepository ? await this.composeProject(projectRepository.key, false) : this.composed;
+      composed = projectRepository ? await this.composeProject(projectRepository.key, { ready: false, forSession: true }) : this.composed;
     } catch (error) {
       if (error instanceof CoreError && error.code === "conflict") throw error;
-      composed = undefined;
     }
     const topOf = (path: string | undefined): Record<string, unknown> | null => {
       if (!path || !existsSync(path)) return null;
@@ -3865,11 +3850,21 @@ export class CoreService {
       return out;
     };
     const summary = composed ? summarizeConfig({ path: this.configPath, raw: null, composed }) : undefined;
-    const projectLocations = projectRepository ? this.environments.locations(projectRepository.key) : null;
-    const ownLocations = this.environments.locations(own);
-    const placedIn = (locations: Map<string, { id: string }> | null, id: string): boolean =>
+    const inventory = (key: string): PlaybookInventory => {
+      try {
+        return { locations: this.environments.locations(key, true) };
+      } catch (error) {
+        if (!(error instanceof EnvironmentLookupError)) throw error;
+        return { locations: new Map(), refusal: error.message };
+      }
+    };
+    const global = inventory(own);
+    const project = projectRepository ? {
+      key: projectRepository.key, path: projectRepository.configPath, top: projectTop, ...inventory(projectRepository.key),
+    } : undefined;
+    const placedIn = (locations: PlaybookInventory["locations"] | undefined, id: string): boolean =>
       [...(locations?.values() ?? [])].some((location) => location.id === id);
-    const list = async (key: string, locations: ReturnType<EnvironmentManager["locations"]>): Promise<PlaybookAvailability[]> => {
+    const list = async (key: string, locations: PlaybookInventory["locations"]): Promise<PlaybookAvailability[]> => {
       const lock = this.environments.lockOf(key);
       const out: PlaybookAvailability[] = [];
       for (const [name, location] of locations) {
@@ -3906,7 +3901,7 @@ export class CoreService {
         }
         // The artifact's folder: the module stands in it, or in its
         // `<id>.playbook/` (playbook-library-29).
-        const near = dirname(location.module);
+        const near = location.present ? dirname(location.module) : undefined;
         out.push({
           name,
           id: location.id,
@@ -3920,8 +3915,8 @@ export class CoreService {
           runs: running !== undefined,
           ...(aside ? { standsAside: { reason: aside.reason, ...(aside.winner !== undefined ? { winner: aside.winner } : {}) } } : {}),
           placedBy: [
-            ...(placedIn(projectLocations, location.id) ? ["project" as const] : []),
-            ...(placedIn(ownLocations, location.id) ? ["own" as const] : []),
+            ...(placedIn(project?.locations, location.id) ? ["project" as const] : []),
+            ...(placedIn(global.locations, location.id) ? ["own" as const] : []),
           ],
           entry: [
             ...(projectRepository && Object.hasOwn(projectEntries, location.id) ? ["project" as const] : []),
@@ -3930,16 +3925,16 @@ export class CoreService {
           present: location.present,
           bindings,
           ...(projectWritten || ownWritten ? { written: { ...(projectWritten ? { project: projectWritten } : {}), ...(ownWritten ? { own: ownWritten } : {}) } } : {}),
-          folder: basename(near) === `${location.id}.playbook` ? dirname(near) : near,
+          folder: near && basename(near) === `${location.id}.playbook` ? dirname(near) : near,
         });
       }
       return out;
     };
-    const invalid = await this.invalidEntries(ownTop, projectRepository ? { key: projectRepository.key, path: projectRepository.configPath, top: projectTop } : undefined);
+    const issues = await this.entryIssues(ownTop, global, project);
     return {
-      project: projectRepository && projectLocations ? await list(projectRepository.key, projectLocations) : null,
-      own: await list(own, ownLocations),
-      ...(invalid.length > 0 ? { invalid } : {}),
+      project: project ? await list(project.key, project.locations) : null,
+      own: await list(own, global.locations),
+      ...issues,
     };
   }
 
@@ -3953,39 +3948,50 @@ export class CoreService {
    * one bad entry hides no other. A command two playbooks answer is no
    * failure: one runs, the other's row stands aside (core-service-2).
    */
-  private async invalidEntries(
+  private async entryIssues(
     ownTop: Record<string, unknown> | null,
-    project: { key: string; path: string; top: Record<string, unknown> | null } | undefined,
-  ): Promise<InvalidPlaybookEntry[]> {
-    if (!ownTop) return [];
-    const out: InvalidPlaybookEntry[] = [];
+    global: PlaybookInventory,
+    project?: PlaybookInventory & { key: string; path: string; top: Record<string, unknown> | null },
+  ): Promise<Pick<CommandResults["environment.playbooks"], "invalid" | "refused">> {
+    if (!ownTop) return {};
+    const invalid: InvalidPlaybookEntry[] = [];
+    const refused: NonNullable<CommandResults["environment.playbooks"]["refused"]> = [];
     const entries = (top: Record<string, unknown> | null): Record<string, unknown> =>
       top && typeof top.playbooks === "object" && top.playbooks !== null ? top.playbooks as Record<string, unknown> : {};
     const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error));
-    const check = async (config: "own" | "project", id: string, compose: () => Promise<ComposedConfig>): Promise<void> => {
+    const check = async (config: "own" | "project", id: string, refusal: string | undefined, compose: () => Promise<ComposedConfig>): Promise<void> => {
       try {
         const composed = await compose();
         const aside = composed.standsAside.find((standing) => standing.playbook === id);
-        if (aside) out.push({ config, playbook: id, reason: aside.reason });
+        if (!aside) return;
+        if (refusal && aside.package === undefined) refused.push({ config, playbook: id, reason: refusal });
+        else invalid.push({ config, playbook: id, reason: aside.reason });
       } catch (error) {
-        out.push({ config, playbook: id, reason: reason(error) });
+        invalid.push({ config, playbook: id, reason: reason(error) });
       }
     };
+    const ownModules = this.environments.modulesFromLocations(global.locations);
     for (const id of Object.keys(entries(ownTop))) {
       const only = { ...ownTop, playbooks: { [id]: entries(ownTop)[id] } };
-      await check("own", id, () => composeConfig(only, this.options.loadModule, this.configPath, { modules: this.modules(null), defaults: false }));
+      await check("own", id, global.refusal, () => composeConfig(only, this.options.loadModule, this.configPath, { modules: ownModules, defaults: false }));
     }
     if (project) {
+      // Only a successful project lookup can establish that a global
+      // module applies. Without it, still check the entry's structure.
+      const modules = project.refusal ? undefined : this.environments.modulesFromLocations(global.locations, project);
       for (const id of Object.keys(entries(project.top))) {
         const projectOnly = { playbooks: { [id]: entries(project.top)[id] } };
         const ownBase = { ...ownTop, playbooks: { ...entries(ownTop) } } as Record<string, unknown>;
-        await check("project", id, () => composeConfig(
+        await check("project", id, project.refusal ?? global.refusal, () => composeConfig(
           { ...ownBase, playbooks: { [id]: (ownBase.playbooks as Record<string, unknown>)[id] ?? {} } },
-          this.options.loadModule, this.configPath, { modules: this.modules(project.key), project: { top: projectOnly, path: project.path }, cwd: this.store.getProject(project.key)?.path, defaults: false },
+          this.options.loadModule, this.configPath, { modules, project: { top: projectOnly, path: project.path }, cwd: this.store.getProject(project.key)?.path, defaults: false },
         ));
       }
     }
-    return out;
+    return {
+      ...(invalid.length > 0 ? { invalid } : {}),
+      ...(refused.length > 0 ? { refused } : {}),
+    };
   }
 
   /**

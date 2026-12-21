@@ -192,7 +192,7 @@ Where a spex repository's clone holds `config/playbook.config.yaml`, the config 
 The authoring store shall encode `<clone>/authoring/<id>.json` as exactly `{format: 1, id, instance, createdAt, touchedAt, package, language?, queued, failures, compile?, proposal?}` and `authoring/<id>.records.jsonl` as newline-terminated `{seq, record}` objects in sequence order:
 
 - `instance` is a canonical lowercase UUID minted at creation and never rewritten, the session's identity; a file an earlier version wrote without it reads as the UUID formed from the first 32 hex digits of the SHA-256 of `authoring:<id>:<createdAt>`, its version digit `8` and its variant bits `10`, until its next write records that UUID;
-- `package` is the relative path, inside the working folder, of the spec package under development [[environments-10](environments.md#environments-10)]; `language` is the well-formed language tag of its playbook, fixed at creation, a file without it reading as `en`; `queued` is an array of `{text, attachments?}` content entries preserving ordered owned references [[media-5](media.md#media-5)]; `failures` a nonnegative integer; `compile` is `{at, by: 'boss' | 'agent', outcome: 'running' | 'ok' | 'failed' | 'canceled' | 'interrupted', device?, phase?, output?, questions?, relay?: 'sent' | 'stopped' | 'queued', roles?, sourceSha256?}`, `device` being the home's `device` [[4]] that runs it while `outcome` is `running`; `proposal` is `{command, intent, players}`;
+- `package` is the relative path, inside the working folder, of the spec package under development [[environments-10](environments.md#environments-10)]; `language` is the well-formed language tag for the session's source prose and prompts, fixed at creation, a file without it reading as `en`; `queued` is an array of `{text, attachments?}` content entries preserving ordered owned references [[media-5](media.md#media-5)]; `failures` a nonnegative integer; `compile` is `{at, by: 'boss' | 'agent', outcome: 'running' | 'ok' | 'failed' | 'canceled' | 'interrupted', device?, phase?, output?, questions?, relay?: 'sent' | 'stopped' | 'queued', roles?, sourceSha256?}`, `device` being the home's `device` [[4]] that runs it while `outcome` is `running`; `proposal` is `{command, intent, players}`;
 - a `turn_started` record carries the home's `device` as `device`;
 - timestamps use Unix milliseconds; no provider token enters either file; an incomplete final record line is not a record;
 - the session with its records and assets is one unit [[storage-11](#storage-11)], shared with the spex repository like any session.
@@ -237,8 +237,8 @@ When the core, serving a home under the root lease [[storage-26](#storage-26)], 
 | is missing on this device | the clone's files stay until the folder is paired, when the move runs for that project |
 
 - the deletion from the clone is a local change the next sync of that spex repository carries [[space-7](space.md#space-7)];
-- a `spex.yaml` moved or standing without `space` gains `space` naming the instance of the clone's placement where it has one, so an environment placed before `space` existed keeps resolving there [[environments-11](environments.md#environments-11)] [[5]];
-- the global records repository, holding no `project.json`, keeps its two files [[storage-1](#storage-1)], its `spex.yaml` gaining `space` naming the instance its own repository's remote names where it lacks one, and its `packages/` and `skills/` moving under its clone's `.spex/` by the same rule;
+- where the environment's inputs are compatible [[environments-60](environments.md#environments-60)], a `spex.yaml` moved or standing without `space` gains `space` naming the instance of the clone's placement where it has one [[environments-11](environments.md#environments-11)] [[5]];
+- the global records repository, holding no `project.json`, keeps its two files [[storage-1](#storage-1)], gaining `space` by the same rule using its own remote, and its `packages/` and `skills/` moving under its clone's `.spex/` as above;
 - the moved files are installed and placed from where they now stand [[8]];
 - before changing either destination file, persist a per-repository pending plan with the source versions, both destination files' original and planned versions and retained planned bytes; resume only where every destination is still original or planned, verifying both planned files before retiring unchanged sources, including a retirement interrupted after source removal;
 - a divergent destination or source remains untouched, the original source files not yet retired retained, and the receipt incomplete; until that repository recovers, its package operations and automatic preparation, resolution, installation and placement make no changes, while other repositories remain usable;
@@ -404,8 +404,9 @@ When an integration suite migrates a former-layout home of two projects and one 
 
 When a real-core integration suite migrates environments, including child processes killed after the first destination write and during source retirement, it shall verify these cases:
 
-- a project's empty working folder receives its clone's two files with `space` naming the placement, its matching installed trees move without fetching, and its clone keeps none of them; a folder holding either file keeps its own pair, while a missing folder's clone keeps its environment until pairing [[storage-24](#storage-24)];
-- a tree whose install record does not match installs from the store, the global pair remains in its clone with its remote's instance named, one receipt stands, a restart repeats nothing and the next sync carries the clone's deletion [[storage-24](#storage-24)];
+- with compatible inputs, a project's empty working folder receives its clone's two files with `space` naming the placement, its matching installed trees move without fetching, and its clone keeps none of them; a folder holding either file keeps its own pair, while a missing folder's clone keeps its environment until pairing [[storage-24](#storage-24)];
+- a placed project's pair with format 1 requests or a format 1 lock moves byte-for-byte into its working folder without adding `space`, the clone keeps neither file, and a restart keeps the moved bytes and receipt unchanged [[storage-24](#storage-24)];
+- a tree whose install record does not match installs from the store, the compatible global pair remains in its clone with its remote's instance named, one receipt stands, a restart repeats nothing and the next sync carries the clone's deletion [[storage-24](#storage-24)];
 - interrupted moved, global and preexisting-folder pairs resume with their explicit registry, package origins, versions, checksums and file digests unchanged, fresh locks still fresh and originally stale locks still stale, including retirement after one or both source files were removed [[storage-24](#storage-24)];
 - a divergent partial destination remains byte-identical with the remaining source retained and receipt incomplete, that repository's package mutations are refused without automatic file changes, another repository remains usable, restoring planned bytes allows recovery, and unreadable, unsupported or damaged journal metadata refuses package writes or home startup without bootstrapping an incomplete global environment pair [[storage-24](#storage-24)].
 
@@ -576,14 +577,14 @@ When a real core learns a Space’s Git address, the integration suite shall ver
 
 [1]: https://github.com/sublang-ai/playbook/blob/main/specs/packages/session-storage.md "Shared Playbook session storage"
 [2]: https://github.com/sublang-ai/playbook/blob/main/specs/packages/playbook-cli.md#playbook-cli-98 "Playbook playbook-cli-98: the machine identity facade"
-[3]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/storage.md#storage-63 "Spex storage-63"
-[4]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/storage.md#storage-2 "Spex storage-2"
-[5]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/environments.md#environments-2 "Spex environments-2"
-[6]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/environments.md#environments-3 "Spex environments-3"
-[7]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/environments.md#environments-26 "Spex environments-26"
-[8]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/environments.md#environments-7 "Spex environments-7"
-[9]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/environments.md#environments-8 "Spex environments-8"
-[10]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/storage.md#storage-19 "Spex storage-19"
-[11]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/storage.md#storage-57 "Spex storage-57"
-[12]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/environments.md#environments-38 "Spex environments-38"
-[13]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/storage.md#storage-51 "Spex storage-51"
+[3]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/storage.md#storage-63 "Spex storage-63"
+[4]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/storage.md#storage-2 "Spex storage-2"
+[5]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-2 "Spex environments-2"
+[6]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-3 "Spex environments-3"
+[7]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-26 "Spex environments-26"
+[8]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-7 "Spex environments-7"
+[9]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-8 "Spex environments-8"
+[10]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/storage.md#storage-19 "Spex storage-19"
+[11]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/storage.md#storage-57 "Spex storage-57"
+[12]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-38 "Spex environments-38"
+[13]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/storage.md#storage-51 "Spex storage-51"

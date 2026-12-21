@@ -99,7 +99,7 @@ const FIRST_CASES = [
 
 const BINDING = { name: "lock", path: P.binding, files: ["binding.mjs", "binding.yaml"] };
 const APPROVED = { state: "approved", changed: [], added: [], gone: [] };
-const UNCHECKED = { model: "none", code: "none", versions: null, unreadable: null };
+const UNCHECKED = { model: "none", code: "none", faults: "none", versions: null, unreadable: null };
 
 function guardOf(tree: SpecTreeState, name: string): SpecGuardInfo {
   const found = tree.guards?.find((entry) => entry.name === name);
@@ -217,34 +217,53 @@ test("specs.get carries the guards and guards.read serves their files over the p
       "[spec-view-74] the second guard is carried whole, approved with no problem",
     );
 
-    // The check record written of the files as they stand, then the
-    // code and the model edited after it.
+    // A format 2 check record can omit the kept faults.
     const checked = project({}, true, true);
     for (const guard of [GUARD_FIXTURE.guard, GUARD_FIXTURE.second]) {
       assert.deepEqual(
         guardOf(await treeOf(checked), guard).checked,
-        { model: "same", code: "same", versions: GUARD_CHECK_VERSIONS, unreadable: null },
-        `[spec-view-74] ${guard} carries a check record that holds of its model and code, with its versions`,
+        { model: "same", code: "same", faults: "same", versions: GUARD_CHECK_VERSIONS, unreadable: null },
+        `[spec-view-74] ${guard} carries a check record that holds of its model, code and faults, with its versions`,
       );
     }
-    writeFileSync(join(checked, P.src), `${readFileSync(join(checked, P.src), "utf8")}// Edited.\n`);
+    const recordText = readFileSync(join(checked, P.checked), "utf8");
+    const record = JSON.parse(recordText);
+    writeFileSync(join(checked, P.checked), JSON.stringify({ ...record, faults: undefined }));
     assert.deepEqual(
       guardOf(await treeOf(checked), GUARD_FIXTURE.guard).checked,
-      { model: "same", code: "changed", versions: GUARD_CHECK_VERSIONS, unreadable: null },
-      "[spec-view-74] a code file edited since the check reads code changed",
+      { model: "same", code: "same", faults: "none", versions: GUARD_CHECK_VERSIONS, unreadable: null },
     );
+    writeFileSync(join(checked, P.checked), recordText);
+
+    const source = readFileSync(join(checked, P.src), "utf8");
+    writeFileSync(join(checked, P.src), `${source}// Edited.\n`);
+    assert.deepEqual(
+      guardOf(await treeOf(checked), GUARD_FIXTURE.guard).checked,
+      { model: "same", code: "changed", faults: "changed", versions: GUARD_CHECK_VERSIONS, unreadable: null },
+      "[spec-view-74] a code file edited since the check changes the code and faults parts",
+    );
+    writeFileSync(join(checked, P.src), source);
     writeFileSync(join(checked, P.a), GUARD_FIXTURE.translationA.replace("---- MODULE a ----", "---- MODULE a ----\n\\* Edited."));
-    assert.equal(
-      guardOf(await treeOf(checked), GUARD_FIXTURE.guard).checked.model,
-      "changed",
-      "[spec-view-74] a translation edited since the check reads model changed",
-    );
-    writeFileSync(join(checked, P.checked), "{");
     assert.deepEqual(
       guardOf(await treeOf(checked), GUARD_FIXTURE.guard).checked,
-      { model: "none", code: "none", versions: null, unreadable: "not readable as JSON" },
-      "[spec-view-74] a check record that cannot be read counts as none, with its cause",
+      { model: "changed", code: "same", faults: "changed", versions: GUARD_CHECK_VERSIONS, unreadable: null },
+      "[spec-view-74] editing a translation changes the model and faults parts",
     );
+    writeFileSync(join(checked, P.a), GUARD_FIXTURE.translationA);
+    writeFileSync(join(checked, P.fault), GUARD_FIXTURE.fault.replace("A take of a held lock is granted.", "An edited kept fault grants a held lock."));
+    assert.deepEqual(
+      guardOf(await treeOf(checked), GUARD_FIXTURE.guard).checked,
+      { model: "same", code: "same", faults: "changed", versions: GUARD_CHECK_VERSIONS, unreadable: null },
+      "[spec-view-74] editing a kept fault changes only the faults part",
+    );
+    for (const [text, cause] of [["{", "not readable as JSON"], [JSON.stringify({ ...record, format: 1 }), "format must be 2"]] as const) {
+      writeFileSync(join(checked, P.checked), text);
+      assert.deepEqual(
+        guardOf(await treeOf(checked), GUARD_FIXTURE.guard).checked,
+        { ...UNCHECKED, unreadable: cause },
+        "[spec-view-74] a check record that cannot be read counts as none, with its cause",
+      );
+    }
 
     // An input edited after approval.
     // The approval covers the rule and the cases' items alone.
@@ -267,7 +286,7 @@ test("specs.get carries the guards and guards.read serves their files over the p
     const unbound = project({ [P.guardFile]: GUARD_FIXTURE.guardYaml.replace("binding: lock", "binding: nowhere") }, false);
     const unknown = guardOf(await treeOf(unbound), GUARD_FIXTURE.guard);
     assert.deepEqual(unknown.approval, { state: "unknown", changed: [], added: [], gone: [] }, "[spec-view-74] a guard with a problem reads unknown");
-    assert.deepEqual(unknown.checked, { model: "unknown", code: "unknown", versions: null, unreadable: null }, "[spec-view-74] and its check unknown");
+    assert.deepEqual(unknown.checked, { model: "unknown", code: "unknown", faults: "unknown", versions: null, unreadable: null }, "[spec-view-74] and its check unknown");
     assert.deepEqual(unknown.problems, ["guards/bindings/nowhere: no such binding"], "[spec-view-74] the problem in the library's words");
     assert.equal(unknown.binding, null, "[spec-view-74] and no binding");
     assert.deepEqual(unknown.rule, at(GUARD_FIXTURE.rule), "[spec-view-74] the items are still read");

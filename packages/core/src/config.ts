@@ -38,6 +38,7 @@ import {
   isSubagentModelSupported,
   supportedEffortValues,
 } from "@sublang/cligent";
+import type { ModuleLocation } from "@sublang/spex/environment";
 import { isUltracodeSupported } from "@sublang/playbook/playbook-captain";
 import { isKnownPlayerAdapter, KNOWN_PLAYER_ADAPTERS } from "@sublang/cligent/tmux-play";
 import { installationFaults, installationProbe, type InstallationProbe } from "./installation-readiness.js";
@@ -80,16 +81,10 @@ export interface PlaybookModule {
 
 /** A playbook an environment of the session places (environments-9),
  * present on this device or not. */
-export interface PlacedPlaybook extends PlaybookModule {
-  /** The playbook's own id. */
-  id: string;
-  package: string;
-  version: string;
+export type PlacedPlaybook = ModuleLocation & {
   environment: "project" | "own";
   repository: string;
-  /** Its module file stands on this device. */
-  present: boolean;
-}
+};
 
 /** Where composition finds each playbook's module: the environments of
  * the session's spex repositories, the project's before the global
@@ -1757,7 +1752,7 @@ export async function composeConfig(
   const playerOf = (playerId: string): ResolvedAgent => sessionPlayers.get(playerId) ?? standIn;
 
   const standsAside: PlaybookStandingAside[] = [];
-  const aside = (id: string, located: PlaybookModule | undefined, reason: string, winner?: string): void => {
+  const aside = (id: string, located: Pick<PlaybookModule, "package"> | undefined, reason: string, winner?: string): void => {
     standsAside.push({
       playbook: id,
       ...(located?.package !== undefined ? { package: located.package } : {}),

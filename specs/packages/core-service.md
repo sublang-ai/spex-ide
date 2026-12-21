@@ -54,12 +54,12 @@ On every load and reload:
 - A player a binding names, written or default, and the global file lacks composes as the Captain's block without its `instruction`, under that id, and is reported in the summary as a player to set up [[settings-46](settings.md#settings-46)]; it refuses no session.
 - Two placed playbooks of one command: one composes — the project's over the global, a written entry over a default, else the first by package name — and the other stands aside, reported with the one that composes; a written entry naming a playbook no environment of the session places, or whose module is absent on this device [[environments-9](environments.md#environments-9)], stands aside the same way, reported with its cause, and composes nothing.
 - A playbook both environments place, by one id, composes once: by the project's entry where one stands, else the global.
-- While no playbook composes for a project, a session there is refused naming it: "No playbook runs in ⟨project⟩ — add a package that provides one".
+- Only after successful lookup in both environments [[environments-9](environments.md#environments-9)] does an empty composition refuse the session with “No playbook runs in ⟨project⟩ — add a package that provides one”.
 
 - On success, the resulting config state is broadcast to all connected clients.
 - On failure, a config error naming the offending entry and the violated rule is broadcast, and session creation requests are rejected while no valid config is active.
 - A turn in flight keeps the config it opened with; the next message opens with the current config, or is refused naming the config error [[core-service-73](#core-service-73)] ([DR-051](../decisions/051-runtime-held-for-a-turn.md)).
-- The state is a cache of the files it was composed from — both config files, the environments' locks and install records, the presence of selected registry and Git files that establishes module availability [[environments-9](environments.md#environments-9)], each module entry those locks place a playbook at, a missing one as absent, and the home's pairing where a selected project's folder supplies option context — at the versions read: a command, turn or compile taking anything from it checks them first and reads again where one changed, with or without a watcher's notice, while what was already broadcast stays as broadcast ([DR-111](../decisions/111-the-core-coordinates-as-git-does.md)).
+- The state is a cache of the files it was composed from — both config files, the environments' requests, locks and install records, the presence of selected registry and Git files that establishes module availability [[environments-9](environments.md#environments-9)], each module entry those locks place a playbook at, a missing one as absent, and the home's pairing where a selected project's folder supplies option context — at the versions read: a command, turn or compile taking anything from it checks them first and reads again where one changed, with or without a watcher's notice, while what was already broadcast stays as broadcast ([DR-111](../decisions/111-the-core-coordinates-as-git-does.md)).
 - A project config write or new-session admission whose selected pairing changes during validation is refused as `conflict` before the config is written or the session host opens.
 - A load, composition, broadcast or readiness probe whose files changed while it ran publishes nothing it read, valid or not: it may read once more, else the command is refused as `conflict`, "changed meanwhile; retry".
 - Where the file is a profiles-era config, the load migrates it in place per the launcher's semantics ([DR-019](../decisions/019-inline-agent-configuration.md)): named profiles inline into agent blocks, the `profiles` map is deleted, the pre-migration file is backed up beside the config with comments surviving, and a `profile` naming a missing entry is a config error that leaves the file untouched.
@@ -731,7 +731,9 @@ The core service shall expose independent registry commands `registry.get`, `reg
 - sign-in uses the shell's existing browser or device flow with registry purpose, and stores no Space entry or placement;
 - sign-out, refresh and a refused registry grant affect only its registry slot, even when a Space shares its origin; a start cancelled before its first reply stores no grant, and an old read or sign-in completion cannot restore an account after cancellation or sign-out;
 - `registry.orgs` reports every namespace the environment's registry account may publish to, with provider metadata, and directory discovery returns only public names, origins and sign-in kinds [[9]];
-- explicit registry selection writes the environment's registry origin through a comment-preserving version-checked edit, retaining format, extension fields, Space, requests and existing lock provenance [[10]].
+- an explicit registry choice updates `registry` in format 2 `spex.yaml` under the version read, preserving comments, Space, package requests and locked provenance [[10]];
+- only a current lock advances its `requests` digest to match the exact saved bytes, keeping installed playbooks usable and all other lock fields intact;
+- a stale lock stays byte-identical, and incompatible inputs [[environments-60](environments.md#environments-60)] or an unreadable file cause refusal without changing either file.
 
 ## Internal Behavior
 
@@ -882,7 +884,7 @@ When the core suite inspects its manifest and sources against the installed libr
 
 ### core-service-144
 
-When a real-core integration suite drives registry and Space accounts at one origin, it shall verify separate sign-in, refresh and sign-out, a registry sign-in creating no Space entry, registry status discovering a CLI-created credential, public package reads before registry sign-in and private refusal until registry sign-in, cancellation during the initial device request, directory and namespace replies without backend metadata, and explicit registry selection retaining comments, extension fields, format, Space and exact lock bytes [[core-service-143](#core-service-143)].
+When a real-core integration suite drives registry and Space accounts at one origin, it shall verify separate sign-in, refresh and sign-out, a registry sign-in creating no Space entry, registry status discovering a CLI-created credential, public package reads before registry sign-in and private refusal until registry sign-in, cancellation during the initial device request, directory and namespace replies without backend metadata, and explicit registry selection retaining comments, format 2 requests, Space and locked provenance with only a current lock’s `requests` digest updated and its playbooks still runnable, a stale lock byte-identical and format 1 requests, requests retaining `select`, a format 1 lock, a newer lock format and an unreadable lock each refused with both files unchanged [[core-service-143](#core-service-143)].
 
 ### Session Coverage
 
@@ -1134,7 +1136,7 @@ Where a scratch home's global environment and a project's environment each place
 - a written entry naming a playbook no environment places stands aside, reported with its cause, and the other playbooks compose and launch [[core-service-2](#core-service-2)];
 - two placed playbooks of one command compose one — the project's over the global, a written entry over a default, else the first by package name — the other reported standing aside with the winner [[core-service-2](#core-service-2)];
 - a playbook both environments place by one id composes once, by the project's entry where one stands, else the global [[core-service-2](#core-service-2)];
-- a project for which no playbook composes refuses a session there, naming the project: "No playbook runs in ⟨project⟩ — add a package that provides one" [[core-service-2](#core-service-2)];
+- successful lookup in both environments with no playbook composing refuses the session with “No playbook runs in ⟨project⟩ — add a package that provides one” [[core-service-2](#core-service-2)];
 - the defaulted entries and composed players reach the launcher while both files are byte-identical before and after [[core-service-16](#core-service-16)].
 
 ### Interface Language Coverage
@@ -1517,9 +1519,9 @@ When a protocol integration client connects to the real core, the suite shall as
 [3]: https://github.com/sublang-ai/playbook/blob/main/specs/packages/playbook-cli.md#playbook-cli-94 "Playbook playbook-cli-94: modules supplied at launch"
 [4]: https://github.com/sublang-ai/playbook/blob/main/specs/packages/playbook-cli.md#playbook-cli-22 "Playbook playbook-cli-22: a reopen takes the module the session records"
 [5]: https://github.com/sublang-ai/playbook/blob/main/specs/packages/playbook-cli.md#playbook-cli-98 "Playbook playbook-cli-98: the machine identity facade"
-[6]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/storage.md#storage-2 "Spex storage-2"
-[7]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/storage.md#storage-57 "Spex storage-57"
-[8]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/environments.md#environments-1 "Spex environments-1"
-[9]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/environments.md#environments-39 "Spex environments-39"
-[10]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/environments.md#environments-38 "Spex environments-38"
-[11]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/environments.md#environments-8 "Spex environments-8"
+[6]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/storage.md#storage-2 "Spex storage-2"
+[7]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/storage.md#storage-57 "Spex storage-57"
+[8]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-1 "Spex environments-1"
+[9]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-39 "Spex environments-39"
+[10]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-38 "Spex environments-38"
+[11]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-8 "Spex environments-8"

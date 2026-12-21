@@ -310,7 +310,7 @@ export async function createProjectRepo(
         !preexistingAgentFiles.has(path) &&
         existsSync(resolvePath(options.path, path)),
     );
-    for (const path of ["specs", ...createdAgentFiles, "LICENSE"]) {
+    for (const path of ["specs", ...createdAgentFiles]) {
       await checkedGit(["add", "--", path], options.path);
     }
     await initialCommit(["-m", "chore: scaffold specs"]);

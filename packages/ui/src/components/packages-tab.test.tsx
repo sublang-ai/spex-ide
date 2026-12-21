@@ -198,6 +198,38 @@ afterEach(() => {
 });
 
 describe("playbook-library-94: each heading and its rows", () => {
+  test("playbook-library-130: the global reset waits while disconnected and becomes enabled once connected", async () => {
+    environments[OWN_KEY] = {
+      ...environments[OWN_KEY]!,
+      error: "Unsupported spex.lock format 1.",
+      resetAvailable: true,
+    };
+    seed({ connection: "closed", environments });
+    render(<EnvironmentSection repository={OWN_KEY} />);
+    const reset = globalSection().getByTestId("environment-reset") as HTMLButtonElement;
+    expect(reset.disabled).toBe(true);
+    expect(commandMock).not.toHaveBeenCalledWith("environment.reset", expect.anything());
+    act(() => useAppStore.setState({ connection: "open" }));
+    await vi.waitFor(() => expect(reset.disabled).toBe(false));
+  });
+
+  test.each([
+    ["requests", "spex.yaml format 1 or select requires review — Use spex migrate for format 2 package folders. Correct the requests, then run spex update."],
+    ["lock", "spex.lock format 1 requires reviewed format 2 requests — Check the project requests, then run spex update."],
+  ])("a project's earlier-format refusal for %s retains its CLI guidance and offers no global reset", async (_input, refusal) => {
+    environments[PROJECT_ID] = {
+      ...environments[PROJECT_ID]!,
+      error: refusal,
+      // A project never offers reset, even if a client receives this flag.
+      resetAvailable: true,
+    };
+    await renderTab();
+    expect(projectSection().getByTestId("environment-error").textContent).toBe(refusal);
+    expect(projectSection().queryByTestId("environment-reset")).toBeNull();
+    expect(projectSection().queryByTestId("environment-reset-warning")).toBeNull();
+    expect(commandMock).not.toHaveBeenCalledWith("environment.reset", expect.anything());
+  });
+
   test("the project's packages stand under Packages alone, with its registry, its account and one Add…, naming no spex repository", async () => {
     // A package only the global environment requests.
     environments[OWN_KEY] = {

@@ -157,7 +157,7 @@ test("playbook-library-95: Publish from a project at the second instance reads t
   const summary = publish.getByTestId("publish-summary");
   await expectPreview(summary, PACKAGE, SECOND_HOST_NAME, second.url);
   await expect(summary.getByTestId("publish-files")).toContainText("meta.yaml");
-  await expect(summary.getByTestId("publish-files")).toContainText(`playbooks/en/${ID}/${ID}.md`);
+  await expect(summary.getByTestId("publish-files")).toContainText(`playbooks/${ID}/${ID}.md`);
   await expect(summary.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
   await expect(summary.getByRole("button", { name: "Publish", exact: true })).toBeVisible();
   await summary.getByTestId("publish-confirm").click();
@@ -166,7 +166,7 @@ test("playbook-library-95: Publish from a project at the second instance reads t
   await expect(done.getByTestId("publish-link")).toHaveAttribute("href", `${second.url}/${PACKAGE}`);
   expect((await fetch(`${secondRegistry.url}/api/v1/packages/${PACKAGE}/0.1.0`)).status).toBe(200);
   expect(secondRegistry.script.received.filter((request) => request.method === "PUT")).toEqual([
-    { method: "PUT", path: `/api/v1/packages/${PACKAGE}/0.1.0`, instance: second.url, account: HOST_LOGIN, bearer: true },
+    { method: "PUT", path: `/api/v1/packages/${PACKAGE}/0.1.0`, query: "", instance: second.url, account: HOST_LOGIN, bearer: true },
   ]);
   expect((await fetch(`${firstRegistry.url}/api/v1/packages/${PACKAGE}/0.1.0`)).status).toBe(404);
   expect(firstRegistry.script.received.filter((request) => request.method === "PUT")).toEqual([]);
@@ -262,11 +262,11 @@ test("playbook-library-114: a local spec-and-skill package publishes without a p
   const folder = join(app.projectDir, path);
   const spec = `# notes-tools: Notes\n\n## Intent\nDescribe one local note.\n\n## External Behavior\n### notes-tools-1\nThe page shall retain one note.\n\n## Verification\n### notes-tools-2\nWhen a browser reloads the page, the system test shall verify note retention [[notes-tools-1](#notes-tools-1)].\n`;
   const skill = "---\nname: notes-summary\ndescription: Summarize the notes contract\n---\nRead the notes contract and summarize it without changes.\n";
-  mkdirSync(join(folder, "specs", "en"), { recursive: true });
-  mkdirSync(join(folder, "skills", "en", "notes-summary"), { recursive: true });
-  writeFileSync(join(folder, "specs", "en", `${id}.md`), spec);
-  writeFileSync(join(folder, "skills", "en", "notes-summary", "SKILL.md"), skill);
-  writeFileSync(join(folder, "meta.yaml"), `format: 2\norg: ${HOST_LOGIN}\nname: ${id}\nversion: 0.1.0\ndescription: Reusable notes requirements and a summary skill\nlicense: Apache-2.0\nartifacts:\n  notes-tools: {kind: spec, language: en}\n  notes-summary: {kind: skill, language: en}\n`);
+  mkdirSync(join(folder, "spec"), { recursive: true });
+  mkdirSync(join(folder, "skills", "notes-summary"), { recursive: true });
+  writeFileSync(join(folder, "spec", `${id}.md`), spec);
+  writeFileSync(join(folder, "skills", "notes-summary", "SKILL.md"), skill);
+  writeFileSync(join(folder, "meta.yaml"), `format: 3\norg: ${HOST_LOGIN}\nname: ${id}\nversion: 0.1.0\ndescription: Reusable notes requirements and a summary skill\nlicense: Apache-2.0\nmain: [spec, skills/notes-summary]\n`);
   await app.core.command("environment.request", { repository: project.key, name, request: { kind: "path", path } });
   expect(await app.core.command("draft.list", {})).toEqual([]);
   await open(page, app);
@@ -288,8 +288,8 @@ test("playbook-library-114: a local spec-and-skill package publishes without a p
   // (playbook-library-113, playbook-library-93).
   let publish = await publishFromRow(row);
   await expectPreview(publish.getByTestId("publish-summary"), name, SECOND_HOST_NAME, second.url);
-  await expect(publish.getByTestId("publish-files")).toContainText(`specs/en/${id}.md`);
-  await expect(publish.getByTestId("publish-files")).toContainText("skills/en/notes-summary/SKILL.md");
+  await expect(publish.getByTestId("publish-files")).toContainText(`spec/${id}.md`);
+  await expect(publish.getByTestId("publish-files")).toContainText("skills/notes-summary/SKILL.md");
   await publish.getByTestId("publish-cancel").click();
   await expect(publish.getByTestId("publish-summary")).toHaveCount(0);
   expect(registry.script.received.filter((request) => request.method === "PUT")).toEqual([]);

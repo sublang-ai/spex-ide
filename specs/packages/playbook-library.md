@@ -18,6 +18,7 @@ Verification requires integration coverage of the surfaces' compile, request, ad
 When a project's Playbooks tab is shown, the tab shall list every playbook that runs in the project [[core-service-2](core-service.md#core-service-2)] under two headings — ⟨project⟩, the playbooks the project's environment places [[1]], and "Global", the playbooks the global environment places — showing for each its command, intent (a built-in's in the interface language [[localization-4](localization.md#localization-4)]), the spec package and version it comes from [[playbook-library-29](#playbook-library-29)], and each required role with the session player bound to it — its name beside its mark, its id in the tooltip [[run-view-177](run-view.md#run-view-177)] — and what that binding effectively runs ([DR-032](../decisions/032-session-players.md), [DR-104](../decisions/104-spec-package-format-and-client-environments.md), [DR-176](../decisions/176-global-playbooks-and-a-placed-playbook-runs.md)):
 
 - a playbook both environments place, by one id, is listed once, under Global, with the bindings a session in the project runs it with — the project's entry where one stands, else the global entry [[core-service-2](core-service.md#core-service-2)];
+- if either environment refuses lookup [[environments-9](environments.md#environments-9)], no playbook is marked as running, available playbooks keep their role editors and only written entries whose placement cannot be determined — including project entries with a matching global id when project lookup is refused — show the refusal and its remedy without an invalid mark or Remove;
 - a playbook standing aside for a command clash [[core-service-2](core-service.md#core-service-2)] is listed with "Stands aside · /⟨command⟩ is ⟨org/pkg⟩'s" in place of its roles;
 - roles one player plays stand on one line [[playbook-library-38](#playbook-library-38)], and a role whose project player differs from the global one carries a dot [[playbook-library-4](#playbook-library-4)];
 - a heading with no playbook is left out, and no row names a config or a scope — every act on the tab writes the project's config or the project's environment ([DR-069](../decisions/069-key-phrases-not-sentences.md));
@@ -26,11 +27,20 @@ When a project's Playbooks tab is shown, the tab shall list every playbook that 
 
 #### playbook-library-122
 
-When the Playbooks surface is shown — the rail's Playbooks entry [[run-view-67](run-view.md#run-view-67)] — the surface shall list every spec package the global environment requests, each it requires beneath the one that required it [[environments-14](environments.md#environments-14)], each as the Packages tab's row reads it, with its overflow [[playbook-library-92](#playbook-library-92)] [[playbook-library-113](#playbook-library-113)], and beneath it the playbooks it places, each as the project tab lists it [[playbook-library-1](#playbook-library-1)], under a header carrying the global environment's registry and the account there [[playbook-library-119](#playbook-library-119)] and "Add…" as the Packages tab offers it [[playbook-library-92](#playbook-library-92)], followed by the Authoring section [[playbook-library-50](#playbook-library-50)] and "New playbook" [[playbook-library-51](#playbook-library-51)] ([DR-176](../decisions/176-global-playbooks-and-a-placed-playbook-runs.md)):
+When the Playbooks surface is shown — the rail's Playbooks entry [[run-view-67](run-view.md#run-view-67)] — the surface shall present the global environment in one of these layouts, listing no project's playbook and naming no project ([DR-176](../decisions/176-global-playbooks-and-a-placed-playbook-runs.md), [DR-267](../decisions/267-adopting-spec-package-format-3.md)):
 
-- ✎ on a role edits the global entry [[playbook-library-4](#playbook-library-4)], and every act on the surface writes the global config or the global environment;
-- the surface lists no project's playbook and names no project;
-- while the global environment requests no package, the list reads "No playbooks yet" above "Add…".
+| Global environment | Layout |
+| --- | --- |
+| Eligible for reset [[playbook-library-129](#playbook-library-129)] | The registry and account header when the registry is known [[playbook-library-119](#playbook-library-119)], the library's refusal, a warning that reset replaces all global package requests and the lock, and one package action, “Reset to built-in playbooks”, disabled while disconnected; no Add, Authoring or New playbook, even when configuration is unavailable |
+| Otherwise | Every requested spec package with its dependencies beneath it [[environments-14](environments.md#environments-14)], the Packages tab's rows and overflow [[playbook-library-92](#playbook-library-92)] [[playbook-library-113](#playbook-library-113)], and each package's playbooks beneath it as the project tab lists them [[playbook-library-1](#playbook-library-1)]; a header carrying the global registry and account [[playbook-library-119](#playbook-library-119)] and “Add…” [[playbook-library-92](#playbook-library-92)]; then Authoring [[playbook-library-50](#playbook-library-50)] and “New playbook” [[playbook-library-51](#playbook-library-51)]; ✎ edits the global role entry [[playbook-library-4](#playbook-library-4)], every act writes the global config or environment, and a readable environment requesting nothing reads “No playbooks yet” above “Add…” |
+
+#### playbook-library-129
+
+When a client requests `environment.reset` for a repository, the core shall reset the global environment only if every refusal concerns earlier inputs (format 1 requests, requests retaining `select` or a format 1 lock) [[12]] ([DR-267](../decisions/267-adopting-spec-package-format-3.md)):
+
+- Recheck eligibility and refuse a project, a current environment or an unrelated error, including a newer format, without writing.
+- Resolve the fresh home’s format 2 requests for the shipped built-ins alone [[environments-11](environments.md#environments-11)] before replacing either file, preserving both on resolution failure.
+- Write the requests and their format 2 lock under the versions read, then reply `{ accepted: true }` without awaiting the shipped release's offline installation as `environment.install` does [[environments-60](environments.md#environments-60)], reporting the outcome through environment state [[environments-14](environments.md#environments-14)].
 
 #### playbook-library-128
 
@@ -38,7 +48,7 @@ While the Playbooks surface shows its list, the surface shall keep its content i
 
 #### playbook-library-2
 
-Where a written playbook entry fails the fail-closed config validation ([DR-004](../decisions/004-config-and-persistence.md)) — an unresolved required role, an option the entry may not carry — or names a playbook no environment of the session places [[environments-9](environments.md#environments-9)], the Playbooks tab shall list the entry marked with the specific failure and a Remove act deleting it [[playbook-library-3](#playbook-library-3)], rather than hiding it.
+Where a written playbook entry fails config validation ([DR-004](../decisions/004-config-and-persistence.md)) or successful lookup establishes that its placement or module is missing [[environments-9](environments.md#environments-9)], the Playbooks tab shall list the entry with its specific failure and a Remove act deleting it [[playbook-library-3](#playbook-library-3)].
 
 ### Packages Tab
 
@@ -49,10 +59,12 @@ While a project's Packages tab is shown, the tab shall present the project's env
 | Part | Content |
 | --- | --- |
 | row | the spec package's name; its resolved version, or "—" with "no version yet" while unresolved; a source glyph whose tooltip reads "From the registry · ⟨range⟩" (⟨range⟩ as "any 1.x" for `^1.2.0`), "From folder ⟨path⟩", "From Git ⟨repository⟩ at ⟨rev⟩" [[environments-29](environments.md#environments-29)] or "Built in"; what it provides in one phrase, counting the artifacts its release provides [[4]], as "1 spec · 2 skills · 1 playbook"; its standing: "Installed", "Not installed", "Files missing" with Install sending `environment.install`, a path source missing on this device, or "Not installed · private" with "Sign in" starting the registry sign-in [[playbook-library-119](#playbook-library-119)] where the state lists it among the packages the registry refused for want of a grant [[environments-14](environments.md#environments-14)]; on the built-in spec package's row, "Update to ⟨shipped⟩" sending `environment.resolve` where the environment's state names a newer shipped release [[environments-11](environments.md#environments-11)] |
-| an expanded row | one line per provided artifact [[5]] with its one act, a fallback language marked, a support artifact unlisted: a playbook "/⟨command⟩", running with its package [[core-service-2](core-service.md#core-service-2)] and carrying no act; skills "skills: ⟨ids⟩ · placed for your agents", or "not placed"; the spec, "spec · in specs/packages/⟨pkg⟩.md", "spec · edited in specs/ — left as yours", "· ⟨version⟩ waiting" appended where a newer release waits, "spec · not placed — specs/ holds ⟨pkg⟩.md already" or "spec · needs specs/ — scaffold first" as the state reads its placement [[environments-14](environments.md#environments-14)], followed where links wait by "⟨n⟩ links wait for ⟨org/pkg⟩ · Add" requesting that package as "Add…" does; an applet "⟨id⟩ · its page", opening its tab [[applets-1](applets.md#applets-1)] |
+| an expanded row | one line per entry in `main` [[5]] with its one act: a playbook "/⟨command⟩", running with its package [[core-service-2](core-service.md#core-service-2)] and carrying no act; skills "skills: ⟨ids⟩ · placed for your agents", or "not placed"; the spec, "spec · in specs/packages/⟨pkg⟩.md", "spec · edited in specs/ — left as yours", "· ⟨version⟩ waiting" appended where a newer release waits, "spec · not placed — specs/ holds ⟨pkg⟩.md already" or "spec · needs specs/ — scaffold first" as the state reads its placement [[environments-14](environments.md#environments-14)], followed where links wait by "⟨n⟩ links wait for ⟨org/pkg⟩ · Add" requesting that package as "Add…" does; an applet "⟨id⟩ · its page", opening its tab [[applets-1](applets.md#applets-1)] |
 | a row's overflow | Remove, whose tooltip reads "Removes ⟨name⟩ from spex.yaml and uninstalls it", removing a direct request — the built-in spec package's as any other [[environments-11](environments.md#environments-11)] — behind an inline confirm reading "Remove" and "Keep" where another spec package requires it; Publish for a direct path request [[playbook-library-113](#playbook-library-113)] |
 | "spex.yaml, spex.lock not committed" | a chip on the project's environment while the code's `HEAD` lacks either file [[3]], its tooltip reading "Commit them with the code so every member installs the same packages" |
-| "spex.yaml changed" | a chip with Update sending `environment.resolve` while the lock is stale or a conflict stands, the conflict report listed beneath it as "No version fits every package: ⟨conflicts⟩", the last installed files staying in use |
+| "spex.yaml changed" | a chip with Update sending `environment.resolve` while the lock is stale or a conflict stands, the conflict report listed beneath it as "No version fits every package: ⟨conflicts⟩", the last installed files left on disk |
+| format 1 requests or requests retaining `select` | the library’s refusal [[12]] [[environments-14](environments.md#environments-14)] with guidance to use `spex migrate` for format 2 package folders, correct the requests and run `spex update`, leaving both files unchanged |
+| format 1 lock with readable requests | the library’s refusal [[12]] [[environments-14](environments.md#environments-14)] with guidance to check the requests and run `spex update`, leaving both files unchanged |
 | "Not in the agents' folders" | a chip while the last placement left anything out [[environments-14](environments.md#environments-14)], naming each skill "⟨folder⟩ holds a folder of yours by that name" and each spec package "Its files are not on this computer", with "Place skills again" sending `environment.install` |
 | "Add…" | one, opening one popover whose three tabs request through `environment.request` [[environments-15](environments.md#environments-15)]: Registry, a search over the registry of the environment listing each result with its versions, each read "1.2.0 exactly" or "1.2.0 and newer 1.x" for an exact or a caret requirement [[6]], and a typed `org/name` the registry does not list reading as one row "⟨name⟩ · not listed publicly" with a version taking an exact, caret or tilde requirement and Add, requesting it as typed ([DR-152](../decisions/152-install-a-known-package.md)); Folder, a folder inside the path root the state names [[environments-14](environments.md#environments-14)], offered while it names one, picked or typed from the prefill `spex-packages/<org>/<pkg>` where a package under development lies [[environments-10](environments.md#environments-10)], its name and version read from its `meta.yaml` by a dry run [[environments-15](environments.md#environments-15)] and a name field shown only where none is found; Git, a repository at a branch or tag with the spec package's name |
 
@@ -63,7 +75,7 @@ While a project's Packages tab is shown, the tab shall present the project's env
 
 #### playbook-library-119
 
-While a project's Packages tab or the Playbooks surface [[playbook-library-122](#playbook-library-122)] is shown, its heading shall carry only the independently selected registry of its environment [[7]] as "Registry: ⟨registry⟩", a chooser offering the public registry by its display name [[8]], the registry that environment's `spex.yaml` names where that is another, and a last entry "Other…" revealing a field for a registry's address, the choice written as the `registry` of that environment's `spex.yaml`, and beside it the independent registry account there — "@⟨login⟩", or "Sign in" where none — with Sign out and cancellable browser or device sign-in progress, errors shown in place and Space account state unchanged [[core-service-143](core-service.md#core-service-143)], browser sign-in attempting automatic opening through the native bridge [[app-shell-37](app-shell.md#app-shell-37)] where available and showing an ordinary external link [[app-shell-21](app-shell.md#app-shell-21)] to the complete sign-in URL regardless of that attempt's result ([DR-168](../decisions/168-independent-package-registry.md), [DR-172](../decisions/172-surfaces-a-fresh-user-reads.md), [DR-173](../decisions/173-the-registry-is-no-face-of-a-space.md)).
+While a project's Packages tab or the Playbooks surface [[playbook-library-122](#playbook-library-122)] is shown, its heading shall omit the registry and account if the library refuses `spex.yaml` [[environments-14](environments.md#environments-14)] and otherwise carry only the independently selected registry of its environment [[7]] as "Registry: ⟨registry⟩", a chooser offering the public registry by its display name [[8]], the registry that environment's `spex.yaml` names where that is another, and a last entry "Other…" revealing a field for a registry's address, the choice written as the `registry` of that environment's `spex.yaml`, and beside it the independent registry account there — "@⟨login⟩", or "Sign in" where none — with Sign out and cancellable browser or device sign-in progress, errors shown in place and Space account state unchanged [[core-service-143](core-service.md#core-service-143)], browser sign-in attempting automatic opening through the native bridge [[app-shell-37](app-shell.md#app-shell-37)] where available and showing an ordinary external link [[app-shell-21](app-shell.md#app-shell-21)] to the complete sign-in URL regardless of that attempt's result ([DR-168](../decisions/168-independent-package-registry.md), [DR-172](../decisions/172-surfaces-a-fresh-user-reads.md), [DR-173](../decisions/173-the-registry-is-no-face-of-a-space.md)).
 
 #### playbook-library-113
 
@@ -162,9 +174,10 @@ When a compiler or packaging job is asked for a playbook artifact's folder while
 
 #### playbook-library-50
 
-When a project's Playbooks tab or the Playbooks surface is shown, it shall list every authoring session of that project, or of the global environment [[core-service-96](core-service.md#core-service-96)], [[playbook-library-70](#playbook-library-70)] in an "Authoring" section after the playbooks, each row carrying the playbook id, its state chip, the age of its last activity, and an "Open" control ([DR-058](../decisions/058-chat-assisted-playbook-authoring.md)):
+When a project's Playbooks tab or the Playbooks surface's ordinary layout [[playbook-library-122](#playbook-library-122)] is shown, it shall list every authoring session of that project, or of the global environment [[core-service-96](core-service.md#core-service-96)], [[playbook-library-70](#playbook-library-70)] in an "Authoring" section after the playbooks, each row carrying the playbook id, its state chip, the age of its last activity, and an "Open" control ([DR-058](../decisions/058-chat-assisted-playbook-authoring.md)):
 
 - the chip reads "No source", "Draft", "Compiling", "Failed", "Interrupted", "Compiled", "Changed", or "Added" — the failed phase and the compile's age in its title, never in the chip ([DR-041](../decisions/041-chrome-that-fits.md) §9);
+- a session with a format 2 package shows migration guidance [[playbook-library-70](#playbook-library-70)] on the row and opens with the same guidance alongside its conversation, with Send and Compile disabled and no instruction to delete the session;
 - a session whose spec package folder is gone from its environment's folder reads "Source missing" and offers only Delete;
 - a session compiling in the background keeps its row live, and opening it shows the running phases;
 - the section is absent while there is no authoring session, and the playbook list's empty state then points at "Add…" or "New playbook".
@@ -394,7 +407,7 @@ While the validated playbook catalog [[core-service-2](core-service.md#core-serv
 
 - The hint leaves the config valid and writes no playbook or player.
 - The hint disappears when the validated catalog includes `review`.
-- A playbook of another spec package with the same `code` or `decide` id receives no hint; this rule covers the built-in entries, whose `requires` the environment installs together ([DR-104](../decisions/104-spec-package-format-and-client-environments.md)), not dependency analysis of custom modules.
+- The hint applies only to the built-in entries.
 - The runtime refuses the fresh engagement from Playbook 17.4.1 on, per [DR-241](../decisions/241-reviewable-builtin-gears.md).
 
 #### playbook-library-35
@@ -451,9 +464,8 @@ When toolchain resolution is requested, the toolchain resolver shall locate the 
 
 #### playbook-library-12
 
-When a compile is started for playbook id `<id>`, the compile runner shall run `slc` as an external child process in the playbook artifact's folder `<working folder>/<package path>/playbooks/<language>/<id>/` of the spec package under development [[environments-10](environments.md#environments-10)] — materializing in-app source text or a picked file's bytes as `<id>.md` there, linking the app-bundled runtime contract ([DR-081](../decisions/081-the-app-supplies-the-compiler.md)), and provisioning that folder's `node_modules` with links to the app's own `xstate` and `@sublang/playbook`, listed in the working folder's `.git/info/exclude`, which the compiler's machine check and the entry it emits resolve from there ([DR-081](../decisions/081-the-app-supplies-the-compiler.md)) — and shall capture the process output per pipeline phase, reporting phase transitions for progress [[playbook-library-6](#playbook-library-6)] and the failing phase's output on failure [[playbook-library-9](#playbook-library-9)]:
+When a compile is started for playbook id `<id>`, the compile runner shall run `slc` as an external child process in the playbook's folder `<working folder>/<package path>/playbooks/<id>/` of the spec package under development [[environments-10](environments.md#environments-10)] — materializing in-app source text or a picked file's bytes as `<id>.md` there, linking the app-bundled runtime contract ([DR-081](../decisions/081-the-app-supplies-the-compiler.md)), and provisioning that folder's `node_modules` with links to the app's own `xstate` and `@sublang/playbook`, listed in the working folder's `.git/info/exclude`, which the compiler's machine check and the entry it emits resolve from there ([DR-081](../decisions/081-the-app-supplies-the-compiler.md)) — and shall capture the process output per pipeline phase, reporting phase transitions for progress [[playbook-library-6](#playbook-library-6)] and the failing phase's output on failure [[playbook-library-9](#playbook-library-9)]:
 
-- `<language>` is the authoring session's [[playbook-library-70](#playbook-library-70)]; a one-shot compile decides it by the same rule as a session's creation.
 - The runner grants `slc` a stall budget of 2400 seconds through `SLC_STALL_TIMEOUT` unless the environment already sets that variable, because agent-driven phases stay silent longer than `slc`'s ten-minute default.
 - The compiler runs on the Node.js the resolver chose [[playbook-library-11](#playbook-library-11)], with the variable that runtime needs beside the caller's environment — `ELECTRON_RUN_AS_NODE=1` for Electron's, dropped again by the compiler's preload before it starts — so the compiler runs as Node while the agents it spawns inherit no such variable.
 - The materialized source replaces `<id>.md` in one atomic step, the picked file read once, only where `<id>.md` still holds the bytes it held when the job began, else the compile is refused as a conflict, changed meanwhile, before the compiler runs; the check is Spex's own write's, an independent writer keeping ordinary filesystem behavior ([DR-111](../decisions/111-the-core-coordinates-as-git-does.md)).
@@ -613,11 +625,12 @@ When an authoring session's playbook is added, the Add path shall re-package the
 
 #### playbook-library-70
 
-When an authoring session is created, opened, written, recorded, listed, or deleted, the authoring store shall keep the spec package under development in the working folder [[environments-10](environments.md#environments-10)] and the session's state, queue, and transcript in the project's spex repository [[storage-23](storage.md#storage-23)], read from their files at each use and written atomically under the version read or appended under the home lease [[storage-14](storage.md#storage-14)]:
+When an authoring package or its session is used, the authoring store shall apply these cases, keeping the spec package under development in the working folder [[environments-10](environments.md#environments-10)] and the session's state, queue, and transcript in the project's spex repository [[storage-23](storage.md#storage-23)], read from their files at each use and written atomically under the version read or appended under the home lease [[storage-14](storage.md#storage-14)]:
 
 | Case | Behavior |
 | --- | --- |
-| create | make `<working folder>/spex-packages/<org>/<id>/` [[environments-10](environments.md#environments-10)], `<org>` as the creation names it or `local` when omitted, with, where the folder holds none, `meta.yaml` — `format: 2`, `org` as the creation names it or `local` when omitted, `license` only where explicitly supplied [[playbook-library-51](#playbook-library-51)], `name` `<id>`, version `0.1.0`, `description` "The `<id>` playbook", and one `playbook` artifact `<id>` in the session's language — and `authoring/<id>.json` in the clone with a fresh instance; the session's language is the one the `meta.yaml` of a folder brought in [[playbook-library-51](#playbook-library-51)] already gives the playbook, else the project's authoring language where the working folder's `specs/meta.md` declares one by its marker line [[meta-27](../meta.md#meta-27)], else the home's interface language [[core-service-108](core-service.md#core-service-108)], recorded in the session file [[storage-23](storage.md#storage-23)], and the playbook's folder, its source file and the compile's folder [[playbook-library-12](#playbook-library-12)] follow it; refuse an id a playbook of either environment or an authoring session of any project holds, and, leaving it in place, a transcript of that id standing in the clone without its session file |
+| format 2 package | Refuse creation, writes and compilation, including a one-shot compile, before creating or changing files or starting the compiler, naming the package and `spex migrate` with its source and new destination arguments; list or open an existing session with that diagnostic, leaving the package alone and compatible sibling sessions available |
+| create | make `<working folder>/spex-packages/<org>/<id>/` [[environments-10](environments.md#environments-10)], `<org>` as the creation names it or `local` when omitted, with, where the folder holds none, `meta.yaml` — `format: 3`, `org` as the creation names it or `local` when omitted, `license` only where explicitly supplied [[playbook-library-51](#playbook-library-51)], `name` `<id>`, version `0.1.0`, `description` "The `<id>` playbook", and `main: [playbooks/<id>]` without a playbook language — and its `playbooks/<id>/` folder, plus `authoring/<id>.json` in the clone with a fresh instance. Preserve existing metadata when adopting a folder [[playbook-library-51](#playbook-library-51)]. Choose the session's language from the project's authoring language where the working folder's `specs/meta.md` declares one by its marker line [[meta-27](../meta.md#meta-27)], else the home's interface language [[core-service-108](core-service.md#core-service-108)], recorded in the session file [[storage-23](storage.md#storage-23)] for source prose and prompts alone. Refuse an id a playbook of either environment or an authoring session of any project holds, and, leaving it in place, a transcript of that id standing in the clone without its session file |
 | open | serve the state, the source with its version token, and the stored records after a given sequence, then stream new ones |
 | write source | replace `<id>.md` atomically under the token, whatever runs beside it |
 | write | replace the session file only where, at the instant before the rename, it still holds the bytes read and records the instance the writer names; else refuse, changed meanwhile, writing nothing |
@@ -754,6 +767,7 @@ Where fresh file modules use the current artifact schema with absent or noncurre
 Where a scratch home holds a project whose environment requests two spec packages from the stand-in registry — the first requiring the second and providing the playbooks `triage` and `check`, the latter's command `/inspect`, the second providing a spec that cites a third package by address — its working folder holding a scaffolded `specs/`, and the global environment requests the built-in spec package, when the project's Packages and Playbooks tabs render and the suite drives their controls, the test suite shall assert:
 
 - the Packages tab heads the project's spec packages "Packages", carrying the registry chooser, naming no spex repository, with one "Add…", and lists no package of the global environment under any heading [[playbook-library-92](#playbook-library-92)] [[playbook-library-119](#playbook-library-119)];
+- format 1 project requests and a format 1 project lock each show the library’s explanation and the applicable CLI guidance without a reset action [[playbook-library-92](#playbook-library-92)];
 - each row reads its name, version, source glyph with its tooltip, what it provides and its standing, the required spec package standing under the one requiring it, a state naming a package's files missing reads "Files missing" with Install sending `environment.install`, and one listing a package the registry refused for want of a grant reads "Not installed · private" with "Sign in" starting the registry sign-in while a failure listing none reads "Not installed" [[playbook-library-92](#playbook-library-92)];
 - the project's environment wears "spex.yaml, spex.lock not committed" while its two files are untracked in the working folder, still after `git add` alone, and not once a commit holds both [[playbook-library-92](#playbook-library-92)];
 - Add…'s Registry tab searches the stand-in and requests the chosen version at the requirement its reading names, a typed name the stand-in does not list reading "⟨name⟩ · not listed publicly"; its Folder tab asks for a folder inside the path root the state names, reads the spec package's name and version from its `meta.yaml`, asking for a name only where that names none, and requests the path there, and stands disabled while the state names none [[playbook-library-92](#playbook-library-92)];
@@ -773,6 +787,21 @@ Where a scratch home's global environment requests the built-in spec package, at
 - a spec package added through "Add…" is requested in the global `spex.yaml`, the project's unchanged, and its playbook lists beneath its row at once and under Global on the project's tab [[playbook-library-122](#playbook-library-122)] [[playbook-library-92](#playbook-library-92)] [[playbook-library-1](#playbook-library-1)];
 - the Authoring section lists the global environment's authoring sessions and none of the project's, the project tab's listing none of the global's, and "New playbook" there creates its session and its spec package at `spex-packages/⟨org⟩/⟨id⟩/` in the global records repository, opening its workspace [[playbook-library-50](#playbook-library-50)] [[playbook-library-51](#playbook-library-51)];
 - with every spec package removed through its row's Remove, the built-in spec package's among them, the surface reads "No playbooks yet" above "Add…" and the project's tab lists no Global heading [[playbook-library-122](#playbook-library-122)] [[playbook-library-92](#playbook-library-92)] [[playbook-library-1](#playbook-library-1)].
+
+#### playbook-library-130
+
+When the integration suite exercises refused environments and the global reset, it shall verify these cases:
+
+- On an offline home, startup keeps both format 1 files byte-identical with no global playbook offered [[playbook-library-129](#playbook-library-129)].
+- In the browser, the surface shows the refusal, the consequence and one reset action, without Add, Authoring or New playbook, and shows the registry and account only once reset makes the requests readable [[playbook-library-119](#playbook-library-119)] [[playbook-library-122](#playbook-library-122)].
+- With readable requests and a format 1 lock, the UI fixtures keep the registry and account in the reset layout even with configuration unavailable and disable reset while disconnected, enabling it on reconnect [[playbook-library-122](#playbook-library-122)].
+- The real core replies accepted before the first installation outcome, and the offline browser journey verifies the format 2 pair for the shipped release alone and runs a shipped playbook [[playbook-library-129](#playbook-library-129)].
+- With a stale project lock or format 1 global requests, the real core lists no runnable playbook for the project and limits the session’s refusal and remedy to written entries whose placement cannot be determined [[playbook-library-1](#playbook-library-1)].
+- With a valid project binding and a global playbook of the same id requiring different roles, a stale project lock makes the real core report the project binding with `spex update` guidance and no validation failure [[playbook-library-1](#playbook-library-1)].
+- With an unresolved project entry beside a global playbook of the same id, the project tab shows the refusal only for that entry, offers no Remove and opens the available playbooks’ role editors [[playbook-library-1](#playbook-library-1)] [[playbook-library-4](#playbook-library-4)].
+- With a stale global lock, the Playbooks surface shows the unresolved global entry with its remedy and neither Remove nor reset [[playbook-library-122](#playbook-library-122)].
+- The action disappears [[playbook-library-122](#playbook-library-122)] and repeating the command against the current home is refused without writing [[playbook-library-129](#playbook-library-129)].
+- A project reset is refused with both inputs unchanged, and a shipped seed that cannot resolve replaces neither global input [[playbook-library-129](#playbook-library-129)].
 
 ### Binding Coverage
 
@@ -853,16 +882,24 @@ Where the core runs with the scripted fake adapter and a stub `slc` emitting a t
 
 #### playbook-library-102
 
-Where the core runs with the scripted fake adapter, when authoring sessions are created and one message sent to each, the test suite shall assert as an explicit case matrix the session's language — its playbook folder `playbooks/<language>/<id>/`, its source path, its manifest's artifact language and its session file's `language` [[playbook-library-70](#playbook-library-70)] — and the first prompt naming it, with the words kept in English, the lead-in "in quotes (`>`)" among them, for a language other than English alone, and the one-word role name rule, a step's three repository effects, a prompt carrying only its role's own step and a prompt's text standing in the source's order in every case [[playbook-library-65](#playbook-library-65)]:
+Where the core runs with the scripted fake adapter, when the suite exercises authoring creation and language selection, the test suite shall assert as an explicit case matrix the session file's `language`, its playbook folder `playbooks/<id>/` and source path, a new manifest's format 3 and `main: [playbooks/<id>]` without a playbook language, and adopted metadata unchanged [[playbook-library-70](#playbook-library-70)], and the first prompt naming the session's language, with the words kept in English, the lead-in "in quotes (`>`)" among them, for a language other than English alone, and the one-word role name rule, a step's three repository effects, a prompt carrying only its role's own step and a prompt's text standing in the source's order in every case [[playbook-library-65](#playbook-library-65)]:
 
 | Project | Home | Language |
 | --- | --- | --- |
 | `specs/meta.md` declaring `Authoring language: zh` | `en` | `zh`, Chinese |
 | no marker | `zh` | `zh`, Chinese |
 | no marker | `en` | `en`, English, no words kept |
-| a folder brought in whose `meta.yaml` gives the playbook `zh` | `en` | `zh`, the `meta.yaml` unchanged |
+| a folder brought in with existing metadata and no project marker | `en` | `en`, the `meta.yaml` unchanged |
 
-- a session created on a `zh` home keeps its folder after the home's language changes.
+- a session created on a `zh` home keeps its recorded language after the home's language changes [[playbook-library-70](#playbook-library-70)].
+
+#### playbook-library-131
+
+When an existing authoring package uses format 2, the integration suite shall verify the following:
+
+- the real core names `spex migrate` on attempted adoption, source write, Send, player selection, registration, session compilation and one-shot compilation, without changing the package or session or starting a compiler, and a compatible sibling remains usable [[playbook-library-70](#playbook-library-70)];
+- listing and opening the session return migration guidance and opening still returns the conversation [[playbook-library-70](#playbook-library-70)];
+- opening the row in the interface shows the Boss message and agent reply alongside the same guidance as the row, without deletion advice, and holds Send and Compile [[playbook-library-50](#playbook-library-50)].
 
 #### playbook-library-104
 
@@ -1070,14 +1107,15 @@ When a real-core integration client refreshes the project's playbook list on eac
 
 ## References
 
-[1]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/environments.md#environments-8 "Spex environments-8"
-[2]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/environments.md#environments-7 "Spex environments-7"
-[3]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/environments.md#environments-26 "Spex environments-26"
-[4]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/environments.md#environments-1 "Spex environments-1"
-[5]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/environments.md#environments-6 "Spex environments-6"
-[6]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/environments.md#environments-4 "Spex environments-4"
-[7]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/environments.md#environments-38 "Spex environments-38"
-[8]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/environments.md#environments-39 "Spex environments-39"
-[9]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/environments.md#environments-27 "Spex environments-27"
-[10]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/environments.md#environments-47 "Spex environments-47"
-[11]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/environments.md#environments-2 "Spex environments-2"
+[1]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-8 "Spex environments-8"
+[2]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-7 "Spex environments-7"
+[3]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-26 "Spex environments-26"
+[4]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-1 "Spex environments-1"
+[5]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-6 "Spex environments-6"
+[6]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-4 "Spex environments-4"
+[7]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-38 "Spex environments-38"
+[8]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-39 "Spex environments-39"
+[9]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-27 "Spex environments-27"
+[10]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-47 "Spex environments-47"
+[11]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-2 "Spex environments-2"
+[12]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-80 "Spex environments-80"

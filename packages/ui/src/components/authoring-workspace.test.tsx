@@ -23,7 +23,7 @@
 // control (DR-041).
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, isInaccessible, render, screen, within } from "@testing-library/react";
 import type {
   CommandResults,
   ConfigState,
@@ -788,7 +788,7 @@ describe("playbook-library-57/59/60: the right pane by the draft's state", () =>
 
   test("playbook-library-101: a compile the core refuses because another job writes the folder shows that refusal, Compile staying enabled", async () => {
     commandMock.mockImplementation(async (type: string) => {
-      if (type === "draft.compile") throw Object.assign(new Error("a compile is writing /work/spex-packages/acme/triage/playbooks/en/triage; retry once it ends"), { code: "busy" });
+      if (type === "draft.compile") throw Object.assign(new Error("a compile is writing /work/spex-packages/acme/triage/playbooks/triage; retry once it ends"), { code: "busy" });
       if (type === "draft.list") return Object.values(useAppStore.getState().drafts);
       if (type === "compile.check") return { node: { ok: true, version: "v23.6.0", command: "node" }, slc: { ok: true, command: ["npx"] } };
       return null;
@@ -1056,6 +1056,31 @@ describe("playbook-library-53: the conversation pane", () => {
     expect(screen.getByTestId("source-markdown")).toBeTruthy();
   });
 
+  test("playbook-library-131: a format 2 session opens with its conversation, migration guidance and no deletion advice", async () => {
+    const guidance = "Run spex migrate SOURCE DESTINATION.";
+    seed({ drafts: { triage: draftInfo({ migrationRequired: guidance, state: "no-source" }) } });
+    const base = commandMock.getMockImplementation()!;
+    commandMock.mockImplementation(async (type: string, params?: Record<string, unknown>) => {
+      const result = await base(type, params);
+      return type === "draft.open" ? { ...result, records: THREAD } : result;
+    });
+    render(<PlaybooksTab project={PROJECT} />);
+    expect(screen.getByTestId("draft-row-diagnostic-triage").textContent).toBe(guidance);
+    fireEvent.click(screen.getByTestId("draft-open-triage"));
+    expect((await screen.findByTestId("draft-load-error")).textContent).toBe(guidance);
+    const thread = screen.getByTestId("draft-thread");
+    const boss = await within(thread).findByTestId("boss-bubble");
+    expect(boss.textContent).toBe("I want a playbook that triages issues");
+    expect(isInaccessible(boss)).toBe(false);
+    expect(isInaccessible(within(thread).getByText(/Compiling now\./))).toBe(false);
+    fireEvent.change(screen.getByTestId("draft-composer"), { target: { value: "hello?" } });
+    for (const id of ["draft-send", "compile-button"]) {
+      const button = screen.getByTestId(id) as HTMLButtonElement;
+      expect(button.disabled).toBe(true);
+      expect(button.title).toBe(guidance);
+    }
+  });
+
   test("the core's diagnostic for a damaged draft stands in the thread's place and holds Send and Compile", () => {
     const diagnostic = "/home/local/drafts/triage/records.jsonl: damaged transcript after record 4";
     renderWorkspace(draftInfo({ diagnostic }), { view: foldView([]) });
@@ -1218,7 +1243,7 @@ describe("playbook-library-55: the agent picker", () => {
 describe("playbook-library-56: the Source tab", () => {
   test("renders the markdown captioned with its path in the working folder and who changed it and when; Edit saves under the token", async () => {
     renderWorkspace(draftInfo());
-    expect(screen.getByTestId("source-path").textContent).toBe("spex-packages/acme/triage/playbooks/en/triage/triage.md");
+    expect(screen.getByTestId("source-path").textContent).toBe("spex-packages/acme/triage/playbooks/triage/triage.md");
     expect(screen.getByTestId("source-caption").textContent).toBe("Updated 3m ago by the agent");
     expect(within(screen.getByTestId("source-markdown")).getByText("label").tagName).toBe("STRONG");
     fireEvent.click(screen.getByTestId("source-edit"));
@@ -1649,7 +1674,7 @@ describe("playbook-library-93: Publish beneath the Add form", () => {
     version: "0.1.0",
     license: "Apache-2.0",
     checksum: "a".repeat(64),
-    files: ["meta.yaml", "playbooks/en/triage/triage.md", "playbooks/en/triage/triage.playbook/triage.fsm.ts"],
+    files: ["meta.yaml", "playbooks/triage/triage.md", "playbooks/triage/triage.playbook/triage.fsm.ts"],
   };
   const CURRENT = { repository: PROJECT_ID, registry: { origin: "https://spex.example", legacy: false }, language: null, requests: {}, packages: [], stale: null, conflicts: null, busy: null, error: null, pathRoot: null };
 

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync, mkdirSync, writeFileSync, rmSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileCredentialStore, GitHostClient } from "@sublang/spex/git-host";
-import { PUBLIC_REGISTRY_ORIGIN, publishRelease, RegistryClient, parseLock, parseRequests, requestsDigest } from "@sublang/spex/environment";
+import { PUBLIC_REGISTRY_ORIGIN, publishRelease, parseLock, parseRequests, requestsDigest } from "@sublang/spex/environment";
 import { makeRelease, startStandinRegistry } from "@sublang/spex/testing";
 import { holdingFetch, samePair } from "./testing/holding-fetch.js";
 import { createSpaceHarness, instanceOf, ownClone, environmentRoot, clonePath, hostKey, rowsOf } from "./testing/space-harness.js";
@@ -121,13 +121,17 @@ test("core-service-144: a standalone core signed into a private Space installs c
   const selfhost = await harness.startHost({ displayName: "Team Space" }); selfhost.script.deviceInterval = 0;
   for (const org of ["public", "private"]) {
     const folder = join(harness.scratch, `${org}-release`);
-    await makeRelease(folder, { format: 2, org, name: "guide", version: "1.0.0", description: "A guide", license: "MIT", artifacts: { [`${org}-guide`]: { kind: "skill", language: "en" } } }, { [`skills/en/${org}-guide/SKILL.md`]: `---\nname: ${org}-guide\ndescription: A guide\n---\nUse it.\n` });
-    await publishRelease(new RegistryClient({ url: registry.url }), folder);
+    await makeRelease(folder, { format: 3, org, name: "guide", version: "1.0.0", description: "A guide", license: "MIT", main: [`skills/${org}-guide`] }, { [`skills/${org}-guide/SKILL.md`]: `---\nname: ${org}-guide\ndescription: A guide\n---\nUse it.\n` });
+    await publishRelease(registry.publisher(org), folder);
   }
+  let forbid = false;
   registry.script.setPrivate("private", [publicHost.url]);
   registry.script.setOrgs(publicHost.url, [{ name: "private", path: "private", role: "Owner" }, { name: "other", path: "other", role: "Owner" }]);
   const registryFetch: typeof fetch = (input, init) => {
     const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+    if (forbid && url.pathname.includes("/private/")) {
+      return Promise.resolve(Response.json({ error: { code: "forbidden", message: "Private package" } }, { status: 403 }));
+    }
     return fetch(url.origin === PUBLIC_REGISTRY_ORIGIN ? `${publicHost.url}${url.pathname}${url.search}` : input, init);
   };
   const home = await harness.startHome("registry-independent", { host: selfhost, project: false, extra: { registryFetch } });
@@ -143,6 +147,10 @@ test("core-service-144: a standalone core signed into a private Space installs c
   assert.equal((await home.client.expectOk("environment.get", { repository: own })).error, "private/guide is private or not at Public registry — Sign in to Public registry");
   assert.equal(await fileCredentialStore(home.dataDir, PUBLIC_REGISTRY_ORIGIN, "registry").read(), null);
   await registrySignIn(home, PUBLIC_REGISTRY_ORIGIN, publicHost);
+  forbid = true;
+  assert.equal((await home.client.command("environment.resolve", { repository: own, wait: true })).ok, false);
+  assert.equal((await home.client.expectOk("environment.get", { repository: own })).error, "private/guide is not shared with you at Public registry — ask its owner");
+  forbid = false;
   const allowed = await home.client.expectOk("environment.resolve", { repository: own, wait: true });assert.ok(allowed);
   const installed = await home.client.expectOk("environment.get", { repository: own });assert.ok(installed.packages.find((p) => p.name === "private/guide")?.installed);
   assert.deepEqual((await home.client.expectOk("registry.orgs", { repository: own })).orgs.map((org) => org.name), ["other", "private"]);
@@ -150,28 +158,75 @@ test("core-service-144: a standalone core signed into a private Space installs c
 });
 
 
-test("core-service-144: explicit registry selection preserves comments, extension fields, Space and the exact lock, including migration at the same origin", async (t) => {
+test("core-service-144: explicit registry selection preserves comments, language, Space and a stale lock at the same origin", async (t) => {
   const home = await harness.startHome("registry-document", { project: false });t.after(() => home.stop());
   const own = "tester/tester-spex";
   const folder = ownClone(home.dataDir);
   const file = join(folder, "spex.yaml");
   const lock = readFileSync(join(folder, "spex.lock"));
   const text = `# Registry routing is a separate choice.
-format: 1 # Keep this format comment.
+format: 2 # Keep this format comment.
 space: https://team.example
-x-team-note: preserve-me
+language: en
 packages: {} # Preserve the package map comment.
 `;
   writeFileSync(file, text);
   const state = await home.client.expectOk("environment.registry.set", { repository: own, origin: "https://team.example" });
   assert.deepEqual(state.registry, { origin: "https://team.example", legacy: false });assert.equal(state.instance, "https://team.example");
   const after = readFileSync(file, "utf8");
-  for (const kept of ["# Registry routing is a separate choice.", "format: 1 # Keep this format comment.", "space: https://team.example", "x-team-note: preserve-me", "packages: {} # Preserve the package map comment."]) assert.ok(after.includes(kept), kept);
+  for (const kept of ["# Registry routing is a separate choice.", "format: 2 # Keep this format comment.", "space: https://team.example", "language: en", "packages: {} # Preserve the package map comment."]) assert.ok(after.includes(kept), kept);
   assert.deepEqual(readFileSync(join(folder, "spex.lock")), lock);
   rmSync(file);
   await home.client.expectOk("environment.registry.set", { repository: own, origin: "https://packages.example" });
-  const created = readFileSync(file, "utf8");assert.match(created, /^format: 1$/m);assert.match(created, /^packages: {}$/m);assert.match(created, /^registry: https:\/\/packages.example$/m);
+  const created = readFileSync(file, "utf8");assert.match(created, /^format: 2$/m);assert.match(created, /^packages: {}$/m);assert.match(created, /^registry: https:\/\/packages.example$/m);
   assert.deepEqual(readFileSync(join(folder, "spex.lock")), lock);
+});
+
+test("core-service-144: registry selection keeps installed global playbooks runnable without resolving", { timeout: 90_000 }, async (t) => {
+  const home = await harness.startHome("registry-global-current", { project: false });t.after(() => home.stop());
+  const own = "tester/tester-spex";
+  const folder = ownClone(home.dataDir);
+  const project = await harness.addFolder(home, harness.gitFolder("registry-global-current"));
+  const requested = readFileSync(join(folder, "spex.yaml"), "utf8");
+  const lockedText = readFileSync(join(folder, "spex.lock"), "utf8");
+  const locked = parseLock(lockedText);
+  assert.equal(locked.requests, requestsDigest(requested));
+  assert.ok(locked.packages["sublang/playbooks"]);
+  const before = await home.client.expectOk("environment.playbooks", { projectId: project.key });
+  assert.ok(before.own.some((entry) => entry.id === "code" && entry.present && entry.runs));
+
+  const state = await home.client.expectOk("environment.registry.set", { repository: own, origin: "https://packages.example" });
+  assert.equal(state.stale, null);
+  assert.equal(state.error, null);
+  const saved = readFileSync(join(folder, "spex.yaml"), "utf8");
+  assert.deepEqual(parseRequests(saved), { ...parseRequests(requested), registry: "https://packages.example" });
+  const nextText = readFileSync(join(folder, "spex.lock"), "utf8");
+  assert.equal(nextText, lockedText.replace(locked.requests, requestsDigest(saved)));
+  const after = await home.client.expectOk("environment.playbooks", { projectId: project.key });
+  assert.deepEqual(after.own, before.own);
+  assert.ok((await home.client.expectOk("session.create", { projectId: project.key })).id);
+});
+
+test("core-service-144: registry selection refuses unsupported requests and locks without changing either file", async (t) => {
+  const home = await harness.startHome("registry-unsupported", { project: false });t.after(() => home.stop());
+  const folder = ownClone(home.dataDir);
+  const file = join(folder, "spex.yaml");
+  const lockFile = join(folder, "spex.lock");
+  const requested = readFileSync(file, "utf8");
+  const locked = readFileSync(lockFile, "utf8");
+  for (const [requests, lock] of [
+    ["format: 1\npackages: {}\n", locked],
+    ["format: 2\npackages:\n  sublang/playbooks:\n    version: '*'\n    select: [code]\n", locked],
+    [requested, "format: 1\npackages: {}\n"],
+    [requested, "format: 99\n"],
+    [requested, "format: [\n"],
+  ] as const) {
+    writeFileSync(file, requests);
+    writeFileSync(lockFile, lock);
+    await home.client.expectError("environment.registry.set", { repository: "tester/tester-spex", origin: "https://packages.example" }, "invalid_request");
+    assert.equal(readFileSync(file, "utf8"), requests);
+    assert.equal(readFileSync(lockFile, "utf8"), lock);
+  }
 });
 
 test("core-service-144/environments-26: project registry selection edits its working root alone and refuses a project with no root", { timeout: 90_000 }, async (t) => {
@@ -182,16 +237,22 @@ test("core-service-144/environments-26: project registry selection edits its wor
   const project = await harness.addFolder(home, folder);
   const root = environmentRoot(home.dataDir, project.key);
   assert.equal(root, folder);
-  const lock = readFileSync(join(root, "spex.lock"));
-  const before = parseRequests(readFileSync(join(root, "spex.yaml"), "utf8"));
+  const lockedText = readFileSync(join(root, "spex.lock"), "utf8");
+  const locked = parseLock(lockedText);
+  const requested = readFileSync(join(root, "spex.yaml"), "utf8");
+  const before = parseRequests(requested);
+  assert.equal(locked.requests, requestsDigest(requested));
   const chosen = "https://packages.example";
   const state = await home.client.expectOk("environment.registry.set", { repository: project.key, origin: chosen });
   assert.deepEqual(state.registry, { origin: chosen, legacy: false });
   assert.equal(state.pathRoot, folder);
-  const requests = parseRequests(readFileSync(join(root, "spex.yaml"), "utf8"));
+  const saved = readFileSync(join(root, "spex.yaml"), "utf8");
+  const requests = parseRequests(saved);
   assert.equal(requests.registry, chosen);
   assert.equal(requests.space, before.space);
-  assert.deepEqual(readFileSync(join(root, "spex.lock")), lock, "selecting a registry leaves the exact working-root lock unchanged");
+  const nextText = readFileSync(join(root, "spex.lock"), "utf8");
+  assert.equal(nextText, lockedText.replace(locked.requests, requestsDigest(saved)));
+  assert.equal(state.stale, null);
   for (const file of ["spex.yaml", "spex.lock"]) assert.equal(existsSync(join(project.clone, file)), false, `${file} is absent from the records clone`);
 
   const bare = host.script.addRepository({ group: "ada", name: "unpaired-registry-spex" });
@@ -231,21 +292,34 @@ test("space-118: placement changes only the Space binding and a current lock dig
   first.script.deviceInterval = 0;second.script.deviceInterval = 0;
   const home = await harness.startHome("registry-placement", { host: first, project: false });t.after(() => home.stop());
   await harness.signIn(home, first);await harness.signIn(home, second);
-  for (const condition of ["fresh", "stale", "malformed"]) {
+  for (const condition of ["fresh", "stale", "malformed", "earlier", "newer", "earlier-requests", "newer-requests"]) {
     const name = `placement-${condition}`;
     const folder = harness.gitFolder(name);
     const project = await harness.addFolder(home, folder);
     await home.client.expectOk("environment.resolve", { repository: project.key, wait: true });
     const root = environmentRoot(home.dataDir, project.key);
+    const requestsPath = join(root, "spex.yaml");
     const lockPath = join(root, "spex.lock");
     const pins = parseLock(readFileSync(lockPath, "utf8")).packages;
     if (condition === "stale") writeFileSync(lockPath, readFileSync(lockPath, "utf8").replace(/^requests: .+$/m, `requests: ${"f".repeat(64)}`));
-    if (condition === "malformed") writeFileSync(lockPath, "format: 99\n");
+    if (condition === "malformed") writeFileSync(lockPath, "format: 2\npackages: []\n");
+    if (condition === "earlier") writeFileSync(lockPath, "format: 1\n");
+    if (condition === "newer") writeFileSync(lockPath, "format: 99\n");
+    if (condition === "earlier-requests") writeFileSync(requestsPath, readFileSync(requestsPath, "utf8").replace(/^format: 2$/m, "format: 1"));
+    if (condition === "newer-requests") writeFileSync(requestsPath, readFileSync(requestsPath, "utf8").replace(/^format: 2$/m, "format: 99"));
     const lockedText = readFileSync(lockPath, "utf8");
-    const requested = readFileSync(join(root, "spex.yaml"), "utf8");
+    const requested = readFileSync(requestsPath, "utf8");
     assert.match(requested, /^registry: https:\/\/spex.sublang.ai$/m);
     const from = home.client.messages.length;
     await home.client.expectOk("space.pick", { repository: project.key, choice: { kind: "create", instance: second.url, name } });
+    if (condition.startsWith("earlier") || condition.startsWith("newer")) {
+      const key = hostKey(second, `ada/${name}-spex`);
+      await home.client.waitRepository(from, key, (row) => row.sync.phase === "done");
+      assert.ok((await home.client.expectOk("environment.get", { repository: key })).error);
+      assert.equal(readFileSync(join(root, "spex.yaml"), "utf8"), requested);
+      assert.equal(readFileSync(lockPath, "utf8"), lockedText);
+      continue;
+    }
     const message = await home.client.waitFor((entry) => home.client.messages.indexOf(entry) >= from && entry.type === "environment.state" && entry.state.pathRoot === folder && entry.state.instance === second.url);
     assert.equal(message.type, "environment.state");if (message.type !== "environment.state") throw new Error("Expected the placed environment");
     assert.deepEqual(message.state.registry, { origin: PUBLIC_REGISTRY_ORIGIN, legacy: false });

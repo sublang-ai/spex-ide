@@ -27,7 +27,7 @@
 // use only the selected registry and its registry grant (DR-168).
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve as resolvePath, sep } from "node:path";
 
 import { fileVersion, readVersioned, removeTree, writeVersionedBytes, sha256, VersionConflictError, type FileVersion } from "@sublang/spex/files";
@@ -40,7 +40,6 @@ import {
   ContentStore,
   environmentInstance,
   environmentRegistry,
-  editRequests,
   setRegistryIn,
   setSpaceIn,
   installRegistryOrder,
@@ -62,6 +61,8 @@ import {
   isRegistryRequest,
   isRegistrySource,
   listReleaseFiles,
+  LegacyLockError,
+  LegacyRequestsError,
   LockError,
   lockStaleness,
   lockStoreKeys,
@@ -73,11 +74,11 @@ import {
   parseManifestText,
   parseRequirement,
   parseRequests,
-  placeOf,
   prepareBuiltinEnvironment,
   prepareEnvironment,
   prepareProjectEnvironment,
-  providedArtifacts,
+  publicEntries,
+  publicNameConflicts,
   publishIssues,
   preparePublication,
   PUBLIC_REGISTRY_ORIGIN,
@@ -95,6 +96,7 @@ import {
   seedBuiltinPackage,
   serializeLock,
   setRequest,
+  StaleLockError,
   unaskedRegistry,
   writeLock,
   type BuiltinPackage,
@@ -116,7 +118,7 @@ import {
   type Requests,
   type SpecPlacement,
 } from "@sublang/spex/environment";
-import { parseDocument } from "yaml";
+import { Document, parseDocument } from "yaml";
 import { shippedBuiltinPackage } from "./builtins.js";
 import { installEngine } from "./compile.js";
 import { i18n } from "./i18n.js";
@@ -130,6 +132,9 @@ import type { PlacedPlaybook, PlaybookModule, PlaybookModules } from "./config.j
 import type { EnvironmentPackage, EnvironmentRequest, EnvironmentRequestSummary, EnvironmentState, PublishedPackage, PublishPreview } from "./protocol.js";
 import { CoreError } from "./session.js";
 import type { Store } from "./store.js";
+
+/** A session cannot choose its playbooks from the available placements. */
+export class EnvironmentLookupError extends CoreError {}
 
 /** An applet an environment installs, as `applet.open` and its
  * serving read it (applets-3, applets-4). */
@@ -166,18 +171,15 @@ export interface EnvironmentManagerOptions {
    * instance itself is the `space` its `spex.yaml` names, else the home's
    * default instance (environments-2, DR-165). */
   placedAt: (key: string) => string | null;
-  /** The registry grant's current access secret, independent of Space
-   * entries and grants (environments-12). */
-  tokenFor: (origin: string) => Promise<string | null>;
+  /** The registry grant's access secret and a refusal bound to the
+   * pair that supplied it (environments-12, git-host-4). */
+  tokenFor: (origin: string) => Promise<{ access: string; refused: () => Promise<void> } | null>;
   /** A registry's name in what the core says of it: the display name
    * its descriptor gave when last read, else its host name, never a
    * Space's — the registry every package phrase and a publish's
    * preview name (environments-10, playbook-library-93, core-service-145,
    * DR-172). */
   instanceName: (origin: string) => string;
-  /** Told the registry token refused by the package service; where it
-   * throws, the refused call fails with what it threw. */
-  refused?: (origin: string, token: string) => void | Promise<void>;
   /** The brokered credential for a Git source (environments-13): the
    * one an instance the home is signed in to brokers at whose Git origin
    * the source lies, the environment's own instance — `preferred` —
@@ -266,27 +268,31 @@ function issuesCause(error: RequestsError | LockError): string {
   return listed(error.issues.map((issue) => issue.message));
 }
 
-/** The format a refused file names where it is a number above the one
- * this Spex reads: a file a newer Spex wrote; null otherwise. */
-function newerFormat(error: RequestsError | LockError): number | null {
-  const told = (error as { newerFormat?: unknown }).newerFormat;
-  if (typeof told === "number") return told;
-  for (const issue of error.issues) {
-    const named = issue.rule === "format" ? /format (\d+)/.exec(issue.message) : null;
-    if (named && Number(named[1]) > 1) return Number(named[1]);
-  }
-  return null;
+function earlierInput(error: unknown): error is LegacyRequestsError | LegacyLockError {
+  return error instanceof LegacyRequestsError || error instanceof LegacyLockError;
 }
 
-/** The reader's words for a `spex.yaml` or a `spex.lock` that cannot be
- * read, each with what to do (core-service-145, DR-172): `spex.yaml`
- * fixed by hand; `spex.lock` from a newer Spex needing that Spex, else
- * removed for Update to write it again, as an operation reading it
- * refuses it until then (environments-11). */
+function projectGuidance(error: unknown, cause: string): string {
+  if (error instanceof LegacyRequestsError) return i18n._({
+    id: "{cause} — Use spex migrate for format 2 package folders. Correct the requests, then run spex update.",
+    comment: "Project requests need review. Both spex commands are literal CLI commands.",
+    values: { cause },
+  });
+  if (error instanceof LegacyLockError || error instanceof StaleLockError) return i18n._({
+    id: "{cause} — Check the project requests, then run spex update.",
+    comment: "A project lock needs an explicit update. Keep the command in English.",
+    values: { cause },
+  });
+  return cause;
+}
+
+/** Earlier formats have their own way out. In particular, keep the
+ * old lock until a replacement resolves (playbook-library-129). */
 function unreadablePhrase(file: "spex.yaml" | "spex.lock", error: unknown): string {
   const known = error instanceof RequestsError || error instanceof LockError ? error : null;
   const cause = known ? issuesCause(known) : error instanceof Error ? error.message : String(error);
-  const format = known ? newerFormat(known) : null;
+  if (earlierInput(error)) return cause;
+  const format = known?.newerFormat ?? null;
   if (file === "spex.yaml") {
     return format !== null
       ? i18n._({ id: "spex.yaml is from a newer Spex (format {format}) — update Spex", comment: "spex.yaml names a format a newer Spex writes; {format} is its number. 'update Spex' means install the newer Spex", values: { format: String(format) } })
@@ -330,7 +336,7 @@ function stalePhrases(lock: Lock, requestsText: string | null, pathRoot: string 
   for (const name of Object.keys(lock.packages).sort()) {
     const resolution = lock.packages[name]!;
     if (!isPathSource(resolution.source)) continue;
-    const single: Lock = { format: 1, requests: requestsText === null ? "" : requestsDigest(requestsText), packages: { [name]: resolution } };
+    const single: Lock = { format: 2, requests: requestsText === null ? "" : requestsDigest(requestsText), packages: { [name]: resolution } };
     const verdict = lockStaleness(single, requestsText, (path) => {
       if (pathRoot === null) return null;
       const file = join(pathRoot, ...path.split("/"), "meta.yaml");
@@ -465,10 +471,7 @@ function folderPhrase(error: ResolveError): string | null {
 }
 
 function requestOf(request: Request, label: (repo: string) => string): EnvironmentRequestSummary {
-  const extras = {
-    ...(request.select ? { select: request.select.map((entry) => ({ ...entry })) } : {}),
-    ...(request.alias ? { alias: { ...request.alias } } : {}),
-  };
+  const extras = request.alias ? { alias: { ...request.alias } } : {};
   if (isRegistryRequest(request)) return { kind: "registry", version: request.version, ...extras };
   if (isPathRequest(request)) return { kind: "path", path: request.path, ...extras };
   return { kind: "git", repository: label(request.git), rev: request.rev, ...(request.path !== undefined ? { path: request.path } : {}), ...extras };
@@ -476,10 +479,7 @@ function requestOf(request: Request, label: (repo: string) => string): Environme
 
 /** A protocol request as `spex.yaml` holds it (environments-2). */
 export function toRequest(request: EnvironmentRequest): Request {
-  const extras = {
-    ...(request.select ? { select: request.select.map((entry) => ({ ...entry })) } : {}),
-    ...(request.alias ? { alias: { ...request.alias } } : {}),
-  };
+  const extras = request.alias ? { alias: { ...request.alias } } : {};
   if (request.kind === "registry") return { version: request.version, ...extras };
   if (request.kind === "path") return { path: request.path, ...extras };
   return { git: request.git, rev: request.rev, ...(request.path !== undefined ? { path: request.path } : {}), ...extras };
@@ -498,10 +498,73 @@ function readRequestsAt(file: string): { requests: Requests; text: string; versi
   return { requests: parseRequests(text), text, version };
 }
 
-/** `spex.lock` with its version; null where absent. */
-function readLockAt(file: string): { lock: Lock; version: FileVersion } | null {
+/** `spex.lock` with its text and version; null where absent. */
+function readLockAt(file: string): { lock: Lock; text: string; version: FileVersion } | null {
   const { bytes, version } = readVersioned(file);
-  return bytes === null ? null : { lock: parseLock(bytes.toString("utf8")), version };
+  if (bytes === null) return null;
+  const text = bytes.toString("utf8");
+  return { lock: parseLock(text), text, version };
+}
+
+/** Publish an existing file first so a failed second write can be
+ * undone under the exact version written, even in a lock-only home. */
+function writePair(root: string,
+  before: { text: string; version: FileVersion } | null, requests: string,
+  held: { text: string; version: FileVersion } | null, lock: string): void {
+  const yaml = { path: join(root, "spex.yaml"), prior: before, next: requests };
+  const selected = { path: join(root, "spex.lock"), prior: held, next: lock };
+  const first = before ? yaml : selected;
+  const second = before ? selected : yaml;
+  const expected = second.prior?.version ?? null;
+  if (fileVersion(second.path) !== expected) throw new VersionConflictError(second.path);
+  if (first.prior?.text !== first.next) writeVersionedBytes(first.path, first.next, first.prior?.version ?? null);
+  const written = sha256(Buffer.from(first.next));
+  if (fileVersion(first.path) !== written) throw new VersionConflictError(first.path);
+  try { writeVersionedBytes(second.path, second.next, expected); }
+  catch (error) {
+    if (first.prior && first.prior.text !== first.next) {
+      try { writeVersionedBytes(first.path, first.prior.text, written); }
+      catch (restore) {
+        const causes = [error, restore].map((cause) => cause instanceof Error ? cause.message : String(cause));
+        throw new CoreError(error instanceof VersionConflictError || restore instanceof VersionConflictError ? "conflict" : "invalid_request", listed(causes));
+      }
+    }
+    throw error;
+  }
+}
+
+/** Neither origin changes package requests. Advance only a lock that
+ * was current before this edit (core-service-143, space-117). */
+function editOrigin(root: string, field: "space" | "registry", origin: string): boolean {
+  const path = join(root, "spex.yaml");
+  const read = readRequestsAt(path);
+  if (field === "space" && (!read || read.requests.space === origin)) return false;
+  const doc = read ? parseDocument(read.text) : new Document({ format: 2, packages: {} });
+  if (field === "space") setSpaceIn(doc, origin);
+  else setRegistryIn(doc, origin);
+  const next = doc.toString({ lineWidth: 0 });
+  parseRequests(next);
+  const digest = requestsDigest(next);
+
+  const lockPath = join(root, "spex.lock");
+  let held: ReturnType<typeof readLockAt> | undefined;
+  try { held = readLockAt(lockPath); }
+  catch (error) {
+    // A damaged or unreadable package lock cannot block collaboration.
+    if (field === "registry") throw error;
+    if (error instanceof LockError && error.incompatibleFormat !== undefined) return false;
+  }
+  if (held && read && !stalePhrases(held.lock, read.text, root)) {
+    const lockDoc = parseDocument(held.text);
+    lockDoc.set("requests", digest);
+    const nextLock = lockDoc.toString({ lineWidth: 0 });
+    parseLock(nextLock);
+    writePair(root, read, next, held, nextLock);
+  } else {
+    if (held !== undefined && fileVersion(lockPath) !== (held?.version ?? null)) throw new VersionConflictError(lockPath);
+    writeVersionedBytes(path, next, read?.version ?? null);
+  }
+  return true;
 }
 
 /** The refusal of work asked of a stopped manager. */
@@ -770,14 +833,11 @@ export class EnvironmentManager {
   async setRegistry(key: string, origin: string): Promise<EnvironmentState> {
     origin = canonicalOrigin(origin);
     const { root } = this.environmentOf(key);
-    const path = join(root, "spex.yaml");
-    // The shared document editor preserves comments, extension fields and
-    // key order, validates format, and writes under the exact version read.
-    // Selection changes no lock or package provenance.
     await this.run(key, async () => {
-      try { await editRequests(path, (doc) => setRegistryIn(doc, origin)); }
+      try { editOrigin(root, "registry", origin); }
       catch (error) {
         if (error instanceof RequestsError) throw new CoreError("invalid_request", unreadablePhrase("spex.yaml", error));
+        if (error instanceof LockError) throw new CoreError("invalid_request", unreadablePhrase("spex.lock", error));
         if (error instanceof VersionConflictError) throw conflictError(error);
         throw error;
       }
@@ -801,11 +861,9 @@ export class EnvironmentManager {
     const at = canonicalOrigin(origin);
     let registry = this.registries.get(at);
     if (!registry) {
-      const refused = this.options.refused;
       const remote = new RegistryClient({
         url: at,
         token: () => this.tokenAt(at),
-        ...(refused ? { refused: (token: string) => refused(at, token) } : {}),
         ...(this.options.fetch ? { fetch: this.options.fetch } : {}),
       });
       registry = { origin: at, remote, source: compositeRegistry(this.builtinSource(), remote) };
@@ -827,7 +885,7 @@ export class EnvironmentManager {
 
   /** The registry account's access secret, kept current by its scoped
    * client (environments-12), independent of Space membership. */
-  private tokenAt(origin: string): Promise<string | null> {
+  private tokenAt(origin: string) {
     return this.options.tokenFor(origin);
   }
 
@@ -971,8 +1029,61 @@ export class EnvironmentManager {
     return prepareBuiltinEnvironment(root, this.options.builtin, PUBLIC_REGISTRY_ORIGIN, this.spaceOf(placed));
   }
 
+  /** A legacy input permits reset only if the other file is absent,
+   * readable or itself legacy. Keep the versions of the bytes checked. */
+  private resetVersions(key: string, root: string) {
+    if (!this.isOwn(key) || !this.options.builtin || this.migrationBlocked.has(key)) return null;
+    let earlier = false;
+    const inspect = (file: string, parse: (text: string) => unknown) => {
+      const { bytes, version } = readVersioned(join(root, file));
+      if (bytes === null) return null;
+      const text = bytes.toString("utf8");
+      try { parse(text); }
+      catch (error) {
+        if (!earlierInput(error)) throw error;
+        earlier = true;
+      }
+      return { text, version };
+    };
+    try {
+      const requests = inspect("spex.yaml", parseRequests);
+      const lock = inspect("spex.lock", parseLock);
+      return earlier ? { requests, lock } : null;
+    } catch { return null; }
+  }
+
+  /** Prepare exactly the fresh home's pair offline before replacing
+   * either input, then use the ordinary installer (playbook-library-129). */
+  reset(key: string): void {
+    if (this.stopped) throw stoppingError();
+    const { root } = this.environmentOf(key);
+    const versions = this.resetVersions(key, root);
+    if (!versions) throw new CoreError("invalid_request", i18n._({
+      id: "Only an earlier-format global environment can be reset.",
+      comment: "The reader requested a reset after the global environment changed, or for a project.",
+    }));
+    try {
+      const stage = mkdtempSync(join(this.cacheDir, "reset-"));
+      try {
+        this.prepareGlobal(stage, key);
+        const requests = readFileSync(join(stage, "spex.yaml"), "utf8");
+        const lock = readFileSync(join(stage, "spex.lock"), "utf8");
+        writePair(root, versions.requests, requests, versions.lock, lock);
+      } finally { removeTree(stage); }
+    } catch (error) {
+      if (error instanceof VersionConflictError) throw conflictError(error);
+      if (error instanceof CoreError) throw error;
+      throw new CoreError("invalid_request", i18n._({
+        id: "Could not reset to built-in playbooks: {cause}",
+        comment: "The global reset failed before installation. The cause comes from the library or filesystem.",
+        values: { cause: error instanceof Error ? error.message : String(error) },
+      }));
+    }
+    void this.settle(key, "install", false).catch(() => {});
+  }
+
   /** Advance only the global registry request to this app's release.
-   * Resolve its selections offline before touching either file, keeping
+   * Resolve the release offline before touching either file, keeping
    * every unrelated resolution and its immutable source unchanged. */
   private async advanceGlobalBuiltin(root: string, key: string): Promise<void> {
     const builtin = this.options.builtin;
@@ -1024,14 +1135,8 @@ export class EnvironmentManager {
             const requirement = dependencies[BUILTIN_PACKAGE_NAME];
             if (!requirement || !satisfies(builtin.version, requirement)) throw new Error(`${name} requires ${BUILTIN_PACKAGE_NAME} ${requirement ?? "at an unknown version"}; Update must resolve the conflict with ${builtin.version}`);
           }
-          // A dependency selects every artifact in the ordinary resolver,
-          // while a direct selection still chooses its explicit languages.
-          const select = old.requiredBy.length > 0
-            ? [...(request.select ?? []), ...Object.keys(manifest.artifacts).filter((artifact) => !request.select?.some((entry) => entry.artifact === artifact)).map((artifact) => ({ artifact }))]
-            : request.select;
           const result = await resolve({
-            requests: { ...requests, packages: { [BUILTIN_PACKAGE_NAME]: { ...request, version: builtin.version, select } } },
-            requestsText: next,
+            requests: { ...requests, packages: { [BUILTIN_PACKAGE_NAME]: { ...request, version: builtin.version } } },
             registry: { ...this.builtinSource(), url: source.registry },
             pathRoot: root, confined: true, git: this.git,
           });
@@ -1040,20 +1145,11 @@ export class EnvironmentManager {
           if (!replacement) throw new Error(`${BUILTIN_PACKAGE_NAME}: the shipped release did not resolve`);
           replacement.requiredBy = [...old.requiredBy];
           const packages = { ...locked.lock.packages, [BUILTIN_PACKAGE_NAME]: replacement };
-          for (const [name, resolution] of Object.entries(packages)) {
-            if (name === BUILTIN_PACKAGE_NAME) continue;
-            const collision = Object.keys(replacement.exports).find((exported) => exported in resolution.exports);
-            if (collision) throw new Error(`${BUILTIN_PACKAGE_NAME} and ${name} both export ${collision}; Update must resolve the alias conflict`);
-          }
+          const conflicts = publicNameConflicts(packages, requests, true);
+          if (conflicts.length) throw new Error(this.conflictPhrase(conflicts));
           const nextLock = serializeLock({ ...locked.lock, requests: requestsDigest(next), packages });
           if (this.stopped) return;
-          // No await separates the two CAS writes. An interrupted pair is
-          // stale and needs ordinary Update; it never blesses other edits.
-          if (fileVersion(lockPath) !== locked.version) throw new VersionConflictError(lockPath);
-          if (fileVersion(requestsPath) !== read.version) throw new VersionConflictError(requestsPath);
-          if (next !== read.text) writeVersionedBytes(requestsPath, next, read.version);
-          if (fileVersion(requestsPath) !== requestsDigest(next)) throw new VersionConflictError(requestsPath);
-          writeVersionedBytes(lockPath, nextLock, locked.version);
+          writePair(root, read, next, locked, nextLock);
           return;
         } catch (error) {
           if (error instanceof VersionConflictError) continue;
@@ -1401,18 +1497,21 @@ export class EnvironmentManager {
       // while both still stand as this install left them, so no export
       // mixes two locks (environments-8).
       if (fileVersion(lockPath) !== lockVersion) throw new VersionConflictError(lockPath);
-      if (!this.installedWhole(root, lock)) throw new VersionConflictError(installedDir(root));
+      if (!this.installedWhole(root, lock, report.left)) throw new VersionConflictError(installedDir(root));
       const exportedTo = this.workingFolder(key);
       const exported = await this.exportNow(root, key, lock, exportedTo);
       this.removeFormerTrees(dir, root);
       state.unexported = exported.skipped.length > 0 || exported.missing.length > 0
         ? { folder: exportedTo, skipped: exported.skipped, missing: exported.missing }
         : null;
-      // A success clears a failure only while its files still stand as
-      // it read and wrote them; its exports stand either way.
+      // The new tree stands even if the installer left a built-in out.
       obsolete = this.changedSince(requestsPath, read?.version ?? null, lockPath, lockVersion);
       if (!obsolete) {
-        state.error = null;
+        state.error = report.left?.length ? i18n._({
+          id: "Installation finished without {releases}. Neither the built-ins nor the registry could supply this release.",
+          comment: "The installer skipped the named built-in releases but published the rest of the installation.",
+          values: { releases: listed(report.left.map((name) => `${name} ${resolutionVersion(lock.packages[name]!)}`)) },
+        }) : null;
         state.refused = null;
       }
     } catch (error) {
@@ -1429,13 +1528,14 @@ export class EnvironmentManager {
     }
     this.options.changed?.(key);
     if (obsolete) this.overtaken(obsolete, strict);
+    else if (strict && state.error) throw new CoreError("invalid_request", state.error);
   }
 
   /** Every registry and Git source of a lock installed as it locks it
    * under the root's `.spex/`. */
-  private installedWhole(root: string, lock: Lock): boolean {
+  private installedWhole(root: string, lock: Lock, left: string[] = []): boolean {
     const installed = installedPackages(root, lock);
-    return Object.entries(lock.packages).every(([name, resolution]) => isPathSource(resolution.source) || installed.has(name));
+    return Object.entries(lock.packages).every(([name, resolution]) => isPathSource(resolution.source) || left.includes(name) || installed.has(name));
   }
 
   /** Export the installed environment into its root's `.spex/skills/`,
@@ -1773,44 +1873,11 @@ export class EnvironmentManager {
     if (!this.store.repository(key) || dir === null || this.stopped) return Promise.resolve();
     const placed = this.options.placedAt(key);
     try {
-      const path = join(dir, "spex.yaml");
-      const read = readRequestsAt(path);
-      if (read !== null) {
-        // Collaboration changes its own binding, not any package pin.
-        // Advance a previously current lock's digest only; never bless
-        // a lock already stale before this Space-only edit.
-        if (placed !== null && read.requests.space !== canonicalOrigin(placed)) {
-          const doc = parseDocument(read.text);
-          setSpaceIn(doc, canonicalOrigin(placed));
-          const next = doc.toString({ lineWidth: 0 });
-          parseRequests(next);
-          const lockPath = join(dir, "spex.lock");
-          let held: ReturnType<typeof readVersioned> | undefined;
-          let wasCurrent = false;
-          try {
-            held = readVersioned(lockPath);
-            wasCurrent = held.bytes !== null && parseLock(held.bytes.toString("utf8")).requests === requestsDigest(read.text);
-          } catch { /* A damaged or unreadable package lock cannot block collaboration. */ }
-          writeVersionedBytes(path, next, read.version);
-          if (wasCurrent && held?.bytes) {
-            try {
-              const lockDoc = parseDocument(held.bytes.toString("utf8"));
-              lockDoc.set("requests", requestsDigest(next));
-              const nextLock = lockDoc.toString({ lineWidth: 0 });
-              parseLock(nextLock);
-              writeVersionedBytes(lockPath, nextLock, held.version);
-            } catch (error) {
-              if (!(error instanceof VersionConflictError)) console.error(`spex: ${key} could not advance its package lock digest: ${error instanceof Error ? error.message : String(error)}`);
-            }
-          }
-          this.announce(key);
-        }
-        return Promise.resolve();
-      }
+      if (placed === null || !editOrigin(dir, "space", canonicalOrigin(placed))) return Promise.resolve();
     } catch (error) {
-      if (!(error instanceof VersionConflictError)) console.error(`spex: ${key} keeps its environment's Space binding: ${error instanceof Error ? error.message : String(error)}`);
-      return Promise.resolve();
+      if (!(error instanceof VersionConflictError)) console.error(`spex: ${key} could not finish updating its Space binding: ${error instanceof Error ? error.message : String(error)}`);
     }
+    this.announce(key);
     return Promise.resolve();
   }
 
@@ -1994,24 +2061,20 @@ export class EnvironmentManager {
 
   // -- reads (environments-14) ------------------------------------------------
 
-  /** The environment's lock at its root, where one reads. */
-  lockOf(key: string): Lock | null {
-    const root = this.lockFile(key);
-    if (root === null) return null;
-    try { return readLockSync(root); } catch { return null; }
+  /** Do not use the installed tree when either input is refused. */
+  private lockForUse(root: string): Lock | null {
+    readRequestsAt(join(root, "spex.yaml"));
+    return readLockAt(join(root, "spex.lock"))?.lock ?? null;
   }
 
-  /** The environment's `spex.lock` on this device (environments-26):
-   * at its root; none while this device holds no root for it. */
-  lockFile(key: string): string | null {
+  lockOf(key: string): Lock | null {
     const root = this.store.repository(key) ? this.rootOf(key) : null;
-    return root === null ? null : join(root, "spex.lock");
+    try { return root === null ? null : this.lockForUse(root); } catch { return null; }
   }
 
   /** An applet a spex repository's environment installs (applets-3,
-   * DR-161): the first spec package of its lock, by name, that selects
-   * an applet of that id — the one artifact kind a lock records with no
-   * language (environments-3) — with its version and its folder on this
+   * DR-161): the first spec package of its lock, by name, that lists
+   * this applet in main, with its version and its folder on this
    * device: the installed copy under the root's `.spex/packages/`, or a path
    * source's folder where its path resolves (environments-2); `present`
    * where that folder stands, installed as the lock locks it
@@ -2025,7 +2088,7 @@ export class EnvironmentManager {
     const envRoot = this.rootOf(key);
     for (const name of Object.keys(lock.packages).sort()) {
       const resolution = lock.packages[name]!;
-      if (resolution.artifacts[id]?.language !== null) continue;
+      if (!resolution.main.includes(`applets/${id}`)) continue;
       const root = isPathSource(resolution.source) || envRoot !== null ? packageRoot(name, resolution, installedDir(envRoot ?? ""), pathRoot) : null;
       const folder = root === null ? null : join(root, "applets", id);
       const standing = folder !== null && isDirectory(folder);
@@ -2039,17 +2102,39 @@ export class EnvironmentManager {
     return undefined;
   }
 
-  /** Each playbook a clone's environment exports, by exported name. */
-  locations(key: string): Map<string, ModuleLocation> {
+  /** Settings and inventories can skip an unavailable environment. A
+   * session or its availability report must preserve the refusal. */
+  locations(key: string, strict = false): Map<string, ModuleLocation> {
     const root = this.rootOf(key);
-    const lock = this.lockOf(key);
-    if (root === null || !lock) return new Map();
-    const locations = moduleLocations(lock, root, this.pathRoot(key));
-    const installed = installedPackages(root, lock);
-    for (const location of locations.values()) {
-      if (!isPathSource(lock.packages[location.package]!.source) && !installed.has(location.package)) location.present = false;
+    if (root === null) return new Map();
+    try {
+      const lock = this.lockForUse(root);
+      return lock ? moduleLocations(lock, root, this.pathRoot(key)) : new Map();
+    } catch (error) {
+      if (strict) {
+        const cause = earlierInput(error) ? issuesCause(error) : error instanceof Error ? error.message : String(error);
+        if (earlierInput(error) && this.resetVersions(key, root)) throw new EnvironmentLookupError("invalid_config", i18n._({
+          id: "Global environment: {cause} — In Playbooks, choose “Reset to built-in playbooks”.",
+          comment: "A launch cannot use earlier global inputs. Name the Playbooks surface and its reset button.",
+          values: { cause },
+        }));
+        const message = !this.isOwn(key) ? projectGuidance(error, cause)
+          : error instanceof StaleLockError ? i18n._({
+            id: "{cause} — In Playbooks, choose Update.",
+            comment: "The global lock is stale. Update is the control that resolves package requests.",
+            values: { cause },
+          })
+          : !earlierInput(error) && error instanceof RequestsError ? unreadablePhrase("spex.yaml", error)
+          : !earlierInput(error) && error instanceof LockError ? unreadablePhrase("spex.lock", error)
+          : i18n._({
+            id: "{cause} — Repair the global environment files or update Spex.",
+            comment: "Lookup failed and the global inputs cannot be reset, for example a mixed pair of incompatible files.",
+            values: { cause },
+          });
+        throw new EnvironmentLookupError("invalid_config", `${root}: ${message}`);
+      }
+      return new Map();
     }
-    return locations;
   }
 
   /** Where a session's playbooks come from (environments-9): the
@@ -2058,33 +2143,32 @@ export class EnvironmentManager {
    * lists every playbook either places, the project's first, so each
    * runs on its default binding where no entry binds it
    * (core-service-2). */
-  modulesFor(projectKey: string | null): PlaybookModules {
+  modulesFor(projectKey: string | null, forSession = false): PlaybookModules {
     const own = this.store.home.own();
-    const ownLocations = this.locations(own);
-    const project = projectKey !== null && projectKey !== own ? this.locations(projectKey) : null;
-    const placedOf = (locations: Map<string, ModuleLocation> | null, environment: "project" | "own", repository: string): PlacedPlaybook[] =>
-      [...(locations?.values() ?? [])].map((location) => ({
-        id: location.id,
-        module: location.module,
-        builtin: location.builtin,
-        package: location.package,
-        version: location.version,
-        environment,
-        repository,
-        present: location.present,
-      }));
-    const placed = [...placedOf(project, "project", projectKey ?? own), ...placedOf(ownLocations, "own", own)];
-    const pick = (locations: Map<string, ModuleLocation> | null, environment: "project" | "own", repository: string, id: string): PlaybookModule | undefined => {
+    const ownLocations = this.locations(own, forSession);
+    const project = projectKey !== null && projectKey !== own
+      ? { key: projectKey, locations: this.locations(projectKey, forSession) } : undefined;
+    return this.modulesFromLocations(ownLocations, project);
+  }
+
+  /** Use the same placements for the playbook list and its entry checks. */
+  modulesFromLocations(ownLocations: Map<string, ModuleLocation>, project?: { key: string; locations: Map<string, ModuleLocation> }): PlaybookModules {
+    const own = this.store.home.own();
+    const repository = project?.key ?? own;
+    const placedOf = (locations: Map<string, ModuleLocation> | undefined, environment: "project" | "own", repository: string): PlacedPlaybook[] =>
+      [...(locations?.values() ?? [])].map((location) => ({ ...location, environment, repository }));
+    const placed = [...placedOf(project?.locations, "project", repository), ...placedOf(ownLocations, "own", own)];
+    const pick = (locations: Map<string, ModuleLocation> | undefined, environment: "project" | "own", repository: string, id: string): PlaybookModule | undefined => {
       if (!locations) return undefined;
       let location = locations.get(id);
       if (!location?.present) location = [...locations.values()].find((entry) => entry.id === id && entry.present);
-      return location
+      return location?.present
         ? { module: location.module, builtin: location.builtin, package: location.package, version: location.version, environment, repository }
         : undefined;
     };
     return {
-      repository: project ? projectKey! : own,
-      find: (id) => pick(project, "project", projectKey ?? own, id) ?? pick(ownLocations, "own", own, id),
+      repository,
+      find: (id) => pick(project?.locations, "project", repository, id) ?? pick(ownLocations, "own", own, id),
       placed: () => placed.map((entry) => ({ ...entry })),
     };
   }
@@ -2114,6 +2198,7 @@ export class EnvironmentManager {
     let requestsText: string | null = null;
     let requestsVersion: FileVersion | undefined;
     let error = clone.error;
+    let refusal: unknown;
     let instance: string | null = null;
     let registry: EnvironmentState["registry"];
     try {
@@ -2125,14 +2210,19 @@ export class EnvironmentManager {
       const selected = environmentRegistry(requests, { origin: this.store.home.defaultInstance().origin, instances: this.store.home.instances() });
       registry = { origin: selected.origin, legacy: selected.legacy };
     } catch (cause) {
+      refusal = cause;
       error = unreadablePhrase("spex.yaml", cause);
     }
     // A Git source's labels name an instance, the environment's own
     // preferred, read only where one is shown (environments-29).
     const envGit = this.gitOf(key, requests);
     let lock: Lock | null = null;
-    try { lock = envRoot === null ? null : readLockSync(join(envRoot, "spex.lock")); }
-    catch (cause) { error = unreadablePhrase("spex.lock", cause); }
+    try { if (envRoot !== null && requestsVersion !== undefined) lock = readLockSync(join(envRoot, "spex.lock")); }
+    catch (cause) {
+      refusal = cause;
+      error = unreadablePhrase("spex.lock", cause);
+    }
+    if (error && !this.isOwn(key)) error = projectGuidance(refusal, error);
     const installedNames = lock && envRoot !== null ? installedPackages(envRoot, lock) : new Set<string>();
     const conflicts = clone.conflicts !== null && clone.conflicts.requests === requestsVersion ? clone.conflicts.conflicts : null;
     // Where each provided spec stands under a project's `specs/`, read
@@ -2161,36 +2251,15 @@ export class EnvironmentManager {
       const missing = pathSource && (root === null || manifest === null);
       const installed = pathSource ? !missing : installedNames.has(name);
       const pkg = name.split("/")[1]!;
-      const kindOf = (id: string): EnvironmentPackage["artifacts"][number]["kind"] => {
-        const declared = manifest?.artifacts[id]?.kind;
-        if (declared) return declared;
-        for (const file of resolution.files) {
-          const place = placeOf(file.path, pkg);
-          if (place && !place.root && place.id === id) return place.kind;
-        }
-        // A lock records an applet alone with no language (environments-3):
-        // a path source missing here keeps its applet's kind.
-        if (resolution.artifacts[id]?.language === null) return "applet";
-        return "playbook";
-      };
-      // What the release provides (environments-1, environments-6), read
-      // by the library from its manifest where its files stand here at
-      // the version locked; a release whose files are not here reads as
-      // its lock names its artifacts, every one provided, since a lock
-      // records the manifest's digest alone, never its fields.
-      const locked = resolutionVersion(resolution);
-      const provided = manifest !== null && (locked === undefined || manifest.version === locked) ? providedArtifacts(manifest) : null;
-      const artifacts = Object.keys(resolution.artifacts).sort().map((id) => ({
-        id,
-        kind: kindOf(id),
-        language: resolution.artifacts[id]!.language,
-        fallback: resolution.artifacts[id]!.fallback,
-        provided: provided === null || provided.has(id),
+      const artifacts: EnvironmentPackage["artifacts"] = resolution.main.map((path) => ({
+        id: path === "spec" ? pkg : path.split("/")[1]!,
+        kind: path === "spec" ? "spec" : path.startsWith("skills/") ? "skill" : path.startsWith("playbooks/") ? "playbook" : "applet",
+        language: null,
+        fallback: false,
+        provided: true,
       }));
-      // A spec's placement only while the release provides it: a copy
-      // its release no longer provides, left as the project's own, is no
-      // placement of the package (environments-14).
-      const spec = artifacts.some((artifact) => artifact.kind === "spec" && artifact.provided) ? specs.get(name) : undefined;
+      const entries = publicEntries(name, resolution.main, requests?.packages[name]?.alias);
+      const spec = resolution.main.includes("spec") ? specs.get(name) : undefined;
       const builtin = name === BUILTIN_PACKAGE_NAME && isRegistrySource(source);
       packages.push({
         name,
@@ -2203,7 +2272,7 @@ export class EnvironmentManager {
         direct: requests?.packages[name] !== undefined,
         requiredBy: [...resolution.requiredBy],
         artifacts,
-        exports: Object.keys(resolution.exports).sort().map((exported) => ({ name: exported, artifact: resolution.exports[exported]! })),
+        exports: entries.map(({ exportedName, id }) => ({ name: exportedName, artifact: id })),
         installed,
         missingPath: missing && pathSource ? source.path : null,
         ...(spec ? { placement: { spec: specPlacementOf(spec) } } : {}),
@@ -2226,6 +2295,7 @@ export class EnvironmentManager {
       conflicts: conflicts ? this.shownConflicts(conflicts, requests, envGit) : null,
       busy: this.busyOf(key),
       error,
+      ...(envRoot && earlierInput(refusal) && this.resetVersions(key, envRoot) ? { resetAvailable: true } : {}),
       // Which packages the standing failure's registry refused, as for
       // want of a grant: listed only while that failure is the one shown
       // (environments-14).

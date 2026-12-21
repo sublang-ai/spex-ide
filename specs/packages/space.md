@@ -904,13 +904,13 @@ The core shall build each `space.tree` level by reading one directory of the clo
 
 #### space-117
 
-When a project's placement selects a Space, the core shall name that Space as the environment's collaboration and Git-broker preference while preserving its explicit registry selection [[4]] and all existing locked package pins and source provenance, advancing only a lock digest that matched the manifest before this Space-only edit and leaving an already-stale, malformed or unreadable lock unchanged ([DR-168](../decisions/168-independent-package-registry.md)).
+When a project's placement selects a Space, the core shall leave both files unchanged for incompatible inputs [[environments-60](environments.md#environments-60)] and otherwise name that Space as the environment's collaboration and Git-broker preference while preserving its explicit registry selection [[4]] and all existing locked package pins and source provenance, advancing only a lock digest that matched the manifest before this Space-only edit and leaving a stale or unreadable lock unchanged ([DR-168](../decisions/168-independent-package-registry.md)).
 
 ## Verification
 
 #### space-118
 
-When a real-core integration suite places a fresh project at a second signed-in Space, the suite shall assert the environment reports and records that Space for brokerage while retaining its public registry origin and every package pin, a previously current lock changing only its requests digest without a stale hint, and a previously stale lock remaining byte-identical and stale, and a malformed lock remaining byte-identical without blocking the Space binding [[space-117](#space-117)].
+When a real-core integration suite places a fresh project at a second signed-in Space, the suite shall assert the environment reports and records that Space for brokerage while retaining its public registry origin and every package pin, a previously current lock changing only its requests digest without a stale hint, and a previously stale lock remaining byte-identical and stale, an unreadable lock remaining byte-identical without blocking the Space binding, and format 1 or a newer format of either file leaving both inputs byte-identical while placement succeeds [[space-117](#space-117)].
 
 #### space-116
 
@@ -1276,7 +1276,7 @@ Where a real core pairs a working Git repository with records at a stand-in inst
 
 ## References
 
-[1]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/storage.md#storage-2 "Spex storage-2"
-[2]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/environments.md#environments-39 "Spex environments-39"
-[3]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/environments.md#environments-8 "Spex environments-8"
-[4]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.2/specs/packages/environments.md#environments-38 "Spex environments-38"
+[1]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/storage.md#storage-2 "Spex storage-2"
+[2]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-39 "Spex environments-39"
+[3]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-8 "Spex environments-8"
+[4]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-38 "Spex environments-38"

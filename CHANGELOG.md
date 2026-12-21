@@ -17,7 +17,7 @@ source; run source with `npm ci` and `npm start` (desktop) or
 
 ### Added
 
-- The spec view shows which rules are guarded: a shield chip on a guarded rule and its guard item, each guard's approval and last check, its cases with their steps, and its model, proofs, binding and kept faults, which open in a read-only reader. A `Guarded only` lens narrows the outline to them. Needs the CLI `8.0.0-beta.2`, which the app now locks.
+- The spec view shows which rules are guarded: a shield chip on a guarded rule and its guard item, each guard's approval and last check, its cases with their steps, and its model, proofs, binding and kept faults, which open in a read-only reader. A `Guarded only` lens narrows the outline to them. The check status shows when kept faults have changed or were never checked.
 
 - Fresh agent configs and new players use Claude Fable 5.2 with Opus 5.5 subagents or GPT-6 Astra with GPT-6.1 Sol subagents on their direct providers. Custom routes keep provider-selected models. The bundled compiler receives the selected subagent and independent Claude Ultracode setting.
 
@@ -336,6 +336,8 @@ source; run source with `npm ci` and `npm start` (desktop) or
   `builtinUpdate: { shipped, locked }`; the protocol version is unchanged.
 
 ### Changed
+
+- The app now uses Spex CLI `8.0.0-beta.4` and authors playbooks in package format 3. For an older global environment, choose **Reset to built-in playbooks** in Playbooks. This replaces every global package request and the lock with the shipped playbooks. Projects show the CLI refusal and guidance for `spex migrate` or `spex update`. Older authoring packages also need `spex migrate` before editing.
 
 - **Breaking** — The IDE now ships Playbook 21.0.0 and its built-ins with Cligent 0.41.0 and slc 0.25.0. Before upgrading, restore interrupted turns, answer pending questions and finish or end parked runs on Playbook 20. [Stop all writers, back up the home and upgrade together](docs/storage.md#coordinated-writer-upgrades). Start a new conversation on 21 if any enabled definition changed, even if you never ran it. Configurations using `gemini` or `kimi` need Claude Code, Codex or OpenCode. The IDE leaves those files unchanged. `/dev` now defaults to pull-request delivery when a remote exists unless you request local work. Ending the run leaves requested auto-merge in place.
 
@@ -852,6 +854,8 @@ source; run source with `npm ci` and `npm start` (desktop) or
   4.1 and 4.2 no longer connect to this app.
 
 ### Fixed
+
+- Choosing a registry keeps a current lock in sync, so installed playbooks stay available.
 
 - Inline citations in a playbook's GEARS open and focus their target item, with the same preview as other spec citations.
 

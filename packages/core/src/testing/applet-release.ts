@@ -9,8 +9,7 @@
 // stand-in registry takes it through the real publish path.
 
 import { publishRelease } from "@sublang/spex/environment";
-import { RegistryClient } from "@sublang/spex/environment";
-import { makeRelease, type ReleaseFixture } from "@sublang/spex/testing";
+import { makeRelease, type ReleaseFixture, type StandinRegistry } from "@sublang/spex/testing";
 
 export const APPLET_ORG = "acme";
 export const APPLET_PACKAGE_NAME = "report-kit";
@@ -51,13 +50,13 @@ export const APPLET_SCRIPT = `(async () => {
 
 export function appletManifest(version = APPLET_VERSION): Record<string, unknown> {
   return {
-    format: 2,
+    format: 3,
     org: APPLET_ORG,
     name: APPLET_PACKAGE_NAME,
     version,
     description: "A report on the project's working folder",
     license: "Apache-2.0",
-    artifacts: { [APPLET_ID]: { kind: "applet" } },
+    main: [`applets/${APPLET_ID}`],
   };
 }
 
@@ -70,9 +69,9 @@ export function appletFiles(): Record<string, ReleaseFixture> {
 }
 
 /** Write the applet release into `dir` and publish it to the stand-in
- * registry at `registryUrl`. */
-export async function publishAppletRelease(dir: string, registryUrl: string): Promise<string> {
+ * registry through its independent fixture publisher. */
+export async function publishAppletRelease(dir: string, registry: StandinRegistry): Promise<string> {
   await makeRelease(dir, appletManifest(), appletFiles());
-  await publishRelease(new RegistryClient({ url: registryUrl }), dir);
+  await publishRelease(registry.publisher(APPLET_ORG), dir);
   return dir;
 }

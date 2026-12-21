@@ -135,7 +135,7 @@ test("createProjectRepo stages every supported agent-instruction target", async 
     calls
       .filter(({ command, args }) => command === "git" && args[0] === "add")
       .map(({ args }) => args[2]),
-    ["specs", "CLAUDE.md", "AGENTS.md", "GEMINI.md", "LICENSE"],
+    ["specs", "CLAUDE.md", "AGENTS.md", "GEMINI.md"],
   );
 });
 

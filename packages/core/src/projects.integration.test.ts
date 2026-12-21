@@ -218,7 +218,7 @@ test("storage-6, environments-11, environments-26: a folder holding a stray spex
   writeFileSync(join(folder, "README.md"), "# Fixture\n");
   // A lock left behind by a manifest since removed: valid, resolved from
   // requests that no longer exist, no spex.yaml beside it.
-  const stray = serializeLock({ format: 1, requests: requestsDigest("format: 1\npackages: {}\n"), packages: {} });
+  const stray = serializeLock({ format: 2, requests: requestsDigest("format: 2\npackages: {}\n"), packages: {} });
   writeFileSync(join(folder, "spex.lock"), stray);
   git(folder, "add", "-A");
   git(folder, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "fixture");
@@ -231,7 +231,7 @@ test("storage-6, environments-11, environments-26: a folder holding a stray spex
   // for a project placed nowhere (environments-11, environments-38,
   // DR-170, DR-176).
   const manifest = parseYaml(readFileSync(join(folder, "spex.yaml"), "utf8")) as Record<string, unknown>;
-  assert.deepEqual(manifest, { format: 1, registry: "https://spex.sublang.ai", packages: {} }, "[storage-6] spex.yaml requesting nothing");
+  assert.deepEqual(manifest, { format: 2, registry: "https://spex.sublang.ai", packages: {} }, "[storage-6] spex.yaml requesting nothing");
   assert.ok(!existsSync(join(dataDir, "workspace", "tester", "fixture-spex", "spex.yaml")), "[environments-26] nothing of the environment in the clone");
   // The stray lock is the reader's: left as it is, read as stale against
   // the new requests for the reader to resolve, never rewritten unasked.

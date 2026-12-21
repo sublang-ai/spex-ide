@@ -7,7 +7,7 @@
 
 Accepted (2026-11-01); revised (2026-11-26).
 Amends [DR-012](012-spec-package-files.md), [DR-043](043-minimal-spec-editing.md), [DR-104](104-spec-package-format-and-client-environments.md), [DR-113](113-a-projects-environment-lives-in-its-working-folder.md), [DR-165](165-one-package-manager-hosted-by-the-cli-and-the-app.md), [DR-172](172-surfaces-a-fresh-user-reads.md).
-Amended by [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md), [DR-200](200-publishing-names-need-registry-authority.md).
+Amended by [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md), [DR-200](200-publishing-names-need-registry-authority.md), [DR-267](267-adopting-spec-package-format-3.md).
 
 ## Context
 
@@ -24,11 +24,10 @@ Amended by [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md), [DR-200
 
 ## Decision
 
-The app uses the library’s placement results, including global generated skills, and keeps its built-in package behavior and views consistent with the project’s installed environment.
+The app uses the library’s placements for the entries the author lists in `main`, including generated skills in the global environment.
 
 ## Consequences
 
-- A manifest without `provides` offers every kind it holds: a spec-only package's spec lands in each consumer's `specs/` at their next install, which is the change intended; a playbook compiled `from` its spec keeps that spec as its source.
+- A spec reaches a project’s `specs/` only if the author lists it in `main`.
 - In a project, no generated spec skill is written; the global environment keeps it, so a spec added for yourself still reaches every session on this device.
 - The linter knows a placed spec by its first line, so a placed spec unlisted in `map.md` draws no warning on any checkout, and the project's own files draw it as before.
-- The registry checks a manifest's fields and refuses one it does not know, so its own check accepts `provides` in a change of its own before a manifest naming the field is published there; the stand-in registry shares the library's check and needs nothing.

@@ -24,7 +24,7 @@ import type { EnvironmentManager } from "./environments.js";
 import { CoreError } from "./session.js";
 import type { Store } from "./store.js";
 import { defaultSpawner, ENGINE_LINKS_EXCLUDE, type LineSpawner } from "./compile.js";
-import { createModuleLoader, starterText, templatePath } from "./config.js";
+import { ARTIFACT_SCHEMAS, createModuleLoader, REGISTRY_CONTRACT, starterText, templatePath } from "./config.js";
 import { ContentStore, gitSource, install, installedPackages, INSTALL_RECORD, parseLock, parseRequests, publishRelease, readRelease, RegistryClient, requestsDigest, resolve as resolveRequests, serializeLock, sha256Hex, writeLock, type BuiltinPackage, type Lock, type RegistrySourceLock } from "@sublang/spex/environment";
 import { fileVersion } from "@sublang/spex/files";
 import { fileCredentialStore } from "@sublang/spex/git-host";
@@ -256,7 +256,7 @@ function newerBuiltin(nextMajor = true, minorSteps = 1): BuiltinPackage {
   const dir = join(scratchDir("spex-newer-builtin-"), version);
   cpSync(shipped.dir, dir, { recursive: true });
   writeFileSync(join(dir, "meta.yaml"), readFileSync(join(dir, "meta.yaml"), "utf8").replace(`version: ${shipped.version}`, `version: ${version}`));
-  const gears = join(dir, "playbooks/en/code/code.playbook/code.gears.md");
+  const gears = join(dir, "playbooks/code/code.playbook/code.gears.md");
   const text = readFileSync(gears, "utf8");
   assert.ok(text.includes("## External Behavior"));
   writeFileSync(gears, text.replace("## External Behavior", `## External Behavior\n\n### code-10000\n\nThe ${version} release shall expose its current GEARS template.`));
@@ -279,10 +279,12 @@ test("environments-23: an offline home launches its built-ins and automatically 
   assert.ok(existsSync(join(core.dataDir, "cache", "builtins", `${shipped.version}.json`)));
   assert.ok(readdirSync(join(core.dataDir, "store")).some((name) => /^[0-9a-f]{64}$/.test(name)));
   // Requested in the global environment, at a caret, and locked.
-  assert.deepEqual(parseYaml(readFileSync(join(ownClone, "spex.yaml"), "utf8")), { format: 1, registry: "https://spex.sublang.ai", packages: { "sublang/playbooks": { version: `^${shipped.version}` } } });
+  assert.deepEqual(parseYaml(readFileSync(join(ownClone, "spex.yaml"), "utf8")), { format: 2, registry: "https://spex.sublang.ai", packages: { "sublang/playbooks": { version: `^${shipped.version}` } } });
   const ownState = await core.client.expectOk("environment.get", { repository: own });
   assert.deepEqual(ownState.packages.map((pkg) => [pkg.name, pkg.version, pkg.source.kind, pkg.installed]), [["sublang/playbooks", shipped.version, "builtin", true]]);
   assert.equal(ownState.stale, null);
+  assert.equal(parseLock(readFileSync(join(ownClone, "spex.lock"), "utf8")).format, 2);
+  assert.equal((JSON.parse(readFileSync(join(ownClone, ".spex", "packages", INSTALL_RECORD), "utf8")) as { format: number }).format, 3);
 
   // A new project's environment requests nothing at its working folder's
   // root — the built-in spec package is global — the clone's first commit
@@ -292,7 +294,7 @@ test("environments-23: an offline home launches its built-ins and automatically 
   const projectRoot = join(dir, "project");
   const firstCommit = execFileSync("git", ["-C", projectClone, "show", "--name-only", "--format=", "HEAD"], { encoding: "utf8" });
   assert.doesNotMatch(firstCommit, /^spex\.(yaml|lock)$/m);
-  assert.deepEqual(parseYaml(readFileSync(join(projectRoot, "spex.yaml"), "utf8")), { format: 1, registry: "https://spex.sublang.ai", packages: {} });
+  assert.deepEqual(parseYaml(readFileSync(join(projectRoot, "spex.yaml"), "utf8")), { format: 2, registry: "https://spex.sublang.ai", packages: {} });
   const config = await core.client.expectOk("config.get", {});
   assert.equal(config.status, "valid", JSON.stringify(config));
 
@@ -305,7 +307,7 @@ test("environments-23: an offline home launches its built-ins and automatically 
   const ids = ["branch", "code", "decide", "dev", "inspect", "pr", "review"];
   assert.deepEqual(Object.keys(manifest.structuralProjection.catalog).sort(), ids);
   for (const id of ids) {
-    assert.ok(manifest.structuralProjection.catalog[id]!.from.startsWith(pathToFileURL(join(ownClone, ".spex", "packages", "sublang", "playbooks", "playbooks", "en", id)).href), id);
+    assert.ok(manifest.structuralProjection.catalog[id]!.from.startsWith(pathToFileURL(join(ownClone, ".spex", "packages", "sublang", "playbooks", "playbooks", id)).href), id);
   }
   // The built-ins' skills are exported where your agents read them in
   // your home folder, and into no project (environments-8).
@@ -322,6 +324,7 @@ test("environments-23: an offline home launches its built-ins and automatically 
   assert.ok(existsSync(join(core.dataDir, "cache", "builtins", `${shipped.version}.json`)), "the older stays seeded");
   assert.ok(existsSync(join(core.dataDir, "cache", "builtins", `${newer.version}.json`)), "the newer is seeded beside it");
   const updated = await core.client.expectOk("environment.get", { repository: own });
+  assert.equal(updated.error, null);
   assert.deepEqual(updated.packages.map((pkg) => [pkg.name, pkg.version, pkg.source.kind, pkg.installed]), [["sublang/playbooks", newer.version, "builtin", true]]);
   assert.equal(updated.stale, null);
   assert.ok(!("builtinUpdate" in updated));
@@ -352,14 +355,193 @@ test("environments-23: an offline home launches its built-ins and automatically 
   const exact = await core.client.expectOk("environment.get", { repository: project.id });
   assert.deepEqual(exact.packages.map((pkg) => [pkg.version, pkg.installed]), [[shipped.version, true]]);
   assert.ok(!("builtinUpdate" in exact), "[environments-11] the request admits only the older release");
+
+  // [environments-62, playbook-library-130] Admission is session-wide,
+  // but only a binding whose placement is unknown needs the remedy.
+  const assertRefusedList = async (unavailable: "own" | "project", reason: string): Promise<void> => {
+    assert.doesNotMatch(reason, /playbook\.config\.yaml|No playbook runs/);
+    const listed = await core.client.expectOk("environment.playbooks", { projectId: project.id });
+    const rows = [...(listed.project ?? []), ...listed.own];
+    assert.deepEqual(rows.map((row) => row.id).sort(), ids, "the other environment still places every built-in");
+    assert.ok(rows.every((row) => !row.runs));
+    assert.ok(rows.every((row) => row.present && !row.standsAside), "available rows keep their roles");
+    const code = rows.find((row) => row.id === "code")!;
+    assert.ok(code.roles.includes("coder"));
+    assert.equal(code.bindings.coder?.playerId, "dev.reviewer");
+    assert.equal(code.bindings.coder?.from, "project");
+    assert.equal(listed.invalid, undefined);
+    const unresolved = listed.refused?.filter((entry) => entry.config === "project");
+    assert.deepEqual(unresolved?.map((entry) => entry.playbook).sort(), unavailable === "project" ? ["code", "pending"] : ["pending"]);
+    assert.ok(unresolved?.every((entry) => entry.reason === reason));
+    const global = listed.refused?.filter((entry) => entry.config === "own");
+    if (unavailable === "own") assert.ok(global?.some((entry) => entry.playbook === "code" && entry.reason === reason));
+    else assert.deepEqual(global, []);
+  };
+  await core.client.expectOk("config.edit", { repository: project.id, op: { kind: "playbook.add", playbookId: "pending", roles: { coder: "dev.coder" } } });
+  const beforeRefusal = await core.client.expectOk("environment.playbooks", { projectId: project.id });
+  assert.ok(beforeRefusal.invalid?.some((entry) => entry.playbook === "pending"));
+  assert.equal(beforeRefusal.refused, undefined);
+  writeFileSync(join(projectRoot, "spex.yaml"), projectRequests + "# pending change\n");
+  const sessionsBefore = readdirSync(join(projectClone, "sessions"));
+  assert.equal((await core.client.expectOk("config.get", { projectId: project.id })).status, "valid");
+  await core.client.expectOk("config.edit", { repository: project.id, op: { kind: "playbook.add", playbookId: "code", roles: { coder: "dev.coder" } } });
+  await core.client.expectOk("config.edit", { repository: project.id, op: { kind: "playbook.role.bind", playbookId: "code", role: "coder", playerId: "dev.reviewer" } });
+  const staleRefusal = await core.client.expectError("session.create", { projectId: project.id }, "invalid_config", /spex.yaml changed/);
+  assert.match(staleRefusal, /spex update/);
+  await assertRefusedList("project", staleRefusal);
+  assert.ok(staleRefusal.includes(projectRoot) || staleRefusal.includes(project.id), "the refusal identifies the project environment");
+  assert.deepEqual(readdirSync(join(projectClone, "sessions")), sessionsBefore, "neither playbook copy runs");
+  writeFileSync(join(projectRoot, "spex.yaml"), projectRequests);
+  await core.stop();
+  const earlier = "format: 1\npackages: {}\n";
+  writeFileSync(join(ownClone, "spex.yaml"), earlier);
+  core = await startCore(dir, { hostUrl: UNREACHABLE });
+  assert.equal(readFileSync(join(ownClone, "spex.yaml"), "utf8"), earlier);
+  assert.deepEqual(readFileSync(join(ownClone, "spex.lock")), ownLock);
+  const refusedGlobal = await core.client.expectOk("environment.get", { repository: own });
+  assert.deepEqual(refusedGlobal.packages, []);
+  assert.equal(refusedGlobal.resetAvailable, true);
+  assert.equal((await core.client.expectOk("config.get", {})).status, "valid");
+  await core.client.expectOk("config.edit", { op: { kind: "captain.set", patch: { model: "claude-other" } } });
+  const globalRefusal = await core.client.expectError("session.create", { projectId: project.id }, "invalid_config", /spex.yaml format 1/);
+  assert.match(globalRefusal, /Reset to built-in playbooks/);
+  assert.match(globalRefusal, /Playbooks/);
+  await assertRefusedList("own", globalRefusal);
+  assert.ok(/global/i.test(globalRefusal) || globalRefusal.includes(ownClone) || globalRefusal.includes(own), "the refusal identifies the global environment");
+  assert.deepEqual(readdirSync(join(projectClone, "sessions")), sessionsBefore, "the healthy project does not mask the global refusal");
 });
 
-test("environments-23: automatic adoption preserves selections, aliases, language, registry and unrelated locked versions, and an older app does not downgrade", { timeout: 180_000 }, async (t) => {
+test("playbook-library-130: a stale project lock cannot substitute a global playbook with different roles", { timeout: 120_000 }, async (t) => {
+  const dir = scratchDir("spex-binding-refusal-");
+  const core = await startCore(dir, { hostUrl: UNREACHABLE });
+  t.after(() => core.stop());
+  const working = gitFolder(join(dir, "project"));
+  const { id } = await core.client.expectOk("project.register", { path: working });
+  await makeRelease(join(working, "tools"), {
+    format: 3, org: OWN, name: "tools", version: "0.1.0", main: ["playbooks/code"],
+  }, {
+    "playbooks/code/code.md": "# Code\n\nRoles:\n\n- Auditor\n",
+    "playbooks/code/code.registry.mjs": `export const spexRegistryContract = ${REGISTRY_CONTRACT};
+export default {
+  id: "code", command: "code", intent: "Audit code", artifactSchema: ${ARTIFACT_SCHEMAS.at(-1)},
+  requiredRoleIds: ["auditor"], validateOptions: value => value ?? {}, createRuntime() {},
+};\n`,
+  });
+  await core.client.expectOk("environment.request", { repository: id, name: `${OWN}/tools`, request: { kind: "path", path: "tools" }, wait: true });
+  await core.client.expectOk("config.edit", { repository: id, op: { kind: "playbook.add", playbookId: "code", roles: { auditor: "dev.coder" } } });
+  const list = () => core.client.expectOk("environment.playbooks", { projectId: id });
+  const before = await list();
+  assert.equal(before.invalid, undefined);
+  assert.equal(before.refused, undefined);
+  assert.ok(before.project?.some((row) => row.id === "code" && row.runs && row.bindings.auditor?.from === "project"));
+  const configPath = join(clonePath(core.dataDir, id), "config", "playbook.config.yaml");
+  const binding = readFileSync(configPath);
+  const requests = join(working, "spex.yaml");
+  const current = readFileSync(requests);
+  appendFileSync(requests, "# pending change\n");
+  const reason = await core.client.expectError("session.create", { projectId: id }, "invalid_config", /spex update/);
+  const stale = await list();
+  assert.deepEqual(stale.own.find((row) => row.id === "code")?.roles, ["coder"]);
+  assert.equal(stale.invalid, undefined);
+  assert.deepEqual(stale.refused, [{ config: "project", playbook: "code", reason }]);
+  assert.deepEqual(readFileSync(configPath), binding);
+  writeFileSync(requests, current);
+  assert.deepEqual(await list(), before);
+});
+
+test("playbook-library-130, environments-62: reset accepts only earlier global inputs and project refusals preserve both files", { timeout: 120_000 }, async (t) => {
+  const dir = scratchDir("spex-env-reset-eligibility-");
+  const shipped = newerBuiltin();
+  const core = await startCore(dir, { hostUrl: UNREACHABLE, extra: { builtinPackage: shipped } });
+  t.after(() => core.stop());
+  const own = `${OWN}/${OWN}-spex`;
+  const root = clonePath(core.dataDir, own);
+  const project = await core.client.expectOk("project.register", { path: gitFolder(join(dir, "project")) });
+  const pair = (folder: string) => ["spex.yaml", "spex.lock"].map((file) => readFileSync(join(folder, file)));
+  const requestsPath = join(root, "spex.yaml");
+  const lockPath = join(root, "spex.lock");
+  const current = readFileSync(requestsPath, "utf8");
+  const selected = stringifyYaml({ format: 2, packages: { "sublang/playbooks": { version: `^${shipped.version}`, select: ["code"] } } });
+  const olderLock = "format: 1\npackages: {}\n";
+  writeFileSync(requestsPath, current + "# stale\n");
+  const refusedLaunch = async (remedy: RegExp) => {
+    const message = await core.client.expectError("session.create", { projectId: project.id }, "invalid_config", remedy);
+    assert.doesNotMatch(message, /playbook\.config\.yaml/);
+    return message;
+  };
+  await refusedLaunch(/In Playbooks, choose Update/);
+
+  for (const [requests, lock, cause, remedy] of [
+    ["format: 3\npackages: {}\n", olderLock, /newer Spex.*format 3/, /update Spex/],
+    [selected, "format: 3\npackages: {}\n", /select/, /update Spex/],
+    ["format: 2\npackages: []\n", olderLock, /packages.*mapping/, /fix the file/],
+    [current, "format: 2\npackages: []\n", /spex.lock cannot be read/, /remove it, then Update/],
+    [selected, olderLock, /select/, null],
+    [current, olderLock, /spex.lock.*format 1/, null],
+  ] as const) {
+    writeFileSync(requestsPath, requests);
+    writeFileSync(lockPath, lock);
+    const before = pair(root);
+    const state = await core.client.expectOk("environment.get", { repository: own });
+    assert.equal(state.resetAvailable, remedy ? undefined : true);
+    assert.equal(state.registry?.origin, requests === current ? "https://spex.sublang.ai" : undefined);
+    assert.match(state.error ?? "", cause);
+    if (requests !== current) assert.doesNotMatch(state.error ?? "", /spex.lock/, "spex.yaml refusal takes precedence");
+    if (!remedy) {
+      assert.deepEqual(state.packages, [], "incompatible inputs infer no installed packages");
+      const mark = core.client.mark();
+      const id = `reset-${mark}`;
+      core.client.sendRaw(JSON.stringify({ type: "environment.reset", repository: own, id }));
+      const started = await core.client.waitFor((m) => m.type === "environment.state" && m.repository === own && m.state.busy === "installing", 30_000, mark);
+      const reply = await core.client.waitFor((m) => m.type === "reply" && m.id === id, 30_000, mark);
+      assert.deepEqual(reply, { type: "reply", id, ok: true, result: { accepted: true } });
+      const events = core.client.messages;
+      const outcome = await core.client.waitFor((m) => m.type === "environment.state" && m.repository === own && m.state.busy === null, 60_000, events.indexOf(started) + 1);
+      assert.ok(events.indexOf(reply) < events.indexOf(outcome), "the reset reply precedes the first installation outcome");
+      assert.ok(outcome.type === "environment.state" && outcome.state.error === null && !outcome.state.resetAvailable && outcome.state.packages.some((pkg) => pkg.installed));
+    } else {
+      await refusedLaunch(remedy);
+      await core.client.expectError("environment.reset", { repository: own }, "invalid_request");
+      assert.deepEqual(pair(root), before);
+    }
+  }
+
+  const projectInputs = pair(project.path);
+  for (const [requests, lock, cause, migrate] of [
+    ["format: 1\npackages: {}\n", projectInputs[1]!, /spex.yaml format 1 or select requires review/, true],
+    [selected, projectInputs[1]!, /spex.yaml format 1 or select requires review/, true],
+    [projectInputs[0]!, olderLock, /spex.lock.*format 1/, false],
+  ] as const) {
+    writeFileSync(join(project.path, "spex.yaml"), requests);
+    writeFileSync(join(project.path, "spex.lock"), lock);
+    const before = pair(project.path);
+    const state = await core.client.expectOk("environment.get", { repository: project.id });
+    assert.equal(state.resetAvailable, undefined);
+    const refusal = await refusedLaunch(/spex update/);
+    for (const message of [state.error ?? "", refusal]) {
+      assert.match(message, cause);
+      assert.match(message, /spex update/);
+      assert.equal(message.includes("spex migrate"), migrate);
+    }
+    assert.deepEqual(state.packages, []);
+    await core.client.expectError("environment.reset", { repository: project.id }, "invalid_request");
+    assert.deepEqual(pair(project.path), before, "project refusals leave both files unchanged");
+  }
+
+  writeFileSync(requestsPath, selected);
+  const before = pair(root);
+  writeFileSync(join(shipped.dir, "meta.yaml"), "format: 2\n");
+  const failure = await core.client.expectError("environment.reset", { repository: own }, "invalid_request", /format 2/);
+  assert.doesNotMatch(failure, /Retry/);
+  assert.deepEqual(pair(root), before, "a seed that cannot resolve replaces neither file");
+});
+
+test("environments-23: automatic adoption preserves public-entry aliases, language, registry and unrelated locked versions, and an older app does not downgrade", { timeout: 180_000 }, async (t) => {
   const registry = await startStandinRegistry({ dir: scratchDir("spex-builtin-adopt-registry-") });
   t.after(() => registry.close());
   const kit = skillRelease("acme", "kit");
   const publish = async (version: string): Promise<void> => {
-    await publishRelease(new RegistryClient({ url: registry.url }), await makeRelease(join(scratchDir("spex-builtin-adopt-kit-"), "kit"), { ...kit.manifest, version }, kit.files));
+    await publishRelease(registry.publisher("acme"), await makeRelease(join(scratchDir("spex-builtin-adopt-kit-"), "kit"), { ...kit.manifest, version }, kit.files));
   };
   await publish("1.0.0");
   const dir = scratchDir("spex-builtin-adopt-pins-");
@@ -367,7 +549,7 @@ test("environments-23: automatic adoption preserves selections, aliases, languag
   t.after(() => core.stop());
   const own = `${OWN}/${OWN}-spex`;
   const root = clonePath(core.dataDir, own);
-  const request = { kind: "registry" as const, version: `^${builtinPackage().version}`, select: [{ artifact: "code", language: "en" }], alias: { code: "my-code" } };
+  const request = { kind: "registry" as const, version: `^${builtinPackage().version}`, alias: { "playbooks/code": "my-code" } };
   await core.client.expectOk("environment.request", { repository: own, name: "sublang/playbooks", request, wait: true });
   await core.client.expectOk("environment.request", { repository: own, name: "acme/kit", request: { kind: "registry", version: "^1.0.0" }, wait: true });
   const doc = parseDocument(readFileSync(join(root, "spex.yaml"), "utf8"));
@@ -382,12 +564,12 @@ test("environments-23: automatic adoption preserves selections, aliases, languag
   core = await startCore(dir, { hostUrl: registry.url, extra: { builtinPackage: newer } });
   const afterRequests = parseRequests(readFileSync(join(root, "spex.yaml"), "utf8"));
   const after = parseLock(readFileSync(join(root, "spex.lock"), "utf8"));
-  assert.deepEqual(afterRequests, { ...beforeRequests, packages: { ...beforeRequests.packages, "sublang/playbooks": { version: `^${newer.version}`, select: request.select, alias: request.alias } } });
+  assert.deepEqual(afterRequests, { ...beforeRequests, packages: { ...beforeRequests.packages, "sublang/playbooks": { version: `^${newer.version}`, alias: request.alias } } });
   assert.deepEqual(after.packages["acme/kit"], before.packages["acme/kit"], "the newer available kit is not selected");
   const beforeBuiltin = before.packages["sublang/playbooks"]!;
   const afterBuiltin = after.packages["sublang/playbooks"]!;
-  assert.deepEqual(afterBuiltin.artifacts, beforeBuiltin.artifacts, "selection and language fallback stay");
-  assert.deepEqual(afterBuiltin.exports, { "my-code": "code", review: "review" });
+  assert.deepEqual(afterBuiltin.main, beforeBuiltin.main, "the release keeps its public entries");
+  assert.ok((await core.client.expectOk("environment.get", { repository: own })).packages.find((pkg) => pkg.name === "sublang/playbooks")?.exports.some((entry) => entry.name === "my-code" && entry.artifact === "code"));
   assert.equal((afterBuiltin.source as RegistrySourceLock).registry, (beforeBuiltin.source as RegistrySourceLock).registry);
   assert.equal((afterBuiltin.source as RegistrySourceLock).version, newer.version);
   const requestsBytes = readFileSync(join(root, "spex.yaml"));
@@ -396,6 +578,37 @@ test("environments-23: automatic adoption preserves selections, aliases, languag
   core = await startCore(dir, { hostUrl: registry.url });
   assert.deepEqual(readFileSync(join(root, "spex.yaml")), requestsBytes, "the request's newer lower bound stays");
   assert.deepEqual(readFileSync(join(root, "spex.lock")), lockBytes, "an older app keeps the ahead lock");
+});
+
+test("environments-23: a shipped public name colliding with another package refuses the upgrade without moving either input", { timeout: 180_000 }, async (t) => {
+  const registry = await startStandinRegistry({ dir: scratchDir("spex-builtin-adopt-collision-registry-") });
+  t.after(() => registry.close());
+  const kit = skillRelease("acme", "kit");
+  await publishRelease(registry.publisher("acme"), await makeRelease(join(scratchDir("spex-builtin-adopt-collision-kit-"), "kit"), kit.manifest, kit.files));
+  const dir = scratchDir("spex-builtin-adopt-collision-");
+  let core = await startCore(dir, { hostUrl: registry.url });
+  t.after(() => core.stop());
+  const own = `${OWN}/${OWN}-spex`;
+  const root = clonePath(core.dataDir, own);
+  await core.client.expectOk("environment.request", { repository: own, name: "acme/kit", request: { kind: "registry", version: "1.0.0" }, wait: true });
+  const requests = readFileSync(join(root, "spex.yaml"));
+  const lock = readFileSync(join(root, "spex.lock"));
+  await core.stop();
+  const newer = newerBuiltin();
+  const manifestPath = join(newer.dir, "meta.yaml");
+  const manifest = parseDocument(readFileSync(manifestPath, "utf8"));
+  manifest.set("main", [...(manifest.toJS() as { main: string[] }).main, "skills/kit-skill"]);
+  writeFileSync(manifestPath, manifest.toString({ lineWidth: 0 }));
+  const skill = join(newer.dir, "skills", "kit-skill");
+  mkdirSync(skill, { recursive: true });
+  writeFileSync(join(skill, "SKILL.md"), kit.files["skills/kit-skill/SKILL.md"]!);
+  core = await startCore(dir, { hostUrl: registry.url, extra: { builtinPackage: newer } });
+  assert.deepEqual(readFileSync(join(root, "spex.yaml")), requests, "the colliding release does not advance the request");
+  assert.deepEqual(readFileSync(join(root, "spex.lock")), lock, "the colliding release does not replace the lock");
+  const state = await core.client.expectOk("environment.get", { repository: own });
+  assert.match(state.error ?? "", /kit-skill/);
+  assert.match(state.error ?? "", /acme\/kit/);
+  assert.match(state.error ?? "", /sublang\/playbooks/);
 });
 
 test("environments-23: a stale global lock is not blessed, and a missing lock gets the shipped request before its first resolve", { timeout: 180_000 }, async (t) => {
@@ -423,17 +636,17 @@ test("environments-23: a stale global lock is not blessed, and a missing lock ge
   assert.match(readFileSync(join(root, "spex.yaml"), "utf8"), /# an unresolved reader edit/);
 });
 
-test("environments-23: locked dependent requirements and selections survive compatible upgrades and block removed artifacts or an incompatible major", { timeout: 180_000 }, async (t) => {
+test("environments-23: locked dependent requirements survive compatible upgrades and block an incompatible major", { timeout: 180_000 }, async (t) => {
   const registry = await startStandinRegistry({ dir: scratchDir("spex-builtin-adopt-dependent-registry-") });
   t.after(() => registry.close());
   const needs = skillRelease("acme", "needs");
-  await publishRelease(new RegistryClient({ url: registry.url }), await makeRelease(join(scratchDir("spex-builtin-adopt-dependent-"), "needs"), { ...needs.manifest, dependencies: { "sublang/playbooks": `^${builtinPackage().version}` } }, needs.files));
+  await publishRelease(registry.publisher("acme"), await makeRelease(join(scratchDir("spex-builtin-adopt-dependent-"), "needs"), { ...needs.manifest, dependencies: { "sublang/playbooks": `^${builtinPackage().version}` } }, needs.files));
   const dir = scratchDir("spex-builtin-adopt-requirements-");
   let core = await startCore(dir, { hostUrl: registry.url });
   t.after(() => core.stop());
   const own = `${OWN}/${OWN}-spex`;
   const root = clonePath(core.dataDir, own);
-  await core.client.expectOk("environment.request", { repository: own, name: "sublang/playbooks", request: { kind: "registry", version: `^${builtinPackage().version}`, select: [{ artifact: "code", language: "en" }, { artifact: "inspect", language: "en" }] }, wait: true });
+  await core.client.expectOk("environment.request", { repository: own, name: "sublang/playbooks", request: { kind: "registry", version: `^${builtinPackage().version}` }, wait: true });
   await core.client.expectOk("environment.request", { repository: own, name: "acme/needs", request: { kind: "registry", version: "1.0.0" }, wait: true });
   const doc = parseDocument(readFileSync(join(root, "spex.yaml"), "utf8"));
   doc.set("language", "zh");
@@ -446,24 +659,11 @@ test("environments-23: locked dependent requirements and selections survive comp
   core = await startCore(dir, { hostUrl: registry.url, extra: { builtinPackage: compatible } });
   const after = parseLock(readFileSync(join(root, "spex.lock"), "utf8"));
   assert.equal((after.packages["sublang/playbooks"]!.source as RegistrySourceLock).version, compatible.version);
-  assert.deepEqual(after.packages["sublang/playbooks"]!.artifacts, before.packages["sublang/playbooks"]!.artifacts, "all dependency artifacts and each explicit language stay");
-  assert.deepEqual(after.packages["sublang/playbooks"]!.artifacts.code, { language: "en", fallback: false });
-  assert.deepEqual(after.packages["sublang/playbooks"]!.artifacts.review, { language: "en", fallback: true });
+  assert.deepEqual(after.packages["sublang/playbooks"]!.main, before.packages["sublang/playbooks"]!.main, "the release keeps its public entries");
   assert.deepEqual(after.packages["sublang/playbooks"]!.requiredBy, ["acme/needs"]);
   assert.deepEqual(after.packages["acme/needs"], before.packages["acme/needs"]);
   const requests = readFileSync(join(root, "spex.yaml"));
   const lock = readFileSync(join(root, "spex.lock"));
-  await core.stop();
-  const missingSelection = newerBuiltin(false, 2);
-  const manifestPath = join(missingSelection.dir, "meta.yaml");
-  const manifest = parseDocument(readFileSync(manifestPath, "utf8"));
-  manifest.deleteIn(["artifacts", "inspect"]);
-  writeFileSync(manifestPath, manifest.toString({ lineWidth: 0 }));
-  rmSync(join(missingSelection.dir, "playbooks/en/inspect"), { recursive: true });
-  core = await startCore(dir, { hostUrl: registry.url, extra: { builtinPackage: missingSelection } });
-  assert.deepEqual(readFileSync(join(root, "spex.yaml")), requests, "a removed explicit selection does not advance the request");
-  assert.deepEqual(readFileSync(join(root, "spex.lock")), lock, "a removed explicit selection does not stamp an impossible lock current");
-  assert.match((await core.client.expectOk("environment.get", { repository: own })).error ?? "", /inspect/);
   await core.stop();
   core = await startCore(dir, { hostUrl: registry.url, extra: { builtinPackage: newerBuiltin() } });
   assert.deepEqual(readFileSync(join(root, "spex.yaml")), requests);
@@ -526,11 +726,16 @@ test("environments-11: the global environment requests the built-in spec package
   await core.client.expectError("session.create", { projectId: project.id }, "invalid_config", /^No playbook runs in project — add a package that provides one$/);
 });
 
-test("environments-23, environments-7, environments-11: a lock records the archive checksum the seed packs to; with no registry reachable, a lock of the seeded release at another device's archive checksum with the same files' digests installs from the seed, and one recording another digest for a file fails naming the spec package", { timeout: 120_000 }, async (t) => {
+test("environments-23, environments-60, environments-11: a foreign archive checksum with matching file digests installs from the seed; an unavailable built-in reports its locked release while other packages install", { timeout: 120_000 }, async (t) => {
+  const registry = await startStandinRegistry({ dir: scratchDir("spex-env-builtin-digests-registry-") });
+  t.after(() => registry.close());
+  const kit = skillRelease("acme", "kit");
+  await publishRelease(registry.publisher("acme"), await makeRelease(join(scratchDir("spex-env-builtin-digests-kit-"), "kit"), kit.manifest, kit.files));
   const dir = scratchDir("spex-env-builtin-digests-");
-  const core = await startCore(dir, { hostUrl: UNREACHABLE });
+  const core = await startCore(dir, { hostUrl: registry.url });
   t.after(() => core.stop());
   const own = `${OWN}/${OWN}-spex`;
+  await core.client.expectOk("environment.request", { repository: own, name: "acme/kit", request: { kind: "registry", version: "1.0.0" }, wait: true });
   const lockFile = join(clonePath(core.dataDir, own), "spex.lock");
   const shipped = builtinPackage();
   const lock = parseLock(readFileSync(lockFile, "utf8"));
@@ -549,38 +754,44 @@ test("environments-23, environments-7, environments-11: a lock records the archi
   const foreign = sha256Hex(Buffer.from("the archive another device packed"));
   const stored = (file: { sha256: string }): string => join(core.dataDir, "store", file.sha256);
   const installWith = async (files: Lock["packages"][string]["files"], done: (state: EnvironmentState) => boolean): Promise<EnvironmentState> => {
-    writeFileSync(lockFile, serializeLock({ ...lock, packages: { "sublang/playbooks": { ...resolution, source: { ...source, checksum: foreign }, files } } }));
+    writeFileSync(lockFile, serializeLock({ ...lock, packages: { ...lock.packages, "sublang/playbooks": { ...resolution, source: { ...source, checksum: foreign }, files } } }));
     for (const file of resolution.files) rmSync(stored(file), { force: true });
     const mark = core.client.mark();
     await core.client.expectOk("environment.install", { repository: own });
     return core.client.environment(own, mark, (state) => state.busy === null && done(state));
   };
 
-  // [environments-7] Its files carry the digests the seed's do, so the
+  // [environments-60] Its files carry the digests the seed's do, so the
   // seed serves them, whatever archive checksum the lock records; the
   // lock stays as written.
-  let state = await installWith(resolution.files, (candidate) => candidate.error !== null || candidate.packages.some((pkg) => pkg.installed));
+  let state = await installWith(resolution.files, (candidate) => candidate.error !== null || candidate.packages.some((pkg) => pkg.name === "sublang/playbooks" && pkg.installed));
   assert.equal(state.error, null);
-  assert.deepEqual(state.packages.map((pkg) => [pkg.name, pkg.version, pkg.installed]), [["sublang/playbooks", shipped.version, true]]);
+  assert.deepEqual(state.packages.map((pkg) => [pkg.name, pkg.version, pkg.installed]), [["acme/kit", "1.0.0", true], ["sublang/playbooks", shipped.version, true]]);
   assert.ok(resolution.files.every((file) => existsSync(stored(file))), "the store holds every file again");
   assert.equal((parseLock(readFileSync(lockFile, "utf8")).packages["sublang/playbooks"]!.source as RegistrySourceLock).checksum, foreign, "an install changes no lock");
 
-  // [environments-7] A lock recording another digest for one file is not
+  // [environments-60] A lock recording another digest for one file is not
   // the seed's release, and no registry serves it at its checksum: the
   // install fails naming the spec package.
   const [first, ...rest] = resolution.files;
+  const beforeOmission = core.client.mark();
   state = await installWith([{ ...first!, sha256: sha256Hex(Buffer.from("another file")) }, ...rest], (candidate) => candidate.error !== null);
   assert.match(state.error ?? "", /sublang\/playbooks/);
+  assert.ok(state.error?.includes(shipped.version), "the failed install names the locked version");
+  assert.match(state.error!, /Installation finished without/);
+  await core.client.waitFor((m) => m.type === "config.state" && m.state.status === "valid" && !m.state.summary.playbooks.some((p) => p.id === "code"), 30_000, beforeOmission);
   assert.equal(state.packages.find((pkg) => pkg.name === "sublang/playbooks")?.installed, false);
+  assert.equal(state.packages.find((pkg) => pkg.name === "acme/kit")?.installed, true, "the omitted built-in leaves the other package installed");
+  assert.ok(existsSync(join(clonePath(core.dataDir, own), ".spex", "packages", "acme", "kit", "skills", "kit-skill", "SKILL.md")));
 });
 
-test("environments-7, environments-21, environments-26: a home of the former layout, its installed files under the clones' packages/ and skills/, migrates by use: a start installs each environment under its root's .spex/ from the store and the former trees go", { timeout: 180_000 }, async (t) => {
+test("environments-61: a home of the former layout, its installed files under the clones' packages/ and skills/, migrates by use: a start installs each environment under its root's .spex/ from the store and the former trees go", { timeout: 180_000 }, async (t) => {
   const registry = await startStandinRegistry({ dir: scratchDir("spex-env-former-registry-") });
   t.after(() => registry.close());
-  await publishRelease(new RegistryClient({ url: registry.url }), await makeRelease(join(scratchDir("spex-env-former-release-"), "kit"), {
-    format: 2, org: "acme", name: "kit", version: "1.0.0", description: "Kit", license: "Apache-2.0",
-    artifacts: { tidy: { kind: "skill", language: "en" } },
-  }, { "skills/en/tidy/SKILL.md": "---\nname: tidy\ndescription: Tidy up\n---\n\nTidy up.\n" }));
+  await publishRelease(registry.publisher("acme"), await makeRelease(join(scratchDir("spex-env-former-release-"), "kit"), {
+    format: 3, org: "acme", name: "kit", version: "1.0.0", description: "Kit", license: "Apache-2.0",
+    main: ["skills/tidy"],
+  }, { "skills/tidy/SKILL.md": "---\nname: tidy\ndescription: Tidy up\n---\n\nTidy up.\n" }));
   const dir = scratchDir("spex-env-former-");
   let core = await startCore(dir, { hostUrl: registry.url });
   t.after(() => core.stop());
@@ -605,7 +816,7 @@ test("environments-7, environments-21, environments-26: a home of the former lay
   };
   former(projectClone, working);
   former(ownClone, ownClone);
-  const installed = readFileSync(join(projectClone, "packages", "acme", "kit", "skills", "en", "tidy", "SKILL.md"), "utf8");
+  const installed = readFileSync(join(projectClone, "packages", "acme", "kit", "skills", "tidy", "SKILL.md"), "utf8");
   const locks = [working, ownClone].map((root) => readFileSync(join(root, "spex.lock")));
   registry.script.clearRequests();
 
@@ -620,7 +831,7 @@ test("environments-7, environments-21, environments-26: a home of the former lay
     const name = key === own ? "sublang/playbooks" : "acme/kit";
     assert.ok(existsSync(join(root, ".spex", "packages", ...name.split("/"), "meta.yaml")), `${key}: ${name} stands under .spex/packages/`);
   }
-  assert.equal(readFileSync(join(working, ".spex", "packages", "acme", "kit", "skills", "en", "tidy", "SKILL.md"), "utf8"), installed);
+  assert.equal(readFileSync(join(working, ".spex", "packages", "acme", "kit", "skills", "tidy", "SKILL.md"), "utf8"), installed);
   assert.ok(existsSync(join(working, ".spex", "skills", "tidy", "SKILL.md")), "the generated skills stand under .spex/skills/");
   assert.ok(existsSync(join(working, ".claude", "skills", "tidy", "SKILL.md")), "and are exported into the working folder");
   assert.deepEqual([working, ownClone].map((root) => readFileSync(join(root, "spex.lock"))), locks, "no lock moved");
@@ -630,7 +841,7 @@ test("environments-7, environments-21, environments-26: a home of the former lay
   assert.equal(execFileSync("git", ["-C", working, "status", "--porcelain", "--untracked-files=all", "--", ".spex"], { encoding: "utf8" }), "");
 });
 
-test("environments-9, environments-7, playbook-library-46: an installed playbook folder whose engine links were removed — as the command line installs one — is prepared again at a session start", { timeout: 120_000 }, async (t) => {
+test("environments-9, environments-60, playbook-library-46: an installed playbook folder whose engine links were removed — as the command line installs one — is prepared again at a session start", { timeout: 120_000 }, async (t) => {
   const dir = scratchDir("spex-env-prepare-use-");
   const core = await startCore(dir, { hostUrl: UNREACHABLE });
   t.after(() => core.stop());
@@ -639,7 +850,7 @@ test("environments-9, environments-7, playbook-library-46: an installed playbook
   await settledProject(core.client, project.id);
   // The global environment's built-in a session in the project runs
   // (environments-9).
-  const links = join(clonePath(core.dataDir, `${OWN}/${OWN}-spex`), ".spex", "packages", "sublang", "playbooks", "playbooks", "en", "code", "node_modules");
+  const links = join(clonePath(core.dataDir, `${OWN}/${OWN}-spex`), ".spex", "packages", "sublang", "playbooks", "playbooks", "code", "node_modules");
   assert.ok(lstatSync(join(links, "xstate")).isSymbolicLink(), "the app's install prepared the folder");
   rmSync(links, { recursive: true, force: true });
   const session = await core.client.expectOk("session.create", { projectId: project.id });
@@ -649,7 +860,7 @@ test("environments-9, environments-7, playbook-library-46: an installed playbook
   assert.ok(existsSync(join(links, "@sublang", "playbook")), "with every engine link");
 });
 
-test("environments-9, environments-7, playbook-library-46: installed playbook folders whose engine links were removed — as the command line installs them — are prepared again at a configuration load and at environment.playbooks", { timeout: 120_000 }, async (t) => {
+test("environments-9, environments-60, playbook-library-46: installed playbook folders whose engine links were removed — as the command line installs them — are prepared again at a configuration load and at environment.playbooks", { timeout: 120_000 }, async (t) => {
   const dir = scratchDir("spex-env-prepare-load-");
   const core = await startCore(dir, { hostUrl: UNREACHABLE });
   t.after(() => core.stop());
@@ -660,7 +871,7 @@ test("environments-9, environments-7, playbook-library-46: installed playbook fo
   // The project requests the built-in spec package itself, as one paired
   // before it became global still does (environments-11).
   await core.client.expectOk("environment.request", { repository: project.id, name: "sublang/playbooks", request: { kind: "registry", version: `^${builtinPackage().version}` }, wait: true });
-  const linksOf = (root: string): string => join(root, ".spex", "packages", "sublang", "playbooks", "playbooks", "en", "code", "node_modules");
+  const linksOf = (root: string): string => join(root, ".spex", "packages", "sublang", "playbooks", "playbooks", "code", "node_modules");
   const ownLinks = linksOf(clonePath(core.dataDir, own));
   const projectLinks = linksOf(working);
   for (const links of [ownLinks, projectLinks]) assert.ok(lstatSync(join(links, "xstate")).isSymbolicLink(), "the app's install prepared the folder");
@@ -688,14 +899,14 @@ test("environments-9, environments-7, playbook-library-46: installed playbook fo
   }
 });
 
-test("environments-7, environments-26, environments-21: environment.get finding a lock other than the one installed — a Git checkout in the working folder changing the lock — installs that lock, and the next read finds it installed", { timeout: 180_000 }, async (t) => {
+test("environments-61: environment.get finding a lock other than the one installed — a Git checkout in the working folder changing the lock — installs that lock, and the next read finds it installed", { timeout: 180_000 }, async (t) => {
   const registry = await startStandinRegistry({ dir: scratchDir("spex-env-use-registry-") });
   t.after(() => registry.close());
   for (const name of ["kit", "tool"]) {
-    await publishRelease(new RegistryClient({ url: registry.url }), await makeRelease(join(scratchDir(`spex-env-use-${name}-`), name), {
-      format: 2, org: "acme", name, version: "1.0.0", description: name, license: "Apache-2.0",
-      artifacts: { [name]: { kind: "skill", language: "en" } },
-    }, { [`skills/en/${name}/SKILL.md`]: `---\nname: ${name}\ndescription: ${name}\n---\n\n${name}.\n` }));
+    await publishRelease(registry.publisher("acme"), await makeRelease(join(scratchDir(`spex-env-use-${name}-`), name), {
+      format: 3, org: "acme", name, version: "1.0.0", description: name, license: "Apache-2.0",
+      main: [`skills/${name}`],
+    }, { [`skills/${name}/SKILL.md`]: `---\nname: ${name}\ndescription: ${name}\n---\n\n${name}.\n` }));
   }
   const dir = scratchDir("spex-env-use-");
   const core = await startCore(dir, { hostUrl: registry.url });
@@ -729,13 +940,13 @@ test("environments-7, environments-26, environments-21: environment.get finding 
   assert.ok(!installed(read, "acme/tool") || read.busy !== null, "the read finds tool not installed yet");
   const after = await core.client.environment(project.id, mark, (state) => state.busy === null && installed(state, "acme/tool"));
   assert.ok(installed(after, "acme/kit") && installed(after, "acme/tool"), "[environments-7] the read installed the lock it found");
-  assert.ok(existsSync(join(working, ".spex", "packages", "acme", "tool", "skills", "en", "tool", "SKILL.md")), "tool's files stand under .spex/packages/");
+  assert.ok(existsSync(join(working, ".spex", "packages", "acme", "tool", "skills", "tool", "SKILL.md")), "tool's files stand under .spex/packages/");
   assert.ok(existsSync(join(working, ".claude", "skills", "tool", "SKILL.md")), "and are exported");
   assert.deepEqual(readFileSync(join(working, "spex.lock")), both.lock, "installing from the lock resolves nothing");
   assert.equal(gitIn("status", "--porcelain", "--untracked-files=all"), "", "the core changed nothing the code's Git sees");
 });
 
-test("environments-22 through a real core: retained files of another lock are not imported before a successful same-process resolve", { timeout: 120_000 }, async (t) => {
+test("environments-62 through a real core: retained files of another lock are not imported before a successful same-process resolve", { timeout: 120_000 }, async (t) => {
   const dir = scratchDir("spex-env-retained-module-");
   // Install the shipped release without loading its registries yet.
   let core = await startCore(dir, { hostUrl: UNREACHABLE, config: CONFIG.replace(/playbooks:[\s\S]*/, "playbooks: {}\n") });
@@ -751,7 +962,7 @@ test("environments-22 through a real core: retained files of another lock are no
   // a local move.
   const shipped = builtinPackage().version;
   const major = shipped.split(".")[0]!;
-  const requests = stringifyYaml({ format: 1, packages: { "sublang/playbooks": { version: `^${major}.0.0` } } });
+  const requests = stringifyYaml({ format: 2, packages: { "sublang/playbooks": { version: `^${major}.0.0` } } });
   writeFileSync(join(clone, "spex.yaml"), requests);
   const lockPath = join(clone, "spex.lock");
   const lock = parseYaml(readFileSync(lockPath, "utf8")) as Lock;
@@ -762,7 +973,7 @@ test("environments-22 through a real core: retained files of another lock are no
   previous.files[0]!.sha256 = "0".repeat(64);
   writeFileSync(lockPath, stringifyYaml(lock));
   for (const id of ["code", "review"]) {
-    const link = join(clone, ".spex", "packages", "sublang", "playbooks", "playbooks", "en", id, "node_modules", "xstate");
+    const link = join(clone, ".spex", "packages", "sublang", "playbooks", "playbooks", id, "node_modules", "xstate");
     rmSync(link, { recursive: true, force: true });
     symlinkSync(join(dir, "retired-engine", "xstate"), link, process.platform === "win32" ? "junction" : "dir");
   }
@@ -790,7 +1001,7 @@ test("environments-22 through a real core: retained files of another lock are no
   assert.equal(after.error, null);
   assert.equal(await codeRuns(), true, "a successful resolve brings code back without restarting the core");
   assert.equal(configBefore.status, "valid", "an entry whose module is not here blocks nothing");
-  assert.match(JSON.stringify(configBefore), /places it, but its files are not on this computer/);
+  assert.match(JSON.stringify(configBefore), /no package of .* places a playbook code/);
   assert.equal(importedBefore, 0, "no retained registry was imported while its package was uninstalled");
   assert.ok(loaded.length > 0, "the installed registries were imported after recovery");
 
@@ -804,10 +1015,10 @@ test("environments-22 through a real core: retained files of another lock are no
   writeFileSync(recordPath, record);
   assert.equal(await codeRuns(), true);
 
-  const machinePath = join(clone, ".spex", "packages", "sublang", "playbooks", "playbooks", "en", "code", "code.playbook", "code.fsm.js");
+  const machinePath = join(clone, ".spex", "packages", "sublang", "playbooks", "playbooks", "code", "code.playbook", "code.fsm.js");
   const machine = readFileSync(machinePath);
   rmSync(machinePath);
-  assert.equal(await codeRuns(), false, "a missing selected non-entry file invalidates cached availability");
+  assert.equal(await codeRuns(), false, "a missing locked companion file invalidates cached availability");
   writeFileSync(machinePath, machine);
   assert.equal(await codeRuns(), true);
 
@@ -859,9 +1070,9 @@ test("environments-24: a playbook authored in a project compiles, is requested b
   const latest = () => core.client.messages.filter((m) => m.type === "draft.state" && m.draft.id === "triage").map((m) => (m as { draft: CommandResults["draft.create"] }).draft).at(-1);
   await until(() => latest()?.activity === "idle" && latest()?.proposal !== undefined, 120_000, "the compiled proposal");
   assert.equal(latest()?.state, "compiled");
-  assert.ok(existsSync(join(folder, "playbooks", "en", "triage", "triage.registry.mjs")), "compiled in the playbook artifact");
+  assert.ok(existsSync(join(folder, "playbooks", "triage", "triage.registry.mjs")), "compiled in the playbook artifact");
   // The engine links stay out of the working folder's Git.
-  assert.match(readFileSync(join(working, ".git", "info", "exclude"), "utf8"), /^\*\*\/playbooks\/\*\/\*\/node_modules\/$/m);
+  assert.match(readFileSync(join(working, ".git", "info", "exclude"), "utf8"), /^\*\*\/playbooks\/\*\/node_modules\/$/m);
 
   // Add requests it by path, installs and writes the project's entry.
   await core.client.expectOk("draft.register", {
@@ -875,11 +1086,11 @@ test("environments-24: a playbook authored in a project compiles, is requested b
   const manifestFile = join(clone, "sessions", `${session.id}.json`);
   await until(() => existsSync(manifestFile), 10_000, "the session's manifest");
   const catalog = (await createSessionStore({ sessionsDir: join(clone, "sessions") }).readManifest(session.id) as { structuralProjection: { catalog: Record<string, { from: string }> } }).structuralProjection.catalog;
-  assert.equal(catalog.triage?.from, pathToFileURL(join(folder, "playbooks", "en", "triage", "triage.registry.mjs")).href);
+  assert.equal(catalog.triage?.from, pathToFileURL(join(folder, "playbooks", "triage", "triage.registry.mjs")).href);
 
   // The pipeline's history, verifier support, generated checks and
   // introspection bundle are no folder release files (environments-1).
-  const playbookFolder = join(folder, "playbooks", "en", "triage");
+  const playbookFolder = join(folder, "playbooks", "triage");
   const compilerOwn = [
     ".slc/builds/0001/triage.md", "triage.playbook/.slc/latest", "triage.playbook/.slc-verify/support.mjs",
     "triage.playbook/triage.fsm.coverage.test.ts", "triage.playbook/triage.fsm.introspect.test.ts",
@@ -890,7 +1101,7 @@ test("environments-24: a playbook authored in a project compiles, is requested b
     mkdirSync(dirname(join(playbookFolder, path)), { recursive: true });
     if (!existsSync(join(playbookFolder, path))) writeFileSync(join(playbookFolder, path), `${path}\n`);
   }
-  const ownedByCompiler = (path: string): boolean => compilerOwn.some((file) => path === `playbooks/en/triage/${file}`);
+  const ownedByCompiler = (path: string): boolean => compilerOwn.some((file) => path === `playbooks/triage/${file}`);
   const retained = [
     "triage.md", "triage.ts", "triage.registry.ts", "triage.registry.mjs",
     "triage.playbook/triage.fsm.ts", "triage.playbook/triage.playbook.ts", "triage.playbook/triage.gears.md",
@@ -934,7 +1145,7 @@ test("environments-24: a playbook authored in a project compiles, is requested b
   assert.deepEqual(preview.preview, { instance: preview.preview?.instance, name: `${ORG}/triage`, version: "0.1.0", checksum: preview.preview?.checksum, orgVerified: true, files: declared.map((file) => file.path).sort() });
   assert.ok(!preview.preview?.files.some((path) => path.includes("node_modules")), "engine links never upload");
   assert.deepEqual(preview.preview?.files.filter(ownedByCompiler), [], "the compiler's own files never upload");
-  for (const path of retained) assert.ok(preview.preview?.files.includes(`playbooks/en/triage/${path}`), `${path} uploads`);
+  for (const path of retained) assert.ok(preview.preview?.files.includes(`playbooks/triage/${path}`), `${path} uploads`);
   const from = core.client.mark();
   assert.deepEqual(await core.client.expectOk("environment.publish", { repository: project.id, name: `${ORG}/triage` }), { accepted: true });
   const published = await core.client.environment(project.id, from, (state) => state.busy === null && (state.published !== null && state.published !== undefined || state.error !== null));
@@ -957,7 +1168,7 @@ test("environments-24: a playbook authored in a project compiles, is requested b
   const installed = await other.client.environment(otherProject.id, mark, (state) => state.busy === null && state.packages.some((pkg) => pkg.name === `${ORG}/triage` && pkg.installed));
   const pkg = installed.packages.find((entry) => entry.name === `${ORG}/triage`)!;
   assert.deepEqual([pkg.version, pkg.source.kind, pkg.direct], ["0.1.0", "registry", true]);
-  const installedPlaybook = join(second, "project", ".spex", "packages", ORG, "triage", "playbooks", "en", "triage");
+  const installedPlaybook = join(second, "project", ".spex", "packages", ORG, "triage", "playbooks", "triage");
   for (const path of compilerOwn) assert.equal(existsSync(join(installedPlaybook, path)), false, `${path} stays out of the install`);
   for (const path of retained) assert.ok(existsSync(join(installedPlaybook, path)), `${path} stays available after installation`);
   const playbooks = await other.client.expectOk("environment.playbooks", { projectId: otherProject.id });
@@ -974,16 +1185,16 @@ test("environments-24: a playbook authored in a project compiles, is requested b
 
 const SPEX_CLI = installedSpexBin();
 
-test("environments-22 through a real core: a spec-only spec package requested from the registry places its spec in the project's specs/ and into no agent folder, places the global copy as a generated skill in the user home, and leaves once removed", { timeout: 180_000 }, async (t) => {
+test("environments-62 through a real core: a spec-only spec package requested from the registry places its spec in the project's specs/ and into no agent folder, places the global copy as a generated skill in the user home, and leaves once removed", { timeout: 180_000 }, async (t) => {
   const registry = await startStandinRegistry({ dir: scratchDir("spex-env-spec-registry-") });
   t.after(() => registry.close());
   const spec = "# trip-split: Trip Split\n\n## Intent\n\nSplit a trip's costs.\n\n## External Behavior\n\n### trip-split-1\n\nThe splitter shall divide each cost among the travellers who shared it.\n\n## Verification\n\n### trip-split-2\n\nWhen a cost is shared, the suite shall assert its division [[trip-split-1](#trip-split-1)].\n";
   const releaseDir = await makeRelease(join(scratchDir("spex-env-spec-release-"), "trip-split"), {
-    format: 2, org: "acme", name: "trip-split", version: "1.0.0", description: "Split a trip's costs fairly", license: "Apache-2.0",
-    artifacts: { "trip-split": { kind: "spec", language: "en" } },
-  }, { "specs/en/trip-split.md": spec });
-  await publishRelease(new RegistryClient({ url: registry.url }), releaseDir);
-  const released = readFileSync(join(releaseDir, "specs", "en", "trip-split.md"));
+    format: 3, org: "acme", name: "trip-split", version: "1.0.0", description: "Split a trip's costs fairly", license: "Apache-2.0",
+    language: "en", main: ["spec"],
+  }, { "spec/trip-split.md": spec });
+  await publishRelease(registry.publisher("acme"), releaseDir);
+  const released = readFileSync(join(releaseDir, "spec", "trip-split.md"));
 
   const dir = scratchDir("spex-env-spec-");
   const core = await startCore(dir, { hostUrl: registry.url });
@@ -1012,8 +1223,8 @@ test("environments-22 through a real core: a spec-only spec package requested fr
   let mark = client.mark();
   await client.expectOk("environment.request", { repository: key, name: "acme/trip-split", request });
   const requested = await client.environment(key, mark, (state) => state.busy === null && holds(state));
-  // The lock still names the spec's skill name (environments-6); the
-  // core's state of the placement under specs/ follows in its change.
+  // State reports the public spec's placement name (environments-6);
+  // the project places its text under specs/.
   assert.deepEqual(requested.packages.find((pkg) => pkg.name === "acme/trip-split")?.exports, [{ name: "acme-trip-split", artifact: "trip-split" }]);
   assert.equal(readFileSync(placed, "utf8"), `<!-- Placed by Spex from acme/trip-split 1.0.0; an edit makes this file yours. -->\n\n${spec}`,
     "[environments-41] the marker line, a blank line, then the release's spec");
@@ -1029,7 +1240,7 @@ test("environments-22 through a real core: a spec-only spec package requested fr
   mark = client.mark();
   await client.expectOk("environment.request", { repository: own, name: "acme/trip-split", request });
   await client.environment(own, mark, (state) => state.busy === null && holds(state));
-  assert.deepEqual(readdirSync(atHome).sort(), ["SKILL.md", "trip-split.md"]);
+  assert.deepEqual(readdirSync(atHome).sort(), [".spex-placed", "SKILL.md", "trip-split.md"]);
   assert.ok(readFileSync(join(atHome, "trip-split.md")).equals(released), "the global copy is the release's too");
   // Only Claude has a home folder here. Export creates no other
   // agent home or user-level skills folder (environments-16).
@@ -1043,7 +1254,7 @@ test("environments-22 through a real core: a spec-only spec package requested fr
   await client.expectOk("environment.install", { repository: own });
   await client.environment(own, mark, (state) => state.busy === null && holds(state));
   const sharedAtHome = join(dir, "user", ".agents", "skills", "acme-trip-split");
-  assert.deepEqual(readdirSync(sharedAtHome).sort(), ["SKILL.md", "trip-split.md"]);
+  assert.deepEqual(readdirSync(sharedAtHome).sort(), [".spex-placed", "SKILL.md", "trip-split.md"]);
   for (const folder of [".codex", ".gemini", ".kimi-code", ".config"]) assert.equal(existsSync(join(dir, "user", folder)), false, folder);
 
   // Removed and installed again: the placed spec, and the home folder's
@@ -1062,7 +1273,7 @@ test("environments-22 through a real core: a spec-only spec package requested fr
   assert.equal(existsSync(sharedAtHome), false, "and so is its copy in the shared user folder");
 });
 
-test("environments-14, environments-41 through a real core: environment.get says which artifacts a release provides and where its spec stands in a project's specs/ — placed with the links waiting for a package it cites, edited by a hand edit with the newer release waiting, blocked by a project file of its name, waiting for specs/ in a folder holding none — and gives the global environment no placement", { timeout: 180_000 }, async (t) => {
+test("environments-14 through a real core: environment.get says which artifacts a release provides and where its spec stands in a project's specs/ — placed with the links waiting for a package it cites, edited by a hand edit with the newer release waiting, blocked by a project file of its name, waiting for specs/ in a folder holding none — and gives the global environment no placement", { timeout: 180_000 }, async (t) => {
   const registry = await startStandinRegistry({ dir: scratchDir("spex-env-place-registry-") });
   t.after(() => registry.close());
   // The spec cites twice a package no environment here requests, by its
@@ -1070,16 +1281,15 @@ test("environments-14, environments-41 through a real core: environment.get says
   const spec = "# fare: Fare Split\n\n## Intent\n\nSplit a fare.\n\n## External Behavior\n\n### fare-1\n\nThe splitter shall round each share as the ledger rounds [[ledger-1](spex:acme/ledger#ledger-1)].\n\n### fare-2\n\nThe splitter shall post each share to the ledger [[ledger-2](spex:acme/ledger#ledger-2)].\n\n## Verification\n\n### fare-3\n\nWhen a fare is split, the suite shall assert each share's rounding [[fare-1](#fare-1)] and posting [[fare-2](#fare-2)].\n";
   const publishFare = async (version: string): Promise<void> => {
     const releaseDir = await makeRelease(join(scratchDir("spex-env-place-release-"), "fare"), {
-      format: 2, org: "acme", name: "fare", version, description: "Split a fare", license: "Apache-2.0",
+      format: 3, org: "acme", name: "fare", version, description: "Split a fare", license: "Apache-2.0",
       // The spec is what the package offers; its skill is support,
       // installed and placed nowhere (environments-1, environments-6).
-      provides: ["spec"],
-      artifacts: { fare: { kind: "spec", language: "en" }, "fare-notes": { kind: "skill", language: "en" } },
+      language: "en", main: ["spec"],
     }, {
-      "specs/en/fare.md": spec,
-      "skills/en/fare-notes/SKILL.md": "---\nname: fare-notes\ndescription: Notes on splitting a fare.\n---\n\nRound each share down.\n",
+      "spec/fare.md": spec,
+      "skills/fare-notes/SKILL.md": "---\nname: fare-notes\ndescription: Notes on splitting a fare.\n---\n\nRound each share down.\n",
     });
-    await publishRelease(new RegistryClient({ url: registry.url }), releaseDir);
+    await publishRelease(registry.publisher("acme"), releaseDir);
   };
   await publishFare("1.0.0");
 
@@ -1094,7 +1304,7 @@ test("environments-14, environments-41 through a real core: environment.get says
   const request = { kind: "registry", version: "^1.0.0" } as const;
   const fareOf = async (repository: string) => (await client.expectOk("environment.get", { repository })).packages.find((pkg) => pkg.name === "acme/fare");
   const provision = (pkg: Awaited<ReturnType<typeof fareOf>>) => pkg?.artifacts.map(({ id, kind, provided }) => ({ id, kind, provided }));
-  const offered = [{ id: "fare", kind: "spec", provided: true }, { id: "fare-notes", kind: "skill", provided: false }];
+  const offered = [{ id: "fare", kind: "spec", provided: true }];
   const copy = join(working, "specs", "packages", "fare.md");
 
   // Installed in the project: the spec stands in its specs/, placed
@@ -1165,15 +1375,15 @@ test("environments-14, environments-41 through a real core: environment.get says
   assert.equal(ownFare?.placement, undefined, "[environments-14] no placement in the global environment");
 });
 
-test("environments-22 through a real core: a project rebound to a second working folder is exported there, and its state names what the export left out until an install exports it", { timeout: 180_000 }, async (t) => {
+test("environments-62 through a real core: a project rebound to a second working folder is exported there, and its state names what the export left out until an install exports it", { timeout: 180_000 }, async (t) => {
   const registry = await startStandinRegistry({ dir: scratchDir("spex-env-pair-registry-") });
   t.after(() => registry.close());
   const skill = (name: string, body: string): string => `---\nname: ${name}\ndescription: The ${name} skill.\n---\n\n${body}\n`;
   const releaseDir = await makeRelease(join(scratchDir("spex-env-pair-release-"), "kit"), {
-    format: 2, org: "acme", name: "kit", version: "1.0.0", description: "Lint and format", license: "Apache-2.0",
-    artifacts: { lint: { kind: "skill", language: "en" }, fmt: { kind: "skill", language: "en" } },
-  }, { "skills/en/lint/SKILL.md": skill("lint", "Lint the code."), "skills/en/fmt/SKILL.md": skill("fmt", "Format the code.") });
-  await publishRelease(new RegistryClient({ url: registry.url }), releaseDir);
+    format: 3, org: "acme", name: "kit", version: "1.0.0", description: "Lint and format", license: "Apache-2.0",
+    main: ["skills/lint", "skills/fmt"],
+  }, { "skills/lint/SKILL.md": skill("lint", "Lint the code."), "skills/fmt/SKILL.md": skill("fmt", "Format the code.") });
+  await publishRelease(registry.publisher("acme"), releaseDir);
 
   const dir = scratchDir("spex-env-pair-");
   const core = await startCore(dir, { hostUrl: registry.url });
@@ -1183,9 +1393,9 @@ test("environments-22 through a real core: a project rebound to a second working
   // requested by path beside the registry's.
   const first = gitFolder(join(dir, "first"));
   await makeRelease(join(first, "tools", "tidy"), {
-    format: 2, org: "acme", name: "tidy", version: "0.1.0",
-    artifacts: { tidy: { kind: "skill", language: "en" } },
-  }, { "skills/en/tidy/SKILL.md": skill("tidy", "Tidy up.") });
+    format: 3, org: "acme", name: "tidy", version: "0.1.0",
+    main: ["skills/tidy"],
+  }, { "skills/tidy/SKILL.md": skill("tidy", "Tidy up.") });
   const { id: key } = await client.expectOk("project.register", { path: first });
   const holds = (state: EnvironmentState, name: string): boolean => state.packages.some((pkg) => pkg.name === name && pkg.installed);
   let mark = client.mark();
@@ -1250,7 +1460,7 @@ test("environments-22 through a real core: a project rebound to a second working
   mark = client.mark();
   await client.expectOk("project.rebind", { projectId: key, path: third });
   const reinstalled = await client.environment(key, mark, (state) => state.busy === null && holds(state, "acme/kit") && state.unexported !== undefined);
-  assert.ok(existsSync(join(third, ".spex", "packages", "acme", "kit", "skills", "en", "lint", "SKILL.md")), "the pairing installed the files again");
+  assert.ok(existsSync(join(third, ".spex", "packages", "acme", "kit", "skills", "lint", "SKILL.md")), "the pairing installed the files again");
   for (const name of ["fmt", "lint"]) {
     for (const folder of [".claude/skills", ".agents/skills"]) assert.ok(existsSync(join(third, folder, name, "SKILL.md")), `third ${folder}/${name}`);
   }
@@ -1262,14 +1472,20 @@ test("environments-22 through a real core: a project rebound to a second working
   const fourth = gitFolder(join(dir, "fourth"));
   for (const file of ["spex.yaml", "spex.lock"]) cpSync(join(first, file), join(fourth, file));
   await makeRelease(join(fourth, "tools", "tidy"), {
-    format: 2, org: "acme", name: "tidy", version: "0.2.0",
-    artifacts: { tidy: { kind: "skill", language: "en" } },
-  }, { "skills/en/tidy/SKILL.md": skill("tidy", "Tidy up.") });
+    format: 3, org: "acme", name: "tidy", version: "0.2.0",
+    main: ["skills/tidy"],
+  }, { "skills/tidy/SKILL.md": skill("tidy", "Tidy up.") });
   mark = client.mark();
   await client.expectOk("project.rebind", { projectId: key, path: fourth });
   const elsewhere = await client.environment(key, mark, (state) => state.busy === null && state.stale !== null);
   assert.equal(elsewhere.unexported, undefined);
   assert.equal(existsSync(join(fourth, ".claude", "skills", "fmt")), false);
+
+  // A registry choice cannot advance a lock stale only at a path source (core-service-144).
+  const locked = readFileSync(join(fourth, "spex.lock"), "utf8");
+  assert.equal(parseLock(locked).requests, requestsDigest(readFileSync(join(fourth, "spex.yaml"), "utf8")));
+  await client.expectOk("environment.registry.set", { repository: key, origin: "https://packages.example" });
+  assert.equal(readFileSync(join(fourth, "spex.lock"), "utf8"), locked);
 });
 
 // ---------------------------------------------------------------------------
@@ -1306,9 +1522,9 @@ test("environments-33 through real cores: a skill the global environment request
 
   const skill = (text: string): string => `---\nname: notes\ndescription: Keeps my notes.\n---\n\n${text}\n`;
   await makeRelease(join(cloneA, "mine", "notes"), {
-    format: 2, org: OWN, name: "notes", version: "0.1.0", description: "My notes", license: "Apache-2.0",
-    artifacts: { notes: { kind: "skill", language: "en" } },
-  }, { "skills/en/notes/SKILL.md": skill("Write it down.") });
+    format: 3, org: OWN, name: "notes", version: "0.1.0", description: "My notes", license: "Apache-2.0",
+    main: ["skills/notes"],
+  }, { "skills/notes/SKILL.md": skill("Write it down.") });
   const holds = (state: EnvironmentState): boolean => state.packages.some((pkg) => pkg.name === `${OWN}/notes` && pkg.installed);
   const settled = async (client: typeof a.client, check: (state: EnvironmentState) => boolean): Promise<EnvironmentState> => {
     const start = Date.now();
@@ -1326,30 +1542,30 @@ test("environments-33 through real cores: a skill the global environment request
   const state = await settled(a.client, holds);
   assert.equal(state.pathRoot, cloneA, "global paths are relative to the global records repository [environments-2]");
   const lock = parseYaml(readFileSync(join(cloneA, "spex.lock"), "utf8")) as Lock;
-  assert.deepEqual(lock.packages[`${OWN}/notes`]?.source, { path: "mine/notes", version: "0.1.0", dependencies: {}, requires: {} });
+  assert.deepEqual(lock.packages[`${OWN}/notes`]?.source, { path: "mine/notes", version: "0.1.0", dependencies: {} });
   assert.deepEqual(lock.packages[`${OWN}/notes`]?.files, []);
   for (const folder of [".claude", ".agents"]) {
     assert.equal(readFileSync(join(userA, folder, "skills", "notes", "SKILL.md"), "utf8"), skill("Write it down."), folder);
   }
   // Edited in place: the next export carries the edit.
-  writeFileSync(join(cloneA, "mine", "notes", "skills", "en", "notes", "SKILL.md"), skill("Write it down, then read it back."));
+  writeFileSync(join(cloneA, "mine", "notes", "skills", "notes", "SKILL.md"), skill("Write it down, then read it back."));
   await a.client.expectOk("environment.install", { repository: ownKey });
   await until(() => readFileSync(join(userA, ".agents", "skills", "notes", "SKILL.md"), "utf8") === skill("Write it down, then read it back."), 60_000, "the edit exported");
   assert.equal(readFileSync(join(userA, ".claude", "skills", "notes", "SKILL.md"), "utf8"), skill("Write it down, then read it back."));
   // Publishing by its name reads the same folder, its request's path
   // (environments-10).
   const preview = await a.client.expectOk("environment.publish", { repository: ownKey, name: `${OWN}/notes`, dryRun: true });
-  assert.deepEqual(preview.preview, { instance: { origin: "https://spex.sublang.ai", name: "spex.sublang.ai" }, name: `${OWN}/notes`, version: "0.1.0", checksum: preview.preview?.checksum, orgVerified: false, files: ["meta.yaml", "skills/en/notes/SKILL.md"] });
+  assert.deepEqual(preview.preview, { instance: { origin: "https://spex.sublang.ai", name: "spex.sublang.ai" }, name: `${OWN}/notes`, version: "0.1.0", checksum: preview.preview?.checksum, orgVerified: false, files: ["meta.yaml", "skills/notes/SKILL.md"] });
 
   // A file added later that the sync would drop fails the next install
   // before anything is installed: the state names it, and the exports
   // stay as the last install left them (environments-32).
-  const helper = join(cloneA, "mine", "notes", "skills", "en", "notes", "helper.bak");
+  const helper = join(cloneA, "mine", "notes", "skills", "notes", "helper.bak");
   writeFileSync(helper, "a backup the sync drops");
   await a.client.expectOk("environment.install", { repository: ownKey });
   const failed = await settled(a.client, (s) => s.error !== null);
   // Said as when the package was added, with what to do.
-  assert.match(failed.error!, /^mine\/notes holds mine\/notes\/skills\/en\/notes\/helper\.bak, which Git ignores in your Personal records, so it would not sync — remove it, or pick another folder$/, "[environments-32] the install refuses the folder [environments-14]");
+  assert.match(failed.error!, /^mine\/notes holds mine\/notes\/skills\/notes\/helper\.bak, which Git ignores in your Personal records, so it would not sync — remove it, or pick another folder$/, "[environments-32] the install refuses the folder [environments-14]");
   for (const folder of [".claude", ".agents"]) assert.equal(existsSync(join(userA, folder, "skills", "notes", "helper.bak")), false, `[environments-32] ${folder}: nothing of it exported`);
   rmSync(helper);
   await a.client.expectOk("environment.install", { repository: ownKey });
@@ -1360,9 +1576,9 @@ test("environments-33 through real cores: a skill the global environment request
   const working = join(harness.scratch, "own-working");
   gitFolder(working);
   await makeRelease(join(working, "mine", "notes"), {
-    format: 2, org: OWN, name: "notes", version: "0.1.0", description: "My notes", license: "Apache-2.0",
-    artifacts: { notes: { kind: "skill", language: "en" } },
-  }, { "skills/en/notes/SKILL.md": skill("The working folder's copy.") });
+    format: 3, org: OWN, name: "notes", version: "0.1.0", description: "My notes", license: "Apache-2.0",
+    main: ["skills/notes"],
+  }, { "skills/notes/SKILL.md": skill("The working folder's copy.") });
   await a.client.expectOk("project.rebind", { projectId: ownKey, path: working });
   const pairedSkill = join(working, ".claude", "skills", "notes", "SKILL.md");
   await until(() => existsSync(pairedSkill), 60_000, "the pairing's export");
@@ -1373,14 +1589,14 @@ test("environments-33 through real cores: a skill the global environment request
   symlinkSync(join(cloneA, "mine", "notes"), join(cloneA, "linked"));
   const skillRelease = async (path: string, id: string, extra: Record<string, string> = {}): Promise<void> => {
     await makeRelease(join(cloneA, ...path.split("/")), {
-      format: 2, org: OWN, name: id, version: "0.1.0", artifacts: { [id]: { kind: "skill", language: "en" } },
-    }, { [`skills/en/${id}/SKILL.md`]: `---\nname: ${id}\ndescription: ${id}.\n---\n`, ...extra });
+      format: 3, org: OWN, name: id, version: "0.1.0", main: [`skills/${id}`],
+    }, { [`skills/${id}/SKILL.md`]: `---\nname: ${id}\ndescription: ${id}.\n---\n`, ...extra });
   };
-  await skillRelease("mine/scratchy", "scratchy", { "skills/en/scratchy/draft.tmp": "scratch" });
+  await skillRelease("mine/scratchy", "scratchy", { "skills/scratchy/draft.tmp": "scratch" });
   // Forced into Git, a file of an ignored family is tracked, and still
   // never shared.
-  await skillRelease("mine/forced", "forced", { "skills/en/forced/keep.tmp": "kept" });
-  harness.git(cloneA, "add", "-f", "mine/forced/skills/en/forced/keep.tmp");
+  await skillRelease("mine/forced", "forced", { "skills/forced/keep.tmp": "kept" });
+  harness.git(cloneA, "add", "-f", "mine/forced/skills/forced/keep.tmp");
   // A Git repository of its own: the folder itself, or one inside it.
   await skillRelease("mine/repo", "repo");
   harness.git(join(cloneA, "mine", "repo"), "init", "-q");
@@ -1388,8 +1604,8 @@ test("environments-33 through real cores: a skill the global environment request
   gitFolder(join(cloneA, "mine", "vendored", "vendor"));
   // A link a script left under `node_modules/`, which no release reads.
   await skillRelease("mine/linky", "linky");
-  mkdirSync(join(cloneA, "mine", "linky", "skills", "en", "linky", "node_modules", ".bin"), { recursive: true });
-  symlinkSync("../../SKILL.md", join(cloneA, "mine", "linky", "skills", "en", "linky", "node_modules", ".bin", "tool"));
+  mkdirSync(join(cloneA, "mine", "linky", "skills", "linky", "node_modules", ".bin"), { recursive: true });
+  symlinkSync("../../SKILL.md", join(cloneA, "mine", "linky", "skills", "linky", "node_modules", ".bin", "tool"));
   const requests = readFileSync(join(cloneA, "spex.yaml"));
   const kept = /is a folder Spex keeps in your Personal records — pick another folder$/;
   const refusals: [string, RegExp][] = [
@@ -1404,22 +1620,22 @@ test("environments-33 through real cores: a skill the global environment request
     ["drafts.tmp", /^drafts\.tmp is ignored by Git in your Personal records, so it would not sync — pick another folder$/],
     ["linked", /^linked is reached through a link, which your Personal records do not sync — pick the folder itself$/],
     ["mine/repo", /^mine\/repo: mine\/repo is a Git repository of its own, which your Personal records do not sync — move it out, or pick another folder$/],
-    ["mine/scratchy", /^mine\/scratchy holds mine\/scratchy\/skills\/en\/scratchy\/draft\.tmp, which Git ignores in your Personal records, so it would not sync — remove it, or pick another folder$/],
-    ["mine/forced", /^mine\/forced holds mine\/forced\/skills\/en\/forced\/keep\.tmp, which your Personal records never share — remove it, or pick another folder$/],
+    ["mine/scratchy", /^mine\/scratchy holds mine\/scratchy\/skills\/scratchy\/draft\.tmp, which Git ignores in your Personal records, so it would not sync — remove it, or pick another folder$/],
+    ["mine/forced", /^mine\/forced holds mine\/forced\/skills\/forced\/keep\.tmp, which your Personal records never share — remove it, or pick another folder$/],
     ["mine/vendored", /^mine\/vendored: mine\/vendored\/vendor is a Git repository of its own, which your Personal records do not sync/],
-    ["mine/linky", /^mine\/linky: mine\/linky\/skills\/en\/linky\/node_modules\/\.bin\/tool is a link, which your Personal records do not sync — replace it with what it links to, or pick another folder$/],
+    ["mine/linky", /^mine\/linky: mine\/linky\/skills\/linky\/node_modules\/\.bin\/tool is a link, which your Personal records do not sync — replace it with what it links to, or pick another folder$/],
   ];
   for (const [path, why] of refusals) {
     await a.client.expectError("environment.request", { repository: ownKey, name: `${OWN}/bad`, request: { kind: "path", path } }, "invalid_request", why);
     assert.ok(readFileSync(join(cloneA, "spex.yaml")).equals(requests), `${path}: spex.yaml keeps its bytes`);
   }
   rmSync(join(cloneA, "linked"));
-  harness.git(cloneA, "rm", "-q", "--cached", "mine/forced/skills/en/forced/keep.tmp");
+  harness.git(cloneA, "rm", "-q", "--cached", "mine/forced/skills/forced/keep.tmp");
   for (const folder of ["scratchy", "forced", "repo", "vendored", "linky"]) rmSync(join(cloneA, "mine", folder), { recursive: true });
 
   // A tracked file only this device's excludes match still syncs, so its
   // folder is accepted (environments-32).
-  await skillRelease("mine/logged", "logged", { "skills/en/logged/run.log": "a log kept on purpose" });
+  await skillRelease("mine/logged", "logged", { "skills/logged/run.log": "a log kept on purpose" });
   harness.git(cloneA, "add", "mine/logged");
   mkdirSync(join(cloneA, ".git", "info"), { recursive: true });
   appendFileSync(join(cloneA, ".git", "info", "exclude"), "*.log\n");
@@ -1437,10 +1653,10 @@ test("environments-33 through real cores: a skill the global environment request
   await a.client.expectOk("environment.request", { repository: ownKey, name: `${OWN}/later`, request: { kind: "path", path: "mine/later" } });
   await settled(a.client, (s) => s.error !== null && /mine\/later/.test(s.error));
   const lockBytes = readFileSync(join(cloneA, "spex.lock"));
-  await skillRelease("mine/later", "later", { "skills/en/later/draft.tmp": "scratch" });
+  await skillRelease("mine/later", "later", { "skills/later/draft.tmp": "scratch" });
   await a.client.expectOk("environment.resolve", { repository: ownKey });
   const refused = await settled(a.client, (s) => s.error !== null && /draft\.tmp/.test(s.error));
-  assert.match(refused.error!, /^mine\/later holds mine\/later\/skills\/en\/later\/draft\.tmp, which Git ignores in your Personal records, so it would not sync — remove it, or pick another folder$/, "[environments-32] the resolution refuses the folder [environments-5]");
+  assert.match(refused.error!, /^mine\/later holds mine\/later\/skills\/later\/draft\.tmp, which Git ignores in your Personal records, so it would not sync — remove it, or pick another folder$/, "[environments-32] the resolution refuses the folder [environments-5]");
   assert.ok(readFileSync(join(cloneA, "spex.lock")).equals(lockBytes), "[environments-5] spex.lock keeps its bytes");
   await a.client.expectOk("environment.remove", { repository: ownKey, name: `${OWN}/later` });
   await settled(a.client, (s) => s.error === null && !(`${OWN}/later` in s.requests) && holds(s));
@@ -1479,9 +1695,9 @@ test("environments-33: a nonignored unreadable subtree refuses request, resoluti
   const clone = clonePath(core.dataDir, key);
   const packageDir = join(clone, "mine", "notes");
   await makeRelease(packageDir, {
-    format: 2, org: OWN, name: "notes", version: "0.1.0",
-    artifacts: { notes: { kind: "skill", language: "en" } },
-  }, { "skills/en/notes/SKILL.md": "---\nname: notes\ndescription: My notes.\n---\n\nRead the notes.\n" });
+    format: 3, org: OWN, name: "notes", version: "0.1.0",
+    main: ["skills/notes"],
+  }, { "skills/notes/SKILL.md": "---\nname: notes\ndescription: My notes.\n---\n\nRead the notes.\n" });
   const hidden = join(packageDir, "node_modules");
   gitFolder(hidden);
   t.after(() => { if (existsSync(hidden)) chmodSync(hidden, 0o700); });
@@ -1558,9 +1774,9 @@ test("playbook-library-109 through real cores: a playbook in the global records 
   assert.equal((await a.client.settle("space.sync", { repository: ownKey })).sync.phase, "done");
 
   await makeRelease(join(cloneA, "mine", "walker"), {
-    format: 2, org: OWN, name: "walker", version: "0.1.0", artifacts: { walk: { kind: "playbook", language: "en" } },
-  }, { "playbooks/en/walk/walk.md": "# Walk\n\nRoles:\n\n- Walker\n", "playbooks/en/walk/walk.registry.mjs": "export default {};\n" });
-  const linked = (clone: string): string[] => ["xstate", "@sublang/playbook"].map((name) => join(clone, "mine", "walker", "playbooks", "en", "walk", "node_modules", name));
+    format: 3, org: OWN, name: "walker", version: "0.1.0", main: ["playbooks/walk"],
+  }, { "playbooks/walk/walk.md": "# Walk\n\nRoles:\n\n- Walker\n", "playbooks/walk/walk.registry.mjs": "export default {};\n" });
+  const linked = (clone: string): string[] => ["xstate", "@sublang/playbook"].map((name) => join(clone, "mine", "walker", "playbooks", "walk", "node_modules", name));
   const engineLinked = (clone: string): boolean => linked(clone).every((link) => { try { return lstatSync(link).isSymbolicLink(); } catch { return false; } });
   const anyLink = (clone: string): boolean => linked(clone).some((link) => { try { lstatSync(link); return true; } catch { return false; } });
 
@@ -1605,7 +1821,7 @@ test("playbook-library-109 through real cores: a playbook in the global records 
   const sent = await a.client.settle("space.sync", { repository: ownKey });
   assert.equal(sent.sync.phase, "done", JSON.stringify(sent.sync));
   const pushed = harness.git(bare, "ls-tree", "-r", "spex").split("\n");
-  assert.ok(pushed.some((line) => line.endsWith("\tmine/walker/playbooks/en/walk/walk.md")), "the folder is pushed");
+  assert.ok(pushed.some((line) => line.endsWith("\tmine/walker/playbooks/walk/walk.md")), "the folder is pushed");
   assert.deepEqual(pushed.filter((line) => line.startsWith("120000 ") || line.startsWith("160000 ")), [], "[playbook-library-46] no link reaches the host");
 
   // The second home installs the lock its sync brings, links the folder
@@ -1628,11 +1844,11 @@ test("environments-25: every environment command replies and refuses as its tabl
   t.after(() => registry.close());
   const skill = (name: string): string => `---\nname: ${name}\ndescription: The ${name} skill.\n---\n\nDo ${name}.\n`;
   await makeRelease(join(scratchDir("spex-env-commands-release-"), "lint"), {
-    format: 2, org: "acme", name: "lint", version: "1.2.0", description: "Lint skills", license: "Apache-2.0",
-    artifacts: { tidy: { kind: "skill", language: "en" } },
-  }, { "skills/en/tidy/SKILL.md": skill("tidy") }).then(async (releaseDir) => {
+    format: 3, org: "acme", name: "lint", version: "1.2.0", description: "Lint skills", license: "Apache-2.0",
+    main: ["skills/tidy"],
+  }, { "skills/tidy/SKILL.md": skill("tidy") }).then(async (releaseDir) => {
     const { publishRelease, RegistryClient } = await import("@sublang/spex/environment");
-    await publishRelease(new RegistryClient({ url: registry.url }), releaseDir);
+    await publishRelease(registry.publisher("acme"), releaseDir);
   });
 
   const dir = scratchDir("spex-env-commands-");
@@ -1712,9 +1928,9 @@ test("environments-25: every environment command replies and refuses as its tabl
   // nothing; a folder naming none is refused, and a request from the
   // registry names its package (environments-15).
   await makeRelease(join(working, "vendor", "tool"), {
-    format: 2, org: "acme", name: "tool", version: "0.2.0", description: "A tool", license: "Apache-2.0",
-    artifacts: { sharpen: { kind: "skill", language: "en" } },
-  }, { "skills/en/sharpen/SKILL.md": skill("sharpen") });
+    format: 3, org: "acme", name: "tool", version: "0.2.0", description: "A tool", license: "Apache-2.0",
+    main: ["skills/sharpen"],
+  }, { "skills/sharpen/SKILL.md": skill("sharpen") });
   mkdirSync(join(working, "vendor", "empty"), { recursive: true });
   const unnamed = readFileSync(join(working, "spex.yaml"), "utf8");
   assert.deepEqual(await client.expectOk("environment.request", { repository: key, request: { kind: "path", path: "vendor/tool" }, dryRun: true }),
@@ -1740,12 +1956,12 @@ test("environments-25: every environment command replies and refuses as its tabl
   // removed (environments-14, environments-12).
   registry.script.setPrivate("vault", ["vault-reader"]);
   await makeRelease(join(scratchDir("spex-env-commands-vault-"), "secrets"), {
-    format: 2, org: "vault", name: "secrets", version: "1.0.0", description: "Kept skills", license: "Apache-2.0",
-    artifacts: { keep: { kind: "skill", language: "en" } },
-  }, { "skills/en/keep/SKILL.md": skill("keep") }).then(async (releaseDir) => {
+    format: 3, org: "vault", name: "secrets", version: "1.0.0", description: "Kept skills", license: "Apache-2.0",
+    main: ["skills/keep"],
+  }, { "skills/keep/SKILL.md": skill("keep") }).then(async (releaseDir) => {
     // This test names the library's client below, so it is read anew.
     const library = await import("@sublang/spex/environment");
-    await library.publishRelease(new library.RegistryClient({ url: registry.url, token: async () => "vault-reader" }), releaseDir);
+    await library.publishRelease(registry.publisher("vault"), releaseDir);
   });
   mark = client.mark();
   await client.expectOk("environment.request", { repository: key, name: "vault/secrets", request: { kind: "registry", version: "^1.0.0" } });
@@ -1776,7 +1992,7 @@ test("environments-25: every environment command replies and refuses as its tabl
   assert.deepEqual([code?.source, code?.entry, code?.runs, code?.placedBy, code?.present], ["builtin", ["own"], true, ["own"], true]);
   assert.equal(code?.written?.own?.coder?.playerId, "dev.coder");
   assert.deepEqual([code?.bindings.coder?.playerId, code?.bindings.coder?.from], ["dev.coder", "own"]);
-  assert.ok(code?.folder?.endsWith(join("packages", "sublang", "playbooks", "playbooks", "en", "code")));
+  assert.ok(code?.folder?.endsWith(join("packages", "sublang", "playbooks", "playbooks", "code")));
   assert.ok(listed.own.some((row) => row.id === "review"));
 
   // The global records repository, which holds its environment,
@@ -1853,8 +2069,8 @@ async function startFront(hostUrl: string, registryUrl: string): Promise<{ url: 
 
 function skillRelease(org: string, name: string): { manifest: Record<string, unknown>; files: Record<string, string> } {
   return {
-    manifest: { format: 2, org, name, version: "1.0.0", description: `The ${org}/${name} spec package`, license: "Apache-2.0", artifacts: { [`${name}-skill`]: { kind: "skill", language: "en" } } },
-    files: { [`skills/en/${name}-skill/SKILL.md`]: `---\nname: ${name}-skill\ndescription: The ${name} skill\n---\n\nUse ${name}.\n` },
+    manifest: { format: 3, org, name, version: "1.0.0", description: `The ${org}/${name} spec package`, license: "Apache-2.0", main: [`skills/${name}-skill`] },
+    files: { [`skills/${name}-skill/SKILL.md`]: `---\nname: ${name}-skill\ndescription: The ${name} skill\n---\n\nUse ${name}.\n` },
   };
 }
 
@@ -1882,7 +2098,7 @@ function codeGit(folder: string, ...args: string[]): string {
 /** What the code's Git sees changed in a working folder, line by line. */
 const codeStatus = (folder: string): string[] => codeGit(folder, "status", "--porcelain", "--untracked-files=all").split("\n").filter(Boolean).sort();
 
-test("environments-21, environments-26, environments-14: a project's spex.yaml and spex.lock stand at its working folder's root and its installed files under .spex/, nothing of either in its clone, the core staging, committing and ignoring nothing outside .spex/; the environment lists as this device's while untracked, still after git add alone, and as committed once a commit holds both", { timeout: 120_000 }, async (t) => {
+test("environments-61, environments-14: a project's spex.yaml and spex.lock stand at its working folder's root and its installed files under .spex/, nothing of either in its clone, the core staging, committing and ignoring nothing outside .spex/; the environment lists as this device's while untracked, still after git add alone, and as committed once a commit holds both", { timeout: 120_000 }, async (t) => {
   const dir = scratchDir("spex-env-root-");
   const core = await startCore(dir, { hostUrl: UNREACHABLE });
   t.after(() => core.stop());
@@ -1919,7 +2135,7 @@ test("environments-21, environments-26, environments-14: a project's spex.yaml a
   assert.equal((await core.client.expectOk("environment.get", { repository: `${OWN}/${OWN}-spex` })).committed, null, "the global environment syncs with the global records");
 });
 
-test("environments-14, environments-1, environments-6, environments-41: environment.get marks what each release provides, a sibling's support not, and reads where a project's provided spec stands under specs/ from its files, its marker and the record of placed specs", { timeout: 120_000 }, async (t) => {
+test("environments-14: environment.get marks what each release provides, entries outside main as support, and reads where a project's provided spec stands under specs/ from its files, its marker and the record of placed specs", { timeout: 120_000 }, async (t) => {
   const dir = scratchDir("spex-env-provided-");
   const core = await startCore(dir, { hostUrl: UNREACHABLE });
   t.after(() => core.stop());
@@ -1931,23 +2147,18 @@ test("environments-14, environments-1, environments-6, environments-41: environm
   const own = `${OWN}/${OWN}-spex`;
   const skill = (name: string): string => `---\nname: ${name}\ndescription: The ${name} skill.\n---\n\nUse it.\n`;
   const spec = (pkg: string): string => `# ${pkg}: ${pkg}\n\n## Intent\n\nWords.\n\n## External Behavior\n\n### ${pkg}-1\n\nThe tool shall run.\n\n## Verification\n\n### ${pkg}-2\n\nWhen it runs, the suite shall assert it [[${pkg}-1](#${pkg}-1)].\n`;
-  // acme/kit: its spec the source a skill is made `from`, a skill a skill
-  // requires its peer, a source a skill requires its support.
+  // acme/kit provides its native skills; the spec and style companion
+  // remain installed support outside main.
   await makeRelease(join(working, "kits", "kit"), {
-    format: 2, org: "acme", name: "kit", version: "0.1.0",
-    artifacts: {
-      kit: { kind: "spec", language: "en" },
-      fmt: { kind: "skill", language: "en", from: "kit" },
-      lint: { kind: "skill", language: "en", requires: ["helper", "style"] },
-      helper: { kind: "skill", language: "en" },
-      style: { kind: "source", language: "en" },
-    },
+    format: 3, org: "acme", name: "kit", version: "0.1.0",
+    language: "en", main: ["skills/fmt", "skills/lint", "skills/helper", "playbooks/notes"],
   }, {
-    "specs/en/kit.md": spec("kit"),
-    "skills/en/fmt/SKILL.md": skill("fmt"),
-    "skills/en/lint/SKILL.md": skill("lint"),
-    "skills/en/helper/SKILL.md": skill("helper"),
-    "sources/en/style/SOURCE.md": "# Style\n",
+    "spec/kit.md": spec("kit"),
+    "playbooks/notes/notes.md": "# Notes\n",
+    "skills/fmt/SKILL.md": skill("fmt"),
+    "skills/lint/SKILL.md": skill("lint"),
+    "skills/helper/SKILL.md": skill("helper"),
+    "skills/lint/style.md": "# Style\n",
   });
   // acme/terms cites twice a package no environment here requests, and
   // once another, by their addresses inside a release (environments-42).
@@ -1955,9 +2166,9 @@ test("environments-14, environments-1, environments-6, environments-41: environm
   const released = { terms: spec("terms").replace("The tool shall run.", cites), rules: spec("rules") };
   for (const pkg of ["terms", "rules"] as const) {
     await makeRelease(join(working, "kits", pkg), {
-      format: 2, org: "acme", name: pkg, version: "0.1.0",
-      artifacts: { [pkg]: { kind: "spec", language: "en" } },
-    }, { [`specs/en/${pkg}.md`]: released[pkg] });
+      format: 3, org: "acme", name: pkg, version: "0.1.0",
+      language: "en", main: ["spec"],
+    }, { [`spec/${pkg}.md`]: released[pkg] });
   }
   const installed = (state: EnvironmentState, names: string[]): boolean =>
     state.busy === null && names.every((name) => state.packages.some((pkg) => pkg.name === name && pkg.installed));
@@ -1972,9 +2183,11 @@ test("environments-14, environments-1, environments-6, environments-41: environm
   // [environments-1] [environments-6] what the release provides, by id.
   const kit = await read("acme/kit");
   assert.deepEqual(Object.fromEntries(kit.artifacts.map((artifact) => [artifact.id, artifact.provided])), {
-    fmt: true, helper: true, kit: false, lint: true, style: false,
-  }, "a spec a sibling is made from, and a source a skill requires, are support; a skill a skill requires is a peer");
+    fmt: true, helper: true, lint: true, notes: true,
+  }, "main provides the native skills and leaves the spec as support");
   assert.equal(kit.placement, undefined, "[environments-14] its spec is support: no placement");
+  const sourceOnly = (await client.expectOk("environment.playbooks", { projectId: key })).project?.find((row) => row.id === "notes");
+  assert.deepEqual([sourceOnly?.present, sourceOnly?.runs, sourceOnly?.folder], [false, false, undefined]);
 
   // [environments-41] the copy the install wrote under its marker, and
   // the record vouches for, reads placed at its path, its links waiting
@@ -2034,9 +2247,9 @@ test("environments-14, environments-1, environments-6, environments-41: environm
   // specs/, places its spec as a skill: no placement under specs/.
   const ownClone = clonePath(core.dataDir, own);
   await makeRelease(join(ownClone, "mine", "notes"), {
-    format: 2, org: OWN, name: "notes", version: "0.1.0",
-    artifacts: { notes: { kind: "spec", language: "en" } },
-  }, { "specs/en/notes.md": spec("notes") });
+    format: 3, org: OWN, name: "notes", version: "0.1.0",
+    language: "en", main: ["spec"],
+  }, { "spec/notes.md": spec("notes") });
   const mark = client.mark();
   await client.expectOk("environment.request", { repository: own, name: `${OWN}/notes`, request: { kind: "path", path: "mine/notes" } });
   const ownState = await client.environment(own, mark, (state) => installed(state, [`${OWN}/notes`]));
@@ -2045,17 +2258,17 @@ test("environments-14, environments-1, environments-6, environments-41: environm
   assert.equal(notes.placement, undefined);
 });
 
-test("environments-21, environments-26, environments-7, environments-14: a working folder paired while holding a committed environment installs from it with nothing but .spex/ written; an environment the command line's install placed in a folder the app then pairs reads installed with its record, nothing rewritten; and one the app installed reads installed to the command line's library the same way", { timeout: 180_000 }, async (t) => {
+test("environments-61, environments-14: a working folder paired while holding a committed environment installs from it with nothing but .spex/ written; an environment the command line's install placed in a folder the app then pairs reads installed with its record, nothing rewritten; and one the app installed reads installed to the command line's library the same way", { timeout: 180_000 }, async (t) => {
   const registry = await startStandinRegistry({ dir: scratchDir("spex-env-cli-registry-") });
   t.after(() => registry.close());
   const kit = skillRelease("acme", "kit");
-  await publishRelease(new RegistryClient({ url: registry.url }), await makeRelease(join(scratchDir("spex-env-cli-release-"), "kit"), kit.manifest, kit.files));
+  await publishRelease(registry.publisher("acme"), await makeRelease(join(scratchDir("spex-env-cli-release-"), "kit"), kit.manifest, kit.files));
   const dir = scratchDir("spex-env-cli-");
   const core = await startCore(dir, { hostUrl: registry.url });
   t.after(() => core.stop());
   const cache = join(core.dataDir, "cache");
   const remote = new RegistryClient({ url: registry.url });
-  const text = "format: 1\npackages:\n  acme/kit:\n    version: ^1.0.0\n";
+  const text = "format: 2\npackages:\n  acme/kit:\n    version: ^1.0.0\n";
   /** A working folder holding the environment requesting acme/kit,
    * resolved as the command line resolves it. */
   const withEnvironment = async (name: string): Promise<{ folder: string; lock: Lock }> => {
@@ -2103,7 +2316,7 @@ test("environments-21, environments-26, environments-7, environments-14: a worki
   assert.deepEqual(["spex.yaml", "spex.lock"].map((file) => readFileSync(join(committed.folder, file))), files, "both files keep their bytes");
   assert.deepEqual(codeStatus(committed.folder), [], "the code's Git sees nothing changed");
   assert.equal(codeGit(committed.folder, "rev-parse", "HEAD").trim(), head);
-  assert.ok(existsSync(join(committed.folder, ".spex", "packages", "acme", "kit", "skills", "en", "kit-skill", "SKILL.md")));
+  assert.ok(existsSync(join(committed.folder, ".spex", "packages", "acme", "kit", "skills", "kit-skill", "SKILL.md")));
   assert.equal(state.committed, true, "[environments-14] committed with the code");
 
   // The command line's install — the library, no engine — places an
@@ -2132,7 +2345,7 @@ test("environments-21, environments-26, environments-7, environments-14: a worki
   assert.deepEqual(fileStamps(join(committed.folder, ".spex", "packages")), appPlaced, "and rewrites nothing");
 });
 
-test("environments-21 through a real core: the registry presents its own refreshed grant, a Git source at the host's origin installs with the brokered credential and one elsewhere with this device's Git, and a signed-out home presents none", { timeout: 240_000 }, async (t) => {
+test("environments-60 through a real core: the registry presents its own refreshed grant, a Git source at the host's origin installs with the brokered credential and one elsewhere with this device's Git, and a signed-out home presents none", { timeout: 240_000 }, async (t) => {
   const harness = createSpaceHarness();
   t.after(() => harness.dispose());
   const host = await harness.startHost();
@@ -2141,7 +2354,7 @@ test("environments-21 through a real core: the registry presents its own refresh
   const front = await startFront(host.url, registry.url);
   t.after(() => front.close());
   const tools = skillRelease("acme", "tools");
-  await publishRelease(new RegistryClient({ url: registry.url }), await makeRelease(join(harness.scratch, "tools"), tools.manifest, tools.files));
+  await publishRelease(registry.publisher("acme"), await makeRelease(join(harness.scratch, "tools"), tools.manifest, tools.files));
 
   const home = await harness.startHome("front", { project: false, env: { SPEX_HOST_URL: front.url } });
   t.after(() => home.stop());
@@ -2319,7 +2532,7 @@ test("environments-25: a request is admitted while another's resolution is held,
   t.after(() => registry.close());
   for (const name of ["slow", "lint"]) {
     const release = skillRelease("acme", name);
-    await publishRelease(new RegistryClient({ url: registry.url }), await makeRelease(join(scratchDir("spex-env-side-release-"), name), release.manifest, release.files));
+    await publishRelease(registry.publisher("acme"), await makeRelease(join(scratchDir("spex-env-side-release-"), name), release.manifest, release.files));
   }
   const held = heldFetch();
   const dir = scratchDir("spex-env-side-");
@@ -2453,17 +2666,17 @@ test("environments-25: a request is admitted while another's resolution is held,
   }
 });
 
-test("environments-21 through a real core: an install whose lock or requests changed during its held download publishes nothing and records no failure, one whose files change after its swap leaves the exports standing, a removed clone is not made again, and installed means installed as locked", { timeout: 180_000 }, async (t) => {
+test("environments-61 through a real core: an install whose lock or requests changed during its held download publishes nothing and records no failure, one whose files change after its swap leaves the exports standing, a removed clone is not made again, and installed means installed as locked", { timeout: 180_000 }, async (t) => {
   const registry = await startStandinRegistry({ dir: scratchDir("spex-env-held-registry-") });
   t.after(() => registry.close());
   const kit = (version: string, files: Record<string, string>): Promise<void> => makeRelease(join(scratchDir("spex-env-held-release-"), "kit"), {
-    format: 2, org: "acme", name: "kit", version, description: "Kit", license: "Apache-2.0",
-    artifacts: { tidy: { kind: "skill", language: "en" } },
-  }, files).then(async (releaseDir) => { await publishRelease(new RegistryClient({ url: registry.url }), releaseDir); });
+    format: 3, org: "acme", name: "kit", version, description: "Kit", license: "Apache-2.0",
+    main: ["skills/tidy"],
+  }, files).then(async (releaseDir) => { await publishRelease(registry.publisher("acme"), releaseDir); });
   const skillMd = (body: string): string => `---\nname: tidy\ndescription: The tidy skill\n---\n\n${body}\n`;
   // Each later release holds a subset of the first's file names.
-  await kit("1.0.0", { "skills/en/tidy/SKILL.md": skillMd("one"), "skills/en/tidy/notes.txt": "notes\n" });
-  for (const [version, body] of [["1.1.0", "two"], ["1.2.0", "three"], ["1.3.0", "four"], ["1.4.0", "five"], ["1.5.0", "six"], ["1.6.0", "seven"]] as const) await kit(version, { "skills/en/tidy/SKILL.md": skillMd(body) });
+  await kit("1.0.0", { "skills/tidy/SKILL.md": skillMd("one"), "skills/tidy/notes.txt": "notes\n" });
+  for (const [version, body] of [["1.1.0", "two"], ["1.2.0", "three"], ["1.3.0", "four"], ["1.4.0", "five"], ["1.5.0", "six"], ["1.6.0", "seven"]] as const) await kit(version, { "skills/tidy/SKILL.md": skillMd(body) });
   const held = heldFetch();
   const dir = scratchDir("spex-env-held-");
   const core = await startCore(dir, { hostUrl: registry.url, extra: { registryFetch: held.fetch } });
@@ -2531,7 +2744,7 @@ test("environments-21 through a real core: an install whose lock or requests cha
     held.release();
     state = await client.environment(key, mark, (current) => current.busy === null);
     assert.equal(installedVersion(), "1.0.0");
-    assert.equal(existsSync(join(root, ".spex", "packages", "acme", "kit", "skills", "en", "tidy", "SKILL.md")), true);
+    assert.equal(existsSync(join(root, ".spex", "packages", "acme", "kit", "skills", "tidy", "SKILL.md")), true);
     assert.deepEqual([kitOf(state)?.version, kitOf(state)?.installed], ["1.2.0", false]);
     assert.deepEqual(state.stale, ["spex.yaml changed"]);
     assert.equal(state.error, null, "the overtaken install records no failure; the state reads stale");
@@ -2608,15 +2821,16 @@ test("environments-21 through a real core: an install whose lock or requests cha
     assert.match(failure ?? "", /acme\/kit/, "the failed download is recorded");
     // An awaited install succeeding while spex.yaml changes after its
     // swap is refused as changed meanwhile, the earlier failure standing;
-    // its installed files and exports stand.
+    // the swapped files stay, but stale requests prevent placement.
     const requestsPath = join(root, "spex.yaml");
+    const beforeChange = exportsNow();
     const requestsChanged = afterSwap(() => writeFileSync(requestsPath, `${readFileSync(requestsPath, "utf8")}# edited after the swap\n`));
     await assert.rejects(manager.installNow(key, false, requestsChanged), (error: unknown) =>
       refusedWith("conflict")(error) && /spex\.yaml changed meanwhile; retry$/.test((error as Error).message));
     assert.deepEqual([requestsChanged.lockWritten, requestsChanged.installed], [false, true]);
     assert.equal((await client.expectOk("environment.get", { repository: key })).error, failure, "the earlier failure stands");
     assert.equal(installedVersion(), "1.5.0", "the installed files stand");
-    assert.equal(readFileSync(exported, "utf8"), skillMd("six"), "the exports stand");
+    assert.deepEqual(exportsNow(), beforeChange, "the previous exports stand, byte for byte on the same inodes");
     // A stale report on files changed since is no outcome either: a path
     // source's manifest and spex.yaml rewritten once the lock is written
     // refuse the awaited install as changed meanwhile, never with the
@@ -2722,7 +2936,7 @@ test("environments-14: an operation held while its clone moves announces its end
   const registry = await startStandinRegistry({ dir: scratchDir("spex-env-move-registry-") });
   t.after(() => registry.close());
   const release = skillRelease("acme", "slow");
-  await publishRelease(new RegistryClient({ url: registry.url }), await makeRelease(join(scratchDir("spex-env-move-release-"), "slow"), release.manifest, release.files));
+  await publishRelease(registry.publisher("acme"), await makeRelease(join(scratchDir("spex-env-move-release-"), "slow"), release.manifest, release.files));
   const held = heldFetch();
   const dir = scratchDir("spex-env-move-");
   const core = await startCore(dir, { hostUrl: registry.url, extra: { registryFetch: held.fetch } });
@@ -2962,7 +3176,7 @@ test("environments-29: instance package sources keep transport locators out of s
   assert.equal((parseYaml(requests.toString()) as { packages: Record<string, { git?: string }> }).packages["acme/toolbox"]?.git, remote);
   const lock = parseYaml(locked.toString()) as Lock;
   assert.deepEqual(lock.packages["acme/toolbox"]?.source, { git: remote, commit: harness.git(work, "rev-parse", "HEAD"), path: "pkg" });
-  assert.deepEqual(readFileSync(join(clone, ".spex/packages/acme/toolbox/skills/en/toolbox-skill/SKILL.md")), Buffer.from(release.files["skills/en/toolbox-skill/SKILL.md"]!));
+  assert.deepEqual(readFileSync(join(clone, ".spex/packages/acme/toolbox/skills/toolbox-skill/SKILL.md")), Buffer.from(release.files["skills/toolbox-skill/SKILL.md"]!));
   // HTTP users are input bytes, never part of a summary; normalization
   // affects presentation alone, including an instance URL with a user.
   for (const [uri, label] of [
@@ -3026,7 +3240,7 @@ test("environments-29: instance package sources keep transport locators out of s
   await failure("acme/toolbox", { git: remote, rev: "main", path: "pkg" });
   const failed = state!.error;
   assert.ok(failed);
-  writeFileSync(join(clone, "spex.yaml"), stringifyYaml({ format: 1, packages: { "acme/toolbox": { git: "https://example.test/new.git", rev: "main" } } }));
+  writeFileSync(join(clone, "spex.yaml"), stringifyYaml({ format: 2, packages: { "acme/toolbox": { git: "https://example.test/new.git", rev: "main" } } }));
   assert.equal((await home.client.expectOk("environment.get", { repository: own })).error, failed, "a saved failure retains its original operation source after request edits");
   // Signed out, no origin has been read: even a real denied Git
   // transport cannot expose the backing locator in its unknown state.
@@ -3079,10 +3293,10 @@ test("environments-36: terminal waits retain their own conflict beside immediate
   const registry = await startStandinRegistry({ dir: scratchDir("spex-wait-registry-") });
   t.after(() => registry.close());
   const release = await makeRelease(join(scratchDir("spex-wait-release-"), "wait-kit"), {
-    format: 2, org: "acme", name: "wait-kit", version: "1.0.0", description: "A waiting skill", license: "Apache-2.0",
-    artifacts: { "wait-kit": { kind: "skill", language: "en" } },
-  }, { "skills/en/wait-kit/SKILL.md": "---\nname: wait-kit\ndescription: A waiting skill\n---\nRead the fixture.\n" });
-  await publishRelease(new RegistryClient({ url: registry.url }), release);
+    format: 3, org: "acme", name: "wait-kit", version: "1.0.0", description: "A waiting skill", license: "Apache-2.0",
+    main: ["skills/wait-kit"],
+  }, { "skills/wait-kit/SKILL.md": "---\nname: wait-kit\ndescription: A waiting skill\n---\nRead the fixture.\n" });
+  await publishRelease(registry.publisher("acme"), release);
   const held = holdingFetch();
   const dir = scratchDir("spex-wait-core-");
   const core = await startCore(dir, { hostUrl: registry.url, extra: { registryFetch: held.fetch } });
@@ -3124,8 +3338,8 @@ test("environments-37: publication waits return their own receipt and disconnect
   const { id: key } = await core.client.expectOk("project.register", { path: working });
   // Published by name from spex-packages/<org>/<pkg>/ (environments-10).
   const folder = join(working, "spex-packages", "acme", "receipt");
-  const manifest = { format: 2, org: "acme", name: "receipt", version: "1.0.0", description: "A receipt", license: "Apache-2.0", artifacts: { receipt: { kind: "skill", language: "en" } } };
-  await makeRelease(folder, manifest, { "skills/en/receipt/SKILL.md": "---\nname: receipt\ndescription: A receipt\n---\nRead the fixture.\n" });
+  const manifest = { format: 3, org: "acme", name: "receipt", version: "1.0.0", description: "A receipt", license: "Apache-2.0", main: ["skills/receipt"] };
+  await makeRelease(folder, manifest, { "skills/receipt/SKILL.md": "---\nname: receipt\ndescription: A receipt\n---\nRead the fixture.\n" });
   const preview = await core.client.expectOk("environment.publish", { repository: key, name: "acme/receipt", dryRun: true });
   assert.equal(preview.preview?.instance.origin, registry.url);
   assert.ok(preview.preview?.instance.name);
@@ -3265,7 +3479,7 @@ test("id-only authoring publishes explicit metadata snapshots without renaming l
   const draft = { id: "triage", instance: created.instance! };
   await core.client.expectOk("draft.send", { projectId: key, draftId: draft.id, instance: draft.instance, text: "I want a playbook that triages new issues." });
   await until(() => core.client.messages.some((m) => m.type === "draft.state" && m.draft.id === "triage" && m.draft.state === "compiled" && m.draft.activity === "idle"), 120_000, "id-only author's successful compile");
-  const source = join(folder, "playbooks", "en", "triage", "triage.md");
+  const source = join(folder, "playbooks", "triage", "triage.md");
   const files = (await readRelease(folder)).files.map((file) => join(folder, file.path));
   const unchanged = [...files, join(working, "spex.yaml"), join(working, "spex.lock")];
   const before = unchanged.map((file) => readFileSync(file));
@@ -3311,7 +3525,7 @@ test("id-only authoring publishes explicit metadata snapshots without renaming l
   const release = await client.version("workshop/triage", "0.1.0");
   assert.equal(release.org, "workshop");
   assert.equal(release.license, "MIT");
-  assert.equal(release.files?.find((file) => file.path === "playbooks/en/triage/triage.md")?.sha256, sha256Hex(sourceBefore), "[environments-10] upload uses the validated capture");
+  assert.equal(release.files?.find((file) => file.path === "playbooks/triage/triage.md")?.sha256, sha256Hex(sourceBefore), "[environments-10] upload uses the validated capture");
   writeFileSync(source, sourceBefore);
   assert.deepEqual(unchanged.map((file) => readFileSync(file)), before, "publication preserves local package identity and source");
   await core.client.expectError("environment.publish", { ...request, publication: { org: "workshop", license: "Apache-2.0" }, wait: true }, "invalid_request", /already/);
@@ -3333,7 +3547,7 @@ for (const failDownload of [false, true]) {
     const dir = scratchDir("spex-env-progress-refresh-");
     const registry = await startStandinRegistry({ dir: join(dir, "registry") });
     const kit = skillRelease("acme", "refresh-kit");
-    await publishRelease(new RegistryClient({ url: registry.url }), await makeRelease(join(dir, "release"), kit.manifest, kit.files));
+    await publishRelease(registry.publisher("acme"), await makeRelease(join(dir, "release"), kit.manifest, kit.files));
     let refuse = failDownload;
     let downloads = 0;
     const archivePath = "/api/v1/packages/acme/refresh-kit/1.0.0/download";

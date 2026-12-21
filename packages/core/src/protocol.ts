@@ -85,7 +85,6 @@ export const environmentRequestSchema = z.union([
   z.object({ kind: z.literal("path"), path: z.string().min(1) }),
   z.object({ kind: z.literal("git"), git: z.string().min(1), rev: z.string().min(1), path: z.string().min(1).optional() }),
 ]).and(z.object({
-  select: z.array(z.object({ artifact: z.string().min(1), language: z.string().min(1).optional() }).strict()).optional(),
   alias: z.record(z.string(), z.string()).optional(),
 }));
 /** A canonical lowercase UUID, the identity of an intent (storage-4). */
@@ -408,6 +407,8 @@ export interface EnvironmentState {
   busy: "resolving" | "installing" | "publishing" | null;
   /** The last operation's failure, phrased for the reader; null when none. */
   error: string | null;
+  /** Only the global environment refused for earlier inputs can be reset. */
+  resetAvailable?: boolean;
   /** The registry packages that failure's registry refused — answering
    * not found, unauthenticated or forbidden, as for want of a grant
    * (environments-12) — present only while that failure stands. */
@@ -448,13 +449,13 @@ export type EnvironmentRequest = (
   | { kind: "registry"; version: string }
   | { kind: "path"; path: string }
   | { kind: "git"; git: string; rev: string; path?: string }
-) & { select?: { artifact: string; language?: string }[]; alias?: Record<string, string> };
+) & { alias?: Record<string, string> };
 /** Display-only sources: a Git label is never accepted as a command locator. */
 export type EnvironmentRequestSummary = Readonly<(
   | { kind: "registry"; version: string }
   | { kind: "path"; path: string }
   | { kind: "git"; repository: string; rev: string; path?: string }
-) & { select?: readonly { artifact: string; language?: string }[]; alias?: Readonly<Record<string, string>> }>;
+) & { alias?: Readonly<Record<string, string>> }>;
 export interface EnvironmentPackage {
   name: string;
   version: string | null;
@@ -466,12 +467,7 @@ export interface EnvironmentPackage {
     kind: "source" | "spec" | "skill" | "playbook" | "applet";
     language: string | null;
     fallback: boolean;
-    /** The release provides it — its `provides` absent or listing its
-     * kind, no sibling naming it in `from` and no sibling of another kind
-     * naming it in `requires` (environments-1); one not provided is its
-     * sibling's support, installed and placed nowhere (environments-6).
-     * True for every artifact while the package's manifest is not here
-     * to read. */
+    /** Format 3 lists only the public entries of main. */
     provided: boolean;
   }[];
   exports: { name: string; artifact: string }[];
@@ -1470,6 +1466,7 @@ export const commandSchema = z.discriminatedUnion("type", [
   // lock, installs and exports; long commands reply `accepted` at once and
   // report through `environment.state`.
   z.object({ type: z.literal("environment.get"), id, repository: repositoryKeySchema }).strict(),
+  z.object({ type: z.literal("environment.reset"), id, repository: repositoryKeySchema }).strict(),
   /** `name` may be left out of a request by path, which takes the name
    * its folder's `meta.yaml` gives; `dryRun` runs the refusals and
    * replies the name and version the request would take, writing
@@ -1736,6 +1733,7 @@ export interface CommandResults {
   /** The choice after the write, as `language.state` carries it. */
   "language.set": { language: Language | null };
   "environment.get": EnvironmentState;
+  "environment.reset": { accepted: true };
   "environment.request":
     | { accepted: true; preview?: RequestPreview; completed?: never }
     | { completed: true; accepted?: never; preview?: never };
@@ -1755,6 +1753,9 @@ export interface CommandResults {
      * playbook no environment places (playbook-library-2), each with
      * the specific failure. */
     invalid?: InvalidPlaybookEntry[];
+    /** Written entries whose placement a refused lookup leaves unknown.
+     * Their configuration has not been shown to be invalid. */
+    refused?: { config: "project" | "own"; playbook: string; reason: string }[];
   };
   "registry.get": RegistryState;
   "registry.signin.start": CommandResults["space.signin.start"];
@@ -1927,6 +1928,8 @@ export interface DraftInfo {
    * reason (playbook-library-70). Every command but delete refuses
    * while it stands, and the workspace shows it in place of the thread. */
   diagnostic?: string;
+  /** The package needs migration. The session's conversation remains readable. */
+  migrationRequired?: string;
   compile?: DraftCompileInfo;
   /** Consecutive failed compiles with no Boss message between. */
   failures: number;
@@ -2122,6 +2125,8 @@ export interface SpecGuardChecked {
   model: SpecGuardCheckedState;
   /** The code the guard passed on. */
   code: SpecGuardCheckedState;
+  /** The kept faults checked against that model and code. */
+  faults: SpecGuardCheckedState;
   /** The versions of Spex, TLC and the proof system the record names
    * for its model part; null where it holds none. */
   versions: { spex: string; tlc: string; proofs: string } | null;

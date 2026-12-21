@@ -414,15 +414,15 @@ export function DraftConversation({
     if (error) setAborting(false);
   }, [error]);
 
-  // What holds Send: an unreadable draft (playbook-library-70), else an
-  // agent that is not ready (playbook-library-55).
+  // Send needs a readable draft, a compatible package (playbook-library-70)
+  // and a ready agent (playbook-library-55).
   // What the adapter itself requires is the core's own sentence.
   const requirement = draft.diagnostic
     ? i18n._("Unreadable draft — delete it, or repair the file and restart Spex")
-    : draft.ready === false
+    : draft.migrationRequired ?? (draft.ready === false
       ? (readinessOf(draft.agent.adapter)?.requirement ??
         i18n._("{adapter} is not ready — check Settings", { adapter: draft.agent.adapter }))
-      : undefined;
+      : undefined);
   const busyKind = turnRunning ? "reply" : compiling ? "compile" : undefined;
   const placeholder = !connected
     ? i18n._({ id: "Connecting…", comment: "the page is reaching for the core" })
@@ -447,10 +447,8 @@ export function DraftConversation({
   }
 
   const shown = entries.slice(-windowSize);
-  // The scoped diagnostic stands in the thread's place: the core's,
-  // for a damaged record or transcript, else the open's own failure
-  // (playbook-library-62).
-  const diagnostic = draft.diagnostic ?? draftView?.loadError;
+  // Migration guidance leaves a readable thread in place (playbook-library-62).
+  const diagnostic = draft.diagnostic ?? draftView?.loadError ?? draft.migrationRequired;
   const owner = draftMediaOwner(draft);
   const empty =
     entries.length === 0 && !draftView?.loading && !diagnostic && !turnRunning;

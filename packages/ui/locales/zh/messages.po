@@ -1808,7 +1808,7 @@ msgstr "检查智能体就绪状态"
 msgid "Check browser"
 msgstr "检查浏览器"
 
-#. a guard's check: its check record holds of its model and its code as they stand
+#. a guard's check: the model, code and kept faults all match the check record
 #: src/lib/spec-view-model.ts
 msgid "checked"
 msgstr "已检查"
@@ -4017,6 +4017,16 @@ msgstr "保存在 {space}"
 msgid "kept faults"
 msgstr "留存缺陷"
 
+#. a guard's check: its model and code match but its kept faults changed
+#: src/lib/spec-view-model.ts
+msgid "kept faults changed since check"
+msgstr "检查后留存缺陷已改"
+
+#. a guard's check: the record covers the model and code but omits the kept faults
+#: src/lib/spec-view-model.ts
+msgid "kept faults not checked"
+msgstr "留存缺陷未检查"
+
 #: src/components/SettingsSurface.tsx
 msgid "Keyboard shortcuts"
 msgstr "键盘快捷键"
@@ -5893,6 +5903,11 @@ msgstr "移除中…"
 msgid "Replace the source with pasted text or a file"
 msgstr "用粘贴的文本或文件替换源文"
 
+#. the consequence of resetting an earlier-format global environment to the shipped built-in playbooks
+#: src/components/EnvironmentSection.tsx
+msgid "Replaces all global package requests and the lock."
+msgstr "将替换所有全局规约包请求及锁定文件。"
+
 #: src/components/DraftSourceTab.tsx
 msgid "Replaces the playbook's source"
 msgstr "替换规程的源文"
@@ -5944,6 +5959,11 @@ msgstr "请求工具审批：{tool} — {reason}"
 #: src/components/EnvironmentSection.tsx
 msgid "Required by {packages}"
 msgstr "{packages} 依赖它"
+
+#. explicitly replace eligible earlier-format global package requests and lock with the playbooks shipped by the app
+#: src/components/EnvironmentSection.tsx
+msgid "Reset to built-in playbooks"
+msgstr "重置为内置规程"
 
 #: src/components/ProjectGroup.tsx
 msgid "Resize History"

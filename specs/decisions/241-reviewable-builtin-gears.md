@@ -7,7 +7,7 @@
 
 Accepted (2026-11-16) on the owner's direction to release the latest built-in GEARS and select the app's shipped release automatically, revised (2026-12-17).
 Amends [DR-104](104-spec-package-format-and-client-environments.md), [DR-165](165-one-package-manager-hosted-by-the-cli-and-the-app.md), [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md).
-Amended by [DR-262](262-qualify-playbook-21-before-adoption.md).
+Amended by [DR-262](262-qualify-playbook-21-before-adoption.md), [DR-267](267-adopting-spec-package-format-3.md).
 
 ## Context
 
@@ -41,15 +41,17 @@ The floors move together where changing one alone would break the shared install
 - The authoring preamble follows the installed compiler: it says the runtime relays every Boss exchange to every later role of the run, and has a behavior name a later role as receiving the exchange only where that role's step must carry the answer in its own data.
 - Runtime-derived fixtures — machine graphs, parked failures, and a browser journey whose scripted failure parks a run advertising real actions — are re-captured from the installed release and a real core with substitute agents.
 - A release that changes the shared session or ledger format is a coordinated upgrade: every older writer sharing the home stops, and the home is snapshotted, before the first new writer saves.
-- An adoption recompiles no user artifact and rewrites no installed registry, environment lock or saved session; an authoring session's Compile re-links a playbook against the supplied engine.
+- A runtime upgrade leaves saved sessions and user-compiled registries alone.
+  Compile re-links an authored playbook against the supplied engine.
 
 ### The shipped built-ins
 
 - The built-in playbooks stage as `sublang/playbooks` at the installed Playbook's version from the published Playbook package.
-- At startup, the app advances an existing registry request for `sublang/playbooks` in the global environment to a caret on the verified release it ships and selects that release, keeping a request or locked release already newer and leaving an equal locked release unchanged.
+- At startup, the app advances a compatible existing registry request for `sublang/playbooks` in the global environment to a caret on the verified release it ships and selects that release, keeping a request or locked release already newer and leaving an equal locked release unchanged.
 - This selection follows the app's shipped release, not the registry's latest release, and preserves other packages' requests and locked resolutions.
 - Removal stands; path and Git sources and project environments retain their explicit selections.
-- The upgrade preserves artifact selections and aliases, requires a compatible retained dependency graph and leaves stale or incompatible inputs to normal resolution under [[environments-11](../packages/environments.md#environments-11)].
+- The upgrade requires a compatible retained dependency graph and collision-free public names [[environments-11](../packages/environments.md#environments-11)].
+  Earlier-format inputs await an explicit choice under [DR-267](267-adopting-spec-package-format-3.md).
 
 Considered and declined:
 
@@ -58,7 +60,7 @@ Considered and declined:
 
 ## Consequences
 
-- An app upgrade delivers its verified built-in GEARS to existing global installations, and new full compilations emit the same reviewable form.
+- An app upgrade delivers its verified built-in GEARS to compatible global installations, and new full compilations emit the same reviewable form.
 - Projects and explicit source overrides keep their selected releases, and an older app does not downgrade a newer global selection.
 - A runtime fix reaches Spex by raising a floor, and a new runtime failure code or Boss-facing line needs no Spex copy to stay in step.
 - Homes sharing a store with the Playbook CLI stop every older writer before the first new one runs.

@@ -1808,7 +1808,7 @@ msgstr "Check agent readiness"
 msgid "Check browser"
 msgstr "Check browser"
 
-#. a guard's check: its check record holds of its model and its code as they stand
+#. a guard's check: the model, code and kept faults all match the check record
 #: src/lib/spec-view-model.ts
 msgid "checked"
 msgstr "checked"
@@ -4017,6 +4017,16 @@ msgstr "kept at {space}"
 msgid "kept faults"
 msgstr "kept faults"
 
+#. a guard's check: its model and code match but its kept faults changed
+#: src/lib/spec-view-model.ts
+msgid "kept faults changed since check"
+msgstr "kept faults changed since check"
+
+#. a guard's check: the record covers the model and code but omits the kept faults
+#: src/lib/spec-view-model.ts
+msgid "kept faults not checked"
+msgstr "kept faults not checked"
+
 #: src/components/SettingsSurface.tsx
 msgid "Keyboard shortcuts"
 msgstr "Keyboard shortcuts"
@@ -5893,6 +5903,11 @@ msgstr "Removing…"
 msgid "Replace the source with pasted text or a file"
 msgstr "Replace the source with pasted text or a file"
 
+#. the consequence of resetting an earlier-format global environment to the shipped built-in playbooks
+#: src/components/EnvironmentSection.tsx
+msgid "Replaces all global package requests and the lock."
+msgstr "Replaces all global package requests and the lock."
+
 #: src/components/DraftSourceTab.tsx
 msgid "Replaces the playbook's source"
 msgstr "Replaces the playbook's source"
@@ -5944,6 +5959,11 @@ msgstr "Requested tool approval: {tool} — {reason}"
 #: src/components/EnvironmentSection.tsx
 msgid "Required by {packages}"
 msgstr "Required by {packages}"
+
+#. explicitly replace eligible earlier-format global package requests and lock with the playbooks shipped by the app
+#: src/components/EnvironmentSection.tsx
+msgid "Reset to built-in playbooks"
+msgstr "Reset to built-in playbooks"
 
 #: src/components/ProjectGroup.tsx
 msgid "Resize History"

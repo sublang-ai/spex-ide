@@ -650,7 +650,7 @@ test("git-host-4: a refusal reported from outside the client signs the device ou
     const kept: StoredCredential = { access: "spexa_other", accessExpiresAt: 1, refresh: "spexr_other" };
     assert.equal(other.replace(null, kept), true);
     await browserSignIn(t.client);
-    const presented = await store.read();
+    const presented = await t.client.accessCredential();
     assert.ok(presented);
 
     // A refresh meanwhile: the refusal of the pair it replaced removes
@@ -660,13 +660,13 @@ test("git-host-4: a refusal reported from outside the client signs the device ou
     skew.ms = 0;
     const refreshed = await store.read();
     assert.ok(refreshed && refreshed.access !== presented.access, "the pair was refreshed");
-    assert.equal(await t.client.signOutRefused(presented.access), false);
+    assert.equal(await t.client.signOutRefused(presented), false);
     assert.ok(samePair(await store.read(), refreshed), "the refreshed pair stays");
     assert.deepEqual(t.signedOut, [], "nothing is signed out");
 
     // The stored pair refused: removed and signed out in one step, said
     // once, another host's pair kept.
-    assert.equal(await t.client.signOutRefused(refreshed.access), true);
+    assert.equal(await t.client.signOutRefused(refreshed), true);
     assert.equal(await store.read(), null);
     assert.equal(await t.client.signedIn(), false);
     assert.deepEqual(t.signedOut, ["reauth"]);
@@ -674,10 +674,10 @@ test("git-host-4: a refusal reported from outside the client signs the device ou
 
     // A sign-out meanwhile, then a sign-in meanwhile: the refusal of the
     // pair gone removes and signs out nothing, the new pair staying.
-    assert.equal(await t.client.signOutRefused(refreshed.access), false);
+    assert.equal(await t.client.signOutRefused(refreshed), false);
     await browserSignIn(t.client);
     const signedIn = await store.read();
-    assert.equal(await t.client.signOutRefused(refreshed.access), false);
+    assert.equal(await t.client.signOutRefused(refreshed), false);
     assert.ok(samePair(await store.read(), signedIn), "the newer sign-in's pair stays");
     assert.deepEqual(t.signedOut, ["reauth"], "said once");
   } finally {

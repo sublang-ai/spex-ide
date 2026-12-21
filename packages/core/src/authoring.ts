@@ -33,8 +33,7 @@ import { stripLeadingComments } from "./artifacts.js";
 import { ArtifactFolderBusy, compilePlaybook, compilerAgentOf, unpackedPath, type CompileResult, type CompilerAgent, type LineSpawner, type ToolchainRuntime } from "./compile.js";
 import { subagentTuningOf, type ComposedConfig, type ResolvedAgent } from "./config.js";
 import { parseDirectives, type MalformedBlock } from "./directives.js";
-import { DEFAULT_AUTHORING_LANGUAGE, DraftChangedError, DraftStore, legacyInstance, type NewPackageFields, type StoredDraft, type StoredDraftCompile } from "./drafts.js";
-import { parseManifestText } from "@sublang/spex/environment";
+import { DraftChangedError, DraftStore, authoringPackage, legacyInstance, sessionLanguage, type NewPackageFields, type StoredDraft, type StoredDraftCompile } from "./drafts.js";
 import { i18n } from "./i18n.js";
 import type { ApplicationMedia, AssetPlace } from "./media.js";
 import type {
@@ -118,8 +117,8 @@ export interface AuthorManagerOptions {
    * holds; a new session never takes one (playbook-library-51). */
   reservedIds: (projectId: string) => string[];
   /** The home's interface language as the core resolves it for its own
-   * prose (core-service-108): a new session's language where neither
-   * its package nor its project names one (playbook-library-70). */
+   * prose (core-service-108): a new session's language where its
+   * project names none (playbook-library-70). */
   homeLanguage: () => string;
   /** Whether a session's playbook is added: its environment requests the
    * session's spec package by path (playbook-library-69). */
@@ -679,8 +678,8 @@ export class AuthorManager {
     const id = draft.id;
     const live = this.liveOf(draft.instance);
     // The transcript's state is part of the draft's, read as it stands.
-    const damaged = this.transcriptDamage(id)?.message;
     const dir = this.drafts.draftDir(id);
+    const damaged = this.transcriptDamage(id)?.message;
     const dirExists = dir !== null && existsSync(dir);
     const source = dirExists ? this.drafts.readSource(id) : undefined;
     const activity = this.activity(id, draft.instance);
@@ -705,7 +704,7 @@ export class AuthorManager {
       createdAt: draft.createdAt,
       touchedAt: draft.touchedAt,
       firstLine: source ? titleOf(source.markdown) : null,
-      ...this.packageFields(id, draft.package, draft.language ?? DEFAULT_AUTHORING_LANGUAGE, dir),
+      ...this.packageFields(id, draft.package, dir),
       ...(dirExists ? {} : { sourceMissing: true }),
       added,
       activity,
@@ -725,21 +724,15 @@ export class AuthorManager {
 
   /** Where the session's spec package stands (playbook-library-52,
    * -56, -70): its name as its manifest gives it, its folder and its
-   * source, in the session's language, relative to the working folder. */
-  private packageFields(id: string, packagePath: string, language: string, dir: string | null): Pick<DraftInfo, "package" | "packageLicense" | "packagePath" | "sourcePath"> {
-    let name: string | undefined;
-    let license: string | undefined;
-    if (dir !== null) {
-      try {
-        const manifest = parseManifestText(readFileSync(join(dir, "meta.yaml"), "utf8")).manifest;
-        if (manifest) { name = `${manifest.org}/${manifest.name}`; license = manifest.license; }
-      } catch { /* a folder without a readable manifest names none */ }
-    }
+   * source relative to the working folder. */
+  private packageFields(id: string, packagePath: string, dir: string | null): Pick<DraftInfo, "package" | "packageLicense" | "packagePath" | "sourcePath" | "migrationRequired"> {
+    const { manifest, reason } = authoringPackage(dir);
     return {
-      ...(name ? { package: name } : {}),
-      ...(license !== undefined ? { packageLicense: license } : {}),
+      ...(reason ? { migrationRequired: reason } : {}),
+      ...(manifest ? { package: `${manifest.org}/${manifest.name}` } : {}),
+      ...(manifest?.license !== undefined ? { packageLicense: manifest.license } : {}),
       packagePath,
-      sourcePath: [packagePath, "playbooks", language, id, `${id}.md`].join("/"),
+      sourcePath: [packagePath, "playbooks", id, `${id}.md`].join("/"),
     };
   }
 
@@ -769,7 +762,7 @@ export class AuthorManager {
       createdAt: at,
       touchedAt: at,
       firstLine: source ? titleOf(source.markdown) : null,
-      ...this.packageFields(id, this.drafts.packagePath(id), this.drafts.language(id), dir),
+      ...this.packageFields(id, this.drafts.packagePath(id), dir),
       ...(dirExists ? {} : { sourceMissing: true }),
       added: this.options.added(id),
       activity: this.activity(id),
@@ -821,6 +814,8 @@ export class AuthorManager {
 
   /** A damaged transcript blocks the draft (playbook-library-70). */
   private assertReadable(id: string): void {
+    const { reason } = authoringPackage(this.drafts.draftDir(id));
+    if (reason) throw new CoreError("invalid_request", reason);
     const damaged = this.transcriptDamage(id)?.message;
     if (damaged) {
       throw new CoreError(
@@ -1125,7 +1120,7 @@ export class AuthorManager {
     }
     const packagePath = this.drafts.packagePath(id);
     const roles = draft.compile.roles;
-    const libraryDir = join(packageDir, "playbooks", draft.language ?? DEFAULT_AUTHORING_LANGUAGE);
+    const libraryDir = join(packageDir, "playbooks");
     let result: CompileResult;
     try {
       // The repackaging is the one job writing the folder
@@ -1681,8 +1676,8 @@ export class AuthorManager {
   }
 
   private preamble(id: string, draft: StoredDraft, resolved: ResolvedAuthorAgent): string {
-    const language = draft.language ?? DEFAULT_AUTHORING_LANGUAGE;
-    const sourcePath = this.drafts.sourcePath(id) ?? join(draft.package, "playbooks", language, id, `${id}.md`);
+    const language = sessionLanguage(draft);
+    const sourcePath = this.drafts.sourcePath(id) ?? join(draft.package, "playbooks", id, `${id}.md`);
     const packageDir = this.drafts.draftDir(id) ?? draft.package;
     const documents = authoringDocuments();
     const width = Math.max(...documents.map((document) => document.path.length)) + 2;
@@ -1698,7 +1693,7 @@ export class AuthorManager {
       `You are helping the Boss write a Spex playbook: a markdown source the slc compiler turns into a state machine that coordinates agents. It is the playbook artifact of a spec package under development at ${packageDir}. Write and edit exactly one file — ${sourcePath} — with your file tools, and, where it helps, the \`description\` line of ${join(packageDir, "meta.yaml")}; nothing else. Never run slc, git, or npm; Spex compiles when asked.`,
       // The session's language (playbook-library-70): the source's own
       // text is the team's; the words slc recognizes literally stay its.
-      `Write the playbook in ${languageName(language)} (\`${language}\`), the language of its spec package: its title, its prose, and every prompt a player reads.`,
+      `Write the playbook in ${languageName(language)} (\`${language}\`). Use this language for its title, prose and every prompt a player reads.`,
       ...(isEnglish(language) ? [] : [KEEP_ENGLISH]),
       "",
       "What a source is (read the documents below before writing anything non-trivial):",
@@ -1785,10 +1780,10 @@ export class AuthorManager {
    */
   beginCompile(id: string, instance: string, by: "boss" | "agent"): { ok: true; done: Promise<CompileSettled> } | { ok: false; code: CoreError["code"]; message: string } {
     const live = this.liveOf(instance);
-    const damaged = this.transcriptDamage(id)?.message;
+    const packageDir = this.drafts.draftDir(id);
+    const damaged = this.transcriptDamage(id)?.message ?? authoringPackage(packageDir).reason;
     if (damaged) return { ok: false, code: "invalid_request", message: damaged };
     const sourcePath = this.drafts.sourcePath(id);
-    const packageDir = this.drafts.draftDir(id);
     if (sourcePath === null || packageDir === null || !existsSync(sourcePath)) {
       return {
         ok: false,
@@ -1815,7 +1810,7 @@ export class AuthorManager {
         roles: [],
         command: id,
         intent: "(draft)",
-        libraryDir: join(packageDir, "playbooks", this.drafts.language(id)),
+        libraryDir: join(packageDir, "playbooks"),
         // Pass the current agent environment to the compiler (core-service-155).
         env: this.options.agentEnv?.() ?? this.options.env,
         // Once admitted: the marker, the config as its files stand, and

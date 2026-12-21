@@ -8,7 +8,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeRelease } from "@sublang/spex-core/testing";
-import { HOST_LOGIN, addPackages, expect, open, packageRow, packageSource, packagesSection, pickPersonalSpace, playbooksSurface, projectTab, signInCore, signInRegistryCore, selectRegistryCore, test } from "../src/harness";
+import { HOST_LOGIN, SECOND_HOST_NAME, addPackages, expect, open, packageRow, packageSource, packagesSection, pickPersonalSpace, playbooksSurface, projectTab, signInCore, signInRegistryCore, selectRegistryCore, test } from "../src/harness";
 
 test.use({ appOptions: { project: true, signedIn: true, host: { registry: true, second: { registry: true } } } });
 
@@ -31,9 +31,9 @@ test("playbook-library-117: install a private known package with explicit requir
     const path = `spex-packages/${namespace}/${pkg}`;
     const artifact = pkg === "notes" ? "note-reader" : "unreadable-reader";
     await makeRelease(join(app.projectDir, path), {
-      format: 2, org: namespace, name: pkg, version, description: "Notes package", license: "MIT",
-      artifacts: { [artifact]: { kind: "skill", language: "en" } },
-    }, { [`skills/en/${artifact}/SKILL.md`]: skill.replaceAll("note-reader", artifact) });
+      format: 3, org: namespace, name: pkg, version, description: "Notes package", license: "MIT",
+      main: [`skills/${artifact}`],
+    }, { [`skills/${artifact}/SKILL.md`]: skill.replaceAll("note-reader", artifact) });
     await app.core.command("environment.publish", { repository: project.key, name: `${namespace}/${pkg}` });
     await expect.poll(async () => {
       const state = await app.core.command("environment.get", { repository: project.key });
@@ -45,9 +45,9 @@ test("playbook-library-117: install a private known package with explicit requir
   // A distinct exported name avoids an unrelated export-name collision.
   const publicPath = "spex-packages/public/notes";
   await makeRelease(join(app.projectDir, publicPath), {
-    format: 2, org: "public", name: "notes", version: "1.0.0", description: "Public notes", license: "MIT",
-    artifacts: { "public-reader": { kind: "skill", language: "en" } },
-  }, { "skills/en/public-reader/SKILL.md": skill.replaceAll("note-reader", "public-reader") });
+    format: 3, org: "public", name: "notes", version: "1.0.0", description: "Public notes", license: "MIT",
+    main: ["skills/public-reader"],
+  }, { "skills/public-reader/SKILL.md": skill.replaceAll("note-reader", "public-reader") });
   await app.core.command("environment.publish", { repository: project.key, name: "public/notes" });
   await expect.poll(async () => (await app.core.command("environment.get", { repository: project.key })).published?.name).toBe("public/notes");
   registry.script.setPrivate(org, [instance.url]);
@@ -120,8 +120,9 @@ test("playbook-library-117: install a private known package with explicit requir
   await expect(unlisted).toContainText(`${refusedName} · not listed publicly`);
   await unlisted.getByTestId("known-package-version").fill("1.2.3");
   await unlisted.getByTestId("known-package-request-submit").click();
-  await expect(packages.getByTestId("environment-error")).toContainText(refusedName);
-  await expect(packages.getByTestId("environment-error")).toContainText(/not shared with you at .+ — ask its owner/);
+  await expect(packages.getByTestId("environment-error")).toHaveText(
+    `${refusedName} is not at ${SECOND_HOST_NAME}, or not shared with you — check the name, or ask its owner`,
+  );
   await expect(packageRow(packages, refusedName).getByTestId(`env-installed-${refusedName}`)).toHaveText(/^Not installed/);
   expect(registry.script.received.some((request) => request.path === `/api/v1/packages/${refusedName}` && request.instance === instance.url && request.account === HOST_LOGIN && request.bearer)).toBe(true);
   registry.script.setPrivate(refusedOrg, [instance.url]);

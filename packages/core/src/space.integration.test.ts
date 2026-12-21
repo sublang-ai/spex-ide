@@ -485,9 +485,9 @@ test("space-39: local changes of every unit kind list in order, incoming units a
   writeFileSync(join(clone, ".gitignore"), `${readFileSync(join(clone, ".gitignore"), "utf8")}# authored\n/scratch/\n`);
   writeFileSync(join(clone, "notes.txt"), "stray\n");
   // A spec package's folder: one row with every file under it.
-  mkdirSync(join(clone, "mine", "notes", "skills", "en", "notes"), { recursive: true });
-  writeFileSync(join(clone, "mine", "notes", "meta.yaml"), "format: 2\norg: tester\nname: notes\nversion: 0.1.0\nartifacts:\n  notes: { kind: skill, language: en }\n");
-  writeFileSync(join(clone, "mine", "notes", "skills", "en", "notes", "SKILL.md"), "---\nname: notes\ndescription: Notes.\n---\n");
+  mkdirSync(join(clone, "mine", "notes", "skills", "notes"), { recursive: true });
+  writeFileSync(join(clone, "mine", "notes", "meta.yaml"), "format: 3\norg: tester\nname: notes\nversion: 0.1.0\nmain: [skills/notes]\n");
+  writeFileSync(join(clone, "mine", "notes", "skills", "notes", "SKILL.md"), "---\nname: notes\ndescription: Notes.\n---\n");
   const listed = await home.client.repository(key);
   assert.deepEqual([listed.code, listed.codeKind], [null, "unknown"], "the row withholds the code until the instance reports its Git origin");
   const local = listed.local;
@@ -519,7 +519,7 @@ test("space-39: local changes of every unit kind list in order, incoming units a
   assert.equal(folder.label, "mine/notes/");
   assert.equal(folder.unit, "mine/notes/");
   assert.equal(folder.change, "new");
-  assert.deepEqual(folder.paths, ["mine/notes/meta.yaml", "mine/notes/skills/en/notes/SKILL.md"]);
+  assert.deepEqual(folder.paths, ["mine/notes/meta.yaml", "mine/notes/skills/notes/SKILL.md"]);
   assert.equal(other.label, "notes.txt");
   assert.equal(other.change, "new");
   // A peer pushes: a differing configuration, a new session and an intent.
@@ -575,7 +575,7 @@ test("space-39: local changes of every unit kind list in order, incoming units a
   // An installed package’s manifest is outside the project’s editable
   // spec package folders (environments-26, storage-1).
   mkdirSync(join(clone, ".spex", "packages", "acme", "kit"), { recursive: true });
-  writeFileSync(join(clone, ".spex", "packages", "acme", "kit", "meta.yaml"), "format: 2\n");
+  writeFileSync(join(clone, ".spex", "packages", "acme", "kit", "meta.yaml"), "format: 3\n");
   mkdirSync(join(clone, "intents", `${intent.id}.assets`), { recursive: true });
   symlinkSync(home.projectDir, join(clone, "link"));
   writeFileSync(join(clone, "sessions", `${sessionId}.hints.json`), "{}");

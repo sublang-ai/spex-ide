@@ -36,7 +36,7 @@ test("applets-8: an applet installed from the registry stands as a tab, shows th
   test.setTimeout(180_000);
   const registry = app.registry;
   if (!registry) throw new Error("a stand-in registry is required");
-  await publishAppletRelease(join(app.home, "applet-release"), registry.url);
+  await publishAppletRelease(join(app.home, "applet-release"), registry);
   await selectRegistryCore(app, app.host!.url);
   const readme = "Applet journey: the first README.\n";
   writeFileSync(join(app.projectDir, "README.md"), readme);

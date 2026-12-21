@@ -34,6 +34,7 @@ export function shippedBuiltinPackage(): BuiltinPackage | null {
 /** The source text beside an installed playbook's module: `<id>.md` in
  * the artifact's folder, the module one or two levels below it. */
 export function playbookSourcePath(location: Pick<ModuleLocation, "id" | "module">): string | undefined {
+  if (!location.module) return undefined;
   const near = dirname(location.module);
   for (const dir of [near, dirname(near)]) {
     const candidate = join(dir, `${location.id}.md`);

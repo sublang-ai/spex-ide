@@ -224,6 +224,37 @@ afterEach(() => {
 });
 
 describe("playbook-library-122: the global packages, each with the playbooks it places beneath it", () => {
+  test("playbook-library-130: unavailable configuration still shows the reset layout with its registry and account", async () => {
+    const refusal = "Unsupported spex.lock format 1.";
+    environments[OWN_KEY] = {
+      ...GLOBAL,
+      requests: {},
+      packages: [],
+      error: refusal,
+      resetAvailable: true,
+    };
+    seed({
+      configState: undefined,
+      drafts: { mine: draft({ id: "mine", projectId: OWN_KEY }) },
+    });
+    render(<PlaybooksSurface />);
+    const reset = await screen.findByTestId("environment-reset");
+    const surface = within(screen.getByTestId("playbooks-surface"));
+    expect(surface.getByRole("heading", { level: 1 }).textContent).toBe("Playbooks");
+    expect(surface.getByTestId("registry-chooser").textContent).toBe("Registry: Spex Example");
+    expect(surface.getByTestId("registry-login").textContent).toBe("@me");
+    expect(surface.getByTestId("environment-error").textContent).toBe(refusal);
+    expect(surface.getByTestId("environment-reset-warning").textContent).toBe("Replaces all global package requests and the lock.");
+    expect(surface.getAllByRole("button", { name: "Reset to built-in playbooks" })).toEqual([reset]);
+    expect((reset as HTMLButtonElement).disabled).toBe(false);
+    expect(surface.queryByTestId("add-open")).toBeNull();
+    expect(surface.queryByTestId("drafts-section")).toBeNull();
+    expect(surface.queryByRole("heading", { name: "Authoring" })).toBeNull();
+    expect(surface.queryByTestId("new-playbook")).toBeNull();
+    expect(surface.queryByTestId(/^playbook-card-/)).toBeNull();
+    expect(commandMock).toHaveBeenCalledWith("environment.get", { repository: OWN_KEY });
+  });
+
   test("a header with the registry, the account there and one Add…, each package as the Packages tab reads it, its playbooks beneath, and no project", async () => {
     await renderSurface();
     const surface = screen.getByTestId("playbooks-surface");
@@ -508,6 +539,24 @@ describe("playbook-library-4/39: ✎ writes the global entry, with each role's t
 });
 
 describe("playbook-library-2: a global entry that fails lists with its failure and Remove", () => {
+  test("playbook-library-130: a global lookup refusal shows its unresolved entry without Invalid, Remove or reset", async () => {
+    const reason = "spex.yaml changed — In Playbooks, choose Update.";
+    lists = {
+      project: null,
+      own: [],
+      refused: [{ config: "own", playbook: "unresolved", reason }],
+    };
+    environments[OWN_KEY] = { ...GLOBAL, stale: ["spex.yaml changed"] };
+    await renderSurface();
+    const refused = cardOf("unresolved");
+    expect(refused.textContent).toContain("unresolved");
+    expect(within(refused).getByTestId("playbook-refused-unresolved").textContent).toBe(reason);
+    expect(refused.textContent).not.toContain("Invalid:");
+    expect(screen.queryByTestId("playbook-invalid-unresolved")).toBeNull();
+    expect(screen.queryByTestId("playbook-remove-unresolved")).toBeNull();
+    expect(screen.queryByTestId("environment-reset")).toBeNull();
+  });
+
   test("on its row, or on a row of its own, Remove deleting it from the global config", async () => {
     lists = {
       project: null,

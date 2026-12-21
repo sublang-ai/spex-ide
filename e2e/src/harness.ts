@@ -1154,7 +1154,7 @@ async function arrangeApp(
       const base = join(projectDir, "spex-packages");
       const orgs = existsSync(base) ? readdirSync(base).filter((org) => existsSync(join(base, org, id))).sort() : [];
       const org = orgs[0] ?? app.projectId?.split("/")[0] ?? E2E_OWN;
-      return join(base, org, id, "playbooks", "en", id);
+      return join(base, org, id, "playbooks", id);
     },
     holdPlayer(playerId) {
       if (playerHolds.has(playerId)) throw new Error(`${playerId} is already held`);

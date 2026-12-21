@@ -22,7 +22,7 @@ import { i18n } from "../i18n.js";
 import { AuthoringWorkspace } from "./AuthoringWorkspace.js";
 import { EnvironmentSection } from "./EnvironmentSection.js";
 import { AddedNote, AuthoringSection } from "./PlaybookAuthoring.js";
-import { InvalidEntryRow, PlaybookCard, playbookHints } from "./PlaybookCard.js";
+import { InvalidEntryRow, RefusedEntryRow, PlaybookCard, playbookHints } from "./PlaybookCard.js";
 import { ConfigGate, rowsById, takenIds, useLiveNote, useRevealedCard } from "./PlaybooksTab.js";
 
 const ERROR =
@@ -56,6 +56,14 @@ export function PlaybooksSurface({
   // The global environment is your personal spex repository's, as
   // Space or the list names it.
   const ownKey = ownRepositoryKey(space, readLists?.own);
+  const resetAvailable = store((state) => ownKey && state.environments[ownKey]?.resetAvailable);
+  const loadEnvironment = store((state) => state.loadEnvironment);
+  const valid = configState?.status === "valid";
+
+  // Earlier global inputs can themselves prevent config loading.
+  useEffect(() => {
+    if (connected && ownKey && !valid) void loadEnvironment(ownKey).catch(() => {});
+  }, [connected, ownKey, valid, loadEnvironment]);
 
   const reloadLists = useCallback(() => {
     setListError(undefined);
@@ -72,13 +80,13 @@ export function PlaybooksSurface({
   const rows = rowsById(lists?.own ?? []);
   const { revealed, added } = useRevealedCard(rows, live.announce);
 
-  if (!configState || configState.status !== "valid") return <ConfigGate onNavigate={onNavigate} />;
-  const roster = configState.summary.players ?? [];
+  if (!valid && !resetAvailable) return <ConfigGate onNavigate={onNavigate} />;
+  const roster = valid ? configState.summary.players ?? [] : [];
 
   // An authoring session of the global environment replaces the list
   // with its workspace (playbook-library-52); it stays open in the core
   // while the list is shown.
-  if (openDraftId && ownKey !== undefined && drafts[openDraftId]?.projectId === ownKey) {
+  if (valid && openDraftId && ownKey !== undefined && drafts[openDraftId]?.projectId === ownKey) {
     return (
       <>
         {live.region}
@@ -97,11 +105,13 @@ export function PlaybooksSurface({
         <p className="text-xs text-neutral-500">{i18n._({ id: "loading…", comment: "a request for this pane's content is in flight" })}</p>
       );
     }
+    if (resetAvailable) return <EnvironmentSection repository={ownKey} onNavigate={onNavigate} />;
     // The global entries failing validation, each on its row or, where
     // none lists it, on a row of its own (playbook-library-2).
     const invalid = (lists?.invalid ?? []).filter((entry) => entry.config === "own");
     const invalidOf = (id: string) => invalid.filter((entry) => entry.playbook === id).map((entry) => entry.reason);
     const strayInvalid = invalid.filter((entry) => !rows.some((row) => row.id === entry.playbook));
+    const refused = (lists?.refused ?? []).filter((entry) => entry.config === "own");
     const running = new Set(rows.filter((row) => row.runs).map((row) => row.id));
     const cardFor = (entry: PlaybookAvailability) => (
       <PlaybookCard
@@ -138,11 +148,12 @@ export function PlaybooksSurface({
             {listError}
           </div>
         ) : null}
-        {strayInvalid.length > 0 ? (
+        {strayInvalid.length > 0 || refused.length > 0 ? (
           <section className="flex flex-col gap-2">
             {strayInvalid.map((entry) => (
               <InvalidEntryRow key={entry.playbook} entry={entry} repository={ownKey} onChanged={reloadLists} />
             ))}
+            {refused.map((entry) => <RefusedEntryRow key={entry.playbook} entry={entry} />)}
           </section>
         ) : null}
         <AuthoringSection

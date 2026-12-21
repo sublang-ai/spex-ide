@@ -87,6 +87,26 @@ msgstr "“{title}” is in use"
 msgid "(unknown)"
 msgstr "(unknown)"
 
+#. A project lock needs an explicit update. Keep the command in English.
+#: src/environments.ts
+msgid "{cause} — Check the project requests, then run spex update."
+msgstr "{cause} — Check the project requests, then run spex update."
+
+#. The global lock is stale. Update is the control that resolves package requests.
+#: src/environments.ts
+msgid "{cause} — In Playbooks, choose Update."
+msgstr "{cause} — In Playbooks, choose Update."
+
+#. Lookup failed and the global inputs cannot be reset, for example a mixed pair of incompatible files.
+#: src/environments.ts
+msgid "{cause} — Repair the global environment files or update Spex."
+msgstr "{cause} — Repair the global environment files or update Spex."
+
+#. Project requests need review. Both spex commands are literal CLI commands.
+#: src/environments.ts
+msgid "{cause} — Use spex migrate for format 2 package folders. Correct the requests, then run spex update."
+msgstr "{cause} — Use spex migrate for format 2 package folders. Correct the requests, then run spex update."
+
 #. Refusal of Install: spex.lock no longer matches what it was written from, so nothing installs until Update; {changes} is the stale report, such as "spex.yaml changed"
 #: src/environments.ts
 msgid "{changes} — Update first"
@@ -149,6 +169,11 @@ msgstr "{file}: {reason}"
 #: src/authoring.ts
 msgid "{file}: damaged transcript after record {seq}"
 msgstr "{file}: damaged transcript after record {seq}"
+
+#. Keep the CLI command spex migrate unchanged. The folder contains an older authoring package.
+#: src/drafts.ts
+msgid "{folder} uses format 2. Run spex migrate SOURCE DESTINATION with this folder as SOURCE and a new folder outside it as DESTINATION."
+msgstr "{folder} uses format 2. Run spex migrate SOURCE DESTINATION with this folder as SOURCE and a new folder outside it as DESTINATION."
 
 #. A package Git source failed without a recognized status; raw backing-host or unclassified stderr stays inside the core
 #: src/space.ts
@@ -1223,6 +1248,11 @@ msgstr "Could not reach {host}"
 msgid "Could not refresh Space projects; try again"
 msgstr "Could not refresh Space projects; try again"
 
+#. The global reset failed before installation. The cause comes from the library or filesystem.
+#: src/environments.ts
+msgid "Could not reset to built-in playbooks: {cause}"
+msgstr "Could not reset to built-in playbooks: {cause}"
+
 #. Storage diagnostic; Delete is the control's own name on the draft's row
 #: src/authoring.ts
 msgid "damaged transcript after record {seq}; the draft refuses everything but Delete"
@@ -1438,6 +1468,11 @@ msgstr "GitHub CLI is not authenticated. Run `gh auth login`."
 msgid "Give this computer access, then Retry"
 msgstr "Give this computer access, then Retry"
 
+#. A launch cannot use earlier global inputs. Name the Playbooks surface and its reset button.
+#: src/environments.ts
+msgid "Global environment: {cause} — In Playbooks, choose “Reset to built-in playbooks”."
+msgstr "Global environment: {cause} — In Playbooks, choose “Reset to built-in playbooks”."
+
 #. Spec notice: the project's guards were not read; the library's own words follow
 #: src/guards.ts
 msgid "guards could not be read: {reason}"
@@ -1452,6 +1487,11 @@ msgstr "H1 identifier \"{identifier}\" disagrees with basename \"{basename}\""
 #: src/compile.ts
 msgid "Install Node >= 23.6 first; slc runs on it."
 msgstr "Install Node >= 23.6 first; slc runs on it."
+
+#. The installer skipped the named built-in releases but published the rest of the installation.
+#: src/environments.ts
+msgid "Installation finished without {releases}. Neither the built-ins nor the registry could supply this release."
+msgstr "Installation finished without {releases}. Neither the built-ins nor the registry could supply this release."
 
 #. Installing a project's packages failed and kept the files installed before; {cause} is the library's or the registry's own words. Retry is the control that runs it again
 #: src/environments.ts
@@ -1974,6 +2014,11 @@ msgstr "only a closed intent leaves history"
 #: src/service.ts
 msgid "only a finished intent confirms done"
 msgstr "only a finished intent confirms done"
+
+#. The reader requested a reset after the global environment changed, or for a project.
+#: src/environments.ts
+msgid "Only an earlier-format global environment can be reset."
+msgstr "Only an earlier-format global environment can be reset."
 
 #. Refusal; `guards/` is the directory's name and stays as it is
 #: src/guards.ts
