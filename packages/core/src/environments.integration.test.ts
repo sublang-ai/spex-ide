@@ -24,7 +24,7 @@ import type { EnvironmentManager } from "./environments.js";
 import { CoreError } from "./session.js";
 import type { Store } from "./store.js";
 import { defaultSpawner, ENGINE_LINKS_EXCLUDE, type LineSpawner } from "./compile.js";
-import { createModuleLoader, starterText, templatePath } from "./config.js";
+import { ARTIFACT_SCHEMAS, createModuleLoader, REGISTRY_CONTRACT, starterText, templatePath } from "./config.js";
 import { ContentStore, gitSource, install, installedPackages, INSTALL_RECORD, parseLock, parseRequests, publishRelease, readRelease, RegistryClient, requestsDigest, resolve as resolveRequests, serializeLock, sha256Hex, writeLock, type BuiltinPackage, type Lock, type RegistrySourceLock } from "@sublang/spex/environment";
 import { fileVersion } from "@sublang/spex/files";
 import { fileCredentialStore } from "@sublang/spex/git-host";
@@ -370,7 +370,9 @@ test("environments-23: an offline home launches its built-ins and automatically 
     assert.equal(code.bindings.coder?.playerId, "dev.reviewer");
     assert.equal(code.bindings.coder?.from, "project");
     assert.equal(listed.invalid, undefined);
-    assert.deepEqual(listed.refused?.filter((entry) => entry.config === "project"), [{ config: "project", playbook: "pending", reason }]);
+    const unresolved = listed.refused?.filter((entry) => entry.config === "project");
+    assert.deepEqual(unresolved?.map((entry) => entry.playbook).sort(), unavailable === "project" ? ["code", "pending"] : ["pending"]);
+    assert.ok(unresolved?.every((entry) => entry.reason === reason));
     const global = listed.refused?.filter((entry) => entry.config === "own");
     if (unavailable === "own") assert.ok(global?.some((entry) => entry.playbook === "code" && entry.reason === reason));
     else assert.deepEqual(global, []);
@@ -407,6 +409,44 @@ test("environments-23: an offline home launches its built-ins and automatically 
   await assertRefusedList("own", globalRefusal);
   assert.ok(/global/i.test(globalRefusal) || globalRefusal.includes(ownClone) || globalRefusal.includes(own), "the refusal identifies the global environment");
   assert.deepEqual(readdirSync(join(projectClone, "sessions")), sessionsBefore, "the healthy project does not mask the global refusal");
+});
+
+test("playbook-library-130: a stale project lock cannot substitute a global playbook with different roles", { timeout: 120_000 }, async (t) => {
+  const dir = scratchDir("spex-binding-refusal-");
+  const core = await startCore(dir, { hostUrl: UNREACHABLE });
+  t.after(() => core.stop());
+  const working = gitFolder(join(dir, "project"));
+  const { id } = await core.client.expectOk("project.register", { path: working });
+  await makeRelease(join(working, "tools"), {
+    format: 3, org: OWN, name: "tools", version: "0.1.0", main: ["playbooks/code"],
+  }, {
+    "playbooks/code/code.md": "# Code\n\nRoles:\n\n- Auditor\n",
+    "playbooks/code/code.registry.mjs": `export const spexRegistryContract = ${REGISTRY_CONTRACT};
+export default {
+  id: "code", command: "code", intent: "Audit code", artifactSchema: ${ARTIFACT_SCHEMAS.at(-1)},
+  requiredRoleIds: ["auditor"], validateOptions: value => value ?? {}, createRuntime() {},
+};\n`,
+  });
+  await core.client.expectOk("environment.request", { repository: id, name: `${OWN}/tools`, request: { kind: "path", path: "tools" }, wait: true });
+  await core.client.expectOk("config.edit", { repository: id, op: { kind: "playbook.add", playbookId: "code", roles: { auditor: "dev.coder" } } });
+  const list = () => core.client.expectOk("environment.playbooks", { projectId: id });
+  const before = await list();
+  assert.equal(before.invalid, undefined);
+  assert.equal(before.refused, undefined);
+  assert.ok(before.project?.some((row) => row.id === "code" && row.runs && row.bindings.auditor?.from === "project"));
+  const configPath = join(clonePath(core.dataDir, id), "config", "playbook.config.yaml");
+  const binding = readFileSync(configPath);
+  const requests = join(working, "spex.yaml");
+  const current = readFileSync(requests);
+  appendFileSync(requests, "# pending change\n");
+  const reason = await core.client.expectError("session.create", { projectId: id }, "invalid_config", /spex update/);
+  const stale = await list();
+  assert.deepEqual(stale.own.find((row) => row.id === "code")?.roles, ["coder"]);
+  assert.equal(stale.invalid, undefined);
+  assert.deepEqual(stale.refused, [{ config: "project", playbook: "code", reason }]);
+  assert.deepEqual(readFileSync(configPath), binding);
+  writeFileSync(requests, current);
+  assert.deepEqual(await list(), before);
 });
 
 test("playbook-library-130, environments-62: reset accepts only earlier global inputs and project refusals preserve both files", { timeout: 120_000 }, async (t) => {

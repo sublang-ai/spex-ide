@@ -317,6 +317,11 @@ const changedInput = (inputs: ConfigInputs): string | undefined => {
 };
 const changedMeanwhile = (file: string): CoreError => new CoreError("conflict", new VersionConflictError(file).message);
 
+interface PlaybookInventory {
+  locations: ReturnType<EnvironmentManager["locations"]>;
+  refusal?: string;
+}
+
 /** What a sync tells the environments once it applied a lock or moved a
  * clone (environments-8, environments-17): optional on the Space host. */
 interface SpaceEnvironmentHooks {
@@ -3845,11 +3850,21 @@ export class CoreService {
       return out;
     };
     const summary = composed ? summarizeConfig({ path: this.configPath, raw: null, composed }) : undefined;
-    const projectLocations = projectRepository ? this.environments.locations(projectRepository.key) : null;
-    const ownLocations = this.environments.locations(own);
-    const placedIn = (locations: Map<string, { id: string }> | null, id: string): boolean =>
+    const inventory = (key: string): PlaybookInventory => {
+      try {
+        return { locations: this.environments.locations(key, true) };
+      } catch (error) {
+        if (!(error instanceof EnvironmentLookupError)) throw error;
+        return { locations: new Map(), refusal: error.message };
+      }
+    };
+    const global = inventory(own);
+    const project = projectRepository ? {
+      key: projectRepository.key, path: projectRepository.configPath, top: projectTop, ...inventory(projectRepository.key),
+    } : undefined;
+    const placedIn = (locations: PlaybookInventory["locations"] | undefined, id: string): boolean =>
       [...(locations?.values() ?? [])].some((location) => location.id === id);
-    const list = async (key: string, locations: ReturnType<EnvironmentManager["locations"]>): Promise<PlaybookAvailability[]> => {
+    const list = async (key: string, locations: PlaybookInventory["locations"]): Promise<PlaybookAvailability[]> => {
       const lock = this.environments.lockOf(key);
       const out: PlaybookAvailability[] = [];
       for (const [name, location] of locations) {
@@ -3900,8 +3915,8 @@ export class CoreService {
           runs: running !== undefined,
           ...(aside ? { standsAside: { reason: aside.reason, ...(aside.winner !== undefined ? { winner: aside.winner } : {}) } } : {}),
           placedBy: [
-            ...(placedIn(projectLocations, location.id) ? ["project" as const] : []),
-            ...(placedIn(ownLocations, location.id) ? ["own" as const] : []),
+            ...(placedIn(project?.locations, location.id) ? ["project" as const] : []),
+            ...(placedIn(global.locations, location.id) ? ["own" as const] : []),
           ],
           entry: [
             ...(projectRepository && Object.hasOwn(projectEntries, location.id) ? ["project" as const] : []),
@@ -3915,10 +3930,10 @@ export class CoreService {
       }
       return out;
     };
-    const issues = await this.entryIssues(ownTop, projectRepository ? { key: projectRepository.key, path: projectRepository.configPath, top: projectTop } : undefined);
+    const issues = await this.entryIssues(ownTop, global, project);
     return {
-      project: projectRepository && projectLocations ? await list(projectRepository.key, projectLocations) : null,
-      own: await list(own, ownLocations),
+      project: project ? await list(project.key, project.locations) : null,
+      own: await list(own, global.locations),
       ...issues,
     };
   }
@@ -3935,21 +3950,12 @@ export class CoreService {
    */
   private async entryIssues(
     ownTop: Record<string, unknown> | null,
-    project: { key: string; path: string; top: Record<string, unknown> | null } | undefined,
+    global: PlaybookInventory,
+    project?: PlaybookInventory & { key: string; path: string; top: Record<string, unknown> | null },
   ): Promise<Pick<CommandResults["environment.playbooks"], "invalid" | "refused">> {
     if (!ownTop) return {};
     const invalid: InvalidPlaybookEntry[] = [];
     const refused: NonNullable<CommandResults["environment.playbooks"]["refused"]> = [];
-    // Resolve each scope once. A project override can still bind a
-    // global module, and a global refusal need not affect a project module.
-    const inventory = (key: string | null): { modules: PlaybookModules; refusal?: string } => {
-      try {
-        return { modules: this.environments.modulesFor(key, true) };
-      } catch (error) {
-        if (!(error instanceof EnvironmentLookupError)) throw error;
-        return { modules: this.modules(key), refusal: error.message };
-      }
-    };
     const entries = (top: Record<string, unknown> | null): Record<string, unknown> =>
       top && typeof top.playbooks === "object" && top.playbooks !== null ? top.playbooks as Record<string, unknown> : {};
     const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error));
@@ -3964,19 +3970,21 @@ export class CoreService {
         invalid.push({ config, playbook: id, reason: reason(error) });
       }
     };
-    const own = inventory(null);
+    const ownModules = this.environments.modulesFromLocations(global.locations);
     for (const id of Object.keys(entries(ownTop))) {
       const only = { ...ownTop, playbooks: { [id]: entries(ownTop)[id] } };
-      await check("own", id, own.refusal, () => composeConfig(only, this.options.loadModule, this.configPath, { modules: own.modules, defaults: false }));
+      await check("own", id, global.refusal, () => composeConfig(only, this.options.loadModule, this.configPath, { modules: ownModules, defaults: false }));
     }
     if (project) {
-      const available = inventory(project.key);
+      // Only a successful project lookup can establish that a global
+      // module applies. Without it, still check the entry's structure.
+      const modules = project.refusal ? undefined : this.environments.modulesFromLocations(global.locations, project);
       for (const id of Object.keys(entries(project.top))) {
         const projectOnly = { playbooks: { [id]: entries(project.top)[id] } };
         const ownBase = { ...ownTop, playbooks: { ...entries(ownTop) } } as Record<string, unknown>;
-        await check("project", id, available.refusal, () => composeConfig(
+        await check("project", id, project.refusal ?? global.refusal, () => composeConfig(
           { ...ownBase, playbooks: { [id]: (ownBase.playbooks as Record<string, unknown>)[id] ?? {} } },
-          this.options.loadModule, this.configPath, { modules: available.modules, project: { top: projectOnly, path: project.path }, cwd: this.store.getProject(project.key)?.path, defaults: false },
+          this.options.loadModule, this.configPath, { modules, project: { top: projectOnly, path: project.path }, cwd: this.store.getProject(project.key)?.path, defaults: false },
         ));
       }
     }

@@ -293,18 +293,40 @@ describe("playbook-library-1: what runs in the project, under the project's name
     const reason = "The project lock is stale. Run spex update.";
     await renderTab({
       project: [],
-      own: [{ ...CODE_GLOBAL, runs: false }, { ...REVIEW_DEFAULT, runs: false }],
-      refused: [{ config: "project", playbook: "unresolved", reason }],
+      own: [{
+        ...CODE_GLOBAL,
+        runs: false,
+        entry: ["project", "own"],
+        // The refused project module requires auditor; the available
+        // global module with the same id requires coder and reviewer.
+        written: {
+          ...CODE_GLOBAL.written,
+          project: { auditor: { playerId: "dev.reviewer", display: "gpt-5.6-sol" } },
+        },
+        bindings: {
+          coder: { playerId: "dev.coder", display: "claude-opus-5", from: "default" },
+          reviewer: { playerId: "dev.reviewer", display: "gpt-5.6-sol", from: "default" },
+        },
+      }, { ...REVIEW_DEFAULT, runs: false }],
+      refused: [
+        { config: "project", playbook: "code", reason },
+        { config: "project", playbook: "unresolved", reason },
+      ],
     });
-    const refused = cardOf("unresolved", screen.getByTestId("playbooks-project"));
-    expect(refused.textContent).toContain("unresolved");
-    expect(within(refused).getByTestId("playbook-refused-unresolved").textContent).toBe(reason);
-    expect(screen.queryByTestId("playbook-remove-unresolved")).toBeNull();
-    expect(screen.queryByTestId("playbook-invalid-unresolved")).toBeNull();
-    expect(refused.textContent).not.toContain("Invalid:");
+    const project = screen.getByTestId("playbooks-project");
+    const global = screen.getByTestId("playbooks-global");
+    for (const id of ["code", "unresolved"]) {
+      const refused = cardOf(id, project);
+      expect(refused.textContent).toContain(id);
+      expect(within(refused).getByTestId(`playbook-refused-${id}`).textContent).toBe(reason);
+      expect(screen.queryAllByTestId(`playbook-remove-${id}`)).toHaveLength(0);
+      expect(screen.queryAllByTestId(`playbook-invalid-${id}`)).toHaveLength(0);
+      expect(refused.textContent).not.toContain("Invalid:");
+    }
     for (const [id, role] of [["code", "coder"], ["review", "host"]] as const) {
-      const card = cardOf(id);
+      const card = cardOf(id, global);
       expect(card.textContent).not.toContain(reason);
+      expect(within(card).queryByTestId(`playbook-refused-${id}`)).toBeNull();
       expect(within(card).queryByTestId(`playbook-invalid-${id}`)).toBeNull();
       expect(within(card).queryByTestId(`playbook-aside-${id}`)).toBeNull();
       expect(within(card).queryByTestId(`playbook-remove-${id}`)).toBeNull();

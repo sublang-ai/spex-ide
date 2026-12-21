@@ -2146,11 +2146,19 @@ export class EnvironmentManager {
   modulesFor(projectKey: string | null, forSession = false): PlaybookModules {
     const own = this.store.home.own();
     const ownLocations = this.locations(own, forSession);
-    const project = projectKey !== null && projectKey !== own ? this.locations(projectKey, forSession) : null;
-    const placedOf = (locations: Map<string, ModuleLocation> | null, environment: "project" | "own", repository: string): PlacedPlaybook[] =>
+    const project = projectKey !== null && projectKey !== own
+      ? { key: projectKey, locations: this.locations(projectKey, forSession) } : undefined;
+    return this.modulesFromLocations(ownLocations, project);
+  }
+
+  /** Use the same placements for the playbook list and its entry checks. */
+  modulesFromLocations(ownLocations: Map<string, ModuleLocation>, project?: { key: string; locations: Map<string, ModuleLocation> }): PlaybookModules {
+    const own = this.store.home.own();
+    const repository = project?.key ?? own;
+    const placedOf = (locations: Map<string, ModuleLocation> | undefined, environment: "project" | "own", repository: string): PlacedPlaybook[] =>
       [...(locations?.values() ?? [])].map((location) => ({ ...location, environment, repository }));
-    const placed = [...placedOf(project, "project", projectKey ?? own), ...placedOf(ownLocations, "own", own)];
-    const pick = (locations: Map<string, ModuleLocation> | null, environment: "project" | "own", repository: string, id: string): PlaybookModule | undefined => {
+    const placed = [...placedOf(project?.locations, "project", repository), ...placedOf(ownLocations, "own", own)];
+    const pick = (locations: Map<string, ModuleLocation> | undefined, environment: "project" | "own", repository: string, id: string): PlaybookModule | undefined => {
       if (!locations) return undefined;
       let location = locations.get(id);
       if (!location?.present) location = [...locations.values()].find((entry) => entry.id === id && entry.present);
@@ -2159,8 +2167,8 @@ export class EnvironmentManager {
         : undefined;
     };
     return {
-      repository: project ? projectKey! : own,
-      find: (id) => pick(project, "project", projectKey ?? own, id) ?? pick(ownLocations, "own", own, id),
+      repository,
+      find: (id) => pick(project?.locations, "project", repository, id) ?? pick(ownLocations, "own", own, id),
       placed: () => placed.map((entry) => ({ ...entry })),
     };
   }
