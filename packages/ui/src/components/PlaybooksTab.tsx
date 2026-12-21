@@ -27,7 +27,7 @@ import { AuthoringWorkspace } from "./AuthoringWorkspace.js";
 import { Markdown } from "./Markdown.js";
 import { Rich } from "./Rich.js";
 import { AddedNote, AuthoringSection, announcementFor } from "./PlaybookAuthoring.js";
-import { InvalidEntryRow, PlaybookCard, playbookHints, type CardScope } from "./PlaybookCard.js";
+import { InvalidEntryRow, RefusedEntryRow, PlaybookCard, playbookHints, type CardScope } from "./PlaybookCard.js";
 import { StageBox, StageRow } from "./PlaybookStages.js";
 
 export { NEUTRAL_BLOCK };
@@ -248,6 +248,7 @@ export function PlaybooksTab({
   const invalid = (lists?.invalid ?? []).filter((entry) => entry.config === "project");
   const invalidOf = (id: string) => invalid.filter((entry) => entry.playbook === id).map((entry) => entry.reason);
   const strayInvalid = invalid.filter((entry) => !everyRow.some((row) => row.id === entry.playbook));
+  const refused = (lists?.refused ?? []).filter((entry) => entry.config === "project");
   // What runs, for the review and delivery hints (playbook-library-48,
   // playbook-library-89).
   const running = new Set(everyRow.filter((row) => row.runs).map((row) => row.id));
@@ -272,7 +273,7 @@ export function PlaybooksTab({
     />
   );
 
-  const empty = lists !== undefined && everyRow.length === 0 && strayInvalid.length === 0;
+  const empty = lists !== undefined && everyRow.length === 0 && strayInvalid.length === 0 && refused.length === 0;
   return (
     // The tab's root is the box Playbooks scrolls in (DR-041 §9):
     // height-constrained, and the containing block for its own
@@ -304,7 +305,7 @@ export function PlaybooksTab({
       ) : null}
 
       {/* A heading with no row is left out (playbook-library-1). */}
-      {projectRows.length > 0 || strayInvalid.length > 0 ? (
+      {projectRows.length > 0 || strayInvalid.length > 0 || refused.length > 0 ? (
         <section data-testid="playbooks-project" className="flex flex-col gap-2">
           <h2 className="truncate text-sm font-semibold text-neutral-500" title={project.name}>
             {project.name}
@@ -313,6 +314,7 @@ export function PlaybooksTab({
           {strayInvalid.map((entry) => (
             <InvalidEntryRow key={entry.playbook} entry={entry} repository={projectId} onChanged={reloadLists} />
           ))}
+          {refused.map((entry) => <RefusedEntryRow key={entry.playbook} entry={entry} />)}
         </section>
       ) : null}
       {globalRows.length > 0 ? (

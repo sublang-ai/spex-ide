@@ -208,7 +208,7 @@ meta.md       The spec of specs
 | [DR-264](decisions/264-what-needs-attention.md) | 264-what-needs-attention.md | Interrupted cards lead with the question or cause. Ownership, recovery of an interrupted turn and history-only access take precedence over parked actions, in that order. Recovery temporarily removes only the targeted run's failure from attention. |
 | [DR-265](decisions/265-ci-job-time-limits.md) | 265-ci-job-time-limits.md | Each CI job declares one time limit across all invocations, allowing for its slowest normal run. Each matrix row is cancelled independently at that limit. |
 | [DR-266](decisions/266-macos-tests-on-one-node.md) | 266-macos-tests-on-one-node.md | Full validation runs workspace tests on Node 22 on Linux, macOS and Windows, and on Node 24 only on Linux. |
-| [DR-267](decisions/267-adopting-spec-package-format-3.md) | 267-adopting-spec-package-format-3.md | Format 3 packages expose `main`. Stale or refused environments block launch without fallback. Older homes get an explicit reset to shipped playbooks and projects get CLI guidance. Only the unavailable built-in fails to install. Registry changes preserve lock freshness and package pins. |
+| [DR-267](decisions/267-adopting-spec-package-format-3.md) | 267-adopting-spec-package-format-3.md | Format 3 packages expose `main`. Refused lookup blocks launch without fallback. Earlier inputs get an explicit reset to shipped playbooks globally and CLI guidance in projects. Only the unavailable built-in fails to install. Registry changes preserve lock freshness and package pins. |
 
 ## Packages
 

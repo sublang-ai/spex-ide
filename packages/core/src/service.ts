@@ -3796,17 +3796,14 @@ export class CoreService {
     // Each listed playbook's module is read on the app's engine
     // (environments-9, playbook-library-46).
     await this.environments.prepareForUse(projectRepository ? projectId! : null);
-    // The composition a session there runs with, as its files stand
-    // (DR-111); none while a config will not compose, every playbook
-    // then reading as not running, the cause listed as invalid.
+    // A refused session leaves every playbook stopped. It says nothing
+    // about an individual binding or a command clash (playbook-library-1).
     let composed: ComposedConfig | undefined;
-    let refusal: string | undefined;
     try {
       await this.settledConfig();
       composed = projectRepository ? await this.composeProject(projectRepository.key, { ready: false, forSession: true }) : this.composed;
     } catch (error) {
       if (error instanceof CoreError && error.code === "conflict") throw error;
-      if (error instanceof EnvironmentLookupError) refusal = error.message;
     }
     const topOf = (path: string | undefined): Record<string, unknown> | null => {
       if (!path || !existsSync(path)) return null;
@@ -3901,8 +3898,6 @@ export class CoreService {
           source,
           repository: key,
           runs: running !== undefined,
-          // Written project entries already show the refusal in the invalid list.
-          ...(refusal && !projectEntries[location.id] ? { standsAside: { reason: refusal } } : {}),
           ...(aside ? { standsAside: { reason: aside.reason, ...(aside.winner !== undefined ? { winner: aside.winner } : {}) } } : {}),
           placedBy: [
             ...(placedIn(projectLocations, location.id) ? ["project" as const] : []),
@@ -3920,11 +3915,11 @@ export class CoreService {
       }
       return out;
     };
-    const invalid = await this.invalidEntries(ownTop, projectRepository ? { key: projectRepository.key, path: projectRepository.configPath, top: projectTop } : undefined);
+    const issues = await this.entryIssues(ownTop, projectRepository ? { key: projectRepository.key, path: projectRepository.configPath, top: projectTop } : undefined);
     return {
       project: projectRepository && projectLocations ? await list(projectRepository.key, projectLocations) : null,
       own: await list(own, ownLocations),
-      ...(invalid.length > 0 ? { invalid } : {}),
+      ...issues,
     };
   }
 
@@ -3938,39 +3933,57 @@ export class CoreService {
    * one bad entry hides no other. A command two playbooks answer is no
    * failure: one runs, the other's row stands aside (core-service-2).
    */
-  private async invalidEntries(
+  private async entryIssues(
     ownTop: Record<string, unknown> | null,
     project: { key: string; path: string; top: Record<string, unknown> | null } | undefined,
-  ): Promise<InvalidPlaybookEntry[]> {
-    if (!ownTop) return [];
-    const out: InvalidPlaybookEntry[] = [];
+  ): Promise<Pick<CommandResults["environment.playbooks"], "invalid" | "refused">> {
+    if (!ownTop) return {};
+    const invalid: InvalidPlaybookEntry[] = [];
+    const refused: NonNullable<CommandResults["environment.playbooks"]["refused"]> = [];
+    // Resolve each scope once. A project override can still bind a
+    // global module, and a global refusal need not affect a project module.
+    const inventory = (key: string | null): { modules: PlaybookModules; refusal?: string } => {
+      try {
+        return { modules: this.environments.modulesFor(key, true) };
+      } catch (error) {
+        if (!(error instanceof EnvironmentLookupError)) throw error;
+        return { modules: this.modules(key), refusal: error.message };
+      }
+    };
     const entries = (top: Record<string, unknown> | null): Record<string, unknown> =>
       top && typeof top.playbooks === "object" && top.playbooks !== null ? top.playbooks as Record<string, unknown> : {};
     const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error));
-    const check = async (config: "own" | "project", id: string, compose: () => Promise<ComposedConfig>): Promise<void> => {
+    const check = async (config: "own" | "project", id: string, refusal: string | undefined, compose: () => Promise<ComposedConfig>): Promise<void> => {
       try {
         const composed = await compose();
         const aside = composed.standsAside.find((standing) => standing.playbook === id);
-        if (aside) out.push({ config, playbook: id, reason: aside.reason });
+        if (!aside) return;
+        if (refusal && aside.package === undefined) refused.push({ config, playbook: id, reason: refusal });
+        else invalid.push({ config, playbook: id, reason: aside.reason });
       } catch (error) {
-        out.push({ config, playbook: id, reason: reason(error) });
+        invalid.push({ config, playbook: id, reason: reason(error) });
       }
     };
+    const own = inventory(null);
     for (const id of Object.keys(entries(ownTop))) {
       const only = { ...ownTop, playbooks: { [id]: entries(ownTop)[id] } };
-      await check("own", id, () => composeConfig(only, this.options.loadModule, this.configPath, { modules: this.environments.modulesFor(null, true), defaults: false }));
+      await check("own", id, own.refusal, () => composeConfig(only, this.options.loadModule, this.configPath, { modules: own.modules, defaults: false }));
     }
     if (project) {
+      const available = inventory(project.key);
       for (const id of Object.keys(entries(project.top))) {
         const projectOnly = { playbooks: { [id]: entries(project.top)[id] } };
         const ownBase = { ...ownTop, playbooks: { ...entries(ownTop) } } as Record<string, unknown>;
-        await check("project", id, () => composeConfig(
+        await check("project", id, available.refusal, () => composeConfig(
           { ...ownBase, playbooks: { [id]: (ownBase.playbooks as Record<string, unknown>)[id] ?? {} } },
-          this.options.loadModule, this.configPath, { modules: this.environments.modulesFor(project.key, true), project: { top: projectOnly, path: project.path }, cwd: this.store.getProject(project.key)?.path, defaults: false },
+          this.options.loadModule, this.configPath, { modules: available.modules, project: { top: projectOnly, path: project.path }, cwd: this.store.getProject(project.key)?.path, defaults: false },
         ));
       }
     }
-    return out;
+    return {
+      ...(invalid.length > 0 ? { invalid } : {}),
+      ...(refused.length > 0 ? { refused } : {}),
+    };
   }
 
   /**

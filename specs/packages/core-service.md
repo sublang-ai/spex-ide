@@ -54,8 +54,7 @@ On every load and reload:
 - A player a binding names, written or default, and the global file lacks composes as the Captain's block without its `instruction`, under that id, and is reported in the summary as a player to set up [[settings-46](settings.md#settings-46)]; it refuses no session.
 - Two placed playbooks of one command: one composes — the project's over the global, a written entry over a default, else the first by package name — and the other stands aside, reported with the one that composes; a written entry naming a playbook no environment of the session places, or whose module is absent on this device [[environments-9](environments.md#environments-9)], stands aside the same way, reported with its cause, and composes nothing.
 - A playbook both environments place, by one id, composes once: by the project's entry where one stands, else the global.
-- A refused environment lookup keeps its own cause and remedy [[environments-9](environments.md#environments-9)].
-- Only after successful lookup in both environments does an empty composition refuse the session with “No playbook runs in ⟨project⟩ — add a package that provides one”.
+- Only after successful lookup in both environments [[environments-9](environments.md#environments-9)] does an empty composition refuse the session with “No playbook runs in ⟨project⟩ — add a package that provides one”.
 
 - On success, the resulting config state is broadcast to all connected clients.
 - On failure, a config error naming the offending entry and the violated rule is broadcast, and session creation requests are rejected while no valid config is active.
@@ -734,7 +733,7 @@ The core service shall expose independent registry commands `registry.get`, `reg
 - `registry.orgs` reports every namespace the environment's registry account may publish to, with provider metadata, and directory discovery returns only public names, origins and sign-in kinds [[9]];
 - an explicit registry choice updates `registry` in format 2 `spex.yaml` under the version read, preserving comments, Space, package requests and locked provenance [[10]];
 - only a current lock advances its `requests` digest to match the exact saved bytes, keeping installed playbooks usable and all other lock fields intact;
-- a stale lock stays byte-identical and unsupported inputs are refused without changing either file.
+- a stale lock stays byte-identical, and incompatible inputs [[environments-60](environments.md#environments-60)] or an unreadable file cause refusal without changing either file.
 
 ## Internal Behavior
 
@@ -885,7 +884,7 @@ When the core suite inspects its manifest and sources against the installed libr
 
 ### core-service-144
 
-When a real-core integration suite drives registry and Space accounts at one origin, it shall verify separate sign-in, refresh and sign-out, a registry sign-in creating no Space entry, registry status discovering a CLI-created credential, public package reads before registry sign-in and private refusal until registry sign-in, cancellation during the initial device request, directory and namespace replies without backend metadata, and explicit registry selection retaining comments, format 2 requests, Space and locked provenance with only a current lock’s `requests` digest updated and its playbooks still runnable, a stale lock byte-identical and unsupported inputs refused unchanged [[core-service-143](#core-service-143)].
+When a real-core integration suite drives registry and Space accounts at one origin, it shall verify separate sign-in, refresh and sign-out, a registry sign-in creating no Space entry, registry status discovering a CLI-created credential, public package reads before registry sign-in and private refusal until registry sign-in, cancellation during the initial device request, directory and namespace replies without backend metadata, and explicit registry selection retaining comments, format 2 requests, Space and locked provenance with only a current lock’s `requests` digest updated and its playbooks still runnable, a stale lock byte-identical and format 1 requests, requests retaining `select`, a format 1 lock, a newer lock format and an unreadable lock each refused with both files unchanged [[core-service-143](#core-service-143)].
 
 ### Session Coverage
 

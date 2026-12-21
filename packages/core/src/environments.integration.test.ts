@@ -356,20 +356,34 @@ test("environments-23: an offline home launches its built-ins and automatically 
   assert.deepEqual(exact.packages.map((pkg) => [pkg.version, pkg.installed]), [[shipped.version, true]]);
   assert.ok(!("builtinUpdate" in exact), "[environments-11] the request admits only the older release");
 
-  // [environments-62, playbook-library-130] The tab and the launcher must agree.
-  const assertRefusedList = async (refused: "own" | "project", reason: string): Promise<void> => {
-    assert.doesNotMatch(reason, /playbook\.config\.yaml/);
+  // [environments-62, playbook-library-130] Admission is session-wide,
+  // but only a binding whose placement is unknown needs the remedy.
+  const assertRefusedList = async (unavailable: "own" | "project", reason: string): Promise<void> => {
+    assert.doesNotMatch(reason, /playbook\.config\.yaml|No playbook runs/);
     const listed = await core.client.expectOk("environment.playbooks", { projectId: project.id });
     const rows = [...(listed.project ?? []), ...listed.own];
-    assert.ok(rows.some((row) => row.id === "code" && row.present), "the other environment has a healthy copy");
+    assert.deepEqual(rows.map((row) => row.id).sort(), ids, "the other environment still places every built-in");
     assert.ok(rows.every((row) => !row.runs));
-    assert.equal(listed.invalid?.find((entry) => entry.config === refused && entry.playbook === "code")?.reason, reason);
-    assert.ok(rows.some((row) => row.standsAside?.reason === reason), "a placement without a project entry also shows the remedy");
+    assert.ok(rows.every((row) => row.present && !row.standsAside), "available rows keep their roles");
+    const code = rows.find((row) => row.id === "code")!;
+    assert.ok(code.roles.includes("coder"));
+    assert.equal(code.bindings.coder?.playerId, "dev.reviewer");
+    assert.equal(code.bindings.coder?.from, "project");
+    assert.equal(listed.invalid, undefined);
+    assert.deepEqual(listed.refused?.filter((entry) => entry.config === "project"), [{ config: "project", playbook: "pending", reason }]);
+    const global = listed.refused?.filter((entry) => entry.config === "own");
+    if (unavailable === "own") assert.ok(global?.some((entry) => entry.playbook === "code" && entry.reason === reason));
+    else assert.deepEqual(global, []);
   };
+  await core.client.expectOk("config.edit", { repository: project.id, op: { kind: "playbook.add", playbookId: "pending", roles: { coder: "dev.coder" } } });
+  const beforeRefusal = await core.client.expectOk("environment.playbooks", { projectId: project.id });
+  assert.ok(beforeRefusal.invalid?.some((entry) => entry.playbook === "pending"));
+  assert.equal(beforeRefusal.refused, undefined);
   writeFileSync(join(projectRoot, "spex.yaml"), projectRequests + "# pending change\n");
   const sessionsBefore = readdirSync(join(projectClone, "sessions"));
   assert.equal((await core.client.expectOk("config.get", { projectId: project.id })).status, "valid");
   await core.client.expectOk("config.edit", { repository: project.id, op: { kind: "playbook.add", playbookId: "code", roles: { coder: "dev.coder" } } });
+  await core.client.expectOk("config.edit", { repository: project.id, op: { kind: "playbook.role.bind", playbookId: "code", role: "coder", playerId: "dev.reviewer" } });
   const staleRefusal = await core.client.expectError("session.create", { projectId: project.id }, "invalid_config", /spex.yaml changed/);
   assert.match(staleRefusal, /spex update/);
   await assertRefusedList("project", staleRefusal);
@@ -421,6 +435,7 @@ test("playbook-library-130, environments-62: reset accepts only earlier global i
     ["format: 3\npackages: {}\n", olderLock, /newer Spex.*format 3/, /update Spex/],
     [selected, "format: 3\npackages: {}\n", /select/, /update Spex/],
     ["format: 2\npackages: []\n", olderLock, /packages.*mapping/, /fix the file/],
+    [current, "format: 2\npackages: []\n", /spex.lock cannot be read/, /remove it, then Update/],
     [selected, olderLock, /select/, null],
     [current, olderLock, /spex.lock.*format 1/, null],
   ] as const) {
@@ -451,17 +466,23 @@ test("playbook-library-130, environments-62: reset accepts only earlier global i
     }
   }
 
-  for (const requests of ["format: 1\npackages: {}\n", selected]) {
+  const projectInputs = pair(project.path);
+  for (const [requests, lock, cause, migrate] of [
+    ["format: 1\npackages: {}\n", projectInputs[1]!, /spex.yaml format 1 or select requires review/, true],
+    [selected, projectInputs[1]!, /spex.yaml format 1 or select requires review/, true],
+    [projectInputs[0]!, olderLock, /spex.lock.*format 1/, false],
+  ] as const) {
     writeFileSync(join(project.path, "spex.yaml"), requests);
+    writeFileSync(join(project.path, "spex.lock"), lock);
     const before = pair(project.path);
     const state = await core.client.expectOk("environment.get", { repository: project.id });
     assert.equal(state.resetAvailable, undefined);
-    assert.match(state.error ?? "", /spex.yaml format 1 or select requires review/);
-    assert.match(state.error ?? "", /spex migrate/);
-    assert.match(state.error ?? "", /spex update/);
-    const refusal = await refusedLaunch(/spex migrate/);
-    assert.match(refusal, /spex\.yaml format 1 or select requires review/);
-    assert.match(refusal, /spex update/);
+    const refusal = await refusedLaunch(/spex update/);
+    for (const message of [state.error ?? "", refusal]) {
+      assert.match(message, cause);
+      assert.match(message, /spex update/);
+      assert.equal(message.includes("spex migrate"), migrate);
+    }
     assert.deepEqual(state.packages, []);
     await core.client.expectError("environment.reset", { repository: project.id }, "invalid_request");
     assert.deepEqual(pair(project.path), before, "project refusals leave both files unchanged");

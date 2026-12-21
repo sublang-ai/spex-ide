@@ -1753,6 +1753,9 @@ export interface CommandResults {
      * playbook no environment places (playbook-library-2), each with
      * the specific failure. */
     invalid?: InvalidPlaybookEntry[];
+    /** Written entries whose placement a refused lookup leaves unknown.
+     * Their configuration has not been shown to be invalid. */
+    refused?: { config: "project" | "own"; playbook: string; reason: string }[];
   };
   "registry.get": RegistryState;
   "registry.signin.start": CommandResults["space.signin.start"];

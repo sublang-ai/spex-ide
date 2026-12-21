@@ -213,8 +213,10 @@ describe("playbook-library-94: each heading and its rows", () => {
     await vi.waitFor(() => expect(reset.disabled).toBe(false));
   });
 
-  test("a project's earlier-format refusal retains its CLI guidance and offers no global reset", async () => {
-    const refusal = "Unsupported requests format 1. Run spex migrate for a format 2 package folder, or correct the requests and run spex update.";
+  test.each([
+    ["requests", "spex.yaml format 1 or select requires review — Use spex migrate for format 2 package folders. Correct the requests, then run spex update."],
+    ["lock", "spex.lock format 1 requires reviewed format 2 requests — Check the project requests, then run spex update."],
+  ])("a project's earlier-format refusal for %s retains its CLI guidance and offers no global reset", async (_input, refusal) => {
     environments[PROJECT_ID] = {
       ...environments[PROJECT_ID]!,
       error: refusal,

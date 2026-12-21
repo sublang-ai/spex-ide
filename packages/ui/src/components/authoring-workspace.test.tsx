@@ -23,7 +23,7 @@
 // control (DR-041).
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, isInaccessible, render, screen, within } from "@testing-library/react";
 import type {
   CommandResults,
   ConfigState,
@@ -1056,13 +1056,23 @@ describe("playbook-library-53: the conversation pane", () => {
     expect(screen.getByTestId("source-markdown")).toBeTruthy();
   });
 
-  test("playbook-library-131: a format 2 session opens with migration guidance and no deletion advice", async () => {
+  test("playbook-library-131: a format 2 session opens with its conversation, migration guidance and no deletion advice", async () => {
     const guidance = "Run spex migrate SOURCE DESTINATION.";
     seed({ drafts: { triage: draftInfo({ migrationRequired: guidance, state: "no-source" }) } });
+    const base = commandMock.getMockImplementation()!;
+    commandMock.mockImplementation(async (type: string, params?: Record<string, unknown>) => {
+      const result = await base(type, params);
+      return type === "draft.open" ? { ...result, records: THREAD } : result;
+    });
     render(<PlaybooksTab project={PROJECT} />);
     expect(screen.getByTestId("draft-row-diagnostic-triage").textContent).toBe(guidance);
     fireEvent.click(screen.getByTestId("draft-open-triage"));
     expect((await screen.findByTestId("draft-load-error")).textContent).toBe(guidance);
+    const thread = screen.getByTestId("draft-thread");
+    const boss = await within(thread).findByTestId("boss-bubble");
+    expect(boss.textContent).toBe("I want a playbook that triages issues");
+    expect(isInaccessible(boss)).toBe(false);
+    expect(isInaccessible(within(thread).getByText(/Compiling now\./))).toBe(false);
     fireEvent.change(screen.getByTestId("draft-composer"), { target: { value: "hello?" } });
     for (const id of ["draft-send", "compile-button"]) {
       const button = screen.getByTestId(id) as HTMLButtonElement;

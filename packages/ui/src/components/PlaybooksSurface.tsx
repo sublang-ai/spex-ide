@@ -22,7 +22,7 @@ import { i18n } from "../i18n.js";
 import { AuthoringWorkspace } from "./AuthoringWorkspace.js";
 import { EnvironmentSection } from "./EnvironmentSection.js";
 import { AddedNote, AuthoringSection } from "./PlaybookAuthoring.js";
-import { InvalidEntryRow, PlaybookCard, playbookHints } from "./PlaybookCard.js";
+import { InvalidEntryRow, RefusedEntryRow, PlaybookCard, playbookHints } from "./PlaybookCard.js";
 import { ConfigGate, rowsById, takenIds, useLiveNote, useRevealedCard } from "./PlaybooksTab.js";
 
 const ERROR =
@@ -111,6 +111,7 @@ export function PlaybooksSurface({
     const invalid = (lists?.invalid ?? []).filter((entry) => entry.config === "own");
     const invalidOf = (id: string) => invalid.filter((entry) => entry.playbook === id).map((entry) => entry.reason);
     const strayInvalid = invalid.filter((entry) => !rows.some((row) => row.id === entry.playbook));
+    const refused = (lists?.refused ?? []).filter((entry) => entry.config === "own");
     const running = new Set(rows.filter((row) => row.runs).map((row) => row.id));
     const cardFor = (entry: PlaybookAvailability) => (
       <PlaybookCard
@@ -147,11 +148,12 @@ export function PlaybooksSurface({
             {listError}
           </div>
         ) : null}
-        {strayInvalid.length > 0 ? (
+        {strayInvalid.length > 0 || refused.length > 0 ? (
           <section className="flex flex-col gap-2">
             {strayInvalid.map((entry) => (
               <InvalidEntryRow key={entry.playbook} entry={entry} repository={ownKey} onChanged={reloadLists} />
             ))}
+            {refused.map((entry) => <RefusedEntryRow key={entry.playbook} entry={entry} />)}
           </section>
         ) : null}
         <AuthoringSection

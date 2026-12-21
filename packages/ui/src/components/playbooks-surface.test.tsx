@@ -539,6 +539,24 @@ describe("playbook-library-4/39: ✎ writes the global entry, with each role's t
 });
 
 describe("playbook-library-2: a global entry that fails lists with its failure and Remove", () => {
+  test("playbook-library-130: a global lookup refusal shows its unresolved entry without Invalid, Remove or reset", async () => {
+    const reason = "spex.yaml changed — In Playbooks, choose Update.";
+    lists = {
+      project: null,
+      own: [],
+      refused: [{ config: "own", playbook: "unresolved", reason }],
+    };
+    environments[OWN_KEY] = { ...GLOBAL, stale: ["spex.yaml changed"] };
+    await renderSurface();
+    const refused = cardOf("unresolved");
+    expect(refused.textContent).toContain("unresolved");
+    expect(within(refused).getByTestId("playbook-refused-unresolved").textContent).toBe(reason);
+    expect(refused.textContent).not.toContain("Invalid:");
+    expect(screen.queryByTestId("playbook-invalid-unresolved")).toBeNull();
+    expect(screen.queryByTestId("playbook-remove-unresolved")).toBeNull();
+    expect(screen.queryByTestId("environment-reset")).toBeNull();
+  });
+
   test("on its row, or on a row of its own, Remove deleting it from the global config", async () => {
     lists = {
       project: null,

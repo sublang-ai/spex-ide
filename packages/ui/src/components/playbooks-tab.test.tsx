@@ -289,6 +289,46 @@ describe("playbook-library-1: what runs in the project, under the project's name
     expect(useAppStore.getState().workspaceTabs[PROJECT_ID]).toBe("packages");
   });
 
+  test("playbook-library-130: a stale project lock leaves available default and written bindings editable", async () => {
+    const reason = "The project lock is stale. Run spex update.";
+    await renderTab({
+      project: [],
+      own: [{ ...CODE_GLOBAL, runs: false }, { ...REVIEW_DEFAULT, runs: false }],
+      refused: [{ config: "project", playbook: "unresolved", reason }],
+    });
+    const refused = cardOf("unresolved", screen.getByTestId("playbooks-project"));
+    expect(refused.textContent).toContain("unresolved");
+    expect(within(refused).getByTestId("playbook-refused-unresolved").textContent).toBe(reason);
+    expect(screen.queryByTestId("playbook-remove-unresolved")).toBeNull();
+    expect(screen.queryByTestId("playbook-invalid-unresolved")).toBeNull();
+    expect(refused.textContent).not.toContain("Invalid:");
+    for (const [id, role] of [["code", "coder"], ["review", "host"]] as const) {
+      const card = cardOf(id);
+      expect(card.textContent).not.toContain(reason);
+      expect(within(card).queryByTestId(`playbook-invalid-${id}`)).toBeNull();
+      expect(within(card).queryByTestId(`playbook-aside-${id}`)).toBeNull();
+      expect(within(card).queryByTestId(`playbook-remove-${id}`)).toBeNull();
+      const bind = within(card).getByTestId(`role-bind-${id}-${role}`);
+      fireEvent.click(bind);
+      const editor = screen.getByTestId(`binding-editor-${role}`);
+      expect(within(editor).getByTestId("binding-player")).toBeTruthy();
+      fireEvent.click(within(editor).getByRole("button", { name: "Cancel" }));
+      expect(screen.queryByTestId(`binding-editor-${role}`)).toBeNull();
+    }
+    expect(edits()).toEqual([]);
+  });
+
+  test("playbook-library-130: a refused entry alone keeps its project heading without an empty list notice", async () => {
+    await renderTab({
+      project: [],
+      own: [],
+      refused: [{ config: "project", playbook: "unresolved", reason: "Run spex update." }],
+    });
+    expect(cardOf("unresolved", screen.getByTestId("playbooks-project"))).toBeTruthy();
+    expect(screen.queryByTestId("playbooks-empty")).toBeNull();
+    expect(screen.queryByTestId("playbooks-global")).toBeNull();
+  });
+
   test("a playbook whose command another package's takes stands aside, naming that package, in place of its roles", async () => {
     await renderTab({
       project: [
