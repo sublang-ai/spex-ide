@@ -5893,6 +5893,11 @@ msgstr "移除中…"
 msgid "Replace the source with pasted text or a file"
 msgstr "用粘贴的文本或文件替换源文"
 
+#. the consequence of resetting an earlier-format global environment to the shipped built-in playbooks
+#: src/components/EnvironmentSection.tsx
+msgid "Replaces all global package requests and the lock."
+msgstr "将替换所有全局规约包请求及锁定文件。"
+
 #: src/components/DraftSourceTab.tsx
 msgid "Replaces the playbook's source"
 msgstr "替换规程的源文"
@@ -5944,6 +5949,11 @@ msgstr "请求工具审批：{tool} — {reason}"
 #: src/components/EnvironmentSection.tsx
 msgid "Required by {packages}"
 msgstr "{packages} 依赖它"
+
+#. explicitly replace eligible earlier-format global package requests and lock with the playbooks shipped by the app
+#: src/components/EnvironmentSection.tsx
+msgid "Reset to built-in playbooks"
+msgstr "重置为内置规程"
 
 #: src/components/ProjectGroup.tsx
 msgid "Resize History"

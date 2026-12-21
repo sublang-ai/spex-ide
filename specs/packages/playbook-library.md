@@ -31,7 +31,7 @@ When the Playbooks surface is shown — the rail's Playbooks entry [[run-view-67
 - ✎ on a role edits the global entry [[playbook-library-4](#playbook-library-4)], and every act on the surface writes the global config or the global environment;
 - the surface lists no project's playbook and names no project;
 - while the global environment is readable and requests no package, the list reads "No playbooks yet" above "Add…".
-- Only while the global environment qualifies for reset [[playbook-library-129](#playbook-library-129)], the surface shows “Reset to built-in playbooks” beside the library’s refusal, warning that this replaces all global package requests and the lock.
+- Only while the global environment qualifies for reset [[playbook-library-129](#playbook-library-129)], even if its inputs prevent configuration loading, the surface shows “Reset to built-in playbooks” beside the library’s refusal, warning that this replaces all global package requests and the lock.
 
 #### playbook-library-129
 

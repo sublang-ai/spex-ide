@@ -87,6 +87,16 @@ msgstr "“{title}”正在使用中"
 msgid "(unknown)"
 msgstr "（未知）"
 
+#. A project lock needs an explicit update. Keep the command in English.
+#: src/environments.ts
+msgid "{cause} — Check the project requests, then run spex update."
+msgstr "{cause} — 请检查项目的规约包请求，然后运行 spex update。"
+
+#. Project requests need review. Both spex commands are literal CLI commands.
+#: src/environments.ts
+msgid "{cause} — Use spex migrate for format 2 package folders. Correct the requests, then run spex update."
+msgstr "{cause} — 格式 2 的规约包目录请用 spex migrate 迁移。修正规约包请求后，运行 spex update。"
+
 #. Refusal of Install: spex.lock no longer matches what it was written from, so nothing installs until Update; {changes} is the stale report, such as "spex.yaml changed"
 #: src/environments.ts
 msgid "{changes} — Update first"
@@ -1438,6 +1448,11 @@ msgstr "GitHub CLI 尚未登录。请运行 `gh auth login`。"
 msgid "Give this computer access, then Retry"
 msgstr "给本机访问权限，然后重试"
 
+#. A launch cannot use earlier global inputs. Name the Playbooks surface and its reset button.
+#: src/environments.ts
+msgid "Global environment: {cause} — In Playbooks, choose “Reset to built-in playbooks”."
+msgstr "全局环境：{cause} — 请在“规程”中选择“重置为内置规程”。"
+
 #. Spec notice: the project's guards were not read; the library's own words follow
 #: src/guards.ts
 msgid "guards could not be read: {reason}"
@@ -1974,6 +1989,11 @@ msgstr "只有已结束的意图才能从历史中移除"
 #: src/service.ts
 msgid "only a finished intent confirms done"
 msgstr "只有已完成的意图才能确认完成"
+
+#. The reader requested a reset after the global environment changed, or for a project.
+#: src/environments.ts
+msgid "Only an earlier-format global environment can be reset."
+msgstr "只能重置使用旧格式的全局环境。"
 
 #. Refusal; `guards/` is the directory's name and stays as it is
 #: src/guards.ts

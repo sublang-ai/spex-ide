@@ -553,6 +553,7 @@ export function EnvironmentSection({
 }) {
   const store = useAppStore;
   const global = projectId === undefined;
+  const resetWarningId = useId();
   const state = store((current) => current.environments[repository]);
   const registryAccounts = store((current) => current.registryAccounts);
   const target = publishTargetOf(state, registryAccounts);
@@ -561,6 +562,7 @@ export function EnvironmentSection({
   const connected = store((current) => current.connection === "open");
   const resolve = store((current) => current.resolveEnvironment);
   const install = store((current) => current.installEnvironment);
+  const reset = store((current) => current.resetEnvironment);
   const readLists = store((current) => current.playbookLists);
   // The playbooks the environment places, as the lists read them for
   // this page — the project's for its tab, the global for the surface —
@@ -573,12 +575,12 @@ export function EnvironmentSection({
       ? (readLists.project ?? undefined)
       : undefined;
   const [error, setError] = useState<string>();
-  const [pending, setPending] = useState<"update" | "place">();
+  const [pending, setPending] = useState<"update" | "place" | "reset">();
   const [added, setAdded] = useState<string>();
   const progress = busyWord(state?.busy ?? null);
   // While the global environment requests nothing, the surface reads
   // "No playbooks yet" above its one "Add…" (playbook-library-122).
-  const emptyGlobal = global && state !== undefined && packageTree(state).length === 0;
+  const emptyGlobal = global && state !== undefined && !state.error && packageTree(state).length === 0;
   const addPackages = (
     <AddPackages
       repository={repository}
@@ -593,13 +595,13 @@ export function EnvironmentSection({
     if (connected) void loadEnvironment(repository).catch(() => {});
   }, [connected, repository, loadEnvironment]);
 
-  function act(kind: "update" | "place"): void {
+  function act(kind: "update" | "place" | "reset"): void {
     setPending(kind);
     setError(undefined);
     // Update picks the newest versions spex.yaml allows
     // (environments-11); Place skills again installs, which places the
     // skills again.
-    void (kind === "place" ? install(repository) : resolve(repository))
+    void (kind === "reset" ? reset(repository) : kind === "place" ? install(repository) : resolve(repository))
       .catch((cause: Error) => setError(cause.message))
       .finally(() => setPending(undefined));
   }
@@ -737,9 +739,34 @@ export function EnvironmentSection({
           </div>
         ) : null}
         {state.error ? (
-          <p role="alert" data-testid="environment-error" className={ERROR}>
-            {state.error}
-          </p>
+          <div className="flex flex-col gap-2">
+            <p role="alert" data-testid="environment-error" className={ERROR}>
+              {state.error}
+            </p>
+            {global && state.resetAvailable === true ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <p id={resetWarningId} data-testid="environment-reset-warning" className="text-xs text-neutral-600 dark:text-neutral-400">
+                  {i18n._({
+                    id: "Replaces all global package requests and the lock.",
+                    comment: "the consequence of resetting an earlier-format global environment to the shipped built-in playbooks",
+                  })}
+                </p>
+                <button
+                  type="button"
+                  data-testid="environment-reset"
+                  aria-describedby={resetWarningId}
+                  disabled={pending === "reset"}
+                  onClick={() => act("reset")}
+                  className={PRIMARY}
+                >
+                  {i18n._({
+                    id: "Reset to built-in playbooks",
+                    comment: "explicitly replace eligible earlier-format global package requests and lock with the playbooks shipped by the app",
+                  })}
+                </button>
+              </div>
+            ) : null}
+          </div>
         ) : null}
         {error ? (
           <p role="alert" data-testid="environment-refusal" className={ERROR}>
@@ -766,7 +793,7 @@ export function EnvironmentSection({
             ))}
           </ul>
         ) : null}
-        {tree.length === 0 ? (
+        {tree.length === 0 && !state.error ? (
           global ? (
             <div
               data-testid="playbooks-surface-empty"
@@ -810,7 +837,7 @@ export function EnvironmentSection({
             <span data-testid="environment-progress">{progress}</span>
           </span>
         ) : null}
-        {emptyGlobal ? null : <span className="ml-auto">{addPackages}</span>}
+        {emptyGlobal || (global && state?.resetAvailable) ? null : <span className="ml-auto">{addPackages}</span>}
       </div>
       {added ? <Receipt name={added} state={state} /> : null}
       {body}

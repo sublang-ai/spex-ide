@@ -27,7 +27,7 @@
 // use only the selected registry and its registry grant (DR-168).
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve as resolvePath, sep } from "node:path";
 
 import { fileVersion, readVersioned, removeTree, writeVersionedBytes, sha256, VersionConflictError, type FileVersion } from "@sublang/spex/files";
@@ -62,6 +62,8 @@ import {
   isRegistryRequest,
   isRegistrySource,
   listReleaseFiles,
+  LegacyLockError,
+  LegacyRequestsError,
   LockError,
   lockStaleness,
   lockStoreKeys,
@@ -95,6 +97,7 @@ import {
   seedBuiltinPackage,
   serializeLock,
   setRequest,
+  StaleLockError,
   unaskedRegistry,
   writeLock,
   type BuiltinPackage,
@@ -266,27 +269,31 @@ function issuesCause(error: RequestsError | LockError): string {
   return listed(error.issues.map((issue) => issue.message));
 }
 
-/** The format a refused file names where it is a number above the one
- * this Spex reads: a file a newer Spex wrote; null otherwise. */
-function newerFormat(error: RequestsError | LockError): number | null {
-  const told = (error as { newerFormat?: unknown }).newerFormat;
-  if (typeof told === "number") return told;
-  for (const issue of error.issues) {
-    const named = issue.rule === "format" ? /format (\d+)/.exec(issue.message) : null;
-    if (named && Number(named[1]) > 1) return Number(named[1]);
-  }
-  return null;
+function earlierInput(error: unknown): error is LegacyRequestsError | LegacyLockError {
+  return error instanceof LegacyRequestsError || error instanceof LegacyLockError;
 }
 
-/** The reader's words for a `spex.yaml` or a `spex.lock` that cannot be
- * read, each with what to do (core-service-145, DR-172): `spex.yaml`
- * fixed by hand; `spex.lock` from a newer Spex needing that Spex, else
- * removed for Update to write it again, as an operation reading it
- * refuses it until then (environments-11). */
+function projectGuidance(error: unknown, cause: string): string {
+  if (error instanceof LegacyRequestsError) return i18n._({
+    id: "{cause} — Use spex migrate for format 2 package folders. Correct the requests, then run spex update.",
+    comment: "Project requests need review. Both spex commands are literal CLI commands.",
+    values: { cause },
+  });
+  if (error instanceof LegacyLockError || error instanceof StaleLockError) return i18n._({
+    id: "{cause} — Check the project requests, then run spex update.",
+    comment: "A project lock needs an explicit update. Keep the command in English.",
+    values: { cause },
+  });
+  return cause;
+}
+
+/** Earlier formats have their own way out. In particular, keep the
+ * old lock until a replacement resolves (playbook-library-129). */
 function unreadablePhrase(file: "spex.yaml" | "spex.lock", error: unknown): string {
   const known = error instanceof RequestsError || error instanceof LockError ? error : null;
   const cause = known ? issuesCause(known) : error instanceof Error ? error.message : String(error);
-  const format = known ? newerFormat(known) : null;
+  if (earlierInput(error)) return cause;
+  const format = known?.newerFormat ?? null;
   if (file === "spex.yaml") {
     return format !== null
       ? i18n._({ id: "spex.yaml is from a newer Spex (format {format}) — update Spex", comment: "spex.yaml names a format a newer Spex writes; {format} is its number. 'update Spex' means install the newer Spex", values: { format: String(format) } })
@@ -963,6 +970,58 @@ export class EnvironmentManager {
     if (!this.options.builtin || existsSync(join(root, "spex.yaml")) || existsSync(join(root, "spex.lock"))) return false;
     const placed = this.options.placedAt(key);
     return prepareBuiltinEnvironment(root, this.options.builtin, PUBLIC_REGISTRY_ORIGIN, this.spaceOf(placed));
+  }
+
+  /** A legacy input permits reset only if the other file is absent,
+   * readable or itself legacy. Keep the versions of the bytes checked. */
+  private resetVersions(key: string, root: string) {
+    if (!this.isOwn(key) || !this.options.builtin || this.migrationBlocked.has(key)) return null;
+    let earlier = false;
+    const inspect = (file: string, parse: (text: string) => unknown) => {
+      const { bytes, version } = readVersioned(join(root, file));
+      try { if (bytes !== null) parse(bytes.toString("utf8")); }
+      catch (error) {
+        if (!earlierInput(error)) throw error;
+        earlier = true;
+      }
+      return version;
+    };
+    try {
+      const requests = inspect("spex.yaml", parseRequests);
+      const lock = inspect("spex.lock", parseLock);
+      return earlier ? { requests, lock } : null;
+    } catch { return null; }
+  }
+
+  /** Prepare exactly the fresh home's pair offline before replacing
+   * either input, then use the ordinary installer (playbook-library-129). */
+  async reset(key: string): Promise<void> {
+    if (this.stopped) throw stoppingError();
+    const { root } = this.environmentOf(key);
+    const versions = this.resetVersions(key, root);
+    if (!versions) throw new CoreError("invalid_request", i18n._({
+      id: "Only an earlier-format global environment can be reset.",
+      comment: "The reader requested a reset after the global environment changed, or for a project.",
+    }));
+    const requestsPath = join(root, "spex.yaml");
+    const lockPath = join(root, "spex.lock");
+    try {
+      const stage = mkdtempSync(join(this.cacheDir, "reset-"));
+      try {
+        this.prepareGlobal(stage, key);
+        const requests = readFileSync(join(stage, "spex.yaml"));
+        const lock = readFileSync(join(stage, "spex.lock"));
+        const changed = this.changedSince(requestsPath, versions.requests, lockPath, versions.lock);
+        if (changed) throw changed;
+        writeVersionedBytes(requestsPath, requests, versions.requests);
+        if (fileVersion(requestsPath) !== sha256(requests)) throw new VersionConflictError(requestsPath);
+        writeVersionedBytes(lockPath, lock, versions.lock);
+      } finally { removeTree(stage); }
+    } catch (error) {
+      if (error instanceof VersionConflictError) throw conflictError(error);
+      throw new CoreError("invalid_request", failurePhrase("resolve", error));
+    }
+    await this.settle(key, "install", true);
   }
 
   /** Advance only the global registry request to this app's release.
@@ -1983,18 +2042,15 @@ export class EnvironmentManager {
 
   // -- reads (environments-14) ------------------------------------------------
 
-  /** The environment's lock at its root, where one reads. */
-  lockOf(key: string): Lock | null {
-    const root = this.lockFile(key);
-    if (root === null) return null;
-    try { return readLockSync(root); } catch { return null; }
+  /** Do not use the installed tree when either input is refused. */
+  private lockForUse(root: string): Lock | null {
+    readRequestsAt(join(root, "spex.yaml"));
+    return readLockAt(join(root, "spex.lock"))?.lock ?? null;
   }
 
-  /** The environment's `spex.lock` on this device (environments-26):
-   * at its root; none while this device holds no root for it. */
-  lockFile(key: string): string | null {
+  lockOf(key: string): Lock | null {
     const root = this.store.repository(key) ? this.rootOf(key) : null;
-    return root === null ? null : join(root, "spex.lock");
+    try { return root === null ? null : this.lockForUse(root); } catch { return null; }
   }
 
   /** An applet a spex repository's environment installs (applets-3,
@@ -2033,11 +2089,18 @@ export class EnvironmentManager {
     const root = this.rootOf(key);
     if (root === null) return new Map();
     try {
-      readRequestsAt(join(root, "spex.yaml"));
-      const lock = readLockAt(join(root, "spex.lock"))?.lock;
+      const lock = this.lockForUse(root);
       return lock ? moduleLocations(lock, root, this.pathRoot(key)) : new Map();
     } catch (error) {
-      if (strict) throw new CoreError("invalid_config", `${root}: ${error instanceof Error ? error.message : String(error)}`);
+      if (strict) {
+        const cause = earlierInput(error) ? issuesCause(error) : error instanceof Error ? error.message : String(error);
+        if (earlierInput(error) && this.resetVersions(key, root)) throw new CoreError("invalid_config", i18n._({
+          id: "Global environment: {cause} — In Playbooks, choose “Reset to built-in playbooks”.",
+          comment: "A launch cannot use earlier global inputs. Name the Playbooks surface and its reset button.",
+          values: { cause },
+        }));
+        throw new CoreError("invalid_config", `${root}: ${this.isOwn(key) ? cause : projectGuidance(error, cause)}`);
+      }
       return new Map();
     }
   }
@@ -2095,6 +2158,7 @@ export class EnvironmentManager {
     let requestsText: string | null = null;
     let requestsVersion: FileVersion | undefined;
     let error = clone.error;
+    let refusal: unknown;
     let instance: string | null = null;
     let registry: EnvironmentState["registry"];
     try {
@@ -2106,6 +2170,7 @@ export class EnvironmentManager {
       const selected = environmentRegistry(requests, { origin: this.store.home.defaultInstance().origin, instances: this.store.home.instances() });
       registry = { origin: selected.origin, legacy: selected.legacy };
     } catch (cause) {
+      refusal = cause;
       error = unreadablePhrase("spex.yaml", cause);
     }
     // A Git source's labels name an instance, the environment's own
@@ -2113,7 +2178,11 @@ export class EnvironmentManager {
     const envGit = this.gitOf(key, requests);
     let lock: Lock | null = null;
     try { if (envRoot !== null && requestsVersion !== undefined) lock = readLockSync(join(envRoot, "spex.lock")); }
-    catch (cause) { error = unreadablePhrase("spex.lock", cause); }
+    catch (cause) {
+      refusal = cause;
+      error = unreadablePhrase("spex.lock", cause);
+    }
+    if (error && !this.isOwn(key)) error = projectGuidance(refusal, error);
     const installedNames = lock && envRoot !== null ? installedPackages(envRoot, lock) : new Set<string>();
     const conflicts = clone.conflicts !== null && clone.conflicts.requests === requestsVersion ? clone.conflicts.conflicts : null;
     // Where each provided spec stands under a project's `specs/`, read
@@ -2186,6 +2255,7 @@ export class EnvironmentManager {
       conflicts: conflicts ? this.shownConflicts(conflicts, requests, envGit) : null,
       busy: this.busyOf(key),
       error,
+      ...(envRoot && earlierInput(refusal) && this.resetVersions(key, envRoot) ? { resetAvailable: true } : {}),
       // Which packages the standing failure's registry refused, as for
       // want of a grant: listed only while that failure is the one shown
       // (environments-14).

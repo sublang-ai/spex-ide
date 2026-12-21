@@ -407,6 +407,8 @@ export interface EnvironmentState {
   busy: "resolving" | "installing" | "publishing" | null;
   /** The last operation's failure, phrased for the reader; null when none. */
   error: string | null;
+  /** Only the global environment refused for earlier inputs can be reset. */
+  resetAvailable?: boolean;
   /** The registry packages that failure's registry refused — answering
    * not found, unauthenticated or forbidden, as for want of a grant
    * (environments-12) — present only while that failure stands. */
@@ -1464,6 +1466,7 @@ export const commandSchema = z.discriminatedUnion("type", [
   // lock, installs and exports; long commands reply `accepted` at once and
   // report through `environment.state`.
   z.object({ type: z.literal("environment.get"), id, repository: repositoryKeySchema }).strict(),
+  z.object({ type: z.literal("environment.reset"), id, repository: repositoryKeySchema }).strict(),
   /** `name` may be left out of a request by path, which takes the name
    * its folder's `meta.yaml` gives; `dryRun` runs the refusals and
    * replies the name and version the request would take, writing
@@ -1730,6 +1733,7 @@ export interface CommandResults {
   /** The choice after the write, as `language.state` carries it. */
   "language.set": { language: Language | null };
   "environment.get": EnvironmentState;
+  "environment.reset": { accepted: true };
   "environment.request":
     | { accepted: true; preview?: RequestPreview; completed?: never }
     | { completed: true; accepted?: never; preview?: never };

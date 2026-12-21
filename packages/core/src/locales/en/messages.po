@@ -87,6 +87,16 @@ msgstr "“{title}” is in use"
 msgid "(unknown)"
 msgstr "(unknown)"
 
+#. A project lock needs an explicit update. Keep the command in English.
+#: src/environments.ts
+msgid "{cause} — Check the project requests, then run spex update."
+msgstr "{cause} — Check the project requests, then run spex update."
+
+#. Project requests need review. Both spex commands are literal CLI commands.
+#: src/environments.ts
+msgid "{cause} — Use spex migrate for format 2 package folders. Correct the requests, then run spex update."
+msgstr "{cause} — Use spex migrate for format 2 package folders. Correct the requests, then run spex update."
+
 #. Refusal of Install: spex.lock no longer matches what it was written from, so nothing installs until Update; {changes} is the stale report, such as "spex.yaml changed"
 #: src/environments.ts
 msgid "{changes} — Update first"
@@ -1438,6 +1448,11 @@ msgstr "GitHub CLI is not authenticated. Run `gh auth login`."
 msgid "Give this computer access, then Retry"
 msgstr "Give this computer access, then Retry"
 
+#. A launch cannot use earlier global inputs. Name the Playbooks surface and its reset button.
+#: src/environments.ts
+msgid "Global environment: {cause} — In Playbooks, choose “Reset to built-in playbooks”."
+msgstr "Global environment: {cause} — In Playbooks, choose “Reset to built-in playbooks”."
+
 #. Spec notice: the project's guards were not read; the library's own words follow
 #: src/guards.ts
 msgid "guards could not be read: {reason}"
@@ -1974,6 +1989,11 @@ msgstr "only a closed intent leaves history"
 #: src/service.ts
 msgid "only a finished intent confirms done"
 msgstr "only a finished intent confirms done"
+
+#. The reader requested a reset after the global environment changed, or for a project.
+#: src/environments.ts
+msgid "Only an earlier-format global environment can be reset."
+msgstr "Only an earlier-format global environment can be reset."
 
 #. Refusal; `guards/` is the directory's name and stays as it is
 #: src/guards.ts

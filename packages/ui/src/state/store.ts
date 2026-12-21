@@ -445,6 +445,9 @@ export interface AppState extends AttachmentState {
   removeSpecPackage(repository: string, name: string): Promise<void>;
   resolveEnvironment(repository: string): Promise<void>;
   installEnvironment(repository: string): Promise<void>;
+  /** Replace eligible earlier-format global requests and lock with the
+   * shipped built-ins (playbook-library-129). */
+  resetEnvironment(repository: string): Promise<void>;
   /** Search the registry of a spex repository's environment, the one
    * a result is added to. */
   searchRegistry(repository: string, query: string): Promise<RegistryResult[]>;
@@ -3169,6 +3172,10 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
 
     async installEnvironment(repository: string): Promise<void> {
       await getClient().command("environment.install", { repository });
+    },
+
+    async resetEnvironment(repository: string): Promise<void> {
+      await getClient().command("environment.reset", { repository });
     },
 
     async searchRegistry(repository: string, query: string): Promise<RegistryResult[]> {

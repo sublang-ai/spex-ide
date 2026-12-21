@@ -198,6 +198,21 @@ afterEach(() => {
 });
 
 describe("playbook-library-94: each heading and its rows", () => {
+  test("a project's earlier-format refusal retains its CLI guidance and offers no global reset", async () => {
+    const refusal = "Unsupported requests format 1. Run spex migrate for a format 2 package folder, or correct the requests and run spex update.";
+    environments[PROJECT_ID] = {
+      ...environments[PROJECT_ID]!,
+      error: refusal,
+      // A project never offers reset, even if a client receives this flag.
+      resetAvailable: true,
+    };
+    await renderTab();
+    expect(projectSection().getByTestId("environment-error").textContent).toBe(refusal);
+    expect(projectSection().queryByTestId("environment-reset")).toBeNull();
+    expect(projectSection().queryByTestId("environment-reset-warning")).toBeNull();
+    expect(commandMock).not.toHaveBeenCalledWith("environment.reset", expect.anything());
+  });
+
   test("the project's packages stand under Packages alone, with its registry, its account and one Add…, naming no spex repository", async () => {
     // A package only the global environment requests.
     environments[OWN_KEY] = {

@@ -358,7 +358,11 @@ test("environments-23: an offline home launches its built-ins and automatically 
 
   // [environments-62] Neither side may mask the other environment's refusal.
   writeFileSync(join(projectRoot, "spex.yaml"), projectRequests + "# pending change\n");
-  await core.client.expectError("session.create", { projectId: project.id }, "invalid_config", /spex.yaml changed/);
+  const sessionsBefore = readdirSync(join(projectClone, "sessions"));
+  const staleRefusal = await core.client.expectError("session.create", { projectId: project.id }, "invalid_config", /spex.yaml changed/);
+  assert.match(staleRefusal, /spex update/);
+  assert.ok(staleRefusal.includes(projectRoot) || staleRefusal.includes(project.id), "the refusal identifies the project environment");
+  assert.deepEqual(readdirSync(join(projectClone, "sessions")), sessionsBefore, "neither playbook copy runs");
   writeFileSync(join(projectRoot, "spex.yaml"), projectRequests);
   await core.stop();
   const earlier = "format: 1\npackages: {}\n";
@@ -366,8 +370,74 @@ test("environments-23: an offline home launches its built-ins and automatically 
   core = await startCore(dir, { hostUrl: UNREACHABLE });
   assert.equal(readFileSync(join(ownClone, "spex.yaml"), "utf8"), earlier);
   assert.deepEqual(readFileSync(join(ownClone, "spex.lock")), ownLock);
-  assert.deepEqual((await core.client.expectOk("environment.get", { repository: own })).packages, []);
-  await core.client.expectError("session.create", { projectId: project.id }, "invalid_config", /spex.yaml format 1/);
+  const refusedGlobal = await core.client.expectOk("environment.get", { repository: own });
+  assert.deepEqual(refusedGlobal.packages, []);
+  assert.equal(refusedGlobal.resetAvailable, true);
+  const globalRefusal = await core.client.expectError("session.create", { projectId: project.id }, "invalid_config", /spex.yaml format 1/);
+  assert.match(globalRefusal, /Reset to built-in playbooks/);
+  assert.match(globalRefusal, /Playbooks/);
+  assert.ok(/global/i.test(globalRefusal) || globalRefusal.includes(ownClone) || globalRefusal.includes(own), "the refusal identifies the global environment");
+  assert.deepEqual(readdirSync(join(projectClone, "sessions")), sessionsBefore, "the healthy project does not mask the global refusal");
+});
+
+test("playbook-library-129, environments-14: reset accepts only earlier global inputs and project refusals preserve both files", { timeout: 120_000 }, async (t) => {
+  const dir = scratchDir("spex-env-reset-eligibility-");
+  const shipped = newerBuiltin();
+  const core = await startCore(dir, { hostUrl: UNREACHABLE, extra: { builtinPackage: shipped } });
+  t.after(() => core.stop());
+  const own = `${OWN}/${OWN}-spex`;
+  const root = clonePath(core.dataDir, own);
+  const project = await core.client.expectOk("project.register", { path: gitFolder(join(dir, "project")) });
+  const pair = (folder: string) => ["spex.yaml", "spex.lock"].map((file) => readFileSync(join(folder, file)));
+  const requestsPath = join(root, "spex.yaml");
+  const lockPath = join(root, "spex.lock");
+  const current = readFileSync(requestsPath, "utf8");
+  const selected = stringifyYaml({ format: 2, packages: { "sublang/playbooks": { version: `^${shipped.version}`, select: ["code"] } } });
+  const olderLock = "format: 1\npackages: {}\n";
+
+  for (const [requests, lock, cause, eligible] of [
+    ["format: 3\npackages: {}\n", olderLock, /newer Spex.*format 3/, false],
+    [selected, "format: 3\npackages: {}\n", /select/, false],
+    ["format: 2\npackages: []\n", olderLock, /packages.*mapping/, false],
+    [selected, olderLock, /select/, true],
+    [current, olderLock, /spex.lock.*format 1/, true],
+  ] as const) {
+    writeFileSync(requestsPath, requests);
+    writeFileSync(lockPath, lock);
+    const before = pair(root);
+    const state = await core.client.expectOk("environment.get", { repository: own });
+    assert.equal(state.resetAvailable, eligible ? true : undefined);
+    assert.match(state.error ?? "", cause);
+    if (requests !== current) assert.doesNotMatch(state.error ?? "", /spex.lock/, "spex.yaml refusal takes precedence");
+    if (eligible) {
+      assert.deepEqual(state.packages, [], "incompatible inputs infer no installed packages");
+      const mark = core.client.mark();
+      assert.deepEqual(await core.client.expectOk("environment.reset", { repository: own }), { accepted: true });
+      await core.client.environment(own, mark, (next) => next.busy === null && next.error === null && next.resetAvailable === undefined && next.packages.some((pkg) => pkg.installed));
+    } else {
+      await core.client.expectError("environment.reset", { repository: own }, "invalid_request");
+      assert.deepEqual(pair(root), before);
+    }
+  }
+
+  for (const requests of ["format: 1\npackages: {}\n", selected]) {
+    writeFileSync(join(project.path, "spex.yaml"), requests);
+    const before = pair(project.path);
+    const state = await core.client.expectOk("environment.get", { repository: project.id });
+    assert.equal(state.resetAvailable, undefined);
+    assert.match(state.error ?? "", /spex.yaml format 1 or select requires review/);
+    assert.match(state.error ?? "", /spex migrate/);
+    assert.match(state.error ?? "", /spex update/);
+    assert.deepEqual(state.packages, []);
+    await core.client.expectError("environment.reset", { repository: project.id }, "invalid_request");
+    assert.deepEqual(pair(project.path), before, "project refusals leave both files unchanged");
+  }
+
+  writeFileSync(requestsPath, selected);
+  const before = pair(root);
+  writeFileSync(join(shipped.dir, "meta.yaml"), "format: 2\n");
+  await core.client.expectError("environment.reset", { repository: own }, "invalid_request", /format 2/);
+  assert.deepEqual(pair(root), before, "a seed that cannot resolve replaces neither file");
 });
 
 test("environments-23: automatic adoption preserves public-entry aliases, language, registry and unrelated locked versions, and an older app does not downgrade", { timeout: 180_000 }, async (t) => {

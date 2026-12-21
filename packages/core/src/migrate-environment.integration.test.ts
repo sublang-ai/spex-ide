@@ -12,9 +12,9 @@
 
 import { test } from "node:test";
 import { spawnSync } from "node:child_process";
-import { environmentReceipt, type MigratedRepository } from "./migrate-environment.js";
+import { environmentReceipt, migrateEnvironments, type MigratedRepository } from "./migrate-environment.js";
 import assert from "node:assert/strict";
-import { chmodSync, cpSync, existsSync, lstatSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { BUILTIN_PACKAGE_NAME, INSTALL_RECORD, parseLock, parseRequests, publishRelease, requestsDigest, serializeLock } from "@sublang/spex/environment";
@@ -272,6 +272,20 @@ test("environments-51, storage-25, storage-24: a home whose project clones hold 
   assert.deepEqual(git(bareOf(host, one), "ls-tree", "--name-only", "spex").split("\n").filter((name) => FILES.includes(name as typeof FILES[number])), [], "the host's spex holds neither file");
 });
 
+
+test("environments-60: an earlier global lock prevents startup from adding a Space to the requests", () => {
+  const home = join(scratch, "earlier-lock");
+  const clone = ownClone(home);
+  mkdirSync(clone, { recursive: true });
+  const requests = "format: 2\npackages: {}\n";
+  const lock = "format: 1\npackages: {}\n";
+  writeFileSync(join(clone, "spex.yaml"), requests);
+  writeFileSync(join(clone, "spex.lock"), lock);
+  migrateEnvironments(home, [{ key: OWN_KEY, clone, own: true, folder: null, instance: "https://space.example" }]);
+  assert.equal(environmentReceipt(home)?.complete, true);
+  assert.equal(readFileSync(join(clone, "spex.yaml"), "utf8"), requests);
+  assert.equal(readFileSync(join(clone, "spex.lock"), "utf8"), lock);
+});
 
 /** A real process dies at a durable migration boundary: no filesystem
  * or write helper is replaced, and recovery always enters the real core. */

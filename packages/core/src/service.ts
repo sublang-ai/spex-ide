@@ -3674,6 +3674,9 @@ export class CoreService {
         // installed is installed, reported through state.
         this.environments.use(command.repository);
         return this.environments.state(command.repository);
+      case "environment.reset":
+        await this.environments.reset(command.repository);
+        return { accepted: true };
       case "environment.request": {
         // A dry run replies what the request would take and writes
         // nothing (environments-15).

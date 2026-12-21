@@ -5893,6 +5893,11 @@ msgstr "Removing…"
 msgid "Replace the source with pasted text or a file"
 msgstr "Replace the source with pasted text or a file"
 
+#. the consequence of resetting an earlier-format global environment to the shipped built-in playbooks
+#: src/components/EnvironmentSection.tsx
+msgid "Replaces all global package requests and the lock."
+msgstr "Replaces all global package requests and the lock."
+
 #: src/components/DraftSourceTab.tsx
 msgid "Replaces the playbook's source"
 msgstr "Replaces the playbook's source"
@@ -5944,6 +5949,11 @@ msgstr "Requested tool approval: {tool} — {reason}"
 #: src/components/EnvironmentSection.tsx
 msgid "Required by {packages}"
 msgstr "Required by {packages}"
+
+#. explicitly replace eligible earlier-format global package requests and lock with the playbooks shipped by the app
+#: src/components/EnvironmentSection.tsx
+msgid "Reset to built-in playbooks"
+msgstr "Reset to built-in playbooks"
 
 #: src/components/ProjectGroup.tsx
 msgid "Resize History"

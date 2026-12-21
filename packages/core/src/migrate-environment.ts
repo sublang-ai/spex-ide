@@ -26,6 +26,7 @@ import {
   installedDir,
   installedPackages,
   isPathSource,
+  LockError,
   parseLock,
   parseRequests,
   requestsDigest,
@@ -178,7 +179,10 @@ function withSpace(requests: string, lock: string | null, instance: string): { r
     try {
       const parsed = parseLock(lock);
       if (parsed.requests === requestsDigest(requests)) nextLock = serializeLock({ ...parsed, requests: requestsDigest(next) });
-    } catch { /* a lock that does not read stays as it is */ }
+    } catch (error) {
+      // Startup must leave both inputs alone on a format refusal (environments-60).
+      if (error instanceof LockError && error.incompatibleFormat !== undefined) return null;
+    }
   }
   return { requests: next, lock: nextLock };
 }
