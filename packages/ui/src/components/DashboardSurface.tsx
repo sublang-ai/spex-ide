@@ -11,7 +11,7 @@
 // derived — the surface writes only Boss acts (queue, close) and its
 // reader-owned project disclosure preference.
 
-import { Fragment, useEffect, useId, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type {
   AttentionEntry,
   DerivedIntent,
@@ -645,14 +645,26 @@ export function DashboardSurface({
   // page body (DR-010 §6).
   const queueRef = useRef<HTMLDivElement>(null);
   const [handOff, setHandOff] = useState<{ index: number; key: string }>();
-  useEffect(() => {
+  // A standalone ending can publish all-clear just before its unread turn.
+  // Check focus before React removes the region (including its Start).
+  const allClearHadFocus = useRef(false);
+  const trackAllClear = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    return () => {
+      allClearHadFocus.current = node.contains(document.activeElement);
+    };
+  }, []);
+  useLayoutEffect(() => {
+    const fromAllClear = allClearHadFocus.current;
+    allClearHadFocus.current = false;
+    if (!handOff && !fromAllClear) return;
     // A successful control can return before the ledger drops its
     // entry. Wait for the published change before handing focus on.
-    if (!handOff || attention.some((entry) => entryKey(entry) === handOff.key)) return;
+    if (handOff && attention.some((entry) => entryKey(entry) === handOff.key)) return;
     const box = queueRef.current;
     if (!box) return;
     const rows = Array.from(box.querySelectorAll<HTMLElement>("[data-band]"));
-    const row = rows[handOff.index] ?? rows[rows.length - 1];
+    const row = rows[handOff?.index ?? 0] ?? rows[rows.length - 1];
     const target =
       row?.querySelector<HTMLElement>("button") ??
       box.querySelector<HTMLElement>('[data-testid="all-clear-start"]') ??
@@ -785,6 +797,7 @@ export function DashboardSurface({
           attention.length === 0 &&
           globalAttentionEmpty ? (
             <div
+              ref={trackAllClear}
               data-testid="attention-all-clear"
               tabIndex={-1}
               className="flex items-center gap-3 rounded-lg border border-dashed border-neutral-300 px-4 py-4 text-sm text-neutral-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 dark:border-neutral-700"
