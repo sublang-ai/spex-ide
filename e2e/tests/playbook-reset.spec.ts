@@ -32,6 +32,7 @@ test("playbook-library-130: explicitly reset an earlier global environment offli
   const surface = await playbooksSurface(page);
   await expect(surface.getByTestId("environment-error")).toContainText(/spex\.yaml.*format 1/i);
   await expect(surface.getByTestId("environment-reset-warning")).toHaveText("Replaces all global package requests and the lock.");
+  await expect(surface.getByTestId("registry-account")).toHaveCount(0);
   const reset = surface.getByRole("button", { name: "Reset to built-in playbooks", exact: true });
   await expect(reset).toHaveCount(1);
   await expect(surface.getByTestId("add-open")).toHaveCount(0);
@@ -46,6 +47,11 @@ test("playbook-library-130: explicitly reset an earlier global environment offli
   await expect(reset).toHaveCount(0);
   await expect(surface.getByTestId("environment-error")).toHaveCount(0);
   await expect(surface.getByTestId("playbook-card-dev")).toBeVisible();
+  const registry = await app.core.command("registry.get", { repository: app.ownKey });
+  expect(registry.origin).toBe("https://spex.sublang.ai");
+  expect(registry.account).toBeNull();
+  await expect(surface.getByTestId("registry-chooser")).toHaveText(`Registry: ${registry.displayName}`);
+  await expect(surface.getByTestId("registry-signin")).toHaveText("Sign in");
   await expect(surface.getByTestId("add-open")).toBeVisible();
   await expect(surface.getByTestId("drafts-section")).toContainText("reset-draft");
   await expect(surface.getByRole("heading", { name: "Authoring", exact: true })).toBeVisible();

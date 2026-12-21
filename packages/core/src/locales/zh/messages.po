@@ -172,8 +172,8 @@ msgstr "{file}：记录 {seq} 之后的对话记录已损坏"
 
 #. Keep the CLI command spex migrate unchanged. The folder contains an older authoring package.
 #: src/drafts.ts
-msgid "{folder} uses format 2. Run spex migrate before editing or compiling this playbook."
-msgstr "{folder} 使用格式 2。请先运行 spex migrate，再编辑或编译此规程。"
+msgid "{folder} uses format 2. Run spex migrate SOURCE DESTINATION with this folder as SOURCE and a new folder outside it as DESTINATION."
+msgstr "{folder} 使用格式 2。请运行 spex migrate SOURCE DESTINATION，将 SOURCE 换成此文件夹，将 DESTINATION 换成它外部的一个新文件夹。"
 
 #. A package Git source failed without a recognized status; raw backing-host or unclassified stderr stays inside the core
 #: src/space.ts

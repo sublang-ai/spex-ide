@@ -725,10 +725,10 @@ export class AuthorManager {
   /** Where the session's spec package stands (playbook-library-52,
    * -56, -70): its name as its manifest gives it, its folder and its
    * source relative to the working folder. */
-  private packageFields(id: string, packagePath: string, dir: string | null): Pick<DraftInfo, "package" | "packageLicense" | "packagePath" | "sourcePath" | "diagnostic"> {
+  private packageFields(id: string, packagePath: string, dir: string | null): Pick<DraftInfo, "package" | "packageLicense" | "packagePath" | "sourcePath" | "migrationRequired"> {
     const { manifest, reason } = authoringPackage(dir);
     return {
-      ...(reason ? { diagnostic: reason } : {}),
+      ...(reason ? { migrationRequired: reason } : {}),
       ...(manifest ? { package: `${manifest.org}/${manifest.name}` } : {}),
       ...(manifest?.license !== undefined ? { packageLicense: manifest.license } : {}),
       packagePath,

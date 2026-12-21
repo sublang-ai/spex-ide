@@ -292,24 +292,27 @@ test("space-118: placement changes only the Space binding and a current lock dig
   first.script.deviceInterval = 0;second.script.deviceInterval = 0;
   const home = await harness.startHome("registry-placement", { host: first, project: false });t.after(() => home.stop());
   await harness.signIn(home, first);await harness.signIn(home, second);
-  for (const condition of ["fresh", "stale", "malformed", "earlier", "newer"]) {
+  for (const condition of ["fresh", "stale", "malformed", "earlier", "newer", "earlier-requests", "newer-requests"]) {
     const name = `placement-${condition}`;
     const folder = harness.gitFolder(name);
     const project = await harness.addFolder(home, folder);
     await home.client.expectOk("environment.resolve", { repository: project.key, wait: true });
     const root = environmentRoot(home.dataDir, project.key);
+    const requestsPath = join(root, "spex.yaml");
     const lockPath = join(root, "spex.lock");
     const pins = parseLock(readFileSync(lockPath, "utf8")).packages;
     if (condition === "stale") writeFileSync(lockPath, readFileSync(lockPath, "utf8").replace(/^requests: .+$/m, `requests: ${"f".repeat(64)}`));
     if (condition === "malformed") writeFileSync(lockPath, "format: 2\npackages: []\n");
     if (condition === "earlier") writeFileSync(lockPath, "format: 1\n");
     if (condition === "newer") writeFileSync(lockPath, "format: 99\n");
+    if (condition === "earlier-requests") writeFileSync(requestsPath, readFileSync(requestsPath, "utf8").replace(/^format: 2$/m, "format: 1"));
+    if (condition === "newer-requests") writeFileSync(requestsPath, readFileSync(requestsPath, "utf8").replace(/^format: 2$/m, "format: 99"));
     const lockedText = readFileSync(lockPath, "utf8");
-    const requested = readFileSync(join(root, "spex.yaml"), "utf8");
+    const requested = readFileSync(requestsPath, "utf8");
     assert.match(requested, /^registry: https:\/\/spex.sublang.ai$/m);
     const from = home.client.messages.length;
     await home.client.expectOk("space.pick", { repository: project.key, choice: { kind: "create", instance: second.url, name } });
-    if (condition === "earlier" || condition === "newer") {
+    if (condition.startsWith("earlier") || condition.startsWith("newer")) {
       const key = hostKey(second, `ada/${name}-spex`);
       await home.client.waitRepository(from, key, (row) => row.sync.phase === "done");
       assert.ok((await home.client.expectOk("environment.get", { repository: key })).error);

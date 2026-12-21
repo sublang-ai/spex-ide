@@ -910,7 +910,7 @@ When a project's placement selects a Space, the core shall leave both files unch
 
 #### space-118
 
-When a real-core integration suite places a fresh project at a second signed-in Space, the suite shall assert the environment reports and records that Space for brokerage while retaining its public registry origin and every package pin, a previously current lock changing only its requests digest without a stale hint, and a previously stale lock remaining byte-identical and stale, a malformed lock remaining byte-identical without blocking the Space binding, and an earlier or newer lock leaving both inputs byte-identical [[space-117](#space-117)].
+When a real-core integration suite places a fresh project at a second signed-in Space, the suite shall assert the environment reports and records that Space for brokerage while retaining its public registry origin and every package pin, a previously current lock changing only its requests digest without a stale hint, and a previously stale lock remaining byte-identical and stale, a malformed lock remaining byte-identical without blocking the Space binding, and earlier or newer requests or a lock leaving both inputs byte-identical while placement succeeds [[space-117](#space-117)].
 
 #### space-116
 

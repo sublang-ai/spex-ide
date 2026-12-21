@@ -235,9 +235,7 @@ export function AuthoringWorkspace({
   const compiling = draft.compiling ?? draft.activity === "compiling";
   // A diagnostic and the toolchain's guidance are the core's own
   // words; the rest is ours.
-  const compileReason = draft.diagnostic
-    ? draft.diagnostic
-    : !source
+  const compileReason = draft.diagnostic ?? draft.migrationRequired ?? (!source
     ? i18n._("No source yet")
     : compiling
         ? i18n._({ id: "Compiling", comment: "why a control is held: the draft's compile is running" })
@@ -245,7 +243,7 @@ export function AuthoringWorkspace({
           ? toolchain.node.guidance
           : toolchain?.slc.guidance && !toolchain.slc.ok
             ? toolchain.slc.guidance
-            : undefined;
+            : undefined);
   const staleCaption =
     draft.state === "changed"
       ? i18n._("from the compile before this change")

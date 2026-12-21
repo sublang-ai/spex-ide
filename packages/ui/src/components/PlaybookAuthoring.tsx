@@ -172,15 +172,15 @@ function DraftRow({
           </button>
         )}
       </div>
-      {draft.diagnostic ? (
+      {draft.diagnostic || draft.migrationRequired ? (
         <div
           data-testid={`draft-row-diagnostic-${draft.id}`}
           className="text-xs text-red-600 [overflow-wrap:anywhere] dark:text-red-400"
         >
           {/* The core's own reading of the record, and what to do. */}
-          {i18n._("{diagnostic} — delete the session, or repair the file and restart Spex", {
+          {draft.diagnostic ? i18n._("{diagnostic} — delete the session, or repair the file and restart Spex", {
             diagnostic: draft.diagnostic,
-          })}
+          }) : draft.migrationRequired}
         </div>
       ) : null}
       {error ? (

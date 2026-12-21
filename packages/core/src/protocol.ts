@@ -1925,6 +1925,8 @@ export interface DraftInfo {
    * reason (playbook-library-70). Every command but delete refuses
    * while it stands, and the workspace shows it in place of the thread. */
   diagnostic?: string;
+  /** The package needs migration. The session's conversation remains readable. */
+  migrationRequired?: string;
   compile?: DraftCompileInfo;
   /** Consecutive failed compiles with no Boss message between. */
   failures: number;

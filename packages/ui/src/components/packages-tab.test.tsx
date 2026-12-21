@@ -198,10 +198,10 @@ afterEach(() => {
 });
 
 describe("playbook-library-94: each heading and its rows", () => {
-  test("the global reset waits while disconnected and becomes enabled once connected", async () => {
+  test("playbook-library-130: the global reset waits while disconnected and becomes enabled once connected", async () => {
     environments[OWN_KEY] = {
       ...environments[OWN_KEY]!,
-      error: "Unsupported requests format 1.",
+      error: "Unsupported spex.lock format 1.",
       resetAvailable: true,
     };
     seed({ connection: "closed", environments });

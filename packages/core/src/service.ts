@@ -122,7 +122,7 @@ import { resolveArtifacts } from "./artifacts.js";
 import { builtinPackage, loadBuiltinCatalog } from "./builtins.js";
 import { AuthorManager } from "./authoring.js";
 import { DraftStore, isDraftPackagePath, newPackageDefaults, packageFolderFor, prepareAuthoringPackage } from "./drafts.js";
-import { EnvironmentManager, toRequest } from "./environments.js";
+import { EnvironmentLookupError, EnvironmentManager, toRequest } from "./environments.js";
 import {
   INSTALL_RECORD,
   installedDir,
@@ -1798,9 +1798,10 @@ export class CoreService {
     // The session's playbooks run on the app's engine, whichever host
     // installed them (environments-9, playbook-library-46).
     await this.environments.prepareForUse(projectId);
+    const modules = this.modulesRead(projectId, inputs, forSession);
     try {
       return await composeConfig(ownTop, this.options.loadModule, this.configPath, {
-        modules: this.modulesRead(projectId, inputs, forSession),
+        modules,
         ...(file === projectPath && resolve(projectPath) !== resolve(this.configPath) ? { project: { top: projectTop, path: projectPath } } : {}),
         cwd: this.store.getProject(projectId)?.path,
       });
@@ -3799,12 +3800,13 @@ export class CoreService {
     // (DR-111); none while a config will not compose, every playbook
     // then reading as not running, the cause listed as invalid.
     let composed: ComposedConfig | undefined;
+    let refusal: string | undefined;
     try {
       await this.settledConfig();
-      composed = projectRepository ? await this.composeProject(projectRepository.key, { ready: false }) : this.composed;
+      composed = projectRepository ? await this.composeProject(projectRepository.key, { ready: false, forSession: true }) : this.composed;
     } catch (error) {
       if (error instanceof CoreError && error.code === "conflict") throw error;
-      composed = undefined;
+      if (error instanceof EnvironmentLookupError) refusal = error.message;
     }
     const topOf = (path: string | undefined): Record<string, unknown> | null => {
       if (!path || !existsSync(path)) return null;
@@ -3899,6 +3901,8 @@ export class CoreService {
           source,
           repository: key,
           runs: running !== undefined,
+          // Written project entries already show the refusal in the invalid list.
+          ...(refusal && !projectEntries[location.id] ? { standsAside: { reason: refusal } } : {}),
           ...(aside ? { standsAside: { reason: aside.reason, ...(aside.winner !== undefined ? { winner: aside.winner } : {}) } } : {}),
           placedBy: [
             ...(placedIn(projectLocations, location.id) ? ["project" as const] : []),
@@ -3954,7 +3958,7 @@ export class CoreService {
     };
     for (const id of Object.keys(entries(ownTop))) {
       const only = { ...ownTop, playbooks: { [id]: entries(ownTop)[id] } };
-      await check("own", id, () => composeConfig(only, this.options.loadModule, this.configPath, { modules: this.modules(null), defaults: false }));
+      await check("own", id, () => composeConfig(only, this.options.loadModule, this.configPath, { modules: this.environments.modulesFor(null, true), defaults: false }));
     }
     if (project) {
       for (const id of Object.keys(entries(project.top))) {
@@ -3962,7 +3966,7 @@ export class CoreService {
         const ownBase = { ...ownTop, playbooks: { ...entries(ownTop) } } as Record<string, unknown>;
         await check("project", id, () => composeConfig(
           { ...ownBase, playbooks: { [id]: (ownBase.playbooks as Record<string, unknown>)[id] ?? {} } },
-          this.options.loadModule, this.configPath, { modules: this.modules(project.key), project: { top: projectOnly, path: project.path }, cwd: this.store.getProject(project.key)?.path, defaults: false },
+          this.options.loadModule, this.configPath, { modules: this.environments.modulesFor(project.key, true), project: { top: projectOnly, path: project.path }, cwd: this.store.getProject(project.key)?.path, defaults: false },
         ));
       }
     }

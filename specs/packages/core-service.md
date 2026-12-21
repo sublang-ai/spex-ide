@@ -732,9 +732,9 @@ The core service shall expose independent registry commands `registry.get`, `reg
 - sign-in uses the shell's existing browser or device flow with registry purpose, and stores no Space entry or placement;
 - sign-out, refresh and a refused registry grant affect only its registry slot, even when a Space shares its origin; a start cancelled before its first reply stores no grant, and an old read or sign-in completion cannot restore an account after cancellation or sign-out;
 - `registry.orgs` reports every namespace the environment's registry account may publish to, with provider metadata, and directory discovery returns only public names, origins and sign-in kinds [[9]];
-- An explicit registry choice updates `registry` in format 2 `spex.yaml` under the version read, preserving comments, Space, package requests and locked provenance [[10]];
-- Only a current lock advances its `requests` digest to match the exact saved bytes, keeping installed playbooks usable and all other lock fields intact;
-- A stale lock stays byte-identical and unsupported inputs are refused without changing either file.
+- an explicit registry choice updates `registry` in format 2 `spex.yaml` under the version read, preserving comments, Space, package requests and locked provenance [[10]];
+- only a current lock advances its `requests` digest to match the exact saved bytes, keeping installed playbooks usable and all other lock fields intact;
+- a stale lock stays byte-identical and unsupported inputs are refused without changing either file.
 
 ## Internal Behavior
 
@@ -1137,7 +1137,6 @@ Where a scratch home's global environment and a project's environment each place
 - a written entry naming a playbook no environment places stands aside, reported with its cause, and the other playbooks compose and launch [[core-service-2](#core-service-2)];
 - two placed playbooks of one command compose one — the project's over the global, a written entry over a default, else the first by package name — the other reported standing aside with the winner [[core-service-2](#core-service-2)];
 - a playbook both environments place by one id composes once, by the project's entry where one stands, else the global [[core-service-2](#core-service-2)];
-- a refused lookup in either environment refuses the session even when the other is healthy, reporting the affected environment and the specific stale-lock, incompatible-input or unreadable-input cause, with “Reset to built-in playbooks” in Playbooks for an eligible global home or the applicable `spex migrate` or `spex update` guidance for a project [[core-service-2](#core-service-2)];
 - successful lookup in both environments with no playbook composing refuses the session with “No playbook runs in ⟨project⟩ — add a package that provides one” [[core-service-2](#core-service-2)];
 - the defaulted entries and composed players reach the launcher while both files are byte-identical before and after [[core-service-16](#core-service-16)].
 

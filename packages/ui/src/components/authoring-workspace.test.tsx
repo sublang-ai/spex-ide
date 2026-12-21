@@ -1056,6 +1056,21 @@ describe("playbook-library-53: the conversation pane", () => {
     expect(screen.getByTestId("source-markdown")).toBeTruthy();
   });
 
+  test("playbook-library-131: a format 2 session opens with migration guidance and no deletion advice", async () => {
+    const guidance = "Run spex migrate SOURCE DESTINATION.";
+    seed({ drafts: { triage: draftInfo({ migrationRequired: guidance, state: "no-source" }) } });
+    render(<PlaybooksTab project={PROJECT} />);
+    expect(screen.getByTestId("draft-row-diagnostic-triage").textContent).toBe(guidance);
+    fireEvent.click(screen.getByTestId("draft-open-triage"));
+    expect((await screen.findByTestId("draft-load-error")).textContent).toBe(guidance);
+    fireEvent.change(screen.getByTestId("draft-composer"), { target: { value: "hello?" } });
+    for (const id of ["draft-send", "compile-button"]) {
+      const button = screen.getByTestId(id) as HTMLButtonElement;
+      expect(button.disabled).toBe(true);
+      expect(button.title).toBe(guidance);
+    }
+  });
+
   test("the core's diagnostic for a damaged draft stands in the thread's place and holds Send and Compile", () => {
     const diagnostic = "/home/local/drafts/triage/records.jsonl: damaged transcript after record 4";
     renderWorkspace(draftInfo({ diagnostic }), { view: foldView([]) });

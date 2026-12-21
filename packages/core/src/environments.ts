@@ -133,6 +133,9 @@ import type { EnvironmentPackage, EnvironmentRequest, EnvironmentRequestSummary,
 import { CoreError } from "./session.js";
 import type { Store } from "./store.js";
 
+/** A session cannot choose its playbooks from the available placements. */
+export class EnvironmentLookupError extends CoreError {}
+
 /** An applet an environment installs, as `applet.open` and its
  * serving read it (applets-3, applets-4). */
 export interface InstalledApplet {
@@ -519,7 +522,13 @@ function writePair(root: string,
   if (fileVersion(first.path) !== written) throw new VersionConflictError(first.path);
   try { writeVersionedBytes(second.path, second.next, expected); }
   catch (error) {
-    if (first.prior && first.prior.text !== first.next) writeVersionedBytes(first.path, first.prior.text, written);
+    if (first.prior && first.prior.text !== first.next) {
+      try { writeVersionedBytes(first.path, first.prior.text, written); }
+      catch (restore) {
+        const causes = [error, restore].map((cause) => cause instanceof Error ? cause.message : String(cause));
+        throw new CoreError(error instanceof VersionConflictError || restore instanceof VersionConflictError ? "conflict" : "invalid_request", listed(causes));
+      }
+    }
     throw error;
   }
 }
@@ -1063,6 +1072,7 @@ export class EnvironmentManager {
       } finally { removeTree(stage); }
     } catch (error) {
       if (error instanceof VersionConflictError) throw conflictError(error);
+      if (error instanceof CoreError) throw error;
       throw new CoreError("invalid_request", i18n._({
         id: "Could not reset to built-in playbooks: {cause}",
         comment: "The global reset failed before installation. The cause comes from the library or filesystem.",
@@ -2092,8 +2102,8 @@ export class EnvironmentManager {
     return undefined;
   }
 
-  /** Listing and Settings can show no playbooks on refusal. A session must stop
-   * before it can substitute a playbook from the other environment. */
+  /** Settings and inventories can skip an unavailable environment. A
+   * session or its availability report must preserve the refusal. */
   locations(key: string, strict = false): Map<string, ModuleLocation> {
     const root = this.rootOf(key);
     if (root === null) return new Map();
@@ -2103,7 +2113,7 @@ export class EnvironmentManager {
     } catch (error) {
       if (strict) {
         const cause = earlierInput(error) ? issuesCause(error) : error instanceof Error ? error.message : String(error);
-        if (earlierInput(error) && this.resetVersions(key, root)) throw new CoreError("invalid_config", i18n._({
+        if (earlierInput(error) && this.resetVersions(key, root)) throw new EnvironmentLookupError("invalid_config", i18n._({
           id: "Global environment: {cause} — In Playbooks, choose “Reset to built-in playbooks”.",
           comment: "A launch cannot use earlier global inputs. Name the Playbooks surface and its reset button.",
           values: { cause },
@@ -2121,7 +2131,7 @@ export class EnvironmentManager {
             comment: "Lookup failed and the global inputs cannot be reset, for example a mixed pair of incompatible files.",
             values: { cause },
           });
-        throw new CoreError("invalid_config", `${root}: ${message}`);
+        throw new EnvironmentLookupError("invalid_config", `${root}: ${message}`);
       }
       return new Map();
     }

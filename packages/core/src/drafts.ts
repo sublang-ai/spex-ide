@@ -406,7 +406,7 @@ export function authoringPackage(dir: string | null) {
   const { manifest, issues } = parseManifestText(text);
   if (issues.some((issue) => issue.rule === "format" && issue.format === 2)) {
     return { reason: i18n._({
-      id: "{folder} uses format 2. Run spex migrate before editing or compiling this playbook.",
+      id: "{folder} uses format 2. Run spex migrate SOURCE DESTINATION with this folder as SOURCE and a new folder outside it as DESTINATION.",
       comment: "Keep the CLI command spex migrate unchanged. The folder contains an older authoring package.",
       values: { folder: dir },
     }) };

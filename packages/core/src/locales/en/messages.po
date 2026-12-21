@@ -172,8 +172,8 @@ msgstr "{file}: damaged transcript after record {seq}"
 
 #. Keep the CLI command spex migrate unchanged. The folder contains an older authoring package.
 #: src/drafts.ts
-msgid "{folder} uses format 2. Run spex migrate before editing or compiling this playbook."
-msgstr "{folder} uses format 2. Run spex migrate before editing or compiling this playbook."
+msgid "{folder} uses format 2. Run spex migrate SOURCE DESTINATION with this folder as SOURCE and a new folder outside it as DESTINATION."
+msgstr "{folder} uses format 2. Run spex migrate SOURCE DESTINATION with this folder as SOURCE and a new folder outside it as DESTINATION."
 
 #. A package Git source failed without a recognized status; raw backing-host or unclassified stderr stays inside the core
 #: src/space.ts

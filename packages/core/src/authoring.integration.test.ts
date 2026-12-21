@@ -1304,7 +1304,7 @@ test("playbook-library-102: a session takes its project's, else the home's langu
   await harness.service.stop();
 });
 
-test("playbook-library-102: a format 2 authoring package requires spex migrate without changing its files", async (t) => {
+test("playbook-library-131: a format 2 authoring package requires spex migrate without changing its files", async (t) => {
   const harness = await startHarness({ script: {}, slc: stubSlcSource("['Helper']") });
   const { dir, projectId, clone } = harness;
   const client = new Client(harness.service.port());
@@ -1331,16 +1331,31 @@ test("playbook-library-102: a format 2 authoring package requires spex migrate w
   assert.equal(existsSync(recordFile), false, "refused adoption creates no session");
   writeFileSync(recordFile, record);
 
+  const previous = { seq: 1, record: { type: "captain_status", turnId: null, timestamp: 1, message: "Earlier conversation" } };
+  const transcript = authoringFiles(clone, "legacy").records;
+  writeFileSync(transcript, JSON.stringify(previous) + "\n");
   const listed = await client.expectOk("draft.list", {});
-  assert.match(listed.find((draft) => draft.id === "legacy")?.diagnostic ?? "", /spex migrate/);
+  const guidance = listed.find((draft) => draft.id === "legacy")?.migrationRequired;
+  assert.match(guidance ?? "", /spex migrate SOURCE DESTINATION/);
   const opened = await client.expectOk("draft.open", { projectId, draftId: "legacy" });
-  assert.match(opened.draft.diagnostic ?? "", /spex migrate/);
+  assert.equal(opened.draft.migrationRequired, guidance);
+  assert.equal(opened.draft.diagnostic, undefined);
+  assert.deepEqual(opened.records, [previous]);
+  const prefsFile = join(harness.dataDir, "local", "prefs.json");
+  const prefs = existsSync(prefsFile) ? readFileSync(prefsFile, "utf8") : undefined;
   const write = await client.expectError("draft.source.write", { projectId, draftId: "legacy", content: "# Replacement\n" }, "invalid_request");
   assert.match(write.message, /spex migrate/);
   const compile = await client.expectError("draft.compile", { projectId, draftId: "legacy" }, "invalid_request");
   assert.match(compile.message, /spex migrate/);
   const send = await client.expectError("draft.send", { projectId, draftId: "legacy", text: "Revise this" }, "invalid_request");
   assert.match(send.message, /spex migrate/);
+  const register = await client.expectError("draft.register", {
+    projectId, draftId: "legacy", command: "legacy", intent: "a legacy workflow",
+    bindings: { Helper: "dev.legacy" }, newPlayers: { "dev.legacy": { adapter: "claude" } },
+  }, "invalid_request");
+  assert.match(register.message, /spex migrate/);
+  const player = await client.expectError("draft.player.set", { projectId, draftId: "legacy", playerId: "dev.reviewer" }, "invalid_request");
+  assert.match(player.message, /spex migrate/);
   const oneShot = await client.expectError("compile.run", {
     projectId, playbookId: "legacy", sourceText: source, roles: ["Helper"],
     command: "legacy", intent: "a legacy workflow", bindings: { Helper: "dev.coder" },
@@ -1351,6 +1366,8 @@ test("playbook-library-102: a format 2 authoring package requires spex migrate w
   assert.equal(readFileSync(manifestFile, "utf8"), manifest, "the original manifest is unchanged");
   assert.equal(readFileSync(sourceFile, "utf8"), source, "the original source is unchanged");
   assert.equal(readFileSync(recordFile, "utf8"), record, "the session is unchanged");
+  assert.equal(readFileSync(transcript, "utf8"), JSON.stringify(previous) + "\n");
+  assert.equal(existsSync(prefsFile) ? readFileSync(prefsFile, "utf8") : undefined, prefs, "the player preferences are unchanged");
   assert.equal(harness.slcCalls.length, 0, "no refused request started the compiler");
   assert.equal(harness.stats.runs.length, 0, "the refused message started no agent");
 

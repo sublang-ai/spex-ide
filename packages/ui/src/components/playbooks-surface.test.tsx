@@ -224,6 +224,37 @@ afterEach(() => {
 });
 
 describe("playbook-library-122: the global packages, each with the playbooks it places beneath it", () => {
+  test("playbook-library-130: unavailable configuration still shows the reset layout with its registry and account", async () => {
+    const refusal = "Unsupported spex.lock format 1.";
+    environments[OWN_KEY] = {
+      ...GLOBAL,
+      requests: {},
+      packages: [],
+      error: refusal,
+      resetAvailable: true,
+    };
+    seed({
+      configState: undefined,
+      drafts: { mine: draft({ id: "mine", projectId: OWN_KEY }) },
+    });
+    render(<PlaybooksSurface />);
+    const reset = await screen.findByTestId("environment-reset");
+    const surface = within(screen.getByTestId("playbooks-surface"));
+    expect(surface.getByRole("heading", { level: 1 }).textContent).toBe("Playbooks");
+    expect(surface.getByTestId("registry-chooser").textContent).toBe("Registry: Spex Example");
+    expect(surface.getByTestId("registry-login").textContent).toBe("@me");
+    expect(surface.getByTestId("environment-error").textContent).toBe(refusal);
+    expect(surface.getByTestId("environment-reset-warning").textContent).toBe("Replaces all global package requests and the lock.");
+    expect(surface.getAllByRole("button", { name: "Reset to built-in playbooks" })).toEqual([reset]);
+    expect((reset as HTMLButtonElement).disabled).toBe(false);
+    expect(surface.queryByTestId("add-open")).toBeNull();
+    expect(surface.queryByTestId("drafts-section")).toBeNull();
+    expect(surface.queryByRole("heading", { name: "Authoring" })).toBeNull();
+    expect(surface.queryByTestId("new-playbook")).toBeNull();
+    expect(surface.queryByTestId(/^playbook-card-/)).toBeNull();
+    expect(commandMock).toHaveBeenCalledWith("environment.get", { repository: OWN_KEY });
+  });
+
   test("a header with the registry, the account there and one Add…, each package as the Packages tab reads it, its playbooks beneath, and no project", async () => {
     await renderSurface();
     const surface = screen.getByTestId("playbooks-surface");
