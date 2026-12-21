@@ -40,7 +40,6 @@ import {
   ContentStore,
   environmentInstance,
   environmentRegistry,
-  editRequests,
   setRegistryIn,
   setSpaceIn,
   installRegistryOrder,
@@ -119,7 +118,7 @@ import {
   type Requests,
   type SpecPlacement,
 } from "@sublang/spex/environment";
-import { parseDocument } from "yaml";
+import { Document, parseDocument } from "yaml";
 import { shippedBuiltinPackage } from "./builtins.js";
 import { installEngine } from "./compile.js";
 import { i18n } from "./i18n.js";
@@ -499,10 +498,48 @@ function readRequestsAt(file: string): { requests: Requests; text: string; versi
   return { requests: parseRequests(text), text, version };
 }
 
-/** `spex.lock` with its version; null where absent. */
-function readLockAt(file: string): { lock: Lock; version: FileVersion } | null {
+/** `spex.lock` with its text and version; null where absent. */
+function readLockAt(file: string): { lock: Lock; text: string; version: FileVersion } | null {
   const { bytes, version } = readVersioned(file);
-  return bytes === null ? null : { lock: parseLock(bytes.toString("utf8")), version };
+  if (bytes === null) return null;
+  const text = bytes.toString("utf8");
+  return { lock: parseLock(text), text, version };
+}
+
+/** Neither origin changes package requests. Advance only a lock that
+ * was current before this edit (core-service-143, space-117). */
+function editOrigin(root: string, field: "space" | "registry", origin: string): boolean {
+  const path = join(root, "spex.yaml");
+  const read = readRequestsAt(path);
+  if (field === "space" && (!read || read.requests.space === origin)) return false;
+  const doc = read ? parseDocument(read.text) : new Document({ format: 2, packages: {} });
+  if (field === "space") setSpaceIn(doc, origin);
+  else setRegistryIn(doc, origin);
+  const next = doc.toString({ lineWidth: 0 });
+  parseRequests(next);
+  const digest = requestsDigest(next);
+
+  const lockPath = join(root, "spex.lock");
+  let held: ReturnType<typeof readLockAt> = null;
+  try { held = readLockAt(lockPath); }
+  catch (error) {
+    // A damaged or unreadable package lock cannot block collaboration.
+    if (field === "registry") throw error;
+  }
+  let nextLock: string | undefined;
+  if (held && read && !stalePhrases(held.lock, read.text, root)) {
+    const lockDoc = parseDocument(held.text);
+    lockDoc.set("requests", digest);
+    nextLock = lockDoc.toString({ lineWidth: 0 });
+    parseLock(nextLock);
+  }
+  if (field === "registry" && fileVersion(lockPath) !== (held?.version ?? null)) throw new VersionConflictError(lockPath);
+  writeVersionedBytes(path, next, read?.version ?? null);
+  if (held && nextLock !== undefined) {
+    if (fileVersion(path) !== digest) throw new VersionConflictError(path);
+    writeVersionedBytes(lockPath, nextLock, held.version);
+  }
+  return true;
 }
 
 /** The refusal of work asked of a stopped manager. */
@@ -771,14 +808,11 @@ export class EnvironmentManager {
   async setRegistry(key: string, origin: string): Promise<EnvironmentState> {
     origin = canonicalOrigin(origin);
     const { root } = this.environmentOf(key);
-    const path = join(root, "spex.yaml");
-    // The shared document editor preserves comments, extension fields and
-    // key order, validates format, and writes under the exact version read.
-    // Selection changes no lock or package provenance.
     await this.run(key, async () => {
-      try { await editRequests(path, (doc) => setRegistryIn(doc, origin)); }
+      try { editOrigin(root, "registry", origin); }
       catch (error) {
         if (error instanceof RequestsError) throw new CoreError("invalid_request", unreadablePhrase("spex.yaml", error));
+        if (error instanceof LockError) throw new CoreError("invalid_request", unreadablePhrase("spex.lock", error));
         if (error instanceof VersionConflictError) throw conflictError(error);
         throw error;
       }
@@ -1821,44 +1855,11 @@ export class EnvironmentManager {
     if (!this.store.repository(key) || dir === null || this.stopped) return Promise.resolve();
     const placed = this.options.placedAt(key);
     try {
-      const path = join(dir, "spex.yaml");
-      const read = readRequestsAt(path);
-      if (read !== null) {
-        // Collaboration changes its own binding, not any package pin.
-        // Advance a previously current lock's digest only; never bless
-        // a lock already stale before this Space-only edit.
-        if (placed !== null && read.requests.space !== canonicalOrigin(placed)) {
-          const doc = parseDocument(read.text);
-          setSpaceIn(doc, canonicalOrigin(placed));
-          const next = doc.toString({ lineWidth: 0 });
-          parseRequests(next);
-          const lockPath = join(dir, "spex.lock");
-          let held: ReturnType<typeof readVersioned> | undefined;
-          let wasCurrent = false;
-          try {
-            held = readVersioned(lockPath);
-            wasCurrent = held.bytes !== null && parseLock(held.bytes.toString("utf8")).requests === requestsDigest(read.text);
-          } catch { /* A damaged or unreadable package lock cannot block collaboration. */ }
-          writeVersionedBytes(path, next, read.version);
-          if (wasCurrent && held?.bytes) {
-            try {
-              const lockDoc = parseDocument(held.bytes.toString("utf8"));
-              lockDoc.set("requests", requestsDigest(next));
-              const nextLock = lockDoc.toString({ lineWidth: 0 });
-              parseLock(nextLock);
-              writeVersionedBytes(lockPath, nextLock, held.version);
-            } catch (error) {
-              if (!(error instanceof VersionConflictError)) console.error(`spex: ${key} could not advance its package lock digest: ${error instanceof Error ? error.message : String(error)}`);
-            }
-          }
-          this.announce(key);
-        }
-        return Promise.resolve();
-      }
+      if (placed === null || !editOrigin(dir, "space", canonicalOrigin(placed))) return Promise.resolve();
     } catch (error) {
-      if (!(error instanceof VersionConflictError)) console.error(`spex: ${key} keeps its environment's Space binding: ${error instanceof Error ? error.message : String(error)}`);
-      return Promise.resolve();
+      if (!(error instanceof VersionConflictError)) console.error(`spex: ${key} could not finish updating its Space binding: ${error instanceof Error ? error.message : String(error)}`);
     }
+    this.announce(key);
     return Promise.resolve();
   }
 

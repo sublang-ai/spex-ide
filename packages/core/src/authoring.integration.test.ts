@@ -1346,10 +1346,9 @@ test("playbook-library-104: New playbook uses the first authorized registry name
   const client = new Client(harness.service.port());
   t.after(async () => { client.close(); await harness.service.stop(); });
   await client.open();
-  for (const [repository, origin] of [[projectId, first.url], [atFirst, first.url], [atSecond, second.url]] as const) {
-    await client.expectOk("environment.registry.set", { repository, origin });
-    await client.expectOk("environment.resolve", { repository, wait: true });
-  }
+  await client.expectOk("environment.registry.set", { repository: projectId, origin: first.url });
+  await client.expectOk("environment.registry.set", { repository: atFirst, origin: first.url });
+  await client.expectOk("environment.registry.set", { repository: atSecond, origin: second.url });
   const folder = join(dir, "project");
   const license = join(folder, "LICENSE");
   assert.equal(projectId, "tester/project-spex", "the local-only project lives in the personal records folder");
@@ -1784,7 +1783,6 @@ test("playbook-library-100: one compile or packaging job writes a playbook artif
     hosts: { [`registry:${registry.url}`]: { access: "compile-token", accessExpiresAt: Date.now() + 3_600_000, refresh: "compile-refresh" } },
   }), { mode: 0o600 });
   await client.expectOk("environment.registry.set", { repository: other, origin: registry.url });
-  await client.expectOk("environment.resolve", { repository: other, wait: true });
   // The session's working folder again, through a link to it: a project
   // of its own whose artifact folders are the session's.
   const linked = join(dir, "project-link");

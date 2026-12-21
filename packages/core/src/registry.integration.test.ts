@@ -174,6 +174,53 @@ packages: {} # Preserve the package map comment.
   assert.deepEqual(readFileSync(join(folder, "spex.lock")), lock);
 });
 
+test("core-service-144: registry selection keeps installed global playbooks runnable without resolving", { timeout: 90_000 }, async (t) => {
+  const home = await harness.startHome("registry-global-current", { project: false });t.after(() => home.stop());
+  const own = "tester/tester-spex";
+  const folder = ownClone(home.dataDir);
+  const project = await harness.addFolder(home, harness.gitFolder("registry-global-current"));
+  const requested = readFileSync(join(folder, "spex.yaml"), "utf8");
+  const lockedText = readFileSync(join(folder, "spex.lock"), "utf8");
+  const locked = parseLock(lockedText);
+  assert.equal(locked.requests, requestsDigest(requested));
+  assert.ok(locked.packages["sublang/playbooks"]);
+  const before = await home.client.expectOk("environment.playbooks", { projectId: project.key });
+  assert.ok(before.own.some((entry) => entry.id === "code" && entry.present && entry.runs));
+
+  const state = await home.client.expectOk("environment.registry.set", { repository: own, origin: "https://packages.example" });
+  assert.equal(state.stale, null);
+  assert.equal(state.error, null);
+  const saved = readFileSync(join(folder, "spex.yaml"), "utf8");
+  assert.deepEqual(parseRequests(saved), { ...parseRequests(requested), registry: "https://packages.example" });
+  const nextText = readFileSync(join(folder, "spex.lock"), "utf8");
+  assert.equal(nextText, lockedText.replace(locked.requests, requestsDigest(saved)));
+  const after = await home.client.expectOk("environment.playbooks", { projectId: project.key });
+  assert.deepEqual(after.own, before.own);
+  assert.ok((await home.client.expectOk("session.create", { projectId: project.key })).id);
+});
+
+test("core-service-144: registry selection refuses unsupported requests and locks without changing either file", async (t) => {
+  const home = await harness.startHome("registry-unsupported", { project: false });t.after(() => home.stop());
+  const folder = ownClone(home.dataDir);
+  const file = join(folder, "spex.yaml");
+  const lockFile = join(folder, "spex.lock");
+  const requested = readFileSync(file, "utf8");
+  const locked = readFileSync(lockFile, "utf8");
+  for (const [requests, lock] of [
+    ["format: 1\npackages: {}\n", locked],
+    ["format: 2\npackages:\n  sublang/playbooks:\n    version: '*'\n    select: [code]\n", locked],
+    [requested, "format: 1\npackages: {}\n"],
+    [requested, "format: 99\n"],
+    [requested, "format: [\n"],
+  ] as const) {
+    writeFileSync(file, requests);
+    writeFileSync(lockFile, lock);
+    await home.client.expectError("environment.registry.set", { repository: "tester/tester-spex", origin: "https://packages.example" }, "invalid_request");
+    assert.equal(readFileSync(file, "utf8"), requests);
+    assert.equal(readFileSync(lockFile, "utf8"), lock);
+  }
+});
+
 test("core-service-144/environments-26: project registry selection edits its working root alone and refuses a project with no root", { timeout: 90_000 }, async (t) => {
   const host = await harness.startHost();host.script.deviceInterval = 0;
   const home = await harness.startHome("registry-project-root", { host, project: false });t.after(() => home.stop());
@@ -182,16 +229,22 @@ test("core-service-144/environments-26: project registry selection edits its wor
   const project = await harness.addFolder(home, folder);
   const root = environmentRoot(home.dataDir, project.key);
   assert.equal(root, folder);
-  const lock = readFileSync(join(root, "spex.lock"));
-  const before = parseRequests(readFileSync(join(root, "spex.yaml"), "utf8"));
+  const lockedText = readFileSync(join(root, "spex.lock"), "utf8");
+  const locked = parseLock(lockedText);
+  const requested = readFileSync(join(root, "spex.yaml"), "utf8");
+  const before = parseRequests(requested);
+  assert.equal(locked.requests, requestsDigest(requested));
   const chosen = "https://packages.example";
   const state = await home.client.expectOk("environment.registry.set", { repository: project.key, origin: chosen });
   assert.deepEqual(state.registry, { origin: chosen, legacy: false });
   assert.equal(state.pathRoot, folder);
-  const requests = parseRequests(readFileSync(join(root, "spex.yaml"), "utf8"));
+  const saved = readFileSync(join(root, "spex.yaml"), "utf8");
+  const requests = parseRequests(saved);
   assert.equal(requests.registry, chosen);
   assert.equal(requests.space, before.space);
-  assert.deepEqual(readFileSync(join(root, "spex.lock")), lock, "selecting a registry leaves the exact working-root lock unchanged");
+  const nextText = readFileSync(join(root, "spex.lock"), "utf8");
+  assert.equal(nextText, lockedText.replace(locked.requests, requestsDigest(saved)));
+  assert.equal(state.stale, null);
   for (const file of ["spex.yaml", "spex.lock"]) assert.equal(existsSync(join(project.clone, file)), false, `${file} is absent from the records clone`);
 
   const bare = host.script.addRepository({ group: "ada", name: "unpaired-registry-spex" });

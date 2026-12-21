@@ -1381,6 +1381,12 @@ test("environments-22 through a real core: a project rebound to a second working
   const elsewhere = await client.environment(key, mark, (state) => state.busy === null && state.stale !== null);
   assert.equal(elsewhere.unexported, undefined);
   assert.equal(existsSync(join(fourth, ".claude", "skills", "fmt")), false);
+
+  // A registry choice cannot advance a lock stale only at a path source (core-service-144).
+  const locked = readFileSync(join(fourth, "spex.lock"), "utf8");
+  assert.equal(parseLock(locked).requests, requestsDigest(readFileSync(join(fourth, "spex.yaml"), "utf8")));
+  await client.expectOk("environment.registry.set", { repository: key, origin: "https://packages.example" });
+  assert.equal(readFileSync(join(fourth, "spex.lock"), "utf8"), locked);
 });
 
 // ---------------------------------------------------------------------------

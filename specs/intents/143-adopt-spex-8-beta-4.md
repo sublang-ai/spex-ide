@@ -6,7 +6,7 @@
 ## Status
 
 Decision recorded on 2026-12-21.
-Tasks 1–4 complete. Tasks 5–6 and validation pending.
+Tasks 1–5 complete. Task 6 and validation pending.
 
 ## Intent
 

@@ -81,8 +81,7 @@ async function registrySignIn(home: Home, host: StandinHost): Promise<void> {
   await home.client.waitFor((message) => home.client.messages.indexOf(message) >= from && message.type === "registry.state" && message.state.origin === host.url && message.state.account !== null && message.state.signIn.phase === "idle");
 }
 
-/** Selecting a registry keeps the prior lock intact; resolving is the
- * separate action that makes the changed manifest current. */
+/** Exercise resolution against the chosen registry with existing pins. */
 async function selectRegistry(home: Home, key: string, origin: string): Promise<void> {
   await home.client.expectOk("environment.registry.set", { repository: key, origin });
   await home.client.expectOk("environment.resolve", { repository: key });
