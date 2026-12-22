@@ -8,7 +8,7 @@ import { DEVELOP_RUN } from "@sublang/spex-core/testing";
 import { builtinPackage } from "../../packages/core/dist/builtins.js";
 import { clonePath, expect, open, playbooksSurface, send, surfaceEntry, test } from "../src/harness";
 
-test.use({ appOptions: { project: true, host: { registry: true }, independentRegistry: true, develop: {}, agentDelayMs: 1 } });
+test.use({ appOptions: { project: true, host: { registry: true }, independentRegistry: true, seed: true, develop: {}, agentDelayMs: 1 } });
 
 test("playbook-library-130: explicitly reset an earlier global environment offline", async ({ page, app }) => {
   test.setTimeout(120_000);

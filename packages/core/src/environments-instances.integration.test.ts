@@ -47,10 +47,10 @@ type Home = Awaited<ReturnType<typeof fixture.startHome>>;
 // These journeys start with compatible manifests without a registry
 // setting, before the core prepares their built-in request and lock.
 async function startHome(name: string, options: Parameters<typeof fixture.startHome>[1] = {}): Promise<Home> {
-  if (options.dataDir) return fixture.startHome(name, options);
+  if (options.dataDir) return fixture.startHome(name, { ...options, playbooks: "seed" });
   const dataDir = mkdtempSync(join(scratch, `${name}-default-registry-`));
   seedWithoutRegistry(ownClone(dataDir));
-  return fixture.startHome(name, { ...options, dataDir });
+  return fixture.startHome(name, { ...options, dataDir, playbooks: "seed" });
 }
 function seedWithoutRegistry(clone: string): void {
   mkdirSync(clone, { recursive: true });

@@ -280,9 +280,9 @@ test("playbook-library-114: a local spec-and-skill package publishes without a p
   await expect(await rowAct(row, "Publish")).toBeVisible();
   await expect(await rowAct(row, "Remove")).toBeVisible();
   await page.keyboard.press("Escape");
-  // The built-in spec package is a global one, which a project's
-  // spex.yaml requests no more (environments-11, playbook-library-92).
-  await expect(packageRow(packages, "sublang/playbooks")).toHaveCount(0);
+  // The default playbooks' packages are global ones, which a project's
+  // spex.yaml requests none of (environments-11, playbook-library-92).
+  await expect(packageRow(packages, "sublang/code")).toHaveCount(0);
   // The preview names the destination registry by its display name, the
   // package, version, file count and org; Cancel uploads nothing
   // (playbook-library-113, playbook-library-93).

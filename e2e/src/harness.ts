@@ -52,6 +52,10 @@ import {
   seedHistorySession,
   appendHistorySession,
   interruptDemoSession,
+  installDefaultPlaybooks,
+  publicRegistryAt,
+  publishDefaultPlaybooks,
+  startDefaultPlaybookRegistry,
   fakeAdapterImports,
   parkingScript,
   failingScript,
@@ -91,6 +95,10 @@ export const uiDist = join(repoRoot, "apps", "server", "ui-dist");
 export interface AppOptions {
   /** Route the canonical registry to the stand-in while retaining its origin. */
   independentRegistry?: boolean;
+  /** Leave the home to the package its core seeds, for a journey that
+   * asserts the seed; every other hermetic home holds the default
+   * playbooks installed from a stand-in registry (DR-270). */
+  seed?: boolean;
   /** Additional native-style provider rules for approval journeys. */
   approvalRules?: FakeScript["rules"];
   /** The core host's preferred languages, independent of the browser. */
@@ -804,6 +812,8 @@ async function arrangeApp(
   options: AppOptions,
   started: Started,
 ): Promise<App> {
+  // No hermetic journey reaches the public registry (DR-270).
+  if (!LIVE) await import(new URL("../../packages/core/scripts/no-public-registry.mjs", import.meta.url).href);
   const home = join(scratch, "home");
   mkdirSync(home, { recursive: true });
   const dataDir = join(scratch, "state");
@@ -884,6 +894,20 @@ async function arrangeApp(
     for (const service of owned.reverse()) await service.close().catch(() => undefined);
   };
   started.closeOwned = closeOwned;
+  // The journeys draw and run the default playbooks, so each home holds
+  // the real ones, installed before its core starts (DR-270).
+  let registryFetch = options.independentRegistry && host ? publicRegistryAt(host.url) : undefined;
+  if (!LIVE && !options.seed) {
+    let playbooks = registryFetch;
+    if (playbooks && registry) await publishDefaultPlaybooks(registry, "real");
+    else {
+      const standin = await startDefaultPlaybookRegistry("real");
+      owned.push(standin);
+      playbooks = standin.registryFetch;
+    }
+    await installDefaultPlaybooks(dataDir, E2E_OWN, playbooks);
+    registryFetch ??= playbooks;
+  }
   if (options.compiler) {
     writeFileSync(configPath, compilerConfig(options.compiler));
   } else if (options.develop) {
@@ -987,10 +1011,8 @@ async function arrangeApp(
           discoverAgentModels: options.discoverAgentModels ?? (async (adapter) => fixtureModelDiscovery(adapter)),
           ...(options.realCaptain || options.park || options.failPlayer || options.ask || options.compiled || options.develop ? {} : { captainFactory: async (_composed: unknown, sessionId: string) => demoCaptain(sessionId, { governedCompletion: options.governedCompletion }) }),
           env,
-          ...(options.independentRegistry && host ? { registryFetch: ((input, init) => {
-            const target = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
-            return fetch(target.origin === "https://spex.sublang.ai" ? `${host!.url}${target.pathname}${target.search}` : input, init);
-          }) as typeof fetch } : {}),
+          ...(registryFetch ? { registryFetch } : {}),
+          ...(options.seed ? {} : { builtinPackage: null }),
           home,
           own: E2E_OWN,
           // New projects must have a real baseline, independent of the
@@ -1707,22 +1729,15 @@ export function nav(
 }
 
 /**
- * Request the built-in spec package in the project's environment too, at
- * the release the global environment holds (environments-11), as a
- * project paired before DR-176 still requests it: its playbooks then
+ * Request two default playbooks' packages in the project's environment
+ * too, as a project may: their playbooks, with the ones they need, then
  * stand placed by both environments, listed once, under Global
  * (playbook-library-1).
  */
-export async function requestBuiltinsInProject(app: App): Promise<void> {
-  const own = await app.core.command("environment.get", { repository: app.ownKey });
-  const version = own.packages.find((pkg) => pkg.name === "sublang/playbooks")?.version;
-  if (!version) throw new Error("the global environment holds no built-in release");
-  await app.core.command("environment.request", {
-    repository: app.projectId!,
-    name: "sublang/playbooks",
-    request: { kind: "registry", version: `^${version}` },
-    wait: true,
-  });
+export async function requestPlaybooksInProject(app: App): Promise<void> {
+  for (const name of ["sublang/code", "sublang/decide"]) {
+    await app.core.command("environment.request", { repository: app.projectId!, name, request: { kind: "registry", version: "^1.0.0" }, wait: true });
+  }
 }
 
 /**

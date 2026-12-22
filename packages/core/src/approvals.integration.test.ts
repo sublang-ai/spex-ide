@@ -10,10 +10,10 @@ import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WebSocket } from "ws";
-import { CoreService } from "./service.js";
 import { fakeAdapterImports, type FakeResponse } from "./testing/fake-adapter.js";
 import { createScriptedCaptain } from "./testing/scripted-captain.js";
 import type { ApprovalState, Command, CommandResults, PendingApproval, ReplyMessage, ServerMessage } from "./protocol.js";
+import { startCoreWithPlaybooks } from "./testing/default-playbooks.js";
 
 class Client {
   readonly messages: ServerMessage[] = [];
@@ -86,7 +86,7 @@ async function fixture(expiresInMs = 600_000, approvalPatch: Partial<NonNullable
   const options = {dataDir: join(dir, "home"), configPath, home: dir, env: {}, watchConfig: false,
     token: "approvals-test", adapterImports: imports, adapterRuntime: () => ({usable: true}),
     captainFactory: async () => createScriptedCaptain(async (_turn, context) => { await context.callPlayer("inspector", "approval-fixture"); })};
-  let service = await CoreService.start(options);
+  let service = await startCoreWithPlaybooks(options);
   const clients: Client[] = [];
   const client = () => { const value = new Client(service.port()); clients.push(value); return value; };
   const first = client();
@@ -94,7 +94,7 @@ async function fixture(expiresInMs = 600_000, approvalPatch: Partial<NonNullable
   const registered = await first.command("project.register", {path: project});
   const session = await first.command("session.create", {projectId: registered.id});
   return {dir, project, projectId: registered.id, first, client, stats, session,
-    async restart() { for (const client of clients) client.close(); await service.stop(); service = await CoreService.start(options); return client(); },
+    async restart() { for (const client of clients) client.close(); await service.stop(); service = await startCoreWithPlaybooks(options); return client(); },
     async stop() { for (const client of clients) client.close(); await service.stop(); await rm(dir, {recursive: true, force: true}); }};
 }
 
@@ -212,8 +212,8 @@ test("approvals-7: concurrent session and drafts keep reused native identities i
 });
 
 
-// Ten fresh homes start one after another, each seeding and installing
-// the built-in spec package before its first session (environments-11).
+// Ten fresh homes start one after another, each with the default
+// playbooks installed.
 test("approvals-7: malformed custom native requests never become authority or perform an action", {timeout: 90_000}, async () => {
   class RewrittenAction extends Array<string> {
     toJSON() { return ["different action"]; }

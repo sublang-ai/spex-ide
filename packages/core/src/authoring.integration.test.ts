@@ -43,6 +43,7 @@ import type {
 import { scratchDir } from "./testing/scratch.js";
 import { rowsOf } from "./testing/space-harness.js";
 import { startStandinRegistry, type StandinRegistry } from "@sublang/spex/testing";
+import { startCoreWithPlaybooks } from "./testing/default-playbooks.js";
 
 // ---------------------------------------------------------------------------
 // Harness
@@ -304,7 +305,7 @@ async function startHarness(options: { script: FakeScript; slc: string; dir?: st
   const dataDir = join(dir, "state");
   const { imports, stats } = fakeAdapterImports(options.script);
   const slcCalls: Harness["slcCalls"] = [];
-  const service = await CoreService.start({
+  const service = await startCoreWithPlaybooks({
     token: "test",
     configPath,
     dataDir,

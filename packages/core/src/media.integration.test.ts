@@ -20,6 +20,7 @@ import { fakeAdapterImports } from "./testing/fake-adapter.js";
 import { createScriptedCaptain } from "./testing/scripted-captain.js";
 import { rowsOf } from "./testing/space-harness.js";
 import { MEDIA_CHUNK_BYTES, type Command, type CommandResults, type MediaAsset, type MediaOwner, type ReplyMessage, type ServerMessage } from "./protocol.js";
+import { startCoreWithPlaybooks } from "./testing/default-playbooks.js";
 
 /** A project's spex repository clone under a scratch home (storage-1). */
 const clonePath = (dataDir: string, key: string): string => join(dataDir, "workspace", ...key.split("/"));
@@ -103,7 +104,7 @@ async function sessionFixture(worker = false, untilAborted = false) {
       await context.callPlayer("dev.coder", `browser-fixture:${turn.prompt}`);
     }) } : {}),
   };
-  return { dir, project, configPath, options, stats, service: await CoreService.start(options) };
+  return { dir, project, configPath, options, stats, service: await startCoreWithPlaybooks(options) };
 }
 
 async function readAll(client: MediaClient, owner: MediaOwner, asset: MediaAsset): Promise<Buffer> {
@@ -353,7 +354,7 @@ test("media-10: a restarted core reclaims crashed uploads only after taking the 
     await exited;
     client.close();
     assert.equal(await readFile(staged, "utf8"), "abc", "the abrupt exit bypassed graceful staging cleanup");
-    service = await CoreService.start(options);
+    service = await startCoreWithPlaybooks(options);
     client = new MediaClient(service.port());
     assert.equal((await readdir(stagingRoot)).includes(lifetime), false);
     await assert.rejects(client.command("media.finish", {uploadId: incompleteId}), /unavailable/i);
@@ -376,7 +377,7 @@ test("media-10: unsafe staging roots and lifetime links are refused without touc
     const dir = await mkdtemp(join(tmpdir(), "spex-media-unsafe-"));
     const options = {dataDir: join(dir, "home"), configPath: join(dir, "config.yaml"), watchConfig: false, env: {}, home: dir, token: "media-test"};
     try {
-      const first = await CoreService.start(options);
+      const first = await startCoreWithPlaybooks(options);
       await first.stop();
       const outside = join(dir, "outside");
       await mkdir(outside, {mode: 0o700});
@@ -388,7 +389,7 @@ test("media-10: unsafe staging roots and lifetime links are refused without touc
       if (kind === "local" || kind === "root") await rm(link, {recursive: true});
       if (kind === "file") await mkdir(lifetime, {mode: 0o700});
       await symlink(kind === "file" ? join(outside, fileId) : outside, link);
-      await assert.rejects(CoreService.start(options), /Upload staging path is unsafe/);
+      await assert.rejects(startCoreWithPlaybooks(options), /Upload staging path is unsafe/);
       assert.equal(await readFile(join(outside, fileId), "utf8"), "preserve outside bytes");
       assert.deepEqual(await readdir(outside), [fileId], "startup and failed-start teardown do not traverse the link");
     } finally { await rm(dir, {recursive: true, force: true}); }
@@ -430,7 +431,7 @@ test("media-13: file-only session copies before acknowledgement, reopens exact b
     assert.equal(fixture.stats.runs.length, 0, "clarification does not require a provider call");
     client.close();
     await service.stop();
-    service = await CoreService.start(fixture.options);
+    service = await startCoreWithPlaybooks(fixture.options);
     client = new MediaClient(service.port());
     assert.deepEqual(await readAll(client, sessionOwner, asset), bytes);
     const reopened = (await client.command("session.list", {})).find((entry) => entry.id === session.id)!;
@@ -575,7 +576,7 @@ test("media-14: browser configuration and session override roundtrip into next-t
     assert.deepEqual(await readFile(fixture.configPath), configured);
     client.close();
     await service.stop();
-    service = await CoreService.start(fixture.options);
+    service = await startCoreWithPlaybooks(fixture.options);
     client = new MediaClient(service.port());
     await client.command("subscribe", { channel: { kind: "session", sessionId: session.id } });
     const persisted = (await client.command("session.list", {})).find((entry) => entry.id === session.id)!;
@@ -602,7 +603,7 @@ test("authenticated media bytes survive client reconnect and core restart with e
   await mkdir(project);
   execFileSync("git", ["init", "--quiet", project]);
   const options = { dataDir, configPath: join(dir, "config.yaml"), watchConfig: false, env: {}, home: dir, own: "tester", token: "media-test" };
-  let service = await CoreService.start(options);
+  let service = await startCoreWithPlaybooks(options);
   let client = new MediaClient(service.port());
   try {
     const registered = await client.command("project.register", { path: project });
@@ -627,7 +628,7 @@ test("authenticated media bytes survive client reconnect and core restart with e
     assert.deepEqual(Buffer.from(first.data, "base64"), bytes.subarray(0, MEDIA_CHUNK_BYTES));
     client.close();
     await service.stop();
-    service = await CoreService.start(options);
+    service = await startCoreWithPlaybooks(options);
     client = new MediaClient(service.port());
     const second = await client.command("media.read", { owner, assetId: result.asset.assetId, offset: MEDIA_CHUNK_BYTES, length: MEDIA_CHUNK_BYTES });
     assert.equal(second.eof, true);
@@ -672,7 +673,7 @@ test("media-21: browser capabilities use execution context; a repeated preparati
   }
   const adapterImports = Object.fromEntries(KNOWN_PLAYER_ADAPTERS.map((key) => [key, async () => Adapter])) as unknown as PlayerAdapterImports;
   const configPath = join(dir, "config.yaml");
-  const service = await CoreService.start({dataDir: join(dir, "home"), configPath, watchConfig: false, env: {}, home: dir, token: "media-test", adapterImports});
+  const service = await startCoreWithPlaybooks({dataDir: join(dir, "home"), configPath, watchConfig: false, env: {}, home: dir, token: "media-test", adapterImports});
   const progress: string[] = [];
   const client = new MediaClient(service.port(), (event) => { if (event.type === "browser.progress") progress.push(event.progress.stage); });
   try {

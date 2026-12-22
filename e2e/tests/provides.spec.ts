@@ -105,7 +105,7 @@ test("playbook-library-94, spec-view-67: a provided spec is placed in specs/, it
     main: ["spec"],
   }, { "spec/platform-services.md": SERVICES_SPEC });
   // The global environment requests the handbook beside the
-  // built-in spec package (arranged over the protocol).
+  // default playbooks (arranged over the protocol).
   await app.core.command("environment.request", { repository: app.ownKey, name: HANDBOOK, request: { kind: "registry", version: "^1.0.0" }, wait: true });
   // The demo project's own spec of the name a package's spec takes.
   const servicesPath = join(app.projectDir, "specs", "packages", "platform-services.md");

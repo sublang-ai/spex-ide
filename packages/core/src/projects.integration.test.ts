@@ -17,13 +17,13 @@ import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { requestsDigest, serializeLock } from "@sublang/spex/environment";
 import { WebSocket } from "ws";
 
-import { builtinPackage } from "./builtins.js";
 import { CoreService } from "./service.js";
 import { fakeAdapterImports } from "./testing/fake-adapter.js";
 import { createScriptedCaptain } from "./testing/scripted-captain.js";
 import { scratchDir } from "./testing/scratch.js";
 import { bareOf, clonePath, createSpaceHarness, hostKey, placementOf, rowsOf } from "./testing/space-harness.js";
 import type { Command, CommandResults, ServerMessage } from "./protocol.js";
+import { startCoreWithPlaybooks } from "./testing/default-playbooks.js";
 
 const fixture = createSpaceHarness();
 test.after(() => fixture.dispose());
@@ -110,7 +110,7 @@ async function boot(dataDir: string, home: string): Promise<{ service: CoreServi
     await context.emitReply("Finished.");
   });
   const env = { PATH: process.env.PATH ?? "", HOME: home, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
-  const service = await CoreService.start({
+  const service = await startCoreWithPlaybooks({
     token: "test", dataDir, own: "tester", env, home, adapterImports: imports, adapterRuntime: () => ({ usable: true }),
     captainFactory: async () => captain, watchConfig: false, spaceTransportTimeoutMs: 20_000,
   });
@@ -226,7 +226,7 @@ test("storage-6, environments-11, environments-26: a folder holding a stray spex
   const { service, client } = await boot(dataDir, home);
   const project = await client.ok("project.register", { path: folder });
   assert.ok(existsSync(join(folder, "spex.yaml")), "[storage-6] spex.yaml written at the folder's root, a stray lock notwithstanding");
-  // The built-in spec package is global: a pairing requests nothing, the
+  // The default playbooks are global: a pairing requests nothing, the
   // file naming the public registry as every new one does and no space
   // for a project placed nowhere (environments-11, environments-38,
   // DR-170, DR-176).
@@ -243,7 +243,7 @@ test("storage-6, environments-11, environments-26: a folder holding a stray spex
   assert.equal(state.error, null, "the environment settles");
   assert.ok(state.stale !== null && state.stale.length > 0, "[environments-11] the stray lock reads stale against the request written");
   assert.equal(readFileSync(join(folder, "spex.lock"), "utf8"), stray, "[storage-6] the lock stands as it was");
-  assert.deepEqual(state.requests, {}, "[environments-11] the built-in spec package not requested in a project");
+  assert.deepEqual(state.requests, {}, "[environments-11] no default playbook requested in a project");
   client.close();
   await service.stop();
 });
@@ -276,9 +276,8 @@ test("projects-21: removal deletes the clone behind a second confirm naming its 
   const clone = join(dataDir, "workspace", "tester", "fixture-spex");
   assert.ok(existsSync(clone));
   // A package the project requests, whose skills its environment exports
-  // into the folder (environments-8): the built-in spec package, as a
-  // project paired before it became global still requests it.
-  await client.ok("environment.request", { repository: project.id, name: "sublang/playbooks", request: { kind: "registry", version: `^${builtinPackage().version}` }, wait: true });
+  // into the folder (environments-8).
+  await client.ok("environment.request", { repository: project.id, name: "sublang/code", request: { kind: "registry", version: "^1.0.0" }, wait: true });
   // One session in the local-only spex repository.
   const session = await client.ok("session.create", { projectId: project.id });
   await client.ok("turn.submit", { sessionId: session.id, text: "Read the fixture" });

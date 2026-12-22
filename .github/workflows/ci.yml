@@ -149,13 +149,13 @@ jobs:
         run: npm test -w packages/ui
       - name: Windows native core tests
         if: runner.os == 'Windows' && (needs.changes.outputs.affected == 'all' || contains(needs.changes.outputs.affected, 'packages/core'))
-        run: node --test packages/core/dist/platform.integration.test.js packages/core/dist/windows-storage.integration.test.js packages/core/dist/compile-module-scope.integration.test.js packages/core/dist/space-git.test.js
+        run: node --import=./packages/core/scripts/no-public-registry.mjs --test packages/core/dist/platform.integration.test.js packages/core/dist/windows-storage.integration.test.js packages/core/dist/compile-module-scope.integration.test.js packages/core/dist/space-git.test.js
       - name: Windows core suites on the app's Node
         if: runner.os == 'Windows' && (needs.changes.outputs.affected == 'all' || contains(needs.changes.outputs.affected, 'packages/core'))
         shell: bash
         run: |
           env -u ELECTRON_SKIP_BINARY_DOWNLOAD node node_modules/electron/install.js
-          ELECTRON_RUN_AS_NODE=1 "$(node -p "require('electron')")" --test packages/core/dist/store-removal.integration.test.js packages/core/dist/git-removal.integration.test.js packages/core/dist/git-credential.integration.test.js packages/core/dist/clone-moves.integration.test.js
+          ELECTRON_RUN_AS_NODE=1 "$(node -p "require('electron')")" --import=./packages/core/scripts/no-public-registry.mjs --test packages/core/dist/store-removal.integration.test.js packages/core/dist/git-removal.integration.test.js packages/core/dist/git-credential.integration.test.js packages/core/dist/clone-moves.integration.test.js
 
   journeys:
     needs: changes

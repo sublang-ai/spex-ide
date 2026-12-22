@@ -25,6 +25,7 @@ import { canonicalOrigin, instanceFolder, instanceSegmentOf } from "@sublang/spe
 import { encodePlacementFile, PLACEMENTS_DIR } from "../placements.js";
 import type { LineSpawner } from "../compile.js";
 import type { Command, CommandResults, SpaceState, PlacementState, RepositoryState, ServerMessage, SpaceStateMessage } from "../protocol.js";
+import { startCoreWithPlaybooks, type DefaultPlaybooks } from "./default-playbooks.js";
 
 /** The personal records folder of each scratch home: a name no device user collides with. */
 export const OWN = "tester";
@@ -668,8 +669,10 @@ playbooks:
 
   /** A real core on a scratch home whose configuration lies in the global records repository; `host` names the stand-in the new home
    * records from `SPEX_HOST_URL` (git-host-1), and any other instance is
-   * reached by a sign-in naming its origin. */
-  async function startHome(name: string, options: { model?: string; starter?: boolean; env?: Record<string, string>; dataDir?: string; project?: boolean; host?: StandinHost; extra?: Partial<CoreServiceOptions> } = {}): Promise<Home> {
+   * reached by a sign-in naming its origin. The home holds the default
+   * playbooks installed, `playbooks` naming their form; `seed` and a
+   * `starter` leave them to the package the core seeds. */
+  async function startHome(name: string, options: { model?: string; starter?: boolean; playbooks?: DefaultPlaybooks | "seed"; env?: Record<string, string>; dataDir?: string; project?: boolean; host?: StandinHost; extra?: Partial<CoreServiceOptions> } = {}): Promise<Home> {
     const dataDir = options.dataDir ?? mkdtempSync(join(scratch, `${name}-`));
     const configPath = join(ownClone(dataDir), "config", "playbook.config.yaml");
     if (!options.starter && !existsSync(configPath)) { mkdirSync(join(ownClone(dataDir), "config"), { recursive: true }); writeFileSync(configPath, config(options.model ?? "claude-test")); }
@@ -689,7 +692,8 @@ playbooks:
       await context.emitReply("Finished the scripted turn.");
     });
     const hooks: Home["hooks"] = {};
-    const service = await CoreService.start({
+    const form = options.playbooks ?? (options.starter ? "seed" : "fixture");
+    const service = await (form === "seed" ? CoreService.start : (settings: Parameters<typeof startCoreWithPlaybooks>[0]) => startCoreWithPlaybooks(settings, form))({
       token: "test",
       dataDir,
       own: OWN,

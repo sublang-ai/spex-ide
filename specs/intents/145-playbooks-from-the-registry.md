@@ -7,8 +7,8 @@
 
 Planned on `rsi/base-registry-playbooks` (2026-12-22), which started at `d98b49a9`.
 The decision in `f63adbad` and its review fixes through `4d44f594` are in scope.
-Tasks 1 and 2 are complete.
-Tasks 3–9 are open.
+Tasks 1–3 are complete.
+Tasks 4–9 are open.
 Work stays local: no push, pull request or release until the seven packages are published.
 No issue is related.
 
@@ -25,7 +25,7 @@ Leave Captain and every dependency version as they are.
 - [ ] The seven run once installed, under one compatibility rule for every module (tasks 1 and 5).
 - [ ] An existing home moves to the seven with its role bindings and other packages intact (task 6).
 - [ ] With the registry unreachable, the IDE opens, says what is missing and installs once the registry answers (tasks 2, 4 and 7).
-- [ ] Hermetic suites use the stand-in registry and never contact the real one (task 3, kept by every later task).
+- [x] Hermetic suites use the stand-in registry and never contact the real one (task 3, kept by every later task).
 
 ## Tasks
 
@@ -79,25 +79,8 @@ It carries its tests, its English and Simplified Chinese catalog entries, any sp
 Use Node 22.19 or later with the locked dependencies and a matching `better-sqlite3` build.
 During a task run the checks it reaches, and in task 9 run all of them on the inputs of the final commit.
 Leave the full suites to CI.
-Run the commands from the repository root in one shell, after this setup, which refuses and logs any request to the real registry:
-
-```sh
-base=$(git merge-base origin/main HEAD)
-guard=$(mktemp -d)
-export REGISTRY_LOG="$guard/requests.log"
-cat > "$guard/no-registry.mjs" <<'EOF'
-import { appendFileSync } from "node:fs";
-const real = globalThis.fetch;
-globalThis.fetch = async (input, init) => {
-  const url = String(input?.url ?? input);
-  if (url.startsWith("https://spex.sublang.ai")) {
-    appendFileSync(process.env.REGISTRY_LOG, `${process.argv[1]} ${url}\n`);
-    throw new TypeError("fetch failed");
-  }
-  return real(input, init);
-};
-EOF
-```
+Run the commands from the repository root in one shell, after `base=$(git merge-base origin/main HEAD)`.
+The core, server, desktop and journey suites and the source-launch checks load `packages/core/scripts/no-public-registry.mjs`, which refuses any request to the real registry in the test process and in the Node processes that inherit its environment.
 
 - **Specs and build:** `npm exec --offline -- spex lint`, `git diff --check "$base"` and `npm run prepush`, which also checks types and catalogs.
   Lint reports 0 errors and only the existing `core-service-41` warning.
@@ -108,25 +91,24 @@ EOF
    support=$(git diff --name-only "$base" -- src/testing | sed 's|.*/||; s|\.ts$||' | paste -sd '|' -)
    files=$({ git diff --name-only --diff-filter=d "$base" -- 'src/*.test.ts'
              grep -lE "testing/($support)\.js" src/*.test.ts; } | sed 's|.*/||; s|\.ts$||' | sort -u | paste -sd '|' -)
-   NODE_OPTIONS="--import=$guard/no-registry.mjs" node scripts/run-tests.cjs "^($files)\.js$")
+   node scripts/run-tests.cjs "^($files)\.js$")
   ```
 
   Confirm that every case of `environments-23`, `space-83`, `core-service-77`, `playbook-library-91` and `playbook-library-130` ran.
   `space-lfs` needs `git-lfs`. Without it, record the same failure at `$base` and leave that file to CI.
 - **Interface:** `npm test -w packages/ui`.
-- **Shells:** `NODE_OPTIONS="--import=$guard/no-registry.mjs" npm test -w apps/server`, the same for `apps/desktop`, and the same guard on `node --test scripts/source-launch.integration.test.mjs scripts/smoke.test.mjs`.
+- **Shells:** `npm test -w apps/server`, `npm test -w apps/desktop` and `node --test scripts/source-launch.integration.test.mjs scripts/smoke.test.mjs scripts/ci-workflow.test.mjs`.
   The desktop suite downloads Electron's binary where it is missing.
 - **Journeys:** with Playwright's Chromium installed, run these and any other journey file the work adds or changes, `playbook-library-132`'s included:
 
   ```sh
-  NODE_OPTIONS="--import=$guard/no-registry.mjs" npm run e2e -- tests/first-run.spec.ts \
+  npm run e2e -- tests/first-run.spec.ts \
     tests/library.spec.ts tests/playbooks-surface.spec.ts tests/playbook-reset.spec.ts \
     tests/dispatch.spec.ts tests/fit.spec.ts tests/sidebar.spec.ts tests/publish.spec.ts \
     tests/media-inspect.spec.ts tests/independent-registry.spec.ts tests/known-package.spec.ts \
     tests/provides.spec.ts tests/playbook-creation.spec.ts tests/personal-space.spec.ts tests/space-fit.spec.ts
   ```
 
-- **No real registry:** after all of the above, `test ! -s "$REGISTRY_LOG"` passes.
 - **Nothing left of the seed:** `test ! -e packages/core/assets/builtins` passes after the build, and this prints nothing:
 
   ```sh
@@ -135,7 +117,7 @@ EOF
   ```
 
   Read `git grep -n 'sublang/playbooks'` and confirm that every match serves the move, tells its history or is a project's own request, as this repository's `spex.yaml` is.
-- **Dependencies unchanged:** `git diff "$base" -- package-lock.json '*package.json'` shows only the core's two script edits.
+- **Dependencies unchanged:** `git diff "$base" -- package-lock.json '*package.json'` shows only the core's two script edits and the guard in the two shells' test scripts.
 
 ### Task 1 results
 
@@ -143,7 +125,7 @@ The artifact schema a module advertises now alone decides whether it runs, and a
 The marker, its check and the exemption for shipped modules are gone, and modules compiled earlier still load because their extra export is ignored.
 `playbook-library-91` compiles a module through the stub compiler and loads it beside two others that export only a registry entry.
 
-On Node 25.8.0, with the matching build and the registry guard above:
+On Node 25.8.0, with the matching build and a guard refusing the real registry:
 
 - `npm run prepush` passed, and lint reported only the existing `core-service-41` warning.
 - `node scripts/run-tests.cjs` in `packages/core` passed all 90 tests of `config`, `config-edit`, `compile`, `session` and `artifacts`, and all 306 integration tests of `core`, `environments`, `environment`, `recovery-ownership`, `storage-git`, `authoring` and `compile-module-scope`.
@@ -157,12 +139,35 @@ A failed resolution also ends once `spex.lock` answers the current requests afte
 A failed publication would have replaced or cleared the installation's failure, so it is now reported on its own too, for as long as before.
 The Packages tab and the Playbooks surface show the failures above the rows, with the one Update beside a failed resolution unless the "spex.yaml changed" chip carries it.
 
-On Node 25.8.0, with the matching build and the registry guard above:
+On Node 25.8.0, with the matching build and a guard refusing the real registry:
 
 - `npm run prepush` passed, and lint reported only the existing `core-service-41` warning.
 - `npm test -w packages/ui` passed all 1,437 tests.
 - `node scripts/run-tests.cjs` in `packages/core` passed all 121 integration tests of `environments`, `environment`, `environments-instances`, `registry`, `registry-space-isolation`, `migrate-environment`, `projects`, `authoring`, `storage-placements` and `config-freshness`, with no request to the real registry.
 - The nine journeys of `known-package`, `playbook-reset`, `playbooks-surface`, `independent-registry`, `publish` and `provides` passed. The guard refused 19 requests their cores made to the real registry, which task 3 ends.
+
+### Task 3 results
+
+The suites and journeys that need playbooks now install the seven as separate packages from a stand-in registry before their core starts.
+Fixture packages serve the suites that only need playbooks to exist.
+The real seven, packed from the installed Playbook, serve the suites that run them and every journey home.
+The stand-in stays open until the core stops, because a resolution asks for the index of every requested name, locked ones included.
+A preinstalled home starts with no bundled package, since a core otherwise adds the seed's request to it.
+
+These still start on the seed, because they test it, and move with task 5:
+
+- in `environments.integration`, the cases of `environments-23` on a fresh home, removal, reset, checksums, another lock's files and the command table;
+- `environments-instances`, `environment.integration`, the tests of the built-in packages and their artifacts, the pending bootstrap of `migrate-environment` and the starter homes of the Space harness;
+- the config-seed tests of `core.integration`, the journey `playbook-reset` and the live journeys.
+
+On Node 25.8.0, with the matching build and the guard loaded:
+
+- `npm run prepush` passed, and lint reported only the existing `core-service-41` warning.
+- `npm run test -w packages/core` ran 1,135 tests: 1,112 passed, 12 were skipped and 11 failed. All 11 failed because `git-lfs` is not installed here, so they are left to CI.
+- `npm test -w apps/server` passed all 15 tests.
+- `scripts/ci-workflow.test.mjs`, `scripts/source-launch.integration.test.mjs` and `scripts/smoke.test.mjs` passed all 32 tests.
+- The desktop suite passed its 26 tests outside `compiler-runtime`, which could not finish because its download of Electron's binary stalls here. That file is left to CI.
+- `npm run e2e` passed 140 journeys and skipped `playbook-library-87`, which needs compiled output kept from a live run.
 
 ## After Publication
 

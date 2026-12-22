@@ -20,7 +20,8 @@ import { Store } from "./store.js";
 import { parkingScript } from "./testing/demo.js";
 import { fakeAdapterImports } from "./testing/fake-adapter.js";
 import { scratchDir } from "./testing/scratch.js";
-import { builtinLaunchModules } from "./testing/launch-modules.js";
+import { defaultLaunchModules } from "./testing/launch-modules.js";
+import { startCoreWithRealPlaybooks } from "./testing/default-playbooks.js";
 
 const machineIdentity = "machine-id:v1:00000000-0000-4000-8000-0000000000aa";
 
@@ -65,7 +66,7 @@ async function interrupted(t: TestContext) {
   // The CLI writes into the session store of the project's spex
   // repository, which makes the session the project's (storage-6).
   const shared = store.sessionStore(project.id);
-  const modules = builtinLaunchModules(configPath);
+  const modules = defaultLaunchModules(configPath);
   const config = executionConfigFromPlan(await loadLaunchPlan({ userConfigPath: configPath, modules }));
   const { imports, stats } = fakeAdapterImports({ fallback: { result: "unused fixture answer" } });
   const cli = await openSessionHost({ store: shared, mode: "new", cwd: projectPath, config, adapterImports: imports });
@@ -370,7 +371,7 @@ test("core-service-84: a restore left unrecorded is completed by a core on the s
   const shared = createSessionStore({ sessionsDir });
   const there = { device: randomUUID(), label: "build-server" };
   const { imports, stats } = fakeAdapterImports(parkingScript());
-  const start = () => CoreService.start({ token: "test", configPath, dataDir: stateDir, adapterImports: imports, adapterRuntime: () => ({ usable: true }), env: {}, home: join(dir, "home"), watchConfig: false });
+  const start = () => startCoreWithRealPlaybooks({ token: "test", configPath, dataDir: stateDir, adapterImports: imports, adapterRuntime: () => ({ usable: true }), env: {}, home: join(dir, "home"), watchConfig: false });
   let service: CoreService | undefined = await start();
   const restart = async (): Promise<CoreService> => {
     await service?.stop();

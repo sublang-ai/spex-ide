@@ -22,6 +22,7 @@ import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { runDesktop } from "./desktop-runner.mjs";
+import "../packages/core/scripts/no-public-registry.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const desktopDir = join(root, "apps", "desktop");

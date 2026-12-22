@@ -27,7 +27,7 @@ import { runtimeRecord } from "../control-record.js";
 import type { AssignedRuntime } from "../protocol.js";
 import { parkingScript } from "./demo.js";
 import { fakeAdapterImports, type FakeScript } from "./fake-adapter.js";
-import { builtinLaunchModules } from "./launch-modules.js";
+import { defaultLaunchModules } from "./launch-modules.js";
 
 const RUNTIME_OPTION = "--runtime=";
 const args = process.argv.slice(2);
@@ -68,11 +68,11 @@ const held: FakeScript = continued
     };
 // Spex's config names no module (DR-105): each playbook's is supplied
 // at launch — the one a continued session was launched on, else the
-// built-in spec package's.
+// installed Playbook's.
 const stored = continued
   ? ((await createSessionStore({ sessionsDir }).readManifest(continued)) as { structuralProjection?: { catalog?: Record<string, { from?: string }> } }).structuralProjection?.catalog ?? {}
   : {};
-const enabled = builtinLaunchModules(configPath);
+const enabled = defaultLaunchModules(configPath);
 const modules = { ...enabled,
   ...Object.fromEntries(Object.entries(stored).flatMap(([id, entry]) => (entry.from && id in enabled ? [[id, entry.from]] : []))) };
 const config = executionConfigFromPlan(await loadLaunchPlan({ userConfigPath: configPath, modules }));

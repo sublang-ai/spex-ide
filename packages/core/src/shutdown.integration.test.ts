@@ -19,6 +19,7 @@ import { WebSocket } from "ws";
 
 import { CoreService, type CoreServiceOptions } from "./service.js";
 import { processAlive } from "./process-tree.js";
+import { startCoreWithPlaybooks } from "./testing/default-playbooks.js";
 import { fakeAdapterImports } from "./testing/fake-adapter.js";
 import { createScriptedCaptain } from "./testing/scripted-captain.js";
 import type { Captain } from "@sublang/cligent/tmux-play";
@@ -144,7 +145,7 @@ class Client {
 interface Harness {
   service: CoreService;
   projectDirs: string[];
-  options: CoreServiceOptions;
+  options: CoreServiceOptions & { dataDir: string };
 }
 
 /** Start a core whose captains are handed out in creation order. */
@@ -163,7 +164,7 @@ async function startHarness(captains: Captain[], extra: Partial<CoreServiceOptio
     fallback: { result: "ok" },
   });
   let handed = 0;
-  const options: CoreServiceOptions = {
+  const options: CoreServiceOptions & { dataDir: string } = {
     token: "test",
     configPath,
     dataDir: join(dir, "state"),
@@ -180,7 +181,7 @@ async function startHarness(captains: Captain[], extra: Partial<CoreServiceOptio
     watchConfig: false,
     ...extra,
   };
-  const service = await CoreService.start(options);
+  const service = await startCoreWithPlaybooks(options);
   return { service, projectDirs, options };
 }
 
@@ -675,7 +676,7 @@ test("CORE-41: a stop bounded by its seams kills an agent ignoring SIGTERM and l
   assert.deepEqual(snapshot(workingFolder), before);
 
   // The home's next core reads the cut turn as uncertain, for Restore.
-  const next = await CoreService.start({ ...harness.options, captainFactory: undefined, stop: undefined, agentProcesses: undefined });
+  const next = await startCoreWithPlaybooks({ ...harness.options, captainFactory: undefined, stop: undefined, agentProcesses: undefined });
   try {
     const reader = new Client(next.port());
     await reader.open();

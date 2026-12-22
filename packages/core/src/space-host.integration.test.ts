@@ -19,6 +19,7 @@ import { resolveMachineIdentity } from "@sublang/playbook/machine-identity";
 import { createSessionStore } from "@sublang/playbook/session-store";
 import { CredentialChanged, HostError, GitHostClient, fileCredentialStore, type CredentialStore, type HostAccount, type StoredCredential } from "@sublang/spex/git-host";
 import { Home, orderRemotes, remoteOrderOf } from "./home.js";
+import { builtinPackage } from "./builtins.js";
 import { seedHistorySession } from "./testing/demo.js";
 import { holdingFetch, samePair, settled } from "./testing/holding-fetch.js";
 import { bareOf, clonePath, createSpaceHarness, hostFolder, hostKey, instanceOf, OWN, OWN_KEY, ownClone, placementOf, prefsOf, repositoryOf, rowsOf } from "./testing/space-harness.js";
@@ -1668,11 +1669,9 @@ test("space-37: sign-in adopts an unchanged generated bootstrap after restart; a
   await signIn(first, host);
   await first.client.waitRepository(fromFirst, HOST_OWN, (repository) => repository.sync.phase === "done", 30_000);
   const firstClone = clonePath(first.dataDir, HOST_OWN);
-  const builtin = /sublang\/playbooks:\s*\n\s*version:\s*"?\^([^"\s]+)"?/.exec(readFileSync(join(firstClone, "spex.yaml"), "utf8"))?.[1];
-  assert.ok(builtin, readFileSync(join(firstClone, "spex.yaml"), "utf8"));
   const fromRequest = first.client.mark();
-  await first.client.expectOk("environment.request", { repository: HOST_OWN, name: "sublang/playbooks", request: { kind: "registry", version: builtin } });
-  await first.client.waitFor((message) => first.client.messages.indexOf(message) >= fromRequest && message.type === "environment.state" && message.repository === HOST_OWN && message.state.busy === null && message.state.stale === null && message.state.requests["sublang/playbooks"]?.kind === "registry" && (message.state.requests["sublang/playbooks"] as { version: string }).version === builtin, 60_000);
+  await first.client.expectOk("environment.request", { repository: HOST_OWN, name: "sublang/code", request: { kind: "registry", version: "1.0.0" } });
+  await first.client.waitFor((message) => first.client.messages.indexOf(message) >= fromRequest && message.type === "environment.state" && message.repository === HOST_OWN && message.state.busy === null && message.state.stale === null && message.state.requests["sublang/code"]?.kind === "registry" && (message.state.requests["sublang/code"] as { version: string }).version === "1.0.0", 60_000);
   await first.client.expectOk("config.edit", { op: { kind: "captain.set", patch: { model: "claude-test-host" } } });
   assert.equal((await first.client.settle("space.sync", { repository: HOST_OWN })).sync.phase, "done");
   const hostFiles = ["spex.yaml", "spex.lock", "config/playbook.config.yaml"];
@@ -1717,7 +1716,7 @@ test("space-37: sign-in adopts an unchanged generated bootstrap after restart; a
     }
     if (authored === "environment" || authored === "restart") {
       const from = local.client.mark();
-      const version = `~${builtin}`;
+      const version = `~${builtinPackage().version}`;
       await local.client.expectOk("environment.request", { repository: OWN_KEY, name: "sublang/playbooks", request: { kind: "registry", version } });
       await local.client.waitFor((message) => local.client.messages.indexOf(message) >= from && message.type === "environment.state" && message.repository === OWN_KEY && message.state.busy === null && message.state.stale === null && message.state.requests["sublang/playbooks"]?.kind === "registry" && (message.state.requests["sublang/playbooks"] as { version: string }).version === version, 60_000);
     }

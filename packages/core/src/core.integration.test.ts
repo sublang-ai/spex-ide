@@ -51,7 +51,8 @@ import type {
 import { scratchDir } from "./testing/scratch.js";
 import { installedSpexBin } from "./testing/installed-spex.js";
 import { FIRST_SEGMENT, readSessionManifest, writeSession, writeSessionManifest, readSessionReplay, writeSessionReplay } from "./testing/session-storage.js";
-import { builtinLaunchModules } from "./testing/launch-modules.js";
+import { defaultLaunchModules } from "./testing/launch-modules.js";
+import { startCoreWithRealPlaybooks } from "./testing/default-playbooks.js";
 
 const machineIdentity = "machine-id:v1:00000000-0000-4000-8000-0000000000aa";
 
@@ -77,12 +78,12 @@ playbooks:
       reviewer: dev.coder
 `;
 
-/** VALID_CONFIG with an entry for every built-in the global environment
+/** VALID_CONFIG with an entry for every playbook the global environment
  * places, so none runs on a default binding: a session Spex creates from
  * it is one Playbook's launcher composes alike, as a CLI writer
  * continuing it, or one Spex continues, needs (core-service-16,
  * DR-176). */
-const EVERY_BUILTIN_CONFIG = `${VALID_CONFIG.replace("playbooks:\n", "  dev.reviewer:\n    adapter: claude\n    model: claude-test\nplaybooks:\n").trimEnd()}
+const EVERY_PLAYBOOK_CONFIG = `${VALID_CONFIG.replace("playbooks:\n", "  dev.reviewer:\n    adapter: claude\n    model: claude-test\nplaybooks:\n").trimEnd()}
   decide:
     roles:
       coder: dev.coder
@@ -326,7 +327,7 @@ async function startHarness(
     await context.emitReply("Finished the scripted turn.");
   }));
 
-  const service = await CoreService.start({
+  const service = await startCoreWithRealPlaybooks({
     token: "test",
     configPath,
     dataDir,
@@ -558,7 +559,7 @@ test("CORE-19: fake-adapter session end to end over the WebSocket", async () => 
   const session = await client.expectOk("session.create", {
     projectId: project.id,
   });
-  // The roster's player, then each player the built-ins no entry binds
+  // The roster's player, then each player the playbooks no entry binds
   // play by default, in first-reference order: decide's reviewer, dev's
   // analyst and inspect's inspector (core-service-2).
   assert.deepEqual(
@@ -835,11 +836,11 @@ test("core-service-2: a written entry no environment places stands aside, and a 
     assert.equal(standIn?.adapter, "claude", "[core-service-16] the launcher receives it as a written player");
     assert.equal(standIn?.instruction, undefined);
     assert.ok(!("triage" in manifest.lastAppliedExecutionProjection.catalog));
-    // A built-in the global environment places and no entry binds runs on
+    // A playbook the global environment places and no entry binds runs on
     // its default binding, `dev.<role>`, launched as a written one is
     // (core-service-2, environments-9).
     const dev = state.summary.playbooks.find((playbook) => playbook.id === "dev");
-    assert.deepEqual([dev?.origin, dev?.package, dev?.repository], ["default", "sublang/playbooks", `${OWN}/${OWN}-spex`]);
+    assert.deepEqual([dev?.origin, dev?.package, dev?.repository], ["default", "sublang/dev", `${OWN}/${OWN}-spex`]);
     const devRoles = Object.entries(dev?.roles ?? {});
     assert.ok(devRoles.length > 0 && devRoles.every(([role, binding]) => binding.playerId === `dev.${role.toLowerCase()}`), JSON.stringify(dev?.roles));
     const launched = manifest.lastAppliedExecutionProjection.catalog.dev as { roles: Record<string, { playerId: string }> } | undefined;
@@ -934,7 +935,7 @@ test("CORE-22: records, order, usage, and active time survive a service restart"
   client.close();
   await harness.service.stop();
 
-  const restarted = await CoreService.start({
+  const restarted = await startCoreWithRealPlaybooks({
     token: "test",
     configPath: join(harness.dir, "playbook.config.yaml"),
     dataDir: harness.dataDir,
@@ -1111,10 +1112,10 @@ test("CORE-23: readiness is adapter-keyed with positions and requirements", asyn
   assert.deepEqual(byAdapter.get("claude")?.defaultModels, { model: "claude-fable-5-2", subagentModel: "claude-opus-5-5" });
   assert.deepEqual(byAdapter.get("codex")?.defaultModels, { model: "gpt-6-astra", subagentModel: "gpt-6.1-sol" });
   // A position is a player lane and the roles it serves — the written
-  // entries' first, then each built-in no entry binds, on its default
+  // entries' first, then each playbook no entry binds, on its default
   // `dev.<role>` (core-service-2).
   assert.deepEqual(byAdapter.get("claude")?.usedBy, [
-    "dev.coder (code.coder, review.coder, decide.coder, branch.coder, pr.coder)",
+    "dev.coder (code.coder, review.coder, branch.coder, decide.coder, pr.coder)",
   ]);
   assert.equal(byAdapter.get("codex")?.ready, false);
   assert.match(byAdapter.get("codex")?.requirement ?? "", /OPENAI_API_KEY/);
@@ -1425,7 +1426,7 @@ test("CORE-28: scalar shorthands compose and share adapter entries", async () =>
     const coder = state.summary.players.find(
       (player) => player.id === "dev.coder",
     );
-    assert.deepEqual(coder?.boundBy, ["code.coder", "review.coder", "decide.coder", "branch.coder", "pr.coder"]);
+    assert.deepEqual(coder?.boundBy, ["code.coder", "review.coder", "branch.coder", "decide.coder", "pr.coder"]);
   }
 
   const readiness = await client.expectOk("readiness.get", {});
@@ -1437,7 +1438,7 @@ test("CORE-28: scalar shorthands compose and share adapter entries", async () =>
   assert.equal(claude[0].ready, true);
   assert.deepEqual(claude[0].usedBy, [
     "captain",
-    "dev.coder (code.coder, review.coder, decide.coder, branch.coder, pr.coder)",
+    "dev.coder (code.coder, review.coder, branch.coder, decide.coder, pr.coder)",
     "dev.analyst (dev.analyst)",
     "dev.inspector (inspect.inspector)",
   ]);
@@ -2098,7 +2099,7 @@ test("real captain shell: the installed template's session binds its roster, and
   });
   // No captainFactory: the service instantiates the REAL shell from
   // @sublang/playbook/playbook-captain with the core loadModule.
-  const service = await CoreService.start({
+  const service = await startCoreWithRealPlaybooks({
     token: "test",
     configPath,
     dataDir: join(dir, "state"),
@@ -2291,7 +2292,7 @@ test(
     // A fresh core over the same home reads both from the files.
     client.close();
     await service.stop();
-    service = await CoreService.start({
+    service = await startCoreWithRealPlaybooks({
       token: "test",
       configPath: join(harness.dir, "playbook.config.yaml"),
       dataDir: harness.dataDir,
@@ -2505,7 +2506,7 @@ test("core-service-164: standalone work keeps its opening title through a failed
       const before = await client.expectOk("ledger.get", {});
       client.close();
       await service.stop();
-      service = await CoreService.start({token: "test", configPath: join(harness.dir, "playbook.config.yaml"),
+      service = await startCoreWithRealPlaybooks({token: "test", configPath: join(harness.dir, "playbook.config.yaml"),
         dataDir: harness.dataDir, adapterImports: harness.imports, adapterRuntime: () => ({usable: true}),
         env: {}, home: join(harness.dir, "home"), watchConfig: false, sessionStatePublished: observe});
       client = new Client(service.port());
@@ -2675,7 +2676,7 @@ test("core-service-166: only the failed run's advertised shell investigation can
     assert.ok(!parked.actions.some(({id}) => id.startsWith("investigate:")));
     assert.equal(parked.ending?.id, "give-up");
 
-    service = await CoreService.start({token: "test", configPath, dataDir: harness.dataDir,
+    service = await startCoreWithRealPlaybooks({token: "test", configPath, dataDir: harness.dataDir,
       adapterImports: harness.imports, adapterRuntime: () => ({usable: true}), env: {},
       home: join(harness.dir, "home"), watchConfig: false});
     client = new Client(service.port());
@@ -3360,7 +3361,7 @@ test("core-service-64: a legacy library relocates into the root with config from
       "    roles: {}\n",
   );
   const dataDir = join(dir, "state");
-  const service = await CoreService.start({
+  const service = await startCoreWithRealPlaybooks({
     token: "test",
     configPath,
     dataDir,
@@ -3465,7 +3466,7 @@ test("core-service-171: hidden routing publishes call and gap activity until abo
       if (!context.signal.aborted) await context.callPlayer("dev.coder", turn.prompt);
     }),
   };
-  let service = await CoreService.start(options);
+  let service = await startCoreWithRealPlaybooks(options);
   let client = new Client(service.port());
   t.after(async () => {
     finishRouting(); leaveGap(); client.close();
@@ -3537,7 +3538,7 @@ test("core-service-171: hidden routing publishes call and gap activity until abo
 
   client.close();
   await service.stop();
-  service = await CoreService.start(options);
+  service = await startCoreWithRealPlaybooks(options);
   client = new Client(service.port());
   await client.open();
   await client.expectOk("subscribe", { channel: { kind: "session", sessionId: session.id } });
@@ -3657,7 +3658,7 @@ test("core-service-103: stored call spans fold to per-agent active time", async 
   ]);
   appendFileSync(replayTail(sessionsDir, incompleteId), '{"v":1,"seq":3\n');
 
-  const service = await CoreService.start({
+  const service = await startCoreWithRealPlaybooks({
     token: "test",
     configPath,
     dataDir: join(dir, "state"),
@@ -3818,7 +3819,7 @@ test("core-service-116: stored init reports fold to the model each agent's runti
   ]);
   appendFileSync(replayTail(sessionsDir, incompleteId), '{"v":1,"seq":3\n');
 
-  const service = await CoreService.start({
+  const service = await startCoreWithRealPlaybooks({
     token: "test", configPath, dataDir: join(dir, "state"), env: {}, home: join(dir, "home"), watchConfig: true,
   });
   const client = new Client(service.port());
@@ -3979,7 +3980,7 @@ test("core-service-60: sessions another host wrote are served, bound to their pr
   const unpaired = "ccccccc2-3333-4333-8333-cccccccccccc";
   await writeForeignSession(join(clonePath(join(dir, "state"), `${OWN}/${OWN}-spex`), "sessions"), unpaired, projectDir, foreignTurn("unpaired"));
 
-  const service = await CoreService.start({
+  const service = await startCoreWithRealPlaybooks({
     token: "test",
     configPath,
     dataDir: join(dir, "state"),
@@ -4108,7 +4109,7 @@ test("core-service-62: CLI stream changes refresh history and subscribers withou
   const manifestBefore = readFileSync(manifest, "utf8");
   const malformedBefore = readFileSync(malformed, "utf8");
 
-  const service = await CoreService.start({
+  const service = await startCoreWithRealPlaybooks({
     token: "test",
     configPath,
     dataDir: join(dir, "state"),
@@ -4435,7 +4436,7 @@ test("core-service-71: session.delete removes an ended session and its traces, r
   client.close();
   watcher.close();
   await harness.service.stop();
-  const restarted = await CoreService.start({
+  const restarted = await startCoreWithRealPlaybooks({
     token: "test",
     configPath: join(harness.dir, "playbook.config.yaml"),
     dataDir: harness.dataDir,
@@ -4486,7 +4487,7 @@ test("core-service-78: another host's session deletes lease-free, its lock dirs 
   // Another host's lease can never be probed: it always holds.
   writeForeignLease(sessionsDir, abroad, { pid: 1, hostname: "elsewhere.invalid" });
 
-  const service = await CoreService.start({
+  const service = await startCoreWithRealPlaybooks({
     token: "test",
     configPath,
     dataDir: join(dir, "state"),
@@ -4620,7 +4621,7 @@ test("core-service-22/62: opaque v1 records survive native restart and CLI repla
   const updatedAt = "2026-09-01T02:00:00.000Z";
   await writeForeignSession(sessionsDir, opaqueId, harness.projectDir, [{}, { type: "future" }], { createdAt, updatedAt });
 
-  service = await CoreService.start({
+  service = await startCoreWithRealPlaybooks({
     token: "test", configPath: join(harness.dir, "playbook.config.yaml"),
     dataDir: harness.dataDir, env: {}, home: join(harness.dir, "home"),
     watchConfig: true,
@@ -4743,7 +4744,7 @@ test("core-service-22: damaged native streams remain readable but cannot continu
       await writeSessionManifest(example.root, meta);
     }
   }
-  service = await CoreService.start({
+  service = await startCoreWithRealPlaybooks({
     token: "test",
     configPath: join(harness.dir, "playbook.config.yaml"),
     dataDir: harness.dataDir,
@@ -4785,7 +4786,7 @@ test("core-service-77: a real session continues after restart and respects anoth
   const stream = join(projectSessions(harness.dataDir),`${session.id}.replay`);
   const before = (await readSessionReplay(stream)).toString("utf8");
   client.close(); await service.stop();
-  service = await CoreService.start({token:"test",configPath:join(harness.dir,"playbook.config.yaml"),dataDir:harness.dataDir,adapterImports:fakeAdapterImports({fallback:{result:"continued answer"}}).imports,env:{},watchConfig:false});
+  service = await startCoreWithRealPlaybooks({token:"test",configPath:join(harness.dir,"playbook.config.yaml"),dataDir:harness.dataDir,adapterImports:fakeAdapterImports({fallback:{result:"continued answer"}}).imports,env:{},watchConfig:false});
   client = new Client(service.port()); await client.open();
   assert.equal((await client.expectOk("session.list",{})).find((item) => item.id === session.id)?.continuable,true);
   // A freshly created session holds its runtime until its first turn
@@ -4879,7 +4880,7 @@ test("core-service-77: continuation summaries follow current configuration witho
   // A restart derives the same current refusal, without a restoration.
   client.close();
   await service.stop();
-  service = await CoreService.start({token: "test", configPath, dataDir: harness.dataDir,
+  service = await startCoreWithRealPlaybooks({token: "test", configPath, dataDir: harness.dataDir,
     adapterImports: harness.imports, adapterRuntime: () => ({usable: true}), env: {},
     home: join(harness.dir, "home"), own: OWN, watchConfig: false});
   client = new Client(service.port());
@@ -5164,7 +5165,7 @@ async function parkedRun(t: TestContext, playbookId: "code" | "dev", bound = fal
       { match: coderPrompt, response: coder },
     ],
   };
-  const harness = await startHarness(EVERY_BUILTIN_CONFIG, { realShell: true, seedCommit: true, script });
+  const harness = await startHarness(EVERY_PLAYBOOK_CONFIG, { realShell: true, seedCommit: true, script });
   const client = new Client(harness.service.port());
   t.after(async () => { client.close(); await harness.service.stop(); });
   await client.open();
@@ -5346,7 +5347,7 @@ test("core-service-77: the nested coder resumes across a reply and a retry", job
 test("core-service-77: the real shell continues from its token-free snapshot, ledger intact, and refuses config drift", async (t) => {
   const dir = scratchDir("spex-shell-continue-");
   const configPath = join(dir, "playbook.config.yaml");
-  // This session engages no packaged playbook beyond the built-ins: code
+  // This session engages no packaged playbook beyond the default ones: code
   // by its entry, every other on its default binding (core-service-2),
   // so a later entry binding what a default binds reads as unrelated.
   const base = VALID_CONFIG.slice(0, VALID_CONFIG.indexOf("  review:\n"));
@@ -5360,7 +5361,7 @@ test("core-service-77: the real shell continues from its token-free snapshot, le
   const { imports } = fakeAdapterImports({
     fallback: { result: JSON.stringify({ action: "respond", text: "Ready." }) },
   });
-  const service = await CoreService.start({
+  const service = await startCoreWithRealPlaybooks({
     token: "test",
     configPath,
     dataDir: join(dir, "state"),
@@ -6020,7 +6021,7 @@ for (const action of ["restore", "discard", "restore after recorded work"] as co
     // project pairs with (storage-6).
     const { sessionsDir } = pairedHome(dataDir, projectPath);
     writeFileSync(configPath, VALID_CONFIG);
-    const plan = await loadLaunchPlan({userConfigPath: configPath, modules: builtinLaunchModules(configPath)});
+    const plan = await loadLaunchPlan({userConfigPath: configPath, modules: defaultLaunchModules(configPath)});
     const config = executionConfigFromPlan(plan);
     const {imports, stats} = fakeAdapterImports({fallback: {result: "recovered answer"}});
     const shared = createSessionStore({sessionsDir});
@@ -6035,7 +6036,7 @@ for (const action of ["restore", "discard", "restore after recorded work"] as co
     if (recorded) await cli.lease.recordProgress({snapshot: null, step: {id: randomUUID(), kind: "player",
       stateId: "firstPhase", runtimeSessionId: randomUUID(), playbookId: Object.keys(config.catalog)[0]!}});
     writeFileSync(configPath, "captain: [invalid current config]\n");
-    const service = await CoreService.start({token:"test", configPath, dataDir, adapterImports:imports, env:{}, watchConfig:true});
+    const service = await startCoreWithRealPlaybooks({token:"test", configPath, dataDir, adapterImports:imports, env:{}, watchConfig:true});
     t.after(async () => { await service.stop(); rmSync(dir, {recursive:true,force:true}); });
     const client = new Client(service.port());
     t.after(() => client.close());
@@ -6131,13 +6132,13 @@ test("core-service-84: a writer stopped mid-step restores to its saved step and 
   mkdirSync(projectPath);
   execFileSync("git", ["init", "-q", projectPath]);
   seedRepository(projectPath);
-  writeFileSync(configPath, EVERY_BUILTIN_CONFIG);
+  writeFileSync(configPath, EVERY_PLAYBOOK_CONFIG);
   // The CLI writes into the session store of the spex repository the
   // project pairs with (storage-6).
   const { sessionsDir } = pairedHome(dataDir, projectPath);
   const sessionId = await stopWriterMidStep(sessionsDir, projectPath, configPath, "Add a line to work.txt");
   const { imports, stats } = fakeAdapterImports(parkingScript());
-  const service = await CoreService.start({ token: "test", configPath, dataDir, adapterImports: imports, adapterRuntime: () => ({ usable: true }), env: {}, home: join(dir, "home"), watchConfig: false });
+  const service = await startCoreWithRealPlaybooks({ token: "test", configPath, dataDir, adapterImports: imports, adapterRuntime: () => ({ usable: true }), env: {}, home: join(dir, "home"), watchConfig: false });
   t.after(async () => { await service.stop(); rmSync(dir, { recursive: true, force: true }); });
   const client = new Client(service.port());
   t.after(() => client.close());
@@ -6196,9 +6197,9 @@ test("core-service-84: a restore bringing back a run the Boss stopped himself ra
   mkdirSync(projectPath);
   execFileSync("git", ["init", "-q", projectPath]);
   seedRepository(projectPath);
-  writeFileSync(configPath, EVERY_BUILTIN_CONFIG);
+  writeFileSync(configPath, EVERY_PLAYBOOK_CONFIG);
   const { imports } = fakeAdapterImports(parkingScript({ held: true }));
-  const service = await CoreService.start({ token: "test", configPath, dataDir, adapterImports: imports, adapterRuntime: () => ({ usable: true }), env: {}, home: join(dir, "home"), watchConfig: false });
+  const service = await startCoreWithRealPlaybooks({ token: "test", configPath, dataDir, adapterImports: imports, adapterRuntime: () => ({ usable: true }), env: {}, home: join(dir, "home"), watchConfig: false });
   t.after(async () => { await service.stop(); });
   const client = new Client(service.port());
   t.after(() => client.close());
@@ -6253,7 +6254,7 @@ test("core-service-84: a restore whose core stopped before recording the positio
   mkdirSync(projectPath);
   execFileSync("git", ["init", "-q", projectPath]);
   seedRepository(projectPath);
-  writeFileSync(configPath, EVERY_BUILTIN_CONFIG);
+  writeFileSync(configPath, EVERY_PLAYBOOK_CONFIG);
   // The CLI writes into the session store of the spex repository the
   // project pairs with (storage-6).
   const { sessionsDir } = pairedHome(dataDir, projectPath);
@@ -6274,7 +6275,7 @@ test("core-service-84: a restore whose core stopped before recording the positio
   assert.equal((await controller.read())?.state, "settled");
   await controller.dispose();
 
-  const start = () => CoreService.start({ token: "test", configPath, dataDir, adapterImports: imports, adapterRuntime: () => ({ usable: true }), env: {}, home: join(dir, "home"), watchConfig: false });
+  const start = () => startCoreWithRealPlaybooks({ token: "test", configPath, dataDir, adapterImports: imports, adapterRuntime: () => ({ usable: true }), env: {}, home: join(dir, "home"), watchConfig: false });
   const positions = (records: { record: TmuxPlayRecord }[]) => records.flatMap(({ record }) =>
     (record as { topic?: unknown }).topic === "spex.session.restored"
       ? [record as unknown as { turnId: number; payload: { runs: { playbookId: string; state: { stateId?: string }; cause?: { code: string } }[] } }]
@@ -6413,7 +6414,7 @@ for (const defect of ["malformed JSON", "mismatched id", "duplicate intent", "du
     if (defect === "duplicate intent") writeFileSync(file, readFileSync(join(clonePath(harness.dataDir, good.id), "intents", `${healthy.id}.json`)));
     if (defect === "duplicate open source") writeFileSync(file, JSON.stringify({format:1,id,text:"Duplicate",createdAt:1,source:{kind:"issue",ref:"1"}}));
     const before = readFileSync(file);
-    service = await CoreService.start({token:"test",dataDir:harness.dataDir,configPath:join(harness.dir,"playbook.config.yaml"),env:{},home:join(harness.dir,"home"),watchConfig:false,adapterImports:fakeAdapterImports({}).imports});
+    service = await startCoreWithRealPlaybooks({token:"test",dataDir:harness.dataDir,configPath:join(harness.dir,"playbook.config.yaml"),env:{},home:join(harness.dir,"home"),watchConfig:false,adapterImports:fakeAdapterImports({}).imports});
     client = new Client(service.port()); await client.open();
     const reports = await client.expectOk("storage.diagnostics",{});
     const listed = (await client.expectOk("ledger.get",{})).intents.map((entry) => entry.intent);
@@ -6456,7 +6457,7 @@ for (const file of ["home.yaml", "local/prefs.json"]) {
     await client.expectOk("session.dispose",{sessionId:session.id});
     client.close(); await service.stop();
     const path=join(harness.dataDir,file); writeFileSync(path,"{bad JSON}");
-    service=await CoreService.start({token:"test",dataDir:harness.dataDir,configPath:join(harness.dir,"playbook.config.yaml"),env:{},home:join(harness.dir,"home"),watchConfig:false});
+    service=await startCoreWithRealPlaybooks({token:"test",dataDir:harness.dataDir,configPath:join(harness.dir,"playbook.config.yaml"),env:{},home:join(harness.dir,"home"),watchConfig:false});
     client=new Client(service.port()); await client.open();
     assert.ok((await client.expectOk("storage.diagnostics",{})).some((report)=>report.blocking&&report.file.endsWith(file)));
     await client.expectOk("config.edit",{op:{kind:"captain.set",patch:{instruction:"Independent config"}}});
@@ -6559,7 +6560,7 @@ test("core-service-81: saved Captain, player context and graphs survive removal 
   assert.ok(context.graphs.find((entry)=>entry.playbookId==="code")?.graph,"graph stored with context");
   client.close(); await service.stop();
   let imports=0;
-  service=await CoreService.start({token:"test",dataDir:harness.dataDir,configPath:join(harness.dir,"playbook.config.yaml"),env:{},home:join(harness.dir,"home"),watchConfig:false,loadModule:async()=>{imports++; throw new Error("playbook module removed");}});
+  service=await startCoreWithRealPlaybooks({token:"test",dataDir:harness.dataDir,configPath:join(harness.dir,"playbook.config.yaml"),env:{},home:join(harness.dir,"home"),watchConfig:false,loadModule:async()=>{imports++; throw new Error("playbook module removed");}});
   client=new Client(service.port()); await client.open();
   assert.equal((await client.expectOk("config.get",{})).status,"invalid");
   const importsAtStartup=imports;
@@ -6593,7 +6594,7 @@ test("core-service-86: an earlier-format session, a sidecar and an unreadable fo
   const sidecar=join(projectSessions(harness.dataDir),`${randomUUID()}.spex.json`);
   const cache=join(harness.dataDir,"local","forge-cache.json");
   writeFileSync(sidecar,"{broken sidecar",{mode:0o600}); writeFileSync(cache,"{broken cache");
-  service=await CoreService.start({token:"test",dataDir:harness.dataDir,configPath:join(harness.dir,"playbook.config.yaml"),env:{},home:join(harness.dir,"home"),watchConfig:false,adapterImports:fakeAdapterImports({}).imports});
+  service=await startCoreWithRealPlaybooks({token:"test",dataDir:harness.dataDir,configPath:join(harness.dir,"playbook.config.yaml"),env:{},home:join(harness.dir,"home"),watchConfig:false,adapterImports:fakeAdapterImports({}).imports});
   client=new Client(service.port()); await client.open();
   const diagnostics=await client.expectOk("storage.diagnostics",{});
   assert.equal(diagnostics.some((entry)=>entry.file===earlier.root),false,"an earlier-format session is ignored as if absent, with no notice");
@@ -6632,7 +6633,7 @@ test("core-service-86: saved conversations of an unpaired clone share one folder
     older.push({ id: await seedHistorySession(sessionsDir, projectPath, records), records });
   }
   const options = { token: "test", configPath, dataDir, home: join(root, "home"), own: OWN, env: {}, watchConfig: false };
-  const service = await CoreService.start(options);
+  const service = await startCoreWithRealPlaybooks(options);
   const client = new Client(service.port());
   await client.open();
   t.after(async () => { client.close(); await service.stop(); rmSync(root, { recursive: true, force: true }); });
@@ -6688,7 +6689,7 @@ test("storage-15: repeated startup ignores an earlier-format session without lea
   const configPath=join(root,"playbook.config.yaml");writeFileSync(configPath,VALID_CONFIG);
   const projectPath=join(root,"project");mkdirSync(projectPath);execFileSync("git",["init","-q",projectPath]);
   const options={token:"test",configPath,dataDir,home,own:OWN,env:{},watchConfig:false};
-  let service=await CoreService.start(options);let client=new Client(service.port());await client.open();
+  let service=await startCoreWithRealPlaybooks(options);let client=new Client(service.port());await client.open();
   t.after(async()=>{client.close();await service.stop();rmSync(root,{recursive:true,force:true});});
   const project=await client.expectOk("project.register",{path:projectPath});
   // The session sits in the session store of the project's clone (storage-6).
@@ -6697,7 +6698,7 @@ test("storage-15: repeated startup ignores an earlier-format session without lea
   const earlier=earlierSession(sessionsDir,projectPath);
   const guards=()=>readdirSync(sessionsDir).filter((name)=>name.startsWith(`.${earlier.id}.lock`)).sort();
   for(let restart=0;restart<3;restart++){
-    service=await CoreService.start(options);client=new Client(service.port());await client.open();
+    service=await startCoreWithRealPlaybooks(options);client=new Client(service.port());await client.open();
     assert.equal((await client.expectOk("storage.diagnostics",{})).some((entry)=>entry.file===earlier.root),false);
     assert.equal((await client.expectOk("session.list",{})).some((session)=>session.id===earlier.id),false);
     assert.equal(readFileSync(earlier.root,"utf8"),earlier.bytes.root);assert.equal(readFileSync(earlier.stream,"utf8"),earlier.bytes.stream);assert.deepEqual(guards(),[]);
@@ -6780,7 +6781,7 @@ test("core-service-101: a session's own tuning reaches its runtime, its config f
   mkdirSync(projectDir);
   execFileSync("git", ["init", "-q", projectDir]);
   const { imports } = fakeAdapterImports({ fallback: { result: "not json on purpose" } });
-  const service = await CoreService.start({
+  const service = await startCoreWithRealPlaybooks({
     token: "test", configPath, dataDir: join(dir, "state"),
     adapterImports: imports, env: {}, home: join(dir, "home"), watchConfig: false,
   });
@@ -7163,7 +7164,7 @@ for (const broken of [false, true]) {
       await writeSessionReplay(file, lines.join("\n") + "\n");
       await writeSessionManifest(file, manifest);
     }
-    const service = await CoreService.start({token: "test", configPath: join(harness.dir, "playbook.config.yaml"),
+    const service = await startCoreWithRealPlaybooks({token: "test", configPath: join(harness.dir, "playbook.config.yaml"),
       dataDir: harness.dataDir, adapterImports: harness.imports, adapterRuntime: () => ({usable: true}), env: {},
       home: join(harness.dir, "home"), own: OWN, watchConfig: false});
     const client = new Client(service.port());
@@ -7292,7 +7293,7 @@ test("core-service-112: the core's own prose re-derives in the home's language",
   const configPath = join(dir, "playbook.config.yaml");
   writeFileSync(configPath, VALID_CONFIG);
   const { imports } = fakeAdapterImports({});
-  const service = await CoreService.start({
+  const service = await startCoreWithRealPlaybooks({
     token: "test",
     configPath,
     dataDir: join(dir, "state"),
@@ -7385,7 +7386,7 @@ test("core-service-112: a start speaks the stored language before its store load
   writeFileSync(join(dataDir, "local", "prefs.json"), JSON.stringify({ format: 1, prefs: { language: "zh" } }));
   writeFileSync(join(dataDir, "local", "forge-cache.json"), "{broken");
   const { imports } = fakeAdapterImports({});
-  const service = await CoreService.start({
+  const service = await startCoreWithRealPlaybooks({
     token: "test",
     configPath,
     dataDir,
@@ -7744,12 +7745,12 @@ test("core-service-60: an external replay append is announced without rewriting 
   execFileSync("git", ["init", "-q", projectDir]);
   const { sessionsDir } = pairedHome(join(dir, "state"), projectDir);
   const configPath = join(dir, "playbook.config.yaml"); writeFileSync(configPath, VALID_CONFIG);
-  let service = await CoreService.start({ token: "test", configPath, dataDir: join(dir, "state"), env: {}, home: join(dir, "home"), watchConfig: true });
+  let service = await startCoreWithRealPlaybooks({ token: "test", configPath, dataDir: join(dir, "state"), env: {}, home: join(dir, "home"), watchConfig: true });
   let client = new Client(service.port()); await client.open();
   t.after(async () => { client.close(); await service.stop(); rmSync(dir, { recursive: true, force: true }); });
   await client.expectOk("project.register", { path: projectDir });
   const shared = createSessionStore({ sessionsDir });
-  const plan = await loadLaunchPlan({ userConfigPath: configPath, modules: builtinLaunchModules(configPath) });
+  const plan = await loadLaunchPlan({ userConfigPath: configPath, modules: defaultLaunchModules(configPath) });
   const external = await openSessionHost({ store: shared, mode: "new", cwd: projectDir,
     config: executionConfigFromPlan(plan), adapterImports: fakeAdapterImports({ fallback: { result: "unused" } }).imports });
   t.after(() => external.dispose());
@@ -7793,7 +7794,7 @@ test("core-service-60: an external replay append is announced without rewriting 
   assert.equal(damaged.continuable, undefined);
   // A cold start reads the same association from the root alone.
   client.close(); await service.stop();
-  service = await CoreService.start({ token: "test", configPath, dataDir: join(dir, "state"), env: {}, home: join(dir, "home"), watchConfig: true });
+  service = await startCoreWithRealPlaybooks({ token: "test", configPath, dataDir: join(dir, "state"), env: {}, home: join(dir, "home"), watchConfig: true });
   client = new Client(service.port()); await client.open();
   const restarted = (await client.expectOk("session.list", {})).find((entry) => entry.id === id);
   assert.ok(restarted, "after a restart the root still associates damaged recovery with its session");
@@ -7935,7 +7936,7 @@ test("core-service-160: another host's writes read its session alone, and change
   await settledSession(client, saved.id, 1);
 
   const configPath = join(harness.dir, "playbook.config.yaml");
-  const plan = await loadLaunchPlan({ userConfigPath: configPath, modules: builtinLaunchModules(configPath) });
+  const plan = await loadLaunchPlan({ userConfigPath: configPath, modules: defaultLaunchModules(configPath) });
   const external = await openSessionHost({ store: createSessionStore({ sessionsDir: projectSessions(harness.dataDir, project.id) }), mode: "new",
     cwd: harness.projectDir, config: executionConfigFromPlan(plan), adapterImports: fakeAdapterImports({ fallback: { result: "unused" } }).imports });
   t.after(() => external.dispose());
@@ -8480,7 +8481,7 @@ for (const bound of [false, true]) {
     child.kill("SIGKILL");
     await exited(child);
 
-    const restart = () => CoreService.start({ token: "test", configPath, dataDir: harness.dataDir, home, own: OWN, env: {}, watchConfig: false,
+    const restart = () => startCoreWithRealPlaybooks({ token: "test", configPath, dataDir: harness.dataDir, home, own: OWN, env: {}, watchConfig: false,
       adapterImports: harness.imports, adapterRuntime: () => ({ usable: true }), systemLanguages: ["en"] });
     service = await restart();
     client = new Client(service.port());

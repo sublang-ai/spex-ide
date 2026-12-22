@@ -37,6 +37,7 @@ import {
   type TmuxPlayRecord,
 } from "./protocol.js";
 import { scratchDir } from "./testing/scratch.js";
+import { startCoreWithPlaybooks } from "./testing/default-playbooks.js";
 
 const machineIdentity = "machine-id:v1:00000000-0000-4000-8000-0000000000aa";
 
@@ -2856,7 +2857,9 @@ async function startHarness(
     own: OWN,
     watchConfig: false,
   };
-  let service = await CoreService.start(serviceOptions);
+  // A decision that starts a playbook runs the real one (DR-270).
+  const start = () => startCoreWithPlaybooks(serviceOptions, options.decision === undefined ? "fixture" : "real");
+  let service = await start();
   return {
     get service() { return service; },
     dir,
@@ -2864,7 +2867,7 @@ async function startHarness(
     projectDir,
     async restart() {
       await service.stop();
-      service = await CoreService.start(serviceOptions);
+      service = await start();
     },
   };
 }

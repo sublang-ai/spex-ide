@@ -17,9 +17,9 @@ import assert from "node:assert/strict";
 import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { BUILTIN_PACKAGE_NAME, INSTALL_RECORD, parseLock, parseRequests, publishRelease, requestsDigest, serializeLock } from "@sublang/spex/environment";
-import { builtinPackage } from "./builtins.js";
+import { INSTALL_RECORD, parseLock, parseRequests, publishRelease, requestsDigest, serializeLock } from "@sublang/spex/environment";
 import type { EnvironmentState } from "./protocol.js";
+import { publishDefaultPlaybooks } from "./testing/default-playbooks.js";
 import { bareOf, clonePath, createSpaceHarness, hostKey, ownClone, OWN_KEY } from "./testing/space-harness.js";
 import type { StandinHost } from "./testing/standin-host.js";
 import { makeRelease, startStandinRegistry, type StandinRegistry } from "@sublang/spex/testing";
@@ -28,12 +28,16 @@ const fixture = createSpaceHarness();
 const { scratch, git, gitFolder, sleep, startHome, startHost, signIn } = fixture;
 test.after(() => fixture.dispose());
 
+/** The package each environment here requests, among the default ones
+ * the global environment holds. */
+const CODE = "sublang/code";
+
 /** A project paired as an earlier core paired one, its environment
- * requesting the built-in spec package, installed (environments-11): the
- * former environments these journeys move hold it. */
+ * requesting a package, installed: the former environments these
+ * journeys move hold it. */
 async function addFolder(home: Home, path: string): Promise<{ key: string; clone: string }> {
   const added = await fixture.addFolder(home, path);
-  await home.client.expectOk("environment.request", { repository: added.key, name: BUILTIN_PACKAGE_NAME, request: { kind: "registry", version: `^${builtinPackage().version}` }, wait: true });
+  await home.client.expectOk("environment.request", { repository: added.key, name: CODE, request: { kind: "registry", version: "^1.0.0" }, wait: true });
   return added;
 }
 
@@ -114,6 +118,7 @@ test("environments-51, storage-25, storage-24: a home whose project clones hold 
     format: 3, org: "acme", name: "kit", version: "1.0.0", description: "The kit", license: "Apache-2.0",
     main: ["skills/kit-skill"],
   }, { "skills/kit-skill/SKILL.md": "---\nname: kit-skill\ndescription: The kit skill\n---\n\nUse the kit.\n" }));
+  await publishDefaultPlaybooks(registry);
   const host = await startHost({ registry });
   let home = await startHome("migrate", { host, project: false });
   t.after(() => home.stop());
@@ -127,7 +132,7 @@ test("environments-51, storage-25, storage-24: a home whose project clones hold 
   const one = await pickAt(home, (await addFolder(home, gitFolder("one"))).key, host, "one");
   const two = await pickAt(home, (await addFolder(home, gitFolder("two"))).key, host, "two");
   const three = (await addFolder(home, gitFolder("three"))).key;
-  for (const key of [one, two, three]) await environmentOf(home, key, (state) => installed(state, BUILTIN_PACKAGE_NAME));
+  for (const key of [one, two, three]) await environmentOf(home, key, (state) => installed(state, CODE));
   for (const key of [one, three]) {
     await home.client.expectOk("environment.registry.set", { repository: key, origin: registry.url });
     await home.client.expectOk("environment.request", { repository: key, name: "acme/kit", request: { kind: "registry", version: "^1.0.0" }, wait: true });
@@ -136,7 +141,7 @@ test("environments-51, storage-25, storage-24: a home whose project clones hold 
   for (const input of ["requests", "lock"] as const) {
     const folder = gitFolder(`earlier-${input}`);
     const key = await pickAt(home, (await addFolder(home, folder)).key, host, `earlier-${input}`);
-    await environmentOf(home, key, (state) => installed(state, BUILTIN_PACKAGE_NAME));
+    await environmentOf(home, key, (state) => installed(state, CODE));
     incompatible.push({ input, key, folder, clone: clonePath(home.dataDir, key), files: withoutSpace(folder) });
   }
   const folders = Object.fromEntries([one, two, three].map((key) => [key, (home.service as unknown as { store: { home: { folderOf(key: string): { path: string } | undefined } } }).store.home.folderOf(key)!.path]));
@@ -224,7 +229,7 @@ test("environments-51, storage-25, storage-24: a home whose project clones hold 
 
   // [storage-24] The second: the folder's own files unchanged but for
   // space, its tree standing; the clone's files and trees deleted.
-  const second = await environmentOf(home, two, (state) => installed(state, BUILTIN_PACKAGE_NAME));
+  const second = await environmentOf(home, two, (state) => installed(state, CODE));
   assert.equal(second.stale, null);
   assert.equal(parseRequests(readFileSync(join(folders[two]!, "spex.yaml"), "utf8")).space, host.url);
   assert.equal(readFileSync(join(folders[two]!, "spex.yaml"), "utf8").replace(/^space: .*\n/m, ""), formerFiles[two]![0], "the folder's requests stand but for space");
@@ -253,7 +258,7 @@ test("environments-51, storage-25, storage-24: a home whose project clones hold 
 
   // [storage-24] The global records repository keeps its two files, naming the
   // instance its own repository's remote names, its trees under .spex/.
-  const ownState = await environmentOf(home, HOST_OWN, (state) => installed(state, BUILTIN_PACKAGE_NAME));
+  const ownState = await environmentOf(home, HOST_OWN, (state) => installed(state, CODE));
   assert.equal(ownState.stale, null);
   assert.equal(parseRequests(readFileSync(join(own, "spex.yaml"), "utf8")).space, host.url);
   assert.equal(readFileSync(join(own, "spex.yaml"), "utf8").replace(/^space: .*\n/m, ""), ownFiles[0]);
@@ -284,7 +289,7 @@ test("environments-51, storage-25, storage-24: a home whose project clones hold 
   // from the store with no fetch.
   const pairing = registry.script.received.length;
   await home.client.expectOk("project.rebind", { projectId: three, path: away });
-  const third = await environmentOf(home, three, (state) => installed(state, "acme/kit") && installed(state, BUILTIN_PACKAGE_NAME));
+  const third = await environmentOf(home, three, (state) => installed(state, "acme/kit") && installed(state, CODE));
   assert.equal(third.stale, null);
   assert.deepEqual(FILES.map((file) => readFileSync(join(away, file), "utf8")), formerFiles[three], "the clone's files moved, local only, naming no space");
   for (const entry of [...FILES, "packages", "skills"]) assert.equal(existsSync(join(clones[three]!, entry)), false, `the third's clone holds no ${entry}`);
@@ -356,7 +361,7 @@ for (const scenario of ["moved", "folder", "own", "stale", "retire-one", "retire
     const own = scenario === "own";
     const folder = own ? ownClone(home.dataDir) : gitFolder(`resume-${scenario}`);
     const project = own ? { key: OWN_KEY, clone: folder } : await addFolder(home, folder);
-    await environmentOf(home, project.key, (state) => installed(state, BUILTIN_PACKAGE_NAME));
+    await environmentOf(home, project.key, (state) => installed(state, CODE));
     await home.stop();
     const original = pinned(folder, scenario === "stale");
     for (const [name, text] of [["spex.yaml", original.yaml], ["spex.lock", original.lock]]) writeFileSync(join(project.clone, name!), text!);
@@ -390,8 +395,8 @@ test("storage-25: divergent partial destination blocks only its environment, pre
   const folder = gitFolder("divergent-migration");
   const project = await addFolder(home, folder);
   const other = await addFolder(home, gitFolder("unaffected-migration"));
-  await environmentOf(home, project.key, (state) => installed(state, BUILTIN_PACKAGE_NAME));
-  await environmentOf(home, other.key, (state) => installed(state, BUILTIN_PACKAGE_NAME));
+  await environmentOf(home, project.key, (state) => installed(state, CODE));
+  await environmentOf(home, other.key, (state) => installed(state, CODE));
   await home.stop();
   const original = pinned(folder);
   writeFileSync(join(project.clone, "spex.yaml"), original.yaml);
@@ -428,7 +433,7 @@ test("storage-25: divergent partial destination blocks only its environment, pre
 
 
 test("storage-25: an interrupted global environment plan cannot be bootstrapped before recovery, and damaged journals fail closed", { timeout: 90_000 }, async (t) => {
-  let home = await startHome("own-pending-bootstrap", { project: false });
+  let home = await startHome("own-pending-bootstrap", { playbooks: "seed", project: false });
   t.after(() => home.stop());
   const clone = ownClone(home.dataDir);
   await home.stop();
@@ -440,7 +445,7 @@ test("storage-25: an interrupted global environment plan cannot be bootstrapped 
   const plannedYaml = readFileSync(join(clone, "spex.yaml"), "utf8");
   const divergentLock = lock + "# changed after interruption\n";
   writeFileSync(join(clone, "spex.lock"), divergentLock);
-  home = await startHome("own-pending-bootstrap", { dataDir: home.dataDir, project: false });
+  home = await startHome("own-pending-bootstrap", { playbooks: "seed", dataDir: home.dataDir, project: false });
   assert.equal(readFileSync(join(clone, "spex.yaml"), "utf8"), plannedYaml, "Store did not add a built-in request to the pending pair");
   assert.equal(readFileSync(join(clone, "spex.lock"), "utf8"), divergentLock);
   await home.client.expectError("environment.resolve", { repository: OWN_KEY, wait: true }, "conflict", /Moving spex\.yaml and spex\.lock into the project folder did not finish — restore the two files, then restart Spex/);
@@ -451,18 +456,18 @@ test("storage-25: an interrupted global environment plan cannot be bootstrapped 
   const receipt = readFileSync(receiptFile, "utf8");
   for (const damaged of [JSON.stringify({ ...JSON.parse(receipt), format: 99 }), JSON.stringify({ ...JSON.parse(receipt), pending: [{}] })]) {
     writeFileSync(receiptFile, damaged);
-    home = await startHome("own-pending-bootstrap", { dataDir: home.dataDir, project: false });
+    home = await startHome("own-pending-bootstrap", { playbooks: "seed", dataDir: home.dataDir, project: false });
     assert.equal(readFileSync(join(clone, "spex.yaml"), "utf8"), plannedYaml);
     assert.equal(readFileSync(join(clone, "spex.lock"), "utf8"), lock);
     await home.client.expectError("environment.install", { repository: OWN_KEY, wait: true }, "conflict", /Moving spex\.yaml and spex\.lock into the project folder did not finish — restore the two files, then restart Spex/);
     await home.stop();
   }
   writeFileSync(receiptFile, "{invalid-json");
-  await assert.rejects(startHome("own-pending-bootstrap", { dataDir: home.dataDir, project: false }), /receipt\.json/);
+  await assert.rejects(startHome("own-pending-bootstrap", { playbooks: "seed", dataDir: home.dataDir, project: false }), /receipt\.json/);
   assert.equal(readFileSync(join(clone, "spex.yaml"), "utf8"), plannedYaml);
   assert.equal(readFileSync(join(clone, "spex.lock"), "utf8"), lock);
   writeFileSync(receiptFile, receipt);
-  home = await startHome("own-pending-bootstrap", { dataDir: home.dataDir, project: false });
+  home = await startHome("own-pending-bootstrap", { playbooks: "seed", dataDir: home.dataDir, project: false });
   assert.equal(environmentReceipt(home.dataDir)?.complete, true);
   const recovered = parseLock(readFileSync(join(clone, "spex.lock"), "utf8"));
   assert.equal(recovered.requests, requestsDigest(plannedYaml));

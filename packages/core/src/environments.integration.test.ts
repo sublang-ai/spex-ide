@@ -30,6 +30,7 @@ import { fileVersion } from "@sublang/spex/files";
 import { fileCredentialStore } from "@sublang/spex/git-host";
 import { builtinPackage } from "./builtins.js";
 import type { Command, CommandResults, EnvironmentState, ServerMessage } from "./protocol.js";
+import { publishDefaultPlaybooks, startCoreWithPlaybooks } from "./testing/default-playbooks.js";
 import { installedSpexBin } from "./testing/installed-spex.js";
 import { authoringScript } from "./testing/authoring.js";
 import { fakeAdapterImports, type FakeScript } from "./testing/fake-adapter.js";
@@ -217,6 +218,9 @@ async function startCore(dir: string, options: {
   slc?: string;
   extra?: Partial<CoreServiceOptions>;
   config?: string;
+  /** Start from the default playbooks' packages installed, not from the
+   * package the core seeds. */
+  playbooks?: boolean;
 }): Promise<Core> {
   const dataDir = join(dir, "state");
   const configPath = join(dir, "playbook.config.yaml");
@@ -233,7 +237,7 @@ async function startCore(dir: string, options: {
   }
   const captain = createScriptedCaptain(async (_turn, _context, session) => { await session.emitStatus("◇ scripted"); });
   const hadOwnRequests = existsSync(join(dataDir, "workspace", OWN, `${OWN}-spex`, "spex.yaml"));
-  const service = await CoreService.start({
+  const service = await (options.playbooks ? startCoreWithPlaybooks : CoreService.start)({
     token: "test", configPath, dataDir, adapterImports: imports, adapterRuntime: () => ({ usable: true }),
     env, home: userHome(join(dir, "user")), own: OWN, watchConfig: false, compileSpawner: probeSpawner(),
     ...(options.realShell ? {} : { captainFactory: async () => captain }),
@@ -241,7 +245,7 @@ async function startCore(dir: string, options: {
   });
   const client = new Client(service.port(), options.hostUrl === UNREACHABLE ? undefined : options.hostUrl);
   await client.open();
-  if (!hadOwnRequests && options.hostUrl !== UNREACHABLE) {
+  if (!options.playbooks && !hadOwnRequests && options.hostUrl !== UNREACHABLE) {
     await client.expectOk("environment.registry.set", { repository: `${OWN}/${OWN}-spex`, origin: options.hostUrl });
     await client.expectOk("environment.resolve", { repository: `${OWN}/${OWN}-spex`, wait: true });
   }
@@ -413,7 +417,7 @@ test("environments-23: an offline home launches its built-ins and automatically 
 
 test("playbook-library-130: a stale project lock cannot substitute a global playbook with different roles", { timeout: 120_000 }, async (t) => {
   const dir = scratchDir("spex-binding-refusal-");
-  const core = await startCore(dir, { hostUrl: UNREACHABLE });
+  const core = await startCore(dir, { playbooks: true, hostUrl: UNREACHABLE });
   t.after(() => core.stop());
   const working = gitFolder(join(dir, "project"));
   const { id } = await core.client.expectOk("project.register", { path: working });
@@ -792,7 +796,7 @@ test("environments-61: a home of the former layout, its installed files under th
     main: ["skills/tidy"],
   }, { "skills/tidy/SKILL.md": "---\nname: tidy\ndescription: Tidy up\n---\n\nTidy up.\n" }));
   const dir = scratchDir("spex-env-former-");
-  let core = await startCore(dir, { hostUrl: registry.url });
+  let core = await startCore(dir, { playbooks: true, hostUrl: registry.url });
   t.after(() => core.stop());
   const own = `${OWN}/${OWN}-spex`;
   const ownClone = clonePath(core.dataDir, own);
@@ -821,13 +825,13 @@ test("environments-61: a home of the former layout, its installed files under th
 
   // The next start is a use: each environment installs from its lock
   // into its root's .spex/, from the store, and the former trees go.
-  core = await startCore(dir, { hostUrl: registry.url });
+  core = await startCore(dir, { playbooks: true, hostUrl: registry.url });
   for (const [key, clone, root] of [[project.id, projectClone, working], [own, ownClone, ownClone]] as const) {
     await until(() => !existsSync(join(clone, "packages")) && !existsSync(join(clone, "skills")), 60_000, `${key}'s former trees removed`);
     const state = await core.client.expectOk("environment.get", { repository: key });
     assert.ok(state.packages.length > 0 && state.packages.every((pkg) => pkg.installed), `${key} reads installed: ${JSON.stringify(state.packages)}`);
     assert.equal(readFileSync(join(root, ".spex", ".gitignore"), "utf8"), "*\n", "[environments-26] .spex/ ignores everything in it");
-    const name = key === own ? "sublang/playbooks" : "acme/kit";
+    const name = key === own ? "sublang/code" : "acme/kit";
     assert.ok(existsSync(join(root, ".spex", "packages", ...name.split("/"), "meta.yaml")), `${key}: ${name} stands under .spex/packages/`);
   }
   assert.equal(readFileSync(join(working, ".spex", "packages", "acme", "kit", "skills", "tidy", "SKILL.md"), "utf8"), installed);
@@ -842,14 +846,14 @@ test("environments-61: a home of the former layout, its installed files under th
 
 test("environments-9, environments-60, playbook-library-46: an installed playbook folder whose engine links were removed — as the command line installs one — is prepared again at a session start", { timeout: 120_000 }, async (t) => {
   const dir = scratchDir("spex-env-prepare-use-");
-  const core = await startCore(dir, { hostUrl: UNREACHABLE });
+  const core = await startCore(dir, { playbooks: true, hostUrl: UNREACHABLE });
   t.after(() => core.stop());
   const working = gitFolder(join(dir, "project"));
   const project = await core.client.expectOk("project.register", { path: working });
   await settledProject(core.client, project.id);
-  // The global environment's built-in a session in the project runs
+  // The global environment's playbook a session in the project runs
   // (environments-9).
-  const links = join(clonePath(core.dataDir, `${OWN}/${OWN}-spex`), ".spex", "packages", "sublang", "playbooks", "playbooks", "code", "node_modules");
+  const links = join(clonePath(core.dataDir, `${OWN}/${OWN}-spex`), ".spex", "packages", "sublang", "code", "playbooks", "code", "node_modules");
   assert.ok(lstatSync(join(links, "xstate")).isSymbolicLink(), "the app's install prepared the folder");
   rmSync(links, { recursive: true, force: true });
   const session = await core.client.expectOk("session.create", { projectId: project.id });
@@ -861,16 +865,15 @@ test("environments-9, environments-60, playbook-library-46: an installed playboo
 
 test("environments-9, environments-60, playbook-library-46: installed playbook folders whose engine links were removed — as the command line installs them — are prepared again at a configuration load and at environment.playbooks", { timeout: 120_000 }, async (t) => {
   const dir = scratchDir("spex-env-prepare-load-");
-  const core = await startCore(dir, { hostUrl: UNREACHABLE });
+  const core = await startCore(dir, { playbooks: true, hostUrl: UNREACHABLE });
   t.after(() => core.stop());
   const own = `${OWN}/${OWN}-spex`;
   const working = gitFolder(join(dir, "project"));
   const project = await core.client.expectOk("project.register", { path: working });
   await settledProject(core.client, project.id);
-  // The project requests the built-in spec package itself, as one paired
-  // before it became global still does (environments-11).
-  await core.client.expectOk("environment.request", { repository: project.id, name: "sublang/playbooks", request: { kind: "registry", version: `^${builtinPackage().version}` }, wait: true });
-  const linksOf = (root: string): string => join(root, ".spex", "packages", "sublang", "playbooks", "playbooks", "code", "node_modules");
+  // The project requests the playbook's package itself too.
+  await core.client.expectOk("environment.request", { repository: project.id, name: "sublang/code", request: { kind: "registry", version: "^1.0.0" }, wait: true });
+  const linksOf = (root: string): string => join(root, ".spex", "packages", "sublang", "code", "playbooks", "code", "node_modules");
   const ownLinks = linksOf(clonePath(core.dataDir, own));
   const projectLinks = linksOf(working);
   for (const links of [ownLinks, projectLinks]) assert.ok(lstatSync(join(links, "xstate")).isSymbolicLink(), "the app's install prepared the folder");
@@ -1687,7 +1690,7 @@ test("environments-33: a nonignored unreadable subtree refuses request, resoluti
   skip: process.platform === "win32" || process.getuid?.() === 0,
 }, async (t) => {
   const dir = scratchDir("spex-own-path-unreadable-");
-  const core = await startCore(dir, { hostUrl: UNREACHABLE });
+  const core = await startCore(dir, { playbooks: true, hostUrl: UNREACHABLE });
   t.after(() => core.stop());
   const { client } = core;
   const key = `${OWN}/${OWN}-spex`;
@@ -2099,19 +2102,19 @@ const codeStatus = (folder: string): string[] => codeGit(folder, "status", "--po
 
 test("environments-61, environments-14: a project's spex.yaml and spex.lock stand at its working folder's root and its installed files under .spex/, nothing of either in its clone, the core staging, committing and ignoring nothing outside .spex/; the environment lists as this device's while untracked, still after git add alone, and as committed once a commit holds both", { timeout: 120_000 }, async (t) => {
   const dir = scratchDir("spex-env-root-");
-  const core = await startCore(dir, { hostUrl: UNREACHABLE });
+  const core = await startCore(dir, { playbooks: true, hostUrl: UNREACHABLE });
   t.after(() => core.stop());
   const working = gitFolder(join(dir, "project"));
   const project = await core.client.expectOk("project.register", { path: working });
   const clone = clonePath(core.dataDir, project.id);
   await settledProject(core.client, project.id);
   // A package the project requests itself, installed (environments-7).
-  await core.client.expectOk("environment.request", { repository: project.id, name: "sublang/playbooks", request: { kind: "registry", version: `^${builtinPackage().version}` }, wait: true });
+  await core.client.expectOk("environment.request", { repository: project.id, name: "sublang/code", request: { kind: "registry", version: "^1.0.0" }, wait: true });
 
   // [environments-26] the two files at the working folder's root, the
   // installed files under its .spex/, nothing of either in the clone.
   for (const file of ["spex.yaml", "spex.lock"]) assert.ok(existsSync(join(working, file)), `${file} at the working folder's root`);
-  assert.ok(existsSync(join(working, ".spex", "packages", "sublang", "playbooks", "meta.yaml")), "installed under the root's .spex/");
+  assert.ok(existsSync(join(working, ".spex", "packages", "sublang", "code", "meta.yaml")), "installed under the root's .spex/");
   for (const entry of ["spex.yaml", "spex.lock", ".spex", "packages", "skills"]) assert.equal(existsSync(join(clone, entry)), false, `the clone holds no ${entry}`);
   // [environments-26] the core staged and committed nothing in the
   // code's Git and ignored neither file: both read untracked, and
@@ -2352,6 +2355,8 @@ test("environments-60 through a real core: the registry presents its own refresh
   t.after(() => registry.close());
   const front = await startFront(host.url, registry.url);
   t.after(() => front.close());
+  // The global environment requests the default playbooks here too.
+  await publishDefaultPlaybooks(registry);
   const tools = skillRelease("acme", "tools");
   await publishRelease(registry.publisher("acme"), await makeRelease(join(harness.scratch, "tools"), tools.manifest, tools.files));
 
@@ -2503,17 +2508,17 @@ function heldFetch(): { fetch: typeof fetch; arm(match: (path: string) => boolea
   };
 }
 
-/** Wait until a project's environment stands idle with its built-in
- * spec package installed: the clone's first settle done. */
+/** Wait until an environment stands idle with its packages
+ * installed: the clone's first settle done. */
 async function settledProject(client: Client, key: string): Promise<void> {
   const start = Date.now();
   for (;;) {
     const state = await client.expectOk("environment.get", { repository: key });
-    // The global environment holds the built-in spec package; a project's,
+    // The global environment holds the default playbooks; a project's,
     // as its pairing wrote it, requests nothing and is resolved
     // (environments-11, storage-6).
     const settled = key === `${OWN}/${OWN}-spex`
-      ? state.packages.some((pkg) => pkg.name === "sublang/playbooks" && pkg.installed)
+      ? state.packages.some((pkg) => ["sublang/playbooks", "sublang/code"].includes(pkg.name) && pkg.installed)
       : state.pathRoot !== null && existsSync(join(state.pathRoot, "spex.lock")) && state.stale === null;
     if (state.busy === null && settled) return;
     if (Date.now() - start > 60_000) throw new Error(`timeout waiting for ${key} to settle`);
@@ -3062,7 +3067,7 @@ test("shared-config-roundtrip-3: a config edit whose file another writer changes
     return import(isAbsolute(specifier) ? pathToFileURL(specifier).href : specifier);
   };
   const dir = scratchDir("spex-env-config-conflict-");
-  const core = await startCore(dir, { hostUrl: UNREACHABLE, extra: { loadModule } });
+  const core = await startCore(dir, { playbooks: true, hostUrl: UNREACHABLE, extra: { loadModule } });
   t.after(() => core.stop());
   try {
     gate = new Promise((resolve) => { open = resolve; });
@@ -3148,7 +3153,7 @@ test("playbook-library-98: an Add refused after some of its writes names them, t
 
 test("playbook-library-110: an authoring session of the global environment keeps its spec package in the global records repository and adds it in the global environment by its path there", { timeout: 180_000 }, async (t) => {
   const dir = scratchDir("spex-env-enable-own-");
-  const core = await startCore(dir, { hostUrl: UNREACHABLE, script: authoringScript(), slc: stubSlcSource("['triager', 'verifier']") });
+  const core = await startCore(dir, { playbooks: true, hostUrl: UNREACHABLE, script: authoringScript(), slc: stubSlcSource("['triager', 'verifier']") });
   t.after(() => core.stop());
   const { client } = core;
   const ownKey = `${OWN}/${OWN}-spex`;
