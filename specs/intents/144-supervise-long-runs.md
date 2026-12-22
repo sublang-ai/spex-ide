@@ -73,7 +73,7 @@ Leave full suites to CI.
   npm test -w packages/ui -- src/components/run-view.test.tsx \
     src/components/step-calls.test.tsx src/lib/labels.test.ts src/state/reducer.test.ts \
     src/components/model-options.test.tsx src/components/dashboard-surface.test.tsx \
-    -t 'RUN-(19|20|21|22|37|38|39|40)|run-view-(8/38|133|138|143|152|190|191|194|213|214)|stateLabel|a Claude conversation|role and conversation|an inherited On|summary activity|a live turn with nothing to answer|holds queued messages through|stored mid-turn history|Captain conversation between turns|recorded position stands the run'
+    -t 'RUN-(19|20|21|22|37|38|39|40)|run-view-(8/38|14:|133|138|143|152|190|191|194|213|214)|stateLabel|a Claude conversation|role and conversation|an inherited On|summary activity|a live turn with nothing to answer|holds queued messages through|stored mid-turn history|Captain conversation between turns|recorded position stands the run'
   ```
 
   Confirm the new cases ran, including the notice, an untraced prompt, nested parallel calls and an hour of silence with one player still working.
@@ -164,6 +164,13 @@ Neither delay reproduced. Checkpoints again fell outside the intervals. The chil
 | 184,557 | Child entry to prompt | 408 | 6.44 | 65.95 | 228.11 | 107.50 |
 | 2,313,215 | Routing to engagement | 16 | 1.69 | 11.40 | 0 | 2.91 |
 | 2,313,215 | Child entry to prompt | 415 | 5.45 | 65.90 | 235.52 | 108.13 |
+
+### PR #46 verification
+
+The focused UI filter now includes `run-view-14`. All 98 selected tests passed, including the check that opaque records preserve the wait start.
+Repeating the task 3 fixture with 184,557 replay bytes took 11 ms from routing to engagement and 506 ms from child entry to prompt, with 1.96 and 117.95 ms unattributed.
+With 2,313,215 bytes the same intervals took 17 and 480 ms, with 2.33 and 116.73 ms unattributed.
+Neither reported delay reproduced. No checkpoint overlapped either interval.
 
 ### Delivery after implementation
 

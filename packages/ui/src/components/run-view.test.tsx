@@ -230,6 +230,7 @@ describe("run-view-14: opaque records in the protocol stream", () => {
         captain: [{ kind: "boss", text: "Original task", turnId: 1, at: 1 }],
         currentTurnId: 1,
         turnActive: true,
+        waitSince: 1,
         lastSeq: seq,
       });
       expect(useAppStore.getState().collapsedLanes.s1).toEqual(["dev.reviewer"]);
