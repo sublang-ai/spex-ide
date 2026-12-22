@@ -7,7 +7,8 @@
 
 Planned on `rsi/base-registry-playbooks` (2026-12-22), which started at `d98b49a9`.
 The decision in `f63adbad` and its review fixes through `4d44f594` are in scope.
-Tasks 1–9 are open.
+Task 1 is complete.
+Tasks 2–9 are open.
 Work stays local: no push, pull request or release until the seven packages are published.
 No issue is related.
 
@@ -135,6 +136,19 @@ EOF
 
   Read `git grep -n 'sublang/playbooks'` and confirm that every match serves the move, tells its history or is a project's own request, as this repository's `spex.yaml` is.
 - **Dependencies unchanged:** `git diff "$base" -- package-lock.json '*package.json'` shows only the core's two script edits.
+
+### Task 1 results
+
+The artifact schema a module advertises now alone decides whether it runs, and an unsupported one is refused with the new guidance in English and Chinese.
+The marker, its check and the exemption for shipped modules are gone, and modules compiled earlier still load because their extra export is ignored.
+`playbook-library-91` compiles a module through the stub compiler and loads it beside two others that export only a registry entry.
+
+On Node 25.8.0, with the matching build and the registry guard above:
+
+- `npm run prepush` passed, and lint reported only the existing `core-service-41` warning.
+- `node scripts/run-tests.cjs` in `packages/core` passed all 90 tests of `config`, `config-edit`, `compile`, `session` and `artifacts`, and all 306 integration tests of `core`, `environments`, `environment`, `recovery-ownership`, `storage-git`, `authoring` and `compile-module-scope`.
+- The two `playbook-creation` journeys passed.
+- The guard logged no request to the real registry.
 
 ## After Publication
 

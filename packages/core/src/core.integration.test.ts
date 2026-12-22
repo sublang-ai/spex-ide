@@ -26,7 +26,7 @@ import { openSessionHost, loadLaunchPlan, executionConfigFromPlan } from "@subla
 import { CoreService } from "./service.js";
 import { defaultRunCommand, type RunCommand } from "./forge.js";
 import { speak } from "./i18n.js";
-import { starterText, templatePath, resolveModulePath, REGISTRY_CONTRACT } from "./config.js";
+import { starterText, templatePath, resolveModulePath } from "./config.js";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { readFileSync } from "node:fs";
 import { fakeAdapterImports, type FakeAdapterStats, type FakeScript } from "./testing/fake-adapter.js";
@@ -5068,7 +5068,6 @@ const factory = createXStatePlaybookRuntime(machine, {
     completed: {fields:{},repositoryDisposition:'unchanged'},
   } } },
 });
-export const spexRegistryContract = 3;
 export default { id:'probe',command:'probe',intent:'exercise classified continuation',artifactSchema:3,
   runtimeProfile:{kind:'shared-factory',compat:factory.compat},requiredRoleIds:['coder'],concurrentRoleSets:[],
   validateOptions: value => value ?? {},

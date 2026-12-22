@@ -1158,7 +1158,7 @@ test("storage-16: a config naming a playbook the environment lacks stays a nonbl
   // module that will not import (environments-9).
   const template = starterText(readFileSync(templatePath(), "utf8"));
   writeFileSync(config, template, { mode: 0o600 });
-  const modules: PlaybookModules = { repository: own.own(), find: (id) => ({ module: id === "code" ? "@sublang/definitely-missing" : `@sublang/playbook/${id}/registry`, builtin: true }) };
+  const modules: PlaybookModules = { repository: own.own(), find: (id) => ({ module: id === "code" ? "@sublang/definitely-missing" : `@sublang/playbook/${id}/registry` }) };
   const configDiagnostic = async () => (await validateStorageTree(ownClone, { own: true, modules })).find((entry) => entry.file.endsWith(join("config", "playbook.config.yaml")));
   try {
     const english = await configDiagnostic();

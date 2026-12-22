@@ -41,7 +41,7 @@ async function setup(
   // built-in spec package's would be found (environments-9).
   const top = parseYaml(starterText(readFileSync(templatePath(), "utf8")));
   const composed = await composeConfig(top, undefined, undefined, {
-    modules: { repository: "tester/tester-spex", find: (id) => ({ module: `@sublang/playbook/${id}/registry`, builtin: true }) },
+    modules: { repository: "tester/tester-spex", find: (id) => ({ module: `@sublang/playbook/${id}/registry` }) },
   });
   const scratch = scratchDir("spex-sess-");
   const projectDir = join(scratch, "project"); mkdirSync(projectDir);

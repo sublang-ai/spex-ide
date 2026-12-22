@@ -30,7 +30,8 @@ import { adapterNameSchema } from "./protocol.js";
 import { parse as parseYaml } from "yaml";
 
 import type { RegistryEntryLike } from "./config.js";
-import { ARTIFACT_SCHEMAS, composeConfig } from "./config.js";
+import { ARTIFACT_SCHEMAS, composeConfig, RegistryError } from "./config.js";
+import { speak } from "./i18n.js";
 import { APP_ENGINE_URL, APP_XSTATE_URL, importsOf, LINKED_ID, recordingResolutions, writeLinkedFixture } from "./testing/linked-artifact.js";
 import { stubSlcScriptedSource, stubSlcSource } from "./testing/stub-slc.js";
 import { scratchDir } from "./testing/scratch.js";
@@ -111,9 +112,7 @@ test("compile pipeline: stub slc to a runnable bundled registry", async () => {
 
   const moduleValue = (await import(pathToFileURL(result.from).href)) as {
     default: RegistryEntryLike;
-    spexRegistryContract?: number;
   };
-  assert.equal(moduleValue.spexRegistryContract, 3);
   const entry = moduleValue.default;
   assert.equal(entry.id, "demo");
   assert.equal(entry.command, "demo");
@@ -253,13 +252,57 @@ test("required runtime options survive compilation and repackaging without a con
   };
   const composition = { cwd: dir, modules: {
     repository: "fixture/fixture-spex",
-    find: () => ({ module: packaged.from, builtin: false }),
+    find: () => ({ module: packaged.from }),
   } };
   await assert.rejects(composeConfig(top, undefined, join(dir, "config.yaml"), composition), /playbooks\.review: catalog is required/);
   await assert.rejects(composeConfig({ ...top, playbooks: { review: { ...top.playbooks.review, catalog: ["wrong"] } } }, undefined, join(dir, "config.yaml"), composition), /playbooks\.review: catalog must name review/);
   const valid = await composeConfig({ ...top, playbooks: { review: { ...top.playbooks.review, catalog: ["review"] } } }, undefined, join(dir, "config.yaml"), composition);
   assert.deepEqual(valid.captainOptions.playbooks.review?.options, { catalog: ["review"] });
   assert.equal(events.includes("runtime"), false, "[playbook-library-15] validation constructs no workflow runtime");
+});
+
+test("the artifact schema alone decides whether a module runs, whoever compiled it (playbook-library-91)", async () => {
+  const dir = scratchDir("spex-compile-schema-");
+  const stubPath = join(dir, "stub-slc.cjs");
+  writeFileSync(stubPath, STUB_SLC);
+  const { from: compiled } = await compilePlaybook({
+    playbookId: "demo",
+    source: { text: "# Demo\n\nA one-player demo workflow.\n" },
+    roles: ["helper"], command: "demo", intent: "demo workflow for tests",
+    libraryDir: join(dir, "library"),
+    env: { SPEX_SLC: `${process.execPath} ${stubPath}` }, spawner: testSpawner(),
+  });
+  // A module compiled elsewhere exports its registry entry and no more.
+  const packaged = (artifactSchema: number): string => {
+    const path = join(dir, `schema-${artifactSchema}.registry.mjs`);
+    writeFileSync(path, `export default {
+  id: "demo", command: "demo", intent: "Compiled elsewhere", artifactSchema: ${artifactSchema},
+  requiredRoleIds: ["Helper"], validateOptions: value => value ?? {}, createRuntime() {},
+};\n`);
+    return path;
+  };
+  const supported = packaged(Math.max(...ARTIFACT_SCHEMAS));
+  const unsupported = packaged(Math.max(...ARTIFACT_SCHEMAS) + 1);
+  const compose = (module: string) => composeConfig({
+    captain: { adapter: "codex" },
+    players: { helper: { adapter: "codex" } },
+    playbooks: { demo: { roles: { Helper: "helper" } } },
+  }, undefined, join(dir, "config.yaml"), { cwd: dir, modules: { repository: "fixture/fixture-spex", find: () => ({ module }) } });
+  try {
+    for (const [language, refusal] of [
+      ["en", `playbooks.demo: its module "${unsupported}" is not compatible with this version of Spex; update its package or compile its source in Playbooks to run "demo"`],
+      ["zh", `playbooks.demo：其模块“${unsupported}”与此版本的 Spex 不兼容；请更新其规约包，或在“规程”中编译其源文本，以运行“demo”`],
+    ] as const) {
+      speak(language);
+      await assert.rejects(compose(unsupported), (error: Error) => {
+        assert.ok(error instanceof RegistryError);
+        assert.equal(error.kind, "stale");
+        assert.equal(error.message, refusal);
+        return true;
+      });
+      for (const module of [supported, compiled]) assert.equal((await compose(module)).playbooks[0]?.from, module);
+    }
+  } finally { speak("en"); }
 });
 
 test("a playbook folder gone before its preparation takes no link and is not made again (playbook-library-46)", async () => {

@@ -2176,8 +2176,8 @@ msgstr "playbooks.{id}: its module \"{from}\" failed to import: {message}"
 
 #. Config error; "Playbooks" is the app's own surface
 #: src/config.ts
-msgid "playbooks.{id}: its module \"{from}\" is not compatible with this version of Spex; compile its source in Playbooks to run \"{id}\""
-msgstr "playbooks.{id}: its module \"{from}\" is not compatible with this version of Spex; compile its source in Playbooks to run \"{id}\""
+msgid "playbooks.{id}: its module \"{from}\" is not compatible with this version of Spex; update its package or compile its source in Playbooks to run \"{id}\""
+msgstr "playbooks.{id}: its module \"{from}\" is not compatible with this version of Spex; update its package or compile its source in Playbooks to run \"{id}\""
 
 #. Why a written playbook entry stands aside, composing nothing: no environment of the session places the playbook; {repository} is the spex repository's key
 #: src/config.ts

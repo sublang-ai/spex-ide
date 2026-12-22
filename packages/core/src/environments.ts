@@ -2163,7 +2163,7 @@ export class EnvironmentManager {
       let location = locations.get(id);
       if (!location?.present) location = [...locations.values()].find((entry) => entry.id === id && entry.present);
       return location?.present
-        ? { module: location.module, builtin: location.builtin, package: location.package, version: location.version, environment, repository }
+        ? { module: location.module, package: location.package, version: location.version, environment, repository }
         : undefined;
     };
     return {

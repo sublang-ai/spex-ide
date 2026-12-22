@@ -24,7 +24,7 @@ import type { EnvironmentManager } from "./environments.js";
 import { CoreError } from "./session.js";
 import type { Store } from "./store.js";
 import { defaultSpawner, ENGINE_LINKS_EXCLUDE, type LineSpawner } from "./compile.js";
-import { ARTIFACT_SCHEMAS, createModuleLoader, REGISTRY_CONTRACT, starterText, templatePath } from "./config.js";
+import { ARTIFACT_SCHEMAS, createModuleLoader, starterText, templatePath } from "./config.js";
 import { ContentStore, gitSource, install, installedPackages, INSTALL_RECORD, parseLock, parseRequests, publishRelease, readRelease, RegistryClient, requestsDigest, resolve as resolveRequests, serializeLock, sha256Hex, writeLock, type BuiltinPackage, type Lock, type RegistrySourceLock } from "@sublang/spex/environment";
 import { fileVersion } from "@sublang/spex/files";
 import { fileCredentialStore } from "@sublang/spex/git-host";
@@ -421,8 +421,7 @@ test("playbook-library-130: a stale project lock cannot substitute a global play
     format: 3, org: OWN, name: "tools", version: "0.1.0", main: ["playbooks/code"],
   }, {
     "playbooks/code/code.md": "# Code\n\nRoles:\n\n- Auditor\n",
-    "playbooks/code/code.registry.mjs": `export const spexRegistryContract = ${REGISTRY_CONTRACT};
-export default {
+    "playbooks/code/code.registry.mjs": `export default {
   id: "code", command: "code", intent: "Audit code", artifactSchema: ${ARTIFACT_SCHEMAS.at(-1)},
   requiredRoleIds: ["auditor"], validateOptions: value => value ?? {}, createRuntime() {},
 };\n`,

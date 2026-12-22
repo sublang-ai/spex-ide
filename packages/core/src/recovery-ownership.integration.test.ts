@@ -81,7 +81,7 @@ async function interrupted(t: TestContext) {
   t.after(async () => { await manager.disposeAll(); await cli.dispose(); store.close(); rmSync(dir, { recursive: true, force: true }); });
   const manifest = join(shared.sessionsDir, `${id}.json`);
   const files = () => sessionFiles(shared.sessionsDir, id);
-  return { store, shared, project, manager, stats, id, manifest, files, states, composed: await composeConfig(parseYaml(CONFIG), undefined, undefined, { modules: { repository: "tester/tester-spex", find: (id) => (modules[id] ? { module: modules[id], builtin: true } : undefined) } }) };
+  return { store, shared, project, manager, stats, id, manifest, files, states, composed: await composeConfig(parseYaml(CONFIG), undefined, undefined, { modules: { repository: "tester/tester-spex", find: (id) => (modules[id] ? { module: modules[id] } : undefined) } }) };
 }
 
 async function restored(fixture: Awaited<ReturnType<typeof interrupted>>) {

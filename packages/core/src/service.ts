@@ -4052,7 +4052,7 @@ export class CoreService {
     const base = this.modules(targetKey === own ? null : targetKey);
     const overlay: PlaybookModules = {
       repository: base.repository,
-      find: (id) => (id === playbookId ? { module: result.from, builtin: false } : base.find(id)),
+      find: (id) => (id === playbookId ? { module: result.from } : base.find(id)),
     };
     const context = targetKey === own ? undefined : this.projectConfigContext(targetKey);
     let validationFailure: { error: unknown } | undefined;

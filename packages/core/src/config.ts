@@ -65,14 +65,11 @@ import {
 export const PLAYBOOK_CAPTAIN_MODULE = "@sublang/playbook/playbook-captain";
 
 /** A playbook's module, as an environment places it (environments-9):
- * the installed artifact's registry module, absolute, and whether it is
- * the app's built-in spec package's, whose modules carry no
- * registry-contract marker (playbook-library-33); with the spec package
- * placing it, its version, the environment — the project's or the
- * global — and that environment's spex repository, where known. */
+ * the installed artifact's registry module, absolute; with the spec
+ * package placing it, its version, the environment — the project's or
+ * the global — and that environment's spex repository, where known. */
 export interface PlaybookModule {
   module: string;
-  builtin: boolean;
   package?: string;
   version?: string;
   environment?: "project" | "own";
@@ -173,10 +170,6 @@ function layerProjectConfig(own: Record<string, unknown>, project: unknown): Rec
   }
   return { ...own, playbooks };
 }
-
-/** Marker export stamped into Spex-generated registry bundles
- * (DR-014); composition refuses file-path registries without it. */
-export const REGISTRY_CONTRACT = 3;
 
 /** The artifact formats a registry manifest may advertise, read from
  * the installed playbook rather than restated here: the shared runtime
@@ -402,8 +395,8 @@ export type LoadModule = (specifier: string) => Promise<unknown>;
 
 /**
  * A playbook registry the config names cannot serve: its module failed
- * to import ("unavailable") or predates the current registry contract
- * ("stale"). Callers branch on `kind`, never on the (localized) message.
+ * to import ("unavailable") or advertises an artifact schema the
+ * installed engine does not support ("stale"). Callers branch on `kind`, never on the (localized) message.
  */
 /** A composition refusal by the rule it breaks and the field it names
  * (core-service-16, core-service-44): the rule is its row of the shared
@@ -1512,7 +1505,7 @@ const staleModule = (id: string, from: string): RegistryError =>
   new RegistryError(
     "stale",
     i18n._({
-      id: "playbooks.{id}: its module \"{from}\" is not compatible with this version of Spex; compile its source in Playbooks to run \"{id}\"",
+      id: "playbooks.{id}: its module \"{from}\" is not compatible with this version of Spex; update its package or compile its source in Playbooks to run \"{id}\"",
       comment:
         "Config error; \"Playbooks\" is the app's own surface",
       values: { id, from },
@@ -1551,19 +1544,12 @@ async function loadEntry(id: string, located: PlaybookModule, loadModule: LoadMo
     throw importFailure(id, from, error);
   }
   const entry = (moduleValue as { default?: unknown } | undefined)?.default;
+  // An entry advertising a schema the engine lacks is refused with what
+  // to do about it, whoever compiled it (playbook-library-33); the
+  // structural check below would only call it no valid entry.
+  const schema = isPlainObject(entry) ? entry.artifactSchema : undefined;
+  if (typeof schema === "number" && !ARTIFACT_SCHEMAS.includes(schema)) throw staleModule(id, from);
   if (!isValidRegistryEntry(entry)) throw noRegistryEntry(id, from);
-  // A compiled playbook's module is a Spex-generated bundle; one
-  // without the DR-014 contract marker predates the playbook 2.0
-  // runtime and would fail mid-turn — refuse it at load with
-  // recompile guidance. The built-in spec package's modules ship with
-  // their runtime and need no marker (playbook-library-33).
-  if (
-    !located.builtin &&
-    (moduleValue as { spexRegistryContract?: unknown }).spexRegistryContract !==
-      REGISTRY_CONTRACT
-  ) {
-    throw staleModule(id, from);
-  }
   if (entry.id !== id) throw keyMismatch(id, entry.id);
   if (entry.requiredRoleIds.includes(RESERVED_CAPTAIN_ROLE_ID)) throw reservedCaptainRole(id);
   return entry;

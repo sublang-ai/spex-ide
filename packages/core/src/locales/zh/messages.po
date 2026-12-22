@@ -2176,8 +2176,8 @@ msgstr "playbooks.{id}：其模块“{from}”导入失败：{message}"
 
 #. Config error; "Playbooks" is the app's own surface
 #: src/config.ts
-msgid "playbooks.{id}: its module \"{from}\" is not compatible with this version of Spex; compile its source in Playbooks to run \"{id}\""
-msgstr "playbooks.{id}：其模块“{from}”与此版本的 Spex 不兼容；请在“规程”中编译其源文本以运行“{id}”"
+msgid "playbooks.{id}: its module \"{from}\" is not compatible with this version of Spex; update its package or compile its source in Playbooks to run \"{id}\""
+msgstr "playbooks.{id}：其模块“{from}”与此版本的 Spex 不兼容；请更新其规约包，或在“规程”中编译其源文本，以运行“{id}”"
 
 #. Why a written playbook entry stands aside, composing nothing: no environment of the session places the playbook; {repository} is the spex repository's key
 #: src/config.ts

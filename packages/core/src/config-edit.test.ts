@@ -73,7 +73,7 @@ function templateFile(): string {
 /** The environments' module locations, standing in (environments-9). */
 const STUB_MODULES: PlaybookModules = {
   repository: "me/me-spex",
-  find: (id) => ({ module: id === "other" ? "@stub/other" : `@sublang/playbook/${id}/registry`, builtin: true }),
+  find: (id) => ({ module: id === "other" ? "@stub/other" : `@sublang/playbook/${id}/registry` }),
 };
 
 function edit(path: string, op: ConfigEditOp, loader?: LoadModule) {
