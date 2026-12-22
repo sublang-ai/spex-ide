@@ -142,7 +142,6 @@ function startCore(root: string): Promise<CoreService> {
     own: "tester",
     env: {},
     watchConfig: false,
-    builtinPackage: null,
     adapterRuntime: () => ({ usable: true }),
     agentSignIn: async () => ({ state: "signed-out" }),
   });

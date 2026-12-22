@@ -433,7 +433,7 @@ test("storage-25: divergent partial destination blocks only its environment, pre
 
 
 test("storage-25: an interrupted global environment plan cannot be bootstrapped before recovery, and damaged journals fail closed", { timeout: 90_000 }, async (t) => {
-  let home = await startHome("own-pending-bootstrap", { playbooks: "seed", project: false });
+  let home = await startHome("own-pending-bootstrap", { playbooks: "fresh", project: false });
   t.after(() => home.stop());
   const clone = ownClone(home.dataDir);
   await home.stop();
@@ -445,8 +445,8 @@ test("storage-25: an interrupted global environment plan cannot be bootstrapped 
   const plannedYaml = readFileSync(join(clone, "spex.yaml"), "utf8");
   const divergentLock = lock + "# changed after interruption\n";
   writeFileSync(join(clone, "spex.lock"), divergentLock);
-  home = await startHome("own-pending-bootstrap", { playbooks: "seed", dataDir: home.dataDir, project: false });
-  assert.equal(readFileSync(join(clone, "spex.yaml"), "utf8"), plannedYaml, "Store did not add a built-in request to the pending pair");
+  home = await startHome("own-pending-bootstrap", { playbooks: "fresh", dataDir: home.dataDir, project: false });
+  assert.equal(readFileSync(join(clone, "spex.yaml"), "utf8"), plannedYaml, "the start wrote no requests over the pending pair");
   assert.equal(readFileSync(join(clone, "spex.lock"), "utf8"), divergentLock);
   await home.client.expectError("environment.resolve", { repository: OWN_KEY, wait: true }, "conflict", /Moving spex\.yaml and spex\.lock into the project folder did not finish — restore the two files, then restart Spex/);
   await home.stop();
@@ -456,18 +456,18 @@ test("storage-25: an interrupted global environment plan cannot be bootstrapped 
   const receipt = readFileSync(receiptFile, "utf8");
   for (const damaged of [JSON.stringify({ ...JSON.parse(receipt), format: 99 }), JSON.stringify({ ...JSON.parse(receipt), pending: [{}] })]) {
     writeFileSync(receiptFile, damaged);
-    home = await startHome("own-pending-bootstrap", { playbooks: "seed", dataDir: home.dataDir, project: false });
+    home = await startHome("own-pending-bootstrap", { playbooks: "fresh", dataDir: home.dataDir, project: false });
     assert.equal(readFileSync(join(clone, "spex.yaml"), "utf8"), plannedYaml);
     assert.equal(readFileSync(join(clone, "spex.lock"), "utf8"), lock);
     await home.client.expectError("environment.install", { repository: OWN_KEY, wait: true }, "conflict", /Moving spex\.yaml and spex\.lock into the project folder did not finish — restore the two files, then restart Spex/);
     await home.stop();
   }
   writeFileSync(receiptFile, "{invalid-json");
-  await assert.rejects(startHome("own-pending-bootstrap", { playbooks: "seed", dataDir: home.dataDir, project: false }), /receipt\.json/);
+  await assert.rejects(startHome("own-pending-bootstrap", { playbooks: "fresh", dataDir: home.dataDir, project: false }), /receipt\.json/);
   assert.equal(readFileSync(join(clone, "spex.yaml"), "utf8"), plannedYaml);
   assert.equal(readFileSync(join(clone, "spex.lock"), "utf8"), lock);
   writeFileSync(receiptFile, receipt);
-  home = await startHome("own-pending-bootstrap", { playbooks: "seed", dataDir: home.dataDir, project: false });
+  home = await startHome("own-pending-bootstrap", { playbooks: "fresh", dataDir: home.dataDir, project: false });
   assert.equal(environmentReceipt(home.dataDir)?.complete, true);
   const recovered = parseLock(readFileSync(join(clone, "spex.lock"), "utf8"));
   assert.equal(recovered.requests, requestsDigest(plannedYaml));

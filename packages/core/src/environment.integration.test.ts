@@ -9,7 +9,6 @@ import { execFileSync } from "node:child_process";
 import {
   chmodSync,
   copyFileSync,
-  cpSync,
   existsSync,
   linkSync,
   lstatSync,
@@ -41,9 +40,6 @@ import { createModuleLoader, isValidRegistryEntry, type RegistryEntryLike } from
 import { fileVersion } from "@sublang/spex/files";
 import { GitHostClient, fileCredentialStore } from "@sublang/spex/git-host";
 import {
-  builtinLock,
-  builtinRegistrySource,
-  compositeRegistry,
   ContentStore,
   defaultRunGit,
   exportEnvironment,
@@ -52,17 +48,14 @@ import {
   install,
   INSTALL_RECORD,
   launchModules,
-  lockStoreKeys,
   moduleLocations,
   playbookSkill,
   parseRequests,
   publishRelease,
-  readLock,
   RegistryClient,
   RegistryError,
   resolve,
   rewriteSkillName,
-  seedBuiltinPackage,
   sha256Hex,
   specSkill,
   writeLock,
@@ -73,7 +66,6 @@ import {
   type ResolveResult,
   type RunGit,
 } from "@sublang/spex/environment";
-import { builtinPackage } from "./builtins.js";
 import { AGENT_FOLDERS } from "@sublang/spex/environment";
 import { startGitHttpHost, testCredentialArgs } from "./testing/git-http-host.js";
 import {
@@ -606,8 +598,8 @@ test("environments-5: a resolution keeps the registry its lock records where it 
 
     const home = makeHome();
     const text = requestsYaml({ "acme/same": { version: "^1.0.0" }, "acme/differs": { version: "^1.0.0" }, "acme/newer": { version: "^1.0.0" } });
-    const resolveAt = async (registry: RegistrySource, previous?: Lock, requestsText = text): Promise<Lock> => locked(await resolve({
-      requests: parseRequests(requestsText), requestsText, registry, pathRoot: null, git: gitSource(home.cache), ...(previous ? { previous } : {}),
+    const resolveAt = async (registry: RegistrySource, previous?: Lock): Promise<Lock> => locked(await resolve({
+      requests: parseRequests(text), requestsText: text, registry, pathRoot: null, git: gitSource(home.cache), ...(previous ? { previous } : {}),
     }));
 
     // Resolved at the first, every spec package records the first.
@@ -636,21 +628,6 @@ test("environments-5: a resolution keeps the registry its lock records where it 
       return copy;
     };
     assert.deepEqual(unlabelled(again), unlabelled(fresh));
-
-    // The built-in spec package's resolution, made from the seed offline,
-    // records the registry it was resolved at, and keeps the one a lock
-    // records at its version and checksum; neither registry is asked.
-    const pkg = builtinPackage();
-    const builtinText = requestsYaml({ "sublang/playbooks": { version: `^${pkg.version}` } });
-    const seeded = compositeRegistry(builtinRegistrySource({ store: home.store, cacheDir: home.cache, url: two.url, shipped: pkg }), two);
-    r1.script.clearRequests();
-    r2.script.clearRequests();
-    const resolvedThere = await resolveAt(seeded, undefined, builtinText);
-    assert.equal(registrySourceOf(resolvedThere, "sublang/playbooks").registry, r2.url);
-    const recorded = builtinLock(pkg, r1.url, builtinText);
-    const kept = await resolveAt(seeded, recorded, builtinText);
-    assert.deepEqual(registrySourceOf(kept, "sublang/playbooks"), registrySourceOf(recorded, "sublang/playbooks"));
-    assert.deepEqual([r1.script.requests, r2.script.requests], [[], []]);
   } finally {
     await Promise.all([r1.close(), r2.close()]);
   }
@@ -892,61 +869,4 @@ test("environments-22: skills and playbooks export to agent folders, the user's 
   await makeRelease(join(gutted, "tools", "walk"), manifestOf("acme/walker", "0.1.0", ["playbooks/walk", "spec"]), { "spec/walker.md": specText("walker") });
   await assert.rejects(exportEnvironment({ root: home.clone, lock: widenedLock, workingFolder: gutted, userHome: null, agents: ["claude"] }), /stale|main entry playbooks\/walk is absent/i);
   assert.equal(existsSync(join(gutted, ".claude/skills")), false);
-});
-
-test("environments-23: the built-in spec package seeds, resolves offline, launches, and a newer release seeds beside the older", async () => {
-  const home = makeHome();
-  const shipped = builtinPackage();
-  const seeded = await seedBuiltinPackage(home.store, home.cache, shipped);
-  for (const file of seeded.files) assert.ok(home.store.has(file.sha256), file.path);
-  assert.ok(existsSync(join(home.cache, "builtins", `${shipped.version}.json`)));
-
-  // No registry is reachable.
-  const offline = new RegistryClient({ url: "http://127.0.0.1:9" });
-  const source = (): ReturnType<typeof compositeRegistry> =>
-    compositeRegistry(builtinRegistrySource({ store: home.store, cacheDir: home.cache, shipped }), offline);
-  const text = requestsYaml({ "sublang/playbooks": { version: `^${shipped.version}` } });
-  const ownClone = cloneOf(home, "me/me-spex");
-  const projectClone = cloneOf(home, "acme/fresh-spex");
-  const locks: Record<string, Lock> = {};
-  for (const clone of [ownClone, projectClone]) {
-    const lock = locked(await resolveText(clone, text, { through: source() }));
-    assert.deepEqual(lock.packages["sublang/playbooks"]!.source, { registry: offline.url, version: shipped.version, checksum: seeded.checksum });
-    assert.deepEqual([...lock.packages["sublang/playbooks"]!.main].sort(), ["playbooks/branch", "playbooks/code", "playbooks/decide", "playbooks/dev", "playbooks/inspect", "playbooks/pr", "playbooks/review"]);
-    await writeLock(join(clone, "spex.lock"), lock);
-    const report = await installAsOnDisk({ root: clone, lock, store: home.store, cache: home.cache, registry: source(), git: gitSource(home.cache), pathRoot: null });
-    assert.deepEqual(report.installed, ["sublang/playbooks"]);
-    locks[clone] = lock;
-  }
-
-  // Every built-in playbook loads from the installed spec package.
-  const locations = moduleLocations(locks[projectClone]!, projectClone, null);
-  assert.deepEqual([...locations.keys()].sort(), ["branch", "code", "decide", "dev", "inspect", "pr", "review"]);
-  for (const [id, location] of locations) {
-    assert.ok(location.builtin && location.present, id);
-    assert.ok(location.module.startsWith(join(projectClone, ".spex", "packages", "sublang", "playbooks", "playbooks", id)), location.module);
-    const entry = ((await import(pathToFileURL(location.module).href)) as { default: unknown }).default;
-    assert.ok(isValidRegistryEntry(entry), id);
-    assert.equal((entry as { id: string }).id, id);
-  }
-
-  // A newer built-in release seeds beside the older; neither lock changes.
-  const lockTexts = [ownClone, projectClone].map((clone) => readFileSync(join(clone, "spex.lock"), "utf8"));
-  const [major, minor] = shipped.version.split(".").map(Number);
-  const newerVersion = `${major}.${minor! + 1}.0`;
-  const newerDir = join(scratchDir("spex-builtin-"), newerVersion);
-  cpSync(shipped.dir, newerDir, { recursive: true });
-  writeFileSync(join(newerDir, "meta.yaml"), readFileSync(join(newerDir, "meta.yaml"), "utf8").replace(`version: ${shipped.version}`, `version: ${newerVersion}`));
-  await seedBuiltinPackage(home.store, home.cache, { name: "sublang/playbooks", version: newerVersion, dir: newerDir });
-  const index = await source().index("sublang/playbooks");
-  assert.deepEqual(index.versions.map((entry) => entry.version), [shipped.version, newerVersion]);
-  assert.deepEqual([ownClone, projectClone].map((clone) => readFileSync(join(clone, "spex.lock"), "utf8")), lockTexts);
-  for (const clone of [ownClone, projectClone]) {
-    const report = await installAsOnDisk({ root: clone, lock: (await readLock(join(clone, "spex.lock")))!, store: home.store, cache: home.cache, registry: source(), git: gitSource(home.cache), pathRoot: null });
-    assert.equal(report.unchanged, true);
-  }
-  // A new environment takes the newer release; the store keeps both while locks select them.
-  const newer = locked(await resolveText(cloneOf(home, "acme/later-spex"), text, { through: source() }));
-  assert.equal((newer.packages["sublang/playbooks"]!.source as { version: string }).version, newerVersion);
-  assert.deepEqual(home.store.gc(lockStoreKeys([...Object.values(locks), newer])).length, 0);
 });

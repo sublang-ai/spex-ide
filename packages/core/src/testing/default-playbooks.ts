@@ -132,19 +132,29 @@ export async function installDefaultPlaybooks(dataDir: string, own: string, regi
   await writeLock(join(root, "spex.lock"), result.lock, null);
 }
 
-/** Start a core on a home that has the seven installed, their registry
- * the public one it reaches until it stops. */
-export async function startCoreWithPlaybooks(options: CoreServiceOptions & { dataDir: string }, form: DefaultPlaybooks = "fixture"): Promise<CoreService> {
+type HomeOptions = CoreServiceOptions & { dataDir: string };
+
+/** Start a core whose public registry is a stand-in serving the seven
+ * until the core stops. */
+async function startCoreAtRegistry(options: HomeOptions, form: DefaultPlaybooks, prepare?: (registryFetch: typeof fetch) => Promise<void>): Promise<CoreService> {
   const playbooks = await startDefaultPlaybookRegistry(form);
   try {
-    await installDefaultPlaybooks(options.dataDir, options.own ?? defaultOwnName(options.env), playbooks.registryFetch);
-    const service = await CoreService.start({ builtinPackage: null, registryFetch: playbooks.registryFetch, ...options });
+    await prepare?.(playbooks.registryFetch);
+    const service = await CoreService.start({ registryFetch: playbooks.registryFetch, ...options });
     const stop = service.stop.bind(service);
     service.stop = async () => { try { await stop(); } finally { await playbooks.close(); } };
     return service;
   } catch (error) { await playbooks.close(); throw error; }
 }
 
+/** Start a core on a home that has the seven installed. */
+export const startCoreWithPlaybooks = (options: HomeOptions, form: DefaultPlaybooks = "fixture"): Promise<CoreService> =>
+  startCoreAtRegistry(options, form, (registryFetch) => installDefaultPlaybooks(options.dataDir, options.own ?? defaultOwnName(options.env), registryFetch));
+
 /** The same with the real ones, for a suite that runs a default
  * playbook or reads what one contains. */
-export const startCoreWithRealPlaybooks = (options: Parameters<typeof startCoreWithPlaybooks>[0]): Promise<CoreService> => startCoreWithPlaybooks(options, "real");
+export const startCoreWithRealPlaybooks = (options: HomeOptions): Promise<CoreService> => startCoreWithPlaybooks(options, "real");
+
+/** Start a core that makes the home itself, or opens it as it stands,
+ * and installs what its environments request once it admits clients. */
+export const startFreshCore = (options: HomeOptions, form: DefaultPlaybooks = "fixture"): Promise<CoreService> => startCoreAtRegistry(options, form);

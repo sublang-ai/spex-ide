@@ -119,10 +119,9 @@ import {
 } from "./config-edit.js";
 import { migrateManagedLibraryConfig } from "./config-migrate.js";
 import { resolveArtifacts } from "./artifacts.js";
-import { builtinPackage, loadBuiltinCatalog } from "./builtins.js";
 import { AuthorManager } from "./authoring.js";
 import { DraftStore, isDraftPackagePath, newPackageDefaults, packageFolderFor, prepareAuthoringPackage } from "./drafts.js";
-import { EnvironmentLookupError, EnvironmentManager, toRequest } from "./environments.js";
+import { EnvironmentLookupError, EnvironmentManager, prepareGlobalEnvironment, toRequest } from "./environments.js";
 import {
   INSTALL_RECORD,
   installedDir,
@@ -132,11 +131,9 @@ import {
   isSkillName,
   packageRoot,
   playbookModuleCandidates,
-  prepareBuiltinEnvironment,
   prepareProjectEnvironment,
   readManifest,
   writeExcludeBlock,
-  type BuiltinPackage,
 } from "@sublang/spex/environment";
 import { splitKey } from "./home.js";
 import type { AssignedRuntime, CommandResults, IntentInfo, InvalidPlaybookEntry, PlaybookAvailability, ProjectInfo, PublishPreview, RoleBindingSummary } from "./protocol.js";
@@ -270,9 +267,6 @@ export interface CoreServiceOptions {
    * shell's own executable, Electron's run as Node; this process's by
    * default. */
   hostRuntime?: { execPath: string; electron: boolean };
-  /** The built-in spec package this app ships (environments-11): the
-   * build's staged one by default; null ships none. A test seam. */
-  builtinPackage?: BuiltinPackage | null;
   /** Your agents' home folders' root, where the global environment’s skills are
    * exported (environments-8); null writes none. By default the given
    * `home`, or this user's home for the default Spex home at `~/.spex`;
@@ -714,7 +708,6 @@ export class CoreService {
       userHome: CoreService.userHomeOf(options, this.env, this.home),
       deviceHome: this.home,
       ...(options.compileRuntime?.modulePaths ? { modulePaths: options.compileRuntime.modulePaths } : {}),
-      builtin: CoreService.shippedBuiltin(options),
       ...(options.registryFetch ? { fetch: options.registryFetch } : {}),
       placedAt: (key) => this.space.instanceOriginOf(key),
       // Only the registry pair used by this request can be signed out
@@ -901,12 +894,6 @@ export class CoreService {
   }
 
   // -- environments (DR-104) --------------------------------------------------
-
-  /** The built-in spec package this app ships (environments-11). */
-  private static shippedBuiltin(options: CoreServiceOptions): BuiltinPackage | null {
-    if (options.builtinPackage !== undefined) return options.builtinPackage;
-    try { return builtinPackage(); } catch { return null; }
-  }
 
   /** Where the global environment’s skills are exported (environments-8): the
    * given root; else the given `home`; else, for the default Spex home
@@ -1298,11 +1285,10 @@ export class CoreService {
     }
     // The home opens under its lease, migrating the former layout once
     // before any writer is admitted (storage-9, core-service-15). The global records clone
-    // requests the built-in spec package as the home is
+    // requests the default playbooks as the home is
     // made, before its first commit, and a project paired here is
     // written an environment requesting nothing (storage-6,
     // environments-11, DR-176).
-    const builtin = CoreService.shippedBuiltin(options);
     const credentials = await seedCredentials(env, options.home ?? env.HOME ?? homedir(), options.agentSignIn);
     const store = await Store.open({
       seedCredentials: credentials,
@@ -1314,9 +1300,9 @@ export class CoreService {
       ...(options.home !== undefined ? { home: options.home } : {}),
       ...(options.dataDir ? { libraryDir: options.libraryDir ?? join(options.dataDir, "playbooks") } : {}),
       ...(relocateConfig ? { relocateConfig } : {}),
-      prepareRepository: (dir: string, _key: string, registryOrigin: string, space: string | null, global: boolean) => {
-        if (!global) prepareProjectEnvironment(dir, space);
-        else if (builtin) prepareBuiltinEnvironment(dir, builtin, registryOrigin, space);
+      prepareRepository: (dir, _key, space, global) => {
+        if (global) prepareGlobalEnvironment(dir, space);
+        else prepareProjectEnvironment(dir, space);
       },
     });
     let service: CoreService;
@@ -1344,11 +1330,10 @@ export class CoreService {
     // An apply a crash interrupted is repaired from its marker before the
     // clone reopens (space-31); a failure stands as a blocking issue.
     await service.space.repairAtStartup();
-    // The global environment is made, the store collected and the
-    // built-in spec package advanced before any client is admitted; the
-    // config then composes from the environments as they stand installed
+    // The global environment is made and the store collected before any
+    // client is admitted; the config then composes from the environments as they stand installed
     // (environments-11, environments-52, environments-9).
-    await service.environments.prepare();
+    service.environments.prepare();
     await service.reloadConfig();
     await service.store.initializeSessions();
     await service.syncForeignSessions();
@@ -3008,21 +2993,6 @@ export class CoreService {
         }
         return resolveArtifacts({ id: command.playbookId, from }, this.env);
       }
-      case "library.builtins": {
-        // The built-in spec package's playbooks the global environment installs, each `configured` where the config
-        // enables it (playbook-library-34), as its files stand (DR-111).
-        await this.settledConfig();
-        const configuredIds = new Set(
-          this.composed?.playbooks.map((playbook) => playbook.id) ?? [],
-        );
-        return {
-          builtins: await loadBuiltinCatalog(
-            this.environments.locations(this.store.home.own()),
-            configuredIds,
-            this.options.loadModule,
-          ),
-        };
-      }
       case "compile.run": {
         if (!existsSync(this.configPath)) {
           throw new CoreError("invalid_config", i18n._({
@@ -3690,7 +3660,7 @@ export class CoreService {
         this.environments.use(command.repository);
         return this.environments.state(command.repository);
       case "environment.reset":
-        this.environments.reset(command.repository);
+        await this.environments.reset(command.repository);
         return { accepted: true };
       case "environment.request": {
         // A dry run replies what the request would take and writes

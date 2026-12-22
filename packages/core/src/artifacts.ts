@@ -56,10 +56,9 @@ export function stripLeadingComments(markdown: string): string {
 }
 
 /**
- * Resolve a built-in playbook's source from the installed package
- * (DR-019): playbook 3.1 ships reference/sdlc/<id>.md beside the
- * compiled <id>.playbook directory, so the registry module's parent
- * directory carries the prose source.
+ * Resolve a playbook's source from its installed package (DR-019):
+ * <id>.md stands beside the compiled <id>.playbook directory, so the
+ * registry module's parent directory carries the prose source.
  */
 export function packagedSourcePath(
   id: string,

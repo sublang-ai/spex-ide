@@ -148,7 +148,9 @@ test("playbook-library-123: the surface adds, binds and removes the global packa
   // among them: the surface reads "No playbooks yet" above its one
   // Add…, and the project's tab holds no Global heading
   // (playbook-library-122, playbook-library-92, playbook-library-1).
+  // Each default one stands as an ordinary row with its version.
   await playbooksSurface(page);
+  for (const pkg of DEFAULTS) await expect(packageRow(global, pkg).getByTestId(`env-version-${pkg}`)).toHaveText("1.0.0");
   for (const pkg of [name, ...DEFAULTS]) {
     const row = packageRow(global, pkg);
     await (await rowAct(row, "Remove")).click();

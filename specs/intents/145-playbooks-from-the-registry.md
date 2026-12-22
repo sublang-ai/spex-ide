@@ -7,8 +7,8 @@
 
 Planned on `rsi/base-registry-playbooks` (2026-12-22), which started at `d98b49a9`.
 The decision in `f63adbad`, its review fixes through `4d44f594` and its correction as [DR-271](../decisions/271-playbooks-come-from-the-registry.md) are in scope.
-Tasks 1–4 and the merge of `main` through `252c1f54` are complete.
-Tasks 5–9 are open.
+Tasks 1–5 and the merge of `main` through `252c1f54` are complete.
+Tasks 6–9 are open.
 The seven packages are published at 1.0.0.
 Work stays local: no push or pull request.
 No issue is related.
@@ -23,7 +23,7 @@ Leave Captain as it is, and every dependency at the version `main` has.
 
 - [ ] A new home requests the seven and installs them from the registry. They are then listed, updated, removed and added again as any package is (tasks 5 and 8).
 - [ ] The build neither stages nor ships `sublang/playbooks`, the code that existed only for it is gone, and no playbook is installed from `@sublang/playbook` (tasks 5 and 8).
-- [ ] The seven run once installed, under one compatibility rule for every module (tasks 1 and 5).
+- [x] The seven run once installed, under one compatibility rule for every module (tasks 1 and 5).
 - [ ] An existing home moves to the seven with its role bindings and other packages intact, ending no conversation in use (task 6).
 - [ ] With the registry unreachable, the IDE opens, says what is missing and installs once the registry answers (tasks 2, 4 and 7).
 - [ ] This repository no longer requests `sublang/playbooks`, and another project's failure says to remove it (tasks 7 and 9).
@@ -92,28 +92,27 @@ It carries its tests, its English and Simplified Chinese catalog entries, any sp
 ## Verification
 
 Use Node 22.19 or later with the locked dependencies and a matching `better-sqlite3` build.
-During a task run the checks it reaches, and in task 9 run all of them on the inputs of the final commit.
-Leave the full suites to CI.
+Run by name the test files and journeys that cover the change: each task its own, and task 9 those below on the inputs of the final commit.
+Never run the whole core suite here, nor `npm run test:affected`, which selects all of it.
+CI runs the full suites on the pull request, and what they find is fixed there.
 Run the commands from the repository root in one shell, after `base=$(git merge-base origin/main HEAD)`.
 The core, server, desktop and journey suites and the source-launch checks load `packages/core/scripts/no-public-registry.mjs`, which refuses any request to the real registry in the test process and in the Node processes that inherit its environment.
 
 - **Specs and build:** `npm exec --offline -- spex lint`, `git diff --check "$base"` and `npm run prepush`, which also checks types and catalogs.
   Lint reports 0 errors and only the existing `core-service-41` warning.
-- **Core:** run every changed test file and every file using changed test support.
+- **Core:** run these and any other file a later task names as covering its change. A change of shared test support alone brings in no further file.
 
   ```sh
   (cd packages/core
-   support=$(git diff --name-only "$base" -- src/testing | sed 's|.*/||; s|\.ts$||' | paste -sd '|' -)
-   files=$({ git diff --name-only --diff-filter=d "$base" -- 'src/*.test.ts'
-             grep -lE "testing/($support)\.js" src/*.test.ts; } | sed 's|.*/||; s|\.ts$||' | sort -u | paste -sd '|' -)
-   node scripts/run-tests.cjs "^($files)\.js$")
+   files='artifacts|compile|compile-module-scope\.integration|config|environment\.integration|environments\.integration'
+   files="$files|environments-instances\.integration|migrate-environment\.integration|session|space-host\.integration"
+   files="$files|space-instance\.integration|store-removal\.integration"
+   node scripts/run-tests.cjs "^($files)\.test\.js$")
   ```
 
   Confirm that every case of `environments-23`, `space-83`, `core-service-77`, `playbook-library-91` and `playbook-library-130` ran.
-  `space-lfs` needs `git-lfs`. Without it, record the same failure at `$base` and leave that file to CI.
-- **Interface:** `npm test -w packages/ui`.
-- **Shells:** `npm test -w apps/server`, `npm test -w apps/desktop` and `node --test scripts/source-launch.integration.test.mjs scripts/smoke.test.mjs scripts/ci-workflow.test.mjs`.
-  The desktop suite downloads Electron's binary where it is missing.
+- **Interface:** `npm test -w packages/ui -- $(cd packages/ui && git diff --relative --name-only --diff-filter=d "$base" -- 'src/*.test.ts' 'src/*.test.tsx')`.
+- **Shells:** `npm run build`, then with `node --import=./packages/core/scripts/no-public-registry.mjs --test` the files `apps/server/dist/server.integration.test.js`, `scripts/source-launch.integration.test.mjs`, `scripts/smoke.test.mjs` and `scripts/ci-workflow.test.mjs`.
 - **Journeys:** with Playwright's Chromium installed, run these and any other journey file the work adds or changes, `playbook-library-133`'s included:
 
   ```sh
@@ -217,3 +216,25 @@ On Node 25.8.0, with the matching build and the guard loaded:
 - With installation delayed, a probe found a fresh home's packages not yet installed when clients were admitted, and an upgraded home's already installed.
 - `npm test -w apps/server` passed all 15 tests, the desktop suite its 26 outside `compiler-runtime`, which is left to CI, and the `source-launch`, `smoke` and `ci-workflow` tests all 33.
 - The 21 journeys of `first-run`, `library`, `playbooks-surface`, `playbook-reset`, `dispatch`, `known-package`, `provides` and `personal-space` passed.
+
+### Task 5 results
+
+A new home and a reset now request the seven at `^1.0.0` from the public registry, through one list.
+The start writes the requests, admits clients, and then resolves and installs them.
+A reset resolves before it writes, so one the registry does not answer changes nothing.
+The staging script, the shipped package, its offline serving, its upgrades and its catalog command are gone, with their tests.
+A home that still requests `sublang/playbooks` is no longer upgraded, and task 6 moves it.
+An untouched new home still joins the account's global records without a choice, before and after its lock is resolved. A lock that answers other requests asks for one.
+`playbook-library-37` and `playbook-library-44` now read all seven from their installed packages.
+The state field for the shipped package's update and the remaining "built-in" words leave with task 8.
+
+As the owner asked during this task, the Verification section now names the files to run, and the full suites are left to CI.
+
+On Node 25.8.0, with the final build and the guard loaded:
+
+- `npm run prepush` passed, and lint reported only the existing `core-service-41` warning.
+- In `packages/core`, `scripts/run-tests.cjs` passed all 216 tests of `artifacts`, `applets.integration`, `config`, `environment.integration`, `environments.integration`, `environments-instances.integration`, `migrate-environment.integration`, `session`, `space-host.integration`, `space-instance.integration` and `store-removal.integration`, and the 9 cases of `core-service-63`, `-66`, `-136` and `-138` passed.
+- `npm test -w packages/ui` passed all 74 tests of `playbooks-surface` and `packages-tab`.
+- The server's integration tests and `scripts/smoke.test.mjs` passed all 16 tests.
+- The 24 journeys of `first-run`, `library`, `playbooks-surface`, `playbook-reset`, `dispatch`, `sidebar`, `publish`, `independent-registry`, `known-package`, `provides` and `playbook-creation` passed.
+- The changed live journeys were only type-checked and `scripts/install-smoke.mjs` only syntax-checked, because both need the real registry or a signed-in agent.

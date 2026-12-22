@@ -5,12 +5,11 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { DEVELOP_RUN } from "@sublang/spex-core/testing";
-import { builtinPackage } from "../../packages/core/dist/builtins.js";
 import { clonePath, expect, open, send, surfaceEntry, test } from "../src/harness";
 
-test.use({ appOptions: { project: true, host: { registry: true }, independentRegistry: true, seed: true, develop: {}, agentDelayMs: 1 } });
+test.use({ appOptions: { project: true, host: { registry: true }, independentRegistry: true, fresh: true, develop: {}, agentDelayMs: 1 } });
 
-test("playbook-library-130: explicitly reset an earlier global environment offline", async ({ page, app }) => {
+test("playbook-library-130: explicitly reset an earlier global environment", async ({ page, app }) => {
   test.setTimeout(120_000);
   await app.core.command("draft.create", { projectId: app.ownKey, draftId: "reset-draft", org: "acme", license: "MIT" });
   await app.stop();
@@ -22,10 +21,6 @@ test("playbook-library-130: explicitly reset an earlier global environment offli
   writeFileSync(requestsPath, earlierRequests);
   writeFileSync(lockPath, earlierLock);
   rmSync(join(root, ".spex", "packages"), { recursive: true, force: true });
-  // The registry seam routes the canonical registry to this host too.
-  // Both are closed before this boot, including the reset and real run.
-  await app.registry!.close();
-  await app.host!.close();
   await app.start();
 
   await open(page, app);
@@ -46,7 +41,6 @@ test("playbook-library-130: explicitly reset an earlier global environment offli
   await expect(surface.getByTestId("drafts-section")).toHaveCount(0);
   await expect(surface.getByTestId("new-playbook")).toHaveCount(0);
   await expect(surface.getByTestId(/^playbook-card-/)).toHaveCount(0);
-  expect((await app.core.command("library.builtins", {})).builtins).toEqual([]);
   expect(readFileSync(requestsPath, "utf8")).toBe(earlierRequests);
   expect(readFileSync(lockPath, "utf8")).toBe(earlierLock);
 
@@ -63,18 +57,19 @@ test("playbook-library-130: explicitly reset an earlier global environment offli
   await expect(surface.getByTestId("drafts-section")).toContainText("reset-draft");
   await expect(surface.getByRole("heading", { name: "Authoring", exact: true })).toBeVisible();
   await expect(surface.getByTestId("new-playbook")).toBeVisible();
-  const shipped = builtinPackage().version;
+  const defaults = ["branch", "code", "decide", "dev", "inspect", "pr", "review"].map((id) => `sublang/${id}`);
   expect(parse(readFileSync(requestsPath, "utf8"))).toEqual({
     format: 2,
     registry: "https://spex.sublang.ai",
-    packages: { "sublang/playbooks": { version: `^${shipped}` } },
+    packages: Object.fromEntries(defaults.map((name) => [name, { version: "^1.0.0" }])),
   });
   const lock = parse(readFileSync(lockPath, "utf8"));
   expect(lock.format).toBe(2);
-  expect(Object.keys(lock.packages)).toEqual(["sublang/playbooks"]);
-  expect(lock.packages["sublang/playbooks"].source.version).toBe(shipped);
-  expect((await app.core.command("environment.get", { repository: app.ownKey })).packages)
-    .toMatchObject([{ name: "sublang/playbooks", version: shipped, installed: true }]);
+  expect(Object.keys(lock.packages).sort()).toEqual(defaults);
+  for (const name of defaults) expect(lock.packages[name].source.version).toBe("1.0.0");
+  await expect.poll(async () => (await app.core.command("environment.get", { repository: app.ownKey })).packages
+    .map(({ name, version, installed }) => ({ name, version, installed })).sort((a, b) => a.name.localeCompare(b.name)))
+    .toEqual(defaults.map((name) => ({ name, version: "1.0.0", installed: true })));
   const current = [readFileSync(requestsPath), readFileSync(lockPath)];
   await expect(app.core.command("environment.reset", { repository: app.ownKey }))
     .rejects.toThrow("invalid_request Only an earlier-format global environment can be reset.");

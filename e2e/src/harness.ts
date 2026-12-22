@@ -95,10 +95,10 @@ export const uiDist = join(repoRoot, "apps", "server", "ui-dist");
 export interface AppOptions {
   /** Route the canonical registry to the stand-in while retaining its origin. */
   independentRegistry?: boolean;
-  /** Leave the home to the package its core seeds, for a journey that
-   * asserts the seed; every other hermetic home holds the default
-   * playbooks installed from a stand-in registry (DR-271). */
-  seed?: boolean;
+  /** Leave the home to its core, for a journey that asserts what a new
+   * home gets: the registry its core asks serves the default playbooks.
+   * Every other hermetic home holds them installed (DR-271). */
+  fresh?: boolean;
   /** Additional native-style provider rules for approval journeys. */
   approvalRules?: FakeScript["rules"];
   /** The core host's preferred languages, independent of the browser. */
@@ -260,7 +260,7 @@ export interface AppOptions {
    */
   compiled?: boolean;
   /**
-   * The real Captain shell running the built-in /dev on substitute
+   * The real Captain shell running /dev on substitute
    * agents (run-view-193): the analyst picks decide then code,
    * `decide` asks the coder and the reviewer in parallel and the coder
    * merges and commits, then `code` commits with its review passing.
@@ -894,10 +894,11 @@ async function arrangeApp(
     for (const service of owned.reverse()) await service.close().catch(() => undefined);
   };
   started.closeOwned = closeOwned;
-  // The journeys draw and run the default playbooks, so each home holds
-  // the real ones, installed before its core starts (DR-271).
+  // The journeys draw and run the default playbooks, so each home but a
+  // fresh one holds the real ones, installed before its core starts
+  // (DR-271).
   let registryFetch = options.independentRegistry && host ? publicRegistryAt(host.url) : undefined;
-  if (!LIVE && !options.seed) {
+  if (!LIVE) {
     let playbooks = registryFetch;
     if (playbooks && registry) await publishDefaultPlaybooks(registry, "real");
     else {
@@ -905,7 +906,7 @@ async function arrangeApp(
       owned.push(standin);
       playbooks = standin.registryFetch;
     }
-    await installDefaultPlaybooks(dataDir, E2E_OWN, playbooks);
+    if (!options.fresh) await installDefaultPlaybooks(dataDir, E2E_OWN, playbooks);
     registryFetch ??= playbooks;
   }
   if (options.compiler) {
@@ -1012,7 +1013,6 @@ async function arrangeApp(
           ...(options.realCaptain || options.park || options.failPlayer || options.ask || options.compiled || options.develop ? {} : { captainFactory: async (_composed: unknown, sessionId: string) => demoCaptain(sessionId, { governedCompletion: options.governedCompletion }) }),
           env,
           ...(registryFetch ? { registryFetch } : {}),
-          ...(options.seed ? {} : { builtinPackage: null }),
           home,
           own: E2E_OWN,
           // New projects must have a real baseline, independent of the
@@ -1729,18 +1729,6 @@ export function nav(
 }
 
 /**
- * Request two default playbooks' packages in the project's environment
- * too, as a project may: their playbooks, with the ones they need, then
- * stand placed by both environments, listed once, under Global
- * (playbook-library-1).
- */
-export async function requestPlaybooksInProject(app: App): Promise<void> {
-  for (const name of ["sublang/code", "sublang/decide"]) {
-    await app.core.command("environment.request", { repository: app.projectId!, name, request: { kind: "registry", version: "^1.0.0" }, wait: true });
-  }
-}
-
-/**
  * Open the Playbooks surface — the global page, the rail's Playbooks
  * entry (playbook-library-122) — and return it once its packages read.
  */
@@ -1792,8 +1780,8 @@ export function playbookCard(scope: Page | Locator, id: string): Locator {
  * Packages tab (playbook-library-92), or the global ones under the
  * Playbooks surface's header (playbook-library-122). Each holds its
  * heading line — "Registry: <registry>" with the account there and one
- * "Add…" (playbook-library-119) — its chips and its rows, the built-in
- * spec package's among them. */
+ * "Add…" (playbook-library-119) — its chips and its rows, the default
+ * playbooks' among them. */
 export function packagesSection(page: Page, whose: PackagesHalf): Locator {
   return whose === "project" ? page.getByTestId("packages-project") : page.getByTestId("surface-packages");
 }

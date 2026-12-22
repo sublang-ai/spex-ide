@@ -1401,7 +1401,6 @@ export const commandSchema = z.discriminatedUnion("type", [
      * canceled only while that instance's compile runs (core-service-96). */
     instance: z.string().regex(UUID_PATTERN).optional(),
   }),
-  z.object({ type: z.literal("library.builtins"), id }),
   z.object({ type: z.literal("specs.get"), id, projectId: z.string().min(1) }),
   z.object({
     type: z.literal("specs.read"),
@@ -1737,7 +1736,6 @@ export interface CommandResults {
   "compile.run": ConfigState;
   "compile.abort": null;
   "playbook.artifacts": PlaybookArtifacts;
-  "library.builtins": { builtins: BuiltinPlaybookInfo[] };
   "specs.get": SpecTreeState;
   /** The file's text with its version token — a digest of the bytes —
    * and last change (spec-view-16, DR-043). */
@@ -2177,24 +2175,6 @@ export interface SpecGuardInfo {
   checked: SpecGuardChecked;
   /** Each error that kept a part from being read, in the library's words. */
   problems: string[];
-}
-
-// ---------------------------------------------------------------------------
-// Built-in playbook catalog (DR-015)
-// ---------------------------------------------------------------------------
-
-export interface BuiltinPlaybookInfo {
-  id: string;
-  command: string;
-  intent: string;
-  /** Registry module specifier for the config `from` key. */
-  from: string;
-  /** Role ids the registry entry requires. */
-  roles: string[];
-  /** True when the active config already registers this id. */
-  configured: boolean;
-  /** Playbook source markdown from the installed package (DR-019). */
-  source?: string;
 }
 
 // ---------------------------------------------------------------------------

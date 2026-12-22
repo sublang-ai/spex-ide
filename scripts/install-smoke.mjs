@@ -14,9 +14,9 @@
 //   server     npm run start:server as the README runs it, on a scratch
 //              Spex home, walked over its printed token URL — the page,
 //              the WebSocket hello, the config seeded in the home, the
-//              built-in catalog, the /code artifacts, the bound
-//              adapters' readiness, the compiler check, the Academy
-//              example — then stopped by SIGTERM
+//              /code artifacts, the bound adapters' readiness, the
+//              compiler check, the Academy example — then stopped by
+//              SIGTERM
 //   desktop    npm start in acceptance mode on scratch user data: the
 //              build, the Electron rebuild, the render with its clicks
 //              and screenshot, and the Node restore, all in the clone
@@ -548,15 +548,6 @@ try {
   );
   say(`config: seeded and valid with ${commands.map((name) => `/${name}`).join(" ")}`);
 
-  const { builtins } = await core.command("library.builtins");
-  for (const id of ["code", "review", "decide"]) {
-    const entry = builtins.find((builtin) => builtin.id === id);
-    assert(entry, `the built-in catalog lacks ${id}`);
-    assert(
-      entry.source?.startsWith(`# ${id[0].toUpperCase()}${id.slice(1)}`),
-      `built-in ${id} source missing or unstripped`,
-    );
-  }
   const artifacts = await core.command("playbook.artifacts", {
     playbookId: "code",
   });
@@ -564,7 +555,7 @@ try {
     artifacts.missing.length === 0,
     `/code artifacts missing: ${artifacts.missing.join(", ")}`,
   );
-  say("catalog: code, review and decide with their sources; /code artifacts complete");
+  say("/code: artifacts complete");
 
   // One entry per adapter in use (ReadinessEntry): `ready` is true,
   // false with the requirement a human meets, or null where the adapter

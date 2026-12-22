@@ -4,10 +4,11 @@
 // A project's Playbooks and Packages tabs and the Playbooks surface as a
 // user works them (playbook-library-41, DR-176): the Playbooks tab lists
 // what runs in the project under its name and "Global", each playbook
-// once — the default ones under Global though both environments place
-// them — with no switch and no Enable or Disable; a global one's role
-// overridden for the project under Global carries a dot and writes the
-// project's config, and "Same as global" takes the entry out again; the
+// once — the default ones under Global, one of them though both
+// environments place it — with no switch and no Enable or Disable; a
+// global one's role overridden for the project under Global carries a
+// dot and writes the project's config, and "Same as global" takes the
+// entry out again; the
 // card's stage row opens, swaps and closes; "Manage packages" opens the
 // Packages tab, whose one heading, "Packages", carries one "Add…"; the
 // rail's Playbooks entry opens the global page, whose ✎ writes the
@@ -31,13 +32,14 @@ import {
   playbooksSurface,
   projectTab,
   projectTabControl,
-  requestPlaybooksInProject,
   rowAct,
 } from "../src/harness";
 
 test.use({ appOptions: { project: true } });
 
-/** One of the default playbooks' packages the global environment holds. */
+/** The default playbooks, each its own package `sublang/<id>`. */
+const DEFAULTS = ["branch", "code", "decide", "dev", "inspect", "pr", "review"];
+/** The one of them the project's environment requests too. */
 const CODE = "sublang/code";
 
 /** The project as its tabs name it (playbook-library-1). */
@@ -187,10 +189,10 @@ test("playbook-library-41: the tabs' and the surface's words, an override under 
   app,
 }) => {
   test.setTimeout(90_000);
-  // The project's environment requests two of them beside the global
+  // The project's environment requests one of them beside the global
   // one, and a package by folder of its own (arranged over the
   // protocol), so its Packages tab holds a row of its own.
-  await requestPlaybooksInProject(app);
+  await app.core.command("environment.request", { repository: app.projectId!, name: CODE, request: { kind: "registry", version: "^1.0.0" }, wait: true });
   await makeRelease(join(app.projectDir, NOTES_PATH), {
     format: 3, org: "acme", name: "notes-kit", version: "0.1.0", description: "A note reader", license: "Apache-2.0",
     main: ["skills/notes-reader"],
@@ -226,8 +228,8 @@ test("playbook-library-41: the tabs' and the surface's words, an override under 
   await expect(packageRow(packages, NOTES)).toBeVisible();
   await expect(packageRow(packages, CODE)).toBeVisible();
 
-  // Every playbook that runs, once: the default ones under Global though
-  // both environments place them, each with its command, intent,
+  // Every playbook that runs, once: the default ones under Global, /code
+  // too though both environments place it, each with its command, intent,
   // `from <org/pkg> <version>` and its roles — no heading for the
   // project, which places none of its own (playbook-library-1,
   // playbook-library-29, playbook-library-34).
@@ -235,13 +237,15 @@ test("playbook-library-41: the tabs' and the surface's words, an override under 
   const global = page.getByTestId("playbooks-global");
   await expect(global.getByRole("heading").first()).toHaveText("Global");
   await expect(page.getByTestId("playbooks-project")).toHaveCount(0);
-  for (const id of ["code", "review", "decide"]) await expect(page.getByTestId(`playbook-card-${id}`)).toHaveCount(1);
+  await expect(playbooks.getByTestId(/^playbook-card-/)).toHaveCount(DEFAULTS.length);
+  for (const id of DEFAULTS) {
+    await expect(playbookCard(global, id)).toContainText(`/${id}`);
+    await expect(playbookCard(global, id).getByTestId(`playbook-from-${id}`)).toHaveText(`from sublang/${id} 1.0.0`);
+  }
   const code = playbookCard(global, "code");
   const review = playbookCard(global, "review");
-  await expect(code).toContainText("/code");
   const { default: codeRegistry } = await import("@sublang/playbook/code/registry");
   await expect(code).toContainText(codeRegistry.intent);
-  await expect(code.getByTestId("playbook-from-code")).toHaveText(new RegExp(`^from ${CODE} \\d+\\.\\d+\\.\\d+$`));
   await expect(code.getByTestId("role-binding-code-coder")).toHaveText("Ccoder");
   await expect(code.getByTestId("role-binding-code-coder")).toHaveAttribute("title", /^dev\.coder · /);
   await expect(review.getByTestId("role-binding-review-coder")).toHaveText("Ccoder");
@@ -373,7 +377,7 @@ test("playbook-library-41: the tabs' and the surface's words, an override under 
   const codeRow = packageRow(global_, CODE);
   await expect(codeRow).toBeVisible();
   const placed = (id: string) => playbookCard(surface.getByTestId(`surface-playbooks-sublang/${id}`), id);
-  for (const id of ["code", "review", "decide"]) await expect(placed(id)).toHaveCount(1);
+  for (const id of DEFAULTS) await expect(placed(id)).toHaveCount(1);
   await expect(surface.getByTestId("new-playbook")).toBeVisible();
   await expect(surface).not.toContainText(PROJECT);
   for (const words of ["Enable", "Disable", "Available", "Personal", "built in"]) {

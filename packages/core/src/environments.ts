@@ -17,26 +17,22 @@
 // the project's environment before the global environment. A request by path
 // is relative to the paired working folder or the global records
 // repository, where it is confined to what that repository syncs
-// (environments-2, environments-32, DR-125). The built-in spec
-// package is seeded at start, requested in the global environment once
-// when the home is made, so the built-in playbooks work offline from the
-// first start, and advanced there to newer app-shipped releases, and in
-// no project's at its pairing (DR-176). An
+// (environments-2, environments-32, DR-125). A new home's global
+// environment requests the default playbooks once, ordinary packages of
+// the public registry (DR-271), and a project's at its pairing requests
+// nothing (DR-176). An
 // environment's explicit registry is independent of its Space. Legacy
 // manifests retain their former routing, while independent installations
 // use only the selected registry and its registry grant (DR-168).
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve as resolvePath, sep } from "node:path";
 
 import { fileVersion, readVersioned, removeTree, writeVersionedBytes, sha256, VersionConflictError, type FileVersion } from "@sublang/spex/files";
 import {
   AGENT_FOLDERS,
   BUILTIN_PACKAGE_NAME,
-  builtinRegistrySource,
-  compareVersions,
-  compositeRegistry,
   ContentStore,
   environmentInstance,
   environmentRegistry,
@@ -72,13 +68,10 @@ import {
   ownPathIssue,
   parseLock,
   parseManifestText,
-  parseRequirement,
   parseRequests,
-  prepareBuiltinEnvironment,
   prepareEnvironment,
   prepareProjectEnvironment,
   publicEntries,
-  publicNameConflicts,
   publishIssues,
   preparePublication,
   PUBLIC_REGISTRY_ORIGIN,
@@ -92,14 +85,11 @@ import {
   RequestsError,
   resolutionVersion,
   resolve,
-  satisfies,
-  seedBuiltinPackage,
   serializeLock,
   setRequest,
   StaleLockError,
   unaskedRegistry,
   writeLock,
-  type BuiltinPackage,
   type Conflict,
   type CredentialArgs,
   type ExportReport,
@@ -119,7 +109,6 @@ import {
   type SpecPlacement,
 } from "@sublang/spex/environment";
 import { Document, parseDocument } from "yaml";
-import { shippedBuiltinPackage } from "./builtins.js";
 import { installEngine } from "./compile.js";
 import { i18n } from "./i18n.js";
 import { CredentialChanged } from "@sublang/spex/git-host";
@@ -159,15 +148,13 @@ export interface EnvironmentManagerOptions {
   deviceHome: string;
   /** Where installed playbook artifacts' engine links point. */
   modulePaths?: string[];
-  /** The built-in spec package this app ships; null where none is staged. */
-  builtin: BuiltinPackage | null;
   /** The registry's fetch, for tests. */
   fetch?: typeof fetch;
   /** The origin of the instance a spex repository is placed at
    * (storage-31): a project's by its key or remote, the global records
    * repository's by its remote, and null for a local-only repository
-   * (DR-127). Read only to name it as `space` where the core writes an
-   * environment's built-in request (environments-11); the environment's
+   * (DR-127). Read only to name it as `space` where the core writes a new
+   * environment (environments-11); the environment's
    * instance itself is the `space` its `spex.yaml` names, else the home's
    * default instance (environments-2, DR-165). */
   placedAt: (key: string) => string | null;
@@ -592,6 +579,28 @@ const stoppingError = (): CoreError => new CoreError("aborted", i18n._({ id: "Sp
 /** A conflict the reader retries, as a command's reply (DR-111). */
 const conflictError = (error: VersionConflictError): CoreError => new CoreError("conflict", error.message);
 
+/** What a new home's global environment requests, in `spex.yaml`'s own
+ * text (environments-11, DR-271): the default playbooks, each by a caret
+ * on its first release at the public registry, `space` naming the Space
+ * the records are placed at, if any. */
+function defaultRequests(space: string | null): string {
+  const playbooks = ["branch", "code", "decide", "dev", "inspect", "pr", "review"];
+  return new Document({
+    format: 2,
+    ...(space !== null ? { space } : {}),
+    registry: PUBLIC_REGISTRY_ORIGIN,
+    packages: Object.fromEntries(playbooks.map((id) => [`sublang/${id}`, { version: "^1.0.0" }])),
+  }).toString({ lineWidth: 0 });
+}
+
+/** Write a new home's requests at `root` where it holds neither file; an
+ * environment that stands gains none, so a removal stands
+ * (environments-11). The first resolution writes the lock. */
+export function prepareGlobalEnvironment(root: string, space: string | null): void {
+  if (existsSync(join(root, "spex.yaml")) || existsSync(join(root, "spex.lock"))) return;
+  writeVersionedBytes(join(root, "spex.yaml"), defaultRequests(space), null);
+}
+
 export class EnvironmentManager {
   readonly contentStore: ContentStore;
   readonly cacheDir: string;
@@ -866,8 +875,8 @@ export class EnvironmentManager {
     return this.state(key);
   }
 
-  /** The `space` an environment's built-in request names where the core
-   * writes it (environments-11): its placed instance's origin, independent
+  /** The `space` a new environment names where the core writes it
+   * (environments-11): its placed instance's origin, independent
    * of each device's default; null for a local-only environment. */
   private spaceOf(placed: string | null): string | null {
     if (placed === null) return null;
@@ -881,9 +890,8 @@ export class EnvironmentManager {
     (this.options.fetch ?? fetch)(input, init?.method === "PUT" ? init : { ...init, signal: init?.signal ? AbortSignal.any([this.stopping.signal, init.signal]) : this.stopping.signal });
 
   /** The package registry: one client per origin for the run, each
-   * using registry authority and composed with the built-in spec package
-   * this device serves offline (environments-11, environments-12). */
-  private registryAt(origin: string): { origin: string; remote: RegistryClient; source: RegistrySource } {
+   * using registry authority (environments-12). */
+  private registryAt(origin: string): { origin: string; remote: RegistryClient } {
     const at = canonicalOrigin(origin);
     let registry = this.registries.get(at);
     if (!registry) {
@@ -892,22 +900,13 @@ export class EnvironmentManager {
         token: () => this.tokenAt(at),
         fetch: this.fetch,
       });
-      registry = { origin: at, remote, source: compositeRegistry(this.builtinSource(), remote) };
+      registry = { origin: at, remote };
       this.registries.set(at, registry);
     }
     return registry;
   }
 
-  private readonly registries = new Map<string, { origin: string; remote: RegistryClient; source: RegistrySource }>();
-
-  /** The built-in spec package as a registry source, made once: it reads
-   * and packs the shipped release once, not on every resolve. */
-  private builtinSource(): RegistrySource {
-    this.builtinRegistry ??= builtinRegistrySource({ store: this.contentStore, cacheDir: this.cacheDir, shipped: this.options.builtin === undefined ? shippedBuiltinPackage() : this.options.builtin });
-    return this.builtinRegistry;
-  }
-
-  private builtinRegistry?: RegistrySource;
+  private readonly registries = new Map<string, { origin: string; remote: RegistryClient }>();
 
   /** The registry account's access secret, kept current by its scoped
    * client (environments-12), independent of Space membership. */
@@ -919,7 +918,7 @@ export class EnvironmentManager {
    * collaboration membership (environments-7). */
   private installRegistries(target: ReturnType<typeof environmentRegistry>, source: RegistrySourceLock): RegistrySource[] {
     const order = installRegistryOrder(target.origin, source.registry, []);
-    return order.map((entry) => "origin" in entry ? this.registryAt(entry.origin).source : compositeRegistry(this.builtinSource(), unaskedRegistry(entry.unasked)));
+    return order.map((entry) => "origin" in entry ? this.registryAt(entry.origin).remote : unaskedRegistry(entry.unasked));
   }
 
   private cloneState(key: string): CloneState {
@@ -1015,50 +1014,22 @@ export class EnvironmentManager {
     }
   }
 
-  // -- the built-in spec package (environments-11) ---------------------------
+  // -- a new environment (environments-11) ------------------------------------
 
   /** A project's environment at its pairing where the working folder
    * holds no `spex.yaml` (storage-6): one naming the instance the spex
    * repository is placed at as `space`, wherever it has one, and
-   * requesting nothing — the built-in spec package is global, requested
+   * requesting nothing — the default playbooks are global, requested
    * once when the home is made (environments-11, environments-2,
    * DR-170, DR-176). */
   prepareProject(root: string, key: string): boolean {
     return prepareProjectEnvironment(root, this.spaceOf(this.options.placedAt(key)));
   }
 
-  /** The release this app ships beside the one a lock selects, where the
-   * lock selects an older built-in release and the requirement
-   * `spex.yaml` requests the built-in spec package at admits the shipped
-   * one (environments-11); the lock moves only when the reader resolves. */
-  private builtinUpdate(requests: Requests | null, lock: Lock | null): EnvironmentState["builtinUpdate"] {
-    const shipped = this.options.builtin?.version;
-    const request = requests?.packages[BUILTIN_PACKAGE_NAME];
-    const source = lock?.packages[BUILTIN_PACKAGE_NAME]?.source;
-    if (!shipped || !request || !isRegistryRequest(request) || !source || !isRegistrySource(source)) return undefined;
-    try {
-      if (compareVersions(shipped, source.version) <= 0 || !satisfies(shipped, request.version)) return undefined;
-    } catch {
-      return undefined;
-    }
-    return { shipped, locked: source.version };
-  }
-
-  /** A missing global environment requests the built-in package at the
-   * public registry, naming its collaboration placement as `space`
-   * wherever it has one (environments-11, environments-2). An
-   * environment that stands never has it requested again, so a removal
-   * stands. */
-  private prepareGlobal(root: string, key: string): boolean {
-    if (!this.options.builtin || existsSync(join(root, "spex.yaml")) || existsSync(join(root, "spex.lock"))) return false;
-    const placed = this.options.placedAt(key);
-    return prepareBuiltinEnvironment(root, this.options.builtin, PUBLIC_REGISTRY_ORIGIN, this.spaceOf(placed));
-  }
-
   /** A legacy input permits reset only if the other file is absent,
    * readable or itself legacy. Keep the versions of the bytes checked. */
   private resetVersions(key: string, root: string) {
-    if (!this.isOwn(key) || !this.options.builtin || this.migrationBlocked.has(key)) return null;
+    if (!this.isOwn(key) || this.migrationBlocked.has(key)) return null;
     let earlier = false;
     const inspect = (file: string, parse: (text: string) => unknown) => {
       const { bytes, version } = readVersioned(join(root, file));
@@ -1086,9 +1057,9 @@ export class EnvironmentManager {
     return root !== null && this.resetVersions(key, root) ? resetExplanation() : null;
   }
 
-  /** Prepare exactly the fresh home's pair offline before replacing
-   * either input, then use the ordinary installer (playbook-library-129). */
-  reset(key: string): void {
+  /** Resolve a new home's requests alone before replacing either input,
+   * then use the ordinary installer (playbook-library-129). */
+  async reset(key: string): Promise<void> {
     if (this.stopped) throw stoppingError();
     const { root } = this.environmentOf(key);
     const versions = this.resetVersions(key, root);
@@ -1096,139 +1067,54 @@ export class EnvironmentManager {
       id: "Only an earlier-format global environment can be reset.",
       comment: "The reader requested a reset after the global environment changed, or for a project.",
     }));
-    try {
-      const stage = mkdtempSync(join(this.cacheDir, "reset-"));
+    const text = defaultRequests(this.spaceOf(this.options.placedAt(key)));
+    const requests = parseRequests(text);
+    await this.run(key, async (step) => {
+      step("resolving");
       try {
-        this.prepareGlobal(stage, key);
-        const requests = readFileSync(join(stage, "spex.yaml"), "utf8");
-        const lock = readFileSync(join(stage, "spex.lock"), "utf8");
-        writePair(root, versions.requests, requests, versions.lock, lock);
-      } finally { removeTree(stage); }
-    } catch (error) {
-      if (error instanceof VersionConflictError) throw conflictError(error);
-      if (error instanceof CoreError) throw error;
-      throw new CoreError("invalid_request", i18n._({
-        id: "Could not reset to built-in playbooks: {cause}",
-        comment: "The global reset failed before installation. The cause comes from the library or filesystem.",
-        values: { cause: error instanceof Error ? error.message : String(error) },
-      }));
-    }
+        const result = await resolve({ requests, requestsText: text, registry: this.registryAt(PUBLIC_REGISTRY_ORIGIN).remote, pathRoot: root, confined: true, git: this.git });
+        if (!result.ok) throw new Error(this.conflictPhrase(result.conflicts));
+        if (this.stopped) throw stoppingError();
+        writePair(root, versions.requests, text, versions.lock, serializeLock(result.lock));
+      } catch (error) {
+        if (this.stopped) throw stoppingError();
+        if (error instanceof VersionConflictError) throw conflictError(error);
+        if (error instanceof CoreError) throw error;
+        throw new CoreError("invalid_request", i18n._({
+          id: "Could not reset to built-in playbooks: {cause}",
+          comment: "The global reset failed before installation. The cause comes from the library or filesystem.",
+          values: { cause: error instanceof RegistryError ? await this.failure("resolve", error, this.gitOf(key, requests), requests, PUBLIC_REGISTRY_ORIGIN) : error instanceof Error ? error.message : String(error) },
+        }));
+      }
+    });
     void this.settle(key, "install", false).catch(() => {});
   }
 
-  /** Advance only the global registry request to this app's release.
-   * Resolve the release offline before touching either file, keeping
-   * every unrelated resolution and its immutable source unchanged. */
-  private async advanceGlobalBuiltin(root: string, key: string): Promise<void> {
-    const builtin = this.options.builtin;
-    if (!builtin || !this.isOwn(key) || this.stopped) return;
-    await this.run(key, async (step) => {
-      for (let attempt = 0; attempt < 3; attempt += 1) {
-        const requestsPath = join(root, "spex.yaml");
-        const lockPath = join(root, "spex.lock");
-        const read = readRequestsAt(requestsPath);
-        const request = read?.requests.packages[BUILTIN_PACKAGE_NAME];
-        if (!read || !request || !isRegistryRequest(request)) return;
-        if (compareVersions(parseRequirement(request.version).version, builtin.version) > 0) return;
-        const locked = readLockAt(lockPath);
-        const old = locked?.lock.packages[BUILTIN_PACKAGE_NAME];
-        if (locked) {
-          // Never bless pending edits or replace a customized/ahead source.
-          if (stalePhrases(locked.lock, read.text, root) || !old || !isRegistrySource(old.source)
-            || compareVersions(old.source.version, builtin.version) >= 0) return;
-        }
-        const doc = parseDocument(read.text);
-        doc.setIn(["packages", BUILTIN_PACKAGE_NAME, "version"], `^${builtin.version}`);
-        const next = doc.toString({ lineWidth: 0 });
-        const requests = parseRequests(next);
-        try {
-          if (!locked) {
-            if (fileVersion(lockPath) !== null) throw new VersionConflictError(lockPath);
-            if (next !== read.text) writeVersionedBytes(requestsPath, next, read.version);
-            return; // The ordinary first resolve handles an environment without a lock.
-          }
-          if (!old || !isRegistrySource(old.source)) return;
-          const source = old.source;
-          step("resolving");
-          const { manifest, issues } = parseManifestText(readFileSync(join(builtin.dir, "meta.yaml"), "utf8"));
-          if (!manifest) throw new Error(issues.map((issue) => issue.message).join("; "));
-          if (Object.keys(manifest.dependencies).length > 0) throw new Error("The shipped built-in package requires other packages; Update must resolve them together");
-          for (const name of old.requiredBy) {
-            const dependent = locked.lock.packages[name];
-            if (!dependent) throw new Error(`${name}: the locked package requiring ${BUILTIN_PACKAGE_NAME} is missing`);
-            let dependencies: Record<string, string>;
-            if (isPathSource(dependent.source)) dependencies = dependent.source.dependencies;
-            else {
-              const file = dependent.files.find((entry) => entry.path === "meta.yaml");
-              if (!file || !this.contentStore.has(file.sha256)) throw new Error(`${name}: its locked meta.yaml is unavailable; Update must check its requirements`);
-              const bytes = readFileSync(this.contentStore.pathOf(file.sha256));
-              const parsed = parseManifestText(bytes.toString("utf8"));
-              if (sha256(bytes) !== file.sha256 || !parsed.manifest) throw new Error(`${name}: its locked meta.yaml cannot be verified`);
-              dependencies = parsed.manifest.dependencies;
-            }
-            const requirement = dependencies[BUILTIN_PACKAGE_NAME];
-            if (!requirement || !satisfies(builtin.version, requirement)) throw new Error(`${name} requires ${BUILTIN_PACKAGE_NAME} ${requirement ?? "at an unknown version"}; Update must resolve the conflict with ${builtin.version}`);
-          }
-          const result = await resolve({
-            requests: { ...requests, packages: { [BUILTIN_PACKAGE_NAME]: { ...request, version: builtin.version } } },
-            registry: { ...this.builtinSource(), url: source.registry },
-            pathRoot: root, confined: true, git: this.git,
-          });
-          if (!result.ok) throw new Error(this.conflictPhrase(result.conflicts));
-          const replacement = result.lock.packages[BUILTIN_PACKAGE_NAME];
-          if (!replacement) throw new Error(`${BUILTIN_PACKAGE_NAME}: the shipped release did not resolve`);
-          replacement.requiredBy = [...old.requiredBy];
-          const packages = { ...locked.lock.packages, [BUILTIN_PACKAGE_NAME]: replacement };
-          const conflicts = publicNameConflicts(packages, requests, true);
-          if (conflicts.length) throw new Error(this.conflictPhrase(conflicts));
-          const nextLock = serializeLock({ ...locked.lock, requests: requestsDigest(next), packages });
-          if (this.stopped) return;
-          writePair(root, read, next, locked, nextLock);
-          return;
-        } catch (error) {
-          if (error instanceof VersionConflictError) continue;
-          // A failure for superseded files is no longer this attempt's
-          // outcome; a partly written pair remains visibly stale instead.
-          if (fileVersion(requestsPath) !== read.version || fileVersion(lockPath) !== (locked?.version ?? null)) continue;
-          throw error;
-        }
-      }
-    });
-  }
-
-  /** At start, before the core admits clients: seed the built-in spec
-   * package into the store, so it installs offline, move every project's
+  /** At start, before the core admits clients: move every project's
    * environment its clone still holds into its working folder
-   * (storage-24), make the global environment where the home holds none,
-   * collect the store over the locks then standing, and advance the
-   * built-in spec package to this app's release, so that no conversation
-   * of a client's loses the tree it runs from. The global environment
-   * requests the built-in spec package once, when the home is
+   * (storage-24), make the global environment where the home holds none
+   * and collect the store over the locks then standing. The global
+   * environment requests the default playbooks once, when the home is
    * made, and never again once it stands, so a removal stands; a
    * project's working folder holding no `spex.yaml` holds no environment
    * until its pairing writes one (environments-11, storage-6). */
-  async prepare(): Promise<void> {
-    if (this.options.builtin) {
-      try { await seedBuiltinPackage(this.contentStore, this.cacheDir, this.options.builtin); }
-      catch (error) { console.error(`spex: the built-in spec package was not seeded: ${error instanceof Error ? error.message : String(error)}`); }
-    }
+  prepare(): void {
     this.migrate(null);
     const own = this.store.home.own();
     const root = this.rootOf(own);
     if (root !== null && !this.migrationBlocked.has(own)) {
-      try { this.prepareGlobal(root, own); }
-      catch (error) { this.builtinFailed(own, root, error); }
+      try { prepareGlobalEnvironment(root, this.spaceOf(this.options.placedAt(own))); }
+      catch (error) {
+        this.cloneState(own).unresolved = {
+          requests: fileVersion(join(root, "spex.yaml")), lock: fileVersion(join(root, "spex.lock")),
+          conflicts: null, error: failurePhrase("resolve", error), refused: null,
+        };
+      }
     }
     // Collecting the store is garbage collection: its failure is
     // reported and never fails the start (environments-52).
     try { this.collect(); }
     catch (error) { console.error(`spex: the store was not collected: ${error instanceof Error ? error.message : String(error)}`); }
-    if (root !== null && !this.migrationBlocked.has(own)) {
-      const lock = fileVersion(join(root, "spex.lock"));
-      try { await this.advanceGlobalBuiltin(root, own); }
-      catch (error) { this.builtinFailed(own, root, error); }
-      if (fileVersion(join(root, "spex.lock")) !== lock) await this.settle(own, "start", false);
-    }
   }
 
   /** At start, once the core admits clients: settle every environment
@@ -1241,14 +1127,6 @@ export class EnvironmentManager {
         console.error(`spex: the environment of ${key} was not installed at start: ${error instanceof Error ? error.message : String(error)}`);
       });
     }
-  }
-
-  private builtinFailed(key: string, root: string, error: unknown): void {
-    this.cloneState(key).unresolved = {
-      requests: fileVersion(join(root, "spex.yaml")), lock: fileVersion(join(root, "spex.lock")),
-      conflicts: null, error: failurePhrase("resolve", error), refused: null,
-    };
-    this.announce(key);
   }
 
   /** The environment migration (storage-24) over every spex repository
@@ -1309,21 +1187,7 @@ export class EnvironmentManager {
         } catch { /* an unreadable lock keeps nothing it might select: skip collecting */ return; }
       }
     }
-    // The seeded built-in releases serve installs offline: kept whole.
-    const keep = lockStoreKeys(locks);
-    for (const key of this.builtinKeys()) keep.add(key);
-    this.contentStore.gc(keep);
-  }
-
-  private builtinKeys(): string[] {
-    const dir = join(this.cacheDir, "builtins");
-    if (!existsSync(dir) || !this.options.builtin) return [];
-    try {
-      const record = JSON.parse(readFileSync(join(dir, `${this.options.builtin.version}.json`), "utf8")) as { files?: { sha256: string }[] };
-      return (record.files ?? []).map((file) => file.sha256);
-    } catch {
-      return [];
-    }
+    this.contentStore.gc(lockStoreKeys(locks));
   }
 
   // -- operations -------------------------------------------------------------
@@ -1444,7 +1308,7 @@ export class EnvironmentManager {
     // collaboration is retained only for Git-source brokerage.
     envGit = this.gitOf(key, read?.requests ?? null);
     const target = environmentRegistry(read?.requests ?? null, { origin: this.store.home.defaultInstance().origin, instances: this.store.home.instances() });
-    const registry = this.registryAt(target.origin).source;
+    const registry = this.registryAt(target.origin).remote;
     const needsResolve = mode === "resolve" || (mode !== "install" && lock === null && read !== null);
     if (needsResolve && read !== null) {
       step("resolving");
@@ -1514,7 +1378,6 @@ export class EnvironmentManager {
         cache: this.cacheDir,
         registry,
         registries: (source) => this.installRegistries(target, source),
-        seed: this.builtinSource(),
         git: this.git,
         gitCredential: envGit.credential,
         pathRoot,
@@ -2081,7 +1944,7 @@ export class EnvironmentManager {
       const state = this.cloneState(key);
       step("publishing");
       try {
-        await target.source.publish(publicationName, manifest.version, prepared.archive);
+        await target.remote.publish(publicationName, manifest.version, prepared.archive);
         const receipt: PublishedPackage = { instance: preview.instance, name: publicationName, version: manifest.version, url: `${target.origin}/${publicationName}` };
         state.published = { name: receipt.name, version: receipt.version, url: receipt.url };
         state.publishError = null;
@@ -2103,7 +1966,7 @@ export class EnvironmentManager {
   async search(key: string, query: string): Promise<{ name: string; description: string | null; versions: string[] }[]> {
     const target = this.registryOf(key);
     try {
-      const results = await this.registryAt(target.origin).source.search(query);
+      const results = await this.registryAt(target.origin).remote.search(query);
       return results.map((result) => ({ name: result.name, description: result.description || null, versions: result.versions }));
     } catch (error) {
       const registry = this.registryName(target.origin);
@@ -2340,7 +2203,6 @@ export class EnvironmentManager {
     }
     const requestMap: Record<string, EnvironmentRequestSummary> = {};
     for (const [name, request] of Object.entries(requests?.packages ?? {})) requestMap[name] = requestOf(request, envGit.label);
-    const builtinUpdate = this.builtinUpdate(requests, lock);
     // What an export left out describes the folder it exported into, so
     // a folder paired since lists none of it (environments-14).
     const unexported = clone.unexported !== null && clone.unexported.folder === this.workingFolder(key)
@@ -2370,7 +2232,6 @@ export class EnvironmentManager {
       // null for the global environment or when this device has no
       // working folder to read (environments-14).
       committed: this.isOwn(key) || envRoot === null ? null : committedWithCode(envRoot),
-      ...(builtinUpdate ? { builtinUpdate } : {}),
       ...(unexported ? { unexported } : {}),
     };
   }

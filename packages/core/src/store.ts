@@ -32,7 +32,6 @@ import { spawnSync } from "node:child_process";
 import { homedir, tmpdir } from "node:os";
 import { createSessionStore, isUncertainTurnDiscardable, validateSessionContext, type SharedSessionStore, type SessionManifest, type SessionRecovery, type SessionStructuralProjection } from "@sublang/playbook/session-store";
 import { acquireRootLease, assertFormerLeaseReleased, type RootLease } from "./root-lease.js";
-import { PUBLIC_REGISTRY_ORIGIN } from "@sublang/spex/environment";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -129,12 +128,11 @@ export interface StoreOptions {
    * environment's instance wherever the spex repository is placed at one
    * (environments-2, DR-165): `global`, the global records clone, when the
    * home is made — as its config is seeded, before its first commit —
-   * requesting the built-in spec package, locked at `registryOrigin`, the
-   * environment's registry (environments-11, DR-127, DR-176); else a new
+   * requesting the default playbooks (environments-11, DR-271); else a new
    * project's working folder at its registration where it holds neither
    * file, requesting nothing (storage-6, environments-26). The migration
    * calls it for each environment it makes. */
-  prepareRepository?: (dir: string, key: string, registryOrigin: string, space: string | null, global: boolean) => void;
+  prepareRepository?: (dir: string, key: string, space: string | null, global: boolean) => void;
 }
 
 /** One spex repository's clone and the files it holds (storage-1). */
@@ -738,7 +736,7 @@ export class Store {
 
   /** The global records clone always stands, its config seeded from the
    * starter and its `spex` branch begun with one commit (storage-6); the
-   * seed's run requests the built-in spec package in the global
+   * seed's run requests the default playbooks in the global
    * environment, once, so a later removal stands (environments-11). */
   private ensureOwnRepository(): void {
     const dir = this.homeFile.clonePath(this.homeFile.own());
@@ -761,12 +759,12 @@ export class Store {
     } catch { /* reported as a missing config */ }
     const prepared = this.seededConfig && this.prepareRepository(dir, this.homeFile.own(), dir, true);
     const generatedBootstrap = empty && this.seededConfig && prepared
-      && existsSync(join(dir, "spex.yaml")) && existsSync(join(dir, "spex.lock"));
+      && existsSync(join(dir, "spex.yaml"));
     this.initializeRepository(dir, generatedBootstrap);
   }
 
-  /** Prepare an environment with the public registry default and its
-   * independent collaboration placement (environments-11); its
+  /** Prepare an environment naming its Space placement
+   * (environments-11); its
    * failure leaves the folder as it is, reported, never failing the open. */
   private prepareRepository(dir: string, key: string, root: string, global: boolean): boolean {
     try {
@@ -778,7 +776,7 @@ export class Store {
       // instance, the default one included; one local only names none
       // (environments-11).
       const space = placed !== null ? canonicalOrigin(placed) : null;
-      this.options.prepareRepository?.(root, key, PUBLIC_REGISTRY_ORIGIN, space, global);
+      this.options.prepareRepository?.(root, key, space, global);
       return true;
     }
     catch (error) { console.error(`spex: ${key} was not prepared: ${error instanceof Error ? error.message : String(error)}`); return false; }

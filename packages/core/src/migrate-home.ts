@@ -22,7 +22,6 @@ import { Home, repositoryNameFor } from "./home.js";
 import { i18n } from "./i18n.js";
 import { commitClone, gitEnvironment, initializeClone, validateStorageTree } from "./storage-git.js";
 import { canonicalCodeRemote } from "./code-remote.js";
-import { PUBLIC_REGISTRY_ORIGIN } from "@sublang/spex/environment";
 
 export interface GroupsReceipt {
   format: 1;
@@ -153,7 +152,7 @@ function copyAssets(fromDir: string, toDir: string, assetIds: string[]): void {
  * interrupted run resumes from its receipt, verifying what it already
  * wrote and never overwriting a destination that diverged.
  */
-export async function migrateFormerHome(root: string, options: { env?: NodeJS.ProcessEnv; own?: string; libraryDir?: string; prepareRepository?: (dir: string, key: string, registryOrigin: string, space: string | null, global: boolean) => void } = {}): Promise<GroupsReceipt> {
+export async function migrateFormerHome(root: string, options: { env?: NodeJS.ProcessEnv; own?: string; libraryDir?: string; prepareRepository?: (dir: string, key: string, space: string | null, global: boolean) => void } = {}): Promise<GroupsReceipt> {
   const migrations = prepareMigrationsDir(root);
 
   // 1 — the receipt, with every input's original bytes kept.
@@ -401,18 +400,17 @@ export async function migrateFormerHome(root: string, options: { env?: NodeJS.Pr
   Home.load(root);
   parsePrefs(readJsonFile(join(root, "local", "prefs.json")), join(root, "local", "prefs.json"));
   const keys = [...new Set([...Object.values(plan!), home.own()])];
-  // The global environment requests the built-in spec package before
-  // the first commit. It locks the package at the public registry
-  // independently of Space. Each project's working folder holding
+  // The global environment requests the default playbooks before the
+  // first commit, independently of Space. Each project's working folder holding
   // neither environment file gets its own at its root, requesting
   // nothing, never in the clone (storage-9, environments-11,
   // environments-26).
   for (const key of keys) {
-    if (key === home.own()) { options.prepareRepository?.(home.clonePath(key), key, PUBLIC_REGISTRY_ORIGIN, null, true); continue; }
+    if (key === home.own()) { options.prepareRepository?.(home.clonePath(key), key, null, true); continue; }
     const folder = home.folderOf(key)?.path;
     if (!folder || !existsSync(folder) || !statSync(folder).isDirectory()) continue;
     if (existsSync(join(folder, "spex.yaml")) || existsSync(join(folder, "spex.lock"))) continue;
-    options.prepareRepository?.(folder, key, PUBLIC_REGISTRY_ORIGIN, null, false);
+    options.prepareRepository?.(folder, key, null, false);
   }
   for (const key of keys) {
     await validateStorageTree(home.clonePath(key), { own: key === home.own(), ...(options.libraryDir ? { libraryDir: options.libraryDir } : {}) });

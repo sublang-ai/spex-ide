@@ -14,8 +14,6 @@ import { join } from "node:path";
 import { parse as parseYaml, parseDocument } from "yaml";
 
 import {
-  BUILTIN_PACKAGE_NAME,
-  builtinLock,
   PUBLIC_REGISTRY_ORIGIN,
   gitSource,
   parseLock,
@@ -30,9 +28,10 @@ import {
   type RegistrySourceLock,
   type Resolution,
 } from "@sublang/spex/environment";
-import { builtinPackage } from "./builtins.js";
 import type { EnvironmentState, SpaceState, RepositoryState } from "./protocol.js";
 import { credentialsPath, fileCredentialStore, GitHostClient, type StoredCredential } from "@sublang/spex/git-host";
+import { publicRegistryAt, publishDefaultPlaybooks } from "./testing/default-playbooks.js";
+import { environmentsSettled } from "./testing/environments-settled.js";
 import { holdingFetch } from "./testing/holding-fetch.js";
 import { clonePath, createSpaceHarness, environmentRoot, hostFolder, hostKey, instanceOf, ownClone, rowsOf, remoteNamesOf } from "./testing/space-harness.js";
 import type { StandinHost } from "./testing/standin-host.js";
@@ -44,32 +43,34 @@ test.after(() => fixture.dispose());
 
 type Home = Awaited<ReturnType<typeof fixture.startHome>>;
 
-// These journeys start with compatible manifests without a registry
-// setting, before the core prepares their built-in request and lock.
+/** The package each home and project starts with: every stand-in
+ * registry here serves it alike, the public one's included. */
+const STARTER = "sublang/branch";
+const STARTER_REQUESTS = `format: 2\npackages:\n  ${STARTER}:\n    version: ^1.0.0\n`;
+
+/** A core on a home whose global environment requests one package with
+ * no registry setting and no lock, or on `dataDir` as it stands, once
+ * its start has installed what the home requests. */
 async function startHome(name: string, options: Parameters<typeof fixture.startHome>[1] = {}): Promise<Home> {
-  if (options.dataDir) return fixture.startHome(name, { ...options, playbooks: "seed" });
-  const dataDir = mkdtempSync(join(scratch, `${name}-default-registry-`));
-  seedWithoutRegistry(ownClone(dataDir));
-  return fixture.startHome(name, { ...options, dataDir, playbooks: "seed" });
+  const dataDir = options.dataDir ?? mkdtempSync(join(scratch, `${name}-`));
+  if (!options.dataDir) {
+    mkdirSync(ownClone(dataDir), { recursive: true });
+    writeFileSync(join(ownClone(dataDir), "spex.yaml"), STARTER_REQUESTS);
+  }
+  const home = await fixture.startHome(name, { ...options, dataDir, playbooks: "fresh" });
+  await environmentsSettled(home.service);
+  return home;
 }
-function seedWithoutRegistry(clone: string): void {
-  mkdirSync(clone, { recursive: true });
-  // A global environment with the built-in spec package requested,
-  // no registry setting and no lock yet
-  // (environments-11).
-  writeFileSync(join(clone, "spex.yaml"), `format: 2\npackages:\n  ${BUILTIN_PACKAGE_NAME}:\n    version: ^${builtinPackage().version}\n`);
-}
+
+/** Add a project requesting that package with no registry setting, its
+ * lock recording the default Space's registry. */
 async function addFolder(home: Home, path: string) {
   const added = await fixture.addFolder(home, path);
-  // Keep a project fixture with a built-in request and no explicit registry,
-  // pinned to the default Space's registry. Allocate its real key first so
-  // precreating the records clone does not change registration's key.
   const root = environmentRoot(home.dataDir, added.key);
-  const pkg = builtinPackage();
-  const text = `format: 2\npackages:\n  ${BUILTIN_PACKAGE_NAME}:\n    version: ^${pkg.version}\n`;
   const origin = (await home.client.expectOk("space.get", {})).defaultInstance!;
-  writeFileSync(join(root, "spex.yaml"), text);
-  writeFileSync(join(root, "spex.lock"), serializeLock(builtinLock(pkg, origin, text)));
+  const lock = await lockAt(new RegistryClient({ url: origin }), STARTER_REQUESTS);
+  writeFileSync(join(root, "spex.yaml"), STARTER_REQUESTS);
+  writeFileSync(join(root, "spex.lock"), serializeLock(lock));
   return added;
 }
 async function registrySignIn(home: Home, host: StandinHost): Promise<void> {
@@ -162,14 +163,17 @@ function receivedFor(registry: StandinRegistry, from: number, name: string): [st
     .map((request) => [request.path, request.instance, request.account, request.bearer]);
 }
 
-/** Resolve a registry request outside the core to supply the
- * resolution recorded by another home. */
-async function resolvedAt(registry: RegistryClient, name: string, version: string): Promise<Resolution> {
-  const text = `format: 2\npackages:\n  ${name}:\n    version: ${version}\n`;
+/** Resolve requests outside the core: the lock another home would
+ * hold. */
+async function lockAt(registry: RegistryClient, text: string): Promise<Lock> {
   const result = await resolve({ requests: parseRequests(text), requestsText: text, registry, pathRoot: null, git: gitSource(join(scratch, "resolve-cache")) });
   assert.ok(result.ok, JSON.stringify(result));
-  return result.lock.packages[name]!;
+  return result.lock;
 }
+
+/** One package's resolution as another home locked it. */
+const resolvedAt = async (registry: RegistryClient, name: string, version: string): Promise<Resolution> =>
+  (await lockAt(registry, `format: 2\npackages:\n  ${name}:\n    version: ${version}\n`)).packages[name]!;
 
 /** Add a registry request to a clone's environment by hand, with its
  * resolution as another home locked it: `spex.yaml` and `spex.lock`
@@ -234,9 +238,11 @@ async function twoInstances(t: TestContext, name: string, registryFetch?: typeof
   const R1 = await startStandinRegistry({ dir: join(scratch, `${name}-registry-first`) });
   const R2 = await startStandinRegistry({ dir: join(scratch, `${name}-registry-second`) });
   t.after(() => Promise.all([R1.close(), R2.close()]));
+  await publishDefaultPlaybooks(R1);
+  await publishDefaultPlaybooks(R2);
   const first = await startHost({ registry: R1 });
   const second = await startHost({ gitBackend: first, registry: R2, displayName: "Second stand-in" });
-  const home = await startHome(name, { host: first, project: false, ...(registryFetch ? { extra: { registryFetch } } : {}) });
+  const home = await startHome(name, { host: first, project: false, ...(registryFetch ? { extra: { registryFetch: publicRegistryAt(R1.url, registryFetch) } } : {}) });
   t.after(() => home.stop());
   const signing = home.client.mark();
   await signIn(home, first);
@@ -249,11 +255,11 @@ async function twoInstances(t: TestContext, name: string, registryFetch?: typeof
   await selectRegistry(home, HOST_OWN, first.url);
 
   const { key: added } = await addFolder(home, gitFolder("south"));
-  assert.equal(registryOf(lockOf(home, added), BUILTIN_PACKAGE_NAME), first.url);
+  assert.equal(registryOf(lockOf(home, added), STARTER), first.url);
   await selectRegistry(home, added, first.url);
   const south = await pickAt(home, added, second, "south");
-  await environmentOf(home, south, (state) => installedFrom(state, BUILTIN_PACKAGE_NAME, first.url));
-  assert.equal(registryOf(lockOf(home, south), BUILTIN_PACKAGE_NAME), first.url, "Space placement preserves locked provenance");
+  await environmentOf(home, south, (state) => installedFrom(state, STARTER, first.url));
+  assert.equal(registryOf(lockOf(home, south), STARTER), first.url, "Space placement preserves locked provenance");
   assert.equal(requestsOf(home, south).registry, first.url, "Space placement preserves the explicit registry");
   await selectRegistry(home, south, second.url);
   // The pick changes only collaboration; explicit registry selection
@@ -266,7 +272,7 @@ async function twoInstances(t: TestContext, name: string, registryFetch?: typeof
   assert.equal(spaceOf(home, local), undefined, "a local-only project names no space");
   assert.equal((await home.client.expectOk("environment.get", { repository: local })).instance, first.url, "one naming none is the default instance's");
   assert.equal(rowOf(await home.client.expectOk("space.get", {}), local).instance, null, "a project with no instance");
-  await environmentOf(home, local, (state) => installedFrom(state, BUILTIN_PACKAGE_NAME, first.url));
+  await environmentOf(home, local, (state) => installedFrom(state, STARTER, first.url));
   return { R1, R2, first, second, home, south, local };
 }
 
@@ -363,8 +369,8 @@ test("environments-38, environments-5, environments-12, environments-3, environm
   // A repository joined at the second with its working folder paired,
   // and one joined bare and paired by a rebind, hold no environment
   // until paired; each new pairing writes one naming the public
-  // registry and its Space, requesting nothing — the built-in spec
-  // package is global (environments-11, storage-6).
+  // registry and its Space, requesting nothing
+  // (environments-11, storage-6).
   // Both Spaces see the same personal namespace on the shared backing store.
   // Keep only the second signed in so it supplies these fixtures and their binding.
   await signOut(home, first);
@@ -423,7 +429,7 @@ test("environments-38, environments-5, environments-12, environments-3, environm
   await signIn(other, third);
   await other.client.waitRepository(otherSigning, `${GRACE.login}/${GRACE.login}-spex`, (repository) => repository.sync.phase === "done", 30_000);
   const { key: copy } = await addFolder(other, gitFolder("copy"));
-  await environmentOf(other, copy, (candidate) => installedFrom(candidate, BUILTIN_PACKAGE_NAME, third.url));
+  await environmentOf(other, copy, (candidate) => installedFrom(candidate, STARTER, third.url));
   for (const file of ["spex.yaml", "spex.lock"]) {
     writeFileSync(join(environmentRoot(other.dataDir, copy), file), readFileSync(join(environmentRoot(home.dataDir, local), file)));
   }
@@ -820,8 +826,8 @@ test("environments-38, environments-10, environments-17, environments-5: publish
   // After the explicit registry choice, the global environment
   // resolves a spec package newly requested at the second's registry, with the second's token — the
   // release private there to it — its lock recording the second's
-  // origin; the built-in keeps the origin its lock records, as it
-  // resolves to the same version and checksum (environments-5). The
+  // origin; the package it started with keeps the origin its lock
+  // records, as it resolves to the same version and checksum (environments-5). The
   // first's registry is asked nothing.
   await publishTo(R2, await release("team/own-kit"));
   R2.script.setPrivate("team", [second.url]);
@@ -832,7 +838,7 @@ test("environments-38, environments-10, environments-17, environments-5: publish
   assert.equal(state.error, null);
   const ownLock = lockOf(home, HOST_OWN);
   assert.equal(registryOf(ownLock, "team/own-kit"), second.url);
-  assert.equal(registryOf(ownLock, BUILTIN_PACKAGE_NAME), PUBLIC_REGISTRY_ORIGIN, "the existing built-in source is not rehomed");
+  assert.equal(registryOf(ownLock, STARTER), PUBLIC_REGISTRY_ORIGIN, "the package already locked keeps its source");
   const asked = receivedFor(R2, two, "team/own-kit");
   assert.deepEqual(asked[0], ["/api/v1/packages/team/own-kit", second.url, LOGIN, true]);
   assert.ok(asked.every(([, instance, account, bearer]) => instance === second.url && account === LOGIN && bearer), JSON.stringify(asked));
@@ -882,7 +888,7 @@ test("environments-34, environments-27: the orgs asked for the second's project 
   assert.deepEqual(orgsAsked(R2, two), []);
 });
 
-test("environments-34, environments-11, storage-31: with the first, the default instance, signed out and the global records repository following the second by its remote, a start finding the global environment gone makes it again, requesting the built-in spec package at the public registry with the second still selected for collaboration", { timeout: 300_000 }, async (t) => {
+test("environments-34, environments-11, storage-31: with the first, the default instance, signed out and the global records repository following the second by its remote, a start finding the global environment gone makes it again, requesting the default playbooks at the public registry with the second named as its Space", { timeout: 300_000 }, async (t) => {
   const { first, second, home } = await twoInstances(t, "own-prepare");
 
   // The first signed out, the second read again: the global records
@@ -914,12 +920,14 @@ test("environments-34, environments-11, storage-31: with the first, the default 
   assert.deepEqual([instanceOf(state, first.url)?.signedIn, instanceOf(state, second.url)?.signedIn], [false, true]);
   assert.equal(rowOf(state, HOST_OWN).instance, second.url);
 
-  // A home holding no global environment has it made, as a home is:
-  // the start requests the built-in spec package in the global
-  // environment again, locked at the public registry while its Space
-  // still follows the remote at the second (environments-11).
-  assert.ok(parseRequests(readFileSync(join(ownClone(again.dataDir), "spex.yaml"), "utf8")).packages[BUILTIN_PACKAGE_NAME], "the built-in is requested");
-  assert.equal(spaceOf(again, HOST_OWN), second.url, "[environments-11] with space naming the second, not the default");
-  assert.equal(registryOf(lockOf(again, HOST_OWN), BUILTIN_PACKAGE_NAME), PUBLIC_REGISTRY_ORIGIN);
-  await environmentOf(again, HOST_OWN, (candidate) => installedFrom(candidate, BUILTIN_PACKAGE_NAME, PUBLIC_REGISTRY_ORIGIN));
+  // A home holding no global environment has it made, as a new home is:
+  // the start requests the default playbooks at the public registry,
+  // `space` naming the second, whose remote the clone follows, and they
+  // install from there (environments-11).
+  const requests = requestsOf(again, HOST_OWN);
+  const defaults = ["branch", "code", "decide", "dev", "inspect", "pr", "review"].map((id) => `sublang/${id}`);
+  assert.deepEqual(Object.keys(requests.packages).sort(), defaults);
+  assert.equal(requests.registry, PUBLIC_REGISTRY_ORIGIN);
+  assert.equal(requests.space, second.url, "[environments-11] space names the second, not the default");
+  await environmentOf(again, HOST_OWN, (candidate) => defaults.every((name) => installedFrom(candidate, name, PUBLIC_REGISTRY_ORIGIN)));
 });

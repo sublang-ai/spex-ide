@@ -18,9 +18,11 @@ import { basename, join } from "node:path";
 import { resolveMachineIdentity } from "@sublang/playbook/machine-identity";
 import { createSessionStore } from "@sublang/playbook/session-store";
 import { CredentialChanged, HostError, GitHostClient, fileCredentialStore, type CredentialStore, type HostAccount, type StoredCredential } from "@sublang/spex/git-host";
+import { parseLock, requestsDigest, serializeLock } from "@sublang/spex/environment";
 import { Home, orderRemotes, remoteOrderOf } from "./home.js";
-import { builtinPackage } from "./builtins.js";
+import type { CoreServiceOptions } from "./service.js";
 import { seedHistorySession } from "./testing/demo.js";
+import { environmentsSettled } from "./testing/environments-settled.js";
 import { holdingFetch, samePair, settled } from "./testing/holding-fetch.js";
 import { bareOf, clonePath, createSpaceHarness, hostFolder, hostKey, instanceOf, OWN, OWN_KEY, ownClone, placementOf, prefsOf, repositoryOf, rowsOf } from "./testing/space-harness.js";
 import { STANDIN_STORAGE, type StandinHost } from "./testing/standin-host.js";
@@ -1659,7 +1661,7 @@ test("space-60: a sync moving a renamed repository's clone stops naming a sessio
   assert.ok((await home.client.expectOk("session.list", {})).some((session) => session.id === sessionId && session.projectId === renamed));
 });
 
-test("space-37: sign-in adopts an unchanged generated bootstrap after restart; authored settings, environments, preexisting files and sessions require choices", async (t) => {
+test("space-37: sign-in adopts an unchanged generated bootstrap after restart, before and after its spex.lock is resolved; authored settings, environments, another lock, preexisting files and sessions require choices", async (t) => {
   const host = await startHost();
   // The first device pushes the global records repository, then
   // another environment and configuration into it.
@@ -1681,48 +1683,62 @@ test("space-37: sign-in adopts an unchanged generated bootstrap after restart; a
 
   // The second device: its global records clone holds the set-up commit
   // alone, an unrelated history whose environment and configuration
-  // each differ from the host's.
-  const generated = await startHome("second-device", { host, project: false, starter: true, extra: { signIn: "browser" } });
-  await generated.stop();
-  const second = await startHome("second-device-again", { host, dataDir: generated.dataDir, project: false, starter: true, extra: { signIn: "browser" } });
-  t.after(() => second.stop());
-  const before = ownClone(second.dataDir);
-  assert.equal(git(before, "config", "--local", "--get", "spex.bootstrap"), git(before, "rev-parse", "HEAD"), "generated bootstrap proof survived restart");
-  assert.ok(git(before, "log", "--format=%s").split("\n").every((subject) => subject.startsWith("Start the spex branch on ")));
-  assert.notEqual(git(before, "rev-list", "--max-parents=0", "HEAD"), hostRoot, "unrelated histories");
-  for (const file of hostFiles) assert.notDeepEqual(readFileSync(join(before, file)), hosted.get(file), `the second device's own ${file}`);
-  const fromSecond = second.client.mark();
-  await signIn(second, host);
-  const joined = await second.client.waitRepository(fromSecond, HOST_OWN, (repository) => repository.sync.phase !== "running" && repository.sync.phase !== "idle", 30_000);
-  assert.equal(joined.sync.phase, "done", JSON.stringify(joined.sync));
-  // No choice was asked: the join took the host's side (space-59).
-  const readings = second.client.readings(fromSecond, [OWN_KEY, HOST_OWN]);
-  assert.equal(readings.at(-1)?.sync.phase, "done");
-  assert.deepEqual(readings.filter((repository) => repository.sync.phase === "choices").map((repository) => repository.conflicts.map((conflict) => conflict.unit.unit)), []);
-  assert.ok(joined.sync.phase === "done" && joined.sync.received >= 2, JSON.stringify(joined.sync));
-  const secondClone = clonePath(second.dataDir, HOST_OWN);
-  for (const file of hostFiles) assert.deepEqual(readFileSync(join(secondClone, file)), hosted.get(file), `the host's ${file} on the second device`);
-  const config = await second.client.expectOk("config.get", {});
-  assert.ok(config.status === "valid" && config.summary.captain.model === "claude-test-host", "the configuration reloaded");
-  assert.equal(git(bareOf(host, HOST_OWN), "rev-parse", "spex"), git(secondClone, "rev-parse", "spex"));
+  // each differ from the host's. It joins alike while the registry has not
+  // answered, holding no spex.lock, and once its playbooks are installed.
+  for (const locked of [false, true]) {
+    const extra: Partial<CoreServiceOptions> = { signIn: "browser", ...(locked ? {} : { registryFetch: async () => { throw new TypeError("unreachable"); } }) };
+    const generated = await startHome("second-device", { host, project: false, starter: true, extra });
+    await environmentsSettled(generated.service);
+    await generated.stop();
+    const second = await startHome("second-device-again", { host, dataDir: generated.dataDir, project: false, starter: true, extra });
+    await environmentsSettled(second.service);
+    t.after(() => second.stop());
+    const before = ownClone(second.dataDir);
+    assert.equal(git(before, "config", "--local", "--get", "spex.bootstrap"), git(before, "rev-parse", "HEAD"), "generated bootstrap proof survived restart");
+    assert.ok(git(before, "log", "--format=%s").split("\n").every((subject) => subject.startsWith("Start the spex branch on ")));
+    assert.notEqual(git(before, "rev-list", "--max-parents=0", "HEAD"), hostRoot, "unrelated histories");
+    assert.equal(existsSync(join(before, "spex.lock")), locked);
+    for (const file of hostFiles.filter((name) => locked || name !== "spex.lock")) assert.notDeepEqual(readFileSync(join(before, file)), hosted.get(file), `the second device's own ${file}`);
+    const fromSecond = second.client.mark();
+    await signIn(second, host);
+    const joined = await second.client.waitRepository(fromSecond, HOST_OWN, (repository) => repository.sync.phase !== "running" && repository.sync.phase !== "idle", 30_000);
+    assert.equal(joined.sync.phase, "done", JSON.stringify(joined.sync));
+    // No choice was asked: the join took the host's side (space-59).
+    const readings = second.client.readings(fromSecond, [OWN_KEY, HOST_OWN]);
+    assert.equal(readings.at(-1)?.sync.phase, "done");
+    assert.deepEqual(readings.filter((repository) => repository.sync.phase === "choices").map((repository) => repository.conflicts.map((conflict) => conflict.unit.unit)), []);
+    assert.ok(joined.sync.phase === "done" && joined.sync.received >= 2, JSON.stringify(joined.sync));
+    const secondClone = clonePath(second.dataDir, HOST_OWN);
+    for (const file of hostFiles) assert.deepEqual(readFileSync(join(secondClone, file)), hosted.get(file), `the host's ${file} on the second device`);
+    const config = await second.client.expectOk("config.get", {});
+    assert.ok(config.status === "valid" && config.summary.captain.model === "claude-test-host", "the configuration reloaded");
+    assert.equal(git(bareOf(host, HOST_OWN), "rev-parse", "spex"), git(secondClone, "rev-parse", "spex"));
+  }
 
   // Real local edits remain uncommitted until sign-in's Save. Its own
   // commit cannot erase the authorship of the bytes it just saved.
   const hostHead = git(bareOf(host, HOST_OWN), "rev-parse", "spex");
-  for (const authored of ["configuration", "environment", "restart", "preexisting"] as const) {
+  for (const authored of ["configuration", "environment", "lock", "restart", "preexisting"] as const) {
     let local = await startHome(`authored-${authored}`, { host, project: false, starter: authored !== "preexisting", model: "claude-test-preexisting", extra: { signIn: "browser" } });
+    await environmentsSettled(local.service);
     if (authored === "configuration" || authored === "restart") {
       await local.client.expectOk("config.edit", { op: { kind: "captain.set", patch: { model: "claude-test-before-signin" } } });
     }
     if (authored === "environment" || authored === "restart") {
       const from = local.client.mark();
-      const version = `~${builtinPackage().version}`;
-      await local.client.expectOk("environment.request", { repository: OWN_KEY, name: "sublang/playbooks", request: { kind: "registry", version } });
-      await local.client.waitFor((message) => local.client.messages.indexOf(message) >= from && message.type === "environment.state" && message.repository === OWN_KEY && message.state.busy === null && message.state.stale === null && message.state.requests["sublang/playbooks"]?.kind === "registry" && (message.state.requests["sublang/playbooks"] as { version: string }).version === version, 60_000);
+      const version = "~1.0.0";
+      await local.client.expectOk("environment.request", { repository: OWN_KEY, name: "sublang/code", request: { kind: "registry", version } });
+      await local.client.waitFor((message) => local.client.messages.indexOf(message) >= from && message.type === "environment.state" && message.repository === OWN_KEY && message.state.busy === null && message.state.stale === null && message.state.requests["sublang/code"]?.kind === "registry" && (message.state.requests["sublang/code"] as { version: string }).version === version, 60_000);
+    }
+    if (authored === "lock") {
+      // The bootstrap's requests stand; the lock answers others.
+      const path = join(ownClone(local.dataDir), "spex.lock");
+      writeFileSync(path, serializeLock({ ...parseLock(readFileSync(path, "utf8")), requests: requestsDigest("packages: {}\n") }));
     }
     if (authored === "restart") {
       await local.stop();
       local = await startHome("authored-restarted", { host, dataDir: local.dataDir, project: false, starter: true, extra: { signIn: "browser" } });
+      await environmentsSettled(local.service);
     }
     t.after(() => local.stop());
     const clone = ownClone(local.dataDir);
@@ -1737,7 +1753,7 @@ test("space-37: sign-in adopts an unchanged generated bootstrap after restart; a
     const choice = await local.client.waitRepository(from, HOST_OWN, (repository) => repository.sync.phase !== "running" && repository.sync.phase !== "idle", 30_000);
     assert.equal(choice.sync.phase, "choices", `${authored}: ${JSON.stringify(choice.sync)}`);
     assert.ok(choice.conflicts.some((conflict) => conflict.unit.unit === "config/playbook.config.yaml"), `${authored}: configuration remains an explicit choice`);
-    if (authored === "environment" || authored === "restart") assert.ok(choice.conflicts.some((conflict) => conflict.unit.unit === "environment"));
+    if (authored === "environment" || authored === "lock" || authored === "restart") assert.ok(choice.conflicts.some((conflict) => conflict.unit.unit === "environment"));
     for (const file of hostFiles) assert.deepEqual(readFileSync(join(clonePath(local.dataDir, HOST_OWN), file)), kept.get(file), `${authored}: local ${file} preserved`);
     assert.equal(git(bareOf(host, HOST_OWN), "rev-parse", "spex"), hostHead, `${authored}: no host write while choices stand`);
   }

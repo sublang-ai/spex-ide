@@ -37,8 +37,8 @@ async function setup(
     script?: CaptainTurnScript;
   },
 ) {
-  // The starter as Spex seeds it, each playbook's module where the
-  // built-in spec package's would be found (environments-9).
+  // The starter as Spex seeds it, each playbook's module the
+  // installed Playbook's own (environments-9).
   const top = parseYaml(starterText(readFileSync(templatePath(), "utf8")));
   const composed = await composeConfig(top, undefined, undefined, {
     modules: { repository: "tester/tester-spex", find: (id) => ({ module: `@sublang/playbook/${id}/registry` }) },
