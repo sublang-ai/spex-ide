@@ -41,14 +41,6 @@ function changedForThisConversation(): string {
   });
 }
 
-/** What the editor inherits from when nothing is pinned here. */
-function fromSettings(): string {
-  return i18n._({
-    id: "from Settings",
-    comment: "tuning choice: take the value the Settings surface configured",
-  });
-}
-
 /** One agent's change, in the tri-state the config's own bindings use:
  * a value pins, `false` takes the provider's default, `null` clears
  * this conversation's own, and an absent key preserves it (DR-032). */
@@ -167,6 +159,7 @@ export function AgentSettingsPopover({
   onClose(): void;
 }) {
   const [draft, setDraft] = useState<SessionAgentSettings>(agent.settings ?? {});
+  const inheritLabel = agent.retained ? i18n._("session default") : i18n._("from Settings");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const boxRef = usePopover<HTMLDivElement>(true, { anchorRef, onClose });
@@ -240,7 +233,7 @@ export function AgentSettingsPopover({
           <TuningField
             label="model"
             testIdPrefix={`agent-${agent.id}`}
-            inheritLabel={fromSettings()}
+            inheritLabel={inheritLabel}
             value={draft.model}
             playerDefault={agent.configured.model}
             models={models}
@@ -250,7 +243,7 @@ export function AgentSettingsPopover({
           <TuningField
             label="effort"
             testIdPrefix={`agent-${agent.id}`}
-            inheritLabel={fromSettings()}
+            inheritLabel={inheritLabel}
             value={draft.effort}
             playerDefault={agent.configured.effort}
             efforts={tuning.efforts}
@@ -266,7 +259,7 @@ export function AgentSettingsPopover({
               <TuningField
                 label="subagent model"
                 testIdPrefix={`agent-${agent.id}`}
-                inheritLabel={fromSettings()}
+                inheritLabel={inheritLabel}
                 value={draft.subagentModel}
                 playerDefault={agent.configured.subagentModel}
                 codexSubagent={agent.adapter === "codex"}
@@ -277,7 +270,7 @@ export function AgentSettingsPopover({
               <TuningField
                 label="subagent effort"
                 testIdPrefix={`agent-${agent.id}`}
-                inheritLabel={fromSettings()}
+                inheritLabel={inheritLabel}
                 value={draft.subagentEffort}
                 playerDefault={agent.configured.subagentEffort}
                 efforts={tuning.subagentEfforts}
@@ -288,7 +281,7 @@ export function AgentSettingsPopover({
         </div>
       </div>
       <UltracodeField testId={`agent-${agent.id}-ultracode`} supported={discovery.options ? tuning.ultracodeSupported : undefined} invalid={invalidUltracode}
-        value={draft.ultracode ?? undefined} inherited={inheritedUltracode} source="settings"
+        value={draft.ultracode ?? undefined} inherited={inheritedUltracode} source={agent.retained ? "session" : "settings"}
         disabled={readOnly || busy} onChange={(value) => setDraft((current) => ({ ...current, ultracode: value }))} />
       {(adapterFastMode === true || draft.fastMode != null || effectiveFastMode) && (
         <label className="flex flex-col gap-1 text-xs">
@@ -304,7 +297,9 @@ export function AgentSettingsPopover({
           >
             {/* Each choice is one whole phrase: what it inherits, or
                 what it pins and how the runtime stands toward it. */}
-            <option value="inherit">{agent.configured.fastMode ? i18n._("from Settings (on)") : i18n._("from Settings (off)")}</option>
+            <option value="inherit">{i18n._("{choice} ({value})", {
+              choice: inheritLabel, value: agent.configured.fastMode ? i18n._("On") : i18n._("Off"),
+            })}</option>
             {adapterFastMode === true && (tuning.fastModeSupported !== false || draft.fastMode === true) && (
               <option value="on">{tuning.fastModeSupported === false ? i18n._("On (unsupported)") : i18n._({ id: "On", comment: "fast mode is pinned on" })}</option>
             )}

@@ -121,6 +121,7 @@ msgid "{annotation} · {count, plural, one {# entry} other {# entries}}"
 msgstr "{annotation} · {count, plural, one {# entry} other {# entries}}"
 
 #. an inherit choice, then the value it inherits: a model, an effort, or the provider-default words
+#: src/components/AgentSettings.tsx
 #: src/components/TuningField.tsx
 #: src/components/UltracodeField.tsx
 msgid "{choice} ({value})"
@@ -564,6 +565,11 @@ msgstr "{playbookId} state machine, {state} active"
 #: src/components/CallLines.tsx
 msgid "{player} · {step} · {span}"
 msgstr "{player} · {step} · {span}"
+
+#. A player keeps the adapter it started with after a change in Settings
+#: src/components/RunView.tsx
+msgid "{player} stays on {adapter} in this session. New sessions use {configuredAdapter}."
+msgstr "{player} stays on {adapter} in this session. New sessions use {configuredAdapter}."
 
 #. the failed check's reason followed by the adapter's message
 #: src/lib/failure-catalogue.ts
@@ -3466,7 +3472,6 @@ msgstr "From Git {repository} at {rev}"
 msgid "From Git {source}"
 msgstr "From Git {source}"
 
-#. tuning choice: take the value the Settings surface configured
 #: src/components/AgentSettings.tsx
 #: src/components/UltracodeField.tsx
 msgid "from Settings"
@@ -3475,14 +3480,6 @@ msgstr "from Settings"
 #: src/components/BrowserControl.tsx
 msgid "From Settings"
 msgstr "From Settings"
-
-#: src/components/AgentSettings.tsx
-msgid "from Settings (off)"
-msgstr "from Settings (off)"
-
-#: src/components/AgentSettings.tsx
-msgid "from Settings (on)"
-msgstr "from Settings (on)"
 
 #: src/components/AuthoringWorkspace.tsx
 msgid "from the compile before this change"
@@ -6406,6 +6403,11 @@ msgstr "Session"
 #: src/lib/space.ts
 msgid "session attachments"
 msgstr "session attachments"
+
+#: src/components/AgentSettings.tsx
+#: src/components/UltracodeField.tsx
+msgid "session default"
+msgstr "session default"
 
 #. what a file is, in the records' tree: one session's own file
 #: src/lib/space.ts

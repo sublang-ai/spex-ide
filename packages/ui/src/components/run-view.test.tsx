@@ -4426,6 +4426,112 @@ describe("run-view-138/139/140: an agent's settings for one conversation", () =>
     return { command, restore: () => { useAppStore.setState(previous, true); setClientForTests(undefined); }, ...result };
   }
 
+  test("run-view-213: a retained reviewer keeps the parked answer, model report and editor through reopening", async () => {
+    const previous = useAppStore.getState();
+    const id = "dev.reviewer";
+    const defaults = { model: "claude-test", effort: "low", fastMode: true, ultracode: false };
+    const parked: SessionInfo = {
+      ...SESSION, live: false, continuable: true, turns: 2,
+      players: [PLAYERS[0], { id, adapter: "claude" }],
+      parked: { reason: "question", runId: "asking", actions: [] },
+      agentReportedModels: { [id]: { model: "claude-reported", settings: { adapter: "claude", model: defaults.model } } },
+      agentSettings: { [id]: { effort: "high" } },
+    };
+    const retained: SessionInfo = { ...parked, retainedAdapters: {
+      [id]: { adapter: "claude", configuredAdapter: "codex", defaults, divergentRoles: ["review.reviewer"] },
+    } };
+    const records = TURN_TWO_QUESTION.map((entry, index) => ({ ...entry, seq: index + 1 }));
+    const command = vi.fn(async (type: string, payload: { adapter?: string; afterSeq?: number }) => {
+      if (type === "history.get") return { records: records.filter(({ seq }) => seq > (payload.afterSeq ?? 0)) };
+      if (type === "session.agent.set") return { ...retained, agentSettings: undefined };
+      if (type === "agent.options") return payload.adapter === "claude"
+        ? { adapter: "claude", effortValues: ["low", "high", "max"], fastModeSupported: true, ultracodeSupported: true,
+            discovery: { status: "available", models: [{ id: "claude-test", name: "Opus", resolvedModel: "claude-opus" }] } }
+        : { adapter: "codex", discovery: { status: "available", models: [{ id: "gpt-test", name: "GPT" }] } };
+      return {};
+    });
+    const config = (adapter: "claude" | "codex") => ({
+      status: "valid", seeded: false, summary: { ...SUMMARY, players: [SUMMARY.players[0],
+        { ...SUMMARY.players[1], agent: adapter === "claude" ? { adapter, ...defaults } : { adapter, model: "gpt-test", subagentModel: "gpt-child" } },
+      ] },
+    });
+    setClientForTests({ command, subscribe: async () => {} } as never);
+    useAppStore.setState({
+      sessions: [parked], activeSessionId: SESSION.id, views: {}, configState: config("claude"),
+      composers: {}, runErrors: {}, modelCatalogs: {}, collapsedLanes: {}, stagedIntents: {}, specTrees: {}, ledger: undefined,
+    } as never);
+    const publish = (adapter: "claude" | "codex", session: SessionInfo) => act(() => {
+      deliverServerMessageForTests({ type: "config.state", state: config(adapter) } as never);
+      deliverServerMessageForTests({ type: "session.state", session });
+    });
+    const notice = () => screen.getByTestId("retained-adapters");
+    const chip = () => screen.getByTestId("agent-chip-dev.reviewer");
+    try {
+      const run = render(<StoredSessionRun />);
+      await act(async () => useAppStore.getState().loadPastSession("s1"));
+      const transcript = useAppStore.getState().views.s1.captain;
+      const field = screen.getByTestId("boss-composer") as HTMLTextAreaElement;
+      field.focus();
+      fireEvent.change(field, { target: { value: "Prioritize OAuth" } });
+      expect(screen.queryByTestId("retained-adapters")).toBeNull();
+      publish("codex", retained);
+      expect(notice().textContent).toContain("reviewer stays on Claude in this session. New sessions use Codex.");
+      expect(screen.getByTestId("captain-column").contains(notice())).toBe(true);
+      expect(screen.getByTestId("captain-pane").contains(notice())).toBe(false);
+      expect(document.activeElement).toBe(field);
+      expect(field.value).toBe("Prioritize OAuth");
+      expect(screen.getByTestId("boss-reply-banner").textContent).toContain("reviewer");
+      expect(chip().textContent).toContain("claude-reported @ high");
+      expect(chip().title).toContain("set to claude-test @ high");
+      expect(screen.getByTestId("agent-fast-mode-dev.reviewer")).toBeTruthy();
+      run.unmount();
+      await act(async () => useAppStore.getState().loadPastSession("s1", true));
+      render(<StoredSessionRun />);
+      expect(screen.getAllByTestId("retained-adapters")).toHaveLength(1);
+      fireEvent.click(chip());
+      const editor = within(await screen.findByTestId("agent-settings-dev.reviewer"));
+      const inherited = (field: string) => (editor.getByTestId(`agent-dev.reviewer-${field}`) as HTMLSelectElement).options[0].textContent;
+      await waitFor(() => expect(inherited("model-mode")).toBe("session default (Opus · claude-opus)"));
+      expect(inherited("effort-mode")).toBe("session default (low)");
+      expect(inherited("fast-mode")).toBe("session default (On)");
+      expect(inherited("ultracode")).toBe("session default (Off)");
+      expect(editor.getByTestId("agent-roles-dev.reviewer").textContent).toContain("review.reviewer");
+      expect(editor.queryByTestId("agent-dev.reviewer-subagent-model-mode")).toBeNull();
+      fireEvent.click(editor.getByTestId("agent-default-dev.reviewer"));
+      fireEvent.click(editor.getByTestId("agent-save-dev.reviewer"));
+      await waitFor(() => expect(chip().textContent).toContain("claude-reported @ low"));
+      expect(command).toHaveBeenCalledWith("session.agent.set", expect.objectContaining({ agentId: id, model: null, effort: null }));
+      fireEvent.click(screen.getByTestId("send-button"));
+      await waitFor(() => expect(command).toHaveBeenCalledWith("turn.submit", { sessionId: "s1", text: "Prioritize OAuth" }));
+      publish("claude", { ...parked, agentSettings: undefined });
+      expect(screen.queryByTestId("retained-adapters")).toBeNull();
+      expect(useAppStore.getState().views.s1.captain).toEqual(transcript);
+    } finally {
+      useAppStore.setState(previous, true);
+      setClientForTests(undefined);
+    }
+  });
+
+  test("run-view-213: one localized notice identifies every retained player before any lane opens", () => {
+    const language = currentLocale();
+    try {
+      activateLanguage("zh");
+      const session: SessionInfo = {
+        ...SESSION, players: [{ id: "dev.reviewer", adapter: "claude" }, { id: "ops.reviewer", adapter: "codex" }],
+        retainedAdapters: {
+          "dev.reviewer": { adapter: "claude", configuredAdapter: "codex", defaults: {}, divergentRoles: [] },
+          "ops.reviewer": { adapter: "codex", configuredAdapter: "claude", defaults: {}, divergentRoles: [] },
+        },
+      };
+      renderRunWith([], { session });
+      const notice = screen.getByTestId("retained-adapters");
+      expect(within(notice).getAllByTestId("player-mark")).toHaveLength(2);
+      expect(notice.textContent).toContain("dev.reviewer 在本会话中继续使用 Claude。新会话使用 Codex。");
+      expect(notice.textContent).toContain("ops.reviewer 在本会话中继续使用 Codex。新会话使用 Claude。");
+      expect(screen.queryByTestId("player-pane-dev.reviewer")).toBeNull();
+    } finally { activateLanguage(language); }
+  });
+
   test("one agent's chip opens that agent's settings and no one else's", async () => {
     const { command, restore } = mount();
     // Each agent reads its own configured value on its own pane.
@@ -4777,9 +4883,11 @@ describe("run-view-152: a chip names the model its runtime reported", () => {
     expect(chip("dev.reviewer").textContent).toBe("gpt-5.6-sol @ high");
     expect(chip("dev.reviewer").getAttribute("title")).toBe("set to provider default @ high, runtime reports gpt-5.6-sol");
 
-    // The reviewer moves to another adapter, still on its provider's
-    // default: the report named another runtime's model, so the chip
-    // reads what is set.
+    // Changing Settings alone leaves the effective adapter and its
+    // unpinned model intact, so the report still applies (DR-268).
+    rerender(runView({ ...reported, retainedAdapters: {
+      "dev.reviewer": { adapter: "codex", configuredAdapter: "claude", defaults: { effort: "high" }, divergentRoles: [] },
+    } }));
     act(() => {
       useAppStore.setState({
         configState: { status: "valid", seeded: false, summary: { ...SUMMARY, players: [
@@ -4788,6 +4896,12 @@ describe("run-view-152: a chip names the model its runtime reported", () => {
         ] } },
       } as never);
     });
+    expect(chip("dev.reviewer").textContent).toBe("gpt-5.6-sol @ high");
+    expect(chip("dev.reviewer").getAttribute("data-reported")).toBe("true");
+
+    // A report from another runtime cannot name the model of a lane
+    // actually on Claude, even when both take the provider default.
+    rerender(runView({ ...reported, players: [PLAYERS[0], { id: "dev.reviewer", adapter: "claude" }] }));
     expect(chip("dev.reviewer").textContent).toBe("claude @ high");
     expect(chip("dev.reviewer").getAttribute("title")).toBe("claude @ high");
     expect(chip("dev.reviewer").getAttribute("data-reported")).toBeNull();

@@ -8,7 +8,7 @@
 Planned on `fix-long-run-supervision` (2026-12-21).
 The branch started at `0f5e3877`.
 The decisions in `f1044b7e` and their review fixes through `17ac7857` are in scope.
-Task 1 complete. Tasks 2–4, independent review of the full change and delivery are pending.
+Tasks 1 and 2 complete. Tasks 3 and 4, independent review of the full change and delivery are pending.
 
 ## Intent
 
@@ -19,7 +19,7 @@ If a remaining fix needs another decision or belongs upstream, report it and del
 ## Deliverables
 
 - [x] Task 1 keeps earlier sessions continuable on their original player adapters while new sessions use the new selection.
-- [ ] Task 2 explains the difference without blocking work and shows the settings each player will use.
+- [x] Task 2 explains the difference without blocking work and shows the settings each player will use.
 - [ ] Task 3 establishes the live call evidence and investigates both reported delays, recording measured findings, any IDE fix and any upstream dependency.
 - [ ] Task 4 shows active players, confirmed Captain work and timed waits, and verifies the complete change.
 - [ ] After implementation, one independently reviewed pull request merges on green into `sublang-ai/spex-ide` → `main`.
@@ -72,7 +72,8 @@ Leave full suites to CI.
   ```sh
   npm test -w packages/ui -- src/components/run-view.test.tsx \
     src/components/step-calls.test.tsx src/lib/labels.test.ts src/state/reducer.test.ts \
-    -t 'RUN-(19|20|21|37|38)|run-view-(8/38|133|138|143|152|190|213|214)|stateLabel'
+    src/components/model-options.test.tsx \
+    -t 'RUN-(19|20|21|37|38)|run-view-(8/38|133|138|143|152|190|213|214)|stateLabel|a Claude conversation|role and conversation|an inherited On'
   ```
 
   Confirm the new cases ran, including the notice, an untraced prompt, nested parallel calls and an hour of silence with one player still working.
@@ -92,6 +93,19 @@ An unreadable first context and independent changes to instructions, permissions
 
 In an isolated checkout with Node 22.24.0 and the locked dependencies, the core build and all 31 focused tests above passed, including all seven new `core-service-170` cases.
 Spec lint reported only the existing `core-service-41` warning and the merge-base whitespace check passed.
+
+### Task 2 results
+
+The run view shows one notice beside the composer, including players with no lane yet.
+The chip and editor read the retained adapter, its defaults and the roles that override them.
+The reviewer kept its Claude model report when Settings switched to Codex.
+Resetting the effort returned it to the session default.
+The notice preserved focus and the draft, survived reopening and let the Boss answer the pending question in the same session.
+Restoring the adapter removed the notice without changing the transcript.
+
+With the matching core build in the isolated Node 22.24.0 checkout, all 68 focused UI tests passed, including both `run-view-213` cases and the model editor checks.
+The English and Simplified Chinese catalogs, UI type check and merge-base whitespace check passed.
+Spec lint reported only the existing `core-service-41` warning.
 
 ### Delivery after implementation
 

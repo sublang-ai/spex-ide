@@ -121,6 +121,7 @@ msgid "{annotation} · {count, plural, one {# entry} other {# entries}}"
 msgstr "{annotation} · {count, plural, other {# 项}}"
 
 #. an inherit choice, then the value it inherits: a model, an effort, or the provider-default words
+#: src/components/AgentSettings.tsx
 #: src/components/TuningField.tsx
 #: src/components/UltracodeField.tsx
 msgid "{choice} ({value})"
@@ -564,6 +565,11 @@ msgstr "{playbookId} 状态机，当前处于 {state}"
 #: src/components/CallLines.tsx
 msgid "{player} · {step} · {span}"
 msgstr "{player} · {step} · {span}"
+
+#. A player keeps the adapter it started with after a change in Settings
+#: src/components/RunView.tsx
+msgid "{player} stays on {adapter} in this session. New sessions use {configuredAdapter}."
+msgstr "{player} 在本会话中继续使用 {adapter}。新会话使用 {configuredAdapter}。"
 
 #. the failed check's reason followed by the adapter's message
 #: src/lib/failure-catalogue.ts
@@ -3466,7 +3472,6 @@ msgstr "来自 Git {repository}，版本 {rev}"
 msgid "From Git {source}"
 msgstr "来自 Git {source}"
 
-#. tuning choice: take the value the Settings surface configured
 #: src/components/AgentSettings.tsx
 #: src/components/UltracodeField.tsx
 msgid "from Settings"
@@ -3475,14 +3480,6 @@ msgstr "取自设置"
 #: src/components/BrowserControl.tsx
 msgid "From Settings"
 msgstr "来自设置"
-
-#: src/components/AgentSettings.tsx
-msgid "from Settings (off)"
-msgstr "取自设置（关闭）"
-
-#: src/components/AgentSettings.tsx
-msgid "from Settings (on)"
-msgstr "取自设置（开启）"
 
 #: src/components/AuthoringWorkspace.tsx
 msgid "from the compile before this change"
@@ -6406,6 +6403,11 @@ msgstr "会话"
 #: src/lib/space.ts
 msgid "session attachments"
 msgstr "会话附件"
+
+#: src/components/AgentSettings.tsx
+#: src/components/UltracodeField.tsx
+msgid "session default"
+msgstr "会话默认值"
 
 #. what a file is, in the records' tree: one session's own file
 #: src/lib/space.ts
