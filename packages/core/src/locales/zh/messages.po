@@ -1280,8 +1280,8 @@ msgstr "无法刷新 Space 项目，请重试"
 
 #. The global reset failed before installation. The cause comes from the library or filesystem.
 #: src/environments.ts
-msgid "Could not reset to built-in playbooks: {cause}"
-msgstr "无法重置为内置规程：{cause}"
+msgid "Could not reset to default playbooks: {cause}"
+msgstr "无法重置为默认规程：{cause}"
 
 #. Storage diagnostic; Delete is the control's own name on the draft's row
 #: src/authoring.ts
@@ -3326,8 +3326,8 @@ msgstr "你的全局规约包所在的文件夹不在这台电脑上"
 
 #. Shown on every page and as the reason a session cannot start. Quote the button's label and the Playbooks page's name as the interface shows them.
 #: src/environments.ts
-msgid "Your global playbooks were set up by an earlier version of Spex. “Reset to built-in playbooks” on the Playbooks page restores the built-in playbooks and replaces every other global package request."
-msgstr "你的全局规程由早期版本的 Spex 设置。“规程”页面上的“重置为内置规程”会恢复内置规程，并替换其他所有全局规约包请求。"
+msgid "Your global playbooks were set up by an earlier version of Spex. “Reset to default playbooks” on the Playbooks page restores the default playbooks and replaces every other global package request."
+msgstr "你的全局规程由早期版本的 Spex 设置。“规程”页面上的“重置为默认规程”会恢复默认规程，并替换其他所有全局规约包请求。"
 
 #. Guidance under a send the Space refused twice because its records moved meanwhile
 #: src/space.ts

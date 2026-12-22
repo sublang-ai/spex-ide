@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai> -->
 
-The machine graphs the core serves for the installed built-in
+The machine graphs the core serves for the installed default
 playbooks, captured from `resolveArtifacts` so the drawing's geometry
 law (run-view-77) is checked against the shapes that actually ship —
 not only against a fixture that poses the cases it already knows.

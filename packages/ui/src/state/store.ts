@@ -446,7 +446,7 @@ export interface AppState extends AttachmentState {
   resolveEnvironment(repository: string): Promise<void>;
   installEnvironment(repository: string): Promise<void>;
   /** Replace eligible earlier-format global requests and lock with the
-   * shipped built-ins (playbook-library-129). */
+   * default playbooks' (playbook-library-129). */
   resetEnvironment(repository: string): Promise<void>;
   /** Search the registry of a spex repository's environment, the one
    * a result is added to. */
@@ -692,7 +692,7 @@ const EXPANDED_PROJECTS_KEY = "spex.expandedProjects";
 const DASHBOARD_GROUPS_COLLAPSED_KEY = "spex.dashboardGroupsCollapsed";
 const CAPTAIN_SPLIT_KEY = "spex.captainSplit";
 /** The default share leaves a 1280px window's Captain column wide
- * enough for the built-in machines' drawings to scale into it rather
+ * enough for the default machines' drawings to scale into it rather
  * than scroll (run-view-81); chrome never moves by itself (DR-030), so
  * the default holds whether or not a drawing is up. */
 export const CAPTAIN_SPLIT_DEFAULT = 45;

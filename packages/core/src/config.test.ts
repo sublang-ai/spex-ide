@@ -886,7 +886,7 @@ function placedModules(locations: { id: string; package: string; environment: "p
     id: location.id,
     ...(location.present === false ? { present: false as const }
       : { present: true as const, module: location.module ?? `@sublang/playbook/${location.id}/registry` }),
-    builtin: true,
+    builtin: false,
     package: location.package,
     version: "1.0.0",
     environment: location.environment,

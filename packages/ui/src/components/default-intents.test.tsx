@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// localization-9: a built-in playbook's intent in the reader's language
+// localization-9: a default playbook's intent in the reader's language
 // (localization-4). The intents are read from the installed Playbook's
-// own registry entries — the playbooks the core stages and seeds as
-// the built-in spec package — so a Playbook whose intent moved, or a
-// catalog key that drifted from it by a byte, fails here rather than
-// reading English to a Chinese team. With `zh` resolved, the
+// own registry entries, and those the published packages word
+// otherwise stand here as they were published, so a Playbook whose
+// intent moved, or a catalog key that drifted from it by a byte, fails
+// here rather than reading English to a Chinese team. With `zh` resolved, the
 // slash menu, the project's Playbooks tab under its Global heading
-// (全局) and the Playbooks surface each show a built-in's intent as the
+// (全局) and the Playbooks surface each show a default playbook's intent as the
 // catalog translates that English text, while a team's own playbook
 // keeps its own words — even words the catalog happens to hold for a
 // label of its own (DR-176).
@@ -21,6 +21,7 @@ import { CaptainHome } from "./CaptainHome.js";
 import { PlaybooksSurface } from "./PlaybooksSurface.js";
 import { PlaybooksTab } from "./PlaybooksTab.js";
 import { activateLanguage, i18n } from "../i18n.js";
+import { playbookIntent } from "../lib/playbook-intent.js";
 import { setClientForTests, useAppStore } from "../state/store.js";
 import {
   CONFIG_STATE,
@@ -36,26 +37,34 @@ import {
   specPackage,
 } from "../fixtures/playbooks.js";
 
-/** The built-in spec package's playbooks, in the order it carries them. */
-const BUILTIN_IDS = ["code", "review", "decide", "dev", "branch", "pr", "inspect"] as const;
+const DEFAULT_IDS = ["code", "review", "decide", "dev", "branch", "pr", "inspect"] as const;
 
 /** A team's own playbook. Its intent is a word the catalog holds as a
- * label ("发布"), so the lookup is shown confined to the built-ins'. */
+ * label ("发布"), so the lookup is shown confined to the default playbooks'. */
 const TEAM = { id: "ship", intent: "Publish" };
 
-/** Each built-in's intent as its registry entry in the installed
- * Playbook carries it. */
-let builtinIntents: Record<string, string>;
+/** The intents of `sublang/<id>` 1.0.0 that differ from the installed
+ * Playbook's; the other five are the same. */
+const PUBLISHED: Record<string, string> = {
+  branch: "verify the delivery destination and create a new branch or confirm explicit continuation on the named current branch, preserving local changes",
+  dev: "carry a development request through any needed design decision, verified implementation and review, then merge through a pull request by default unless Boss asks for local work or the repository has no remote",
+};
+
+/** Each default playbook's intent as its registry entry in the
+ * installed Playbook carries it, and as its published package's does. */
+let installedIntents: Record<string, string>;
+let defaultIntents: Record<string, string>;
 
 beforeAll(async () => {
-  builtinIntents = {};
-  for (const id of BUILTIN_IDS) {
+  installedIntents = {};
+  for (const id of DEFAULT_IDS) {
     const module = (await import(/* @vite-ignore */ `@sublang/playbook/${id}/registry`)) as {
       default: { id: string; intent: string };
     };
     expect(module.default.id).toBe(id);
-    builtinIntents[id] = module.default.intent;
+    installedIntents[id] = module.default.intent;
   }
+  defaultIntents = { ...installedIntents, ...PUBLISHED };
 });
 
 afterEach(() => {
@@ -64,10 +73,10 @@ afterEach(() => {
   setClientForTests(undefined);
 });
 
-/** The catalog's Chinese for a built-in's English intent: the message
- * keyed by that exact text, which must exist and must be Chinese. */
-function chinese(id: string): string {
-  const english = builtinIntents[id];
+/** The catalog's Chinese for a default playbook's English intent: the
+ * message keyed by that exact text, which must exist and must be
+ * Chinese. */
+function chinese(id: string, english = defaultIntents[id]): string {
   const translated = i18n._(english);
   expect(translated, `the zh catalog holds /${id}'s intent "${english}"`).not.toBe(english);
   expect(translated).toMatch(/\p{Script=Han}/u);
@@ -75,11 +84,11 @@ function chinese(id: string): string {
 }
 
 function summaries(): PlaybookSummary[] {
-  return [TEAM.id, ...BUILTIN_IDS].map((id) => ({
+  return [TEAM.id, ...DEFAULT_IDS].map((id) => ({
     id,
     from: id === TEAM.id ? "./ship.registry.js" : `@sublang/playbook/${id}/registry`,
     command: id,
-    intent: id === TEAM.id ? TEAM.intent : builtinIntents[id],
+    intent: id === TEAM.id ? TEAM.intent : defaultIntents[id],
     roles: {},
     origin: "own" as const,
   }));
@@ -103,7 +112,12 @@ function renderHome(): void {
 }
 
 describe("localization-4: slash menu discovery", () => {
-  test("with zh resolved a built-in's intent reads Chinese and a team's own reads as given", () => {
+  test("with zh resolved the installed Playbook's own words read Chinese too", () => {
+    activateLanguage("zh");
+    for (const id of DEFAULT_IDS) expect(playbookIntent(installedIntents[id])).toBe(chinese(id, installedIntents[id]));
+  });
+
+  test("with zh resolved a default playbook's intent reads Chinese and a team's own reads as given", () => {
     activateLanguage("zh");
     renderHome();
 
@@ -117,18 +131,18 @@ describe("localization-4: slash menu discovery", () => {
     const menu = screen.getByTestId("slash-menu");
     expect(within(menu).getByText(TEAM.intent)).toBeTruthy();
     expect(within(menu).queryByText("发布")).toBeNull();
-    for (const id of BUILTIN_IDS) {
+    for (const id of DEFAULT_IDS) {
       expect(within(menu).getByText(chinese(id))).toBeTruthy();
-      expect(menu.textContent).not.toContain(builtinIntents[id]);
+      expect(menu.textContent).not.toContain(defaultIntents[id]);
     }
   });
 
-  test("with en resolved a built-in's intent reads as its registry entry gives it", () => {
+  test("with en resolved a default playbook's intent reads as its registry entry gives it", () => {
     renderHome();
     fireEvent.change(screen.getByTestId("start-composer"), { target: { value: "/" } });
     const menu = screen.getByTestId("slash-menu");
-    for (const id of BUILTIN_IDS) {
-      expect(within(menu).getByText(builtinIntents[id])).toBeTruthy();
+    for (const id of DEFAULT_IDS) {
+      expect(within(menu).getByText(defaultIntents[id])).toBeTruthy();
     }
   });
 });
@@ -140,7 +154,7 @@ describe("localization-4: the project's Playbooks tab and the Playbooks surface"
     const lists: CommandResults["environment.playbooks"] = {
       project: [],
       own: [
-        ...BUILTIN_IDS.map((id) => available({ id, intent: builtinIntents[id] })),
+        ...DEFAULT_IDS.map((id) => available({ id, intent: defaultIntents[id] })),
         available({
           id: TEAM.id,
           intent: TEAM.intent,
@@ -160,9 +174,9 @@ describe("localization-4: the project's Playbooks tab and the Playbooks surface"
             ? PROJECT_ENVIRONMENT
             : environment({
                 ...OWN_ENVIRONMENT,
-                requests: { ...OWN_ENVIRONMENT.requests, "me/team-playbooks": { kind: "path", path: "spex-packages/me/team-playbooks" } },
+                requests: { ...Object.fromEntries(DEFAULT_IDS.map((id) => [`sublang/${id}`, { kind: "registry" as const, version: "^1.0.0" }])), "me/team-playbooks": { kind: "path", path: "spex-packages/me/team-playbooks" } },
                 packages: [
-                  ...OWN_ENVIRONMENT.packages,
+                  ...DEFAULT_IDS.map((id) => specPackage({ name: `sublang/${id}` })),
                   specPackage({ name: "me/team-playbooks", version: "0.1.0", source: { kind: "path", detail: "spex-packages/me/team-playbooks" } }),
                 ],
               });
@@ -193,17 +207,17 @@ describe("localization-4: the project's Playbooks tab and the Playbooks surface"
     });
   });
 
-  test("with zh resolved each built-in's card reads its intent in Chinese and the team's as given", async () => {
+  test("with zh resolved each default playbook's card reads its intent in Chinese and the team's as given", async () => {
     activateLanguage("zh");
     render(<PlaybooksTab project={PROJECT} />);
     await vi.waitFor(() => expect(useAppStore.getState().playbookLists).toBeTruthy());
 
-    for (const id of BUILTIN_IDS) {
+    for (const id of DEFAULT_IDS) {
       const card = await screen.findByTestId(`playbook-card-${id}`);
       const intent = within(card).getByText(chinese(id));
       // The tooltip carries the whole intent a truncated row clips.
       expect(intent.getAttribute("title")).toBe(chinese(id));
-      expect(card.textContent).not.toContain(builtinIntents[id]);
+      expect(card.textContent).not.toContain(defaultIntents[id]);
     }
     const team = screen.getByTestId(`playbook-card-${TEAM.id}`);
     expect(within(team).getByText(TEAM.intent).getAttribute("title")).toBe(TEAM.intent);
@@ -211,21 +225,21 @@ describe("localization-4: the project's Playbooks tab and the Playbooks surface"
     // (localization-9, DR-176).
     const global = screen.getByTestId("playbooks-global");
     expect(global.querySelector("h2")!.textContent).toBe("全局");
-    for (const id of [...BUILTIN_IDS, TEAM.id]) {
+    for (const id of [...DEFAULT_IDS, TEAM.id]) {
       expect(global.contains(screen.getByTestId(`playbook-card-${id}`))).toBe(true);
     }
   });
 
-  test("with zh resolved the Playbooks surface reads each built-in's intent in Chinese and the team's as given", async () => {
+  test("with zh resolved the Playbooks surface reads each default playbook's intent in Chinese and the team's as given", async () => {
     activateLanguage("zh");
     render(<PlaybooksSurface />);
     await vi.waitFor(() => expect(useAppStore.getState().playbookLists?.projectId).toBeNull());
-    for (const id of BUILTIN_IDS) {
+    for (const id of DEFAULT_IDS) {
       const card = await screen.findByTestId(`playbook-card-${id}`);
       expect(within(card).getByText(chinese(id)).getAttribute("title")).toBe(chinese(id));
-      expect(card.textContent).not.toContain(builtinIntents[id]);
-      // Beneath the built-in spec package's row.
-      expect(screen.getByTestId("surface-playbooks-sublang/playbooks").contains(card)).toBe(true);
+      expect(card.textContent).not.toContain(defaultIntents[id]);
+      // Beneath its package's row.
+      expect(screen.getByTestId(`surface-playbooks-sublang/${id}`).contains(card)).toBe(true);
     }
     const team = await screen.findByTestId(`playbook-card-${TEAM.id}`);
     expect(within(team).getByText(TEAM.intent).getAttribute("title")).toBe(TEAM.intent);

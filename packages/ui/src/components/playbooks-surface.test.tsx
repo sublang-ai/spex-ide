@@ -7,8 +7,8 @@
 // global environment requests as the Packages tab's row reads it, the
 // playbooks it places beneath it, under a header carrying the registry,
 // the account there and one "Add…", and no project's playbook or name
-// (playbook-library-122); the built-in package an ordinary row with
-// "Update to <shipped>" and Remove, Publish on a path request alone
+// (playbook-library-122); a default playbook's package an
+// ordinary row with Remove, Publish on a path request alone
 // (playbook-library-92, -113); ✎ writing the global entry with each
 // role's tuning, the first edit of a default writing it whole
 // (playbook-library-4, -39); an Add… landing in the global spex.yaml;
@@ -46,13 +46,12 @@ import {
 const commandMock = vi.fn();
 const REGISTRY = "https://spex.example";
 
-/** The global environment: the built-in package at an older release
- * than the app ships, a registry package and a path package in the
- * global records repository. */
+/** The global environment: two default playbooks' packages, another
+ * registry package and a path package in the global records
+ * repository. */
 const GLOBAL: EnvironmentState = environment({
   ...OWN_ENVIRONMENT,
   registry: { origin: REGISTRY, legacy: false },
-  builtinUpdate: { locked: "17.4.1", shipped: "17.8.0" },
   requests: {
     ...OWN_ENVIRONMENT.requests,
     "acme/notes": { kind: "registry", version: "^0.2.0" },
@@ -152,7 +151,7 @@ async function renderSurface(over: Partial<ReturnType<typeof useAppStore.getStat
   seed(over);
   const view = render(<PlaybooksSurface />);
   await vi.waitFor(() => expect(useAppStore.getState().playbookLists?.projectId).toBeNull());
-  await screen.findByTestId("env-package-sublang/playbooks");
+  await screen.findByTestId("env-package-sublang/code");
   return view;
 }
 
@@ -246,7 +245,7 @@ describe("playbook-library-122: the global packages, each with the playbooks it 
     expect(surface.getByTestId("environment-error").textContent).toBe(explanation);
     expect(reset.getAttribute("aria-describedby")).toBe(surface.getByTestId("environment-error").id);
     expect(surface.queryByText(/Replaces all global package requests/)).toBeNull();
-    expect(surface.getAllByRole("button", { name: "Reset to built-in playbooks" })).toEqual([reset]);
+    expect(surface.getAllByRole("button", { name: "Reset to default playbooks" })).toEqual([reset]);
     expect((reset as HTMLButtonElement).disabled).toBe(false);
     expect(surface.queryByTestId("add-open")).toBeNull();
     expect(surface.queryByTestId("drafts-section")).toBeNull();
@@ -272,7 +271,8 @@ describe("playbook-library-122: the global packages, each with the playbooks it 
     // Each package's row reads its name, version, source and what it
     // provides; its playbooks stand beneath it.
     for (const [name, ids] of [
-      ["sublang/playbooks", ["code", "review"]],
+      ["sublang/code", ["code"]],
+      ["sublang/review", ["review"]],
       ["acme/notes", ["note"]],
       ["me/jot", ["jot"]],
     ] as const) {
@@ -280,8 +280,8 @@ describe("playbook-library-122: the global packages, each with the playbooks it 
       const beneath = within(row).getByTestId(`surface-playbooks-${name}`);
       for (const id of ids) expect(beneath.contains(cardOf(id))).toBe(true);
     }
-    expect(screen.getByTestId("env-version-sublang/playbooks").textContent).toBe("17.4.1");
-    expect(screen.getByTestId("env-source-sublang/playbooks").title).toBe("Built in");
+    expect(screen.getByTestId("env-version-sublang/code").textContent).toBe("1.0.0");
+    expect(screen.getByTestId("env-source-sublang/code").title).toBe("From the registry · any 1.x");
     expect(screen.getByTestId("env-provides-acme/notes").textContent).toBe("1 playbook");
     // A playbook card reads as a project's tab lists it.
     expect(within(cardOf("note")).getByTestId("playbook-from-note").textContent).toBe("from acme/notes 0.2.0");
@@ -301,27 +301,22 @@ describe("playbook-library-122: the global packages, each with the playbooks it 
       type === "environment.playbooks" ? new Promise(() => {}) : type === "environment.get" ? environments[String(params?.repository)] : null,
     );
     render(<PlaybooksSurface />);
-    await screen.findByTestId("env-package-sublang/playbooks");
+    await screen.findByTestId("env-package-sublang/code");
     expect(screen.queryByTestId("playbook-card-code")).toBeNull();
   });
 });
 
-describe("playbook-library-92/113: the built-in package is one row among the rest", () => {
-  test("Update to the shipped release, Remove in its overflow; Publish on the path request alone", async () => {
+describe("playbook-library-92/113: a default playbook's package is one row among the rest", () => {
+  test("Remove in its overflow, Publish on the path request alone", async () => {
     await renderSurface();
-    const update = screen.getByTestId("env-update-sublang/playbooks");
-    expect(update.textContent).toBe("Update to 17.8.0");
-    fireEvent.click(update);
-    await vi.waitFor(() => expect(commandMock).toHaveBeenCalledWith("environment.resolve", { repository: OWN_KEY }));
-
-    fireEvent.click(screen.getByTestId("env-more-sublang/playbooks"));
-    expect(screen.getByTestId("env-remove-sublang/playbooks").title).toBe(
-      "Removes sublang/playbooks from spex.yaml and uninstalls it",
+    fireEvent.click(screen.getByTestId("env-more-sublang/code"));
+    expect(screen.getByTestId("env-remove-sublang/code").title).toBe(
+      "Removes sublang/code from spex.yaml and uninstalls it",
     );
-    expect(screen.queryByTestId("env-publish-sublang/playbooks")).toBeNull();
-    fireEvent.click(screen.getByTestId("env-remove-sublang/playbooks"));
+    expect(screen.queryByTestId("env-publish-sublang/code")).toBeNull();
+    fireEvent.click(screen.getByTestId("env-remove-sublang/code"));
     await vi.waitFor(() =>
-      expect(commandMock).toHaveBeenCalledWith("environment.remove", { repository: OWN_KEY, name: "sublang/playbooks" }),
+      expect(commandMock).toHaveBeenCalledWith("environment.remove", { repository: OWN_KEY, name: "sublang/code" }),
     );
 
     fireEvent.click(screen.getByTestId("env-more-me/jot"));
@@ -556,6 +551,9 @@ describe("playbook-library-2: a global entry that fails lists with its failure a
     expect(screen.queryByTestId("playbook-invalid-unresolved")).toBeNull();
     expect(screen.queryByTestId("playbook-remove-unresolved")).toBeNull();
     expect(screen.queryByTestId("environment-reset")).toBeNull();
+    // The Update it points at updates the global environment.
+    fireEvent.click(screen.getByTestId("environment-update"));
+    await vi.waitFor(() => expect(commandMock).toHaveBeenCalledWith("environment.resolve", { repository: OWN_KEY }));
   });
 
   test("on its row, or on a row of its own, Remove deleting it from the global config", async () => {

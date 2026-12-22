@@ -1812,7 +1812,7 @@ export function packageRow(section: Locator, name: string): Locator {
 
 /** A package row's source glyph, whose tooltip names where the package
  * comes from: "From the registry · <range>", "From folder <path>",
- * "From Git <repository> at <rev>" or "Built in" (playbook-library-92). */
+ * or "From Git <repository> at <rev>" (playbook-library-92). */
 export function packageSource(row: Locator, name: string): Locator {
   return row.getByTestId(`env-source-${name}`);
 }

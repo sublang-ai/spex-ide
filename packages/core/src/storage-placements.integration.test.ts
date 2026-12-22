@@ -738,7 +738,7 @@ test("storage-39, storage-36, storage-34, storage-1, storage-31, storage-6, stor
   // global records repository there. That join and the project's join
   // each write the same placement file bytes as the first home
   // (storage-36, space-63). The home is made with the first's origin, as
-  // the first home was, so its global environment locks the built-in
+  // the first home was, so its global environment locks the default playbooks
   // at the same registry and its sign-in's join asks no choice (space-59).
   const other = await startHome("end-to-end-other", { host: first, project: false });
   t.after(() => other.stop());

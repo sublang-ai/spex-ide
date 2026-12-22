@@ -854,6 +854,8 @@ Wherever the run view names a playbook step or a traced call’s outcome [[run-v
 | decideThenCode | chose /decide, then /code |
 | codeViaPullRequest | chose /code with a pull request |
 | decideThenCodeViaPullRequest | chose /decide, then /code with a pull request |
+| newBranch | proposed a new branch |
+| continueBranch | chose to continue the branch |
 | branched | created the branch |
 | refused | refused |
 | opened | opened the pull request |
@@ -1220,6 +1222,7 @@ Where synthetic trace streams pose what a recording cannot, the test suite shall
 | review follows up within one call before accepting `readyWithFindings`, then visits the step again | in both languages the two exchanges keep separate lines in the same round, the next visit reads as round 2 [[run-view-186](#run-view-186)], and only the exchange that earned the outcome shows "ready with findings" and the short evaluated revision [[run-view-183](#run-view-183)] [[run-view-188](#run-view-188)] |
 | pr calls `openPullRequest` with `opened` or `reportedMerged`, each with and without `publishedHead`, or accepts `notPublished` with that field present | in both languages only `opened` and `reportedMerged` lines with the supplied field name the short published revision, and `reportedMerged` reads "reported the pull request merged" [[run-view-183](#run-view-183)] [[run-view-188](#run-view-188)] |
 | pr calls `diagnoseChecks` with outcomes `actionable`, `blocked`, `waitAgain` and `reportedMerged` in separate runs, including a stray `publishedHead` on `reportedMerged` | in both languages "Diagnose failed checks" returns "identified a fix", "reported a blocker", "recommended waiting" and "reported the pull request merged" respectively, with no revision [[run-view-188](#run-view-188)] |
+| branch calls `createBranch` with outcomes `newBranch` and `continueBranch` in separate runs, each with `baseRevision` | in both languages the lines read "proposed a new branch" and "chose to continue the branch" with the short base revision [[run-view-188](#run-view-188)] |
 | review walks its first step twice | each round's return line takes its own round's outcome, and the reviewer's lane names the second call's step with "round 2" [[run-view-186](#run-view-186)] |
 | two branches start and end apart | each branch's line takes its own step's outcome, a sibling's later call cutting off neither |
 | one transition accepts two outcomes, another run's record and the state telemetry between them | both lines read their outcome's words and neither names a commit |

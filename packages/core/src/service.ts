@@ -3866,9 +3866,8 @@ export class CoreService {
           } catch { entry = undefined; }
         }
         const resolution = lock?.packages[location.package];
-        const source: PlaybookAvailability["source"] = location.builtin ? "builtin"
-          : resolution && isPathSource(resolution.source) ? "path"
-            : resolution && isGitSource(resolution.source) ? "git" : "registry";
+        const source: PlaybookAvailability["source"] = resolution && isPathSource(resolution.source) ? "path"
+          : resolution && isGitSource(resolution.source) ? "git" : "registry";
         const running = composed?.playbooks.find((playbook) => playbook.id === location.id);
         const shown = summary?.playbooks.find((playbook) => playbook.id === location.id);
         const aside = running ? undefined : composed?.standsAside.find((standing) => standing.playbook === location.id && (standing.package === undefined || standing.package === location.package));

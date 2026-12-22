@@ -64,15 +64,15 @@ const READY: ReadinessEntry[] = [
   },
 ];
 
-// Read the shipped registry independently of the UI's translation table.
-const builtinIntents: Record<string, string> = {};
+// Read the installed Playbook's registry independently of the UI's translation table.
+const defaultIntents: Record<string, string> = {};
 beforeAll(async () => {
   for (const id of ["code", "review", "inspect"]) {
     const module = (await import(/* @vite-ignore */ `@sublang/playbook/${id}/registry`)) as {
       default: { id: string; intent: string };
     };
     expect(module.default.id).toBe(id);
-    builtinIntents[id] = module.default.intent;
+    defaultIntents[id] = module.default.intent;
   }
 });
 
@@ -245,14 +245,14 @@ describe("RUN-29: captain home structure and one-motion start", () => {
   test("a quiet preview explains only configured playbooks without another command control", () => {
     const inspect: PlaybookSummary = {
       id: "inspect", from: "@sublang/playbook/inspect/registry", command: "inspect",
-      intent: builtinIntents.inspect,
+      intent: defaultIntents.inspect,
       roles: {},
       origin: "own",
     };
     renderHome({ playbooks: [
-      { ...PLAYBOOKS[1], intent: builtinIntents.review },
+      { ...PLAYBOOKS[1], intent: defaultIntents.review },
       inspect,
-      { ...PLAYBOOKS[0], intent: builtinIntents.code },
+      { ...PLAYBOOKS[0], intent: defaultIntents.code },
     ] });
     const preview = screen.getByTestId("playbook-preview");
     expect(preview.textContent).toContain("a workflow written in plain language");
@@ -267,7 +267,7 @@ describe("RUN-29: captain home structure and one-motion start", () => {
     expect(preview.textContent).toContain("build and review step by step");
     expect(preview.textContent).toContain("review committed changes");
     for (const command of ["code", "review"]) {
-      expect(within(preview).getByTitle(builtinIntents[command])).toBeTruthy();
+      expect(within(preview).getByTitle(defaultIntents[command])).toBeTruthy();
     }
     expect(preview.querySelector("code")?.className).toBe(hint.querySelector("code")?.className);
   });
@@ -276,7 +276,7 @@ describe("RUN-29: captain home structure and one-motion start", () => {
     activateLanguage("zh");
     try {
       renderHome({ playbooks: PLAYBOOKS.map((playbook) => ({
-        ...playbook, intent: builtinIntents[playbook.command],
+        ...playbook, intent: defaultIntents[playbook.command],
       })) });
       const preview = screen.getByTestId("playbook-preview");
       for (const phrase of ["build and review step by step", "review committed changes"]) {
@@ -284,8 +284,8 @@ describe("RUN-29: captain home structure and one-motion start", () => {
         expect(within(preview).getByText(i18n._(phrase))).toBeTruthy();
       }
       for (const command of ["code", "review"]) {
-        const translated = i18n._(builtinIntents[command]);
-        expect(translated).not.toBe(builtinIntents[command]);
+        const translated = i18n._(defaultIntents[command]);
+        expect(translated).not.toBe(defaultIntents[command]);
         expect(within(preview).getByTitle(translated)).toBeTruthy();
       }
     } finally {
@@ -293,7 +293,7 @@ describe("RUN-29: captain home structure and one-motion start", () => {
     }
   });
 
-  test("custom playbooks using built-in command names keep their own intents", () => {
+  test("custom playbooks using default command names keep their own intents", () => {
     renderHome();
     const preview = screen.getByTestId("playbook-preview");
     for (const playbook of PLAYBOOKS) {
@@ -303,13 +303,13 @@ describe("RUN-29: captain home structure and one-motion start", () => {
     expect(preview.textContent).not.toContain("review committed changes");
   });
 
-  test("built-in intents under other commands keep their full text", () => {
+  test("default intents under other commands keep their full text", () => {
     renderHome({ playbooks: PLAYBOOKS.map((playbook) => ({
-      ...playbook, command: `custom-${playbook.command}`, intent: builtinIntents[playbook.command],
+      ...playbook, command: `custom-${playbook.command}`, intent: defaultIntents[playbook.command],
     })) });
     const preview = screen.getByTestId("playbook-preview");
     for (const command of ["code", "review"]) {
-      expect(within(preview).getByText(builtinIntents[command])).toBeTruthy();
+      expect(within(preview).getByText(defaultIntents[command])).toBeTruthy();
     }
   });
 

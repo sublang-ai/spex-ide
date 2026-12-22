@@ -8,7 +8,7 @@
 // prefilled in the precedence the Boss's own edits, then the agent's
 // latest proposal, then derived defaults. A role's row offers the
 // roster and a new lane `dev.<role>` carrying the session's agent
-// block, editable in place as a built-in's is; a proposal that names a
+// block, editable in place as a listed playbook's is; a proposal that names a
 // role the entry lacks is shown as a mismatch with the derived roles
 // authoritative. Nothing is written until Add, and no caption explains
 // the write; a held Add says what it waits for in its tooltip. Beneath

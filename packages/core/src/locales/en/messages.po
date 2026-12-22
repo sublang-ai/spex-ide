@@ -1280,8 +1280,8 @@ msgstr "Could not refresh Space projects; try again"
 
 #. The global reset failed before installation. The cause comes from the library or filesystem.
 #: src/environments.ts
-msgid "Could not reset to built-in playbooks: {cause}"
-msgstr "Could not reset to built-in playbooks: {cause}"
+msgid "Could not reset to default playbooks: {cause}"
+msgstr "Could not reset to default playbooks: {cause}"
 
 #. Storage diagnostic; Delete is the control's own name on the draft's row
 #: src/authoring.ts
@@ -3326,8 +3326,8 @@ msgstr "Your global packages' folder is not on this computer"
 
 #. Shown on every page and as the reason a session cannot start. Quote the button's label and the Playbooks page's name as the interface shows them.
 #: src/environments.ts
-msgid "Your global playbooks were set up by an earlier version of Spex. “Reset to built-in playbooks” on the Playbooks page restores the built-in playbooks and replaces every other global package request."
-msgstr "Your global playbooks were set up by an earlier version of Spex. “Reset to built-in playbooks” on the Playbooks page restores the built-in playbooks and replaces every other global package request."
+msgid "Your global playbooks were set up by an earlier version of Spex. “Reset to default playbooks” on the Playbooks page restores the default playbooks and replaces every other global package request."
+msgstr "Your global playbooks were set up by an earlier version of Spex. “Reset to default playbooks” on the Playbooks page restores the default playbooks and replaces every other global package request."
 
 #. Guidance under a send the Space refused twice because its records moved meanwhile
 #: src/space.ts

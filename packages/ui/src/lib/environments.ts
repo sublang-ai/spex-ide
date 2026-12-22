@@ -3,9 +3,10 @@
 
 // The Packages and Playbooks pages' reading of environments (DR-104,
 // DR-176): your personal spex repository, the global environment's
-// place, where a publish goes, the words for sources, version requirements, Add, what a package
-// provides and the core's busy states, the built-in package, lists joined
-// in the reader's language, and the two name rules the tabs check in place.
+// place, where a publish goes, the words for sources, version
+// requirements, Add, what a package provides and the core's busy states,
+// lists joined in the reader's language, and the two name rules the
+// tabs check in place.
 // Pure functions; the components render them. Every phrase is read when
 // called, never at module load (localization-4).
 
@@ -82,17 +83,6 @@ export function busyWord(busy: EnvironmentState["busy"]): string | undefined {
     default:
       return undefined;
   }
-}
-
-/** The built-in spec package the app ships (environments-11): one row
- * among the rest, its source reading "Built in" and a newer release the
- * app ships reading "Update to <shipped>" on it (playbook-library-92). */
-export const BUILTIN_PACKAGE = "sublang/playbooks";
-
-/** Whether a package of the environment is the built-in one: the name
- * the app seeds it by, or a lock naming the app as its source. */
-export function isBuiltinPackage(name: string, pkg: EnvironmentPackage | undefined): boolean {
-  return name === BUILTIN_PACKAGE || pkg?.source.kind === "builtin";
 }
 
 /** A `major.minor.patch` version's three numbers, or undefined. */
@@ -205,9 +195,6 @@ export function sourceTooltip(
   pkg: EnvironmentPackage | undefined,
   request: EnvironmentRequestSummary | undefined,
 ): string {
-  if (pkg?.source.kind === "builtin") {
-    return i18n._({ id: "Built in", comment: "the tooltip of a package's source glyph: the app ships it" });
-  }
   if (request?.kind === "registry") {
     return i18n._({
       id: "From the registry · {range}",

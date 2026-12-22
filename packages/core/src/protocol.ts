@@ -372,7 +372,7 @@ export type ConfigState =
       reseeded?: boolean;
       missingPlayers?: MissingPlayer[];
       /** Why the global environment offers no playbook and how to
-       * restore the built-in ones, in the home's language, while an
+       * restore the default ones, in the home's language, while an
        * earlier version's global inputs can be reset (environments-9). */
       globalReset?: string;
       /** Global configuration only (core-service-45): the digest of
@@ -457,11 +457,6 @@ export interface EnvironmentState {
    * folder this device does not hold (environments-14,
    * environments-26). */
   committed?: boolean | null;
-  /** The built-in spec package this app ships, where the lock selects an
-   * older release and the requirement `spex.yaml` requests it at admits
-   * the shipped one; absent otherwise. The lock stays until the reader
-   * resolves again (environments-11). */
-  builtinUpdate?: { shipped: string; locked: string };
   /** What the core's last export of this environment left out, where
    * that export went into the working folder now paired; absent where it
    * wrote everything or went into another folder (environments-14): each skill a folder
@@ -484,7 +479,7 @@ export type EnvironmentRequestSummary = Readonly<(
 export interface EnvironmentPackage {
   name: string;
   version: string | null;
-  source: { kind: "registry" | "path" | "git" | "builtin"; detail: string };
+  source: { kind: "registry" | "path" | "git"; detail: string };
   direct: boolean;
   requiredBy: string[];
   artifacts: {
@@ -544,7 +539,7 @@ export interface PlaybookAvailability {
   roles: string[];
   package: string;
   version: string;
-  source: "registry" | "path" | "git" | "builtin";
+  source: "registry" | "path" | "git";
   /** The spex repository whose environment places it. */
   repository: string;
   /** It composes: a session there runs it (core-service-2). */

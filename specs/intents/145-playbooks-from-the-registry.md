@@ -7,8 +7,8 @@
 
 Planned on `rsi/base-registry-playbooks` (2026-12-22), which started at `d98b49a9`.
 The decision in `f63adbad`, its review fixes through `4d44f594` and its correction as [DR-271](../decisions/271-playbooks-come-from-the-registry.md) are in scope.
-Tasks 1–7 and the merge of `main` through `252c1f54` are complete.
-Tasks 8 and 9 are open.
+Tasks 1–8 and the merge of `main` through `252c1f54` are complete.
+Task 9 is open.
 The seven packages are published at 1.0.0.
 Work stays local: no push or pull request.
 No issue is related.
@@ -21,8 +21,8 @@ Leave Captain as it is, and every dependency at the version `main` has.
 
 ## Deliverables
 
-- [ ] A new home requests the seven and installs them from the registry. They are then listed, updated, removed and added again as any package is (tasks 5 and 8).
-- [ ] The build neither stages nor ships `sublang/playbooks`, the code that existed only for it is gone, and no playbook is installed from `@sublang/playbook` (tasks 5 and 8).
+- [x] A new home requests the seven and installs them from the registry. They are then listed, updated, removed and added again as any package is (tasks 5 and 8).
+- [x] The build neither stages nor ships `sublang/playbooks`, the code that existed only for it is gone, and no playbook is installed from `@sublang/playbook` (tasks 5 and 8).
 - [x] The seven run once installed, under one compatibility rule for every module (tasks 1 and 5).
 - [x] An existing home moves to the seven with its role bindings and other packages intact, ending no conversation in use (task 6).
 - [x] With the registry unreachable, the IDE opens, says what is missing and installs once the registry answers (tasks 2, 4 and 7).
@@ -275,3 +275,24 @@ On Node 25.8.0, with the final build and the guard loaded:
 - `npm test -w packages/ui` passed all 74 tests of `packages-tab` and `playbooks-surface`.
 - The server's integration tests and `scripts/smoke.test.mjs` passed all 16 tests.
 - The 17 journeys of `registry-unreachable`, `first-run`, `playbooks-surface`, `known-package`, `playbook-reset`, `independent-registry` and `library` passed.
+
+### Task 8 results
+
+The seven now read as any other package: from the registry, with their version and Remove.
+The built-in source, its label, “Update to” and the state field behind it are gone from the protocol and the interface.
+The reset reads “Reset to default playbooks” on its button, in the explanation every surface gives and in its failure, in English and Chinese.
+The `/review` hint goes by the packages `sublang/code` and `sublang/decide`.
+
+The published 1.0.0 packages were read from the registry, their checksums matching its index, and compared with Playbook 21.0.0 and the tables.
+Two intents differ, those of `sublang/branch` and `sublang/dev`, and both are added beside the existing ones.
+BRANCH's call now returns `newBranch` or `continueBranch`, whose words are added to the table and to `run-view-188`.
+The other packages' intents, player steps and outcomes match the tables.
+
+The unreleased changelog entries still name the old reset and state field, and task 9 corrects them.
+
+On Node 25.8.0, with the final build and the guard loaded:
+
+- `npm run prepush` passed, and lint reported only the existing `core-service-41` warning.
+- `npm test -w packages/ui` passed all 375 tests of `packages-tab`, `playbooks-surface`, `playbooks-tab`, `default-intents`, `authoring-workspace`, `captain-home`, `step-calls`, `applet-tab`, `registration-defaults` and `settings-surface`.
+- In `packages/core`, `scripts/run-tests.cjs` passed all 100 tests of `config`, `environment.integration`, `environments.integration`, `playbook-replacement.integration` and `registry.integration`.
+- The 23 journeys of `playbook-reset`, `library`, `playbooks-surface`, `known-package`, `registry-unreachable`, `first-run`, `dispatch`, `language` and `provides` passed.

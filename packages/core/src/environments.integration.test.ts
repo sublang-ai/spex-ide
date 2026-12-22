@@ -415,8 +415,8 @@ test("playbook-library-130: a stale project lock cannot substitute a global play
 });
 
 /** The reset explanation as every surface gives it (environments-9). */
-const RESET_EXPLANATION = "Your global playbooks were set up by an earlier version of Spex. “Reset to built-in playbooks” on the Playbooks page restores the built-in playbooks and replaces every other global package request.";
-const RESET_EXPLANATION_ZH = "你的全局规程由早期版本的 Spex 设置。“规程”页面上的“重置为内置规程”会恢复内置规程，并替换其他所有全局规约包请求。";
+const RESET_EXPLANATION = "Your global playbooks were set up by an earlier version of Spex. “Reset to default playbooks” on the Playbooks page restores the default playbooks and replaces every other global package request.";
+const RESET_EXPLANATION_ZH = "你的全局规程由早期版本的 Spex 设置。“规程”页面上的“重置为默认规程”会恢复默认规程，并替换其他所有全局规约包请求。";
 
 /** The explanation the valid global config state carries, if any. */
 async function globalReset(core: Core): Promise<string | undefined> {

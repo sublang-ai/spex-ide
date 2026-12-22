@@ -451,7 +451,7 @@ const returnState = () => screen.getAllByTestId(/^return-line-/).map((line) => [
 
 // The trace id pairs one start with one finish. Playbook 21 also records
 // the logical call and, for governed exchanges, a distinct effect boundary.
-function exchange(seq: number, playbook: "review" | "pr", stateId: string, index: number, finalText: string, call?: string) {
+function exchange(seq: number, playbook: "review" | "pr" | "branch", stateId: string, index: number, finalText: string, call?: string) {
   const roleId = playbook === "review" ? "reviewer" : "coder";
   const playerId = `dev.${roleId}`;
   const callId = `player-${index}`;
@@ -540,6 +540,20 @@ describe.each(["en", "zh"] as const)("run-view-192: recorded REVIEW and PR outco
     expect(texts(/^call-label-/)).toEqual([`pr › ${label}`]);
     expect(returnState()).toEqual([["return-line-dev.coder", "accepted", `← coder ${zh ? cn : en}`]]);
     expect(texts(/^return-identity$/)).toEqual(identities);
+  });
+
+  test.each([
+    ["newBranch", "checkNewBranch", "proposed a new branch", "已提议新分支"],
+    ["continueBranch", "checkContinuation", "chose to continue the branch", "选择继续使用现有分支"],
+  ] as const)("BRANCH %s", (guard, target, en, cn) => {
+    mount([
+      rec(1, { type: "turn_started", turn: { id: 1, prompt: "/branch" } }),
+      ...exchange(2, "branch", "createBranch", 1, "Done.", call),
+      moved(6, "r", "branch", "createBranch", target, { guard, branch: "issue-7-add-page", baseRevision: revision }),
+      accepted(7, "r", "branch", "createBranch", guard, target), emitted(8, "r", "branch"),
+    ]);
+    expect(returnState()).toEqual([["return-line-dev.coder", "accepted", `← coder ${zh ? cn : en}`]]);
+    expect(texts(/^return-identity$/)).toEqual(["d251f80"]);
   });
 });
 

@@ -80,7 +80,7 @@ test("space-37: a working folder added pairs with a local-only spex repository w
   assert.equal(row.sync.phase, "idle");
   // Its clone begins on `spex` with one commit of the managed rules and
   // project.json, under the fallback identity, its environment
-  // requesting the built-in spec package at the working folder's root,
+  // requesting nothing, at the working folder's root,
   // never in the clone (space-32, storage-17, storage-6,
   // environments-26).
   assert.equal(git(clone, "symbolic-ref", "--short", "HEAD"), "spex");

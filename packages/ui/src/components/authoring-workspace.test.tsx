@@ -109,7 +109,7 @@ function projectPlaybook(over: Parameters<typeof available>[0]): ReturnType<type
 }
 
 /** What the environments place: the project's own `code` playbook, its
- * entry written there, and the built-in `review` both environments
+ * entry written there, and the default `review` both environments
  * place, listed once under Global on its default binding. */
 function playbookLists(extra: ReturnType<typeof available>[] = []): CommandResults["environment.playbooks"] {
   return {
@@ -525,8 +525,8 @@ describe("playbook-library-51: New playbook asks for the id", () => {
     );
     fireEvent.change(input, { target: { value: "review" } });
     fireEvent.click(screen.getByTestId("new-playbook-button"));
-    // A built-in's id is a playbook of its package as any other's.
-    expect(screen.getByTestId("new-playbook-error").textContent).toBe("review is already a playbook of sublang/playbooks");
+    // So is a default playbook's.
+    expect(screen.getByTestId("new-playbook-error").textContent).toBe("review is already a playbook of sublang/review");
     expect(commandMock).not.toHaveBeenCalledWith("draft.create", expect.anything());
   });
 

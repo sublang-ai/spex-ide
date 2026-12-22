@@ -3,7 +3,7 @@
 
 // Slash menu (RUN-27): typing "/" at the start of a composer lists
 // the configured playbooks filtered by prefix, with intents as
-// hints, a built-in's in the reader's language (localization-4).
+// hints, a default playbook's in the reader's language (localization-4).
 // Parents own the keyboard state; this module provides the matching
 // logic and the list rendering.
 

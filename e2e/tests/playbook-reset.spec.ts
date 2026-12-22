@@ -25,7 +25,7 @@ test("playbook-library-130: explicitly reset an earlier global environment", asy
 
   await open(page, app);
   // The home opens on the explanation, which leads to the reset.
-  const explanation = "Your global playbooks were set up by an earlier version of Spex. “Reset to built-in playbooks” on the Playbooks page restores the built-in playbooks and replaces every other global package request.";
+  const explanation = "Your global playbooks were set up by an earlier version of Spex. “Reset to default playbooks” on the Playbooks page restores the default playbooks and replaces every other global package request.";
   const band = page.getByTestId("global-reset-banner");
   await expect(band).toContainText(explanation);
   await band.getByRole("button", { name: "Open Playbooks", exact: true }).click();
@@ -34,7 +34,7 @@ test("playbook-library-130: explicitly reset an earlier global environment", asy
   await expect(band).toHaveCount(0);
   await expect(surface.getByTestId("environment-error")).toHaveText(explanation);
   await expect(surface.getByTestId("registry-account")).toHaveCount(0);
-  const reset = surface.getByRole("button", { name: "Reset to built-in playbooks", exact: true });
+  const reset = surface.getByRole("button", { name: "Reset to default playbooks", exact: true });
   await expect(reset).toHaveCount(1);
   await expect(reset).toHaveAccessibleDescription(explanation);
   await expect(surface.getByTestId("add-open")).toHaveCount(0);

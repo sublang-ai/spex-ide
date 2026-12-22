@@ -79,7 +79,7 @@ const CODE_GLOBAL = available({
   },
 });
 
-/** `review`, a built-in no entry binds: its host on `dev.host`. */
+/** `review`, a default playbook no entry binds: its host on `dev.host`. */
 const REVIEW_DEFAULT = available({ id: "review", intent: "review of committed phases", roles: ["host"] });
 
 /** `triage`, placed by the project's environment alone, on its default
@@ -221,10 +221,8 @@ describe("playbook-library-1: what runs in the project, under the project's name
     expect(triage.textContent).toContain("/triage");
     expect(within(triage).getByTestId("playbook-from-triage").textContent).toBe("from acme/triage 1.2.3");
     expect(triage.textContent).toContain("sort incoming issues");
-    // The built-in package's playbooks read as any other's (playbook-library-29).
-    expect(within(cardOf("review")).getByTestId("playbook-from-review").textContent).toBe("from sublang/playbooks 17.4.1");
-    // Its tooltip names its folder alone: "built in" names a source only
-    // on the Packages tab's glyph (DR-176).
+    // A default playbook reads as any other (playbook-library-29).
+    expect(within(cardOf("review")).getByTestId("playbook-from-review").textContent).toBe("from sublang/review 1.0.0");
     expect(within(cardOf("review")).getByTestId("playbook-from-review").title).toBe("From the registry");
     // Its roles and the players they run on: the default dev.<role>.
     expect(within(lineOf("triage", "triager")).getByTestId("role-binding-triage-triager").title).toContain("dev.triager");
@@ -784,22 +782,23 @@ describe("playbook-library-89/90: packaged work names its required review", () =
     expect(edits()).toEqual([]);
   });
 
-  test("another spec package's same ids and unrelated built-ins receive no hint", async () => {
+  test.each(["en", "zh"] as const)("another spec package's same ids and the other default playbooks receive no hint (%s)", async (language) => {
+    activateLanguage(language);
     await renderTab({
       project: [],
       own: [
         configured("code", { package: "acme/flows", source: "registry" }),
         configured("decide", { package: "acme/flows", source: "path" }),
-        configured("inspect"),
+        ...["inspect", "dev", "branch", "pr"].map((id) => configured(id)),
       ],
     });
     expect(screen.queryByTestId("review-required-hint-code")).toBeNull();
     expect(screen.queryByTestId("review-required-hint-decide")).toBeNull();
-    expect(screen.queryByTestId("review-required-hint-inspect")).toBeNull();
+    expect(screen.queryByTestId(/^review-required-hint-/)).toBeNull();
   });
 });
 
-describe("playbook-library-48/49: dev names the delivery built-ins it lacks", () => {
+describe("playbook-library-48/49: dev names the delivery playbooks it lacks", () => {
   test.each(["en", "zh"] as const)("dev without branch or pr carries the hint naming both (%s)", async (language) => {
     activateLanguage(language);
     await renderTab({ project: [], own: [configured("dev", { intent: "plan a development request" })] });

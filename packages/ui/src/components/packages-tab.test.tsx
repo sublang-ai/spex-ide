@@ -6,8 +6,8 @@
 // the real store, against a stand-in client answering as the core does —
 // its registry chooser, the account there and one "Add…"; each row's
 // name, version, source glyph, what it provides and its standing, the
-// required package under the one requiring it; the built-in spec package
-// an ordinary row with Remove and "Update to <shipped>"; the chips with
+// required package under the one requiring it; a default
+// playbook's package an ordinary row with Remove; the chips with
 // Update and Place skills again; Remove in the overflow; a row expanding
 // to what its release provides, a support artifact unlisted, a
 // playbook's line reading its command with no act, the spec's line
@@ -114,7 +114,7 @@ async function renderBoth(over: Partial<ReturnType<typeof useAppStore.getState>>
     </>,
   );
   await screen.findByTestId("env-package-acme/triage");
-  await vi.waitFor(() => globalSection().getByTestId("env-package-sublang/playbooks"));
+  await vi.waitFor(() => globalSection().getByTestId("env-package-sublang/code"));
   return view;
 }
 
@@ -259,7 +259,7 @@ describe("playbook-library-94: each heading and its rows", () => {
     // No playbook stands here: they are the Playbooks tab's (DR-176).
     expect(screen.queryByTestId(/^playbook-card-/)).toBeNull();
     // [playbook-library-26] no retired word, the rows opened too.
-    for (const name of ["acme/triage", "sublang/playbooks"]) {
+    for (const name of ["acme/triage", "sublang/code"]) {
       fireEvent.click(projectSection().getByRole("button", { name: `What ${name} provides` }));
     }
     expect(tab.textContent).not.toMatch(/Enable|Disable|Personal|built in/);
@@ -277,7 +277,7 @@ describe("playbook-library-94: each heading and its rows", () => {
     seed();
     render(<EnvironmentSection repository={OWN_KEY} />);
     // [playbook-library-122] read for the global environment alone.
-    const builtin = await globalSection().findByTestId("env-package-sublang/playbooks");
+    const code = await globalSection().findByTestId("env-package-sublang/code");
     expect(commandMock).toHaveBeenCalledWith("environment.get", { repository: OWN_KEY });
     expect(commandMock).not.toHaveBeenCalledWith("environment.get", { repository: PROJECT_ID });
     // The surface's own header.
@@ -295,22 +295,22 @@ describe("playbook-library-94: each heading and its rows", () => {
     expect(globalSection().getByTestId("registry-chooser").textContent).toBe("Registry: Spex Example");
     expect(globalSection().getByTestId("registry-login").textContent).toBe("@me");
     expect(globalSection().getAllByTestId("add-open").map((control) => control.textContent)).toEqual(["Add…"]);
-    // [playbook-library-92] the built-in package as an ordinary row with
-    // Remove; [playbook-library-113] a path request's overflow offers
+    // [playbook-library-92] a default playbook's package as an ordinary
+    // row with Remove; [playbook-library-113] a path request's overflow offers
     // Publish, a registry request's none.
-    expect(within(builtin).getByTestId("env-source-sublang/playbooks").title).toBe("Built in");
-    fireEvent.click(globalSection().getByTestId("env-more-sublang/playbooks"));
-    expect(globalSection().getByTestId("env-remove-sublang/playbooks").title).toBe(
-      "Removes sublang/playbooks from spex.yaml and uninstalls it",
+    expect(within(code).getByTestId("env-source-sublang/code").title).toBe("From the registry · any 1.x");
+    fireEvent.click(globalSection().getByTestId("env-more-sublang/code"));
+    expect(globalSection().getByTestId("env-remove-sublang/code").title).toBe(
+      "Removes sublang/code from spex.yaml and uninstalls it",
     );
-    expect(globalSection().queryByTestId("env-publish-sublang/playbooks")).toBeNull();
+    expect(globalSection().queryByTestId("env-publish-sublang/code")).toBeNull();
     fireEvent.keyDown(window, { key: "Escape" });
     fireEvent.click(globalSection().getByTestId("env-more-me/notes"));
     expect(globalSection().getByTestId("env-publish-me/notes").textContent).toBe("Publish");
     expect(globalSection().getByTestId("env-remove-me/notes")).toBeTruthy();
   });
 
-  test("a row reads its name, version, source glyph, what it provides and its standing; a required package stands under its requirer; the built-in package is a row as any other", async () => {
+  test("a row reads its name, version, source glyph, what it provides and its standing; a required package stands under its requirer; a default playbook's package is a row as any other", async () => {
     await renderTab();
     // [playbook-library-92] a package spex.yaml names.
     const triage = projectSection().getByTestId("env-package-acme/triage");
@@ -343,18 +343,14 @@ describe("playbook-library-94: each heading and its rows", () => {
     fireEvent.click(within(tools).getByTestId("env-install-acme/local-tools"));
     await vi.waitFor(() => expect(commandMock).toHaveBeenCalledWith("environment.install", { repository: PROJECT_ID }));
 
-    // [playbook-library-92] the built-in spec package: a row as any
-    // other, its source's name in its glyph's tooltip, Remove in its
-    // overflow, no Update to while the app ships no newer release.
-    const builtin = projectSection().getByTestId("env-package-sublang/playbooks");
-    expect(within(builtin).getByTestId("env-version-sublang/playbooks").textContent).toBe("17.4.1");
-    expect(within(builtin).getByTestId("env-source-sublang/playbooks").title).toBe("Built in");
-    expect(within(builtin).getByTestId("env-provides-sublang/playbooks").textContent).toBe("1 playbook");
-    expect(within(builtin).getByTestId("env-installed-sublang/playbooks").textContent).toBe("Installed");
-    expect(within(builtin).queryByTestId("env-update-sublang/playbooks")).toBeNull();
-    expect(within(builtin).getByTestId("env-more-sublang/playbooks")).toBeTruthy();
-    expect(screen.queryByTestId("environment-builtin")).toBeNull();
-    expect(builtin.textContent).not.toContain("built in");
+    // [playbook-library-92] a default playbook's package: a row as any
+    // other, with Remove in its overflow.
+    const code = projectSection().getByTestId("env-package-sublang/code");
+    expect(within(code).getByTestId("env-version-sublang/code").textContent).toBe("1.0.0");
+    expect(within(code).getByTestId("env-source-sublang/code").title).toBe("From the registry · any 1.x");
+    expect(within(code).getByTestId("env-provides-sublang/code").textContent).toBe("1 playbook");
+    expect(within(code).getByTestId("env-installed-sublang/code").textContent).toBe("Installed");
+    expect(within(code).getByTestId("env-more-sublang/code")).toBeTruthy();
   });
 
   test("a package spex.yaml names without a version yet reads a dash and Not installed; refused for want of a sign-in, Not installed · private with Sign in", async () => {
@@ -489,29 +485,6 @@ describe("playbook-library-94: the chips", () => {
     expect(projectSection().queryByTestId("environment-update")).toBeNull();
   });
 
-  test("a newer built-in release reads on the built-in package's row as Update to, which updates; a state naming none drops it", async () => {
-    environments[PROJECT_ID] = { ...environments[PROJECT_ID]!, builtinUpdate: { shipped: "17.8.0", locked: "17.4.1" } };
-    environments[OWN_KEY] = { ...environments[OWN_KEY]!, builtinUpdate: { shipped: "17.8.0", locked: "17.4.1" } };
-    await renderBoth();
-    const row = projectSection().getByTestId("env-package-sublang/playbooks");
-    expect(within(row).getByTestId("env-version-sublang/playbooks").textContent).toBe("17.4.1");
-    // [playbook-library-92] the row's standing act; no other row has one.
-    const updateTo = within(row).getByTestId("env-update-sublang/playbooks");
-    expect(updateTo.textContent).toBe("Update to 17.8.0");
-    expect(updateTo.title).toBe("Installs the newest versions spex.yaml allows");
-    expect(projectSection().queryByTestId("env-update-acme/triage")).toBeNull();
-    fireEvent.click(updateTo);
-    await vi.waitFor(() => expect(commandMock).toHaveBeenCalledWith("environment.resolve", { repository: PROJECT_ID }));
-    expect(commandMock).not.toHaveBeenCalledWith("environment.install", expect.anything());
-    expect(commandMock).not.toHaveBeenCalledWith("environment.resolve", { repository: OWN_KEY });
-    update(PROJECT_ID, { ...PROJECT_ENVIRONMENT, registry: { origin: REGISTRY, legacy: false } });
-    expect(within(row).queryByTestId("env-update-sublang/playbooks")).toBeNull();
-    // [playbook-library-122] the global built-in's Update to updates the
-    // global environment.
-    fireEvent.click(globalSection().getByTestId("env-update-sublang/playbooks"));
-    await vi.waitFor(() => expect(commandMock).toHaveBeenCalledWith("environment.resolve", { repository: OWN_KEY }));
-  });
-
   test("Not in the agents' folders names each skill and package with its reason, Place skills again installing; no chip once nothing is left out", async () => {
     environments[PROJECT_ID] = {
       ...environments[PROJECT_ID]!,
@@ -548,10 +521,10 @@ describe("playbook-library-94: Remove", () => {
       expect(commandMock).toHaveBeenCalledWith("environment.remove", { repository: PROJECT_ID, name: "acme/triage" }),
     );
     expect(projectSection().getByTestId("env-package-acme/triage").textContent).not.toContain("Keep");
-    // [playbook-library-92] the built-in spec package's as any other.
-    choose(projectSection(), "sublang/playbooks", "remove");
+    // [playbook-library-92] a default playbook's package as any other.
+    choose(projectSection(), "sublang/code", "remove");
     await vi.waitFor(() =>
-      expect(commandMock).toHaveBeenCalledWith("environment.remove", { repository: PROJECT_ID, name: "sublang/playbooks" }),
+      expect(commandMock).toHaveBeenCalledWith("environment.remove", { repository: PROJECT_ID, name: "sublang/code" }),
     );
   });
 
@@ -1646,12 +1619,12 @@ describe("playbook-library-113: Publish a folder package from its row", () => {
     environments[PROJECT_ID] = local();
     publishingReplies();
     await renderTab();
-    // A required package has no overflow, and the built-in package's, a
+    // A required package has no overflow, and a default playbook's package's, a
     // registry request, offers Remove and no Publish.
     expect(projectSection().queryByTestId("env-more-acme/labels")).toBeNull();
-    fireEvent.click(projectSection().getByTestId("env-more-sublang/playbooks"));
-    expect(projectSection().getByTestId("env-remove-sublang/playbooks")).toBeTruthy();
-    expect(projectSection().queryByTestId("env-publish-sublang/playbooks")).toBeNull();
+    fireEvent.click(projectSection().getByTestId("env-more-sublang/code"));
+    expect(projectSection().getByTestId("env-remove-sublang/code")).toBeTruthy();
+    expect(projectSection().queryByTestId("env-publish-sublang/code")).toBeNull();
     fireEvent.keyDown(window, { key: "Escape" });
 
     choose(projectSection(), NAME, "publish");

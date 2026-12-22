@@ -880,7 +880,7 @@ export interface FsmInfo {
  * content's result kept under the other's digest. The digest covers
  * the entry alone, which is exact while every other bundled input
  * lies in an installed package the core treats as fixed for its
- * lifetime: the built-in and slc-emitted machines import only
+ * lifetime: the default playbooks' and slc-emitted machines import only
  * `xstate`. A load whose bundle read any other input (a relative
  * module) is not kept, so such a machine is bundled afresh each time.
  * Only a successful load is kept; a failed one is retried on the next

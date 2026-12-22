@@ -253,25 +253,21 @@ export function withCode(phrase: (slot: string) => string, value: string): React
 }
 
 /** Where a row's playbook comes from (playbook-library-29): "from
- * <package> <version>" for every package, the built-in one's as any
- * other's; the source and the installed folder in its tooltip — the
- * built-in package's by its folder alone, "built in" naming a source
- * only on the Packages tab's glyph (DR-176). */
+ * <package> <version>", the source and the installed folder in its
+ * tooltip. */
 function FromLabel({ entry }: { entry: PlaybookAvailability }) {
   // The source in the Packages tab's words (playbook-library-92).
   const source =
-    entry.source === "builtin"
-      ? entry.folder ?? i18n._({ id: "From the registry", comment: "tooltip: a package taken from the registry" })
-      : entry.source === "path"
-        ? i18n._({
-            id: "From folder {path}",
-            comment: "tooltip: a package taken from a folder; {path} is that folder",
-            values: { path: entry.folder ?? entry.package },
-          })
-        : entry.source === "git"
-          ? i18n._({ id: "From Git", comment: "tooltip: a package taken from a Git repository" })
-          : i18n._({ id: "From the registry", comment: "tooltip: a package taken from the registry" });
-  const title = entry.folder && entry.source !== "path" && entry.source !== "builtin" ? `${source} · ${entry.folder}` : source;
+    entry.source === "path"
+      ? i18n._({
+          id: "From folder {path}",
+          comment: "tooltip: a package taken from a folder; {path} is that folder",
+          values: { path: entry.folder ?? entry.package },
+        })
+      : entry.source === "git"
+        ? i18n._({ id: "From Git", comment: "tooltip: a package taken from a Git repository" })
+        : i18n._({ id: "From the registry", comment: "tooltip: a package taken from the registry" });
+  const title = entry.folder && entry.source !== "path" ? `${source} · ${entry.folder}` : source;
   return (
     <span className="flex min-w-0 items-center gap-1 text-xs text-neutral-500">
       <span data-testid={`playbook-from-${entry.id}`} title={title} className="min-w-0 truncate">
@@ -545,7 +541,7 @@ export function PlaybookCard({
   onChanged: () => void;
 }) {
   const command = entry.command ?? entry.id;
-  // A built-in's intent in the reader's language (localization-4).
+  // A default playbook's intent in the reader's language (localization-4).
   const intent = playbookIntent(entry.intent);
   const aside = !entry.runs && entry.standsAside ? entry.standsAside : undefined;
   const repository = scope.kind === "global" ? scope.repository : scope.projectId;
@@ -619,13 +615,13 @@ export function PlaybookCard({
 }
 
 /** The hints a card carries beside its roles (playbook-library-48,
- * playbook-library-89): a built-in `code` or `decide` that runs while no
+ * playbook-library-89): `sublang/code` or `sublang/decide` running while no
  * `review` runs points at `/review`'s row; `dev` running without
  * `branch` or `pr` names each missing dependency of its default PR route. Neither
  * marks the entry invalid nor writes anything. */
 export function playbookHints(entry: PlaybookAvailability, running: ReadonlySet<string>): ReactNode {
   const notes: ReactNode[] = [];
-  if (entry.runs && entry.source === "builtin" && (entry.id === "code" || entry.id === "decide") && !running.has("review")) {
+  if (entry.runs && (entry.id === "code" || entry.id === "decide") && entry.package === `sublang/${entry.id}` && !running.has("review")) {
     notes.push(
       <p
         key="review"
@@ -635,7 +631,7 @@ export function playbookHints(entry: PlaybookAvailability, running: ReadonlySet<
         <Rich
           text={i18n._({
             id: "{command} needs <0>/review</0> to run",
-            comment: "a hint on a built-in playbook's card: it runs only once /review runs too; the tagged /review shows /review's row; {command} is its command, such as /code",
+            comment: "a hint on a default playbook's card: it runs only once /review runs too; the tagged /review shows /review's row; {command} is its command, such as /code",
             values: { command: `/${entry.command ?? entry.id}` },
           })}
           components={[

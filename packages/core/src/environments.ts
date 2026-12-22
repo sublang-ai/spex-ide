@@ -301,7 +301,7 @@ function projectGuidance(error: unknown, cause: string): string {
  * (environments-9, playbook-library-129). */
 function resetExplanation(): string {
   return i18n._({
-    id: "Your global playbooks were set up by an earlier version of Spex. “Reset to built-in playbooks” on the Playbooks page restores the built-in playbooks and replaces every other global package request.",
+    id: "Your global playbooks were set up by an earlier version of Spex. “Reset to default playbooks” on the Playbooks page restores the default playbooks and replaces every other global package request.",
     comment: "Shown on every page and as the reason a session cannot start. Quote the button's label and the Playbooks page's name as the interface shows them.",
   });
 }
@@ -1254,7 +1254,7 @@ export class EnvironmentManager {
         if (error instanceof VersionConflictError) throw conflictError(error);
         if (error instanceof CoreError) throw error;
         throw new CoreError("invalid_request", i18n._({
-          id: "Could not reset to built-in playbooks: {cause}",
+          id: "Could not reset to default playbooks: {cause}",
           comment: "The global reset failed before installation. The cause comes from the library or filesystem.",
           values: { cause: error instanceof RegistryError ? await this.failure("resolve", error, this.gitOf(key, requests), requests, PUBLIC_REGISTRY_ORIGIN) : error instanceof Error ? error.message : String(error) },
         }));
@@ -2568,12 +2568,11 @@ export class EnvironmentManager {
       const entries = publicEntries(name, resolution.main, requests?.packages[name]?.alias);
       const provided = resolution.main.includes("spec") ? specs.get(name) : undefined;
       const spec = provided && specPlacementOf(provided);
-      const builtin = name === BUILTIN_PACKAGE_NAME && isRegistrySource(source);
       packages.push({
         name,
         version: resolutionVersion(resolution) ?? manifest?.version ?? null,
         source: isRegistrySource(source)
-          ? { kind: builtin ? "builtin" : "registry", detail: source.registry }
+          ? { kind: "registry", detail: source.registry }
           : isGitSource(source)
             ? { kind: "git", detail: `${envGit.label(source.git)} ${source.commit.slice(0, 12)}${source.path ? ` ${source.path}` : ""}` }
             : { kind: "path", detail: source.path },
