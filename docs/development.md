@@ -24,12 +24,13 @@ installed here from npm at the version `package-lock.json` records
 Run `npm ci` and `npm run build`. `npm run test:affected` then runs
 the suites reached by your changes, including untracked files. Run
 `npm run prepush` before pushing for build, type, catalog and spec checks.
-Pull requests use the same workspace selection. If it includes the UI,
-server, core or `e2e`, CI also runs all three browser journey shards in
-parallel on Linux only. Full validation runs the entire platform matrix
-on request and before every app release. It runs browser journeys and
-native browser acceptance on Linux and macOS. There are no nightly checks or
-duplicate runs after merging.
+Pull requests run the same selection on Linux with Node 22 only. Full
+validation repeats those checks and adds Linux with Node 24, macOS and
+Windows, the browser journeys and native browser acceptance. It runs
+before every app release and on request: for a change that may break
+another platform or the browser journeys, dispatch the `CI` workflow on
+the branch before merging. There are no nightly checks or duplicate runs
+after merging.
 For a focused browser investigation, `npm run e2e` drives the served UI in
 Chromium (after a one-time `npx playwright install chromium`). Maintainers use the
 [release smoke checklist](release-smoke.md).

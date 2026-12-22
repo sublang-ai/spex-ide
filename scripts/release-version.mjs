@@ -55,7 +55,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       if (!match) throw new Error(`Unknown argument: ${arg}`);
       return [match[1], match[2]];
     }));
-    const release = parseTag(options.tag ?? process.env.RELEASE_TAG ?? process.env.GITHUB_REF_NAME ?? "");
+    const release = parseTag(options.tag ?? process.env.RELEASE_TAG ?? "");
     if ((options.channel ?? process.env.RELEASE_CHANNEL) && (options.channel ?? process.env.RELEASE_CHANNEL) !== release.channel) throw new Error("Release tag/channel mismatch");
     if (command === "prepare") prepareVersion(resolve(options.root ?? "."), release);
     else if (command === "verify") verifyVersion(resolve(options.root ?? "."), release);

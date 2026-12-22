@@ -7,7 +7,7 @@
 
 Accepted (2026-09-28).
 Amends [DR-040](040-source-only-app-releases.md), [DR-056](056-release-naming.md).
-Amended by [DR-199](199-release-gated-full-validation.md), [DR-220](220-tags-own-release-versions.md).
+Amended by [DR-199](199-release-gated-full-validation.md), [DR-220](220-tags-own-release-versions.md), [DR-270](270-release-from-a-dispatch.md).
 
 ## Context
 
@@ -21,7 +21,7 @@ Amended by [DR-199](199-release-gated-full-validation.md), [DR-220](220-tags-own
 
 - A beta app release is tagged `app-vX.Y.Z-beta.N`, `N` counting from 1 within one version; no other pre-release identifier is accepted, and the workflow refuses a tag carrying one.
 - The tag alone names the beta's version, which the release workflow prepares in both shells ([DR-220](220-tags-own-release-versions.md)).
-- A beta's gates are full app validation of the tagged tree ([DR-199](199-release-gated-full-validation.md)) and the smoke with its live stage ([DR-089](089-every-fresh-user-scenario-walked-for-real.md)); the regression and the manual residue are not required.
+- A beta's gates are full app validation of the commit released ([DR-199](199-release-gated-full-validation.md)) and the smoke with its live stage ([DR-089](089-every-fresh-user-scenario-walked-for-real.md)); the regression and the manual residue are not required.
 - A beta's notes are prepared as any release's ([DR-220](220-tags-own-release-versions.md)), under a line naming the beta and its base version; the changelog gains no section for a beta.
 - The GitHub release is created as a pre-release, titled `Spex App vX.Y.Z-beta.N`, carrying the same downloads and run-from-source instructions as a regular release.
 - This gives [DR-040](040-source-only-app-releases.md)'s app channel a pre-release form with its own gates and notes, and [DR-056](056-release-naming.md)'s titles a beta's pre-release version.

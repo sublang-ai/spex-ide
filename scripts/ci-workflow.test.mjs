@@ -2,13 +2,14 @@
 // The repository-system audit of the merge gate (release-33, DR-145).
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import { parse } from "yaml";
+import { commandsFor, readWorkspaces } from "./affected-tests.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const workflow = parse(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"));
@@ -16,19 +17,19 @@ const workflow = parse(readFileSync(join(root, ".github/workflows/ci.yml"), "utf
 const AFFECTED = "needs.changes.outputs.affected";
 const SUITE_CONDITION = "needs.changes.result == 'success' && needs.changes.outputs.docs-only != 'true'";
 const FULL_APP_CONDITION = "needs.changes.result == 'success' && needs.changes.outputs.full == 'true' && needs.changes.outputs.channel == 'app'";
-const invokeVerdict = (needs, event = "pull_request") => spawnSync(process.execPath, [join(root, "scripts/ci-verdict.mjs")], {
-  encoding: "utf8", env: { ...process.env, GITHUB_EVENT_NAME: event, CI_NEEDS: JSON.stringify(needs) },
+const invokeVerdict = (needs) => spawnSync(process.execPath, [join(root, "scripts/ci-verdict.mjs")], {
+  encoding: "utf8", env: { ...process.env, CI_NEEDS: JSON.stringify(needs) },
 });
-const selected = ({ full = false, channel = "app", docsOnly = false, affected = "", journeys = full } = {}) => ({
+const selected = ({ full = false, channel = "app", docsOnly = false, affected = "" } = {}) => ({
   changes: { result: "success", outputs: { full: String(full), channel, "docs-only": String(docsOnly), ...(affected ? { affected } : {}), "affected-json": JSON.stringify(affected) } },
   test: { result: docsOnly ? "skipped" : "success" },
-  journeys: { result: journeys ? "success" : "skipped" },
+  journeys: { result: full ? "success" : "skipped" },
   "desktop-browser": { result: full && channel === "app" ? "success" : "skipped" },
 });
 
-function invokeMatrix(full, affected, event = "pull_request") {
+function invokeMatrix(full, affected) {
   const run = spawnSync(process.execPath, [join(root, "scripts/ci-verdict.mjs"), "--matrix"], {
-    encoding: "utf8", env: { ...process.env, GITHUB_EVENT_NAME: event, CI_FULL: String(full), CI_AFFECTED: affected },
+    encoding: "utf8", env: { ...process.env, CI_FULL: String(full), CI_AFFECTED: affected },
   });
   assert.equal(run.status, 0, run.stderr);
   return Object.fromEntries(run.stdout.trim().split(/\r?\n/).map((line) => {
@@ -62,66 +63,131 @@ test("release-33: every CI job declares its time limit (release-62)", () => {
   });
 });
 
-test("release-33: the matrix runs affected Linux/Windows PR suites, the core's in four parts beside the rest, and retains every full platform row (release-34)", () => {
-  const matrix = (full, affected) => invokeMatrix(full, affected).matrix;
+test("release-33: pull requests select Linux on Node 22 alone, the core's suite in four parts beside the rest; full validation selects every platform row (release-34)", () => {
+  const matrix = (full, affected) => {
+    const outputs = invokeMatrix(full, affected);
+    assert.deepEqual(Object.keys(outputs), ["matrix"]);
+    return outputs.matrix;
+  };
   const row = (os, version, part = "all") => ({ os, "node-version": version, part });
   // A row whose selection reaches the core: one runner for the rest, four for the core's parts.
   const split = (os, version) => ["rest", "core 1/4", "core 2/4", "core 3/4", "core 4/4"].map((part) => row(os, version, part));
-  const linux = row("ubuntu-latest", 22);
-  const windows = row("windows-latest", 22);
-  for (const affected of ["", "apps/desktop", "apps/server", "e2e"]) {
-    assert.deepEqual(matrix(false, affected), { include: [linux] }, affected);
-  }
-  for (const affected of ["packages/ui", "packages/ui apps/desktop"]) {
-    assert.deepEqual(matrix(false, affected), { include: [linux, windows] }, affected);
+  for (const affected of ["", "apps/desktop", "apps/server", "e2e", "packages/ui", "packages/ui apps/desktop", "packages/ui-extra", "packages/core-extra"]) {
+    assert.deepEqual(matrix(false, affected), { include: [row("ubuntu-latest", 22)] }, affected);
   }
   for (const affected of ["all", "packages/core apps/desktop"]) {
-    assert.deepEqual(matrix(false, affected), { include: [...split("ubuntu-latest", 22), windows] }, affected);
+    assert.deepEqual(matrix(false, affected), { include: split("ubuntu-latest", 22) }, affected);
   }
-  assert.deepEqual(matrix(false, "packages/ui-extra"), { include: [linux] });
-  assert.deepEqual(matrix(false, "packages/core-extra"), { include: [linux] });
   assert.deepEqual(matrix(true, "all"), { include: [
-    ...split("ubuntu-latest", 22), ...split("ubuntu-latest", 24), ...split("macos-latest", 22), windows,
+    ...split("ubuntu-latest", 22), ...split("ubuntu-latest", 24), ...split("macos-latest", 22), row("windows-latest", 22),
   ] });
   assert.equal(workflow.jobs.test.strategy.matrix, "${{ fromJSON(needs.changes.outputs.matrix) }}");
   assert.equal(workflow.jobs.changes.outputs.matrix, "${{ steps.matrix.outputs.matrix }}");
   const step = workflow.jobs.changes.steps.find((step) => step.id === "matrix");
   assert.equal(step.run, 'node scripts/ci-verdict.mjs --matrix >> "$GITHUB_OUTPUT"');
   assert.deepEqual(step.env, { CI_FULL: "${{ steps.classify.outputs.full }}", CI_AFFECTED: "${{ steps.classify.outputs.affected }}" });
-  const desktop = workflow.jobs["desktop-browser"];
-  assert.equal(desktop.needs, "changes");
-  assert.equal(desktop.if, FULL_APP_CONDITION);
-  assert.deepEqual(desktop.strategy.matrix.os, ["ubuntu-latest", "macos-latest"]);
 });
 
-test("release-33: the journey matrix and verdict select Linux only for affected PRs and both platforms for full validation (release-34, release-44)", () => {
-  const check = ({ affected, full = false, docsOnly = false }, platforms, event = "pull_request") => {
-    assert.deepEqual(invokeMatrix(full, affected, event).journeys, platforms, `${event} ${affected}`);
-    const plan = selected({ full, docsOnly, affected, journeys: platforms.length > 0 });
-    const verdict = invokeVerdict(plan, event);
-    assert.equal(verdict.status, 0, verdict.stderr);
-  };
-  for (const affected of ["packages/ui", "apps/server", "packages/core", "e2e", "apps/desktop packages/ui", "all"]) {
-    check({ affected }, ["ubuntu-latest"]);
+test("release-33: browser journeys and native browser acceptance run on Linux and macOS in full validation alone (release-34)", () => {
+  const { journeys, "desktop-browser": desktop } = workflow.jobs;
+  for (const [name, job] of [["journeys", journeys], ["desktop-browser", desktop]]) {
+    assert.equal(job.needs, "changes", name);
+    assert.equal(job.if, FULL_APP_CONDITION, name);
+    assert.equal(job["runs-on"], "${{ matrix.os }}", name);
+    assert.equal(job["continue-on-error"], undefined, name);
   }
-  for (const affected of ["", "apps/desktop", "packages/ui-extra", "apps/server-old", "packages/core-extra", "e2e-tools", "packages/small"]) {
-    check({ affected }, []);
-  }
-  check({ docsOnly: true, affected: "" }, []);
-  check({ affected: "all" }, [], "workflow_dispatch");
-  check({ affected: "all" }, [], "push");
-  check({ full: true, affected: "all" }, ["ubuntu-latest", "macos-latest"], "push");
+  assert.deepEqual(journeys.strategy, { "fail-fast": false, matrix: { os: ["ubuntu-latest", "macos-latest"], shard: [1, 2, 3] } });
+  assert.deepEqual(desktop.strategy, { "fail-fast": false, matrix: { os: ["ubuntu-latest", "macos-latest"] } });
+});
 
-  const { changes, journeys } = workflow.jobs;
-  assert.equal(changes.outputs.journeys, "${{ steps.matrix.outputs.journeys }}");
-  assert.equal(journeys.needs, "changes");
-  assert.equal(journeys.if, "needs.changes.result == 'success' && needs.changes.outputs.journeys != '[]'");
-  assert.deepEqual(journeys.strategy, {
-    "fail-fast": false,
-    matrix: { os: "${{ fromJSON(needs.changes.outputs.journeys) }}", shard: [1, 2, 3] },
+/** Evaluate a workflow condition the way GitHub does, for the operators and functions these workflows use. */
+function holds(condition, context) {
+  if (condition === undefined) return true;
+  const source = String(condition).replace(/^\s*\$\{\{|\}\}\s*$/g, "").trim();
+  const js = source.replace(/'[^']*'|[a-zA-Z_][\w-]*(?:\.[a-zA-Z_][\w-]*)*(?=\s*\()?/g, (token) => {
+    if (token.startsWith("'")) return JSON.stringify(token.slice(1, -1));
+    if (["always", "success", "failure", "cancelled"].includes(token)) return `(() => ${["always", "success"].includes(token)})`;
+    if (token === "contains") return "((text, part) => text.includes(part))";
+    if (token === "startsWith") return "((text, part) => text.startsWith(part))";
+    return `lookup(${JSON.stringify(token)})`;
   });
-  assert.equal(journeys["runs-on"], "${{ matrix.os }}");
-  assert.equal(journeys["continue-on-error"], undefined);
+  return Boolean(new Function("lookup", `return (${js});`)((name) => {
+    assert.ok(name in context, `the audit knows no value for ${name} in: ${source}`);
+    return context[name];
+  }));
+}
+
+/** Every check a CI run performs: one entry per runner system, Node version and command.
+ * A failure report is no check; the affected-suite command counts as the npm commands it runs. */
+function checksOf(full, affected, docsOnly = false) {
+  const { jobs } = workflow;
+  const folders = readWorkspaces(root).map((workspace) => workspace.folder);
+  const outputs = { full: String(full), affected, channel: "app", "docs-only": String(docsOnly), matrix: JSON.stringify(invokeMatrix(full, affected).matrix) };
+  const found = new Set();
+  for (const [name, job] of Object.entries(jobs)) {
+    // Full validation counts as a release runs it, with its tag.
+    const context = { "inputs.release-tag": full ? "app-v1.2.3" : "", "needs.changes.result": "success" };
+    for (const [key, value] of Object.entries(outputs)) context[`needs.changes.outputs.${key}`] = context[`steps.classify.outputs.${key}`] = value;
+    if (!holds(job.if, context)) continue;
+    let rows = [{}];
+    const matrix = job.strategy?.matrix;
+    if (typeof matrix === "string") rows = JSON.parse(outputs.matrix).include;
+    else for (const [axis, values] of Object.entries(matrix ?? {})) rows = rows.flatMap((row) => values.map((value) => ({ ...row, [axis]: value })));
+    for (const row of rows) {
+      const expand = (text) => String(text).replace(/\$\{\{\s*([\w.-]+)\s*\}\}/g, (whole, key) => row[key.replace(/^matrix\./, "")] ?? context[key] ?? whole);
+      const os = expand(job["runs-on"]);
+      const system = { "ubuntu-latest": "Linux", "macos-latest": "macOS", "windows-latest": "Windows" }[os];
+      assert.ok(system, `${name} runs on an unknown system: ${os}`);
+      const local = { ...context, "runner.os": system };
+      for (const [key, value] of Object.entries(row)) local[`matrix.${key}`] = value;
+      let node = "";
+      for (const step of job.steps) {
+        if (step.uses?.startsWith("actions/setup-node@")) node = expand(step.with["node-version"]);
+        if (step.run === undefined || step.if === "failure()" || !holds(step.if, local)) continue;
+        for (const line of step.run.split("\n").map((text) => expand(text).trim()).filter(Boolean)) {
+          const suites = /^node scripts\/affected-tests\.mjs --run "([^"]*)" --part "([^"]*)"$/.exec(line);
+          const commands = suites ? commandsFor(suites[1], suites[2], folders).map((args) => `npm ${args.join(" ")}${/^core/.test(suites[2]) ? ` [${suites[2]}]` : ""}`) : [line];
+          for (const command of commands) found.add(`${os} | Node ${node} | ${command}`);
+        }
+      }
+    }
+  }
+  return found;
+}
+
+test("release-33: full validation repeats every check of every pull request (release-34)", () => {
+  const full = checksOf(true, "all");
+  const folders = readWorkspaces(root).map((workspace) => workspace.folder);
+  const plans = [["", true], ["", false], ["all", false], ...folders.map((folder) => [folder, false]), [folders.join(" "), false]];
+  for (const [affected, docsOnly] of plans) {
+    const merge = checksOf(false, affected, docsOnly);
+    assert.ok(merge.size > 0);
+    assert.deepEqual([...merge].filter((check) => !full.has(check)), [], `a pull request reaching ${docsOnly ? "documentation" : affected || "no workspace"} runs a check full validation lacks`);
+    for (const check of merge) assert.match(check, /^ubuntu-latest \| Node 22 \| /, "merge checks use one runner system and one Node version");
+  }
+  // The audit sees through the plan: the gates, every suite and the platform checks.
+  for (const check of [
+    "npm run build", "npm exec --offline -- spex lint", "npm run typecheck -w e2e", "npm run test:scripts",
+    "node scripts/dependency-closure.mjs --registry-only", "node scripts/release-spec-references.mjs",
+    ...folders.filter((folder) => folder !== "packages/core").map((folder) => `npm test -w ${folder} --if-present`),
+    ...[1, 2, 3, 4].map((part) => `npm test -w packages/core --if-present [core ${part}/4]`),
+  ]) assert.ok(full.has(`ubuntu-latest | Node 22 | ${check}`), check);
+  assert.ok(full.has("windows-latest | Node 22 | npm test -w packages/ui"));
+  assert.ok(full.has("macos-latest | Node 24 | npm run e2e -- --shard=3/3"));
+  for (const [os, display] of [["ubuntu-latest", "xvfb-run -a "], ["macos-latest", ""]]) {
+    for (const packaged of [false, true]) {
+      const command = `${packaged ? 'PLAYWRIGHT_BROWSERS_PATH="$SPEX_PACKAGED_BROWSER_CACHE" ' : ""}SPEX_BROWSER_REQUIRE_EMPTY_CACHE=1 ${packaged ? 'SPEX_BROWSER_APP_EXECUTABLE="$packaged_app" ' : ""}${display}npm run test:browser-host`;
+      assert.ok(full.has(`${os} | Node 24 | ${command}`), `${os}: ${command}`);
+    }
+  }
+  // No other workflow adds a check to a pull request, and no failure passes unseen.
+  for (const file of readdirSync(join(root, ".github/workflows"))) {
+    const { on } = parse(readFileSync(join(root, ".github/workflows", file), "utf8"));
+    if (file !== "ci.yml") assert.ok(![Array.isArray(on) || typeof on === "string" ? on : Object.keys(on)].flat().includes("pull_request"), `${file} adds checks outside CI`);
+  }
+  for (const [name, job] of Object.entries(workflow.jobs)) {
+    for (const part of [job, ...job.steps]) assert.equal(part["continue-on-error"], undefined, `${name}: ${part.name ?? ""}`);
+  }
 });
 
 test("release-33: classification chooses the exact full channel and keeps shared documentation gates; app provenance precedes installs (release-34, release-41)", () => {
@@ -188,19 +254,19 @@ test("release-33: fast gates precede selected suites, once per row; Windows reta
   const lfs = steps.find((step) => step.run === "git lfs version");
   assert.equal(lfs.if, `runner.os != 'Windows' && (${AFFECTED} == 'all' || contains(${AFFECTED}, 'packages/core'))`);
   const windows = [
-    ["Windows UI tests", "packages/ui", "npm test -w packages/ui"],
-    ["Windows native core tests", "packages/core", "node --test packages/core/dist/platform.integration.test.js packages/core/dist/windows-storage.integration.test.js packages/core/dist/compile-module-scope.integration.test.js packages/core/dist/space-git.test.js"],
+    ["Windows UI tests", "npm test -w packages/ui"],
+    ["Windows native core tests", "node --test packages/core/dist/platform.integration.test.js packages/core/dist/windows-storage.integration.test.js packages/core/dist/compile-module-scope.integration.test.js packages/core/dist/space-git.test.js"],
   ];
-  for (const [name, folder, run] of windows) {
+  for (const [name, run] of windows) {
     const step = steps.find((candidate) => candidate.name === name);
     assert.equal(step.run, run, name);
-    assert.equal(step.if, `runner.os == 'Windows' && (${AFFECTED} == 'all' || contains(${AFFECTED}, '${folder}'))`, name);
+    assert.equal(step.if, "runner.os == 'Windows'", name);
   }
   // The store's and Git's removals, the clones' moves and the credential
   // helper's line run on the Node the app's Electron ships.
   const appNode = steps.find((candidate) => candidate.name === "Windows core suites on the app's Node");
   assert.equal(appNode.shell, "bash");
-  assert.equal(appNode.if, `runner.os == 'Windows' && (${AFFECTED} == 'all' || contains(${AFFECTED}, 'packages/core'))`);
+  assert.equal(appNode.if, "runner.os == 'Windows'");
   assert.equal(appNode.run, "env -u ELECTRON_SKIP_BINARY_DOWNLOAD node node_modules/electron/install.js\nELECTRON_RUN_AS_NODE=1 \"$(node -p \"require('electron')\")\" --test packages/core/dist/store-removal.integration.test.js packages/core/dist/git-removal.integration.test.js packages/core/dist/git-credential.integration.test.js packages/core/dist/clone-moves.integration.test.js\n");
   assert.ok(!steps.some((step) => /^npm test\s*$/.test(step.run ?? "")));
 });
@@ -227,7 +293,7 @@ test("release-33: one checks gate always evaluates every job with no stand-in or
 });
 
 test("release-33: the real verdict accepts the selected PR, documentation and full channel plans and refuses failed, cancelled, skipped or missing work (release-44)", () => {
-  const plans = [selected(), selected({ affected: "packages/ui", journeys: true }), selected({ docsOnly: true }),
+  const plans = [selected(), selected({ affected: "packages/ui" }), selected({ docsOnly: true }),
     selected({ full: true, affected: "all" })];
   for (const plan of plans) {
     const pass = invokeVerdict(plan);
@@ -464,7 +530,8 @@ test("release-33: the merge-on-green script polls again after a failed or empty 
     { name: "green, then a merge GitHub refuses", replies: [head, state(head), text(null)], status: 2, merged: true, refused: true },
     { name: "green CI waits for a missing and then pending artifact status", replies: [head, missingPolicy, pendingPolicy, state(head), text("")], status: 0, merged: true, waits: true },
     { name: "green CI refuses a permanently missing artifact status", replies: [head, ...Array(11).fill(missingPolicy)], status: 1, merged: false, waits: true, missing: true },
-    { name: "green with a footer in the latest text", replies: [head, state(head), text("Reviewer: GPT-6.2 Sol")], status: 1, merged: false, footer: true },
+    { name: "green with a footer in the latest text", replies: [head, state(head), text("Reviewer: GPT-6.2 Sol")], status: 0, merged: true },
+    { name: "green with session metadata in the latest text", replies: [head, state(head), text("**Claude-Session**: opaque")], status: 1, merged: false, prohibited: true },
   ];
   const merge = `pr merge 232 --merge --match-head-commit ${head}`;
   for (const [index, c] of cases.entries()) {
@@ -494,8 +561,8 @@ test("release-33: the merge-on-green script polls again after a failed or empty 
       assert.doesNotMatch(run.stdout, /Merged #232/, c.name);
     } else if (c.missing) {
       assert.match(run.stderr, /No artifact-policy status was reported/, c.name);
-    } else if (c.footer) {
-      assert.match(run.stderr, /Current PR description: line 1 has an AI attribution footer/, c.name);
+    } else if (c.prohibited) {
+      assert.match(run.stderr, /Current PR description: line 1 has agent session metadata/, c.name);
     } else {
       assert.match(run.stderr, /The head moved; run again for the new head\./, c.name);
     }

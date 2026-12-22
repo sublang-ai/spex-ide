@@ -43,9 +43,10 @@ Changelog entries shall be grouped under these headings (in order): `Added`, `Ch
 
 #### release-8
 
-When a release tag is pushed, the release workflow shall prepare the tag's version [[release-16](#release-16)], validate and build that prepared tree [[release-18](#release-18)], verify the actual distributable's version against the tag, and publish only that verified artifact with the prepared notes [[release-5](#release-5)]:
+When a release is dispatched [[release-19](#release-19)], the release workflow shall prepare the requested tag's version [[release-16](#release-16)], validate and build that prepared tree once [[release-18](#release-18)], verify the actual distributable's version against the tag, and publish only that verified artifact with the prepared notes [[release-5](#release-5)]:
 
-- native app metadata and the archived app manifest must match the tag, with the packaged compiler gate reporting the latter version.
+- native app metadata and the archived app manifest must match the tag, with the packaged compiler gate reporting the latter version;
+- the job that verified an artifact records its SHA-256, and the publishing job refuses a file with another hash.
 
 #### release-11
 
@@ -56,50 +57,63 @@ When the release workflow completes publishing, it shall create a GitHub release
 
 #### release-56
 
-When preparing an app release or candidate, the workflow shall require the artifact policy to verify the tagged source commit [[git-8](git.md#git-8)] and reject prohibited AI attribution [[git-7](git.md#git-7)] in the exact notes before native packaging or publication [[release-8](#release-8)].
+When preparing an app release or candidate, the workflow shall require the artifact policy to verify the dispatched source commit [[git-8](git.md#git-8)] and reject prohibited AI attribution [[git-7](git.md#git-7)] in the exact notes before native packaging or publication [[release-8](#release-8)].
 
 #### release-18
 
-When a release tag is pushed, its release workflow shall require a successful reusable CI invocation with `full: true` and its `app` channel on the exact tagged tree with only deterministic release-version metadata preparation [[release-16](#release-16)] before creating a release [[release-34](#release-34)] [[release-44](#release-44)] ([DR-199](../decisions/199-release-gated-full-validation.md)):
+When a release is dispatched, its release workflow shall require a successful reusable CI invocation with `full: true` and its `app` channel on the dispatched commit with only deterministic release-version metadata preparation [[release-16](#release-16)] before creating a tag or release [[release-34](#release-34)] [[release-44](#release-44)] ([DR-199](../decisions/199-release-gated-full-validation.md), [DR-270](../decisions/270-release-from-a-dispatch.md)):
 
-- publication depends directly on that invocation; failed, cancelled or skipped validation permits no publication;
+- the tag and publication depend directly on that invocation; failed, cancelled or skipped validation permits neither;
 - no prior CI run, local result or reduced pull-request result substitutes for that invocation;
 - downstream release jobs retain package builds and validation but do not repeat the test suites that invocation completed.
 - New release workflows contain no beta.26 exception or merge-parent/PR-status requirement; that historical tag retains its recorded waiver and workflow ([DR-220](../decisions/220-tags-own-release-versions.md)).
 
 #### release-19
 
-When an `app-vMAJOR.MINOR.PATCH` or `app-vMAJOR.MINOR.PATCH-beta.N` tag is pushed, the app release workflow shall publish source instructions for both shells and the native desktop downloads [[release-39](#release-39)], marking a numbered beta as a prerelease and refusing any other prerelease identifier.
+When a maintainer dispatches the app release workflow on `main` with an unreleased `app-vMAJOR.MINOR.PATCH` or `app-vMAJOR.MINOR.PATCH-beta.N` tag, the workflow shall release the dispatched commit with source instructions for both shells and the native desktop downloads [[release-39](#release-39)], marking a numbered beta as a prerelease and refusing any other prerelease identifier ([DR-270](../decisions/270-release-from-a-dispatch.md)):
+
+- every job uses the dispatched commit, whatever lands on `main` meanwhile;
+- no other event starts it, and a pushed tag starts no workflow;
+- release runs on `main` proceed one at a time, a newer one never cancelling one in progress.
+
+#### release-63
+
+When full validation [[release-18](#release-18)] and both native packages [[release-39](#release-39)] have passed in a release run, the release workflow shall create the release tag at the dispatched commit and then the GitHub release, never moving an existing tag ([DR-270](../decisions/270-release-from-a-dispatch.md)):
+
+- a failed check leaves no tag, and a refused tag publishes nothing;
+- a tag already at that commit is kept, so re-running the failed jobs finishes a partial release;
+- a tag at another commit stops the run;
+- without the tag, an existing release or draft for it stops the run before the tag is created.
 
 #### release-39
 
-When an app tag passes the existing CI, prepared-version, notes and build/test gates [[release-18](#release-18)] [[release-8](#release-8)], the app release workflow shall publish a macOS Apple Silicon DMG and a Windows x64 per-user NSIS installer only after both native packaging jobs succeed ([DR-184](../decisions/184-native-desktop-tag-packages.md)):
+When a dispatched app release passes the CI, prepared-version, notes and build/test gates [[release-18](#release-18)] [[release-8](#release-8)], the app release workflow shall publish a macOS Apple Silicon DMG and a Windows x64 per-user NSIS installer only after both native packaging jobs succeed ([DR-184](../decisions/184-native-desktop-tag-packages.md)):
 
-- each job prepares the tag version, installs the tagged tree's locked dependencies, builds it on the target OS and uploads its verified versioned download, failing on a missing file;
+- each job prepares the tag version, installs the dispatched tree's locked dependencies, builds it on the target OS and uploads its verified versioned download, failing on a missing file;
 - packaging commands do not publish; only the final job has release-write permission;
-- the final job requires both downloads and writes their SHA-256 checksums before attaching all three files to the same release;
+- the final job requires both downloads to match the SHA-256 hashes their packaging jobs recorded [[release-8](#release-8)] before attaching both and their checksum file to the same release;
 - a failed or missing platform build prevents release publication;
 - the Mac job supplies private signing inputs from CI secrets only to the Mac path, removes them even on failure, requires the signed/notarized distribution command and its verification report [[app-shell-45](app-shell.md#app-shell-45)], and uploads public verification receipts beside the compiler check ([DR-219](../decisions/219-developer-id-macos-downloads.md)).
 
 #### release-48
 
-When a maintainer explicitly dispatches a release workflow on a branch with a valid unused candidate tag, the workflow shall run the same version preparation, full channel validation and artifact checks as a tag release, making a runner-local tag only for notes and retaining verified artifacts, while npm publishing and GitHub Release creation require an actual channel-tag push ([DR-220](../decisions/220-tags-own-release-versions.md)):
+When a maintainer dispatches the release workflow on a branch other than `main` with a valid unused candidate tag, the workflow shall run the same version preparation, full channel validation and artifact checks as a release, retaining the verified artifacts and creating neither a tag nor a release ([DR-270](../decisions/270-release-from-a-dispatch.md)):
 
-- native packaging may run in parallel with full validation, but final acceptance/publication still requires both;
-- explicit app `build-only` dispatch diagnoses the native jobs with reusable validation skipped, checking real SLC module-scope loading on each native platform before packaging and making final acceptance/publication ineligible even if package jobs succeed; tag pushes always retain full validation;
+- native packaging may run in parallel with full validation, but publication still requires both;
+- an explicit app `build-only` dispatch, on `main` too, diagnoses the native jobs with reusable validation skipped, checking real SLC module-scope loading on each native platform before packaging and making the tag and publication ineligible even if package jobs succeed;
 - Windows full app validation includes the generated-module-scope regression alongside native storage checks.
 
 ### Package Hygiene
 
 #### release-41
 
-Before installing app-tag build dependencies, the release workflow shall require one checksum-locked public npm registry installation each of Cligent and Playbook, refusing local file, vendor, Git or other source dependencies for those runtimes in the app manifests and lockfile ([DR-184](../decisions/184-native-desktop-tag-packages.md)).
+Before installing app-release build dependencies, the release workflow shall require one checksum-locked public npm registry installation each of Cligent and Playbook, refusing local file, vendor, Git or other source dependencies for those runtimes in the app manifests and lockfile ([DR-184](../decisions/184-native-desktop-tag-packages.md)).
 
 ### Pre-release Checklist
 
 #### release-15
 
-When preparing a release tag, the developer/agent shall select an intended committed and pushed source revision, with full channel validation required after the tag is pushed and before publication [[release-18](#release-18)], without requiring a version-only PR, merge commit or prior CI run for that revision ([DR-220](../decisions/220-tags-own-release-versions.md)).
+When preparing a release, the developer/agent shall select the head of `main` as the intended source revision, with full channel validation required after the release is dispatched and before its tag is created [[release-18](#release-18)], without requiring a version-only PR, merge commit or prior full run for that revision ([DR-220](../decisions/220-tags-own-release-versions.md), [DR-270](../decisions/270-release-from-a-dispatch.md)).
 
 #### release-16
 
@@ -109,11 +123,11 @@ When preparing any release job that installs, validates or builds source, the re
 - source versions remain development defaults; no dependency resolution, lifecycle hooks, source commits or write-back occurs;
 - malformed tags, channel mismatches and incomplete workspace metadata fail before preparation writes;
 - an existing GitHub release, including a draft, blocks publication without overwriting it;
-- the target tag must resolve to the checked-out source revision before notes are assembled.
+- a target tag that already exists must resolve to the checked-out source revision before notes are assembled.
 
 #### release-20
 
-When preparing a release tag, the developer/agent shall run the automated smoke (`npm run smoke`) ([DR-086](../decisions/086-tests-in-tiers.md)) and see it pass every stage — the build, the spec lint, the fresh install, and the source launch of both GUI shells:
+When preparing a release, the developer/agent shall run the automated smoke (`npm run smoke`) ([DR-086](../decisions/086-tests-in-tiers.md)) and see it pass every stage — the build, the spec lint, the fresh install, and the source launch of both GUI shells:
 
 - the fresh install clones the committed tree into a scratch directory, installs it with `npm ci` on an empty npm cache, and launches both shells by the README's own commands on a scratch Spex home: `npm run start:server`, given only the home and an ephemeral port, is walked over its printed token URL — the page served, the config seeded at the global records repository's `config/playbook.config.yaml` and valid with every template playbook, the built-in catalog and the `/code` artifacts served, the readiness of the Captain's and each bound player's adapter reported, the compiler check naming the installed compiler, the Academy example seeded and its tree parsed — and stopped by SIGTERM; `npm start` renders the desktop in acceptance mode, its home storing English so the render's clicks by name hold on any system, and exits clean;
 - the smoke refuses a working tree with uncommitted changes outside the release records under `docs/releases/` unless `--allow-dirty` is given: the build and the lint read the working tree while the fresh install clones the committed one, and a release's record is written while its gates run;
@@ -125,39 +139,39 @@ When preparing a release tag, the developer/agent shall run the automated smoke 
 
 #### release-21
 
-When preparing a regular app release tag, the developer/agent shall complete the manual smoke checklist (`docs/release-smoke.md`) — the residue no automation sees: the native notification and the dock badge of a settled turn, the desktop releasing the home on `Ctrl+C` in `npm start` [[app-shell-39](app-shell.md#app-shell-39)], and the packaged app as a local option ([DR-184](../decisions/184-native-desktop-tag-packages.md)) — with a failing step blocking the tag until resolved:
+When preparing a regular app release, the developer/agent shall complete the manual smoke checklist (`docs/release-smoke.md`) — the residue no automation sees: the native notification and the dock badge of a settled turn, the desktop releasing the home on `Ctrl+C` in `npm start` [[app-shell-39](app-shell.md#app-shell-39)], and the packaged app as a local option ([DR-184](../decisions/184-native-desktop-tag-packages.md)) — with a failing step blocking the release until resolved:
 
-- a beta app release tag is not gated on it ([DR-087](../decisions/087-beta-app-releases.md));
+- a beta app release is not gated on it ([DR-087](../decisions/087-beta-app-releases.md));
 - the checklist's local packaging pass is optional; both native packaging jobs remain publication gates [[release-39](#release-39)].
 
 #### release-22
 
-When preparing an app release tag — beta or regular ([DR-087](../decisions/087-beta-app-releases.md)) — the developer/agent shall run the live desktop smoke — the real desktop app walking config, example seeding, session, live playbook dispatch, and abort with signed-in agents ([DR-020](../decisions/020-desktop-live-smoke.md)) — in the installed shape, as the smoke's `live` stage (`npm run smoke -- --live`) [[release-20](#release-20)] ([DR-089](../decisions/089-every-fresh-user-scenario-walked-for-real.md)), and record its outcome with the tag:
+When preparing an app release — beta or regular ([DR-087](../decisions/087-beta-app-releases.md)) — the developer/agent shall run the live desktop smoke — the real desktop app walking config, example seeding, session, live playbook dispatch, and abort with signed-in agents ([DR-020](../decisions/020-desktop-live-smoke.md)) — in the installed shape, as the smoke's `live` stage (`npm run smoke -- --live`) [[release-20](#release-20)] ([DR-089](../decisions/089-every-fresh-user-scenario-walked-for-real.md)), and record its outcome with the release:
 
 - a provider-side failure — a refusal, a quota, an outage — may be retried or waived with the reason recorded;
-- any other failure blocks the tag;
+- any other failure blocks the release;
 - `npm run smoke:desktop` runs the same smoke from the developer tree during development and is not this gate.
 
 #### release-25
 
-When preparing a regular app release tag, the developer/agent shall run the regression (`npm run regression`) — the browser journeys' live lane on the machine's signed-in agents ([DR-086](../decisions/086-tests-in-tiers.md), [DR-089](../decisions/089-every-fresh-user-scenario-walked-for-real.md)): the app's own example source pasted, compiled for real, registered on the Register form's prefill and run to a finished turn with both players engaged; the chat-authored two-role playbook compiled, registered and run; and a project created from the palette with specs scaffolded, developed through a `/decide` intent and a `/code` intent queued behind it with the queue handing off between them; in every run, a player's question answered through the Captain — and record its outcome with the tag, each failure judged by its class:
+When preparing a regular app release, the developer/agent shall run the regression (`npm run regression`) — the browser journeys' live lane on the machine's signed-in agents ([DR-086](../decisions/086-tests-in-tiers.md), [DR-089](../decisions/089-every-fresh-user-scenario-walked-for-real.md)): the app's own example source pasted, compiled for real, registered on the Register form's prefill and run to a finished turn with both players engaged; the chat-authored two-role playbook compiled, registered and run; and a project created from the palette with specs scaffolded, developed through a `/decide` intent and a `/code` intent queued behind it with the queue handing off between them; in every run, a player's question answered through the Captain — and record its outcome with the release, each failure judged by its class:
 
 - the playbooks compile on the roster player the journey picks as the draft's agent, bound to `gpt-6-astra` at `xhigh`; the players that run playbooks and the Captain run on `claude`;
 - a provider-side failure — a refusal, a quota, an outage — may be retried or waived with the reason recorded;
-- the bundled compiler refusing the app's own example on its first compile blocks the tag, the relay then letting the agent change the source;
+- the bundled compiler refusing the app's own example on its first compile blocks the release, the relay then letting the agent change the source;
 - the compiler refusing the chat-authored source after the bounded relay, a model outcome, may be waived with the compiler's output attached and an issue filed against `slc`;
-- any other app-side failure blocks the tag;
-- a beta app release tag is not gated on it ([DR-087](../decisions/087-beta-app-releases.md)).
+- any other app-side failure blocks the release;
+- a beta app release is not gated on it ([DR-087](../decisions/087-beta-app-releases.md)).
 
 #### release-26
 
-When preparing a beta app release tag (`app-vMAJOR.MINOR.PATCH-beta.N`) ([DR-087](../decisions/087-beta-app-releases.md)), the developer/agent shall select the intended committed and pushed revision [[release-15](#release-15)], run the smoke with its live stage [[release-20](#release-20)] [[release-22](#release-22)], and tag without the regression [[release-25](#release-25)] or the manual checklist [[release-21](#release-21)].
+When preparing a beta app release (`app-vMAJOR.MINOR.PATCH-beta.N`) ([DR-087](../decisions/087-beta-app-releases.md)), the developer/agent shall select the intended revision [[release-15](#release-15)], run the smoke with its live stage [[release-20](#release-20)] [[release-22](#release-22)], and dispatch without the regression [[release-25](#release-25)] or the manual checklist [[release-21](#release-21)].
 
-- The historical beta.26 preparation record retains its authorized reused evidence; this does not change future tags' gates.
+- The historical beta.26 preparation record retains its authorized reused evidence; this does not change future releases' gates.
 
 #### release-27
 
-When a beta app release tag is pushed ([DR-087](../decisions/087-beta-app-releases.md)), the app release workflow shall prepare both shells with that pre-release version [[release-16](#release-16)], require full app validation [[release-18](#release-18)] and create a GitHub pre-release titled by [[release-11](#release-11)], with prepared notes [[release-5](#release-5)] under a line identifying the beta and its base version, without asserting unrecorded smoke results or requiring a beta changelog edit ([DR-220](../decisions/220-tags-own-release-versions.md)).
+When a beta app release is dispatched on `main` ([DR-087](../decisions/087-beta-app-releases.md)), the app release workflow shall prepare both shells with that pre-release version [[release-16](#release-16)], require full app validation [[release-18](#release-18)] and create a GitHub pre-release titled by [[release-11](#release-11)], with prepared notes [[release-5](#release-5)] under a line identifying the beta and its base version, without asserting unrecorded smoke results or requiring a beta changelog edit ([DR-220](../decisions/220-tags-own-release-versions.md)).
 
 ### Merging into Main
 
@@ -165,7 +179,7 @@ When a beta app release tag is pushed ([DR-087](../decisions/087-beta-app-releas
 
 When a pull request opens, reopens, receives a new head, is edited or closes, the artifact policy shall check current PR titles, descriptions and introduced commits from the trusted default branch without rerunning CI:
 
-- Reject AI credit and agent-session material in PR text [[git-7](git.md#git-7)] and check each introduced commit's permitted attribution [[git-4](git.md#git-4)] [[git-7](git.md#git-7)].
+- Reject AI credit and agent-session material in PR text [[git-7](git.md#git-7)], except that a description may carry AI attribution footers ([DR-145](../decisions/145-merge-on-green.md)), and check each introduced commit's permitted attribution [[git-4](git.md#git-4)] [[git-7](git.md#git-7)].
 - Refresh the shared status for affected heads of `main` pull requests, including heads left by moves, closures or retargets, and use a PR-specific status for other bases.
 - Retain the repository’s native signed-commit rule for branch pushes.
 
@@ -192,13 +206,12 @@ When a push reaches a pull request's branch, the CI workflow shall cancel the ru
 When CI classifies a run for a pull request into `main` or for full app validation, it shall execute the applicable validation plan:
 
 - A pull request into `main` runs only the installed CLI’s spec lint if it changes at least one path and every changed path is under `docs/` or `specs/` or is a `.md` file outside all workspaces ([DR-255](../decisions/255-two-repositories-spex-and-spex-ide.md)).
-- Other pull requests into `main` run the build, type, catalog and spec gates and selected IDE workspace suites on Linux Node 22, adding selected UI, core platform and Git cancellation checks on Windows Node 22.
+- Other pull requests into `main` run the build, type, catalog and spec gates, the script tests and the selected IDE workspace suites on Linux with Node 22 alone ([DR-270](../decisions/270-release-from-a-dispatch.md)).
   - Shared configuration or unknown source paths select all workspaces.
   - Other changes select affected dependents using committed, working-tree and renamed paths [[release-43](#release-43)].
-  - Run all three browser journey shards in parallel on `ubuntu-latest` alone for a selection of all workspaces or one containing `packages/ui`, `apps/server`, `packages/core` or `e2e` ([DR-199](../decisions/199-release-gated-full-validation.md)). Otherwise skip journeys without delaying `checks` [[release-44](#release-44)].
-  - Skip native browser acceptance.
-- Full app validation runs all three browser journey shards and native browser acceptance on both Linux and macOS alongside exactly these test rows ([DR-266](../decisions/266-macos-tests-on-one-node.md)):
-  - Linux on Node 22, Linux on Node 24 and macOS on Node 22 each run all workspace suites in four jobs for the core and one for the remaining suites and gates ([DR-229](../decisions/229-the-cores-suite-in-four-parts.md)).
+  - The Windows checks, browser journeys and native browser acceptance are not selected.
+- Full app validation repeats every check any pull request runs, selecting all workspaces, and runs all three browser journey shards and native browser acceptance on both Linux and macOS alongside exactly these test rows ([DR-266](../decisions/266-macos-tests-on-one-node.md)):
+  - Linux on Node 22, Linux on Node 24 and macOS on Node 22 each run the gates, the script tests and all workspace suites in four jobs for the core and one for the remaining suites and gates ([DR-229](../decisions/229-the-cores-suite-in-four-parts.md)).
   - Windows on Node 22 runs the UI, core platform and Git cancellation checks in one job.
 - Selected Linux suites requiring Git LFS run with Git LFS installed.
 - Failed classification or a missing selected result prevents merge through `checks` [[release-44](#release-44)].
@@ -336,7 +349,7 @@ Where the installed CLI and a separately built IDE core use the same packed Play
 
 #### release-40
 
-When the repository-system audit reads the app release workflow and desktop packaging commands, the test suite shall assert the tag-only trigger, full app validation prerequisite [[release-18](#release-18)], native macOS and Windows jobs installing and building the tagged tree, versioned artifact names and missing-file failures, non-publishing package commands and the final release's dependency on both builds, required files, checksums and exclusive release-write permission [[release-39](#release-39)] [[release-19](#release-19)].
+When the repository-system audit reads the app release workflow and desktop packaging commands, the test suite shall assert the dispatch-only trigger, one uncancelled run at a time per branch, full app validation prerequisite [[release-18](#release-18)], native macOS and Windows jobs installing and building the dispatched tree, versioned artifact names and missing-file failures, non-publishing package commands and the final release's dependency on both builds, refusal of a missing download or one whose hash its packaging job did not record [[release-8](#release-8)], the checksum file and exclusive release-write permission [[release-39](#release-39)] [[release-19](#release-19)].
 
 #### release-42
 
@@ -344,7 +357,7 @@ When the dependency audit runs over isolated lockfile and manifest fixtures, the
 
 #### release-28
 
-When the release-notes integration suite runs the actual notes command over isolated Git histories and published-release records, the suite shall verify exact-version curated notes with pinned repository links, same-channel published ancestor commit ranges, exclusion of drafts/unpublished tags/unrelated branches and stale `[Unreleased]` text, empty ranges, first releases and rejection of a tag naming another revision [[release-5](#release-5)] [[release-16](#release-16)], as well as channel titles, beta identity and download/source instructions [[release-11](#release-11)] [[release-27](#release-27)].
+When the release-notes integration suite runs the actual notes command over isolated Git histories and published-release records, the suite shall verify exact-version curated notes with pinned repository links, same-channel published ancestor commit ranges, exclusion of drafts/unpublished tags/unrelated branches and stale `[Unreleased]` text, empty ranges, first releases, notes prepared before the tag exists or with the tag at the same revision and rejection of a tag naming another revision [[release-5](#release-5)] [[release-16](#release-16)], as well as channel titles, beta identity and download/source instructions [[release-11](#release-11)] [[release-27](#release-27)].
 
 ### CLI Adoption Coverage
 
@@ -364,9 +377,9 @@ When the repository-system audit reads the workflows and drives isolated Git fix
 
 - Documentation-only changes run the installed CLI’s spec lint, source changes select the affected IDE workspaces and unknown paths select all [[release-34](#release-34)] [[release-43](#release-43)].
 - The generated full test matrix contains exactly four core parts and one job for the rest on each of Linux with Node 22, Linux with Node 24 and macOS with Node 22, plus one Windows job on Node 22 [[release-34](#release-34)].
-- The pull-request matrix schedules all three journey shards in parallel on `ubuntu-latest` alone for each of the UI, server, core and `e2e` workspaces individually, for a mixed selection containing one of them and for all workspaces [[release-34](#release-34)].
-- For documentation alone, an empty workspace selection or the desktop alone, CI skips journeys without queuing a runner or delaying `checks` [[release-34](#release-34)].
-- Pull requests never select native browser acceptance [[release-34](#release-34)].
+- For documentation alone, an empty selection, each workspace and all workspaces, a pull request runs its checks on Linux with Node 22 alone and selects no Windows check, journey or native browser acceptance [[release-34](#release-34)].
+- Full validation contains every check each of those pull requests runs, compared by runner system, Node version and command, so a check added to pull requests alone or dropped from full validation fails the audit [[release-34](#release-34)].
+- No other workflow runs checks on the `pull_request` event [[release-34](#release-34)].
 - Full validation selects all three journey shards and native browser acceptance on both Linux and macOS [[release-34](#release-34)].
 - The `checks` job waits for selected journeys and rejects a failed, cancelled, missing or skipped result, accepting only a skipped result for unselected journeys [[release-44](#release-44)].
 - A push cancels only the superseded pull-request run [[release-30](#release-30)].
@@ -378,7 +391,7 @@ When the repository-system audit reads the workflows and drives isolated Git fix
 
 #### release-45
 
-When the repository-system audit reads the app release workflow and its reusable validation dependency, the suite shall verify that it invokes full validation with its channel on the exact tagged tree with identical metadata preparation [[release-16](#release-16)], without a mutable-ref override or conditional bypass, and that publication depends on successful validation, with no prior-run polling or downstream repetition of the completed suites [[release-18](#release-18)], and the artifact policy gates native packaging on verification of the tagged source and the same notes that publication consumes [[release-56](#release-56)].
+When the repository-system audit reads the app release workflow and its reusable validation dependency, the suite shall verify that it invokes full validation with its channel on the dispatched commit with identical metadata preparation [[release-16](#release-16)], without a mutable-ref override or conditional bypass, and that the tag and publication depend on successful validation, with no prior-run polling or downstream repetition of the completed suites [[release-18](#release-18)], and the artifact policy gates native packaging on verification of the source commit and the same notes that publication consumes [[release-56](#release-56)].
 
 #### release-46
 
@@ -386,11 +399,25 @@ When release metadata and artifact checks run over isolated fixtures and native 
 
 #### release-47
 
-When workflow audits inspect branch verification, the suite shall assert an explicit dispatch input, validated runner-local candidate tag without pushing it, shared packaging/artifact validation and actual tag-push-only publication effects [[release-48](#release-48)].
+When workflow audits inspect branch verification, the suite shall assert an explicit dispatch input, shared packaging/artifact validation, and a tag and release reachable only from a dispatch on `main` without `build-only` [[release-48](#release-48)] [[release-19](#release-19)].
+
+#### release-64
+
+When the repository-system audit runs the release workflow's own tag step against recorded tags and releases, the suite shall verify each case of the tag's creation, together with the step's place after both checks and before the GitHub release [[release-63](#release-63)]:
+
+| Tag | Release or draft | Outcome |
+| --- | --- | --- |
+| absent | none | the tag is created at the dispatched commit |
+| at that commit | any | the run resumes with the tag unchanged |
+| at another commit | any | refused, with the tag unchanged |
+| absent | exists | refused, with no tag |
+| refused by GitHub | none | refused, with no tag |
+
+- No workflow in the repository starts from a pushed tag [[release-19](#release-19)].
 
 #### release-59
 
-When the repository-system audit reads the artifact workflow, it shall verify that PR metadata events run on the trusted default branch independently of ordinary CI [[release-58](#release-58)], and release publication, edits and maintainer dispatch use the release audit [[release-57](#release-57)].
+When the repository-system audit reads the artifact workflow, it shall verify that PR metadata events run on the trusted default branch independently of ordinary CI [[release-58](#release-58)], a description may carry an AI attribution footer that its title may not [[release-58](#release-58)], and release publication, edits and maintainer dispatch use the release audit [[release-57](#release-57)].
 
 ## References
 

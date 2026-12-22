@@ -7,6 +7,7 @@
 
 Accepted (2026-09-28).
 Amends [DR-015](015-reference-content.md), [DR-020](020-desktop-live-smoke.md), [DR-086](086-tests-in-tiers.md).
+Amended by [DR-270](270-release-from-a-dispatch.md).
 
 ## Context
 
@@ -25,7 +26,7 @@ Amends [DR-015](015-reference-content.md), [DR-020](020-desktop-live-smoke.md), 
 ### (c) The live smoke in the installed shape
 
 - `npm run smoke -- --live` appends a `live` stage to the smoke: the live desktop smoke ([DR-020](020-desktop-live-smoke.md)) run inside the fresh install's clone on the machine's signed-in agents.
-- An app tag, beta or regular, runs `npm run smoke -- --live`, which stands for both the smoke and the live smoke; a CLI tag runs the smoke without it.
+- An app release, beta or regular, runs `npm run smoke -- --live`, which stands for both the smoke and the live smoke; a CLI release runs the smoke without it.
 - `npm run smoke:desktop` stays the developer tree's live smoke, for development.
 
 ### (a) A deterministic compile, and a compiled run in CI
@@ -45,7 +46,7 @@ Amends [DR-015](015-reference-content.md), [DR-020](020-desktop-live-smoke.md), 
 
 ### What leaves
 
-The regression drops its observed-and-aborted `/code`: the live smoke asserts the same, at the tier every app tag runs.
+The regression drops its observed-and-aborted `/code`: the live smoke asserts the same, at the tier every app release runs.
 
 ### Failure classes
 
@@ -53,10 +54,10 @@ For the live smoke and the regression:
 
 | Failure | Outcome |
 | --- | --- |
-| Provider-side: a refusal, a quota, an outage | retried, or waived with its reason recorded beside the tag |
-| The bundled compiler refusing the app's own example on its first compile — the relay then lets the agent change the source, so a later compile is not of the example | blocks the tag |
+| Provider-side: a refusal, a quota, an outage | retried, or waived with its reason recorded beside the release |
+| The bundled compiler refusing the app's own example on its first compile — the relay then lets the agent change the source, so a later compile is not of the example | blocks the release |
 | The compiler refusing the chat-authored source after the bounded relay — a model outcome | may be waived, the compiler's output attached and an issue filed against `slc` |
-| Any other app-side failure | blocks the tag |
+| Any other app-side failure | blocks the release |
 
 ### Amended decisions
 
@@ -72,6 +73,6 @@ For the live smoke and the regression:
 
 ## Consequences
 
-- An app tag's local gates are `npm run smoke -- --live` and, for a regular tag, the regression and the manual residue.
+- An app release's local gates are `npm run smoke -- --live` and, for a regular release, the regression and the manual residue.
 - The release package gains the smoke's `live` stage, the live smoke run through it, the regression's journeys, and the failure classes.
 - The playbook library gains the example's live journey and the hermetic compiled-fixture journey, and its example items name the example as adapted from slc's demo; the dashboard and run view's live journey starts from Create with `/decide` then `/code`, a hermetic handoff journey joins it, and the run view's observed `/code` journey leaves; the release checklist and the release playbook follow.
