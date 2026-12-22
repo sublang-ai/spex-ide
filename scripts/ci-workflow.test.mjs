@@ -125,7 +125,8 @@ function checksOf(full, affected, docsOnly = false) {
   const outputs = { full: String(full), affected, channel: "app", "docs-only": String(docsOnly), matrix: JSON.stringify(invokeMatrix(full, affected).matrix) };
   const found = new Set();
   for (const [name, job] of Object.entries(jobs)) {
-    const context = { "inputs.release-tag": "", "needs.changes.result": "success" };
+    // Full validation counts as a release runs it, with its tag.
+    const context = { "inputs.release-tag": full ? "app-v1.2.3" : "", "needs.changes.result": "success" };
     for (const [key, value] of Object.entries(outputs)) context[`needs.changes.outputs.${key}`] = context[`steps.classify.outputs.${key}`] = value;
     if (!holds(job.if, context)) continue;
     let rows = [{}];
@@ -173,10 +174,16 @@ test("release-33: full validation repeats every check of every pull request (rel
   ]) assert.ok(full.has(`ubuntu-latest | Node 22 | ${check}`), check);
   assert.ok(full.has("windows-latest | Node 22 | npm test -w packages/ui"));
   assert.ok(full.has("macos-latest | Node 24 | npm run e2e -- --shard=3/3"));
+  for (const [os, display] of [["ubuntu-latest", "xvfb-run -a "], ["macos-latest", ""]]) {
+    for (const packaged of [false, true]) {
+      const command = `${packaged ? 'PLAYWRIGHT_BROWSERS_PATH="$SPEX_PACKAGED_BROWSER_CACHE" ' : ""}SPEX_BROWSER_REQUIRE_EMPTY_CACHE=1 ${packaged ? 'SPEX_BROWSER_APP_EXECUTABLE="$packaged_app" ' : ""}${display}npm run test:browser-host`;
+      assert.ok(full.has(`${os} | Node 24 | ${command}`), `${os}: ${command}`);
+    }
+  }
   // No other workflow adds a check to a pull request, and no failure passes unseen.
   for (const file of readdirSync(join(root, ".github/workflows"))) {
-    const current = parse(readFileSync(join(root, ".github/workflows", file), "utf8"));
-    if (file !== "ci.yml") assert.equal(current.on.pull_request, undefined, `${file} adds checks outside CI`);
+    const { on } = parse(readFileSync(join(root, ".github/workflows", file), "utf8"));
+    if (file !== "ci.yml") assert.ok(![Array.isArray(on) || typeof on === "string" ? on : Object.keys(on)].flat().includes("pull_request"), `${file} adds checks outside CI`);
   }
   for (const [name, job] of Object.entries(workflow.jobs)) {
     for (const part of [job, ...job.steps]) assert.equal(part["continue-on-error"], undefined, `${name}: ${part.name ?? ""}`);

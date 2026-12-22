@@ -44,10 +44,15 @@ test("release-45: a release starts from a dispatch alone and requires full check
       }
     }
   }
+  for (const [id, job] of Object.entries(parse(read(".github/workflows/ci.yml")).jobs)) {
+    for (const step of job.steps.filter((s) => s.uses?.startsWith("actions/checkout@"))) {
+      assert.equal(step.with?.ref, undefined, `ci/${id} validates the caller's commit`);
+    }
+  }
 });
 
 test("release-40: app preparation checks version, notes and runtime sources without repeating validated suites", () => {
-  assert.equal(workflow.concurrency["cancel-in-progress"], false);
+  assert.deepEqual(workflow.concurrency, { group: "app-release-${{ github.ref }}", "cancel-in-progress": false }, "one release at a time on main");
   const prepare = workflow.jobs.prepare;
   assert.equal(prepare.needs, undefined);
   const commands = prepare.steps.filter((s) => s.run && !s.if).map((s) => s.run);
@@ -281,8 +286,10 @@ test("release-47: only a dispatch on main without build-only reaches the tag and
 
 test("release-64: no workflow starts from a tag", () => {
   for (const file of readdirSync(new URL(".github/workflows/", root))) {
-    const push = parse(read(`.github/workflows/${file}`)).on.push;
-    if (push !== undefined) assert.ok(push?.branches && !push.tags, `${file} answers branch pushes only`);
+    const { on } = parse(read(`.github/workflows/${file}`));
+    const events = [Array.isArray(on) || typeof on === "string" ? on : Object.keys(on)].flat();
+    assert.ok(!events.includes("create"), `${file} answers no created tag`);
+    if (events.includes("push")) assert.ok(on.push?.branches && !on.push.tags && !on.push["tags-ignore"], `${file} answers branch pushes only`);
   }
 });
 

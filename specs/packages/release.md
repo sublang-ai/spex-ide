@@ -349,7 +349,7 @@ Where the installed CLI and a separately built IDE core use the same packed Play
 
 #### release-40
 
-When the repository-system audit reads the app release workflow and desktop packaging commands, the test suite shall assert the dispatch-only trigger, full app validation prerequisite [[release-18](#release-18)], native macOS and Windows jobs installing and building the dispatched tree, versioned artifact names and missing-file failures, non-publishing package commands and the final release's dependency on both builds, refusal of a missing download or one whose hash its packaging job did not record [[release-8](#release-8)], the checksum file and exclusive release-write permission [[release-39](#release-39)] [[release-19](#release-19)].
+When the repository-system audit reads the app release workflow and desktop packaging commands, the test suite shall assert the dispatch-only trigger, one uncancelled run at a time per branch, full app validation prerequisite [[release-18](#release-18)], native macOS and Windows jobs installing and building the dispatched tree, versioned artifact names and missing-file failures, non-publishing package commands and the final release's dependency on both builds, refusal of a missing download or one whose hash its packaging job did not record [[release-8](#release-8)], the checksum file and exclusive release-write permission [[release-39](#release-39)] [[release-19](#release-19)].
 
 #### release-42
 
