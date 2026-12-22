@@ -173,7 +173,8 @@ If Restore refuses the old catalog, leave the saved session intact. Opening a ne
 Before starting any other intent, check that queue. Edit the request to cover only remaining work, or save what you need and remove the duplicate.
 
 At start, which waits ten seconds at most for this, or when you choose **Update** on **Playbooks**, the IDE replaces a global `sublang/playbooks` with the seven packages of the default playbooks, `sublang/branch`, `code`, `decide`, `dev`, `inspect`, `pr` and `review`, from the registry ([DR-271](../specs/decisions/271-playbooks-come-from-the-registry.md)).
-Role bindings and other packages stay, and the old package keeps running until the new ones are on the device.
+Role bindings stay, and the old package keeps running until the new ones are on the device.
+A start leaves every other package at its version, while **Update** may also bring those up to date.
 An earlier Spex refuses the new packages, so upgrade every device that syncs your global records together.
 If a project's own `spex.yaml` requests `sublang/playbooks`, remove that request.
 The CLI's default catalog loads the copies in its installed Playbook package.

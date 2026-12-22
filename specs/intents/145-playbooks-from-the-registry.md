@@ -112,7 +112,7 @@ The core, server, desktop and journey suites and the source-launch checks load `
   Confirm that every case of `environments-23`, `space-83`, `core-service-77`, `playbook-library-91` and `playbook-library-130` ran.
 - **Interface:** `npm test -w packages/ui -- $(cd packages/ui && git diff --relative --name-only --diff-filter=d "$base" -- 'src/*.test.ts' 'src/*.test.tsx')`.
 - **Shells:** `npm run build`, then with `node --import=./packages/core/scripts/no-public-registry.mjs --test` the files `apps/server/dist/server.integration.test.js`, `scripts/source-launch.integration.test.mjs`, `scripts/smoke.test.mjs` and `scripts/ci-workflow.test.mjs`.
-- **Journeys:** with Playwright's Chromium installed, run these and any other journey file the work adds or changes:
+- **Journeys:** with Playwright's Chromium installed, run these and any other hermetic journey file the work adds or changes:
 
   ```sh
   npm run e2e -- tests/first-run.spec.ts tests/registry-unreachable.spec.ts \
@@ -130,7 +130,7 @@ The core, server, desktop and journey suites and the source-launch checks load `
   ```
 
   Read `git grep -n 'sublang/playbooks'` and confirm that every match serves the move or its guidance, tells its history or is a test's project request, and that `spex.yaml` and `spex.lock` have none.
-- **Smokes:** those that need the real registry belong to the app release, not to a task above.
+- **Smokes and live journeys:** those that need the real registry or signed-in agents belong to the app release, not to a task above.
 - **Dependencies unchanged:** `git diff "$base" -- package-lock.json '*package.json'` shows only the core's two script edits and the guard in the two shells' test scripts.
 
 ### Task 1 results
@@ -307,7 +307,7 @@ The configuration tests name an invented package where they named `sublang/playb
 The published 1.0.0 packages were confirmed with real cores on scratch homes, asking https://spex.sublang.ai:
 
 - Three homes running an installed `sublang/playbooks` were admitted after 4.21, 3.11 and 3.13 seconds, already holding, locking and running the seven at 1.0.0 with every role bound. The bound is ten seconds.
-- New homes were admitted after 0.17 seconds and had the seven installed within 16 seconds, no artifact missing.
+- The new home that was timed was admitted after 0.17 seconds. Each of four had the seven installed within 16 seconds, and the one checked for artifacts missed none.
 - With substitute agents, each of the seven started and ran on the installed Playbook 21.0.0. REVIEW, CODE, DECIDE, BRANCH and INSPECT finished successfully. PR ran its script steps and ended with its checks failed, as a stand-in `gh` without the pull request requires. DEV called BRANCH, CODE with its REVIEW, and PR, and reported PR's failure.
 
 `npm exec --offline -- spex remove sublang/playbooks` left `spex.yaml` and `spex.lock` requesting nothing, and removed the installed copy and its skills from this checkout.
@@ -320,6 +320,17 @@ On Node 25.8.0, with the final build and the guard loaded, all of Verification r
 - All 46 server, source-launch, smoke and workflow tests passed without `FORCE_COLOR`, which this shell sets: two workflow tests read the runner's plain output and fail on colour codes.
 - All 50 journeys of the named files and `language` passed.
 - The built tree has no `assets/builtins`, the search for the seed's names prints nothing, every `sublang/playbooks` match serves the move, its guidance, its history or a test's request, and only the named `package.json` scripts differ.
-- `scripts/install-smoke.mjs` passed every stage against the real registry, on a clone of task 8's commit and a scratch user home.
+- `scripts/install-smoke.mjs` passed every stage against the real registry, on a clone of task 9's commit `4dd92349` and a scratch user home.
 
 The live smoke, the live journeys and the inspection acceptance need signed-in agents and run with the app release.
+
+### Review results
+
+The review of the whole scope at `4dd92349` found nothing that blocks delivery.
+Its fix corrects the records above and says in the storage notes and the changelog that a start keeps the version of every other package, while Update may raise it.
+`builtin: false` stays in the configuration test's stand-in: the installed `@sublang/spex` 8.0.0 requires that field of a module location, and the core does not compile without it.
+
+Two of the new waits were tried against the real registry, on scratch homes:
+
+- The live new-project journey, cut off after its wait, passed.
+- The live smoke passed its wait, dispatched `/code` and saw live output, then failed at its abort step with "no live session". The turn's own cleanup had released the session before the script asked for it. The script's abort step and that cleanup are as on `main`, so this is left to the app release.
