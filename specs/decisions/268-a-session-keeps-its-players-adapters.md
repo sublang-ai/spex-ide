@@ -26,12 +26,14 @@ Even a model or effort both adapters accept may mean different things to them.
   Matching adapters use current defaults again.
 - Keep the current instruction and permission checks.
   Retaining old permissions could silently undo a restriction.
-  The Captain's adapter and changes to the roster or playbooks keep their existing admission rules.
+  Changes to the roster or playbooks keep their existing admission rules.
+- The Captain routes every Boss message ([DR-085](085-boss-talks-through-captain.md)).
+  Keeping its old adapter would send every subsequent message to a provider the Boss replaced, so a Captain adapter change still requires restoring the previous selection or starting a new session.
 - The same effective settings govern continuation, tuning and the agent controls.
   A quiet notice names the difference even for a player with no lane yet.
 
 ## Consequences
 
-An adapter edit alone leaves the question, its answer path and the delivery intact.
+A player adapter edit alone leaves the question, its answer path and the delivery intact.
 The old session still needs the old provider to work.
 An unavailable provider fails visibly without switching the session or rewriting shared settings.

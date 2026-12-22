@@ -21,9 +21,8 @@ Silence in the thread cannot distinguish a hidden Captain call from host work.
 - Amend [DR-070](070-agent-active-time.md) in the Captain's live indicator.
   The core can report whether a Captain call is open and when the interval began using the same records that establish completed spans.
   Hidden records stay off the session channel ([DR-003](003-runtime-reuse.md)).
-- Between calls show the current playbook and step where known and a ticking wait.
-  Name an operation only while the host reports it in progress.
-  Without that evidence the reader sees how long the run has gone without a new call, with no guess about the cause.
+- Between calls show a ticking wait with the current playbook and step where known.
+  The records establish how long the run has waited without identifying the cause.
 
 ## Consequences
 

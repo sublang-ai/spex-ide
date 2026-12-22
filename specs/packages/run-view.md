@@ -639,11 +639,11 @@ While a turn is active and the Captain is not streaming speech, the Captain thre
 | Each open player trace across all runs [[run-view-183](#run-view-183)] | A chip with the player’s mark and name [[run-view-177](#run-view-177)], step [[run-view-188](#run-view-188)] and elapsed time since the trace started, leading to the call on its lane [[run-view-186](#run-view-186)] |
 | Each open player prompt without a matching trace [[run-view-7](#run-view-7)] | “⟨player⟩ running · ⟨elapsed⟩” from the prompt, naming the role as well where it differs [[run-view-177](#run-view-177)] |
 | No player call and the summary confirms an open Captain call [[core-service-169](core-service.md#core-service-169)] | “Captain is thinking…” |
-| No confirmed call | “Waiting for an update…” with the elapsed wait, replacing those words with the operation only when the public record stream identifies it as underway [[core-service-7](core-service.md#core-service-7)] |
+| No confirmed call | “Waiting for an update…” with the elapsed wait |
 
 - Count each player call once, from its opening until its matching finish, including parallel and child calls regardless of silence or elapsed time.
 - During a wait, prefix the reading with the current turn’s active leaf playbook and step where known [[run-view-74](#run-view-74)] [[run-view-188](#run-view-188)].
-- Measure the wait from the latest of turn start, last call finish [[core-service-169](core-service.md#core-service-169)] and entry into the displayed step or operation.
+- The wait begins at the last call’s finish or, before the first call, at turn start (`turnActivity.since` [[core-service-169](core-service.md#core-service-169)]), moving to the displayed step’s entry time if later [[run-view-74](#run-view-74)].
 - Elapsed spans tick each second [[run-view-145](#run-view-145)] from recorded times, including across reconnection, and are omitted where the start is unknown.
 - A turn finish, abort or loss of liveness clears the indicator, including during settlement [[run-view-8](#run-view-8)].
 
@@ -1426,8 +1426,8 @@ Where the run view renders a player grid whose panes are wider than its box, the
 Where a turn routes to a playbook that calls a child, when the integration suite replays its protocol messages into the run view with a controlled clock, the suite shall verify the activity reading across the handoffs:
 
 - during the confirmed Captain call the thread names the Captain and the chip reads “deciding” [[run-view-37](#run-view-37)] [[run-view-59](#run-view-59)];
-- three minutes after routing finishes with no frame yet, the thread shows an unattributed three-minute wait and the chip reads “running” [[run-view-37](#run-view-37)] [[run-view-59](#run-view-59)];
-- before the first player prompt, the thread names the child playbook and step with 6m 24s elapsed from entry, preserving the clock on reconnect and showing an operation only between its reported start and finish [[run-view-37](#run-view-37)];
+- three minutes after routing finishes with no frame yet, the thread reads “Waiting for an update…” with `3m` elapsed and the chip reads “running” [[run-view-37](#run-view-37)] [[run-view-59](#run-view-59)];
+- before the first player call, the thread names the child playbook and step beside “Waiting for an update…” and shows `6m 24s` from step entry even after a reconnect [[run-view-37](#run-view-37)] [[run-view-145](#run-view-145)];
 - the first player call replaces the wait, two parallel calls show both players, and an hour of silence after one finishes leaves only the other player and its ticking span until it finishes [[run-view-37](#run-view-37)] [[run-view-145](#run-view-145)];
 - the indicator disappears at turn end [[run-view-37](#run-view-37)].
 
