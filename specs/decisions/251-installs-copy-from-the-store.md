@@ -27,7 +27,7 @@ Amended by [DR-270](270-playbooks-come-from-the-registry.md).
 
 ## Decision
 
-The core collects the content store after installing its environments, retaining the objects referenced by their locks. It observes installations and migrations through the public library.
+The core collects the content store at start, before it admits clients, retaining the objects its environments' locks reference. It observes installations and migrations through the public library.
 
 ## Consequences
 

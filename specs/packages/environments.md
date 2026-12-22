@@ -35,7 +35,7 @@ When the core reads a request by path in the global environment — before writi
 
 #### environments-52
 
-When the core starts, once its first attempt to install each environment has ended, it shall collect the store [[7]], removing every file that no lock of an environment the home knows [[9]] selects, read-only as it is, and the former `store/x/` once each copy there of a file it keeps is taken as the stored file where the store lacks it [[7]], a copy that does not match its digest removed untaken and one the store cannot take for another reason left standing in `store/x/` for a later collection, the files it keeps left as they are ([DR-104](../decisions/104-spec-package-format-and-client-environments.md), [DR-165](../decisions/165-one-package-manager-hosted-by-the-cli-and-the-app.md), [DR-251](../decisions/251-installs-copy-from-the-store.md)):
+When the core starts, before it admits clients or begins any resolution or installation, it shall collect the store [[7]], removing every file that no lock of an environment the home knows [[9]] selects, read-only as it is, and the former `store/x/` once each copy there of a file it keeps is taken as the stored file where the store lacks it [[7]], a copy that does not match its digest removed untaken and one the store cannot take for another reason left standing in `store/x/` for a later collection, the files it keeps left as they are ([DR-104](../decisions/104-spec-package-format-and-client-environments.md), [DR-165](../decisions/165-one-package-manager-hosted-by-the-cli-and-the-app.md), [DR-251](../decisions/251-installs-copy-from-the-store.md)):
 
 - a lock that does not read stops the collection, removing nothing;
 - while the environment migration [[storage-24](storage.md#storage-24)] stands stopped part way, nothing is collected;
@@ -113,7 +113,7 @@ While an environment has no lock, lacks files its current lock names or holds a 
 
 - The reported failure names the registry and says that Spex keeps trying [[environments-14](#environments-14)].
 - A repeated attempt waits while another operation of that environment runs.
-- Any other failure waits for the next start or an act of the reader's.
+- No other failure is repeated this way; Update runs a failed resolution again [[playbook-library-92](playbook-library.md#playbook-library-92)].
 
 ### Listing
 
@@ -130,8 +130,8 @@ When a client sends `environment.get` for a spex repository, the core shall repo
 - Report omissions from the last placement for the current root [[10]], including placement without a working folder where this device has none.
 - Name each skill kept out by the reader’s folder with its agent folder [[19]], and each package with a missing entry.
 - Report lock staleness and the latest operation still running, following a moved clone to its new address through completion.
-- Show the last failure until a later success, ignoring overtaken operations [[6]] [[7]].
-- For that failure, identify registry packages refused as not found, unauthenticated or forbidden [[20]].
+- Show the last resolution failure until a later resolution succeeds, and the last installation failure until a later installation succeeds, ignoring overtaken operations [[6]] [[7]].
+- For each failure, identify registry packages refused as not found, unauthenticated or forbidden [[20]].
 - Show a conflict only while `spex.yaml` holds the bytes read by that resolution.
 - For a project, report both files as committed with the code if both are in `HEAD`, device-only otherwise, or unknown without a working folder [[9]].
 
@@ -201,6 +201,7 @@ When the integration suite installs through a real core, it shall verify the ins
 When the integration suite starts a real core on a scratch home and installs locked environments there, on every platform and on Windows on the Node the app ships, it shall assert:
 
 - a read-only file the store holds that no lock selects, and a former `store/x/` holding read-only files, are removed at the next start, which succeeds, while a file a lock selects stays with its bytes, one made writable before the start writable after it and one read-only still read-only [[environments-52](#environments-52)];
+- a start whose registry holds its answer has removed such a file before it admits a client, and an install a client then starts finishes whole [[environments-52](#environments-52)];
 - a file that a stale lock selects, which the start installs nothing of, whose only copy stood under `store/x/`, is the stored file after the start, `store/x/` removed, while such a copy that does not match its digest is removed with `store/x/` and is no stored file [[environments-52](#environments-52)];
 - on POSIX, where the store's folder takes no new file, such a copy stands with its bytes after the start, a copy no lock selects beside it removed and a diagnostic naming the copy kept and the cause, and the next start, the folder writable, takes it and removes `store/x/`; where `store/x/` itself refuses removals, the stored file no lock selects is removed all the same and a diagnostic names the cause [[environments-52](#environments-52)];
 - where the store's folder refuses removals on POSIX, the start succeeds, the file stays and a diagnostic names the cause [[environments-52](#environments-52)];
@@ -243,8 +244,8 @@ When an integration suite starts real cores on scratch homes against the stand-i
 - a fresh home requests the seven default playbooks at `^1.0.0` in the global environment, its `spex.yaml` naming `space` after the own repository's remote where signed in, while a new project's environment requests nothing, and every default playbook launches once installed [[environments-11](#environments-11)] [[environments-60](#environments-60)];
 - a removed default playbook and an edited requirement stand across a restart [[environments-11](#environments-11)];
 - on a fresh home whose registry refuses connections, and on one whose registry accepts them and holds its answers, the core starts and admits clients, its state listing the seven requests with none installed [[environments-60](#environments-60)] [[environments-14](#environments-14)];
-- with connections refused, the state names the registry and says that Spex keeps trying, and once the registry answers the seven install and a session starts with neither a restart nor an environment command, while a package the registry does not hold is not asked for again until the next start [[environments-101](#environments-101)];
-- a home running an installed `sublang/playbooks` beside another registry package, with an alias on one playbook and written role bindings, keeps both files byte for byte and runs its playbooks while the registry is unreachable or lacks one of the seven; once the registry serves them, the seven stand in place of that request with the alias on the package providing that playbook, the other request, the registry and `space` as they were, the config file byte-identical and each role bound to the player it had [[environments-99](#environments-99)];
+- with connections refused, the state names the registry and says that Spex keeps trying, and once the registry answers the seven install and a session starts with neither a restart nor an environment command, while a package the registry does not hold leaves a failed resolution in the state that the repeated attempt does not take up, and `environment.resolve` asks again [[environments-101](#environments-101)] [[environments-14](#environments-14)];
+- a home running an installed `sublang/playbooks` beside another registry package, with an alias on one playbook and written role bindings, keeps both files byte for byte and runs its playbooks while the registry is unreachable or lacks one of the seven, a later installation from the standing lock not clearing the reported resolution failure [[environments-14](#environments-14)]; once the registry serves them, the seven stand in place of that request with the alias on the package providing that playbook, the other request, the registry and `space` as they were, the config file byte-identical and each role bound to the player it had [[environments-99](#environments-99)];
 - an edit of `spex.yaml` during that resolution stays, and requests for `sublang/playbooks` by path or Git in the global environment, or in a project's, stay as written [[environments-99](#environments-99)];
 - a global home with format 1 requests and lock retains both files byte for byte and reports the requests refusal without treating the old installation as current [[environments-11](#environments-11)] [[environments-14](#environments-14)] [[environments-60](#environments-60)];
 - a locked release the installer leaves out produces an install failure naming the package and version while the other packages install and the core announces the reloaded configuration [[environments-60](#environments-60)].

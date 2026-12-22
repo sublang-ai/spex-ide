@@ -31,7 +31,7 @@ Amends [DR-003](003-runtime-reuse.md), [DR-032](032-session-players.md).
 
 **Considered and declined:**
 
-- labelling a pane with the playbook or task it serves: a call does not always carry a resolvable playbook, `dev.coder` is shared by most built-ins, and a nested call would need a rule for which level to name;
+- labelling a pane with the playbook or task it serves: a call does not always carry a resolvable playbook, `dev.coder` is shared by most default playbooks, and a nested call would need a rule for which level to name;
 - removing a pane when its call finishes: it reintroduces the lane leaving under the reader that DR-032 ruled out;
 - ordering panes by which one is working: a working lane is already brought into view, and reordering moves what the reader is reading.
 

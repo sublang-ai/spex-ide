@@ -20,11 +20,12 @@ Amends [DR-014](014-released-toolchain.md), [DR-015](015-reference-content.md), 
 ## Decision
 
 The seven are the default playbooks: ordinary packages that a new home's global environment requests and the package manager installs from the registry.
-Playbook remains a dependency for its engine alone — the runtime, the Captain, the session host and the stores.
+Playbook remains a dependency for its engine — the runtime, the Captain, the session host and the stores — and the documents the authoring agent reads ([DR-058](058-chat-assisted-playbook-authoring.md)); Spex installs no playbook from it.
 
 - **A new home requests them once**, by a caret on their first release and with no lock, so removing one stands [[environments-11](../packages/environments.md#environments-11)].
 - **No start waits for a registry.**
   The core admits clients first, reports which packages are missing and why, and repeats an attempt that could not reach the registry until it succeeds [[environments-60](../packages/environments.md#environments-60)] [[environments-101](../packages/environments.md#environments-101)].
+  It collects the store before that, over the locks then standing, so no collection meets an operation of the core's own [[environments-52](../packages/environments.md#environments-52)].
 - **An existing home moves when its global environment resolves.**
   The seven replace a registry request for `sublang/playbooks` in one resolution, since the old package and the new ones provide the same playbooks and cannot stand together [[environments-99](../packages/environments.md#environments-99)].
   The two files change only once that resolution succeeds, and role bindings follow the playbook ids, which stay.
@@ -32,11 +33,16 @@ Playbook remains a dependency for its engine alone — the runtime, the Captain,
 - **One compatibility rule serves every module.**
   The artifact schema a registry entry advertises, checked against the installed engine, decides whether it runs [[playbook-library-33](../packages/playbook-library.md#playbook-library-33)].
   Spex's own marker goes, and its exemption with it.
+- **Hermetic suites install small fixture packages** from the stand-in registry.
+  Only a suite that asserts what a default playbook contains, or runs one, takes the seven from the installed Playbook.
+  Test support packs them where a suite installs them, and no build output or release carries those packages.
 
 Considered and declined:
 
 - keeping a shipped copy for an offline first start: it is the second route this decision removes;
 - accepting modules without the marker while refusing those with an old one: the schema already refuses what an earlier engine contract compiled, so the marker would add a rule and decide nothing;
+- dropping the assertions over the seven's own content: they check that Spex reads and draws real machines, which the playbook repository does not;
+- a committed copy of the seven for tests: it would have to be kept in step with the engine by hand;
 - a Retry control in place of the repeated attempt: the reader would have to find out when the registry answers;
 - moving a project's request for `sublang/playbooks`: `spex.yaml` there is the project's committed file.
 
@@ -49,4 +55,5 @@ Considered and declined:
 - A home whose chosen registry lacks one of the seven keeps the installed `sublang/playbooks` and shows why.
 - A project requesting `sublang/playbooks` runs it while it is installed, but a new device cannot install it and changing that project's packages fails until the request is removed.
 - An earlier Spex sharing the global records refuses the seven for want of the marker, so every device upgrades together.
+- A Playbook release that moves or drops its copy of the seven changes that test support and the documents the authoring agent reads.
 - The seven must be published before an app release that requests them.

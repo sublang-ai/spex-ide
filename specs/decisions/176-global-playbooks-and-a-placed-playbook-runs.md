@@ -85,8 +85,8 @@ The app’s global Playbooks surface owns the global environment. Placed playboo
 
 ## Consequences
 
-- Three implementation changes follow, each merged on green: the core — a placed playbook runs, the default binding, removal, the clash, the seed's request, authoring in the global environment and what the catalog reports; the IDE — the rail, the global page, the project tab, the Packages tab, the catalogs and the journeys; the documentation.
+- Three implementation changes follow, each merged on green: the core — a placed playbook runs, the default binding, removal, the clash, a new home's requests, authoring in the global environment and what the catalog reports; the IDE — the rail, the global page, the project tab, the Packages tab, the catalogs and the journeys; the documentation.
 - One accepted loss: a project's playbook has no personal off switch.
 - DR-172's accepted loss "With no project open there is no package or playbook surface" closes: the global page stands before the first project.
-- A home seeded before this change reads the same: its built-ins' entries are written entries, above the default; the one visible change is that a project package's playbook nobody enabled now runs, with its default players.
+- A home seeded before this change reads the same: its default playbooks' entries are written entries, above the default; the one visible change is that a project package's playbook nobody enabled now runs, with its default players.
 - A continued session whose playbook's package was removed reports the playbook gone, as it does today.

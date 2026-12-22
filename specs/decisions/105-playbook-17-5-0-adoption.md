@@ -23,7 +23,7 @@ Amended by [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md), [DR-270
 
 ## Decision
 
-- **Modules at launch, end to end.** Spex's configurations name no `from` anywhere: wherever Spex or its suites hand a configuration to Playbook's launcher, each enabled playbook's module is supplied at launch — the one the session's environment exports, or, in a suite that launches before any environment is installed, one from the suite's own fixture packages; on a reopen through the shared loader, the one the session records — and a record-backed reopen through the CLI supplies none.
+- **Modules at launch, end to end.** Spex's configurations name no `from` anywhere: wherever Spex or its suites hand a configuration to Playbook's launcher, each enabled playbook's module is supplied at launch — the one the session's environment exports, or, in a suite that launches before any environment is installed, one from the packages the suite supplies ([DR-270](270-playbooks-come-from-the-registry.md)); on a reopen through the shared loader, the one the session records — and a record-backed reopen through the CLI supplies none.
 - **No rewritten launcher config.** No launcher config is written beside a Spex config to name each module.
 - **Skills come from environments.** The core refuses a `skills` list at the top of the global configuration, on its Captain and on its players, naming the entry, as it refuses a `from`; a project's file holds only playbooks.
   Spex composes no supplied skills, so Playbook sends none and no session record carries a `skills` key.
