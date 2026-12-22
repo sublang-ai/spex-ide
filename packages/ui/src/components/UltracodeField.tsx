@@ -10,7 +10,7 @@ export function UltracodeField({ supported, value, inherited, source, disabled, 
   invalid: boolean;
   value?: boolean;
   inherited?: boolean;
-  source: "provider" | "player" | "settings";
+  source: "provider" | "player" | "settings" | "session";
   disabled?: boolean;
   onChange(value: boolean | undefined): void;
   testId: string;
@@ -19,7 +19,8 @@ export function UltracodeField({ supported, value, inherited, source, disabled, 
   const on = i18n._("On");
   const off = i18n._("Off");
   const inherit = source === "provider" ? providerDefaultLabel()
-    : source === "player" ? i18n._("inherit the player") : i18n._("from Settings");
+    : source === "player" ? i18n._("inherit the player")
+    : source === "session" ? i18n._("session default") : i18n._("from Settings");
   const defaultLabel = inherited === undefined ? inherit : i18n._("{choice} ({value})", {
     choice: inherit, value: inherited ? on : off,
   });

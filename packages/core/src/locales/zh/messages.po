@@ -2793,6 +2793,11 @@ msgstr "名称中须含有字母或数字"
 msgid "The native tool approval is invalid or expired."
 msgstr "原生工具审批请求无效或已过期。"
 
+#. A session cannot recover a player's defaults after its adapter changed in Settings
+#: src/session.ts
+msgid "The original settings for {players} are unavailable. Restore the original adapter or start a new session."
+msgstr "无法获取 {players} 的原始设置。请恢复原来的适配器或新建会话。"
+
 #. Why a state-root lock cannot be verified; the error code stays as it is
 #: src/root-lease.ts
 msgid "the owner process cannot be probed ({code})"

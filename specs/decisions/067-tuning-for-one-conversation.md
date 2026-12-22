@@ -7,12 +7,12 @@
 
 Accepted (2026-09-16).
 Amends [DR-009](009-at-hand-interaction.md), [DR-032](032-session-players.md), [DR-051](051-runtime-held-for-a-turn.md).
-Amended by [DR-068](068-an-agents-settings-where-the-agent-is.md), [DR-091](091-models-named-by-the-runtime.md), [DR-093](093-a-players-subagent-model.md), [DR-095](095-a-subagents-effort-and-the-agents-own-model.md), [DR-235](235-independent-ultracode.md), [DR-238](238-claude-resumes-keep-the-session-model.md).
+Amended by [DR-068](068-an-agents-settings-where-the-agent-is.md), [DR-091](091-models-named-by-the-runtime.md), [DR-093](093-a-players-subagent-model.md), [DR-095](095-a-subagents-effort-and-the-agents-own-model.md), [DR-235](235-independent-ultracode.md), [DR-238](238-claude-resumes-keep-the-session-model.md), [DR-268](268-a-session-keeps-its-players-adapters.md).
 
 ## Context
 
 The owner asked to set a player agent's model, effort, and fast mode for one session without moving the default or touching another session.
-Model, effort, and fast mode live in Settings, where they are defaults for every session of every project.
+Model, effort, and fast mode in Settings supply defaults for sessions using the configured adapter.
 A conversation that needs a bigger model for an afternoon has no way to say so: editing Settings retunes every other session at its next message, and editing it back is a second act the reader must remember to take.
 
 ### What the runtime can and cannot do
@@ -60,7 +60,7 @@ Nothing smaller is offered, because nothing smaller is real.
 The interface says "from your next message", never "for this run".
 
 Each field is encoded as a role binding's field is ([DR-032](032-session-players.md), [DR-095](095-a-subagents-effort-and-the-agents-own-model.md), [DR-235](235-independent-ultracode.md)): omitted inherits, and a value set here takes that field's meaning there.
-At this tier "inherit" means the configured value — whatever Settings and the binding resolve to — so the reader departs from what he sees rather than from a tier he has to reason about.
+At this tier “inherit” means the defaults for the adapter this session uses, including the binding’s overrides ([DR-268](268-a-session-keeps-its-players-adapters.md)).
 
 ### Precedence, and where it is applied
 
@@ -101,7 +101,7 @@ An agent's chip — in the Captain pane's header and in each player pane's heade
 There is no gear: a gear names the Settings surface, which is the precise wrong promise for a control that must not change Settings.
 
 The editor offers the tuning fields and nothing else.
-Adapter, instruction, and permissions are structural; a control that changed them here would produce a refusal on the next message, so it does not exist.
+The editor offers no control for adapter, instruction or permissions because those fields define the agent’s identity.
 
 ### Validation asks the runtime, not the network
 
@@ -112,7 +112,7 @@ Discovery narrows the *choices* ([DR-052](052-runtime-model-options.md)) and nev
 
 ### Amended decisions
 
-- [DR-051](051-runtime-held-for-a-turn.md): a message opens the runtime on the current settings *and the session's own tuning*, projected onto the session's stored members; the hold lasting a turn, the tuning-versus-structure line and the refusal by name stand.
+- Under [DR-051](051-runtime-held-for-a-turn.md), the core opens each turn with the session’s own tuning applied over the defaults for its stored members.
 - [DR-032](032-session-players.md): its two tuning tiers become three, with the session's own tuning above the player and the binding both; the encoding, the player/binding ownership split and the editor fork are used unchanged.
 - [DR-009](009-at-hand-interaction.md), in its consequence that "the shared validation path (one `config.edit` protocol op) keeps them consistent": an in-place editor may now write a scope that is not the default, and it says which scope it writes; the at-hand rule itself is upheld.
 
@@ -135,5 +135,5 @@ Discovery narrows the *choices* ([DR-052](052-runtime-model-options.md)) and nev
 - The run view gains a chip that is a control on the Captain pane and on each player pane, each opening its agent's own editor; `run-view-7`'s model chip and `run-view-3`'s read-only clause are reworded, the latter to say that a pane's *transcript* is read-only while its header governs its agent.
 - A choice taken while a turn is in flight shows on the chip at once and reaches the runtime only at the next message. That is what a setting does, and the editor says so while the turn runs.
 - What actually ran was already durable and portable before this record: the projection each turn opened on is written into the session's manifest and promoted at settlement, and that manifest is tracked and synced. Only the standing intent is local. That split is correct — the record of what happened travels, the wish to keep doing it does not — and is stated here because it is invisible.
-- The playbook CLI continuing a Spex conversation reads the config alone, so it runs the defaults. That is honest: the tuning is this host's ad-hoc choice, not a fact about the conversation, and the editor's words claim nothing more.
+- The playbook CLI applies its own configuration checks and does not read the IDE’s conversation tuning.
 - Two tri-state editors now exist with different homes — the Playbooks surface writing defaults, this one writing a session. They share one control and one grammar, and each names its own boundary.

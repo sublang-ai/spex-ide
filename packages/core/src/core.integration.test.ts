@@ -20,7 +20,7 @@ import { Store } from "./store.js";
 import { foldDiagnostics } from "./app-storage.js";
 import { WebSocket } from "ws";
 import { KNOWN_PLAYER_ADAPTERS, loadTmuxPlayConfig } from "@sublang/cligent/tmux-play";
-import { openSessionStore, createSessionStore, validateSessionManifest } from "@sublang/playbook/session-store";
+import { openSessionStore, createSessionStore, validateSessionManifest, type SessionExecutionProjection } from "@sublang/playbook/session-store";
 import { openSessionHost, loadLaunchPlan, executionConfigFromPlan } from "@sublang/playbook/session-host";
 
 import { CoreService } from "./service.js";
@@ -907,6 +907,19 @@ test("CORE-22: records, order, usage, and active time survive a service restart"
     (record.payload as { type?: string }).type === "session.disposed" &&
     (record as { turnId?: number | null }).turnId === null,
   ), "release delivers the Captain's disposal trace to the session channel");
+
+  // A player prompt and its finish both advance the boundary. The
+  // turn's finish clears it even before the host releases the session.
+  assert.equal(session.turnActivity, undefined);
+  for (const type of ["turn_started", "player_prompt", "player_finished", "turn_finished"]) {
+    const event = client.records("session").find(({ record }) => record.type === type);
+    assert.ok(event, type);
+    const next = client.messages.slice(client.messages.indexOf(event) + 1)
+      .find((m) => m.type === "session.state" && m.session.id === session.id);
+    assert.ok(next?.type === "session.state");
+    assert.deepEqual(next.session.turnActivity, type === "turn_finished" ? undefined :
+      { turnId: 1, captainCalling: false, since: event.record.timestamp }, type);
+  }
 
   const before = await client.expectOk("history.get", {
     sessionId: session.id,
@@ -3421,6 +3434,170 @@ function replayTail(sessionsDir: string, id: string): string {
   return join(dir, readdirSync(dir).filter((name) => name.endsWith(".jsonl")).sort().at(-1) ?? FIRST_SEGMENT);
 }
 
+test("core-service-171: hidden routing publishes call and gap activity until abort, without charging the gap", async (t) => {
+  let finishRouting!: () => void, leaveGap!: () => void;
+  const routing = new Promise<void>((resolve) => { finishRouting = resolve; });
+  const gap = new Promise<void>((resolve) => { leaveGap = resolve; });
+  const dir = scratchDir("spex-turn-activity-");
+  const projectDir = join(dir, "project");
+  mkdirSync(projectDir);
+  execFileSync("git", ["init", "-q", projectDir]);
+  const configPath = join(dir, "playbook.config.yaml");
+  writeFileSync(configPath, VALID_CONFIG);
+  const { imports, stats } = fakeAdapterImports({ fallback: { result: "routing finished" } });
+  const load = imports.claude;
+  imports.claude = async () => {
+    const Adapter = await load();
+    return class extends Adapter {
+      async *run(...args: Parameters<InstanceType<typeof Adapter>["run"]>) {
+        await routing;
+        yield* super.run(...args);
+      }
+    };
+  };
+  const options = {
+    token: "test", configPath, dataDir: join(dir, "state"), adapterImports: imports,
+    adapterRuntime: () => ({ usable: true }), env: {}, home: join(dir, "home"), own: OWN, watchConfig: false,
+    runCommand: creationTestRun,
+    captainFactory: async () => createScriptedCaptain(async (turn, context) => {
+      await context.callCaptain(`hidden route: ${turn.prompt}`, { visibility: "hidden" });
+      await gap;
+      if (!context.signal.aborted) await context.callPlayer("dev.coder", turn.prompt);
+    }),
+  };
+  let service = await CoreService.start(options);
+  let client = new Client(service.port());
+  t.after(async () => {
+    finishRouting(); leaveGap(); client.close();
+    await service.stop();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  await client.open();
+  const project = await client.expectOk("project.register", { path: projectDir });
+  const session = await client.expectOk("session.create", { projectId: project.id });
+  await client.expectOk("subscribe", { channel: { kind: "session", sessionId: session.id } });
+  await client.expectOk("subscribe", { channel: { kind: "debug", sessionId: session.id } });
+  await client.expectOk("turn.submit", { sessionId: session.id, text: "Hold the routing handoff" });
+  const prompt = await client.waitFor((message) => message.type === "record" &&
+    message.channel === "debug" && message.sessionId === session.id && message.record.type === "captain_prompt");
+  assert.ok(prompt.type === "record" && prompt.record.type === "captain_prompt");
+  assert.equal(prompt.record.visibility, "hidden");
+  const calling = { turnId: 1, captainCalling: true, since: prompt.record.timestamp };
+  const openState = await client.waitFor((message) => message.type === "session.state" &&
+    message.session.id === session.id && message.session.turnActivity?.captainCalling === true);
+  assert.ok(openState.type === "session.state");
+  assert.deepEqual(openState.session.turnActivity, calling);
+  const listed = async () => {
+    const found = (await client.expectOk("session.list", {})).find(({ id }) => id === session.id);
+    assert.ok(found);
+    return found;
+  };
+  const inCall = await listed();
+  assert.deepEqual(inCall.turnActivity, calling);
+  assert.equal(inCall.agentActiveMs, undefined);
+  assert.equal(openState.session.agentActiveMs, undefined, "an open call has no completed duration");
+
+  finishRouting();
+  const finish = await client.waitFor((message) => message.type === "record" &&
+    message.channel === "debug" && message.sessionId === session.id && message.record.type === "captain_finished");
+  assert.ok(finish.type === "record" && finish.record.type === "captain_finished");
+  assert.equal(finish.record.visibility, "hidden");
+  const waiting = { turnId: 1, captainCalling: false, since: finish.record.timestamp };
+  const gapState = await client.waitFor((message) => message.type === "session.state" &&
+    message.session.id === session.id && message.session.turnActivity?.captainCalling === false &&
+    message.session.turnActivity.since === finish.record.timestamp);
+  assert.ok(gapState.type === "session.state");
+  const active = { captain: Math.max(0, finish.record.timestamp - prompt.record.timestamp) };
+  assert.deepEqual(gapState.session.turnActivity, waiting);
+  assert.deepEqual(gapState.session.agentActiveMs, active);
+  for (let read = 0; read < 2; read += 1) {
+    const duringGap = await listed();
+    assert.equal(duringGap.turnActive, true);
+    assert.deepEqual(duringGap.turnActivity, waiting);
+    assert.deepEqual(duringGap.agentActiveMs, active, "the held gap adds no agent time");
+  }
+  const hidden = ({ record }: { record: TmuxPlayRecord }) => "visibility" in record && record.visibility === "hidden";
+  assert.ok(!client.records("session").some(hidden));
+  assert.ok(!client.records("session").some(({ record }) => record.type === "player_prompt"));
+  assert.equal(stats.runs.length, 1, "only the hidden Captain call reached a provider");
+
+  assert.equal((await client.expectOk("turn.abort", { sessionId: session.id })).aborted, true);
+  leaveGap();
+  const aborted = await client.waitFor((message) => message.type === "record" && message.channel === "session" &&
+    message.sessionId === session.id && message.record.type === "turn_aborted");
+  const stopped = await settledSession(client, session.id, 1);
+  assert.equal(stopped.turnActivity, undefined);
+  assert.deepEqual(stopped.agentActiveMs, active);
+  assert.equal((await listed()).turnActivity, undefined);
+  for (const message of client.messages.slice(client.messages.indexOf(aborted) + 1)) {
+    if (message.type === "session.state" && message.session.id === session.id)
+      assert.equal(message.session.turnActivity, undefined, "the aborted turn stays cleared during settlement");
+  }
+  assert.ok(!client.records("session").some(hidden));
+
+  client.close();
+  await service.stop();
+  service = await CoreService.start(options);
+  client = new Client(service.port());
+  await client.open();
+  await client.expectOk("subscribe", { channel: { kind: "session", sessionId: session.id } });
+  const restarted = await listed();
+  assert.equal(restarted.live, false);
+  assert.equal(restarted.turnActive, false);
+  assert.equal(restarted.turnActivity, undefined);
+  assert.deepEqual(restarted.agentActiveMs, active);
+  const history = await client.expectOk("history.get", { sessionId: session.id });
+  assert.ok(!history.records.some(hidden));
+});
+
+test("core-service-171: a restored turn id does not inherit interrupted calls", async (t) => {
+  const { service, dir, dataDir, projectDir } = await startHarness();
+  const client = new Client(service.port());
+  const store = service["store"];
+  const id = "17100000-0000-4000-8000-000000000001";
+  t.after(async () => {
+    store.setLocalSession(id, false);
+    client.close();
+    await service.stop();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  await client.open();
+  const project = await client.expectOk("project.register", { path: projectDir });
+  const start = { type: "turn_started", turnId: 1, turn: { id: 1, prompt: "route" } };
+  const captain = { type: "captain_prompt", turnId: 1, visibility: "hidden", prompt: "route" };
+  const finish = { type: "captain_finished", turnId: 1, visibility: "hidden", result: { status: "success" } };
+  const player = { type: "player_prompt", turnId: 1, playerId: "dev.coder", prompt: "code" };
+  const records: Record<string, unknown>[] = [
+    { ...start, timestamp: 1 },
+    { ...captain, timestamp: 10 }, { ...finish, timestamp: 15 },
+    { ...player, timestamp: 20 }, { ...captain, timestamp: 30 },
+  ];
+  store.setLocalSession(id, true, project.id);
+  store.setLocalTurnAfter(id, records.length);
+  const listed = async (...next: Record<string, unknown>[]) => {
+    records.push(...next);
+    await writeForeignSession(projectSessions(dataDir, project.id), id, projectDir, records);
+    await store.refreshSession(id, true);
+    const session = (await client.expectOk("session.list", {})).find((s) => s.id === id);
+    assert.ok(session);
+    return session;
+  };
+  assert.equal((await listed()).turnActivity, undefined);
+  const restored = await listed({ ...start, timestamp: 200 });
+  assert.deepEqual(restored.turnActivity, { turnId: 1, captainCalling: false, since: 200 });
+  assert.deepEqual(restored.agentActiveMs, { captain: 5 });
+  const calling = await listed({ ...captain, timestamp: 210 });
+  assert.deepEqual(calling.turnActivity, { turnId: 1, captainCalling: true, since: 210 });
+  const waiting = await listed({ ...finish, timestamp: 220 });
+  assert.deepEqual(waiting.turnActivity, { turnId: 1, captainCalling: false, since: 220 });
+  assert.deepEqual(waiting.agentActiveMs, { captain: 15 });
+  const done = await listed(
+    { ...player, timestamp: 230 },
+    { type: "player_finished", turnId: 1, playerId: "dev.coder", timestamp: 250, result: { status: "success" } },
+  );
+  assert.deepEqual(done.agentActiveMs, { captain: 15, "dev.coder": 20 });
+});
+
 test("core-service-103: stored call spans fold to per-agent active time", async (t) => {
   const dir = scratchDir("spex-agent-active-");
   const projectDir = join(dir, "project");
@@ -3514,12 +3691,14 @@ test("core-service-103: stored call spans fold to per-agent active time", async 
       (folded?.agentActiveMs?.["dev.other"] ?? 0) > 1_000,
     "overlapping player spans remain whole rather than partitioning the turn",
   );
+  assert.equal(folded?.turnActivity, undefined, "historical open prompts are not live activity");
   assert.ok(!Object.hasOwn(folded?.agentActiveMs ?? {}, "dev.open"));
   assert.ok(!Object.hasOwn(folded?.agentActiveMs ?? {}, "dev.none"));
   assert.equal(sessions.find((session) => session.id === noPairId)?.agentActiveMs, undefined);
   const incomplete = sessions.find((session) => session.id === incompleteId);
   assert.notEqual(incomplete?.streamIncompleteAfterSeq, undefined);
   assert.equal(incomplete?.agentActiveMs, undefined);
+  assert.equal(incomplete?.turnActivity, undefined);
 
   const visible = await client.expectOk("history.get", { sessionId: measuredId });
   assert.ok(
@@ -5014,7 +5193,7 @@ async function parkedRun(t: TestContext, playbookId: "code" | "dev", bound = fal
     assert.equal(calls.length, 1);
     return calls[0]!;
   };
-  return { client, id, projectId: project.id, shared, service: harness.service, coder, submit, path, hints, root, player, runs };
+  return { client, id, projectId: project.id, shared, service: harness.service, harness, coder, submit, path, hints, root, player, runs };
 }
 
 for (const scenario of ["bound question", "nested question", "failure", "nested failure"] as const) {
@@ -6752,10 +6931,8 @@ test("core-service-101: a session's own tuning reaches its runtime, its config f
   const bare = (await client.expectOk("session.list", {})).find((s: SessionInfo) => s.id === tuned.id);
   assert.equal(bare?.agentSettings, undefined, "a session tuning nothing carries none");
 
-  // A structural change is named before the tuning it strands: the
-  // player's adapter moved to one serving no subagent model, so
-  // continuing the session tuned with one is refused as the adapter's
-  // drift, offering a new session (core-service-92).
+  // Changing the configured adapter keeps the session on Claude, where
+  // its tuned subagent model remains valid (core-service-168).
   await client.expectOk("session.agent.set", { sessionId: tuned.id, agentId: "dev.coder", subagentModel: "claude-sub-tuned" });
   const onOpenCodeConfig = config.replace(
     "  dev.coder:\n    adapter: claude\n    model: claude-test\n    subagentModel: claude-sub-config\n    fastMode: true\n",
@@ -6764,11 +6941,15 @@ test("core-service-101: a session's own tuning reaches its runtime, its config f
   assert.notEqual(onOpenCodeConfig, config, "the player's adapter moved");
   writeFileSync(configPath, onOpenCodeConfig);
   await service.reloadConfig();
-  const drift = await client.command("turn.submit", { sessionId: tuned.id, text: "on opencode" });
-  assert.ok(!drift.ok && drift.error.code === "invalid_config", `refused as drift: ${JSON.stringify(drift)}`);
-  assert.match(drift.error.message, /dev\.coder's adapter changed/, "names the adapter change");
-  assert.match(drift.error.message, /new session/, "offers a new session");
-  assert.doesNotMatch(drift.error.message, /subagentModel/, "not the tuning the change stranded");
+  await client.expectOk("turn.submit", { sessionId: tuned.id, text: "keep Claude" });
+  await client.waitFor((m) => m.type === "session.state" && m.session.id === tuned.id && m.session.turns === 4 && !m.session.live);
+  const retained: SessionExecutionProjection = (await readSessionManifest(manifest)).lastAppliedExecutionProjection;
+  const coder = retained.players.find(({ id }) => id === "dev.coder");
+  assert.equal(coder?.adapter, "claude");
+  assert.equal(coder?.subagentModel, "claude-sub-tuned");
+  for (const playbook of ["code", "review"]) {
+    assert.equal(retained.catalog[playbook]?.roles.coder?.subagentModel, "claude-sub-tuned", "every binding retains the session tuning");
+  }
 
   // A subagent model on a player whose adapter cligent serves none for is
   // refused in cligent's words, with nothing written (DR-093).
@@ -6797,19 +6978,246 @@ test("core-service-101: a session's own tuning reaches its runtime, its config f
   assert.equal(offConfig.match(/subagentModel: false/g)?.length, 2, "the Captain and the binding are off");
   writeFileSync(configPath, offConfig);
   await service.reloadConfig();
-  // The session opened above has run no message, so it opens on this
-  // configuration, every player of it its own.
+  await client.expectOk("session.dispose", { sessionId: mixed.id });
+  const off = await client.expectOk("session.create", { projectId: project.id });
+  // The retained binding must preserve Off even though the provider
+  // projection omits the subagent model in this case.
+  await client.expectOk("config.edit", { op: { kind: "player.set", playerId: "dev.reviewer", patch: { adapter: "codex", model: "codex-test" } } });
   for (const [agentId, words] of [
     ["captain", /^captain\.subagentEffort for adapter "claude" requires subagentModel/],
     ["dev.reviewer", /^playbooks\.review\.roles\.reviewer\.subagentEffort for adapter "claude" requires subagentModel/],
   ] as const) {
-    const refusedOff = await client.command("session.agent.set", { sessionId: mixed.id, agentId, subagentEffort: "low" });
+    const refusedOff = await client.command("session.agent.set", { sessionId: off.id, agentId, subagentEffort: "low" });
     assert.ok(!refusedOff.ok && refusedOff.error.code === "invalid_config", `refused: ${JSON.stringify(refusedOff)}`);
     assert.match(refusedOff.error.message, words);
   }
-  const stillOff = (await client.expectOk("session.list", {})).find((s: SessionInfo) => s.id === mixed.id);
+  const stillOff = (await client.expectOk("session.list", {})).find((s: SessionInfo) => s.id === off.id);
   assert.equal(stillOff?.agentSettings, undefined, "the Off refusals wrote nothing");
 });
+
+test("core-service-170: old and new sessions resolve adapters, distinct role defaults and conversation tuning", { timeout: 180_000 }, async (t) => {
+  const config = VALID_CONFIG
+    .replace("    model: claude-test\nplaybooks:", "    model: claude-player\n    subagentModel: claude-child\n    subagentEffort: medium\n    effort: low\n    fastMode: true\nplaybooks:")
+    .replace("      coder: dev.coder\n", "      coder:\n        player: dev.coder\n        model: claude-code\n")
+    .replace("      reviewer: dev.coder\n", "      reviewer:\n        player: dev.coder\n        model: claude-review\n");
+  let commits = 0;
+  const harness = await startHarness(config, { realShell: true, seedCommit: true, script: {
+    rules: [
+      { match: "Select exactly one action", response: { result: JSON.stringify({ action: "start", playbookId: "code", input: "Complete the fixture work" }) } },
+      { match: "Pick exactly one declared", response: { result: "", resultFor: (prompt) => JSON.stringify({ guard: prompt.includes("No fixture findings") ? "noFindings" : "directCommit" }) } },
+      { match: "An action just settled", response: { result: "Fixture complete." } },
+      { match: /^Role: reviewer\b/, response: { result: "No fixture findings." } },
+      { match: /^Role: coder\b/, response: { result: "Committed the fixture work.", effect: (cwd) => {
+        writeFileSync(join(cwd, "work.txt"), `fixture commit ${++commits}\n`);
+        execFileSync("git", ["-C", cwd, "add", "-A"]);
+        execFileSync("git", ["-C", cwd, "commit", "-q", "-m", `fixture ${commits}`]);
+      } } },
+    ],
+    fallback: { result: "Fixture complete." },
+  } });
+  const client = new Client(harness.service.port());
+  t.after(async () => { client.close(); await harness.service.stop(); rmSync(harness.dir, { recursive: true, force: true }); });
+  await client.open();
+  const project = await client.expectOk("project.register", { path: harness.projectDir });
+  const old = await client.expectOk("session.create", { projectId: project.id });
+  await client.expectOk("subscribe", { channel: { kind: "session", sessionId: old.id } });
+  const listed = async () => (await client.expectOk("session.list", {})).find(({ id }) => id === old.id)!;
+  const snapshot = () => readdirSync(projectSessions(harness.dataDir, project.id), { recursive: true, encoding: "utf8" }).sort().map((name) => {
+    const path = join(projectSessions(harness.dataDir, project.id), name);
+    const stat = statSync(path);
+    return [name, stat.mode, stat.isDirectory() ? null : [stat.mtimeMs, readFileSync(path)]];
+  });
+  const before = snapshot();
+  const constructed = harness.stats.constructed;
+  const editAt = client.messages.length;
+  const current = await client.expectOk("config.get", {});
+  assert.ok(current.status === "valid");
+  assert.ok(current.revision);
+  await client.expectOk("config.batch", { revision: current.revision, ops: [
+    { kind: "player.set", playerId: "dev.coder", patch: { adapter: "codex", model: "codex-player", effort: "high", subagentModel: "codex-child", subagentEffort: "low", fastMode: null } },
+    { kind: "playbook.role.bind", playbookId: "code", role: "coder", playerId: "dev.coder", model: "codex-code" },
+    { kind: "playbook.role.bind", playbookId: "review", role: "reviewer", playerId: "dev.coder", model: "codex-review" },
+  ] });
+  const edited = await listed();
+  assert.equal(edited.live, true, "the session awaiting its first message remains available");
+  assert.equal(edited.continuationReason, undefined);
+  assert.deepEqual(Object.keys(edited.retainedAdapters ?? {}), ["dev.coder"], "only the affected player is reported");
+  const retained = edited.retainedAdapters!["dev.coder"]!;
+  assert.equal(retained.adapter, "claude");
+  assert.equal(retained.configuredAdapter, "codex");
+  assert.equal(retained.defaults.model, "claude-player");
+  assert.equal(retained.defaults.subagentModel, "claude-child");
+  assert.equal(retained.defaults.subagentEffort, "medium");
+  assert.equal(retained.defaults.effort, "low");
+  assert.equal(retained.defaults.fastMode, true);
+  assert.deepEqual([...retained.divergentRoles].sort(), ["code.coder", "review.reviewer"]);
+  const broadcast = await client.waitFor((m) => client.messages.indexOf(m) >= editAt && m.type === "session.state" && m.session.id === old.id && m.session.retainedAdapters?.["dev.coder"]?.configuredAdapter === "codex");
+  assert.ok(broadcast.type === "session.state");
+  assert.deepEqual(broadcast.session.retainedAdapters, edited.retainedAdapters, "state and listing agree before any lane exists");
+  assert.deepEqual(snapshot(), before, "summaries on edit change no session files");
+  assert.equal(harness.stats.constructed, constructed, "summaries open no runtime");
+  assert.equal(harness.stats.runs.length, 0, "summaries call no provider");
+
+  const run = async (sessionId: string, turn: number, agent: string, models: string[]): Promise<SessionExecutionProjection> => {
+    const start = harness.stats.runs.length;
+    await client.expectOk("subscribe", { channel: { kind: "session", sessionId } });
+    await client.expectOk("turn.submit", { sessionId, text: `Complete fixture ${turn}` });
+    await settledSession(client, sessionId, turn);
+    const calls = harness.stats.runs.slice(start).filter(({ prompt }) => /^Role: (coder|reviewer)\b/.test(prompt));
+    assert.deepEqual(calls.map(({ agent, model }) => [agent, model]), models.map((model) => [agent, model]), "both real role calls use their session's settings");
+    return (await readSessionManifest(join(projectSessions(harness.dataDir, project.id), `${sessionId}.json`))).lastAppliedExecutionProjection;
+  };
+  const original = await run(old.id, 1, "claude-code", ["claude-code", "claude-review"]);
+  assert.equal(original.players.find(({ id }) => id === "dev.coder")?.model.value, "claude-player");
+  for (const binding of [original.catalog.code!.roles.coder!, original.catalog.review!.roles.reviewer!]) {
+    assert.equal(binding.subagentModel, "claude-child");
+    assert.equal(binding.subagentEffort, "medium");
+    assert.equal(binding.effort.value, "low");
+    assert.equal(binding.fastMode, true);
+  }
+
+  const configBytes = readFileSync(join(harness.dir, "playbook.config.yaml"));
+  const invalid = await client.command("session.agent.set", { sessionId: old.id, agentId: "dev.coder", effort: "ultra" });
+  assert.ok(!invalid.ok && invalid.error.code === "invalid_config");
+  assert.match(invalid.error.message, /effort.*for adapter "claude"/, "validation uses the retained adapter");
+  assert.equal((await listed()).agentSettings, undefined, "refused tuning writes nothing");
+  const tuned = await client.expectOk("session.agent.set", { sessionId: old.id, agentId: "dev.coder", model: "claude-conversation", effort: "max", subagentModel: "claude-conversation-child", subagentEffort: "high", fastMode: true });
+  assert.equal(tuned.agentSettings?.["dev.coder"]?.effort, "max");
+  const overridden = await run(old.id, 2, "claude-code", ["claude-conversation", "claude-conversation"]);
+  for (const binding of [overridden.catalog.code!.roles.coder!, overridden.catalog.review!.roles.reviewer!]) {
+    assert.equal(binding.effort.value, "max");
+    assert.equal(binding.subagentModel, "claude-conversation-child");
+    assert.equal(binding.subagentEffort, "high");
+  }
+  const cleared = await client.expectOk("session.agent.set", { sessionId: old.id, agentId: "dev.coder", model: null, effort: null, subagentModel: null, subagentEffort: null, fastMode: null });
+  assert.equal(cleared.agentSettings, undefined);
+  assert.equal(cleared.retainedAdapters?.["dev.coder"]?.defaults.model, "claude-player", "a later override never replaces the original defaults");
+  const reset = await run(old.id, 3, "claude-code", ["claude-code", "claude-review"]);
+  assert.deepEqual(reset.players, original.players, "clearing recovers the original player defaults after a tuned call");
+  assert.deepEqual(reset.catalog.code!.roles.coder, original.catalog.code!.roles.coder);
+  assert.deepEqual(reset.catalog.review!.roles.reviewer, original.catalog.review!.roles.reviewer, "distinct role defaults survive clearing every override");
+  assert.deepEqual(readFileSync(join(harness.dir, "playbook.config.yaml")), configBytes, "conversation tuning never writes shared settings");
+
+  const fresh = await client.expectOk("session.create", { projectId: project.id });
+  assert.equal(fresh.retainedAdapters, undefined);
+  await run(fresh.id, 1, "codex", ["codex-code", "codex-review"]);
+  assert.equal((await client.expectOk("session.list", {})).find(({ id }) => id === fresh.id)?.retainedAdapters, undefined);
+
+  const restoreBefore = snapshot();
+  const restoreRuns = harness.stats.runs.length;
+  const restoreConstructed = harness.stats.constructed;
+  const restoreAt = client.messages.length;
+  const restoring = await client.expectOk("config.get", {});
+  assert.ok(restoring.status === "valid");
+  assert.ok(restoring.revision);
+  await client.expectOk("config.batch", { revision: restoring.revision, ops: [
+    { kind: "player.set", playerId: "dev.coder", patch: { adapter: "claude", model: "claude-restored", effort: "high", subagentModel: "claude-restored-child", subagentEffort: "low", fastMode: false } },
+    { kind: "playbook.role.bind", playbookId: "code", role: "coder", playerId: "dev.coder", model: "claude-restored-code" },
+    { kind: "playbook.role.bind", playbookId: "review", role: "reviewer", playerId: "dev.coder", model: "claude-restored-review" },
+  ] });
+  const restored = await listed();
+  assert.equal(restored.retainedAdapters, undefined);
+  assert.equal(restored.continuable, true);
+  assert.equal(restored.continuationReason, undefined);
+  await client.waitFor((m) => client.messages.indexOf(m) >= restoreAt && m.type === "session.state" && m.session.id === old.id && m.session.retainedAdapters === undefined && m.session.continuable === true);
+  assert.deepEqual(snapshot(), restoreBefore, "summaries on restoration change no session files");
+  assert.equal(harness.stats.runs.length, restoreRuns);
+  assert.equal(harness.stats.constructed, restoreConstructed);
+  const reapplied = await run(old.id, 4, "claude-code", ["claude-restored-code", "claude-restored-review"]);
+  assert.equal(reapplied.players.find(({ id }) => id === "dev.coder")?.model.value, "claude-restored");
+  for (const binding of [reapplied.catalog.code!.roles.coder!, reapplied.catalog.review!.roles.reviewer!]) {
+    assert.equal(binding.subagentModel, "claude-restored-child");
+    assert.equal(binding.subagentEffort, "low");
+    assert.equal(binding.effort.value, "high");
+    assert.equal(binding.fastMode, false);
+  }
+});
+
+for (const broken of [false, true]) {
+  test(`core-service-170: a parked question after restart ${broken ? "refuses an unreadable first context" : "resumes on its original adapter"}`, jobHints, async (t) => {
+    const job = await parkedJob(t);
+    const { harness, id } = job;
+    if (broken) {
+      // Leave a valid, tuned context at the checkpoint. It cannot stand
+      // in for the original defaults if the first context is unreadable.
+      await job.client.expectOk("session.agent.set", { sessionId: id, agentId: "dev.coder", model: "later-model" });
+      await job.submit(ASKING.answer, 2);
+    }
+    await job.client.expectOk("config.edit", { op: { kind: "player.set", playerId: "dev.coder", patch: { adapter: "codex", model: "codex-test" } } });
+    const state = await job.client.waitFor((m) => m.type === "session.state" && m.session.id === id && !!m.session.retainedAdapters);
+    assert.ok(state.type === "session.state" && state.session.continuable);
+    assert.equal(state.session.parked?.reason, "question");
+    job.client.close();
+    await job.service.stop();
+    job.runs.length = 0;
+    if (broken) {
+      const file = join(projectSessions(harness.dataDir, job.projectId), `${id}.json`);
+      const manifest = await readSessionManifest(file);
+      const lines = (await readSessionReplay(file)).toString("utf8").trimEnd().split("\n");
+      const first = lines.findIndex((line) => JSON.parse(line).record.type === "session_context");
+      assert.ok(first >= 0 && first + 1 < manifest.contextSeq);
+      const entry = JSON.parse(lines[first]!);
+      entry.record.contextVersion = 999;
+      lines[first] = JSON.stringify(entry);
+      const prefix = lines.slice(0, manifest.replay.seq).join("\n") + "\n";
+      manifest.replay.sha256 = createHash("sha256").update(prefix).digest("hex");
+      await writeSessionReplay(file, lines.join("\n") + "\n");
+      await writeSessionManifest(file, manifest);
+    }
+    const service = await CoreService.start({token: "test", configPath: join(harness.dir, "playbook.config.yaml"),
+      dataDir: harness.dataDir, adapterImports: harness.imports, adapterRuntime: () => ({usable: true}), env: {},
+      home: join(harness.dir, "home"), own: OWN, watchConfig: false});
+    const client = new Client(service.port());
+    t.after(async () => { client.close(); await service.stop(); });
+    await client.open();
+    const listed = (await client.expectOk("session.list", {})).find((s) => s.id === id)!;
+    assert.equal(job.runs.length, 0);
+    if (broken) {
+      assert.match(listed.continuationReason ?? "", /dev\.coder/);
+      const refused = await client.command("turn.submit", {sessionId: id, text: ASKING.answer});
+      assert.ok(!refused.ok && refused.error.code === "invalid_config");
+      assert.match(refused.error.message, /dev\.coder/);
+      assert.equal(job.runs.length, 0);
+      return;
+    }
+    assert.equal(listed.continuable, true);
+    assert.equal(listed.parked?.runId, state.session.parked.runId);
+    assert.deepEqual(listed.retainedAdapters, state.session.retainedAdapters);
+    assert.equal(listed.retainedAdapters?.["dev.coder"]?.adapter, "claude");
+    assert.equal(listed.retainedAdapters?.["dev.coder"]?.configuredAdapter, "codex");
+    await client.expectOk("subscribe", { channel: { kind: "session", sessionId: id } });
+    await client.expectOk("turn.submit", {sessionId: id, text: ASKING.answer});
+    assert.equal((await settledSession(client, id, 2)).parked?.runId, listed.parked!.runId);
+    const player = job.player();
+    assert.equal(player.agent, "claude-code");
+    assert.equal(player.resume, job.token);
+    assert.ok(player.prompt.includes(ASKING.answer));
+  });
+}
+
+for (const [name, op, changed] of [
+  ["instruction", { kind: "player.set", playerId: "dev.coder", patch: { instruction: "Restricted instruction" } }, /dev\.coder.*instruction/],
+  ["permission", { kind: "player.set", playerId: "dev.coder", patch: { permissions: { mode: "auto", writablePaths: ["restricted"] } } }, /dev\.coder.*permissions/],
+  ["Captain adapter", { kind: "captain.set", patch: { adapter: "codex" } }, /Captain.*adapter/i],
+  ["role assignment", { kind: "playbook.role.bind", playbookId: "code", role: "coder", playerId: "dev.reviewer" }, /code.*coder.*role.*binds.*dev\.reviewer/],
+] as const) {
+  test(`core-service-170: a retained adapter still refuses independent ${name} drift by name`, async (t) => {
+    const config = VALID_CONFIG.replace("playbooks:\n", "  dev.reviewer:\n    adapter: claude\n    model: claude-test\nplaybooks:\n");
+    const harness = await startHarness(config);
+    const client = new Client(harness.service.port());
+    t.after(async () => { client.close(); await harness.service.stop(); rmSync(harness.dir, { recursive: true, force: true }); });
+    await client.open();
+    const project = await client.expectOk("project.register", { path: harness.projectDir });
+    const session = await client.expectOk("session.create", { projectId: project.id });
+    await client.expectOk("config.edit", { op: { kind: "player.set", playerId: "dev.coder", patch: { adapter: "codex", model: "codex-test" } } });
+    await client.expectOk("config.edit", { op: op as Extract<Command, { type: "config.edit" }>["op"] });
+    const refused = await client.command("turn.submit", { sessionId: session.id, text: "must not call a provider" });
+    assert.ok(!refused.ok && refused.error.code === "invalid_config");
+    assert.match(refused.error.message, changed);
+    assert.match(refused.error.message, /new session/);
+    assert.equal(harness.stats.runs.length, 0, "the independent structural change is checked before every provider call");
+  });
+}
 
 // ---------------------------------------------------------------------------
 // core-service-110: the home's one interface language (DR-078)

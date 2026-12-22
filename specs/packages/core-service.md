@@ -135,7 +135,7 @@ Where a project is registered ([DR-006](../decisions/006-projects-and-forge.md))
 
 #### core-service-91
 
-When a Boss turn settles on a live session, the core service shall release the session's runtime — the Playbook lease with it — and report the session as no longer live, so the runtime is held only for a turn and every later message opens it again with the current config [[core-service-73](#core-service-73)] ([DR-051](../decisions/051-runtime-held-for-a-turn.md), [DR-074](../decisions/074-a-parked-run-survives.md)):
+When a Boss turn settles on a live session, the core service shall release the session's runtime — the Playbook lease with it — and report the session as no longer live, so the runtime is held only for a turn and every later message opens it again with the session’s effective settings [[core-service-73](#core-service-73)] ([DR-051](../decisions/051-runtime-held-for-a-turn.md), [DR-074](../decisions/074-a-parked-run-survives.md)):
 
 - unresolved repository effects hold nothing back: the settled checkpoint releases with them recorded, because reopening the session fences them [[1]];
 - the release first records what a run of that session standing parked on the Boss advertises — its identity, its own actions, the shell's ending and, for a failure park, its shell investigation and any ready delivery close, this being the only moment they can be read without opening the session — and records nothing where no run stands parked [[core-service-32](#core-service-32)];
@@ -143,36 +143,51 @@ When a Boss turn settles on a live session, the core service shall release the s
 - release preserves the checkpoint's eligible local hints for the session host to resume the corresponding conversations [[core-service-72](#core-service-72)];
 - session and project admission wait through release and the resulting stored-summary refresh and publication, on successful and failed turns alike.
 
+#### core-service-168
+
+When resolving a session’s player settings, the core service shall select the adapter and its defaults for each player before applying conversation tuning ([DR-268](../decisions/268-a-session-keeps-its-players-adapters.md)):
+
+| Case | Adapter and defaults at the player and each role bound to it |
+| --- | --- |
+| Session creation | Current configuration, including each binding’s overrides |
+| Stored adapter matches the current selection | Current configuration, including subsequent tuning edits |
+| Stored adapter differs | The adapter in the stored structure and the model, subagent model, effort, subagent effort, fast mode and Ultracode of the player and each corresponding binding in the first recorded execution context [[core-service-80](#core-service-80)] |
+
+- Match by player id and by playbook and role, retaining the current binding’s player for the structural check [[core-service-92](#core-service-92)].
+- An unavailable or inconsistent required context refuses opening with `invalid_config` naming the player, without guessing defaults or switching providers.
+- All remaining fields follow the current configuration, including instructions, permissions and browser access [[media-9](media.md#media-9)].
+
 #### core-service-92
 
-When a session's runtime is opened for a message [[core-service-73](#core-service-73)], the core service shall project the current config onto the session's stored members — the playbooks of its stored structure, and its referenced players in stored order — and shall compare that projection's structure with the stored one before opening ([DR-051](../decisions/051-runtime-held-for-a-turn.md)):
+When opening a session for a message [[core-service-73](#core-service-73)], the core service shall compare the stored structure with the current configuration projected onto the session’s playbooks and referenced players in stored order, using the session’s player settings [[core-service-168](#core-service-168)] ([DR-051](../decisions/051-runtime-held-for-a-turn.md)):
 
 | Case | Outcome |
 | --- | --- |
 | Same structure, same tuning | the runtime opens on the stored projection |
 | Same structure, changed model, subagent model, effort, subagent effort, fast mode, Ultracode, or browser access [[media-9](media.md#media-9)] | the runtime opens on the new projection, applied from the next call |
-| A stored playbook disabled, or changed in its source, intent, command, options, or a binding's player; the Captain's or a stored player's adapter, instruction, or permissions changed; a stored player gone | refused `invalid_config` naming each changed field and offering a new session, the runtime never opened |
+| A stored playbook disabled or changed in source, intent, command, options or a role’s player, a stored player gone, a changed Captain adapter or any changed agent instruction or permissions | refused `invalid_config` naming each changed field and offering a new session, the runtime never opened |
 
+- a changed player adapter alone leaves the structure intact, including for the first message and an answer to a parked question [[core-service-93](#core-service-93)];
 - a changed playbook intent calls for a new session without suggesting that reverting settings will undo a definition upgrade ([DR-262](../decisions/262-qualify-playbook-21-before-adoption.md));
 - a playbook or player the session never had is left out of the projection and changes nothing;
-- a host held idle since session creation is reopened for the first message only when its effective execution projection changed, so configuration and session tuning edited before that message apply to its first call;
-- a pending config reload is awaited before the projection is taken, so the settings applied are the file's latest;
-- the session's own tuning is applied onto the projection after the config's [[core-service-100](#core-service-100)] — at the Captain's block, at each tuned player's block, and at every role binding naming a tuned player, since a role's provider call is built from its binding — so a tuned session changes no other session and no config file ([DR-067](../decisions/067-tuning-for-one-conversation.md)).
+- a host held idle since session creation is reopened for the first message only when its effective execution projection changed, so compatible tuning edits before that message apply to its first call;
+- a pending config reload is awaited before the projection is taken, so the comparison uses the latest configuration;
+- the session's own tuning is applied after selecting the defaults for this session [[core-service-100](#core-service-100)] — at the Captain's block, at each tuned player's block, and at every role binding naming a tuned player, since a role's provider call is built from its binding — so a tuned session changes no other session and no config file ([DR-067](../decisions/067-tuning-for-one-conversation.md)).
 
 #### core-service-100
 
-When a client sends `session.agent.set` naming a session, one of its agents — the reserved `captain`, or a player of its bound roster — and a change to that agent's model, subagent model, effort, subagent effort, fast mode, Ultracode, or browser access, the core service shall accept the change only if the projection the session's next message would open on validates with it applied, then persist the session's own agent settings [[storage-5](storage.md#storage-5)] and republish the session's summary [[core-service-32](#core-service-32)] ([DR-067](../decisions/067-tuning-for-one-conversation.md), [DR-068](../decisions/068-an-agents-settings-where-the-agent-is.md): the same act as the configuration's own agent edits, at a different scope):
+When a client sends `session.agent.set` naming a session, one of its agents — the reserved `captain`, or a player of its bound roster — and a change to that agent's model, subagent model, effort, subagent effort, fast mode, Ultracode, or browser access, the core service shall accept the change only if the projection for the next message [[core-service-92](#core-service-92)] validates with it applied, then persist the session's own agent settings [[storage-5](storage.md#storage-5)] and republish the session's summary [[core-service-32](#core-service-32)] ([DR-067](../decisions/067-tuning-for-one-conversation.md), [DR-068](../decisions/068-an-agents-settings-where-the-agent-is.md): the same act as the configuration's own agent edits, at a different scope):
 
 | The field's value is | The agent runs |
 | --- | --- |
 | a string | that value, above the config's role binding and player alike |
 | `false` | no primary-model override on Claude, leaving fresh/resumed selection to native policy and its launch/provider exceptions ([DR-238](../decisions/238-claude-resumes-keep-the-session-model.md)); the provider's current default for other tuning; off for browser access |
 | `true` for browser | managed browser tools on the next accepted turn [[media-9](media.md#media-9)] |
-| `null` | the configured value — the session's tuning of that field is cleared |
+| `null` | the session’s override clears, restoring the applicable defaults at each site [[core-service-168](#core-service-168)] |
 | absent | what the session's tuning already held for it |
 
-- `ultracode` uses literal booleans independently of effort, and `null` clears it to the configured value;
-- validation composes the projection and applies the shared execution validator's own adapter-scoped rules, so a model, subagent model, effort, subagent effort, or fast mode the agent's adapter cannot enforce — a subagent effort beside an Off among them, whether the session, the agent's configuration or a binding naming it sets that Off [[core-service-16](#core-service-16)] — is refused `invalid_config` naming it, with nothing written;
+- `ultracode` uses literal booleans independently of effort, and `null` clears it to the applicable default;
+- validation uses the same player and binding defaults [[core-service-168](#core-service-168)] and the shared execution validator’s adapter-scoped rules, so a model, subagent model, effort, subagent effort, or fast mode the agent's adapter cannot enforce — a subagent effort beside an Off among them, whether the session, the agent's configuration or a binding naming it sets that Off [[core-service-16](#core-service-16)] — is refused `invalid_config` naming it, with nothing written;
 - an unknown session, or an agent outside the session's stored members, is refused `invalid_request` naming it;
 - runtime discovery narrows a client's choices [[settings-34](settings.md#settings-34)] and gates no save here, so tuning stays available while discovery is unavailable ([DR-052](../decisions/052-runtime-model-options.md));
 - a session whose tuning holds nothing carries none, and deleting a session drops its tuning with the rest of its per-session state [[core-service-70](#core-service-70)].
@@ -217,11 +232,12 @@ When a client requests deletion of any stored session, the core service shall ob
 When a client requests the session list, the core service shall reply with every stored session's lifecycle fields and its conversation summary ([DR-029](../decisions/029-session-history-home.md)):
 
 - each entry carries the session's resolved project, its creation time, its last activity — the wire field `endedAt`, null while live and otherwise the latest time its own records carry, its manifest's last update only where none carries one — liveness and `turnActive`, which stays true until the turn transaction settles or fails; host of origin is not an admission condition;
+- each entry carries live activity where established [[core-service-169](#core-service-169)];
 - a non-live session has no active turn; historical records alone never establish liveness, and a session acquired by this core is never reported as externally owned;
 - each entry says whether a Boss message continues it, using the shared checkpoint, replay and execution checks [[core-service-73](#core-service-73)], with a reason when history-only;
 - an entry whose session is assigned to another runtime [[storage-43](storage.md#storage-43)] carries `runsOn` with that runtime's label, is not continuable, with the reason "Runs on <label>", and carries no `recovery`, whatever its checkpoint holds ([DR-134](../decisions/134-execution-ownership.md));
 - a settled checkpoint whose current working-folder binding or stored-member configuration refuses continuation is history-only with that refusal's reason; listing and reporting this reading open no runtime, acquire no session lease, consume no provider hints and change no session files;
-- this reading follows current bindings and configuration, including changes since the preceding listing or report; unprovable current inputs produce no positive reading, compatible tuning changes and unrelated playbooks remain continuable [[core-service-92](#core-service-92)], and submission still checks admission afresh [[core-service-73](#core-service-73)];
+- this reading follows current bindings and configuration, including changes since the preceding listing or report. Compatible tuning, a different configured player adapter and unrelated playbooks leave continuation available [[core-service-92](#core-service-92)]. Unprovable inputs give no positive reading and submission checks admission afresh [[core-service-73](#core-service-73)];
 - each uncertain entry carries `recovery: {state: "uncertain", input, discardable}` with the exact saved input and whether Playbook's shared discard predicate [[2]] allows Discard — no recorded step, no abandonment, unchanged repository evidence ([DR-088](../decisions/088-playbook-17-slc-0-12-cligent-0-27-adoption.md)); uncertainty is never reported as normal continuability;
 - while this core runs a turn of the session — from its acceptance until the turn transaction settles or fails — the entry carries no `recovery` and no continuation reason: Playbook marks the checkpoint uncertain as the turn begins and settles it only with the turn, the evidence a turn cut off leaves, so the uncertain entry is one whose last turn was cut off with no turn running ([DR-047](../decisions/047-explicit-session-recovery.md));
 - external session leases are observed through Playbook's shared API [[1]]: an active writer reports liveness, and active or unprovable ownership reports `externalWriter` and withholds recovery controls until ownership is idle;
@@ -230,7 +246,8 @@ When a client requests the session list, the core service shall reply with every
 - each entry carries its turn count and whether a failure still stands, read from its visible records ([DR-061](../decisions/061-run-state-from-frames.md)): a run remains parked on a failure [[core-service-107](#core-service-107)], or a `runtime_error` other than the one an intentional stop leaves [[core-service-6](#core-service-6)] [[core-service-39](#core-service-39)] was recorded in a turn — one naming no turn counting as recorded in the latest turn started before it, and ahead of every turn where none had started — and no turn started after that one, a restore's report among them [[core-service-82](#core-service-82)], has since settled without such a record;
 - each entry carries cumulative active time from complete stored history for every agent with a measured finished call [[core-service-102](#core-service-102)];
 - each entry carries, for every agent whose runtime reported a call's model, the latest such report with the settings its call began under [[core-service-115](#core-service-115)], which a client compares with what the agent is set to run ([DR-091](../decisions/091-models-named-by-the-runtime.md));
-- each entry carries the session's own agent settings [[core-service-100](#core-service-100)], which a client reads over the config's to say what each of the session's agents is set to run ([DR-067](../decisions/067-tuning-for-one-conversation.md));
+- each entry carries the session’s own agent settings [[core-service-100](#core-service-100)] over the defaults for this session ([DR-067](../decisions/067-tuning-for-one-conversation.md));
+- for each player whose configured adapter differs, `retainedAdapters` keyed by player id gives the stored `adapter`, the new `configuredAdapter`, the player's retained `defaults` before conversation tuning and `divergentRoles` listing each `<playbook>.<role>` whose defaults differ from the player's [[core-service-168](#core-service-168)]. The field is absent when all adapters match;
 - the last settlement's parked controls [[core-service-91](#core-service-91)] are local to this host [[storage-5](storage.md#storage-5)] and absent where no parked run advertised a control ([DR-074](../decisions/074-a-parked-run-survives.md), [DR-263](../decisions/263-controls-for-a-parked-run.md)).
   - The summary names the reason (failure or question), the run's identity where known, its recovery actions in advertised order and the shell's ending.
   - `runId` is the parked playbook instance's `sessionId` in the `playbook.trace` payload or the corresponding restored position [[core-service-82](#core-service-82)], using the new leaf's id after adoption [[core-service-107](#core-service-107)].
@@ -240,11 +257,21 @@ When a client requests the session list, the core service shall reply with every
   - Every control carries its id, exact Boss-facing label and any reported standing and reason so a client can name it and its run [[core-service-98](#core-service-98)].
   - A question's controls leave on acceptance of the answering turn ([DR-119](../decisions/119-an-answer-continues-its-intent.md)), with settlement reading the run afresh.
 
+#### core-service-169
+
+When summarizing a session, the core service shall report `turnActivity` for the current live turn alone, from its stored records ([DR-269](../decisions/269-work-and-waits-during-a-turn.md)):
+
+- `turnId` identifies the turn and `captainCalling` is true exactly while a Captain prompt recorded after the turn's latest start remains open [[core-service-102](#core-service-102)]. A restore can reuse the interrupted turn's id [[core-service-82](#core-service-82)].
+- `since` is the timestamp of that start until the first prompt, then the timestamp of the latest prompt or matching finish in record order for that turn.
+- Hidden calls count without disclosing their records, contents or purpose [[core-service-8](#core-service-8)].
+- Omit the field before a recorded start, on an incomplete stream [[core-service-10](#core-service-10)] and after the turn finishes or aborts, even during settlement.
+
 #### core-service-102
 
 When the core service folds a session's conversation summary, it shall carry cumulative completed-call active time as an optional `agentActiveMs` map keyed by the reserved `captain` id and by session player id, derived solely from the stored record stream and its persisted completeness state so the same complete history yields the same map after a restart [[core-service-10](#core-service-10)] ([DR-070](../decisions/070-agent-active-time.md), [DR-071](../decisions/071-active-time-follows-held-calls.md), [DR-072](../decisions/072-backward-call-time-is-zero.md)):
 
 - reading records in order, each `player_finished` closes the oldest unmatched `player_prompt` with the same `turnId` and string `playerId`, and each `captain_finished` closes the oldest unmatched `captain_prompt` with the same `turnId`; their timestamp difference clamped to zero contributes once to that player across every role the lane served [[core-service-36](#core-service-36)] or to `captain`, including where the Captain records are hidden [[core-service-10](#core-service-10)];
+- a new `turn_started` retires any unmatched prompts for that turn id without affecting completed spans, even when a restore reuses the id [[core-service-82](#core-service-82)];
 - every matched finished call contributes regardless of outcome, while terminal event durations, tool-result durations, turn spans, and time between calls contribute nothing;
 - only records with finite numeric timestamps can open or close a pair; an invalid-timestamp record, open prompt, or unmatched finish contributes nothing, creates no entry by itself, consumes no valid counterpart, and never removes an earlier measured span;
 - a matched finish earlier than its prompt closes and consumes that pair, contributing a measured zero;
@@ -263,7 +290,7 @@ When the core service folds a session's conversation summary, it shall carry, as
 
 #### core-service-34
 
-When the core service reports a session's state to subscribed clients — at each turn's start and end, after any stored record or stream-completeness change alters its active-time or reported-model fold [[core-service-102](#core-service-102)] [[core-service-115](#core-service-115)], when its runtime is released [[core-service-91](#core-service-91)] or opened by a message [[core-service-73](#core-service-73)], and after recovery [[core-service-82](#core-service-82)] [[core-service-83](#core-service-83)] — the report shall carry that session's conversation summary as the listing carries it [[core-service-32](#core-service-32)] ([DR-029](../decisions/029-session-history-home.md)), never the summary the session was created with:
+When the core service reports a session's state to subscribed clients — at each turn's start and end, on a change to its retained adapters [[core-service-32](#core-service-32)] or live activity [[core-service-169](#core-service-169)], after any stored record or stream-completeness change alters its active-time or reported-model fold [[core-service-102](#core-service-102)] [[core-service-115](#core-service-115)], when its runtime is released [[core-service-91](#core-service-91)] or opened by a message [[core-service-73](#core-service-73)], and after recovery [[core-service-82](#core-service-82)] [[core-service-83](#core-service-83)] — the report shall carry that session's conversation summary as the listing carries it [[core-service-32](#core-service-32)] ([DR-029](../decisions/029-session-history-home.md)), never the summary the session was created with:
 
 - A session is named from the turn that starts, not the turn that finishes, so a running session is never listed as having said nothing.
 
@@ -308,7 +335,7 @@ When the core records a runtime failure of its own, it shall name the turn respo
 
 #### core-service-73
 
-While a session is not live, when a client submits Boss text for it, the core service shall request continuation through Playbook's shared lifecycle [[1]] with the current config projected onto the session's stored members [[core-service-92](#core-service-92)], restore the same logical session identity and checkpoint [[core-service-74](#core-service-74)], and report it live before starting the turn [[core-service-34](#core-service-34)], or refuse by these cases:
+While a session is not live, when a client submits Boss text for it, the core service shall request continuation through Playbook's shared lifecycle [[1]] with the effective settings of the session’s stored members [[core-service-92](#core-service-92)], restore the same logical session identity and checkpoint [[core-service-74](#core-service-74)], and report it live before starting the turn [[core-service-34](#core-service-34)], or refuse by these cases:
 
 | Case | Reply |
 | --- | --- |
@@ -319,7 +346,7 @@ While a session is not live, when a client submits Boss text for it, the core se
 | The spex repository's working folder is not paired on this device, or the session's recorded working directory is not that folder [[storage-6](storage.md#storage-6)] — an alias keeps the session's history readable, while Playbook's relocation rule refuses to continue it until the folder is the recorded one | `invalid_request`, continue it on the computer whose folder it ran in ([DR-103](../decisions/103-the-home-and-its-groups.md), [DR-172](../decisions/172-surfaces-a-fresh-user-reads.md)) |
 | Changed checkpoint repository/module paths | `invalid_request`, relocation unsupported; history remains readable |
 | Missing or invalid config | `invalid_config`, as for creation |
-| Structural or runtime mismatch | `invalid_config`, naming each changed field and offering a new session [[core-service-92](#core-service-92)] |
+| Structural or runtime mismatch after applying the session’s player settings [[core-service-168](#core-service-168)] | `invalid_config`, naming each changed field and offering a new session [[core-service-92](#core-service-92)] |
 
 - desktop and CLI checkpoints use the same cases; missing provider hints and recorded repository effects alone do not refuse continuation ([DR-074](../decisions/074-a-parked-run-survives.md));
 - a cached external holder is revalidated through the shared lease API before admission: only idle ownership clears it, active or unprovable ownership remains `busy`, and local opening, runtime and recovery reservations stand across that revalidation;
@@ -919,7 +946,19 @@ Where stored sessions hold, respectively, a failed first turn followed by two tu
 
 #### core-service-35
 
-Where a client subscribes to a session that then runs a fake-adapter turn, the test suite shall assert the broadcast contract of [[core-service-34](#core-service-34)]: the state reported at the turn's start already carries the session's title, and the states reported at the turn's end and at the runtime's release [[core-service-91](#core-service-91)] each carry the title and turn count, not the zeros the session was created with.
+Where a client subscribes to a session that then runs a fake-adapter turn, the integration suite shall verify the state broadcasts [[core-service-34](#core-service-34)]:
+
+- the start already carries the session's title, and the turn's end and the runtime's release [[core-service-91](#core-service-91)] each carry the title and turn count;
+- the live reading starts at turn entry, advances at the player prompt and matching finish, and clears at turn finish before release [[core-service-169](#core-service-169)].
+
+#### core-service-171
+
+Where a session records a hidden routing call, the integration suite shall verify the live reading over the protocol:
+
+- while the runtime holds the call open and then pauses before the first player prompt, list and subscribed state agree on the open Captain call, then on the gap beginning at its finish [[core-service-32](#core-service-32)] [[core-service-34](#core-service-34)] [[core-service-169](#core-service-169)];
+- the session channel receives no hidden record [[core-service-8](#core-service-8)] and the gap adds no active time [[core-service-102](#core-service-102)];
+- abort during the gap clears the reading and a fresh subscription after restart finds no live activity [[core-service-169](#core-service-169)];
+- after another start under the same turn id, the list shows a Captain call only from a fresh Captain prompt until its finish, when the wait starts. Interrupted Captain and player calls consume no later finishes and add no active time [[core-service-169](#core-service-169)] [[core-service-102](#core-service-102)].
 
 #### core-service-103
 
@@ -929,6 +968,7 @@ Where fixture sessions' stored record streams hold overlapping prompt-to-finish 
 - the concurrent spans remain whole when their sum exceeds the turn's elapsed time [[core-service-102](#core-service-102)];
 - the zero-length and backward-clock calls each produce a zero-valued entry, and the second finish after the backward call leaves that entry at zero, proving the backward finish consumed its prompt; the live open prompt, unmatched finish and invalid-timestamp records change no completed-call figure, consume no valid counterpart and do not remove an earlier entry; the later same-agent call contributes only its within-turn span rather than closing the earlier turn's dangling prompt [[core-service-102](#core-service-102)];
 - the session whose stream is marked incomplete carries no `agentActiveMs` [[core-service-102](#core-service-102)];
+- neither the historical open prompt nor the incomplete stream yields `turnActivity` [[core-service-169](#core-service-169)];
 - the session with no matched pair carries no `agentActiveMs` [[core-service-102](#core-service-102)];
 - a newly matched finish and an incompleteness change each cause a state report carrying the revised or absent fold, without asserting that report's position among record messages [[core-service-34](#core-service-34)] [[core-service-102](#core-service-102)].
 
@@ -962,8 +1002,22 @@ Where two sessions of one project share a player and the config pins that player
 - the player's subagent model, tuned alike, reaches the same three sites and is refused on a player whose adapter Cligent serves none for [[core-service-100](#core-service-100)] [[core-service-92](#core-service-92)];
 - the player's subagent effort, tuned alike, reaches the same three sites, and is refused with the session's tuning unchanged where the session also turns the subagent model off or names an orchestration effort [[core-service-100](#core-service-100)] [[core-service-92](#core-service-92)];
 - a subagent effort tuned on the second player reaches its block and the binding naming it beside `inherit`, and one tuned on the Captain reaches the Captain's block beside `inherit` [[core-service-16](#core-service-16)] [[core-service-100](#core-service-100)];
-- once the config moves that player to such an adapter, continuing the first session tuned with a subagent model is refused naming the adapter's change and offering a new session, not naming the tuning [[core-service-92](#core-service-92)];
+- after the configured player moves to an adapter without subagent models, the first session’s next call still uses its original adapter and tuned subagent model at the player and every binding [[core-service-168](#core-service-168)] [[core-service-92](#core-service-92)];
 - once the config sets the Captain's subagent model and the second player's binding's to `false`, a subagent effort tuned on the Captain, or on that player, is refused in Cligent's words naming the Captain or the binding, with the session's tuning unchanged [[core-service-16](#core-service-16)] [[core-service-100](#core-service-100)].
+
+#### core-service-170
+
+Where a player has distinct model defaults on two roles, when the integration suite changes its adapter and model in Settings, the suite shall verify these cases through the protocol and scripted providers:
+
+| Case | Expected result |
+| --- | --- |
+| A session created before the edit with its first message after it | The first call uses the original adapter and the role’s original default [[core-service-168](#core-service-168)] [[core-service-92](#core-service-92)] |
+| A session parked on a question, restarted after the edit | The listing and state identify both adapters and show the session as continuable [[core-service-32](#core-service-32)] [[core-service-34](#core-service-34)]. The answer resumes the parked run on the same session and original adapter [[core-service-73](#core-service-73)] [[core-service-74](#core-service-74)] [[core-service-168](#core-service-168)] |
+| A conversation override saved, used and cleared while the adapters differ | Validation follows the original adapter. Both roles use the override and recover their distinct defaults on clearing it [[core-service-100](#core-service-100)] [[core-service-168](#core-service-168)] |
+| A session created after the edit | The new adapter and its current binding’s model reach the call and no retained adapter is reported [[core-service-168](#core-service-168)] [[core-service-32](#core-service-32)] |
+| Restoring the configured adapter with new tuning | The difference disappears and the next call takes the new tuning [[core-service-32](#core-service-32)] [[core-service-92](#core-service-92)] |
+| The required original context cannot establish the defaults | The core names the affected player and refuses before any provider call [[core-service-168](#core-service-168)] |
+| An adapter edit together with a changed instruction, permission, Captain adapter or role assignment, one case each | The independent change still refuses opening by name before any call [[core-service-92](#core-service-92)] |
 
 ### Shutdown Coverage
 

@@ -251,6 +251,15 @@ export interface SessionAgentSettings {
  * `captain`, or one of the session's bound players (DR-067). */
 export type SessionAgentSettingsMap = Record<string, SessionAgentSettings>;
 
+/** Player defaults before conversation tuning, while Settings selects
+ * another adapter for new sessions (DR-268). */
+export interface RetainedAdapter {
+  adapter: AdapterName;
+  configuredAdapter: AdapterName;
+  defaults: Omit<AgentSummary, "adapter" | "instruction" | "permissions" | "browser">;
+  divergentRoles: string[];
+}
+
 /** The reserved agent id naming the Captain wherever an id addresses
  * either kind of agent; composition refuses it as a player id. */
 export const CAPTAIN_AGENT_ID = "captain";
@@ -681,6 +690,9 @@ export interface SessionInfo {
   live: boolean;
   /** Includes checkpoint settlement after the runtime finishes. */
   turnActive?: boolean;
+  /** Current recorded turn only. `since` starts at turn entry and moves
+   * to each prompt or matched finish. Hidden call contents stay private. */
+  turnActivity?: { turnId: number; captainCalling: boolean; since: number };
   /** Another CLI/host owns this session, or its ownership is unprovable. */
   externalWriter?: "active" | "unknown";
   /** Last activity — the checkpoint's last settlement — null while live. */
@@ -731,6 +743,8 @@ export interface SessionInfo {
   agentReportedModels?: Record<string, AgentReportedModel>;
   /** This session's own agent settings, absent when it holds none. */
   agentSettings?: SessionAgentSettingsMap;
+  /** Keyed by player id, absent when all configured adapters match. */
+  retainedAdapters?: Record<string, RetainedAdapter>;
   /** The controls of a run standing parked on the Boss, absent when
    * none stands (core-service-32). */
   parked?: ParkedRun;

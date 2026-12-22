@@ -121,6 +121,7 @@ msgid "{annotation} · {count, plural, one {# entry} other {# entries}}"
 msgstr "{annotation} · {count, plural, other {# 项}}"
 
 #. an inherit choice, then the value it inherits: a model, an effort, or the provider-default words
+#: src/components/AgentSettings.tsx
 #: src/components/TuningField.tsx
 #: src/components/UltracodeField.tsx
 msgid "{choice} ({value})"
@@ -548,6 +549,10 @@ msgstr "{path} 不在规约树中"
 msgid "{permitted} permitted · {forbidden} forbidden"
 msgstr "{permitted} 个允许 · {forbidden} 个禁止"
 
+#: src/components/CaptainPane.tsx
+msgid "{place} · Waiting for an update… · {span}"
+msgstr "{place} · 正在等待更新… · {span}"
+
 #: src/components/MachineCard.tsx
 msgid "{playbookId} machine drawing"
 msgstr "{playbookId} 状态机图"
@@ -565,6 +570,11 @@ msgstr "{playbookId} 状态机，当前处于 {state}"
 msgid "{player} · {step} · {span}"
 msgstr "{player} · {step} · {span}"
 
+#. A player keeps the adapter it started with after a change in Settings
+#: src/components/RunView.tsx
+msgid "{player} stays on {adapter} in this session. New sessions use {configuredAdapter}."
+msgstr "{player} 在本会话中继续使用 {adapter}。新会话使用 {configuredAdapter}。"
+
 #. the failed check's reason followed by the adapter's message
 #: src/lib/failure-catalogue.ts
 msgid "{reason} — {said}"
@@ -581,6 +591,10 @@ msgstr "收到 {received}；未发出任何内容"
 #: src/components/EnvironmentSection.tsx
 msgid "{requirement} by {requirer}"
 msgstr "{requirer} 要求 {requirement}"
+
+#: src/components/CaptainPane.tsx
+msgid "{role} · {player}"
+msgstr "{role} · {player}"
 
 #: src/components/BindingEditor.tsx
 msgid "{role} runs as"
@@ -696,7 +710,6 @@ msgid "{who} failed"
 msgstr "{who} 失败"
 
 #. who is at work and how long the open call has run
-#. who is at work and how long the open call has run
 #: src/components/CaptainPane.tsx
 #: src/components/PlayerPane.tsx
 msgid "{who} running · {span}"
@@ -706,7 +719,6 @@ msgstr "{who} 运行中 · {span}"
 msgid "{who} running since {since}"
 msgstr "{who} 自 {since} 起运行"
 
-#. who is at work, with no span to report yet
 #: src/components/CaptainPane.tsx
 msgid "{who} running…"
 msgstr "{who} 运行中…"
@@ -714,6 +726,10 @@ msgstr "{who} 运行中…"
 #: src/components/Composer.tsx
 msgid "/ for playbooks · Enter sends"
 msgstr "/ 打开规程 · Enter 发送"
+
+#: src/components/CaptainPane.tsx
+msgid "/{playbook} › {step}"
+msgstr "/{playbook} › {step}"
 
 #. a run's one-line strip: the workflow, where it stands, who called it
 #: src/components/MachineCard.tsx
@@ -1720,14 +1736,6 @@ msgstr "Captain 智能体"
 #: src/components/CaptainPane.tsx
 msgid "Captain is thinking…"
 msgstr "Captain 思考中…"
-
-#: src/state/store.ts
-msgid "Captain is working. Wait for the turn to finish."
-msgstr "Captain 正在工作。请等待本轮结束。"
-
-#: src/components/Composer.tsx
-msgid "Captain is working…"
-msgstr "Captain 工作中…"
 
 #. the built-in /dev playbook's intent, as its registry entry states it
 #: src/lib/playbook-intent.ts
@@ -3466,7 +3474,6 @@ msgstr "来自 Git {repository}，版本 {rev}"
 msgid "From Git {source}"
 msgstr "来自 Git {source}"
 
-#. tuning choice: take the value the Settings surface configured
 #: src/components/AgentSettings.tsx
 #: src/components/UltracodeField.tsx
 msgid "from Settings"
@@ -3475,14 +3482,6 @@ msgstr "取自设置"
 #: src/components/BrowserControl.tsx
 msgid "From Settings"
 msgstr "来自设置"
-
-#: src/components/AgentSettings.tsx
-msgid "from Settings (off)"
-msgstr "取自设置（关闭）"
-
-#: src/components/AgentSettings.tsx
-msgid "from Settings (on)"
-msgstr "取自设置（开启）"
 
 #: src/components/AuthoringWorkspace.tsx
 msgid "from the compile before this change"
@@ -6407,6 +6406,11 @@ msgstr "会话"
 msgid "session attachments"
 msgstr "会话附件"
 
+#: src/components/AgentSettings.tsx
+#: src/components/UltracodeField.tsx
+msgid "session default"
+msgstr "会话默认值"
+
 #. what a file is, in the records' tree: one session's own file
 #: src/lib/space.ts
 msgid "session file"
@@ -7993,6 +7997,10 @@ msgstr "查看规约"
 msgid "Views of {name}"
 msgstr "{name} 的视图"
 
+#: src/state/store.ts
+msgid "Wait for the current turn to finish."
+msgstr "请等待当前轮次结束。"
+
 #: src/components/ParkedActions.tsx
 msgid "Wait for the running turn"
 msgstr "等待运行中的轮次"
@@ -8030,6 +8038,14 @@ msgstr "等待 — 前序工作已停止"
 #: src/components/QueuedIntentPresentation.tsx
 msgid "waiting — your reply"
 msgstr "等待 — 需你回复"
+
+#: src/components/CaptainPane.tsx
+msgid "Waiting for an update…"
+msgstr "正在等待更新…"
+
+#: src/components/CaptainPane.tsx
+msgid "Waiting for an update… · {span}"
+msgstr "正在等待更新… · {span}"
 
 #: src/lib/space.ts
 msgid "Waiting for the Space to create the records"
@@ -8160,6 +8176,7 @@ msgstr "正在处理："
 msgid "working…"
 msgstr "工作中…"
 
+#: src/components/Composer.tsx
 #: src/components/ParkedActions.tsx
 msgid "Working…"
 msgstr "执行中…"

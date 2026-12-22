@@ -82,11 +82,11 @@ import {
 import { resolveLanguage, type Language } from "./language.js";
 import { i18n, speak } from "./i18n.js";
 import { probeSignIn, type SignInProbe } from "./local-credentials.js";
-import { CoreError, SessionManager, assertRunsHere, currentSession, executionConfig, runsElsewhereRefusal, staleRunRefusal, storedMembers, type CaptainFactory, type ControlSelection, type RecordEnvelope } from "./session.js";
+import { CoreError, SessionManager, assertRunsHere, currentSession, runsElsewhereRefusal, staleRunRefusal, type CaptainFactory, type ControlSelection, type RecordEnvelope } from "./session.js";
 import { closedStats, foldConditions, foldLedgerDetail, intentTitle, queueSchedule, wasWorked } from "./ledger.js";
 import { CORE_STOP_REASON, runsElsewhere, type TurnControlKind } from "./control-record.js";
 import { StartedProcesses, StopBound } from "./process-tree.js";
-import { readStoredLanguage, Store, type SpexRepository } from "./store.js";
+import { readStoredLanguage, Store, type ContinuationReading, type SpexRepository } from "./store.js";
 import { CloneWatches } from "./clone-watches.js";
 import { SessionScans, type SessionScan } from "./session-scans.js";
 import { ReplayTails } from "./replay-tails.js";
@@ -1696,7 +1696,7 @@ export class CoreService {
     // value the adapter cannot enforce is refused with nothing written,
     // and runtime discovery gates no save (DR-052).
     try {
-      executionConfig(composed, project.path, stored ? storedMembers(stored) : undefined, next);
+      this.sessions.checkedExecution(project, composed, session.id, stored, next);
     } catch (cause) {
       throw new CoreError("invalid_config", cause instanceof Error ? cause.message : String(cause));
     }
@@ -1891,41 +1891,42 @@ export class CoreService {
     const inputs: ConfigInputs = new Map(ownInputs);
     const homeFile = join(this.store.dir, "home.yaml");
     inputs.set(homeFile, inputVersion(homeFile));
-    const readings = new Map<string, string | undefined>();
+    const readings = new Map<string, ContinuationReading>();
     const configurations = new Map<string, Promise<ComposedConfig>>();
     for (const id of ids) {
-      let reason: string | undefined;
-      if (this.store.hasContinuableCheckpoint(id)) {
-        const session = this.store.describeSession(id)!;
-        const folder = this.store.home.folderOf(session.projectId);
-        const cwd = this.store.sessionCwd(id);
-        if (!folder || (cwd !== undefined && cwd !== folder.path && !folder.aliases?.includes(cwd))) {
-          reason = i18n._({
-            id: "this session ran in {cwd}; continue it on the computer whose folder it ran in",
-            comment: "Refusal: the session's recorded working directory is not the project's folder on this computer",
-            values: {cwd: cwd ?? ""},
-          });
-        } else {
-          try {
-            let configuration = configurations.get(session.projectId);
-            if (!configuration) {
-              configuration = this.composeProject(session.projectId, { ready: false, forSession: true }, inputs);
-              configurations.set(session.projectId, configuration);
-            }
-            const project = this.store.getProject(session.projectId);
-            if (!project) throw noProject(session.projectId);
-            await this.sessions.checkContinuation(project, await configuration, id);
-          } catch (error) {
-            if (error instanceof CoreError && error.code === "conflict") throw error;
-            reason = error instanceof Error ? error.message : String(error);
-          }
-        }
+      const session = this.store.sessionInputs(id);
+      if (!session) continue;
+      const reading: ContinuationReading = {};
+      readings.set(id, reading);
+      const check = this.store.hasContinuableCheckpoint(id);
+      const folder = this.store.home.folderOf(session.projectId);
+      const {cwd} = session;
+      if (!folder || (cwd !== undefined && cwd !== folder.path && !folder.aliases?.includes(cwd))) {
+        if (check) reading.refusal = i18n._({
+          id: "this session ran in {cwd}; continue it on the computer whose folder it ran in",
+          comment: "Refusal: the session's recorded working directory is not the project's folder on this computer",
+          values: {cwd: cwd ?? ""},
+        });
+        continue;
       }
-      readings.set(id, reason);
+      try {
+        let configuration = configurations.get(session.projectId);
+        if (!configuration) {
+          configuration = this.composeProject(session.projectId, { ready: false, forSession: true }, inputs);
+          configurations.set(session.projectId, configuration);
+        }
+        const project = this.store.getProject(session.projectId);
+        if (!project) throw noProject(session.projectId);
+        if (check) await this.sessions.checkContinuation(project, await configuration, id, reading);
+        else await this.sessions.readRetainedAdapters(session, await configuration, reading);
+      } catch (error) {
+        if (error instanceof CoreError && error.code === "conflict") throw error;
+        if (check) reading.refusal = error instanceof Error ? error.message : String(error);
+      }
     }
     const changed = changedInput(inputs);
     if (ownInputs !== this.configInputs || changed !== undefined) throw changedMeanwhile(changed ?? this.configPath);
-    for (const [id, reason] of readings) this.store.setContinuationRefusal(id, reason);
+    for (const [id, reading] of readings) this.store.setContinuationReading(id, reading);
   }
 
   /** An editor race must not lose a turn's settlement, a rescan's
@@ -1940,7 +1941,7 @@ export class CoreService {
       } catch (error) {
         if (attempt === 0 && error instanceof CoreError && error.code === "conflict") continue;
         const reason = error instanceof Error ? error.message : String(error);
-        for (const id of ids) this.store.setContinuationRefusal(id, reason);
+        for (const id of ids) this.store.setContinuationReading(id, {refusal: reason});
         return;
       }
     }
@@ -4457,7 +4458,7 @@ export class CoreService {
     // clone paired with a folder here, and its recorded directory that
     // folder or one of its aliases (core-service-73, storage-6).
     const folder = this.store.home.folderOf(session.projectId);
-    const cwd = this.store.sessionCwd(session.id);
+    const cwd = this.store.sessionInputs(session.id)?.cwd;
     if (!folder || (cwd !== undefined && cwd !== folder.path && !folder.aliases?.includes(cwd))) {
       throw new CoreError("invalid_request", i18n._({
         id: "this session ran in {cwd}; continue it on the computer whose folder it ran in",

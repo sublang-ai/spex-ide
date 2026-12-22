@@ -39,6 +39,8 @@ import { InlineConfirm } from "./InlineConfirm.js";
 import { MediaOwnerProvider } from "./StoredMedia.js";
 import { PlayerPane } from "./PlayerPane.js";
 import { AgentSettingsPopover } from "./AgentSettings.js";
+import { AgentMark } from "./AgentMark.js";
+import { agentName as adapterName } from "../lib/agent-cards.js";
 import { sessionAgents } from "../lib/session-agents.js";
 import { endRun, entryPark, intentPark, ownershipReason } from "./EndRun.js";
 import { submitParkedControl } from "./ParkedActions.js";
@@ -638,6 +640,7 @@ export function RunView({
   const settingsReadOnly = readOnly || !!externalWriter;
   // Each player's name over this session's roster (run-view-177).
   const names = playerNamer(session.players.map((player) => player.id));
+  const retained = Object.entries(session.retainedAdapters ?? {});
   const captainName = i18n._({
     id: "Captain",
     comment: "the agent that routes the Boss's message to a playbook",
@@ -908,6 +911,7 @@ export function RunView({
           }`}
         >
           <CaptainPane
+            session={session}
             view={activityView}
             activeMs={session.agentActiveMs?.[CAPTAIN_AGENT_ID]}
             machineGraphs={machineGraphs}
@@ -1043,6 +1047,22 @@ export function RunView({
             </>
           ) : null}
           <ApprovalNotice owner={{kind: "session", id: session.id}} />
+          {retained.length > 0 && (
+            <div role="status" data-testid="retained-adapters" className="shrink-0 space-y-1 text-xs text-neutral-600 dark:text-neutral-400">
+              {retained.map(([id, { adapter, configuredAdapter }]) => (
+                <div key={id} title={id} className="flex items-start gap-1.5">
+                  <AgentMark player={names(id)} size="sm" />
+                  <span className="min-w-0 wrap-anywhere">
+                    {i18n._({
+                      id: "{player} stays on {adapter} in this session. New sessions use {configuredAdapter}.",
+                      comment: "A player keeps the adapter it started with after a change in Settings",
+                      values: { player: names(id), adapter: adapterName(adapter), configuredAdapter: adapterName(configuredAdapter) },
+                    })}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
           {readOnly && !uncertain ? null : (
             <Composer
               view={view}

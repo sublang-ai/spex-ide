@@ -34,6 +34,8 @@ export interface SessionAgent {
   /** What the reader calls it: "Captain", or the player's own id. */
   name: string;
   adapter: AdapterName;
+  /** Adapter-specific defaults come from this session (DR-268). */
+  retained?: true;
   configured: Omit<AgentSummary, "adapter">;
   settings?: SessionAgentSettings;
   /** `<playbook>.<role>` for every binding that tunes this player of
@@ -120,54 +122,53 @@ export function changedFields(settings: SessionAgentSettings | undefined): strin
 /** The session's agents, the Captain first and then its players in
  * pane order — one per pane the view draws. */
 export function sessionAgents(
-  session: Pick<SessionInfo, "players" | "agentSettings" | "agentReportedModels">,
+  session: Pick<SessionInfo, "players" | "agentSettings" | "agentReportedModels" | "retainedAdapters">,
   summary: ConfigSummary | undefined,
 ): SessionAgent[] {
-  if (!summary) return [];
   const divergentFor = (playerId: string): string[] =>
-    (summary.playbooks ?? []).flatMap((playbook) =>
+    (summary?.playbooks ?? []).flatMap((playbook) =>
       Object.entries(playbook.roles)
         .filter(([, binding]) =>
           binding.playerId === playerId &&
           (binding.model !== undefined || binding.subagentModel !== undefined || binding.effort !== undefined || binding.subagentEffort !== undefined || binding.fastMode !== undefined || binding.ultracode !== undefined))
         .map(([role]) => `${playbook.id}.${role}`));
-  const agentOf = (id: string, name: string, block: ConfigSummary["captain"] | undefined, adapter: AdapterName, divergentRoles: string[]): SessionAgent => ({
-    id,
-    name,
-    adapter,
-    configured: {
-      ...(block?.browser !== undefined ? { browser: block.browser } : {}),
-      ...(block?.permissions !== undefined ? { permissions: block.permissions } : {}),
-      ...(block?.model !== undefined ? { model: block.model } : {}),
-      ...(block?.subagentModel !== undefined ? { subagentModel: block.subagentModel } : {}),
-      ...(block?.subagentEffort !== undefined ? { subagentEffort: block.subagentEffort } : {}),
-      ...(block?.effort !== undefined ? { effort: block.effort } : {}),
-      ...(block?.ultracode !== undefined ? { ultracode: block.ultracode } : {}),
-      ...(block?.fastMode !== undefined ? { fastMode: block.fastMode } : {}),
-    },
-    ...(session.agentSettings?.[id] ? { settings: session.agentSettings[id] } : {}),
-    divergentRoles,
-    ...(session.agentReportedModels?.[id] ? { reported: session.agentReportedModels[id] } : {}),
-  });
+  const agentOf = (id: string, name: string, block: AgentSummary): SessionAgent => {
+    const { adapter, browser, permissions, instruction: _instruction, ...defaults } = block;
+    const retained = session.retainedAdapters?.[id];
+    return {
+      id, name,
+      adapter: retained?.adapter ?? adapter,
+      ...(retained ? { retained: true } : {}),
+      configured: {
+        // Replace the complete tuning, including omissions. Browser
+        // access and permissions still come from the current agent.
+        ...(retained?.defaults ?? defaults),
+        ...(browser !== undefined ? { browser } : {}),
+        ...(permissions !== undefined ? { permissions } : {}),
+      },
+      ...(session.agentSettings?.[id] ? { settings: session.agentSettings[id] } : {}),
+      divergentRoles: retained?.divergentRoles ?? (id === CAPTAIN_AGENT_ID ? [] : divergentFor(id)),
+      ...(session.agentReportedModels?.[id] ? { reported: session.agentReportedModels[id] } : {}),
+    };
+  };
   // A summary without a captain block — a partial config a client has
   // not finished loading — contributes no Captain row rather than an
   // agent whose adapter nothing could name.
-  const agents = summary.captain
+  const agents = summary?.captain
     ? [
         agentOf(
           CAPTAIN_AGENT_ID,
           i18n._({ id: "Captain", comment: "the session's controlling agent, by name" }),
           summary.captain,
-          summary.captain.adapter,
-          [],
         ),
       ]
     : [];
   for (const player of session.players) {
     // A player the config no longer holds still has a lane and a
     // pane; it reads its own adapter and tunes nothing it cannot.
-    const configured = (summary.players ?? []).find(({ id }) => id === player.id);
-    agents.push(agentOf(player.id, player.id, configured?.agent, configured?.agent.adapter ?? player.adapter, divergentFor(player.id)));
+    if (!summary && !session.retainedAdapters?.[player.id]) continue;
+    const configured = summary?.players?.find(({ id }) => id === player.id);
+    agents.push(agentOf(player.id, player.id, configured?.agent ?? { adapter: player.adapter }));
   }
   return agents;
 }

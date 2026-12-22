@@ -121,6 +121,7 @@ msgid "{annotation} · {count, plural, one {# entry} other {# entries}}"
 msgstr "{annotation} · {count, plural, one {# entry} other {# entries}}"
 
 #. an inherit choice, then the value it inherits: a model, an effort, or the provider-default words
+#: src/components/AgentSettings.tsx
 #: src/components/TuningField.tsx
 #: src/components/UltracodeField.tsx
 msgid "{choice} ({value})"
@@ -548,6 +549,10 @@ msgstr "{path} is not in the tree"
 msgid "{permitted} permitted · {forbidden} forbidden"
 msgstr "{permitted} permitted · {forbidden} forbidden"
 
+#: src/components/CaptainPane.tsx
+msgid "{place} · Waiting for an update… · {span}"
+msgstr "{place} · Waiting for an update… · {span}"
+
 #: src/components/MachineCard.tsx
 msgid "{playbookId} machine drawing"
 msgstr "{playbookId} machine drawing"
@@ -565,6 +570,11 @@ msgstr "{playbookId} state machine, {state} active"
 msgid "{player} · {step} · {span}"
 msgstr "{player} · {step} · {span}"
 
+#. A player keeps the adapter it started with after a change in Settings
+#: src/components/RunView.tsx
+msgid "{player} stays on {adapter} in this session. New sessions use {configuredAdapter}."
+msgstr "{player} stays on {adapter} in this session. New sessions use {configuredAdapter}."
+
 #. the failed check's reason followed by the adapter's message
 #: src/lib/failure-catalogue.ts
 msgid "{reason} — {said}"
@@ -581,6 +591,10 @@ msgstr "{received} received; nothing sent"
 #: src/components/EnvironmentSection.tsx
 msgid "{requirement} by {requirer}"
 msgstr "{requirement} by {requirer}"
+
+#: src/components/CaptainPane.tsx
+msgid "{role} · {player}"
+msgstr "{role} · {player}"
 
 #: src/components/BindingEditor.tsx
 msgid "{role} runs as"
@@ -696,7 +710,6 @@ msgid "{who} failed"
 msgstr "{who} failed"
 
 #. who is at work and how long the open call has run
-#. who is at work and how long the open call has run
 #: src/components/CaptainPane.tsx
 #: src/components/PlayerPane.tsx
 msgid "{who} running · {span}"
@@ -706,7 +719,6 @@ msgstr "{who} running · {span}"
 msgid "{who} running since {since}"
 msgstr "{who} running since {since}"
 
-#. who is at work, with no span to report yet
 #: src/components/CaptainPane.tsx
 msgid "{who} running…"
 msgstr "{who} running…"
@@ -714,6 +726,10 @@ msgstr "{who} running…"
 #: src/components/Composer.tsx
 msgid "/ for playbooks · Enter sends"
 msgstr "/ for playbooks · Enter sends"
+
+#: src/components/CaptainPane.tsx
+msgid "/{playbook} › {step}"
+msgstr "/{playbook} › {step}"
 
 #. a run's one-line strip: the workflow, where it stands, who called it
 #: src/components/MachineCard.tsx
@@ -1720,14 +1736,6 @@ msgstr "Captain agent"
 #: src/components/CaptainPane.tsx
 msgid "Captain is thinking…"
 msgstr "Captain is thinking…"
-
-#: src/state/store.ts
-msgid "Captain is working. Wait for the turn to finish."
-msgstr "Captain is working. Wait for the turn to finish."
-
-#: src/components/Composer.tsx
-msgid "Captain is working…"
-msgstr "Captain is working…"
 
 #. the built-in /dev playbook's intent, as its registry entry states it
 #: src/lib/playbook-intent.ts
@@ -3466,7 +3474,6 @@ msgstr "From Git {repository} at {rev}"
 msgid "From Git {source}"
 msgstr "From Git {source}"
 
-#. tuning choice: take the value the Settings surface configured
 #: src/components/AgentSettings.tsx
 #: src/components/UltracodeField.tsx
 msgid "from Settings"
@@ -3475,14 +3482,6 @@ msgstr "from Settings"
 #: src/components/BrowserControl.tsx
 msgid "From Settings"
 msgstr "From Settings"
-
-#: src/components/AgentSettings.tsx
-msgid "from Settings (off)"
-msgstr "from Settings (off)"
-
-#: src/components/AgentSettings.tsx
-msgid "from Settings (on)"
-msgstr "from Settings (on)"
 
 #: src/components/AuthoringWorkspace.tsx
 msgid "from the compile before this change"
@@ -6407,6 +6406,11 @@ msgstr "Session"
 msgid "session attachments"
 msgstr "session attachments"
 
+#: src/components/AgentSettings.tsx
+#: src/components/UltracodeField.tsx
+msgid "session default"
+msgstr "session default"
+
 #. what a file is, in the records' tree: one session's own file
 #: src/lib/space.ts
 msgid "session file"
@@ -7993,6 +7997,10 @@ msgstr "View specs"
 msgid "Views of {name}"
 msgstr "Views of {name}"
 
+#: src/state/store.ts
+msgid "Wait for the current turn to finish."
+msgstr "Wait for the current turn to finish."
+
 #: src/components/ParkedActions.tsx
 msgid "Wait for the running turn"
 msgstr "Wait for the running turn"
@@ -8030,6 +8038,14 @@ msgstr "waiting — previous work stopped"
 #: src/components/QueuedIntentPresentation.tsx
 msgid "waiting — your reply"
 msgstr "waiting — your reply"
+
+#: src/components/CaptainPane.tsx
+msgid "Waiting for an update…"
+msgstr "Waiting for an update…"
+
+#: src/components/CaptainPane.tsx
+msgid "Waiting for an update… · {span}"
+msgstr "Waiting for an update… · {span}"
 
 #: src/lib/space.ts
 msgid "Waiting for the Space to create the records"
@@ -8160,6 +8176,7 @@ msgstr "Working:"
 msgid "working…"
 msgstr "working…"
 
+#: src/components/Composer.tsx
 #: src/components/ParkedActions.tsx
 msgid "Working…"
 msgstr "Working…"

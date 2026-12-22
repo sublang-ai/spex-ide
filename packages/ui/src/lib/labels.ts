@@ -82,9 +82,8 @@ export function statusWords(line: string): { text: string; name?: string } {
  * topic as the leaf — so at rest the leaf's own frames answer for the
  * leaf (DR-061, run-view-59). While a turn is active and the state
  * names no leaf — no state yet, or the shell's own rest states — the
- * label says what the turn is doing: "working" while a player runs,
- * "deciding" while the Captain has the floor; a live turn never
- * reads "idle" (run-view-59). */
+ * only a confirmed Captain call reads "deciding". Other activity
+ * reads "running" (run-view-59). */
 export function stateLabel(
   fsmState: string | undefined,
   options?: {
@@ -95,7 +94,7 @@ export function stateLabel(
     /** That park is the Boss's own stop (run-view-186). */
     parkedAborted?: boolean;
     turnActive?: boolean;
-    playersRunning?: boolean;
+    captainCalling?: boolean;
   },
 ): { text: string; tone: StatusTone; state?: string } {
   if (options?.pendingQuestion || fsmState === "awaitBossReply") {
@@ -125,14 +124,14 @@ export function stateLabel(
   const resting = !fsmState || STATE_LABELS[fsmState] === idle;
   if (resting && options?.turnActive) {
     return {
-      text: options.playersRunning
+      text: options.captainCalling
         ? i18n._({
-            id: "running",
-            comment: "a status word: at work now",
-          })
-        : i18n._({
             id: "deciding",
             comment: "session status: the Captain has the floor",
+          })
+        : i18n._({
+            id: "running",
+            comment: "a status word: at work now",
           }),
       tone: "emerald",
       state: fsmState,

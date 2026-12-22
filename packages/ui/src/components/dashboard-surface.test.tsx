@@ -2103,6 +2103,7 @@ describe("dashboard-28: the Now band reads the live lane", () => {
       title: "Current work", createdAt: NOW - MIN, live: true,
       endedAt: null, players: [], initialVisible: [], turns: 2,
       failed: false, turnActive: true,
+      turnActivity: transcript === "missing" ? undefined : { turnId: 2, captainCalling: true, since: NOW - MIN },
     };
     seed({
       sessions: [session],
@@ -2112,7 +2113,8 @@ describe("dashboard-28: the Now band reads the live lane", () => {
     else renderOverview();
     const row = screen.getByTestId("now-session-me/alpha-spex");
     // The mark says "running" to a screen reader as the label does.
-    expect(within(row).getAllByText(transcript === "player running" ? "running" : "deciding").length).toBeGreaterThan(0);
+    expect(within(row).queryByText("deciding") !== null).toBe(transcript === "stale");
+    if (transcript !== "stale") expect(within(row).getAllByText("running").length).toBeGreaterThan(1);
     expect(row.querySelector('[data-running="true"]')).toBeTruthy();
 
     // A stale active transcript cannot keep the mark or label running
@@ -2732,7 +2734,7 @@ describe("dashboard-50: the Running band lists what is working", () => {
     });
     renderSurface();
     expect(screen.getByTestId("running-session-s-run")).toBeTruthy();
-    expect(screen.getByTestId("running-state-s-run").textContent).toBe("deciding");
+    expect(screen.getByTestId("running-state-s-run").textContent).toBe("running");
     expect((screen.getByTestId("attention-confirm-i-first") as HTMLButtonElement).disabled).toBe(false);
 
     act(() => useAppStore.setState({

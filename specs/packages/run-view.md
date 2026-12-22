@@ -257,7 +257,7 @@ While a session tab is shown, the run view shall present each agent's core-folde
 - the Captain and every roster player read only their own entry from the summary, and the run view never derives active time from records;
 - an absent entry produces no phrase and no zero, while a measured zero reads `active · <1s`;
 - while a player's call is open, its existing `⟨role⟩ running · ⟨elapsed⟩` reading [[run-view-7](#run-view-7)] occupies the same at-a-glance slot; summaries update the cached resting value whether they arrive before or after `player_finished`, closing the live reading reveals the latest received phrase or silence, and a later summary updates it in place;
-- the Captain's phrase remains a completed-call total rather than ticking while `Captain is thinking…` supplies the turn's non-player progress signal; the indicator itself does not advance the figure, which changes only with a new folded summary [[run-view-37](#run-view-37)];
+- the Captain's phrase remains a completed-call total rather than ticking while the thread distinguishes a Captain call from time between calls; the indicator itself does not advance the figure, which changes only with a new folded summary [[run-view-37](#run-view-37)];
 - the phrase's title and accessible description read `Completed active time this session: ⟨duration⟩ · parallel calls overlap`;
 - the phrase stands apart from the agent-settings chip [[run-view-139](#run-view-139)], carries no combined total, share, ranking or cost, appears nowhere in the transcript, and leaves each player's per-call token usage on its result line [[run-view-6](#run-view-6)];
 - the visible phrase yields first as a pane narrows, before agent identity, controls or a live elapsed reading, while its full reading remains in the pane's accessible description ([DR-041](../decisions/041-chrome-that-fits.md));
@@ -318,9 +318,9 @@ The Boss composer shall accept free text and `/`-prefixed command text, be the o
 - while a turn is active, the field and Send are disabled with the draft preserved and Abort available; a late busy rejection preserves the draft instead of queueing it ([DR-085](../decisions/085-boss-talks-through-captain.md));
 - when the active turn settles with no pending question, an already saved queued submission dispatches; a refused submission preserves its queued text and draft with the error shown, and uncertainty holds the queue until explicit recovery [[run-view-110](#run-view-110)];
 - a reply or replayed turn-start record does not establish settlement or current activity; a non-live session has no active turn, including after recovery, and its already saved queued submissions dispatch once its turn has settled without a pending question — the runtime is held only for a turn [[core-service-91](core-service.md#core-service-91)];
-- while a submission is being sent — the runtime opening on the current settings [[core-service-92](core-service.md#core-service-92)], then the turn starting — the primary control reads "Sending…" and stays disabled ([DR-010](../decisions/010-interface-craft.md) §3), and a refusal lands in the composer's frame with the draft kept;
+- while a submission is being sent — the runtime opening on this session’s effective settings [[core-service-92](core-service.md#core-service-92)], then the turn starting — the primary control reads "Sending…" and stays disabled ([DR-010](../decisions/010-interface-craft.md) §3), and a refusal lands in the composer's frame with the draft kept;
 - asynchronous question, turn-state, and submission-completion updates restore focus to the available composer only when its field still holds focus or focus is otherwise unclaimed, preserving its draft and selection and any other surviving control or region the reader selected, including a player lane control [[run-view-116](#run-view-116)] or open agent editor [[run-view-138](#run-view-138)], except the working line's pending verdict or ending handoff [[run-view-113](#run-view-113)]; explicit conversation arrival retains its navigation focus [[run-view-49](#run-view-49)];
-- the primary control's tooltip names its keys — Enter sends, Shift+Enter adds a line — and, while a turn is active, says Captain is working.
+- the primary control's tooltip names its keys — Enter sends, Shift+Enter adds a line — and, while a turn is active, reads “Working…”.
 
 #### run-view-106
 
@@ -331,7 +331,7 @@ The Boss composer — on the Captain home and in a session alike — shall take 
 | Field | on top at full width, one row when empty and never shorter whatever height the viewport reports, growing with its text to eight lines or two fifths of the viewport, shrinking toward that one-row floor when the Captain column has less room so its caption and actions remain inside the column, and scrolling excess text, refitted whenever the viewport or the field's own box resizes — a divider dragged or a sidebar folded rewraps the draft with no window resize behind it — with no native resize grip |
 | Caption | one line under the field reading "/ for playbooks · Enter sends" in a session or while no project is chosen; the project home's resting composer omits it because its slash guidance sits outside the box [[run-view-25](#run-view-25)]; an acknowledgment or staged intent chip occupies that line when present |
 | Action row | beneath, wrapping: the secondary action at the left, then Abort while a turn runs, and the primary control last at the right |
-| Placeholder | at most 24 characters — "Message the Captain…", "Reply to ⟨player⟩…" for a waiting question, "Captain is working…" while a turn runs, "Connecting…" without the core |
+| Placeholder | at most 24 characters — "Message the Captain…", "Reply to ⟨player⟩…" for a waiting question, “Working…” while a turn runs, "Connecting…" without the core |
 | Queued indicator | above the field, the queued submissions [[run-view-8](#run-view-8)] in their own positioned scrolling frame a few entries tall, kept at its end so the newest shows; the composer yields around it, so the field, the caption, and the action row keep their place at any queue length and the pane the composer sits in is never pushed out of the window |
 
 #### run-view-9
@@ -440,10 +440,18 @@ When the user opens the captain identity's editor control (or another agent's ed
 - the popover opens on the side of its anchor with the more room and takes at most what the window can show there, scrolling inside that bound, so it never lies past an edge the reader cannot scroll to and never grows the page ([DR-041](../decisions/041-chrome-that-fits.md)) — the Captain home's control sits at the foot of the surface, where the room above and below changes with the window's height;
 - the open popover refits whenever the window or its own box resizes, or a scrolling ancestor moves its anchor; a window resize also re-decides its side and its room.
 
+#### run-view-212
+
+While the session summary reports retained adapters [[core-service-32](core-service.md#core-service-32)], the run view shall show one nonblocking notice beside the composer identifying each affected player [[run-view-177](#run-view-177)] and both selections, even before that player has a lane ([DR-268](../decisions/268-a-session-keeps-its-players-adapters.md)):
+
+- For example, “Reviewer stays on Claude in this session. New sessions use Codex.”
+- The notice follows the reported differences, disappearing with the last one, without taking focus, requesting acknowledgment or adding a transcript entry.
+
 #### run-view-138
 
 When the reader opens an agent's settings control — the chip in the Captain pane's header, or the chip in a player pane's header [[run-view-139](#run-view-139)] — the run view shall show an anchored popover editing that agent's own model, subagent model, effort, subagent effort, fast mode, independent Ultracode [[settings-34](settings.md#settings-34)], and browser choice [[settings-44](settings.md#settings-44)] for this conversation [[core-service-100](core-service.md#core-service-100)], without leaving the surface and without editing the shared configuration ([DR-068](../decisions/068-an-agents-settings-where-the-agent-is.md), [DR-067](../decisions/067-tuning-for-one-conversation.md), [DR-009](../decisions/009-at-hand-interaction.md)):
 
+- for a retained adapter [[core-service-32](core-service.md#core-service-32)], the editor offers that adapter’s choices, labels inherited tuning as the session default and resets it to the session’s player and role defaults [[core-service-168](core-service.md#core-service-168)];
 - it edits the agent whose chip was opened and no other, anchored at that chip and taking the side and the bound of the agent editor's popover [[run-view-32](#run-view-32)], under the house popover idiom ([DR-010](../decisions/010-interface-craft.md) §6): focus enters on open and returns to the chip on close, and Escape, an outside click, and Cancel close it;
 - each field offers the configured value, no call override — Provider default in the control — and a value pinned from the runtime's own choices [[settings-34](settings.md#settings-34)] in the model field [[settings-39](settings.md#settings-39)], the subagent effort's provider default reading "Agent chooses" and the subagent model offering "Off" in its place only while that choice stands [[settings-34](settings.md#settings-34)] ([DR-095](../decisions/095-a-subagents-effort-and-the-agents-own-model.md));
 - the configured value is named — a model by the display rule [[settings-38](settings.md#settings-38)], one the configuration leaves unset as Provider default alone on Claude, without claiming the catalog's fresh default runs on a resumed call ([DR-238](../decisions/238-claude-resumes-keep-the-session-model.md)), otherwise with the runtime's default model, an unset effort by the same "Provider default" words, an unset subagent model by the adapter and child effort [[settings-38](settings.md#settings-38)], and an unset subagent effort as "Agent chooses" ([DR-095](../decisions/095-a-subagents-effort-and-the-agents-own-model.md));
@@ -459,7 +467,7 @@ When the reader opens an agent's settings control — the chip in the Captain pa
 While a session's tab is shown, the run view shall read each agent's settings on the agent itself, naming its model as its runtime reported it wherever that report still holds, so a conversation running something other than its configured values never reads as one that is not ([DR-068](../decisions/068-an-agents-settings-where-the-agent-is.md), [DR-067](../decisions/067-tuning-for-one-conversation.md), [DR-091](../decisions/091-models-named-by-the-runtime.md)):
 
 - the Captain pane's header and each player pane's header carry their agent's chip — adapter, model, and effort, with the lightning mark while it runs in fast mode, as every agent chip wears it ([DR-038](../decisions/038-history-is-done-work.md)), and never the subagent model or the subagent effort, which the editor alone reads because two models fit no chip ([DR-093](../decisions/093-a-players-subagent-model.md), [DR-095](../decisions/095-a-subagents-effort-and-the-agents-own-model.md)) — and that chip is the control that edits them [[run-view-138](#run-view-138)];
-- a chip reads what its agent is set to run — this conversation's own value for a field [[core-service-32](core-service.md#core-service-32)], else the configured one — with the specific model behind a configured alias [[settings-74](settings.md#settings-74)];
+- a chip reads the adapter the session uses and the conversation’s own tuning [[core-service-32](core-service.md#core-service-32)] over the defaults for that adapter [[core-service-168](core-service.md#core-service-168)], with the specific model behind a configured alias [[settings-74](settings.md#settings-74)];
 - while the agent still runs on the adapter and model setting its latest reporting call began under, the chip's model reads the model the runtime reported for that call [[core-service-115](core-service.md#core-service-115)] in place of the set value, and a change to either returns the chip to the set value at once, while a change of effort, fast mode, subagent model or subagent effort, which leaves the model it runs unchanged, keeps the report;
 - a chip reading a reported model carries both what is set — the value, or the provider-default words where none is — and what the runtime reported in its title and its accessible name;
 - a chip whose agent this conversation changed says so, in its accessible name as well as in its form, so the reading is told apart from the default it departs from without color alone carrying it ([DR-010](../decisions/010-interface-craft.md) §7);
@@ -624,20 +632,27 @@ The run view shall keep cross-project attention and playbook creation at hand:
 
 #### run-view-37
 
-While a turn is active and the Captain is not streaming speech, the Captain thread shall show what runs, so the thread is never inert mid-turn and a long call reports its progress ([DR-010](../decisions/010-interface-craft.md) §5, [DR-160](../decisions/160-the-captain-dispatches-in-plain-sight.md)):
+While a turn is active and the Captain is not streaming speech, the Captain thread shall show the work in progress from the current turn’s records and summary [[run-view-14](#run-view-14)] ([DR-269](../decisions/269-work-and-waits-during-a-turn.md)):
 
-| While | The thread shows |
+| Evidence | Thread reading |
 | --- | --- |
-| a traced call runs [[run-view-183](#run-view-183)] | one chip per open traced call — the player's mark and name [[run-view-177](#run-view-177)], the call's step [[run-view-188](#run-view-188)] and the span since the call started, ticking each second in the duration vocabulary [[run-view-145](#run-view-145)] — each activating to its lane at that call [[run-view-186](#run-view-186)], appearing as its call starts and leaving as it ends |
-| a player runs with no traced call | "⟨role⟩ running · ⟨elapsed⟩", the roles of the running lanes' latest calls [[run-view-7](#run-view-7)] and the span since the earliest open call's prompt, ticking likewise |
-| neither | "Captain is thinking…" |
+| Each open player trace across all runs [[run-view-183](#run-view-183)] | A chip with the player’s mark and name [[run-view-177](#run-view-177)], step [[run-view-188](#run-view-188)] and elapsed time since the trace started, leading to the call on its lane [[run-view-186](#run-view-186)] |
+| Each open player prompt without a matching trace [[run-view-7](#run-view-7)] | “⟨player⟩ running · ⟨elapsed⟩” from the prompt, naming the role as well where it differs [[run-view-177](#run-view-177)] |
+| No player call and the summary confirms an open Captain call [[core-service-169](core-service.md#core-service-169)] | “Captain is thinking…” |
+| No confirmed call | “Waiting for an update…” with the elapsed wait |
+
+- Count each player call once, from its opening until its matching finish, including parallel and child calls regardless of silence or elapsed time.
+- During a wait, prefix the reading with the current turn’s active leaf playbook and step where known [[run-view-74](#run-view-74)] [[run-view-188](#run-view-188)].
+- The wait begins at the last call’s finish or, before the first call, at turn start (`turnActivity.since` [[core-service-169](core-service.md#core-service-169)]), moving to the displayed step’s entry time if later [[run-view-74](#run-view-74)].
+- Elapsed spans tick each second [[run-view-145](#run-view-145)] from recorded times, including across reconnection, and are omitted where the start is unknown.
+- A turn finish, abort or loss of liveness clears the indicator, including during settlement [[run-view-8](#run-view-8)].
 
 #### run-view-38
 
 A queued Boss submission shall never read as sent:
 
 - queued submissions render as pending outgoing bubbles in full, each captioned "sends when this turn ends" and each individually removable by a control of full hit size [[run-view-50](#run-view-50)];
-- while a turn is active, the composer placeholder and the primary control's tooltip read "Captain is working…" [[run-view-8](#run-view-8)] ([DR-085](../decisions/085-boss-talks-through-captain.md)); the queued bubbles keep their caption.
+- while a turn is active, the composer placeholder and the primary control's tooltip read “Working…” [[run-view-8](#run-view-8)] ([DR-085](../decisions/085-boss-talks-through-captain.md)); the queued bubbles keep their caption.
 
 #### run-view-39
 
@@ -663,7 +678,7 @@ The Captain thread shall keep every moment legible in time: visible time separat
 The session state chip shall show a human-readable label in the status vocabulary [[run-view-189](#run-view-189)] with the raw state id in its tooltip, never as the primary copy ([DR-010](../decisions/010-interface-craft.md) §2):
 
 - while a reply is owed the Boss, the chip reads "waiting for you";
-- while a turn is active and the state names no leaf — no state yet, or the shell's own rest state — the chip reads "running" while a player runs and "deciding" while the Captain has the floor, never "idle";
+- while a turn is active and the state names no leaf, the chip reads “deciding” only for a confirmed Captain call with no player at work [[run-view-37](#run-view-37)], otherwise “running”;
 - while no turn is active, no reply is owed the Boss [[run-view-9](#run-view-9)], and a playbook run underway [[run-view-74](#run-view-74)] stands in its recoverable failure state — the deepest such run, the leaf that failed — the chip reads "failed", or "aborted" where the Boss's stop parked it there [[run-view-189](#run-view-189)], with that run's own state id in its tooltip, the session's last reported state being whichever machine reported it last and never the leaf's answer ([DR-061](../decisions/061-run-state-from-frames.md)).
 
 #### run-view-46
@@ -805,7 +820,7 @@ Where a playbook run stands in its recoverable failure state with the runtime's 
 
 #### run-view-188
 
-Wherever the run view names a traced call's step or outcome [[run-view-178](#run-view-178)] [[run-view-184](#run-view-184)] [[run-view-186](#run-view-186)] [[run-view-37](#run-view-37)], it shall read the step table's words for a built-in playbook's player step and outcome, and the words of the id otherwise, the table also naming which outcome fields the runtime writes from the repository ([DR-160](../decisions/160-the-captain-dispatches-in-plain-sight.md)):
+Wherever the run view names a playbook step or a traced call’s outcome [[run-view-178](#run-view-178)] [[run-view-184](#run-view-184)] [[run-view-186](#run-view-186)] [[run-view-37](#run-view-37)], it shall read the step table's words for a built-in playbook's player step and outcome, and the words of the id otherwise, the table also naming which outcome fields the runtime writes from the repository ([DR-160](../decisions/160-the-captain-dispatches-in-plain-sight.md)):
 
 | Playbook | Step | Words | Repository fields |
 | --- | --- | --- | --- |
@@ -1276,7 +1291,7 @@ Where a fixture session summary reports the Captain's active time at 3,840,000 m
 
 - at rest the Captain reads `active · 1h 4m`, the measured-zero player reads `active · <1s`, and the unmeasured player has no active-time phrase or invented zero [[run-view-145](#run-view-145)] [[run-view-143](#run-view-143)];
 - each present reading's title and accessible description include its duration, name completed active time, and disclose that parallel calls overlap [[run-view-143](#run-view-143)];
-- while the thread reads `Captain is thinking…` and no new summary arrives, the Captain's phrase stays at `active · 1h 4m` rather than ticking [[run-view-37](#run-view-37)] [[run-view-143](#run-view-143)];
+- during a confirmed Captain call the thread reads `Captain is thinking…` [[run-view-37](#run-view-37)] and the Captain’s completed total stays at `active · 1h 4m` until a new summary arrives [[run-view-143](#run-view-143)];
 - a `player_prompt` replaces the player's cumulative phrase with its `working` reading and a terminal `done` carrying a duration and token totals changes no active-time phrase; on one call an updated summary stays cached until `player_finished` reveals it, while on the next `player_finished` restores the prior resting phrase until a later summary updates it in place [[run-view-7](#run-view-7)] [[run-view-143](#run-view-143)];
 - a terminal `done` carrying a duration for the unmeasured player creates no active-time phrase and does not replace its live reading without a summary, rather than deriving a figure from the event [[run-view-143](#run-view-143)];
 - the completed call's token totals appear once on its result line and not in the header, each active-time phrase stays outside the transcript and the settings control, and each settings chip's accessible reading carries no active time [[run-view-6](#run-view-6)] [[run-view-139](#run-view-139)] [[run-view-143](#run-view-143)];
@@ -1406,9 +1421,25 @@ Where the run view renders a player grid whose panes are wider than its box, the
 - scrolled to an end, that end's fade retires because nothing lies beyond it;
 - the box narrowing with no scroll of its own brings the fade back.
 
+#### run-view-214
+
+Where a turn routes to a playbook that calls a child, when the integration suite replays its protocol messages into the run view with a controlled clock, the suite shall verify the activity reading across the handoffs:
+
+- during the confirmed Captain call the thread names the Captain and the chip reads “deciding” [[run-view-37](#run-view-37)] [[run-view-59](#run-view-59)];
+- three minutes after routing finishes with no frame yet, the thread reads “Waiting for an update…” with `3m` elapsed and the chip reads “running” [[run-view-37](#run-view-37)] [[run-view-59](#run-view-59)];
+- before the first player call, the thread names the child playbook and step beside “Waiting for an update…” and shows `6m 24s` from step entry even after a reconnect [[run-view-37](#run-view-37)] [[run-view-145](#run-view-145)];
+- the first player call replaces the wait, two parallel calls show both players, and an hour of silence after one finishes leaves only the other player and its ticking span until it finishes [[run-view-37](#run-view-37)] [[run-view-145](#run-view-145)];
+- the indicator disappears at finish or abort even during settlement, and a stopped session's calls and step do not appear as work on a later turn [[run-view-37](#run-view-37)] [[run-view-8](#run-view-8)].
+
 #### run-view-53
 
-While a fixture turn is active, the test suite shall assert the Captain thread shows the working indicator — the Captain thinking while no player runs, and a running player's role with the ticking span since its prompt, the same span in that player's pane header [[run-view-37](#run-view-37)] [[run-view-7](#run-view-7)] — queued entries render in full with the sends-when-this-turn-ends caption [[run-view-38](#run-view-38)] inside a frame kept at its end that the composer's own box holds its place beside [[run-view-106](#run-view-106)], the composer renders a store-provided draft — disabled while the turn runs, editable once it settles, reporting edits to the store [[run-view-39](#run-view-39)] [[run-view-8](#run-view-8)] — and activating Abort disables it with an "Aborting…" label [[run-view-40](#run-view-40)].
+While a fixture turn is active, the test suite shall verify the working indicator and composer in the run view:
+
+- an untraced player prompt puts the player and its distinct role in the thread with the same ticking span as the pane header, even beside another player's traced call with its own start time [[run-view-37](#run-view-37)] [[run-view-7](#run-view-7)];
+- the disabled composer’s placeholder and Send tooltip read “Working…” [[run-view-8](#run-view-8)] [[run-view-106](#run-view-106)];
+- queued entries render in full with their pending caption [[run-view-38](#run-view-38)] inside a frame kept at its end beside the fixed composer box [[run-view-106](#run-view-106)];
+- the composer keeps the supplied draft, allows edits after settlement and reports them to the store [[run-view-39](#run-view-39)] [[run-view-8](#run-view-8)];
+- activating Abort disables it with an “Aborting…” label [[run-view-40](#run-view-40)].
 
 #### run-view-194
 
@@ -1480,13 +1511,21 @@ Where a replayed fixture stream stands settled with a Captain and two player lan
 - the subagent-effort field stands beside it, its inherit choice naming an unset value "Agent chooses", its pinned list holding no orchestration value, and its pinned value travels in the same command and marks the chip as changed while never appearing in its reading [[run-view-138](#run-view-138)] [[run-view-139](#run-view-139)];
 - no session-wide roster or count of changed agents stands anywhere in the view [[run-view-139](#run-view-139)].
 
+#### run-view-213
+
+Where a session is parked on a question and Settings moves its reviewer from Claude to Codex, when the client receives the changed summary over the protocol, the integration suite shall verify the session’s presentation through answering the question:
+
+- one notice beside the composer names the reviewer, Claude here and Codex for new sessions, with the draft, focus and answer path intact [[run-view-212](#run-view-212)] [[run-view-8](#run-view-8)];
+- the reviewer’s chip and editor still read Claude, offer Claude choices and inherit the retained defaults [[run-view-139](#run-view-139)] [[run-view-138](#run-view-138)];
+- reopening the conversation shows the same single notice and restoring the shared choice removes it without leaving a transcript line [[run-view-212](#run-view-212)].
+
 #### run-view-152
 
 Where fixture session summaries report the model the runtime named for the Captain's and a player's latest calls with the settings each call began under, when those summaries and the session's records are replayed into the run view over the protocol [[run-view-14](#run-view-14)], the test suite shall assert each chip's reading [[run-view-139](#run-view-139)]:
 
 - an agent whose adapter and model setting still stand as its call began under reads the reported model with its effort, its title and accessible name naming the set value — or the provider-default words for an agent set to none — beside the reported model [[run-view-139](#run-view-139)];
 - an agent the summary reports no model for reads the specific model behind its set alias once its catalog is available [[run-view-139](#run-view-139)];
-- a change after the call of this conversation's own model for one agent, and of the configured adapter for another, returns each chip to its set value at once, while a change of the configured effort alone keeps the report; a later summary reporting a call under the new settings reads that report [[run-view-139](#run-view-139)];
+- changing the conversation’s model returns the chip to its set value until a call reports under the new setting, while an effort change or a change in Settings that leaves the effective adapter and model intact keeps the report [[run-view-139](#run-view-139)];
 - a folded lane's rail carries the reported reading in its tooltip [[run-view-139](#run-view-139)].
 
 #### run-view-92
