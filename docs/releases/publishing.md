@@ -5,8 +5,11 @@
 
 After [release preparation](../release-smoke.md), dispatch the `App Release`
 workflow on `main` with an unused tag. It releases the head of `main` at that
-moment. No manifest bump or version-only PR is needed. Pushing a tag starts
-nothing.
+moment. No manifest bump or version-only PR is needed.
+
+Pushing a tag starts nothing, except on a commit from before
+[DR-270](../../specs/decisions/270-release-from-a-dispatch.md), whose own
+workflow still publishes from an `app-v*` tag. Never push one by hand.
 
 | Tag | Published output |
 | --- | --- |

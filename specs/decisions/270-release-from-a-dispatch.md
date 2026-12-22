@@ -30,4 +30,5 @@ Journeys joined pull requests on 2026-12-18, after pull requests #39 and #40 had
 - A broken journey or a Windows-only regression can reach `main` and surface only in full validation, as #39 and #40 did; we accept that for faster merges, and a maintainer can dispatch full validation on a risky branch before merging.
 - A release takes the head of `main` at its dispatch, so a beta no longer ships from another branch.
 - A fix found by a release's checks merges first, and a new dispatch reuses the same version, since no tag was created.
+- An `app-v*` tag pushed on a commit from before this decision still starts that commit's own release workflow; only a tag ruleset on GitHub can prevent it.
 - The tag is created by the workflow and is not signed; its commit's signature is verified before the checks start.
