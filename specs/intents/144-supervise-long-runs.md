@@ -8,7 +8,7 @@
 Planned on `fix-long-run-supervision` (2026-12-21).
 The branch started at `0f5e3877`.
 The decisions in `f1044b7e` and their review fixes through `17ac7857` are in scope.
-Tasks 1–4, independent review of the full change and delivery are pending.
+Task 1 complete. Tasks 2–4, independent review of the full change and delivery are pending.
 
 ## Intent
 
@@ -18,7 +18,7 @@ If a remaining fix needs another decision or belongs upstream, report it and del
 
 ## Deliverables
 
-- [ ] Task 1 keeps earlier sessions continuable on their original player adapters while new sessions use the new selection.
+- [x] Task 1 keeps earlier sessions continuable on their original player adapters while new sessions use the new selection.
 - [ ] Task 2 explains the difference without blocking work and shows the settings each player will use.
 - [ ] Task 3 establishes the live call evidence and investigates both reported delays, recording measured findings, any IDE fix and any upstream dependency.
 - [ ] Task 4 shows active players, confirmed Captain work and timed waits, and verifies the complete change.
@@ -61,7 +61,7 @@ Leave full suites to CI.
   ```sh
   LC_ALL=C LANG=C node --test --import=@sublang/spex/testing/exit-guard \
     --test-timeout=1200000 --test-concurrency=1 \
-    --test-name-pattern='^(CORE-22:|core-service-(35|77|101|103|116|170|171):|first message refreshes|end-to-end turn produces|DR-032: a shared lane)' \
+    --test-name-pattern='^(CORE-22:|core-service-(35|77|101|103|116|160|161|170|171):|first message refreshes|end-to-end turn produces|DR-032: a shared lane)' \
     dist/core.integration.test.js dist/session.test.js
   ```
 
@@ -81,6 +81,17 @@ Leave full suites to CI.
   Compare stored timestamps from routing finish to engagement and from child entry to first player call with elapsed time in the IDE’s record and checkpoint callbacks.
   Record the fixture, replay size, timings and remaining unaccounted time here, repeating the same input after any fix.
   Distinguish measured waits from suspected causes and report a failure to reproduce either delay.
+
+### Task 1 results
+
+Core now resolves the original player and role defaults from the first recorded context before applying conversation tuning.
+Listings and state updates report the difference even before the first call.
+The scripted providers confirmed that an answer after restart resumed the parked run on Claude, a new session used Codex, and clearing conversation tuning restored both role defaults.
+Restoring the adapter removed the difference and applied current defaults.
+An unreadable first context and independent changes to instructions, permissions, the Captain adapter or role assignments each refused opening before a provider call.
+
+In an isolated checkout with Node 22.24.0 and the locked dependencies, the core build and all 31 focused tests above passed, including all seven new `core-service-170` cases.
+Spec lint reported only the existing `core-service-41` warning and the merge-base whitespace check passed.
 
 ### Delivery after implementation
 

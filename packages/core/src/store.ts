@@ -163,6 +163,12 @@ export interface ContinuationCheck {
   refusal: string | null;
 }
 
+/** Volatile results of projecting the current config onto a session. */
+export interface ContinuationReading {
+  refusal?: string;
+  retainedAdapters?: SessionInfo["retainedAdapters"];
+}
+
 interface SessionMeta {
   id: string;
   /** The key of the spex repository holding the session (storage-6). */
@@ -561,8 +567,7 @@ export class Store {
    * receipt named them at this open, less those moved since. */
   private deferred: DeferredMove[] = [];
   private readonly sessionProblems = new Map<string, StorageDiagnostic>();
-  /** Current execution refusals are a read model, never session files. */
-  private readonly continuationRefusals = new Map<string, string>();
+  private readonly continuationReadings = new Map<string, ContinuationReading>();
   private readonly untrackedSessions = new Set<string>();
   /** Sessions in an earlier storage format, ignored as if absent: never
    * listed, read or reported, kept out of Git (DR-254). */
@@ -2098,8 +2103,11 @@ export class Store {
     meta.players = players;
   }
 
-  /** The working directory a session's manifest records (core-service-73). */
-  sessionCwd(id: string): string | undefined { return this.sessions.get(id)?.cwd; }
+  /** Settings checks need only the roster and location. Avoid folding
+   * the entire record stream again for every session on a listing. */
+  sessionInputs(id: string): Readonly<Pick<SessionMeta, "id" | "projectId" | "cwd" | "players">> | undefined {
+    return this.sessions.get(id);
+  }
 
   /** Shared lease and manifest-last deletion, followed by index cleanup. */
   async deleteSession(id: string): Promise<void> {
@@ -2128,7 +2136,7 @@ export class Store {
     this.sessions.delete(id);
     this.sessionReads.delete(id);
     this.continuationChecks.delete(id);
-    this.continuationRefusals.delete(id);
+    this.continuationReadings.delete(id);
     this.records.delete(id);
     this.turns.delete(id);
     this.usage.delete(id);
@@ -2174,9 +2182,16 @@ export class Store {
     else this.continuationChecks.delete(id);
   }
 
-  setContinuationRefusal(id: string, reason: string | undefined): void {
-    if (reason === undefined) this.continuationRefusals.delete(id);
-    else this.continuationRefusals.set(id, reason);
+  setContinuationReading(id: string, reading: ContinuationReading): void {
+    if (this.sessions.has(id) && (reading.refusal !== undefined || reading.retainedAdapters)) this.continuationReadings.set(id, reading);
+    else this.continuationReadings.delete(id);
+  }
+
+  /** The first context predates conversation tuning. Never skip an
+   * unreadable one and inherit an override from a later turn (DR-268). */
+  initialExecution(id: string) {
+    const first = this.records.get(id)?.find(({record}) => (record as {type?: unknown}).type === "session_context");
+    return validateSessionContext(first?.record).configuration;
   }
 
   /** `device` is this runtime's, read once per listing (DR-134). */
@@ -2222,7 +2237,8 @@ export class Store {
       // another runtime runs there alone (core-service-32, DR-134).
       meta.live ? undefined : runsElsewhere(meta.runtime, device),
     );
-    const refusal = this.continuationRefusals.get(meta.id);
+    const {refusal, retainedAdapters} = this.continuationReadings.get(meta.id) ?? {};
+    if (retainedAdapters) summary.retainedAdapters = retainedAdapters;
     if (summary.continuable && refusal !== undefined) {
       delete summary.continuable;
       summary.continuationReason = refusal;

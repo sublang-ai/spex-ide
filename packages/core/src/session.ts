@@ -19,11 +19,11 @@ import {
 } from "@sublang/playbook/session-store";
 import { resolveArtifacts } from "./artifacts.js";
 import { i18n } from "./i18n.js";
-import { delegatedModel, assertUltracode, assertSubagentEffort, assertSubagentModel, type ComposedConfig, type LoadModule } from "./config.js";
+import { delegatedModel, assertUltracode, assertSubagentEffort, assertSubagentModel, type ComposedConfig, type HostRoleBinding, type LoadModule } from "./config.js";
 import { BOSS_ABORT_REASON, CORE_STOP_REASON, controlRecord, isInvestigationAction, pendingRestore, restoredRecord, restoredRuns, restoreReports, restoringRecord, runsOnPhrase, runtimeRecord, type TurnControlKind } from "./control-record.js";
 import { foldConditions, stateName } from "./ledger.js";
-import { CAPTAIN_AGENT_ID, type AssignedRuntime, type Command, type MediaAsset, type ParkedRunAction, type ProjectInfo, type SessionAgentSettings, type SessionInfo, type SessionAgentSettingsMap, type TmuxPlayRecord } from "./protocol.js";
-import { Store } from "./store.js";
+import { CAPTAIN_AGENT_ID, type AdapterName, type AssignedRuntime, type Command, type MediaAsset, type ParkedRunAction, type ProjectInfo, type RetainedAdapter, type SessionAgentSettings, type SessionInfo, type SessionAgentSettingsMap, type TmuxPlayRecord } from "./protocol.js";
+import { Store, type ContinuationReading } from "./store.js";
 
 export class CoreError extends Error {
   /** `details` are the facts a page acts on, apart from the words it
@@ -190,10 +190,77 @@ export class SettingsDriftError extends CoreError {
   }
 }
 
-/** Construct the shared execution projection from the validated desktop
- * config — the whole enabled catalog for a new session, or the current
- * config projected onto a stored session's members so an unrelated
- * playbook or player never invalidates it (core-service-92, DR-051). */
+/** Read only adapter-specific defaults from a validated execution.
+ * Playbook strips Off, which must survive reapplying delegation defaults. */
+function originalTuning(block: SessionExecutionProjection["players"][number], adapter: string): Omit<HostRoleBinding, "playerId"> {
+  const {model, effort, fastMode, ultracode, subagentModel, subagentEffort} = block;
+  return {
+    model, effort,
+    ...(fastMode !== undefined ? {fastMode} : {}),
+    ...(ultracode !== undefined ? {ultracode} : {}),
+    ...(subagentModel !== undefined ? {subagentModel} : delegatedModel(adapter, undefined) ? {subagentModel: false} : {}),
+    ...(subagentEffort !== undefined ? {subagentEffort} : {}),
+  };
+}
+
+/** A session keeps its original player adapters (DR-268). Resolve the
+ * player and all its bindings together, before applying any overrides.
+ * Never copy a stored permission, instruction, browser choice or role id. */
+function sessionDefaults(composed: ComposedConfig, stored: SessionStructuralProjection | undefined,
+  initial: () => SessionExecutionProjection, reading?: ContinuationReading): ComposedConfig {
+  const {captainOptions} = composed;
+  const {sessionAgents} = captainOptions;
+  if (!stored) return composed;
+  const changed = stored.players.filter(({id, adapter}) => {
+    const current = sessionAgents.players[id];
+    return current && current.adapter !== adapter;
+  });
+  if (!changed.length) return composed;
+
+  let original: SessionExecutionProjection;
+  try {
+    original = assertCaptainSessionExecutionCompatible(stored, initial());
+  } catch {
+    throw new CoreError("invalid_config", i18n._({
+      id: "The original settings for {players} are unavailable. Restore the original adapter or start a new session.",
+      comment: "A session cannot recover a player's defaults after its adapter changed in Settings",
+      values: {players: changed.map(({id}) => id).join(", ")},
+    }));
+  }
+  const players = {...sessionAgents.players};
+  const playbooks = {...captainOptions.playbooks};
+  const retained: Record<string, RetainedAdapter> = Object.create(null);
+  for (const {id, adapter} of changed) {
+    const {instruction, permissions, browser, adapter: configuredAdapter} = players[id];
+    const defaults = originalTuning(original.players.find((player) => player.id === id)!, adapter);
+    players[id] = {adapter, ...defaults,
+      ...(instruction !== undefined ? {instruction} : {}),
+      ...(permissions !== undefined ? {permissions} : {}),
+      ...(browser !== undefined ? {browser} : {}),
+    };
+    const {model, effort, ...other} = defaults;
+    const divergentRoles: string[] = [];
+    for (const [playbookId, entry] of Object.entries(original.catalog)) {
+      const current = playbooks[playbookId];
+      if (!current) continue;
+      for (const [role, binding] of Object.entries(current.roles)) {
+        const prior = entry.roles[role];
+        if (binding.playerId !== id || prior?.playerId !== id) continue;
+        const tuning = originalTuning(prior, adapter);
+        if (reading && !isDeepStrictEqual(defaults, tuning)) divergentRoles.push(`${playbookId}.${role}`);
+        playbooks[playbookId] = {...current, roles: {...playbooks[playbookId].roles, [role]: {playerId: id, ...tuning}}};
+      }
+    }
+    if (reading) retained[id] = {adapter, configuredAdapter: configuredAdapter as AdapterName, divergentRoles, defaults: {
+      ...other,
+      ...(model.kind === "value" ? {model: model.value} : {}),
+      ...(effort.kind === "value" ? {effort: effort.value} : {}),
+    }};
+  }
+  if (reading) reading.retainedAdapters = retained;
+  return {...composed, captainOptions: {...captainOptions, playbooks, sessionAgents: {...sessionAgents, players}}};
+}
+
 /** One agent's tuning read onto a composed block (core-service-100,
  * DR-067): a string pins, `false` takes the provider's current
  * default, and an absent field leaves the configured selection. The
@@ -866,7 +933,7 @@ export class SessionManager {
    * folder and the execution alone, so it is kept while all three stand
    * as checked, and a check of the same three in flight is awaited
    * rather than repeated (core-service-159). */
-  async checkContinuation(project: ProjectInfo, composed: ComposedConfig, sessionId: string): Promise<void> {
+  async checkContinuation(project: ProjectInfo, composed: ComposedConfig, sessionId: string, reading: ContinuationReading): Promise<void> {
     const files = this.store.sessionFiles(sessionId);
     const kept = files === undefined ? undefined : this.store.continuationCheck(sessionId);
     let structure: SessionStructuralProjection | undefined;
@@ -876,7 +943,7 @@ export class SessionManager {
       try { structure = await this.readStructure(sessionId); }
       catch { structureRead = false; }
     }
-    const executionProjection = this.checkedExecution(project, composed, sessionId, structure);
+    const executionProjection = this.checkedExecution(project, composed, sessionId, structure, this.store.sessionAgentSettings(sessionId), reading);
     const inputs = {files, cwd: project.path, execution: JSON.stringify(executionProjection)};
     const same = (other: {files: string | undefined; cwd: string; execution: string}): boolean =>
       other.files === inputs.files && other.cwd === inputs.cwd && other.execution === inputs.execution;
@@ -904,8 +971,20 @@ export class SessionManager {
     if (refusal !== null) throw new CoreError("invalid_request", refusal);
   }
 
-  private checkedExecution(project: ProjectInfo, composed: ComposedConfig, sessionId: string, stored: SessionStructuralProjection | undefined): SessionExecutionProjection {
-    const config = tunedExecution(composed, project.path, stored ? storedMembers(stored) : undefined, this.store.sessionAgentSettings(sessionId), stored);
+  /** Live and externally held sessions have no admission check. Their
+   * summaries still follow changes to Settings (core-service-32). */
+  async readRetainedAdapters(session: Pick<SessionInfo, "id" | "players">, composed: ComposedConfig, reading: ContinuationReading): Promise<void> {
+    const current = composed.captainOptions.sessionAgents.players;
+    if (!session.players.some(({id, adapter}) => adapter && current[id] && current[id].adapter !== adapter)) return;
+    const live = this.live.get(session.id)?.executionProjection;
+    const stored = live ? projectCaptainSessionStructure(live) : await this.storedStructure(session.id);
+    sessionDefaults(composed, stored, () => this.store.initialExecution(session.id), reading);
+  }
+
+  checkedExecution(project: ProjectInfo, composed: ComposedConfig, sessionId: string, stored: SessionStructuralProjection | undefined,
+    tuning = this.store.sessionAgentSettings(sessionId), reading?: ContinuationReading): SessionExecutionProjection {
+    const defaults = sessionDefaults(composed, stored, () => this.store.initialExecution(sessionId), reading);
+    const config = tunedExecution(defaults, project.path, stored ? storedMembers(stored) : undefined, tuning, stored);
     if (stored) {
       try { assertCaptainSessionExecutionCompatible(stored, config); }
       catch { throw structuralDriftError(stored, projectCaptainSessionStructure(config)); }

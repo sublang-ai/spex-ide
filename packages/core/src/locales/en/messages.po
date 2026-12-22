@@ -2793,6 +2793,11 @@ msgstr "The name must hold a letter or a digit"
 msgid "The native tool approval is invalid or expired."
 msgstr "The native tool approval is invalid or expired."
 
+#. A session cannot recover a player's defaults after its adapter changed in Settings
+#: src/session.ts
+msgid "The original settings for {players} are unavailable. Restore the original adapter or start a new session."
+msgstr "The original settings for {players} are unavailable. Restore the original adapter or start a new session."
+
 #. Why a state-root lock cannot be verified; the error code stays as it is
 #: src/root-lease.ts
 msgid "the owner process cannot be probed ({code})"
