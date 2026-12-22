@@ -1347,6 +1347,7 @@ export class SessionManager {
     // Where this operation's own turn starts: a failure after it names
     // that turn, one before it names none (core-service-135).
     const operationSeq = this.store.maxSeq(entry.info.id);
+    this.store.setLocalTurnAfter(entry.info.id, operationSeq);
     // A turn accepted while a run waits on the Boss's question answers
     // it or asks it back (DR-119), so the question the last settlement
     // read leaves now; this turn's own settlement reads the run afresh
@@ -1390,6 +1391,7 @@ export class SessionManager {
       } finally {
         this.options.cancelApprovals?.(entry.info.id);
         entry.turnActive = false;
+        this.store.setLocalTurnAfter(entry.info.id, undefined);
         entry.pendingAbort = undefined;
         entry.pendingIntentId = undefined;
         const turnId = control ? control.turnId : this.store.listTurns(entry.info.id).at(-1)?.turnId;

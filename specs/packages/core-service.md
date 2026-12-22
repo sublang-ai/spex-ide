@@ -945,7 +945,10 @@ Where stored sessions hold, respectively, a failed first turn followed by two tu
 
 #### core-service-35
 
-Where a client subscribes to a session that then runs a fake-adapter turn, the test suite shall assert the broadcast contract of [[core-service-34](#core-service-34)]: the state reported at the turn's start already carries the session's title, and the states reported at the turn's end and at the runtime's release [[core-service-91](#core-service-91)] each carry the title and turn count, not the zeros the session was created with.
+Where a client subscribes to a session that then runs a fake-adapter turn, the integration suite shall verify the state broadcasts [[core-service-34](#core-service-34)]:
+
+- the start already carries the session's title, and the turn's end and the runtime's release [[core-service-91](#core-service-91)] each carry the title and turn count;
+- the live reading starts at turn entry, advances at the player prompt and matching finish, and clears at turn finish before release [[core-service-169](#core-service-169)].
 
 #### core-service-171
 
@@ -963,6 +966,7 @@ Where fixture sessions' stored record streams hold overlapping prompt-to-finish 
 - the concurrent spans remain whole when their sum exceeds the turn's elapsed time [[core-service-102](#core-service-102)];
 - the zero-length and backward-clock calls each produce a zero-valued entry, and the second finish after the backward call leaves that entry at zero, proving the backward finish consumed its prompt; the live open prompt, unmatched finish and invalid-timestamp records change no completed-call figure, consume no valid counterpart and do not remove an earlier entry; the later same-agent call contributes only its within-turn span rather than closing the earlier turn's dangling prompt [[core-service-102](#core-service-102)];
 - the session whose stream is marked incomplete carries no `agentActiveMs` [[core-service-102](#core-service-102)];
+- neither the historical open prompt nor the incomplete stream yields `turnActivity` [[core-service-169](#core-service-169)];
 - the session with no matched pair carries no `agentActiveMs` [[core-service-102](#core-service-102)];
 - a newly matched finish and an incompleteness change each cause a state report carrying the revised or absent fold, without asserting that report's position among record messages [[core-service-34](#core-service-34)] [[core-service-102](#core-service-102)].
 

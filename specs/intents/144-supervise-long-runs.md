@@ -8,7 +8,7 @@
 Planned on `fix-long-run-supervision` (2026-12-21).
 The branch started at `0f5e3877`.
 The decisions in `f1044b7e` and their review fixes through `17ac7857` are in scope.
-Tasks 1 and 2 complete. Tasks 3 and 4, independent review of the full change and delivery are pending.
+Tasks 1–3 complete. Task 4, independent review of the full change and delivery are pending.
 
 ## Intent
 
@@ -20,7 +20,7 @@ If a remaining fix needs another decision or belongs upstream, report it and del
 
 - [x] Task 1 keeps earlier sessions continuable on their original player adapters while new sessions use the new selection.
 - [x] Task 2 explains the difference without blocking work and shows the settings each player will use.
-- [ ] Task 3 establishes the live call evidence and investigates both reported delays, recording measured findings, any IDE fix and any upstream dependency.
+- [x] Task 3 establishes the live call evidence and investigates both reported delays, recording measured findings, any IDE fix and any upstream dependency.
 - [ ] Task 4 shows active players, confirmed Captain work and timed waits, and verifies the complete change.
 - [ ] After implementation, one independently reviewed pull request merges on green into `sublang-ai/spex-ide` → `main`.
 
@@ -106,6 +106,39 @@ Restoring the adapter removed the notice without changing the transcript.
 With the matching core build in the isolated Node 22.24.0 checkout, all 68 focused UI tests passed, including both `run-view-213` cases and the model editor checks.
 The English and Simplified Chinese catalogs, UI type check and merge-base whitespace check passed.
 Spec lint reported only the existing `core-service-41` warning.
+
+### Task 3 results
+
+Session listings and broadcasts now give the live turn, whether a Captain call is open and the time of the latest call boundary.
+They share the completed-time calculation, so a hidden routing call can end without revealing its records or charging the next wait to the Captain.
+The reading clears at finish or abort and stays absent for historical or incomplete streams.
+The isolated Node 22.24.0 core build and all 32 focused tests passed, including the held routing call, gap, abort and restart in `core-service-171`.
+
+To repeat the timing check, run the core command above on `dist/core.integration.test.js` alone with the filter `^core-service-77: the nested coder resumes across a reply and a retry$`.
+Use the first `parkedRun` in its scratch Git project, where the scripted Captain selects dev and the analyst dispatches CODE.
+At the first question, count the replay bytes and compare these stored timestamps:
+
+- First hidden `captain_finished` to the dev `engage` event.
+- CODE's `session.started` trace to the first `player_prompt` following its `player.call.started` trace.
+
+Use a temporary Node import to time the IDE's `onStoredRecord` and `onCheckpoint` callbacks and Playbook's replay append and read, repository entry, worktree binding, claim acquisition, observation and ledger write.
+Clip the spans to each interval and subtract their union to find the unattributed time.
+Repeat with 128 text deltas (`i + "x".repeat(16384)` for indices 0–127) on the first routing response.
+The original fixture before the change took 16 and 648 ms, including 1.68 and 9.37 ms in IDE callbacks.
+The following measurements use the task 3 build, in milliseconds rounded independently.
+
+| Replay bytes | Interval | Elapsed | IDE records | Playbook replay | Playbook repository | Unattributed |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 184,557 | Routing to engagement | 11 | 1.19 | 8.72 | 0 | 1.09 |
+| 184,557 | Child entry to prompt | 437 | 5.77 | 62.19 | 252.63 | 116.42 |
+| 2,313,215 | Routing to engagement | 11 | 0.91 | 8.99 | 0 | 1.10 |
+| 2,313,215 | Child entry to prompt | 461 | 8.02 | 68.59 | 274.53 | 109.86 |
+
+No checkpoint overlapped either interval. Playbook reported the child call starting 5 ms before Cligent recorded the prompt in both runs.
+Neither the three-minute nor the six-minute, 24-second delay reproduced.
+Repository preparation took the largest measured share of the child handoff here. The timings establish no IDE bottleneck and do not explain the reported delays.
+No performance change was justified. Identifying the operation in a slow run may require Playbook or Cligent timing from that run.
+Task 4 can show the elapsed wait and last confirmed step without guessing the cause.
 
 ### Delivery after implementation
 

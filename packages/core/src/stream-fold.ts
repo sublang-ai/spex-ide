@@ -7,7 +7,7 @@
 // extraction the live path (session.ts) and the store's load-time fold
 // share, so a restart derives exactly what live tracking derived.
 
-import type { AgentReportedModel, StoredRecord, TmuxPlayRecord } from "./protocol.js";
+import type { AgentReportedModel, SessionInfo, StoredRecord, TmuxPlayRecord } from "./protocol.js";
 import { CAPTAIN_AGENT_ID, hasPresentationHeader } from "./protocol.js";
 
 export interface UsageEntry {
@@ -47,66 +47,78 @@ interface OpenAgentCall {
 }
 
 /**
- * Completed prompt-to-finish time by agent (DR-071). The fold is pure over
- * stored records so live summaries, restart replay, and foreign-session scans
- * cannot acquire different clocks or pairing state.
+ * Completed spans and live activity share one pairing rule (DR-071,
+ * DR-269). Only a start recorded during the live operation can establish
+ * activity. Earlier calls still count towards completed time.
  */
-export function foldAgentActiveMs(
-  entries: readonly Pick<StoredRecord, "record">[],
-): Record<string, number> | undefined {
+export function foldAgentActivity(
+  entries: readonly StoredRecord[],
+  liveAfter: number | undefined,
+): Pick<SessionInfo, "agentActiveMs" | "turnActivity"> {
   const openPlayers: OpenAgentCall[] = [];
   const openCaptains: OpenAgentCall[] = [];
   const totals = new Map<string, number>();
+  let activity: SessionInfo["turnActivity"];
 
   const close = (
     open: OpenAgentCall[],
     actorId: string,
     turnId: number,
     at: number,
-  ): void => {
+  ): boolean => {
     const index = open.findIndex(
       (call) => call.actorId === actorId && call.turnId === turnId,
     );
-    if (index < 0) return;
+    if (index < 0) return false;
     const [started] = open.splice(index, 1);
     totals.set(
       actorId,
       (totals.get(actorId) ?? 0) + Math.max(0, at - started.at),
     );
+    return true;
   };
 
-  for (const { record } of entries) {
+  for (const { seq, record } of entries) {
     if (!hasPresentationHeader(record)) continue;
+    if (record.type === "turn_started") {
+      if (liveAfter !== undefined && seq > liveAfter) {
+        activity = { turnId: record.turn.id, captainCalling: false, since: record.timestamp };
+      }
+      continue;
+    }
     const turnId = (record as { turnId?: unknown }).turnId;
     if (typeof turnId !== "number" || !Number.isFinite(turnId)) continue;
 
     switch (record.type) {
-      case "player_prompt": {
-        const playerId = (record as { playerId?: unknown }).playerId;
-        if (typeof playerId === "string") {
-          openPlayers.push({ actorId: playerId, turnId, at: record.timestamp });
-        }
-        break;
-      }
+      case "turn_finished":
+      case "turn_aborted":
+        if (activity?.turnId === turnId) activity = undefined;
+        continue;
+      case "player_prompt":
       case "player_finished": {
         const playerId = (record as { playerId?: unknown }).playerId;
-        if (typeof playerId === "string") {
-          close(openPlayers, playerId, turnId, record.timestamp);
-        }
+        if (typeof playerId !== "string") continue;
+        if (record.type === "player_prompt") openPlayers.push({ actorId: playerId, turnId, at: record.timestamp });
+        else if (!close(openPlayers, playerId, turnId, record.timestamp)) continue;
         break;
       }
       case "captain_prompt":
-        openCaptains.push({ actorId: "captain", turnId, at: record.timestamp });
+        openCaptains.push({ actorId: CAPTAIN_AGENT_ID, turnId, at: record.timestamp });
         break;
       case "captain_finished":
-        close(openCaptains, "captain", turnId, record.timestamp);
+        if (!close(openCaptains, CAPTAIN_AGENT_ID, turnId, record.timestamp)) continue;
         break;
       default:
-        break;
+        continue;
     }
+    if (activity?.turnId === turnId) activity.since = record.timestamp;
   }
 
-  return totals.size > 0 ? Object.fromEntries(totals) : undefined;
+  if (activity) activity.captainCalling = openCaptains.some((call) => call.turnId === activity.turnId);
+  return {
+    ...(totals.size ? { agentActiveMs: Object.fromEntries(totals) } : {}),
+    ...(activity ? { turnActivity: activity } : {}),
+  };
 }
 
 type ReportedSettings = AgentReportedModel["settings"];

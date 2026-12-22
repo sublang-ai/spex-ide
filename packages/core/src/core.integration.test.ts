@@ -908,6 +908,19 @@ test("CORE-22: records, order, usage, and active time survive a service restart"
     (record as { turnId?: number | null }).turnId === null,
   ), "release delivers the Captain's disposal trace to the session channel");
 
+  // A player prompt and its finish both advance the boundary. The
+  // turn's finish clears it even before the host releases the session.
+  assert.equal(session.turnActivity, undefined);
+  for (const type of ["turn_started", "player_prompt", "player_finished", "turn_finished"]) {
+    const event = client.records("session").find(({ record }) => record.type === type);
+    assert.ok(event, type);
+    const next = client.messages.slice(client.messages.indexOf(event) + 1)
+      .find((m) => m.type === "session.state" && m.session.id === session.id);
+    assert.ok(next?.type === "session.state");
+    assert.deepEqual(next.session.turnActivity, type === "turn_finished" ? undefined :
+      { turnId: 1, captainCalling: false, since: event.record.timestamp }, type);
+  }
+
   const before = await client.expectOk("history.get", {
     sessionId: session.id,
   });
@@ -3421,6 +3434,122 @@ function replayTail(sessionsDir: string, id: string): string {
   return join(dir, readdirSync(dir).filter((name) => name.endsWith(".jsonl")).sort().at(-1) ?? FIRST_SEGMENT);
 }
 
+test("core-service-171: hidden routing publishes call and gap activity until abort, without charging the gap", async (t) => {
+  let finishRouting!: () => void, leaveGap!: () => void;
+  const routing = new Promise<void>((resolve) => { finishRouting = resolve; });
+  const gap = new Promise<void>((resolve) => { leaveGap = resolve; });
+  const dir = scratchDir("spex-turn-activity-");
+  const projectDir = join(dir, "project");
+  mkdirSync(projectDir);
+  execFileSync("git", ["init", "-q", projectDir]);
+  const configPath = join(dir, "playbook.config.yaml");
+  writeFileSync(configPath, VALID_CONFIG);
+  const { imports, stats } = fakeAdapterImports({ fallback: { result: "routing finished" } });
+  const load = imports.claude;
+  imports.claude = async () => {
+    const Adapter = await load();
+    return class extends Adapter {
+      async *run(...args: Parameters<InstanceType<typeof Adapter>["run"]>) {
+        await routing;
+        yield* super.run(...args);
+      }
+    };
+  };
+  const options = {
+    token: "test", configPath, dataDir: join(dir, "state"), adapterImports: imports,
+    adapterRuntime: () => ({ usable: true }), env: {}, home: join(dir, "home"), own: OWN, watchConfig: false,
+    runCommand: creationTestRun,
+    captainFactory: async () => createScriptedCaptain(async (turn, context) => {
+      await context.callCaptain(`hidden route: ${turn.prompt}`, { visibility: "hidden" });
+      await gap;
+      if (!context.signal.aborted) await context.callPlayer("dev.coder", turn.prompt);
+    }),
+  };
+  let service = await CoreService.start(options);
+  let client = new Client(service.port());
+  t.after(async () => {
+    finishRouting(); leaveGap(); client.close();
+    await service.stop();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  await client.open();
+  const project = await client.expectOk("project.register", { path: projectDir });
+  const session = await client.expectOk("session.create", { projectId: project.id });
+  await client.expectOk("subscribe", { channel: { kind: "session", sessionId: session.id } });
+  await client.expectOk("subscribe", { channel: { kind: "debug", sessionId: session.id } });
+  await client.expectOk("turn.submit", { sessionId: session.id, text: "Hold the routing handoff" });
+  const prompt = await client.waitFor((message) => message.type === "record" &&
+    message.channel === "debug" && message.sessionId === session.id && message.record.type === "captain_prompt");
+  assert.ok(prompt.type === "record" && prompt.record.type === "captain_prompt");
+  assert.equal(prompt.record.visibility, "hidden");
+  const calling = { turnId: 1, captainCalling: true, since: prompt.record.timestamp };
+  const openState = await client.waitFor((message) => message.type === "session.state" &&
+    message.session.id === session.id && message.session.turnActivity?.captainCalling === true);
+  assert.ok(openState.type === "session.state");
+  assert.deepEqual(openState.session.turnActivity, calling);
+  const listed = async () => {
+    const found = (await client.expectOk("session.list", {})).find(({ id }) => id === session.id);
+    assert.ok(found);
+    return found;
+  };
+  const inCall = await listed();
+  assert.deepEqual(inCall.turnActivity, calling);
+  assert.equal(inCall.agentActiveMs, undefined);
+  assert.equal(openState.session.agentActiveMs, undefined, "an open call has no completed duration");
+
+  finishRouting();
+  const finish = await client.waitFor((message) => message.type === "record" &&
+    message.channel === "debug" && message.sessionId === session.id && message.record.type === "captain_finished");
+  assert.ok(finish.type === "record" && finish.record.type === "captain_finished");
+  assert.equal(finish.record.visibility, "hidden");
+  const waiting = { turnId: 1, captainCalling: false, since: finish.record.timestamp };
+  const gapState = await client.waitFor((message) => message.type === "session.state" &&
+    message.session.id === session.id && message.session.turnActivity?.captainCalling === false &&
+    message.session.turnActivity.since === finish.record.timestamp);
+  assert.ok(gapState.type === "session.state");
+  const active = { captain: Math.max(0, finish.record.timestamp - prompt.record.timestamp) };
+  assert.deepEqual(gapState.session.turnActivity, waiting);
+  assert.deepEqual(gapState.session.agentActiveMs, active);
+  for (let read = 0; read < 2; read += 1) {
+    const duringGap = await listed();
+    assert.equal(duringGap.turnActive, true);
+    assert.deepEqual(duringGap.turnActivity, waiting);
+    assert.deepEqual(duringGap.agentActiveMs, active, "the held gap adds no agent time");
+  }
+  const hidden = ({ record }: { record: TmuxPlayRecord }) => "visibility" in record && record.visibility === "hidden";
+  assert.ok(!client.records("session").some(hidden));
+  assert.ok(!client.records("session").some(({ record }) => record.type === "player_prompt"));
+  assert.equal(stats.runs.length, 1, "only the hidden Captain call reached a provider");
+
+  assert.equal((await client.expectOk("turn.abort", { sessionId: session.id })).aborted, true);
+  leaveGap();
+  const aborted = await client.waitFor((message) => message.type === "record" && message.channel === "session" &&
+    message.sessionId === session.id && message.record.type === "turn_aborted");
+  const stopped = await settledSession(client, session.id, 1);
+  assert.equal(stopped.turnActivity, undefined);
+  assert.deepEqual(stopped.agentActiveMs, active);
+  assert.equal((await listed()).turnActivity, undefined);
+  for (const message of client.messages.slice(client.messages.indexOf(aborted) + 1)) {
+    if (message.type === "session.state" && message.session.id === session.id)
+      assert.equal(message.session.turnActivity, undefined, "the aborted turn stays cleared during settlement");
+  }
+  assert.ok(!client.records("session").some(hidden));
+
+  client.close();
+  await service.stop();
+  service = await CoreService.start(options);
+  client = new Client(service.port());
+  await client.open();
+  await client.expectOk("subscribe", { channel: { kind: "session", sessionId: session.id } });
+  const restarted = await listed();
+  assert.equal(restarted.live, false);
+  assert.equal(restarted.turnActive, false);
+  assert.equal(restarted.turnActivity, undefined);
+  assert.deepEqual(restarted.agentActiveMs, active);
+  const history = await client.expectOk("history.get", { sessionId: session.id });
+  assert.ok(!history.records.some(hidden));
+});
+
 test("core-service-103: stored call spans fold to per-agent active time", async (t) => {
   const dir = scratchDir("spex-agent-active-");
   const projectDir = join(dir, "project");
@@ -3514,12 +3643,14 @@ test("core-service-103: stored call spans fold to per-agent active time", async 
       (folded?.agentActiveMs?.["dev.other"] ?? 0) > 1_000,
     "overlapping player spans remain whole rather than partitioning the turn",
   );
+  assert.equal(folded?.turnActivity, undefined, "historical open prompts are not live activity");
   assert.ok(!Object.hasOwn(folded?.agentActiveMs ?? {}, "dev.open"));
   assert.ok(!Object.hasOwn(folded?.agentActiveMs ?? {}, "dev.none"));
   assert.equal(sessions.find((session) => session.id === noPairId)?.agentActiveMs, undefined);
   const incomplete = sessions.find((session) => session.id === incompleteId);
   assert.notEqual(incomplete?.streamIncompleteAfterSeq, undefined);
   assert.equal(incomplete?.agentActiveMs, undefined);
+  assert.equal(incomplete?.turnActivity, undefined);
 
   const visible = await client.expectOk("history.get", { sessionId: measuredId });
   assert.ok(

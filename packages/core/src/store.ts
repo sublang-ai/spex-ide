@@ -72,7 +72,7 @@ import type {
 } from "./protocol.js";
 import { hasPresentationHeader } from "./protocol.js";
 import {
-  foldAgentActiveMs,
+  foldAgentActivity,
   foldAgentReportedModels,
   foldTurnEvent,
   foldUsage,
@@ -241,7 +241,7 @@ function sessionInfo(
   failed: boolean,
   costUsd: number | undefined,
   agentSettings: SessionAgentSettingsMap | undefined,
-  agentActiveMs: Record<string, number> | undefined,
+  activity: Pick<SessionInfo, "agentActiveMs" | "turnActivity">,
   agentReportedModels: SessionInfo["agentReportedModels"],
   parked: ParkedRun | undefined,
   runsOn: string | undefined,
@@ -261,7 +261,7 @@ function sessionInfo(
     turns,
     failed,
     ...(costUsd !== undefined ? { costUsd } : {}),
-    ...(agentActiveMs !== undefined ? { agentActiveMs } : {}),
+    ...activity,
     ...(agentReportedModels !== undefined ? { agentReportedModels } : {}),
     ...(meta.streamIncompleteAfterSeq !== undefined
       ? { streamIncompleteAfterSeq: meta.streamIncompleteAfterSeq }
@@ -572,7 +572,9 @@ export class Store {
   /** Sessions in an earlier storage format, ignored as if absent: never
    * listed, read or reported, kept out of Git (DR-254). */
   private readonly earlierSessions = new Set<string>();
-  private readonly localSessions = new Set<string>();
+  /** A local reservation spans preparation and settlement. Only during
+   * execution does it carry the last sequence before the turn began. */
+  private readonly localSessions = new Map<string, number | undefined>();
   /** Each session's last continuation check (core-service-159). */
   private readonly continuationChecks = new Map<string, ContinuationCheck>();
   /** What each session's files stood at when Playbook last read it whole
@@ -1415,7 +1417,13 @@ export class Store {
    * new session names the clone it is written into. */
   setLocalSession(id: string, owned: boolean, key?: string): void {
     if (key) this.sessionLocations.set(id, key);
-    if (owned) this.localSessions.add(id); else this.localSessions.delete(id);
+    if (owned) this.localSessions.set(id, undefined); else this.localSessions.delete(id);
+  }
+
+  /** An earlier interrupted turn must not become live when the host
+   * reopens the session, even before its next turn_started arrives. */
+  setLocalTurnAfter(id: string, seq: number | undefined): void {
+    if (this.localSessions.has(id)) this.localSessions.set(id, seq);
   }
 
   /** Refused while `home.yaml`, read now, does not stand (storage-12). */
@@ -2217,7 +2225,10 @@ export class Store {
     // header is opaque and says nothing (core-service-10).
     const failed = failureStands(records.filter((entry) =>
       hasPresentationHeader(entry.record) && !isHidden(entry.record)));
-    const agentActiveMs = complete ? foldAgentActiveMs(records) : undefined;
+    // For another host, the active writer and uncertain checkpoint
+    // establish liveness by the same rule as turnActive (core-service-32).
+    const liveAfter = meta.externalWriter === "active" && meta.recovery ? 0 : this.localSessions.get(meta.id);
+    const activity = complete ? foldAgentActivity(records, liveAfter) : {};
     const agentReportedModels = complete ? foldAgentReportedModels(records) : undefined;
     // An answer or a control can continue work, but never names it.
     const opening = openingTurn(turns, continuingTurnIds(this, meta.id));
@@ -2230,7 +2241,7 @@ export class Store {
       failed,
       cost,
       this.sessionAgentSettings(meta.id),
-      agentActiveMs,
+      activity,
       agentReportedModels,
       this.parkedRun(meta.id),
       // A session this core holds runs here; any other assigned to

@@ -690,6 +690,9 @@ export interface SessionInfo {
   live: boolean;
   /** Includes checkpoint settlement after the runtime finishes. */
   turnActive?: boolean;
+  /** Current recorded turn only. `since` starts at turn entry and moves
+   * to each prompt or matched finish. Hidden call contents stay private. */
+  turnActivity?: { turnId: number; captainCalling: boolean; since: number };
   /** Another CLI/host owns this session, or its ownership is unprovable. */
   externalWriter?: "active" | "unknown";
   /** Last activity — the checkpoint's last settlement — null while live. */
