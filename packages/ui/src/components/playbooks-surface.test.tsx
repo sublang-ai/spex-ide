@@ -225,12 +225,12 @@ afterEach(() => {
 
 describe("playbook-library-122: the global packages, each with the playbooks it places beneath it", () => {
   test("playbook-library-130: unavailable configuration still shows the reset layout with its registry and account", async () => {
-    const refusal = "Unsupported spex.lock format 1.";
+    const explanation = "Your global playbooks were set up by an earlier version of Spex.";
     environments[OWN_KEY] = {
       ...GLOBAL,
       requests: {},
       packages: [],
-      error: refusal,
+      error: explanation,
       resetAvailable: true,
     };
     seed({
@@ -243,8 +243,9 @@ describe("playbook-library-122: the global packages, each with the playbooks it 
     expect(surface.getByRole("heading", { level: 1 }).textContent).toBe("Playbooks");
     expect(surface.getByTestId("registry-chooser").textContent).toBe("Registry: Spex Example");
     expect(surface.getByTestId("registry-login").textContent).toBe("@me");
-    expect(surface.getByTestId("environment-error").textContent).toBe(refusal);
-    expect(surface.getByTestId("environment-reset-warning").textContent).toBe("Replaces all global package requests and the lock.");
+    expect(surface.getByTestId("environment-error").textContent).toBe(explanation);
+    expect(reset.getAttribute("aria-describedby")).toBe(surface.getByTestId("environment-error").id);
+    expect(surface.queryByText(/Replaces all global package requests/)).toBeNull();
     expect(surface.getAllByRole("button", { name: "Reset to built-in playbooks" })).toEqual([reset]);
     expect((reset as HTMLButtonElement).disabled).toBe(false);
     expect(surface.queryByTestId("add-open")).toBeNull();

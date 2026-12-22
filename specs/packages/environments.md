@@ -65,7 +65,7 @@ When reading configuration [[core-service-2](core-service.md#core-service-2)], t
 
 - Settings and binding edits use the available modules even if one environment refuses lookup.
 - If either environment refuses lookup for a stale lock, incompatible inputs [[environments-60](#environments-60)] or an unreadable file [[29]], refuse the session even if the other environment is healthy, naming the environment and the library’s cause.
-- For earlier global inputs eligible for reset [[playbook-library-129](playbook-library.md#playbook-library-129)], point to “Reset to built-in playbooks” in Playbooks [[playbook-library-122](playbook-library.md#playbook-library-122)].
+- For earlier global inputs eligible for reset [[playbook-library-129](playbook-library.md#playbook-library-129)], give this explanation in the home’s language [[core-service-111](core-service.md#core-service-111)] in place of the library’s cause, both as the refusal and as the optional `globalReset` of the valid global config state: `Your global playbooks were set up by an earlier version of Spex. “Reset to built-in playbooks” on the Playbooks page restores the built-in playbooks and replaces every other global package request.`
 - For a stale global lock, point to Update [[playbook-library-92](playbook-library.md#playbook-library-92)] in Playbooks [[playbook-library-122](playbook-library.md#playbook-library-122)], for a newer format to updating Spex, and for an unreadable file to fixing the requests or replacing the lock.
 - For earlier project inputs, give the Packages guidance [[playbook-library-92](playbook-library.md#playbook-library-92)], and for a stale project lock direct the reader to check the requests and run `spex update`.
 - After both lookups succeed, use each playbook’s exported name, preferring the project module to the global one.
@@ -112,12 +112,12 @@ When the core starts, it shall seed `sublang/playbooks` from the installed Playb
 
 When a client sends `environment.get` for a spex repository, the core shall report the environment from the package manager’s current inspection [[17]] of its inputs and installed files ([DR-104](../decisions/104-spec-package-format-and-client-environments.md), [DR-111](../decisions/111-the-core-coordinates-as-git-does.md)):
 
-- For incompatible inputs [[environments-60](#environments-60)] or an unreadable file, infer no installation or placement from the old tree and report the library’s refusal [[28]] with `spex.yaml` taking precedence over `spex.lock`, and whether the global reset is available [[playbook-library-129](playbook-library.md#playbook-library-129)].
+- For incompatible inputs [[environments-60](#environments-60)] or an unreadable file, infer no installation or placement from the old tree and report the library’s refusal [[28]] with `spex.yaml` taking precedence over `spex.lock`; while the global reset is available [[playbook-library-129](playbook-library.md#playbook-library-129)], say so and report the reset explanation instead of the refusal [[environments-9](#environments-9)].
 - Report the Space for collaboration and Git brokerage [[11]] and the independent registry as `{origin, legacy: false}` (defaulting to the public registry without a Space fallback [[14]]), omitting both if the library refuses `spex.yaml`.
 - List each request with its source and each resolved package with its version, source, dependents, entries provided by `main` and their placements [[15]].
 - A registry or Git package reads installed only with a matching record of its source, `main` and files and every locked file present [[7]].
 - Report missing path sources and the path root on this device, if any [[11]].
-- For a provided spec report its path under `specs/`, a local edit with any newer version waiting under `.spex/`, a blocking file or missing `specs/`, and the number of links waiting for each package [[18]].
+- For a provided spec report its path under `specs/`, a local edit with any newer version waiting under `.spex/`, a blocking file or missing `specs/`, and the number of links waiting for each package [[18]], and no placement while its copy awaits an install.
 - Report omissions from the last placement for the current root [[10]], including placement without a working folder where this device has none.
 - Name each skill kept out by the reader’s folder with its agent folder [[19]], and each package with a missing entry.
 - Report lock staleness and the latest operation still running, following a moved clone to its new address through completion.
@@ -206,8 +206,9 @@ When the core integration suite applies package placements to a working folder a
 - the test compares the library’s project and user skill folders with Cligent’s for every adapter the embedded runtime supports, ignoring other rows, and with no home folder of a reader in the scratch user home, no user-level `.agents/skills/` and no agent home folder is made, while the working folder still receives both project-level folders [[19]];
 - a session started in the folder hands the launcher the module location of every playbook either environment places — the project's installed module, the global environment's where the project lacks it, the path source's in the folder for a path request — a playbook no written entry binds launching on its default binding, and a written entry naming a playbook no environment places stands aside, reported naming the playbook and the spex repository whose environment lacks it, while the session starts [[environments-9](#environments-9)];
 - with a stale project lock for a playbook also placed globally, a project binding edit succeeds and starting a session reports the stale lock and `spex update` and runs neither copy [[environments-9](#environments-9)];
-- with a runnable project playbook and format 1 global requests, global settings remain editable and session start is refused with the global cause and “Reset to built-in playbooks” in Playbooks, and no project playbook runs [[environments-9](#environments-9)];
+- with a runnable project playbook and format 1 global requests, global settings remain editable, session start is refused with the reset explanation alone and no project playbook runs, while the global config state carries the same text as `globalReset` until a reset succeeds [[environments-9](#environments-9)] and `environment.get` gives it as the error [[environments-14](#environments-14)];
 - session start with format 1 project requests or requests retaining `select` reports the cause and points to `spex migrate` and `spex update`, and with a format 1 project lock to `spex update` alone, without changing either input [[environments-9](#environments-9)];
+- a provided spec whose copy awaits an install reads with no placement [[environments-14](#environments-14)];
 - a refused global `spex.yaml` yields no registry, while a readable one still names the registry with a format 1 lock [[environments-14](#environments-14)];
 - a stale global lock points to Update in Playbooks, a newer format to updating Spex and an unreadable file to fixing the requests or replacing the lock, without blaming the configuration file [[environments-9](#environments-9)];
 - through a real core, a failed startup restoration leaves another lock's files unavailable without importing them; one successful resolve installs and prepares the selected release and makes the same process's configuration valid without a restart or a session; a Git source absent from the install record does not import retained files [[environments-9](#environments-9)] [[7]];
@@ -307,27 +308,27 @@ When a real core's environment migration moves a project's environment into its 
 
 ## References
 
-[6]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-5 "Spex environments-5"
-[7]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-7 "Spex environments-7"
-[8]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-1 "Spex environments-1"
-[9]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-26 "Spex environments-26"
-[10]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-8 "Spex environments-8"
-[11]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-2 "Spex environments-2"
-[12]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-59 "Spex environments-59"
-[13]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/storage.md#storage-2 "Spex storage-2"
-[14]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-38 "Spex environments-38"
-[15]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-6 "Spex environments-6"
-[16]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-4 "Spex environments-4"
-[17]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-64 "Spex environments-64"
-[18]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-41 "Spex environments-41"
-[19]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-16 "Spex environments-16"
-[20]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-12 "Spex environments-12"
-[21]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-13 "Spex environments-13"
-[22]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-65 "Spex environments-65"
-[23]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-47 "Spex environments-47"
-[24]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-27 "Spex environments-27"
-[25]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-18 "Spex environments-18"
-[26]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-3 "Spex environments-3"
-[27]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-49 "Spex environments-49"
-[28]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-80 "Spex environments-80"
-[29]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-84 "Spex environments-84"
+[6]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-5 "Spex environments-5"
+[7]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-7 "Spex environments-7"
+[8]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-1 "Spex environments-1"
+[9]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-26 "Spex environments-26"
+[10]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-8 "Spex environments-8"
+[11]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-2 "Spex environments-2"
+[12]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-59 "Spex environments-59"
+[13]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/storage.md#storage-2 "Spex storage-2"
+[14]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-38 "Spex environments-38"
+[15]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-6 "Spex environments-6"
+[16]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-4 "Spex environments-4"
+[17]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-64 "Spex environments-64"
+[18]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-41 "Spex environments-41"
+[19]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-16 "Spex environments-16"
+[20]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-12 "Spex environments-12"
+[21]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-13 "Spex environments-13"
+[22]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-65 "Spex environments-65"
+[23]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-47 "Spex environments-47"
+[24]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-27 "Spex environments-27"
+[25]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-18 "Spex environments-18"
+[26]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-3 "Spex environments-3"
+[27]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-49 "Spex environments-49"
+[28]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-80 "Spex environments-80"
+[29]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-84 "Spex environments-84"

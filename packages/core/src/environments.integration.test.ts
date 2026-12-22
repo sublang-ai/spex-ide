@@ -401,13 +401,12 @@ test("environments-23: an offline home launches its built-ins and automatically 
   const refusedGlobal = await core.client.expectOk("environment.get", { repository: own });
   assert.deepEqual(refusedGlobal.packages, []);
   assert.equal(refusedGlobal.resetAvailable, true);
-  assert.equal((await core.client.expectOk("config.get", {})).status, "valid");
+  assert.equal(refusedGlobal.error, RESET_EXPLANATION);
+  assert.equal(await globalReset(core), RESET_EXPLANATION);
   await core.client.expectOk("config.edit", { op: { kind: "captain.set", patch: { model: "claude-other" } } });
-  const globalRefusal = await core.client.expectError("session.create", { projectId: project.id }, "invalid_config", /spex.yaml format 1/);
-  assert.match(globalRefusal, /Reset to built-in playbooks/);
-  assert.match(globalRefusal, /Playbooks/);
+  const globalRefusal = await core.client.expectError("session.create", { projectId: project.id }, "invalid_config");
+  assert.equal(globalRefusal, RESET_EXPLANATION);
   await assertRefusedList("own", globalRefusal);
-  assert.ok(/global/i.test(globalRefusal) || globalRefusal.includes(ownClone) || globalRefusal.includes(own), "the refusal identifies the global environment");
   assert.deepEqual(readdirSync(join(projectClone, "sessions")), sessionsBefore, "the healthy project does not mask the global refusal");
 });
 
@@ -449,6 +448,17 @@ export default {
   assert.deepEqual(await list(), before);
 });
 
+/** The reset explanation as every surface gives it (environments-9). */
+const RESET_EXPLANATION = "Your global playbooks were set up by an earlier version of Spex. “Reset to built-in playbooks” on the Playbooks page restores the built-in playbooks and replaces every other global package request.";
+const RESET_EXPLANATION_ZH = "你的全局规程由早期版本的 Spex 设置。“规程”页面上的“重置为内置规程”会恢复内置规程，并替换其他所有全局规约包请求。";
+
+/** The explanation the valid global config state carries, if any. */
+async function globalReset(core: Core): Promise<string | undefined> {
+  const state = await core.client.expectOk("config.get", {});
+  assert.ok(state.status === "valid");
+  return state.globalReset;
+}
+
 test("playbook-library-130, environments-62: reset accepts only earlier global inputs and project refusals preserve both files", { timeout: 120_000 }, async (t) => {
   const dir = scratchDir("spex-env-reset-eligibility-");
   const shipped = newerBuiltin();
@@ -470,14 +480,16 @@ test("playbook-library-130, environments-62: reset accepts only earlier global i
     return message;
   };
   await refusedLaunch(/In Playbooks, choose Update/);
+  assert.equal(await globalReset(core), undefined, "a stale lock offers no reset");
 
   for (const [requests, lock, cause, remedy] of [
     ["format: 3\npackages: {}\n", olderLock, /newer Spex.*format 3/, /update Spex/],
     [selected, "format: 3\npackages: {}\n", /select/, /update Spex/],
-    ["format: 2\npackages: []\n", olderLock, /packages.*mapping/, /fix the file/],
+    ["format: 2\npackages: []\n", olderLock, /packages must list requests by name/, /fix the file/],
     [current, "format: 2\npackages: []\n", /spex.lock cannot be read/, /remove it, then Update/],
-    [selected, olderLock, /select/, null],
-    [current, olderLock, /spex.lock.*format 1/, null],
+    ["format: 1\npackages: {}\n", olderLock, null, null],
+    [selected, olderLock, null, null],
+    [current, olderLock, null, null],
   ] as const) {
     writeFileSync(requestsPath, requests);
     writeFileSync(lockPath, lock);
@@ -485,9 +497,17 @@ test("playbook-library-130, environments-62: reset accepts only earlier global i
     const state = await core.client.expectOk("environment.get", { repository: own });
     assert.equal(state.resetAvailable, remedy ? undefined : true);
     assert.equal(state.registry?.origin, requests === current ? "https://spex.sublang.ai" : undefined);
-    assert.match(state.error ?? "", cause);
+    if (cause) assert.match(state.error ?? "", cause);
+    assert.equal(await globalReset(core), remedy ? undefined : RESET_EXPLANATION);
     if (requests !== current) assert.doesNotMatch(state.error ?? "", /spex.lock/, "spex.yaml refusal takes precedence");
     if (!remedy) {
+      assert.equal(state.error, RESET_EXPLANATION, "the explanation stands in place of the library's refusal");
+      assert.equal(await refusedLaunch(/./), RESET_EXPLANATION);
+      await core.client.expectOk("language.set", { language: "zh" });
+      assert.equal(await globalReset(core), RESET_EXPLANATION_ZH);
+      assert.equal((await core.client.expectOk("environment.get", { repository: own })).error, RESET_EXPLANATION_ZH);
+      assert.equal(await refusedLaunch(/./), RESET_EXPLANATION_ZH);
+      await core.client.expectOk("language.set", { language: "en" });
       assert.deepEqual(state.packages, [], "incompatible inputs infer no installed packages");
       const mark = core.client.mark();
       const id = `reset-${mark}`;
@@ -499,6 +519,7 @@ test("playbook-library-130, environments-62: reset accepts only earlier global i
       const outcome = await core.client.waitFor((m) => m.type === "environment.state" && m.repository === own && m.state.busy === null, 60_000, events.indexOf(started) + 1);
       assert.ok(events.indexOf(reply) < events.indexOf(outcome), "the reset reply precedes the first installation outcome");
       assert.ok(outcome.type === "environment.state" && outcome.state.error === null && !outcome.state.resetAvailable && outcome.state.packages.some((pkg) => pkg.installed));
+      assert.equal(await globalReset(core), undefined, "the explanation goes once the reset succeeds");
     } else {
       await refusedLaunch(remedy);
       await core.client.expectError("environment.reset", { repository: own }, "invalid_request");
@@ -508,8 +529,8 @@ test("playbook-library-130, environments-62: reset accepts only earlier global i
 
   const projectInputs = pair(project.path);
   for (const [requests, lock, cause, migrate] of [
-    ["format: 1\npackages: {}\n", projectInputs[1]!, /spex.yaml format 1 or select requires review/, true],
-    [selected, projectInputs[1]!, /spex.yaml format 1 or select requires review/, true],
+    ["format: 1\npackages: {}\n", projectInputs[1]!, /spex.yaml: format 1 requires review/, true],
+    [selected, projectInputs[1]!, /spex.yaml: select requires review/, true],
     [projectInputs[0]!, olderLock, /spex.lock.*format 1/, false],
   ] as const) {
     writeFileSync(join(project.path, "spex.yaml"), requests);
@@ -517,6 +538,7 @@ test("playbook-library-130, environments-62: reset accepts only earlier global i
     const before = pair(project.path);
     const state = await core.client.expectOk("environment.get", { repository: project.id });
     assert.equal(state.resetAvailable, undefined);
+    assert.equal(await globalReset(core), undefined);
     const refusal = await refusedLaunch(/spex update/);
     for (const message of [state.error ?? "", refusal]) {
       assert.match(message, cause);

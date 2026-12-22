@@ -859,6 +859,41 @@ describe("run-view-72: the chrome folds without dropping a duty", () => {
   });
 });
 
+describe("playbook-library-132: every surface but Playbooks says why the global playbooks are missing", () => {
+  const explanation = "Your global playbooks were set up by an earlier version of Spex.";
+  const config = (globalReset?: string) => ({
+    status: "valid", seeded: false, summary: { path: "/config", captain: { adapter: "claude" }, players: [], playbooks: [], standsAside: [] }, ...(globalReset ? { globalReset } : {}),
+  }) as never;
+
+  test.each([
+    ["a project registered", {}],
+    ["no project registered", { projects: [], sessions: [], currentProjectId: undefined, activeSessionId: undefined, workspaceTabs: {}, openTabs: {} }],
+    ["the sidebar collapsed", { railCollapsed: true }],
+  ])("playbook-library-130: the band stands with %s and leads to Playbooks, where none stands", (_case, state) => {
+    useAppStore.setState({ ...state, configState: config(explanation) } as never);
+    render(<App />);
+    const main = screen.getByRole("main");
+    for (const key of ["1", "4", "5", "2"]) {
+      fireEvent.keyDown(window, { key, metaKey: true });
+      const band = screen.getByTestId("global-reset-banner");
+      expect(band.textContent).toContain(explanation);
+      expect(within(band).getAllByRole("button").map((button) => button.textContent)).toEqual(["Open Playbooks"]);
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Open Playbooks" }));
+    expect(main.getAttribute("aria-label")).toBe("Playbooks");
+    expect(screen.queryByTestId("global-reset-banner")).toBeNull();
+    expect(main.contains(document.activeElement)).toBe(true);
+  });
+
+  test("no band stands without the explanation, and it leaves once the reset succeeds", () => {
+    useAppStore.setState({ configState: config(explanation) });
+    render(<App />);
+    expect(screen.getByTestId("global-reset-banner")).toBeTruthy();
+    act(() => useAppStore.setState({ configState: config() }));
+    expect(screen.queryByTestId("global-reset-banner")).toBeNull();
+  });
+});
+
 describe("run-view-50: a boot that never connects says so, after its grace", () => {
   test("the banner waits eight seconds, then names the endpoint with Retry", () => {
     vi.useFakeTimers();

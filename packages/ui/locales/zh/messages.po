@@ -4962,6 +4962,11 @@ msgstr "在这里打开"
 msgid "Open its package"
 msgstr "打开其规约包"
 
+#. opens the Playbooks page, named as the rail names it
+#: src/App.tsx
+msgid "Open Playbooks"
+msgstr "打开规程"
+
 #. a resolved repair's control: shows the project it made
 #: src/components/SpaceProjects.tsx
 #: src/components/SpaceRepairs.tsx
@@ -5901,11 +5906,6 @@ msgstr "移除中…"
 #: src/components/DraftSourceTab.tsx
 msgid "Replace the source with pasted text or a file"
 msgstr "用粘贴的文本或文件替换源文"
-
-#. the consequence of resetting an earlier-format global environment to the shipped built-in playbooks
-#: src/components/EnvironmentSection.tsx
-msgid "Replaces all global package requests and the lock."
-msgstr "将替换所有全局规约包请求及锁定文件。"
 
 #: src/components/DraftSourceTab.tsx
 msgid "Replaces the playbook's source"
