@@ -3550,6 +3550,54 @@ test("core-service-171: hidden routing publishes call and gap activity until abo
   assert.ok(!history.records.some(hidden));
 });
 
+test("core-service-171: a restored turn id does not inherit interrupted calls", async (t) => {
+  const { service, dir, dataDir, projectDir } = await startHarness();
+  const client = new Client(service.port());
+  const store = service["store"];
+  const id = "17100000-0000-4000-8000-000000000001";
+  t.after(async () => {
+    store.setLocalSession(id, false);
+    client.close();
+    await service.stop();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  await client.open();
+  const project = await client.expectOk("project.register", { path: projectDir });
+  const start = { type: "turn_started", turnId: 1, turn: { id: 1, prompt: "route" } };
+  const captain = { type: "captain_prompt", turnId: 1, visibility: "hidden", prompt: "route" };
+  const finish = { type: "captain_finished", turnId: 1, visibility: "hidden", result: { status: "success" } };
+  const player = { type: "player_prompt", turnId: 1, playerId: "dev.coder", prompt: "code" };
+  const records: Record<string, unknown>[] = [
+    { ...start, timestamp: 1 },
+    { ...captain, timestamp: 10 }, { ...finish, timestamp: 15 },
+    { ...player, timestamp: 20 }, { ...captain, timestamp: 30 },
+  ];
+  store.setLocalSession(id, true, project.id);
+  store.setLocalTurnAfter(id, records.length);
+  const listed = async (...next: Record<string, unknown>[]) => {
+    records.push(...next);
+    await writeForeignSession(projectSessions(dataDir, project.id), id, projectDir, records);
+    await store.refreshSession(id, true);
+    const session = (await client.expectOk("session.list", {})).find((s) => s.id === id);
+    assert.ok(session);
+    return session;
+  };
+  assert.equal((await listed()).turnActivity, undefined);
+  const restored = await listed({ ...start, timestamp: 200 });
+  assert.deepEqual(restored.turnActivity, { turnId: 1, captainCalling: false, since: 200 });
+  assert.deepEqual(restored.agentActiveMs, { captain: 5 });
+  const calling = await listed({ ...captain, timestamp: 210 });
+  assert.deepEqual(calling.turnActivity, { turnId: 1, captainCalling: true, since: 210 });
+  const waiting = await listed({ ...finish, timestamp: 220 });
+  assert.deepEqual(waiting.turnActivity, { turnId: 1, captainCalling: false, since: 220 });
+  assert.deepEqual(waiting.agentActiveMs, { captain: 15 });
+  const done = await listed(
+    { ...player, timestamp: 230 },
+    { type: "player_finished", turnId: 1, playerId: "dev.coder", timestamp: 250, result: { status: "success" } },
+  );
+  assert.deepEqual(done.agentActiveMs, { captain: 15, "dev.coder": 20 });
+});
+
 test("core-service-103: stored call spans fold to per-agent active time", async (t) => {
   const dir = scratchDir("spex-agent-active-");
   const projectDir = join(dir, "project");

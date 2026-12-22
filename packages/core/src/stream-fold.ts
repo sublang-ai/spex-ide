@@ -55,8 +55,8 @@ export function foldAgentActivity(
   entries: readonly StoredRecord[],
   liveAfter: number | undefined,
 ): Pick<SessionInfo, "agentActiveMs" | "turnActivity"> {
-  const openPlayers: OpenAgentCall[] = [];
-  const openCaptains: OpenAgentCall[] = [];
+  let openPlayers: OpenAgentCall[] = [];
+  let openCaptains: OpenAgentCall[] = [];
   const totals = new Map<string, number>();
   let activity: SessionInfo["turnActivity"];
 
@@ -81,8 +81,14 @@ export function foldAgentActivity(
   for (const { seq, record } of entries) {
     if (!hasPresentationHeader(record)) continue;
     if (record.type === "turn_started") {
+      const turnId = record.turn?.id;
+      if (!Number.isFinite(turnId)) continue;
+      // Restore can reuse the interrupted turn's id. Its unfinished
+      // calls must neither appear live nor consume a later finish.
+      if (openPlayers.length) openPlayers = openPlayers.filter((call) => call.turnId !== turnId);
+      if (openCaptains.length) openCaptains = openCaptains.filter((call) => call.turnId !== turnId);
       if (liveAfter !== undefined && seq > liveAfter) {
-        activity = { turnId: record.turn.id, captainCalling: false, since: record.timestamp };
+        activity = { turnId, captainCalling: false, since: record.timestamp };
       }
       continue;
     }

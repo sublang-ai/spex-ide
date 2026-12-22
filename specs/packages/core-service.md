@@ -261,8 +261,8 @@ When a client requests the session list, the core service shall reply with every
 
 When summarizing a session, the core service shall report `turnActivity` for the current live turn alone, from its stored records ([DR-269](../decisions/269-work-and-waits-during-a-turn.md)):
 
-- `turnId` identifies the turn and `captainCalling` is true exactly while a Captain prompt remains open under the prompt and finish pairing rule [[core-service-102](#core-service-102)].
-- `since` is the timestamp of the latest call boundary in record order (a prompt or matching finish), initially the turn’s start.
+- `turnId` identifies the turn and `captainCalling` is true exactly while a Captain prompt recorded after the turn's latest start remains open [[core-service-102](#core-service-102)]. A restore can reuse the interrupted turn's id [[core-service-82](#core-service-82)].
+- `since` is the timestamp of that start until the first prompt, then the timestamp of the latest prompt or matching finish in record order for that turn.
 - Hidden calls count without disclosing their records, contents or purpose [[core-service-8](#core-service-8)].
 - Omit the field before a recorded start, on an incomplete stream [[core-service-10](#core-service-10)] and after the turn finishes or aborts, even during settlement.
 
@@ -271,6 +271,7 @@ When summarizing a session, the core service shall report `turnActivity` for the
 When the core service folds a session's conversation summary, it shall carry cumulative completed-call active time as an optional `agentActiveMs` map keyed by the reserved `captain` id and by session player id, derived solely from the stored record stream and its persisted completeness state so the same complete history yields the same map after a restart [[core-service-10](#core-service-10)] ([DR-070](../decisions/070-agent-active-time.md), [DR-071](../decisions/071-active-time-follows-held-calls.md), [DR-072](../decisions/072-backward-call-time-is-zero.md)):
 
 - reading records in order, each `player_finished` closes the oldest unmatched `player_prompt` with the same `turnId` and string `playerId`, and each `captain_finished` closes the oldest unmatched `captain_prompt` with the same `turnId`; their timestamp difference clamped to zero contributes once to that player across every role the lane served [[core-service-36](#core-service-36)] or to `captain`, including where the Captain records are hidden [[core-service-10](#core-service-10)];
+- a new `turn_started` retires any unmatched prompts for that turn id without affecting completed spans, even when a restore reuses the id [[core-service-82](#core-service-82)];
 - every matched finished call contributes regardless of outcome, while terminal event durations, tool-result durations, turn spans, and time between calls contribute nothing;
 - only records with finite numeric timestamps can open or close a pair; an invalid-timestamp record, open prompt, or unmatched finish contributes nothing, creates no entry by itself, consumes no valid counterpart, and never removes an earlier measured span;
 - a matched finish earlier than its prompt closes and consumes that pair, contributing a measured zero;
@@ -952,11 +953,12 @@ Where a client subscribes to a session that then runs a fake-adapter turn, the i
 
 #### core-service-171
 
-Where the runtime holds a hidden routing call open and then pauses before the first player prompt, when a client subscribes and lists the session during both intervals, the integration suite shall verify the live reading over the protocol:
+Where a session records a hidden routing call, the integration suite shall verify the live reading over the protocol:
 
-- list and state agree on the open Captain call, then on the gap beginning at its finish [[core-service-32](#core-service-32)] [[core-service-34](#core-service-34)] [[core-service-169](#core-service-169)];
+- while the runtime holds the call open and then pauses before the first player prompt, list and subscribed state agree on the open Captain call, then on the gap beginning at its finish [[core-service-32](#core-service-32)] [[core-service-34](#core-service-34)] [[core-service-169](#core-service-169)];
 - the session channel receives no hidden record [[core-service-8](#core-service-8)] and the gap adds no active time [[core-service-102](#core-service-102)];
-- abort during the gap clears the reading and a fresh subscription after restart finds no live activity [[core-service-169](#core-service-169)].
+- abort during the gap clears the reading and a fresh subscription after restart finds no live activity [[core-service-169](#core-service-169)];
+- after another start under the same turn id, the list shows a Captain call only from a fresh Captain prompt until its finish, when the wait starts. Interrupted Captain and player calls consume no later finishes and add no active time [[core-service-169](#core-service-169)] [[core-service-102](#core-service-102)].
 
 #### core-service-103
 

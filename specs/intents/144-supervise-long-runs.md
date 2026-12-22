@@ -172,6 +172,19 @@ Repeating the task 3 fixture with 184,557 replay bytes took 11 ms from routing t
 With 2,313,215 bytes the same intervals took 17 and 480 ms, with 2.33 and 116.73 ms unattributed.
 Neither reported delay reproduced. No checkpoint overlapped either interval.
 
+For R1 the new `core-service-171` fixture reproduced a stale Captain call at a repeated turn start.
+The repaired reading is idle at that start, active only during the fresh call and waiting from its finish.
+Completed spans survive and interrupted Captain and player prompts add no time.
+Repeating the task 3 measurements after this correction gave the following times in milliseconds.
+Neither reported delay reproduced and no checkpoint overlapped either interval.
+
+| Replay bytes | Interval | Elapsed | IDE records | Playbook replay | Playbook repository | Unattributed |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 184,557 | Routing to engagement | 18 | 1.19 | 14.36 | 0 | 2.45 |
+| 184,557 | Child entry to prompt | 488 | 7.17 | 76.10 | 290.17 | 114.57 |
+| 2,313,215 | Routing to engagement | 12 | 1.17 | 9.60 | 0 | 1.23 |
+| 2,313,215 | Child entry to prompt | 516 | 8.30 | 96.89 | 288.62 | 122.19 |
+
 ### Delivery after implementation
 
 Compare the full candidate with the merge base of `origin/main` using `git diff origin/main...HEAD` and `git log origin/main..HEAD`, including the authorized starting scope and both decision commits.
