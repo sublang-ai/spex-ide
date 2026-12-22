@@ -162,7 +162,7 @@ test("cli-17, cli-18: login, whoami and logout at two stand-in instances, with n
   second.script.denyDevice(await printedCode(denying, second));
   const denied = await denying.done;
   assert.equal(denied.code, 1);
-  assert.match(denied.stderr, /^spex login: not signed in: the code was denied at 127\.0\.0\.1:\d+ — spex login to try again\n$/);
+  assert.equal(denied.stderr, `spex login: not signed in: the code was denied at ${new URL(second.url).host} — spex login --space ${second.url} to try again\n`, "[cli-10] the retry names the Space given");
   assert.equal(bytesOr(homeFile()), homeBefore, "a denied code leaves home.yaml as it stood");
   assert.equal(bytesOr(credentialsFile()), credentialsBefore, "a denied code keeps no credential");
 
@@ -237,11 +237,11 @@ test("cli-17, cli-18: login, whoami and logout at two stand-in instances, with n
   assert.equal(outAgain.code, 0, outAgain.stderr);
   assert.equal(outAgain.stdout, "Already signed out at Second.\n");
 
-  // An instance the home does not list is refused, naming spex whoami
-  // (cli-11).
+  // An instance the home does not list is refused, saying to check
+  // the address and SPEX_HOME (cli-11).
   const unlisted = await spex(["logout", "--space", "http://127.0.0.1:9"]).done;
   assert.equal(unlisted.code, 1);
-  assert.equal(unlisted.stderr, "spex logout: 127.0.0.1:9: not signed in on this computer — spex whoami\n");
+  assert.equal(unlisted.stderr, "spex logout: Space 127.0.0.1:9 is not listed in this home — check the address and SPEX_HOME\n");
 
   // An interrupt while a login waits on a pending code exits 130 with
   // the cause on standard error, nothing recorded (cli-13, cli-18).
