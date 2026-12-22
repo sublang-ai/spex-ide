@@ -7,7 +7,7 @@
 
 Accepted (2026-10-04); revised (2026-10-06).
 Amends [DR-015](015-reference-content.md), [DR-036](036-file-state-store.md), [DR-037](037-playbook-12-adoption.md), [DR-045](045-unified-session-storage.md), [DR-058](058-chat-assisted-playbook-authoring.md), [DR-059](059-issue-delivery-through-dev.md), [DR-081](081-the-app-supplies-the-compiler.md).
-Amended by [DR-113](113-a-projects-environment-lives-in-its-working-folder.md), [DR-124](124-skills-reach-every-agent.md), [DR-125](125-your-own-groups-path-sources-live-in-its-clone.md), [DR-151](151-publish-local-spec-packages.md), [DR-152](152-install-a-known-package.md), [DR-161](161-an-applet-is-a-page-the-ide-serves.md), [DR-165](165-one-package-manager-hosted-by-the-cli-and-the-app.md), [DR-172](172-surfaces-a-fresh-user-reads.md), [DR-174](174-what-a-package-provides-is-placed.md), [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md), [DR-241](241-reviewable-builtin-gears.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-251](251-installs-copy-from-the-store.md), [DR-267](267-adopting-spec-package-format-3.md).
+Amended by [DR-113](113-a-projects-environment-lives-in-its-working-folder.md), [DR-124](124-skills-reach-every-agent.md), [DR-125](125-your-own-groups-path-sources-live-in-its-clone.md), [DR-151](151-publish-local-spec-packages.md), [DR-152](152-install-a-known-package.md), [DR-161](161-an-applet-is-a-page-the-ide-serves.md), [DR-165](165-one-package-manager-hosted-by-the-cli-and-the-app.md), [DR-172](172-surfaces-a-fresh-user-reads.md), [DR-174](174-what-a-package-provides-is-placed.md), [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-251](251-installs-copy-from-the-store.md), [DR-267](267-adopting-spec-package-format-3.md), [DR-270](270-playbooks-come-from-the-registry.md).
 
 ## Context
 
@@ -21,18 +21,18 @@ Amended by [DR-113](113-a-projects-environment-lives-in-its-working-folder.md), 
 ## Decision
 
 The core uses the installed package manager for project and global environments.
-It prepares the shipped playbooks, serves environment state, supports authoring and hands the engine the playbooks the environment places.
+It serves environment state, supports authoring and hands the engine the playbooks the environment places.
 
 ### Playbooks
 
 - Compiling is authoring. `slc`, the playbook compiler, runs in an authoring session, a session that writes the spec package, in the working folder that holds it, and writes the compiled files beside the playbook's text. The registry never compiles.
 - A placed playbook runs wherever its environment reaches; a `playbooks.<id>` entry in the config a session runs with names the player for each role, and a role no entry binds is played by `dev.<role>` ([DR-176](176-global-playbooks-and-a-placed-playbook-runs.md)). Spex hands the launcher each placed playbook's module location at launch and writes no path into a shared file.
-- The built-in playbooks are a spec package the app ships. The app seeds its files into the store and requests it once in the global environment when the home is made ([DR-176](176-global-playbooks-and-a-placed-playbook-runs.md)), so the built-in playbooks work offline from the first start. Startup advances a compatible global registry request to the shipped release ([DR-241](241-reviewable-builtin-gears.md)).
+- The playbooks a new home starts with are ordinary packages its global environment requests ([DR-270](270-playbooks-come-from-the-registry.md)).
 
 ## Consequences
 
 - The Playbooks surface becomes a view over environments: what each installs, the player for each role, and authoring.
-- Acceptance checks: a whole spec file published and installed unchanged; the same lock installed on two devices; a stale lock after changed requests or a changed path-source manifest; a path source missing on a device reported; two working folders of one project each running their own path source; a Git source at a commit; conflicting version requirements named; a generated skill running the exact playbook in the project's working folder; the built-in spec package working offline; a skill and a playbook of one name refused in one environment until one is aliased; compile, request and launch in one flow.
+- Acceptance checks: a whole spec file published and installed unchanged; the same lock installed on two devices; a stale lock after changed requests or a changed path-source manifest; a path source missing on a device reported; two working folders of one project each running their own path source; a Git source at a commit; conflicting version requirements named; a generated skill running the exact playbook in the project's working folder; a skill and a playbook of one name refused in one environment until one is aliased; compile, request and launch in one flow.
 
 ## References
 

@@ -420,7 +420,7 @@ While the Captain home is shown, when the user submits composer text, the run vi
 
 The run view shall make configured playbooks discoverable at the composer ([DR-141](../decisions/141-project-start-explains-the-task-and-slash-discovery.md)):
 
-- when the user types `/` at the start of a composer, the run view shows the configured playbooks filtered by the typed prefix, each with its intent — a built-in's in the interface language [[localization-4](localization.md#localization-4)] — as the hint, and inserts the selected command into the composer without dispatching it;
+- when the user types `/` at the start of a composer, the run view shows the configured playbooks filtered by the typed prefix, each with its intent — a default playbook's in the interface language [[localization-4](localization.md#localization-4)] — as the hint, and inserts the selected command into the composer without dispatching it;
 - at the project task start, a stable hint at the end of the compact footer below the composer explicitly tells the reader to type `/` in the task field to inspect all configured playbooks and names their live count, or, with no playbook available, reads "No playbooks available" as a link opening the project's Playbooks tab [[run-view-58](#run-view-58)] ([DR-172](../decisions/172-surfaces-a-fresh-user-reads.md)); when playbooks are available and no Up next card is present, up to two configured examples appear in a low-emphasis, read-only explanation before that hint. Examples do not act as command selectors or quick-start controls.
 
 #### run-view-30
@@ -820,7 +820,7 @@ Where a playbook run stands in its recoverable failure state with the runtime's 
 
 #### run-view-188
 
-Wherever the run view names a playbook step or a traced call’s outcome [[run-view-178](#run-view-178)] [[run-view-184](#run-view-184)] [[run-view-186](#run-view-186)] [[run-view-37](#run-view-37)], it shall read the step table's words for a built-in playbook's player step and outcome, and the words of the id otherwise, the table also naming which outcome fields the runtime writes from the repository ([DR-160](../decisions/160-the-captain-dispatches-in-plain-sight.md)):
+Wherever the run view names a playbook step or a traced call’s outcome [[run-view-178](#run-view-178)] [[run-view-184](#run-view-184)] [[run-view-186](#run-view-186)] [[run-view-37](#run-view-37)], it shall read the step table's words for a default playbook's player step and outcome, and the words of the id otherwise, the table also naming which outcome fields the runtime writes from the repository ([DR-160](../decisions/160-the-captain-dispatches-in-plain-sight.md)):
 
 | Playbook | Step | Words | Repository fields |
 | --- | --- | --- | --- |
@@ -944,7 +944,7 @@ The run view shall divide the Captain column from the player panes at a divider 
 - the divider drags — landing under the pointer, the share read against the same box it resolves against, so the rule never trails the hand that moves it — nudges by arrow key, and restores its default on a double-click or Home;
 - the split is bounded so neither side can be squeezed away;
 - a machine drawing [[run-view-60](#run-view-60)] wider than its column by less than a quarter scales down to the column — the drawing's own container decides, as a container query and never a width hook ([DR-041](../decisions/041-chrome-that-fits.md)) — and one wider than that keeps its size and scrolls, the column showing that more lies beyond its edge — a drawing cut without a sign reads as broken rather than scrollable — the sign following the column's width as well as the reader's scrolling, so a drawing read to its end regains it when the column narrows behind more drawing;
-- the default is a 45% share, at which the built-in machines' drawings scale into a 1280px window's Captain column rather than scroll, and it holds whether or not a drawing is up — chrome never moves by itself ([DR-030](../decisions/030-workspace-chrome.md)).
+- the default is a 45% share, at which the default playbooks' drawings scale into a 1280px window's Captain column rather than scroll, and it holds whether or not a drawing is up — chrome never moves by itself ([DR-030](../decisions/030-workspace-chrome.md)).
 
 #### run-view-107
 
@@ -1324,7 +1324,7 @@ Where a fixture stream carries a playbook run's trace records — an invocation 
 
 #### run-view-77
 
-Where a fixture machine holds a neighbour edge, a same-rank pair, a rank-skipping edge, a backward edge, and a fan of transitions into one state, the test suite shall assert the solved geometry of [[run-view-76](#run-view-76)] over the card's computed drawing — the same solved layout the replayed card renders [[run-view-14](#run-view-14)] — and over each installed built-in machine's served graph: every transition is exactly one drawn line or one exit label, every drawn head lies on its target's border at an unshared port, no drawn path intersects any state box, reciprocal drawn pairs yield distinct paths, and each exit label names its target from an unshared slot in its source.
+Where a fixture machine holds a neighbour edge, a same-rank pair, a rank-skipping edge, a backward edge, and a fan of transitions into one state, the test suite shall assert the solved geometry of [[run-view-76](#run-view-76)] over the card's computed drawing — the same solved layout the replayed card renders [[run-view-14](#run-view-14)] — and over each default playbook's served graph: every transition is exactly one drawn line or one exit label, every drawn head lies on its target's border at an unshared port, no drawn path intersects any state box, reciprocal drawn pairs yield distinct paths, and each exit label names its target from an unshared slot in its source.
 
 #### run-view-70
 
@@ -1806,7 +1806,7 @@ Where the harness boots with the demo project registered and a scripted workflow
 
 #### run-view-193
 
-Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-journeys.md)) boots the served shell with the demo project registered and the real Captain shell running the built-in `/dev` on substitute agents that decide before coding, the reviewer's proposal running longer than the coder's, the test suite shall assert through the page:
+Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-journeys.md)) boots the served shell with the demo project registered and the real Captain shell running `/dev` on substitute agents that decide before coding, the reviewer's proposal running longer than the coder's, the test suite shall assert through the page:
 
 - while both proposals run, two chips name coder and reviewer each with "Propose a design", the `decide` card holds both proposal steps with their players' marks running, and activating the reviewer's chip brings its lane into view [[run-view-37](#run-view-37)] [[run-view-185](#run-view-185)];
 - once the run finishes, every call has its delegation and return line, the coder's IR and task returns naming their respective commits, the latter at the project's HEAD, and the coder's lane names "decide › Merge the proposals", whose activation lights its delegation line [[run-view-178](#run-view-178)] [[run-view-184](#run-view-184)] [[run-view-186](#run-view-186)];

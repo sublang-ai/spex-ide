@@ -68,7 +68,7 @@ Amended by [DR-264](264-what-needs-attention.md), [DR-269](269-work-and-waits-du
 
 ### The words of the steps
 
-- Spex holds a table of the built-in playbooks' player steps and outcomes, in both languages, and of which outcome fields the runtime writes from the repository; a step or outcome it does not list reads as its id's words, and a step it does not list shows no identity.
+- Spex holds a table of the default playbooks' player steps and outcomes, in both languages, and of which outcome fields the runtime writes from the repository; a step or outcome it does not list reads as its id's words, and a step it does not list shows no identity.
 - This is a stopgap: the playbooks should publish each step's short title, its outcomes' words and the field authority their compiled artifacts already record (`outcomeAuthority`), and the table goes once they do.
 
 Considered and rejected: hover-linking a line and its lane — it helps only a reader already looking, and does nothing on touch or in a replay; flashing a lane's border at a call's start — the border already turns running; animating a line across the panes; quoting the Boss's topic on each delegation line — it does not change within a run.

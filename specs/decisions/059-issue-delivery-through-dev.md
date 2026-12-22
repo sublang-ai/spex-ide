@@ -6,8 +6,8 @@
 ## Status
 
 Accepted (2026-09-12), revised (2026-12-17).
-Amends [DR-035](035-intent-ledger.md), [DR-037](037-playbook-12-adoption.md).
-Amended by [DR-104](104-spec-package-format-and-client-environments.md).
+Amends [DR-035](035-intent-ledger.md).
+Amended by [DR-104](104-spec-package-format-and-client-environments.md), [DR-270](270-playbooks-come-from-the-registry.md).
 
 ## Context
 
@@ -19,13 +19,13 @@ Amended by [DR-104](104-spec-package-format-and-client-environments.md).
 
 ## Decision
 
-- Amends [DR-035](035-intent-ledger.md)'s issue capture seed and [DR-037](037-playbook-12-adoption.md)'s built-in catalog.
+- Amends [DR-035](035-intent-ledger.md)'s issue capture seed.
 - An issue seed is `/dev Address #N: <title>`, a blank line, and the issue's canonical URL; it carries no delivery instructions, because the playbooks own them.
 - Pull-request delivery ends at a proved merge or a reported failure.
 - On success `pr` reports whether it updated the local default branch.
 - Local delivery ends at clean, verified `code` success.
-- `branch` and `pr` join the built-in playbooks the app ships as a spec package ([DR-104](104-spec-package-format-and-client-environments.md)), their `coder` roles played by `dev.coder`.
-- While `dev` runs and `branch` or `pr` does not, the Playbooks tab marks `dev`'s pull-request delivery unavailable, naming each missing built-in and identifying local work as available.
+- `branch` and `pr` are among the default playbooks ([DR-270](270-playbooks-come-from-the-registry.md)), their `coder` roles played by `dev.coder`.
+- While `dev` runs and `branch` or `pr` does not, the Playbooks tab marks `dev`'s pull-request delivery unavailable, naming each missing playbook and identifying local work as available.
 
 ## Consequences
 

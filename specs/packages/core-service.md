@@ -54,7 +54,7 @@ On every load and reload:
 - A player a binding names, written or default, and the global file lacks composes as the Captain's block without its `instruction`, under that id, and is reported in the summary as a player to set up [[settings-46](settings.md#settings-46)]; it refuses no session.
 - Two placed playbooks of one command: one composes — the project's over the global, a written entry over a default, else the first by package name — and the other stands aside, reported with the one that composes; a written entry naming a playbook no environment of the session places, or whose module is absent on this device [[environments-9](environments.md#environments-9)], stands aside the same way, reported with its cause, and composes nothing.
 - A playbook both environments place, by one id, composes once: by the project's entry where one stands, else the global.
-- Only after successful lookup in both environments [[environments-9](environments.md#environments-9)] does an empty composition refuse the session with “No playbook runs in ⟨project⟩ — add a package that provides one”.
+- Only after successful lookup in both environments [[environments-9](environments.md#environments-9)] does an empty composition refuse the session with “No playbook runs in ⟨project⟩ — add a package that provides one”, or, while the global environment's packages are not installed, with their installation named as running or its failure given [[environments-14](environments.md#environments-14)].
 
 - On success, the resulting config state is broadcast to all connected clients.
 - On failure, a config error naming the offending entry and the violated rule is broadcast, and session creation requests are rejected while no valid config is active.
@@ -165,7 +165,7 @@ When opening a session for a message [[core-service-73](#core-service-73)], the 
 | --- | --- |
 | Same structure, same tuning | the runtime opens on the stored projection |
 | Same structure, changed model, subagent model, effort, subagent effort, fast mode, Ultracode, or browser access [[media-9](media.md#media-9)] | the runtime opens on the new projection, applied from the next call |
-| A stored playbook disabled or changed in source, intent, command, options or a role’s player, a stored player gone, a changed Captain adapter or any changed agent instruction or permissions | refused `invalid_config` naming each changed field and offering a new session, the runtime never opened |
+| A stored playbook disabled, its recorded module gone from this device, or changed in source, intent, command, options or a role’s player, a stored player gone, a changed Captain adapter or any changed agent instruction or permissions | refused `invalid_config` naming each changed field and offering a new session, the runtime never opened |
 
 - a changed player adapter alone leaves the structure intact, including for the first message and an answer to a parked question [[core-service-93](#core-service-93)];
 - a changed playbook intent calls for a new session without suggesting that reverting settings will undo a definition upgrade ([DR-262](../decisions/262-qualify-playbook-21-before-adoption.md));
@@ -1160,7 +1160,7 @@ When an integration suite changes stored history and folder pairs through a runn
 When the integration suite settles and restarts a shared-store session, it shall verify that either a desktop- or CLI-created supported checkpoint lists continuable [[core-service-32](#core-service-32)], that its runtime was released at settlement with the provider hints kept [[core-service-91](#core-service-91)], continues with the same identities and stream [[core-service-74](#core-service-74)], and persists recovery without provider tokens [[core-service-72](#core-service-72)]; that a first message refused for structural drift reports `invalid_config` before any call, that a message opens it on the current tuning while an added playbook changes nothing and a structural change is refused naming the field [[core-service-92](#core-service-92)]; and that active leases and turns in flight, history-only recovery, damaged digests, uncertain work, missing bindings and path/config drift shall refuse before a turn or intent stamp [[core-service-73](#core-service-73)]:
 
 - listing and state reports after configuration or binding changes name deterministic continuation refusals before submission, restore normal continuability when those causes are removed, and preserve exact checkpoint/replay/hint bytes and session lease state without opening a runtime or calling an agent [[core-service-32](#core-service-32)] [[core-service-34](#core-service-34)]; concurrent input edits produce no stale positive reading, lose no settlement notification, and never republish a removed session;
-- a changed intent in the recorded catalog directs the reader to a new session without suggesting a settings reversal [[core-service-92](#core-service-92)];
+- a changed intent in the recorded catalog, or a recorded module gone from the device, directs the reader to a new session without suggesting a settings reversal [[core-service-92](#core-service-92)];
 - with job-scoped hints, reopening a job preserves its player's conversation across nested calls and retries, adoption transfers that continuity, and a new job reusing the player starts fresh while the Captain continues [[core-service-72](#core-service-72)] [[core-service-91](#core-service-91)];
 - on reopening an active job with v1 Captain and player hints, the job-scoped host resumes only the Captain for a matching session and checkpoint, and neither participant if either binding differs [[core-service-72](#core-service-72)].
 - a session parked on a question keeps its summons across the release and answers where it waited [[core-service-93](#core-service-93)];
@@ -1190,7 +1190,7 @@ Where a scratch home's global environment and a project's environment each place
 - a written entry naming a playbook no environment places stands aside, reported with its cause, and the other playbooks compose and launch [[core-service-2](#core-service-2)];
 - two placed playbooks of one command compose one — the project's over the global, a written entry over a default, else the first by package name — the other reported standing aside with the winner [[core-service-2](#core-service-2)];
 - a playbook both environments place by one id composes once, by the project's entry where one stands, else the global [[core-service-2](#core-service-2)];
-- successful lookup in both environments with no playbook composing refuses the session with “No playbook runs in ⟨project⟩ — add a package that provides one” [[core-service-2](#core-service-2)];
+- successful lookup in both environments with no playbook composing refuses the session with “No playbook runs in ⟨project⟩ — add a package that provides one”, and while the global packages are not installed names their installation as running or gives its failure [[core-service-2](#core-service-2)];
 - the defaulted entries and composed players reach the launcher while both files are byte-identical before and after [[core-service-16](#core-service-16)].
 
 ### Interface Language Coverage

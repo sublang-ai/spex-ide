@@ -39,4 +39,4 @@ Amended by [DR-135](135-a-welcome-page-before-the-first-project.md), [DR-143](14
 - Zero-to-first-turn happens inside one conversation; Projects is a management view rather than a required doorway.
 - The home's guidance is client-side, with no model call, so it is instant and free; the Captain's first real reply comes from the runtime.
 - A new reader sees what kind of work to describe, who coordinates it, and what a playbook does, without having to read or choose commands first.
-- The seven built-in playbooks remain discoverable when configured, through the same slash menu used by every composer.
+- The default playbooks remain discoverable when configured, through the same slash menu used by every composer.

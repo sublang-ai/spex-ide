@@ -6,7 +6,7 @@
 ## Intent
 
 The IDE applies the installed package manager to the working folder or the global records clone and presents the result over its environment protocol.
-Its core owns live operations, session integration and the built-in playbooks.
+Its core owns live operations, session integration and the playbooks a new home starts with.
 
 ## External Behavior
 
@@ -35,7 +35,7 @@ When the core reads a request by path in the global environment — before writi
 
 #### environments-52
 
-When the core starts, once it has installed every environment, it shall collect the store [[7]], removing every file that no lock of an environment the home knows [[9]] selects and no seeded built-in release [[environments-11](#environments-11)] holds, read-only as it is, and the former `store/x/` once each copy there of a file it keeps is taken as the stored file where the store lacks it [[7]], a copy that does not match its digest removed untaken and one the store cannot take for another reason left standing in `store/x/` for a later collection, the files it keeps left as they are ([DR-104](../decisions/104-spec-package-format-and-client-environments.md), [DR-165](../decisions/165-one-package-manager-hosted-by-the-cli-and-the-app.md), [DR-251](../decisions/251-installs-copy-from-the-store.md)):
+When the core starts, once its first attempt to install each environment has ended, it shall collect the store [[7]], removing every file that no lock of an environment the home knows [[9]] selects, read-only as it is, and the former `store/x/` once each copy there of a file it keeps is taken as the stored file where the store lacks it [[7]], a copy that does not match its digest removed untaken and one the store cannot take for another reason left standing in `store/x/` for a later collection, the files it keeps left as they are ([DR-104](../decisions/104-spec-package-format-and-client-environments.md), [DR-165](../decisions/165-one-package-manager-hosted-by-the-cli-and-the-app.md), [DR-251](../decisions/251-installs-copy-from-the-store.md)):
 
 - a lock that does not read stops the collection, removing nothing;
 - while the environment migration [[storage-24](storage.md#storage-24)] stands stopped part way, nothing is collected;
@@ -51,10 +51,11 @@ When a working folder is paired with a spex repository [[storage-6](storage.md#s
 
 When the core starts or pairs a folder, starts a session, places an environment or answers `environment.get`, it shall read the environment at that use through the package manager [[9]]:
 
+- at start, it reads the installed environments before it admits clients and resolves or installs the others afterwards, so a registry that fails or does not answer delays no start ([DR-270](../decisions/270-playbooks-come-from-the-registry.md));
 - it supplies the project's working folder on this device, or the global records clone; global path requests are confined under that clone [[environments-32](#environments-32)];
-- for incompatible inputs [[28]] — earlier inputs (format 1 requests, requests retaining `select` or a format 1 lock) or another unsupported format of either file — the core reports the refusal in environment state [[environments-14](#environments-14)] and skips automatic resolution, upgrades, installation and placement without changing the files or blocking startup;
-- for compatible inputs, `environment.resolve` and an absent lock invoke the resolver [[6]]; `environment.install`, a resolve or a global sync that changed the lock, and a use that reads a different lock invoke the installer [[7]];
-- a built-in release the installer leaves out [[7]] is reported as an install failure naming the package and locked version, with the other packages installed and configuration reloaded from the resulting tree;
+- for incompatible inputs [[28]] — earlier inputs (format 1 requests, requests retaining `select` or a format 1 lock) or another unsupported format of either file — the core reports the refusal in environment state [[environments-14](#environments-14)] and skips automatic resolution, installation and placement without changing the files or blocking startup;
+- for compatible inputs, `environment.resolve`, an absent lock and a global request the core replaces [[environments-99](#environments-99)] invoke the resolver [[6]]; `environment.install`, a resolve or a global sync that changed the lock, and a use that reads a different lock invoke the installer [[7]];
+- a locked release the installer leaves out [[7]] is reported as an install failure naming the package and locked version, with the other packages installed and configuration reloaded from the resulting tree;
 - each app install and each use that hands the launcher playbook module locations prepares the locked artifacts, including path sources and already installed packages, on the app's engine [[environments-9](#environments-9)]; the former clone-level `packages/` and `skills/` are removed after the installed tree stands;
 - the state records an operation's success, stale report or failure only while its input manifest and lock still hold the bytes it read or wrote; a newer operation keeps its outcome, and an overtaken caller receives a conflict identifying the changed input;
 - the Playbooks tab lists both project and global placements with their origins [[playbook-library-1](playbook-library.md#playbook-library-1)].
@@ -65,7 +66,7 @@ When reading configuration [[core-service-2](core-service.md#core-service-2)], t
 
 - Settings and binding edits use the available modules even if one environment refuses lookup.
 - If either environment refuses lookup for a stale lock, incompatible inputs [[environments-60](#environments-60)] or an unreadable file [[29]], refuse the session even if the other environment is healthy, naming the environment and the library’s cause.
-- For earlier global inputs eligible for reset [[playbook-library-129](playbook-library.md#playbook-library-129)], point to “Reset to built-in playbooks” in Playbooks [[playbook-library-122](playbook-library.md#playbook-library-122)].
+- For earlier global inputs eligible for reset [[playbook-library-129](playbook-library.md#playbook-library-129)], point to “Reset to default playbooks” in Playbooks [[playbook-library-122](playbook-library.md#playbook-library-122)].
 - For a stale global lock, point to Update [[playbook-library-92](playbook-library.md#playbook-library-92)] in Playbooks [[playbook-library-122](playbook-library.md#playbook-library-122)], for a newer format to updating Spex, and for an unreadable file to fixing the requests or replacing the lock.
 - For earlier project inputs, give the Packages guidance [[playbook-library-92](playbook-library.md#playbook-library-92)], and for a stale project lock direct the reader to check the requests and run `spex update`.
 - After both lookups succeed, use each playbook’s exported name, preferring the project module to the global one.
@@ -85,26 +86,34 @@ When an authoring session [[storage-23](storage.md#storage-23)] writes a spec pa
 - a confirmation supplying the preview's archive checksum is refused as a conflict before upload when its current snapshot differs [[12]];
 - to share before publishing, the folder is requested by `git` at a commit, or published as a prerelease to a private namespace at the registry; to use it yourself on every device, it is kept in the global records repository and requested by path there [[11]];
 
-### The Built-In Spec Package
+### The Default Playbooks
 
 #### environments-11
 
-When the core starts, it shall seed `sublang/playbooks` from the installed Playbook release for offline use and apply the global startup policy ([DR-176](../decisions/176-global-playbooks-and-a-placed-playbook-runs.md), [DR-241](../decisions/241-reviewable-builtin-gears.md), [DR-267](../decisions/267-adopting-spec-package-format-3.md)):
+While the global environment holds neither `spex.yaml` nor `spex.lock`, when the core starts, it shall write a format 2 `spex.yaml` there that requests the default playbooks `sublang/branch`, `sublang/code`, `sublang/decide`, `sublang/dev`, `sublang/inspect`, `sublang/pr` and `sublang/review`, each at `^1.0.0`, from the public registry [[14]] ([DR-176](../decisions/176-global-playbooks-and-a-placed-playbook-runs.md), [DR-270](../decisions/270-playbooks-come-from-the-registry.md)):
 
-- The seed is a format 3 package at Playbook’s version with every shipped `playbooks/<id>` in `main` [[8]].
-- A fresh home [[13]] requests it once with a caret requirement, the public registry [[14]] and `space` naming the Space of the global records remote where present [[11]].
-- Removal stands and pairing a project adds no such request [[storage-6](storage.md#storage-6)].
-- An older global registry request advances to a caret on the shipped release, resolving only the built-in from the seed and installing it [[7]] with its placements [[10]] unless the lock is absent, in which case normal first resolution applies [[6]].
-- Automatic upgrades keep the registry, other requests and resolutions, an equal or newer locked release and a request with a newer minimum version.
-- The upgrade requires a current lock where one exists, a compatible retained dependency graph, no new external dependency and collision-free public names [[6]] [[15]].
-- An incompatible dependency or public name leaves the upgrade to normal resolution.
-- Version-checked writes [[6]] never mark changed requests or a partially written pair current.
-- The core leaves earlier inputs unchanged [[environments-60](#environments-60)] unless the reader explicitly resets the global environment [[playbook-library-129](playbook-library.md#playbook-library-129)].
-- A path or Git request in the global environment, and every other environment's selection, stays explicit; the older release remains seeded while a lock selects it.
-- The built-in release's resolution, made from the seed offline, records the environment's independently selected registry [[14]] as the one it was resolved at [[6]]; a pick recording a local-only clone's first placement at an instance [[storage-35](storage.md#storage-35)] writes `space` naming that instance without changing its registry selection or locked package provenance ([DR-216](../decisions/216-registry-and-space-accounts-stay-apart.md)).
-- The seeded release's checksum is that of the release archive this device packs from its seed.
-- Outside the global environment, while a lock selects an older release than the one this app ships and the version requirement its `spex.yaml` requests the built-in spec package at admits the shipped one [[16]], its state [[environments-14](#environments-14)] names both releases, the lock unchanged until the reader resolves again [[6]].
-- The seeded artifacts carry the playbook text and the module as the app's Playbook ships them, the module's engine resolved through the engine links provisioned in each installed playbook artifact's folder as a compile provisions them [[playbook-library-46](playbook-library.md#playbook-library-46)].
+- It writes no lock, so the packages resolve and install as any others do [[environments-60](#environments-60)].
+- `space` names the Space of the global records remote where present [[11]].
+- An environment holding either file gains none of these requests, so a removal stands, and pairing a project adds none [[storage-6](storage.md#storage-6)].
+- A pick recording a local-only clone's first placement at an instance [[storage-35](storage.md#storage-35)] writes `space` naming that instance without changing its registry selection or locked package provenance ([DR-216](../decisions/216-registry-and-space-accounts-stay-apart.md)).
+
+#### environments-99
+
+While the global environment requests `sublang/playbooks` from a registry, when the environment resolves, the core shall resolve it with that request replaced by the requests for the default playbooks [[environments-11](#environments-11)] it does not already hold ([DR-270](../decisions/270-playbooks-come-from-the-registry.md)):
+
+- The core resolves such an environment by itself at start and after a sync brings the request, as it does where no lock stands [[environments-60](#environments-60)].
+- Every other request, the registry and `space` stay, and each alias of the replaced request passes to the request added for the package providing that entry.
+- Only a successful resolution [[6]] writes `spex.yaml` and `spex.lock`, both under the versions read; otherwise neither changes, the installed release keeps running and the state reports the failure [[environments-14](#environments-14)].
+- No config file is written, so each playbook keeps the entry and role bindings written under its id [[core-service-2](core-service.md#core-service-2)].
+- A request for `sublang/playbooks` by path or Git, and any request in a project's environment, stays as written.
+
+#### environments-101
+
+While an environment has no lock, lacks files its current lock names or holds a request the core replaces [[environments-99](#environments-99)], and its last attempt failed because a registry could not be reached, the core shall repeat the attempt every 30 seconds without an act of the reader's ([DR-270](../decisions/270-playbooks-come-from-the-registry.md)):
+
+- The reported failure names the registry and says that Spex keeps trying [[environments-14](#environments-14)].
+- A repeated attempt waits while another operation of that environment runs.
+- Any other failure waits for the next start or an act of the reader's.
 
 ### Listing
 
@@ -206,7 +215,7 @@ When the core integration suite applies package placements to a working folder a
 - the test compares the library’s project and user skill folders with Cligent’s for every adapter the embedded runtime supports, ignoring other rows, and with no home folder of a reader in the scratch user home, no user-level `.agents/skills/` and no agent home folder is made, while the working folder still receives both project-level folders [[19]];
 - a session started in the folder hands the launcher the module location of every playbook either environment places — the project's installed module, the global environment's where the project lacks it, the path source's in the folder for a path request — a playbook no written entry binds launching on its default binding, and a written entry naming a playbook no environment places stands aside, reported naming the playbook and the spex repository whose environment lacks it, while the session starts [[environments-9](#environments-9)];
 - with a stale project lock for a playbook also placed globally, a project binding edit succeeds and starting a session reports the stale lock and `spex update` and runs neither copy [[environments-9](#environments-9)];
-- with a runnable project playbook and format 1 global requests, global settings remain editable and session start is refused with the global cause and “Reset to built-in playbooks” in Playbooks, and no project playbook runs [[environments-9](#environments-9)];
+- with a runnable project playbook and format 1 global requests, global settings remain editable and session start is refused with the global cause and “Reset to default playbooks” in Playbooks, and no project playbook runs [[environments-9](#environments-9)];
 - session start with format 1 project requests or requests retaining `select` reports the cause and points to `spex migrate` and `spex update`, and with a format 1 project lock to `spex update` alone, without changing either input [[environments-9](#environments-9)];
 - a refused global `spex.yaml` yields no registry, while a readable one still names the registry with a format 1 lock [[environments-14](#environments-14)];
 - a stale global lock points to Update in Playbooks, a newer format to updating Spex and an unreadable file to fixing the requests or replacing the lock, without blaming the configuration file [[environments-9](#environments-9)];
@@ -229,16 +238,16 @@ When an integration suite, through real cores on two scratch homes whose persona
 
 #### environments-23
 
-When an integration suite starts real cores on scratch homes with no registry reachable, it shall verify the built-in package's startup selection and installation in this case matrix:
+When an integration suite starts real cores on scratch homes against the stand-in registry serving fixture packages, it shall verify how a home gets the default playbooks in this case matrix:
 
-- a fresh home requests the seeded package in the global environment, its `spex.yaml` naming `space` after the own repository's remote where signed in, while a new project's environment requests nothing and every built-in playbook launches [[environments-11](#environments-11)];
+- a fresh home requests the seven default playbooks at `^1.0.0` in the global environment, its `spex.yaml` naming `space` after the own repository's remote where signed in, while a new project's environment requests nothing, and every default playbook launches once installed [[environments-11](#environments-11)] [[environments-60](#environments-60)];
+- a removed default playbook and an edited requirement stand across a restart [[environments-11](#environments-11)];
+- on a fresh home whose registry refuses connections, and on one whose registry accepts them and holds its answers, the core starts and admits clients, its state listing the seven requests with none installed [[environments-60](#environments-60)] [[environments-14](#environments-14)];
+- with connections refused, the state names the registry and says that Spex keeps trying, and once the registry answers the seven install and a session starts with neither a restart nor an environment command, while a package the registry does not hold is not asked for again until the next start [[environments-101](#environments-101)];
+- a home running an installed `sublang/playbooks` beside another registry package, with an alias on one playbook and written role bindings, keeps both files byte for byte and runs its playbooks while the registry is unreachable or lacks one of the seven; once the registry serves them, the seven stand in place of that request with the alias on the package providing that playbook, the other request, the registry and `space` as they were, the config file byte-identical and each role bound to the player it had [[environments-99](#environments-99)];
+- an edit of `spex.yaml` during that resolution stays, and requests for `sublang/playbooks` by path or Git in the global environment, or in a project's, stay as written [[environments-99](#environments-99)];
 - a global home with format 1 requests and lock retains both files byte for byte and reports the requests refusal without treating the old installation as current [[environments-11](#environments-11)] [[environments-14](#environments-14)] [[environments-60](#environments-60)];
-- a newer app advances an older global registry selection across a major version, including an exact request for the older release, to a caret on the shipped version, installing that version and serving its shipped GEARS through the artifact API, while retaining the selected registry and unrelated package requests and resolutions [[environments-11](#environments-11)];
-- an equal or newer locked release and a request for a newer minimum version remain unchanged, as do global path and Git requests; a removed global request is not recreated [[environments-11](#environments-11)];
-- stale inputs, a concurrent edit, conflicting retained dependency requirements, colliding public names and a shipped release adding external dependencies cannot leave an invalid upgrade recorded as a current lock, with ordinary resolution remaining the recovery [[environments-11](#environments-11)];
-- a project's older selection remains locked, its state naming the newer shipped release only when the request admits it, until an explicit resolution advances it [[environments-11](#environments-11)];
-- the seeded release's checksum matches the archive the seed packs, a lock with another archive checksum but the same files' digests installs from the seed, and a changed file digest rules out the seed [[environments-11](#environments-11)] [[7]];
-- a built-in release neither the seed nor the registry can serve produces an install failure naming the package and version while the other packages install and the core announces the reloaded configuration [[environments-60](#environments-60)].
+- a locked release the installer leaves out produces an install failure naming the package and version while the other packages install and the core announces the reloaded configuration [[environments-60](#environments-60)].
 
 #### environments-24
 
@@ -265,14 +274,14 @@ When an integration suite, through a real core on a scratch home signed in to tw
 
 - the second's project, its `spex.yaml` naming the second as `space`, resolves at the second's registry with the second's token, its lock recording the second's origin, and installs from it, the local-only project resolves at the first's, and a `space` or `registry` that is no canonical service origin is refused naming it [[6]] [[20]] [[11]] [[26]] [[7]];
 - a lock recording the first's origin for a release the second's registry also holds at that version and checksum, resolved again in the second's project, keeps the first's origin [[6]];
-- a new project paired at the second instance has `space` naming the second in its `spex.yaml`, requesting nothing, and a local-only project requesting the built-in spec package alone, picked there, has `space` naming the second and the built-in spec package locked at the second's origin; one paired at the first, the default, or such a local-only project picked there, has `space` naming the first, and a local-only project has none [[environments-11](#environments-11)] [[11]] [[26]];
+- a new project paired at the second instance has `space` naming the second in its `spex.yaml`, requesting nothing, and a local-only project requesting a registry package, picked there, has `space` naming the second and its locked package's origin unchanged; one paired at the first, the default, or such a local-only project picked there, has `space` naming the first, and a local-only project has none [[environments-11](#environments-11)] [[11]] [[26]];
 - the second's project installs a public release its lock records at the first's origin, which the second's registry lacks, from the first's [[7]]; and on the second home, a local-only project whose lock records a private release at the first's origin installs it through the third instance with its token, the first's registry refusing it without one, and with the third signed out fails naming the spec package [[7]] [[20]];
 - `environment.search` for the second's project lists the second's registry's spec packages and not the first's [[environments-17](#environments-17)];
 - a Git source at the shared Git backend's origin, requested in the second's project, is fetched with the credential the second instance brokers, and its source reads as the second's display name [[21]] [[environments-29](#environments-29)];
 - the orgs asked of the second's registry are read with the second's token [[24]];
 - a publish from the second's project lands at the second's registry and one from the local-only project at the first's, and once the second is signed out, a publish from its project is refused as not signed in there [[environments-10](#environments-10)] [[environments-17](#environments-17)];
 - with the first's registry answering `token_revoked` to the first's tokens, a resolution in the local-only project signs the first instance alone out, the second staying signed in and its project's resolution and install succeeding [[20]];
-- with the first signed out and the global records repository following the second by its remote, a start finding the global environment's `spex.yaml` and `spex.lock` gone writes neither again, the removal standing [[environments-11](#environments-11)];
+- with the first signed out and the global records repository following the second by its remote, a start finding the global environment's `spex.yaml` and `spex.lock` gone requests the default playbooks again at the public registry, `space` naming the second [[environments-11](#environments-11)];
 - the first then forgotten, the global environment, whose own repository was created at the first and now syncs with the second, resolves at the second's registry, its lock recording the second's origin, and a publish from it lands there [[6]] [[environments-10](#environments-10)].
 
 #### environments-66
@@ -314,10 +323,8 @@ When a real core's environment migration moves a project's environment into its 
 [10]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-8 "Spex environments-8"
 [11]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-2 "Spex environments-2"
 [12]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-59 "Spex environments-59"
-[13]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/storage.md#storage-2 "Spex storage-2"
 [14]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-38 "Spex environments-38"
 [15]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-6 "Spex environments-6"
-[16]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-4 "Spex environments-4"
 [17]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-64 "Spex environments-64"
 [18]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-41 "Spex environments-41"
 [19]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-16 "Spex environments-16"
