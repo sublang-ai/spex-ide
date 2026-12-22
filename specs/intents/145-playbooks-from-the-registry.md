@@ -68,13 +68,15 @@ Before task 4, take `main` in as a merge commit of its own, setting the task 4 d
    Follow the deleted upgrade: resolve the added requests alone, put their entries in the standing lock, check public names, and write both files together.
    Ask the registry for the seven side by side, since one request at a time exceeds the ten seconds, and fetch their files into the store before writing.
    Let the tests shorten the limit.
+   On Update, where only a kept package prevents that, give the resolver the replaced requests and no kept releases; at a start, report the package by name.
    Without a current lock, replace the request in what the resolver is given and write both files on success [[environments-99](../packages/environments.md#environments-99)].
    Refuse to continue a conversation whose recorded module the move removed, before its runtime opens, and direct the reader to a new session [[core-service-92](../packages/core-service.md#core-service-92)] [[core-service-77](../packages/core-service.md#core-service-77)].
    Cover the move cases of [[environments-23](../packages/environments.md#environments-23)].
 7. **Say what is missing and keep trying.**
    Repeat an unreachable attempt every 30 seconds [[environments-101](../packages/environments.md#environments-101)].
    It serves environments with no lock or missing files, and never the move.
-   Say that the registry does not hold `sublang/playbooks` and what to do about it, for a resolution and for an installation that leaves it out [[environments-14](../packages/environments.md#environments-14)].
+   Say that the registry does not hold `sublang/playbooks` and what to do about it, for a resolution and for an installation that leaves it out, naming a package that requires it [[environments-14](../packages/environments.md#environments-14)].
+   Add to the state whether a failed installation directs to Update, set it for a withdrawn release too, and show the one Update there [[playbook-library-92](../packages/playbook-library.md#playbook-library-92)] [[playbook-library-94](../packages/playbook-library.md#playbook-library-94)].
    Refuse a session by naming the running installation or its failure [[core-service-2](../packages/core-service.md#core-service-2)].
    Keep the seeded role entries of packages not installed yet from reading as invalid with a Remove act, and state that case in [[playbook-library-2](../packages/playbook-library.md#playbook-library-2)].
    Cover the unreachable, held, missing-package and project cases of [[environments-23](../packages/environments.md#environments-23)] and the journey [[playbook-library-133](../packages/playbook-library.md#playbook-library-133)].
@@ -87,7 +89,7 @@ Before task 4, take `main` in as a merge commit of its own, setting the task 4 d
 9. **Align the guides and smokes, then verify everything.**
    Correct the guides, storage notes and unreleased changelog entries that describe shipped or offline playbooks.
    Make the fresh-install and live smokes and the inspection acceptance wait for the installed playbooks [[release-20](../packages/release.md#release-20)] [[release-22](../packages/release.md#release-22)].
-   Confirm that the published 1.0.0 packages load and run on the installed Playbook, which fixture packages and Playbook's own copies cannot show.
+   Confirm that the published 1.0.0 packages arrive within the move's ten seconds, and load and run on the installed Playbook, which fixture packages and Playbook's own copies cannot show.
    Remove this repository's request last, with the installed CLI's `spex remove sublang/playbooks`, and commit `spex.yaml` and `spex.lock` requesting nothing.
    It comes last because it also uninstalls the copy a session in this checkout may be running, whose next message is then refused.
    Run all of Verification on the final implementation and check each deliverable.

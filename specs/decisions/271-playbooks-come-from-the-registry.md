@@ -33,6 +33,7 @@ Playbook remains a dependency for its engine — the runtime, the Captain, the s
   Beside a current lock, only the seven are resolved and every other package keeps its locked release [[environments-102](../packages/environments.md#environments-102)].
   The files change only once the new releases are on this device, so a registry that fails part way leaves the old package running.
   A start waits ten seconds at most, which suffices because the registry is asked for the seven side by side; a home that has not moved by then keeps running the old package until its next start or Update.
+  Where another installed package prevents that, a start changes nothing and names it, and the reader's Update, which may change that package, replaces the request in resolving the whole environment.
   Without a current lock no playbook of the environment runs, so there is nothing to protect, and whatever resolution comes next replaces the request [[environments-99](../packages/environments.md#environments-99)].
 - **Reset uses a new home's requests** and so needs the registry [[playbook-library-129](../packages/playbook-library.md#playbook-library-129)].
 - **One compatibility rule serves every module.**
@@ -51,7 +52,7 @@ Considered and declined:
 - a Retry control in place of the repeated attempt: the reader would have to find out when the registry answers;
 - moving a home in the background, on the repeated attempt or after a sync: it would end a conversation in use;
 - downloading in the background and moving at the next start: it needs a plan kept between two starts to save a wait of seconds, once;
-- resolving the whole global environment to move it: Update already offers that, and the move must not depend on it;
+- resolving the whole global environment to move it at a start: it can change or fail on an unrelated package, so only the reader's Update does it, and only where the seven alone do not fit;
 - moving a project's request for `sublang/playbooks`: `spex.yaml` there is the project's committed file, so the failure tells the reader to remove the request [[environments-14](../packages/environments.md#environments-14)].
 
 ## Consequences
@@ -61,7 +62,8 @@ Considered and declined:
 - An app upgrade no longer updates playbooks; the reader updates a package as any other.
 - The first start after the upgrade may take up to ten seconds longer, and so does each later one while the registry answers too slowly.
 - A home whose chosen registry lacks one of the seven keeps the installed `sublang/playbooks` and shows why.
-- An app left running moves only at its next start or Update, and so does a home whose old request arrives by a sync.
+- An app left running moves only at its next start or Update, and so does a home whose old request arrives by a sync, whose failed installation offers Update.
+- Where no release of a package goes without `sublang/playbooks` or fits beside the seven, the home keeps the old package until the reader removes or changes that one.
 - Adding or removing a global package before the move also moves the home: the changed requests already stop its playbooks until a resolution succeeds, and none can while they include `sublang/playbooks`.
 - A project requesting `sublang/playbooks` runs it while it is installed, but a new device cannot install it and changing that project's packages fails until the request is removed.
 - An earlier Spex sharing the global records refuses the seven for want of the marker, so every device upgrades together.
