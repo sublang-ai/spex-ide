@@ -371,6 +371,10 @@ export type ConfigState =
       seeded: boolean;
       reseeded?: boolean;
       missingPlayers?: MissingPlayer[];
+      /** Why the global environment offers no playbook and how to
+       * restore the built-in ones, in the home's language, while an
+       * earlier version's global inputs can be reset (environments-9). */
+      globalReset?: string;
       /** Global configuration only (core-service-45): the digest of
        * the file's bytes it was composed from, which a `config.batch`
        * names to say which config its edits were made against. A

@@ -288,6 +288,15 @@ function projectGuidance(error: unknown, cause: string): string {
   return cause;
 }
 
+/** What every surface says while the global environment can be reset
+ * (environments-9, playbook-library-129). */
+function resetExplanation(): string {
+  return i18n._({
+    id: "Your global playbooks were set up by an earlier version of Spex. “Reset to built-in playbooks” on the Playbooks page restores the built-in playbooks and replaces every other global package request.",
+    comment: "Shown on every page and as the reason a session cannot start. Quote the button's label and the Playbooks page's name as the interface shows them.",
+  });
+}
+
 /** Earlier formats have their own way out. In particular, keep the
  * old lock until a replacement resolves (playbook-library-129). */
 function unreadablePhrase(file: "spex.yaml" | "spex.lock", error: unknown): string {
@@ -1052,6 +1061,14 @@ export class EnvironmentManager {
       const lock = inspect("spex.lock", parseLock);
       return earlier ? { requests, lock } : null;
     } catch { return null; }
+  }
+
+  /** The reset explanation while the global environment can be reset,
+   * else null (environments-9). */
+  globalReset(): string | null {
+    const key = this.store.home.own();
+    const root = this.rootOf(key);
+    return root !== null && this.resetVersions(key, root) ? resetExplanation() : null;
   }
 
   /** Prepare exactly the fresh home's pair offline before replacing
@@ -2115,11 +2132,7 @@ export class EnvironmentManager {
     } catch (error) {
       if (strict) {
         const cause = earlierInput(error) ? issuesCause(error) : error instanceof Error ? error.message : String(error);
-        if (earlierInput(error) && this.resetVersions(key, root)) throw new EnvironmentLookupError("invalid_config", i18n._({
-          id: "Global environment: {cause} — In Playbooks, choose “Reset to built-in playbooks”.",
-          comment: "A launch cannot use earlier global inputs. Name the Playbooks surface and its reset button.",
-          values: { cause },
-        }));
+        if (earlierInput(error) && this.resetVersions(key, root)) throw new EnvironmentLookupError("invalid_config", resetExplanation());
         const message = !this.isOwn(key) ? projectGuidance(error, cause)
           : error instanceof StaleLockError ? i18n._({
             id: "{cause} — In Playbooks, choose Update.",
@@ -2225,6 +2238,8 @@ export class EnvironmentManager {
       error = unreadablePhrase("spex.lock", cause);
     }
     if (error && !this.isOwn(key)) error = projectGuidance(refusal, error);
+    const resetAvailable = envRoot !== null && earlierInput(refusal) && this.resetVersions(key, envRoot) !== null;
+    if (resetAvailable) error = resetExplanation();
     const installedNames = lock && envRoot !== null ? installedPackages(envRoot, lock) : new Set<string>();
     const conflicts = clone.conflicts !== null && clone.conflicts.requests === requestsVersion ? clone.conflicts.conflicts : null;
     // Where each provided spec stands under a project's `specs/`, read
@@ -2298,7 +2313,7 @@ export class EnvironmentManager {
       conflicts: conflicts ? this.shownConflicts(conflicts, requests, envGit) : null,
       busy: this.busyOf(key),
       error,
-      ...(envRoot && earlierInput(refusal) && this.resetVersions(key, envRoot) ? { resetAvailable: true } : {}),
+      ...(resetAvailable ? { resetAvailable: true } : {}),
       // Which packages the standing failure's registry refused, as for
       // want of a grant: listed only while that failure is the one shown
       // (environments-14).

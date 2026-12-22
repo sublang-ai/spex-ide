@@ -201,7 +201,7 @@ describe("playbook-library-94: each heading and its rows", () => {
   test("playbook-library-130: the global reset waits while disconnected and becomes enabled once connected", async () => {
     environments[OWN_KEY] = {
       ...environments[OWN_KEY]!,
-      error: "Unsupported spex.lock format 1.",
+      error: "Your global playbooks were set up by an earlier version of Spex.",
       resetAvailable: true,
     };
     seed({ connection: "closed", environments });
@@ -226,7 +226,6 @@ describe("playbook-library-94: each heading and its rows", () => {
     await renderTab();
     expect(projectSection().getByTestId("environment-error").textContent).toBe(refusal);
     expect(projectSection().queryByTestId("environment-reset")).toBeNull();
-    expect(projectSection().queryByTestId("environment-reset-warning")).toBeNull();
     expect(commandMock).not.toHaveBeenCalledWith("environment.reset", expect.anything());
   });
 

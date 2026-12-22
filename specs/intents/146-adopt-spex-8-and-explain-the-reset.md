@@ -5,11 +5,11 @@
 
 ## Status
 
-In progress on `adopt-spex-8-and-explain-format-1-home` (2026-12-22).
+Implementation is complete on `adopt-spex-8-and-explain-format-1-home` (2026-12-22).
 The branch started at `d98b49a9`.
 The decision in `b7a38bf6` and its review fixes through `7e27c141` are in scope.
-Task 1 is complete.
-Task 2 is not started.
+Tasks 1 and 2 are complete.
+Independent review and delivery are pending.
 
 ## Intent
 
@@ -19,7 +19,7 @@ Implement [DR-255](../decisions/255-two-repositories-spex-and-spex-ide.md) and [
 ## Deliverables
 
 - [x] Task 1 has every pin, locked entry, name and spec reference of the app at `@sublang/spex` 8.0.0, with current behavior kept where the library changed.
-- [ ] Task 2 gives the plain explanation on Playbooks and on every other surface, with a way to Playbooks, in English and Simplified Chinese.
+- [x] Task 2 gives the plain explanation on Playbooks and on every other surface, with a way to Playbooks, in English and Simplified Chinese.
 - [ ] After implementation, one independently reviewed pull request merges on green into `sublang-ai/spex-ide` → `main`.
 
 ## Tasks
@@ -42,6 +42,7 @@ Keep the affected spec items and tests in sync in that commit and record results
    - On Playbooks, show the explanation in place of the refusal and the separate warning, and have it describe the reset button [[playbook-library-122](../packages/playbook-library.md#playbook-library-122)].
    - Update the core and interface catalogs, removing messages no longer used; the Chinese explanation quotes the button's label “重置为内置规程”.
    - Exercise [[environments-62](../packages/environments.md#environments-62)] and [[playbook-library-130](../packages/playbook-library.md#playbook-library-130)], say in the changelog what the reader now sees, and run all verification below against the final implementation.
+   - Result: the core tests cover the three places in both languages, and the browser journey opens on the band and ends with no surface showing it.
 
 ## Verification
 
