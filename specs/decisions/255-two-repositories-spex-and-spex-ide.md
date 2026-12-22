@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted (2026-12-05); revised (2026-12-18).
+Accepted (2026-12-05); revised (2026-12-22).
 Amends [DR-002](002-desktop-app-architecture.md), [DR-040](040-source-only-app-releases.md), [DR-096](096-the-app-supplies-the-scaffold.md), [DR-165](165-one-package-manager-hosted-by-the-cli-and-the-app.md), [DR-167](167-the-compiler-shares-the-apps-engine.md), [DR-185](185-the-suites-a-change-reaches.md), [DR-199](199-release-gated-full-validation.md), [DR-220](220-tags-own-release-versions.md), [DR-253](253-a-test-file-that-outlives-its-tests-fails-by-name.md).
 
 ## Context
@@ -82,9 +82,9 @@ The division is the package line: `spex` keeps the published `@sublang/spex` pac
 - The CLI gains prereleases: a `cli-vX.Y.Z-beta.N` tag publishes to npm under the `next` tag, never `latest`, and as a GitHub pre-release.
   A stable release's notes list the changes since the stable release before it, whatever prereleases lie between.
 - `spex-ide` adopts a CLI release by a pull request that changes its range and lock and moves its spec references to that release's tag, whose checks find every item they name there.
-- A CLI release that breaks the executable or an export is published first as a prerelease.
-  `spex-ide` adopts that on a pull request that passes the app's full validation because the selected pull-request checks omit macOS journeys and packaged desktop acceptance.
-  The stable tag then names the commit that prerelease named.
+- A CLI release that breaks the executable or an export takes a new major version.
+  A prerelease before it is optional, and the stable tag may name a later commit than the prerelease did.
+- `spex-ide` adopts a breaking prerelease on a pull request that passes the app's full validation because the selected pull-request checks omit macOS journeys and packaged desktop acceptance.
 - A stable app release locks a stable CLI release; a beta app release may lock a prerelease.
 - For work on both at once, `spex-ide` installs a tarball packed from a `spex` checkout without saving it.
 
