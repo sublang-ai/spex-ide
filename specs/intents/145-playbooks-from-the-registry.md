@@ -7,8 +7,8 @@
 
 Planned on `rsi/base-registry-playbooks` (2026-12-22), which started at `d98b49a9`.
 The decision in `f63adbad`, its review fixes through `4d44f594` and its correction as [DR-271](../decisions/271-playbooks-come-from-the-registry.md) are in scope.
-Tasks 1–3 and the merge of `main` through `252c1f54` are complete.
-Tasks 4–9 are open; task 4 has an uncommitted draft in the checkout.
+Tasks 1–4 and the merge of `main` through `252c1f54` are complete.
+Tasks 5–9 are open.
 The seven packages are published at 1.0.0.
 Work stays local: no push or pull request.
 No issue is related.
@@ -201,3 +201,19 @@ On Node 25.8.0, with the matching build, the draft of task 4 set aside and the g
 - In `packages/core`, `scripts/run-tests.cjs` ran the 39 test files that use the library, its stand-in registry or the default playbooks: of 768 tests 761 passed and 6 for Windows were skipped. `space-118` passed its time limit while the machine was loaded, and passed with its whole file when run again alone.
 - `npm test -w apps/server` passed all 15 tests, and the desktop suite its 26 outside `compiler-runtime`, which is left to CI.
 - The 21 journeys of `first-run`, `library`, `playbooks-surface`, `playbook-reset`, `publish`, `independent-registry`, `known-package`, `provides` and `playbook-creation` passed.
+
+### Task 4 results
+
+The core now makes the global environment, collects the store and admits clients, and then resolves and installs every environment side by side.
+A registry that holds its answer delays neither the start nor another environment, and a stop ends the request, writing nothing.
+A start announces an environment again only where it changed it.
+The upgrade of the shipped package, which task 5 deletes, still finishes before clients are admitted, after the store is collected.
+
+On Node 25.8.0, with the matching build and the guard loaded:
+
+- `npm run prepush` passed, and lint reported only the existing `core-service-41` warning.
+- With every installation at start delayed by 2.5 seconds, to expose a test that relies on it, `packages/core` passed 1,113 tests outside `space-lfs` and skipped 12. The 11 failures of `space-lfs` are those of task 3, for want of `git-lfs`, and are left to CI.
+- On the final build, `environments`, `store-removal`, `shutdown` and `platform` passed all 71 integration tests.
+- With installation delayed, a probe found a fresh home's packages not yet installed when clients were admitted, and an upgraded home's already installed.
+- `npm test -w apps/server` passed all 15 tests, the desktop suite its 26 outside `compiler-runtime`, which is left to CI, and the `source-launch`, `smoke` and `ci-workflow` tests all 33.
+- The 21 journeys of `first-run`, `library`, `playbooks-surface`, `playbook-reset`, `dispatch`, `known-package`, `provides` and `personal-space` passed.

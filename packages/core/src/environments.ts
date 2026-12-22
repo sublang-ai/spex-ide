@@ -250,8 +250,9 @@ export interface SettleProgress {
 }
 
 /** What one settle does: resolve where needed, or always, then install
- * and export. */
-type SettleMode = "auto" | "resolve" | "install";
+ * and export. The one at start is as needed too, and announces a change
+ * only where it made one, the configuration being read already. */
+type SettleMode = "start" | "auto" | "resolve" | "install";
 
 /** An environment's Git sources as the core fetches and shows them
  * (environments-13, environments-29), by the environment's instance. */
@@ -598,7 +599,8 @@ export class EnvironmentManager {
   private readonly clones = new Map<string, CloneState>();
   /** Every operation running, for stop to wait on. */
   private readonly operations = new Set<Promise<void>>();
-  private stopped = false;
+  private readonly stopping = new AbortController();
+  private get stopped(): boolean { return this.stopping.signal.aborted; }
 
   constructor(private readonly options: EnvironmentManagerOptions) {
     this.contentStore = new ContentStore(options.store.dir);
@@ -872,6 +874,12 @@ export class EnvironmentManager {
     return canonicalOrigin(placed);
   }
 
+  /** The library's client sets no time limit, so a stop ends every read
+   * a registry is holding; an upload is left to finish within the stop's
+   * bound (core-service-39). */
+  private readonly fetch: typeof fetch = (input, init) =>
+    (this.options.fetch ?? fetch)(input, init?.method === "PUT" ? init : { ...init, signal: init?.signal ? AbortSignal.any([this.stopping.signal, init.signal]) : this.stopping.signal });
+
   /** The package registry: one client per origin for the run, each
    * using registry authority and composed with the built-in spec package
    * this device serves offline (environments-11, environments-12). */
@@ -882,7 +890,7 @@ export class EnvironmentManager {
       const remote = new RegistryClient({
         url: at,
         token: () => this.tokenAt(at),
-        ...(this.options.fetch ? { fetch: this.options.fetch } : {}),
+        fetch: this.fetch,
       });
       registry = { origin: at, remote, source: compositeRegistry(this.builtinSource(), remote) };
       this.registries.set(at, registry);
@@ -1188,46 +1196,59 @@ export class EnvironmentManager {
     });
   }
 
-  /** At start: seed the built-in spec package into the store, so it
-   * installs offline, advance the global registry request to this app's
-   * newer release without changing unrelated package selections, move
-   * every project's environment its clone still holds into its working
-   * folder (storage-24), make the global environment where the home holds
-   * none, then resolve where no lock stands, install and export every
-   * environment, and collect the store. The global environment requests
-   * the built-in spec package once, when the home is made, and never
-   * again once it stands, so a removal stands; a project's working folder
-   * holding no `spex.yaml` holds no environment until its pairing writes
-   * one (environments-11, storage-6). */
-  async startup(): Promise<void> {
+  /** At start, before the core admits clients: seed the built-in spec
+   * package into the store, so it installs offline, move every project's
+   * environment its clone still holds into its working folder
+   * (storage-24), make the global environment where the home holds none,
+   * collect the store over the locks then standing, and advance the
+   * built-in spec package to this app's release, so that no conversation
+   * of a client's loses the tree it runs from. The global environment
+   * requests the built-in spec package once, when the home is
+   * made, and never again once it stands, so a removal stands; a
+   * project's working folder holding no `spex.yaml` holds no environment
+   * until its pairing writes one (environments-11, storage-6). */
+  async prepare(): Promise<void> {
     if (this.options.builtin) {
       try { await seedBuiltinPackage(this.contentStore, this.cacheDir, this.options.builtin); }
       catch (error) { console.error(`spex: the built-in spec package was not seeded: ${error instanceof Error ? error.message : String(error)}`); }
     }
     this.migrate(null);
-    for (const repository of this.store.listRepositories()) {
-      if (this.migrationBlocked.has(repository.key)) continue;
-      const root = this.rootOf(repository.key);
-      let builtinError: unknown;
-      if (this.isOwn(repository.key) && root !== null) {
-        try {
-          this.prepareGlobal(root, repository.key);
-          await this.advanceGlobalBuiltin(root, repository.key);
-        } catch (error) { builtinError = error; }
-      }
-      await this.settle(repository.key, "auto", false);
-      if (builtinError !== undefined) {
-        this.cloneState(repository.key).unresolved = {
-          requests: fileVersion(join(root!, "spex.yaml")), lock: fileVersion(join(root!, "spex.lock")),
-          conflicts: null, error: failurePhrase("resolve", builtinError), refused: null,
-        };
-        this.announce(repository.key);
-      }
+    const own = this.store.home.own();
+    const root = this.rootOf(own);
+    if (root !== null && !this.migrationBlocked.has(own)) {
+      try { this.prepareGlobal(root, own); }
+      catch (error) { this.builtinFailed(own, root, error); }
     }
     // Collecting the store is garbage collection: its failure is
     // reported and never fails the start (environments-52).
     try { this.collect(); }
     catch (error) { console.error(`spex: the store was not collected: ${error instanceof Error ? error.message : String(error)}`); }
+    if (root !== null && !this.migrationBlocked.has(own)) {
+      const lock = fileVersion(join(root, "spex.lock"));
+      try { await this.advanceGlobalBuiltin(root, own); }
+      catch (error) { this.builtinFailed(own, root, error); }
+      if (fileVersion(join(root, "spex.lock")) !== lock) await this.settle(own, "start", false);
+    }
+  }
+
+  /** At start, once the core admits clients: settle every environment
+   * side by side, so one whose registry fails or holds its answer delays
+   * neither the start nor another (environments-60). Each reports
+   * through its state. */
+  startup(): void {
+    for (const { key } of this.store.listRepositories()) {
+      this.settle(key, "start", false).catch((error: unknown) => {
+        console.error(`spex: the environment of ${key} was not installed at start: ${error instanceof Error ? error.message : String(error)}`);
+      });
+    }
+  }
+
+  private builtinFailed(key: string, root: string, error: unknown): void {
+    this.cloneState(key).unresolved = {
+      requests: fileVersion(join(root, "spex.yaml")), lock: fileVersion(join(root, "spex.lock")),
+      conflicts: null, error: failurePhrase("resolve", error), refused: null,
+    };
+    this.announce(key);
   }
 
   /** The environment migration (storage-24) over every spex repository
@@ -1363,6 +1384,12 @@ export class EnvironmentManager {
     if (strict) throw conflictError(error);
   }
 
+  /** A stop ended the request an operation waited on: no failure of the
+   * environment's, and a strict caller is told (environments-35). */
+  private interrupted(strict: boolean): void {
+    if (strict) throw stoppingError();
+  }
+
   /** The input file an operation read that no longer holds the bytes it
    * read, if any: a failure met meanwhile is obsolete, never recorded
    * over what a later operation left (environments-5, environments-7). */
@@ -1418,7 +1445,7 @@ export class EnvironmentManager {
     envGit = this.gitOf(key, read?.requests ?? null);
     const target = environmentRegistry(read?.requests ?? null, { origin: this.store.home.defaultInstance().origin, instances: this.store.home.instances() });
     const registry = this.registryAt(target.origin).source;
-    const needsResolve = mode === "resolve" || (mode === "auto" && lock === null && read !== null);
+    const needsResolve = mode === "resolve" || (mode !== "install" && lock === null && read !== null);
     if (needsResolve && read !== null) {
       step("resolving");
       // A version index the registry refused reads as no version; the
@@ -1434,6 +1461,7 @@ export class EnvironmentManager {
           ...(locked ? { previous: locked.lock } : {}),
         });
       } catch (error) {
+        if (this.stopped) return this.interrupted(strict);
         const phrase = await this.failure("resolve", error, envGit, read.requests, target.origin);
         const changed = this.changedSince(requestsPath, read.version, lockPath, lockVersion);
         if (changed) return this.overtaken(changed, strict);
@@ -1476,6 +1504,7 @@ export class EnvironmentManager {
     state.usedLock = lockVersion;
     step("installing");
     let obsolete: VersionConflictError | null = null;
+    let altered = mode !== "start" || needsResolve;
     try {
       const report = await install({
         root,
@@ -1494,6 +1523,7 @@ export class EnvironmentManager {
         engine: installEngine(this.options.modulePaths),
       });
       if (progress && report.installed.length > 0) progress.installed = true;
+      altered ||= !report.unchanged;
       // A module kept carrying the engine it was bundled with runs on
       // that engine, not the app's: the install says so and goes on
       // (playbook-library-46).
@@ -1542,6 +1572,7 @@ export class EnvironmentManager {
       // The stale lock's refusal above is the strict caller's reply alone.
       if (error instanceof CoreError) throw error;
       if (error instanceof VersionConflictError) return this.overtaken(error, strict);
+      if (this.stopped) return this.interrupted(strict);
       const phrase = await this.failure("install", error, envGit, read?.requests, target.origin);
       const changed = this.changedSince(requestsPath, read?.version ?? null, lockPath, lockVersion);
       if (changed) return this.overtaken(changed, strict);
@@ -1550,7 +1581,7 @@ export class EnvironmentManager {
       if (strict) throw new CoreError("invalid_request", state.error);
       return;
     }
-    this.options.changed?.(key);
+    if (altered) this.options.changed?.(key);
     if (obsolete) this.overtaken(obsolete, strict);
     else if (strict && state.error) throw new CoreError("invalid_request", state.error);
   }
@@ -2037,6 +2068,7 @@ export class EnvironmentManager {
       try {
         await target.remote.checkPublishOrg(publicationName);
       } catch (error) {
+        if (this.stopped) throw stoppingError();
         throw new CoreError("invalid_request", this.publishFailure(error, target.origin, publicationName, manifest.version));
       }
     }
@@ -2343,9 +2375,10 @@ export class EnvironmentManager {
     };
   }
 
-  /** Every operation still running ends; nothing is broadcast after. */
+  /** Every operation still running ends, a registry's held answer waited
+   * on no longer; nothing is broadcast after. */
   async stop(): Promise<void> {
-    this.stopped = true;
+    this.stopping.abort();
     await Promise.allSettled([...this.operations]);
   }
 }

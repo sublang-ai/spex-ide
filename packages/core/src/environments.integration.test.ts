@@ -31,6 +31,7 @@ import { fileCredentialStore } from "@sublang/spex/git-host";
 import { builtinPackage } from "./builtins.js";
 import type { Command, CommandResults, EnvironmentState, ServerMessage } from "./protocol.js";
 import { publishDefaultPlaybooks, startCoreWithPlaybooks } from "./testing/default-playbooks.js";
+import { environmentsSettled } from "./testing/environments-settled.js";
 import { installedSpexBin } from "./testing/installed-spex.js";
 import { authoringScript } from "./testing/authoring.js";
 import { fakeAdapterImports, type FakeScript } from "./testing/fake-adapter.js";
@@ -243,6 +244,7 @@ async function startCore(dir: string, options: {
     ...(options.realShell ? {} : { captainFactory: async () => captain }),
     ...options.extra,
   });
+  await environmentsSettled(service);
   const client = new Client(service.port(), options.hostUrl === UNREACHABLE ? undefined : options.hostUrl);
   await client.open();
   if (!options.playbooks && !hadOwnRequests && options.hostUrl !== UNREACHABLE) {

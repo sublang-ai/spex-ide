@@ -1344,10 +1344,11 @@ export class CoreService {
     // An apply a crash interrupted is repaired from its marker before the
     // clone reopens (space-31); a failure stands as a blocking issue.
     await service.space.repairAtStartup();
-    // The built-in spec package is seeded and every environment installed
-    // and exported before the config composes from them (environments-11,
-    // environments-9).
-    await service.environments.startup();
+    // The global environment is made, the store collected and the
+    // built-in spec package advanced before any client is admitted; the
+    // config then composes from the environments as they stand installed
+    // (environments-11, environments-52, environments-9).
+    await service.environments.prepare();
     await service.reloadConfig();
     await service.store.initializeSessions();
     await service.syncForeignSessions();
@@ -1365,6 +1366,9 @@ export class CoreService {
     service.watches.update();
     await service.listen(options.port ?? 0);
     service.started = true;
+    // Installing waits for a registry, which no start does
+    // (environments-60): each environment reports as it settles.
+    service.environments.startup();
     return service;
     } catch (error) {
       await service.stop();
@@ -1578,7 +1582,8 @@ export class CoreService {
       this.replayTails.stop();
       // A Space transport in flight is stopped; a local step finishes.
       await bound.within(this.space.stop());
-      // An environment's resolve or install finishes; nothing new starts.
+      // A request a registry holds is ended; an environment's local step
+      // finishes, and nothing new starts.
       await bound.within(this.environments.stop());
       await bound.within(this.registry.stop());
       await bound.within(this.sessionScans.settled());
