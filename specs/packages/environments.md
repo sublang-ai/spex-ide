@@ -130,8 +130,9 @@ When a client sends `environment.get` for a spex repository, the core shall repo
 - Report omissions from the last placement for the current root [[10]], including placement without a working folder where this device has none.
 - Name each skill kept out by the reader’s folder with its agent folder [[19]], and each package with a missing entry.
 - Report lock staleness and the latest operation still running, following a moved clone to its new address through completion.
-- Show the last resolution failure until a later resolution succeeds, and the last installation failure until a later installation succeeds, ignoring overtaken operations [[6]] [[7]].
-- For each failure, identify registry packages refused as not found, unauthenticated or forbidden [[20]].
+- Show the last resolution failure until a later resolution succeeds or, one of the two files having changed since, `spex.lock` answers the current requests, as one another computer resolved does once synced, and the last installation failure until a later installation succeeds, ignoring overtaken operations [[6]] [[7]].
+- Report the last publication failure apart from both, until a later publication or installation succeeds [[environments-10](#environments-10)].
+- For each resolution or installation failure, identify registry packages refused as not found, unauthenticated or forbidden [[20]].
 - Show a conflict only while `spex.yaml` holds the bytes read by that resolution.
 - For a project, report both files as committed with the code if both are in `HEAD`, device-only otherwise, or unknown without a working folder [[9]].
 
@@ -261,6 +262,7 @@ When an integration suite drives the environment commands over the protocol, it 
 - with a resolution held at the registry, a second request is admitted and written beside the first, the final lock resolves both, the state reads busy until the last operation ends, and the overtaken resolution, once released after the second installed both, writes no lock and records no failure, the state reading both installed with no error [[environments-15](#environments-15)] [[6]] [[environments-14](#environments-14)];
 - with `environment.resolve` held at the registry and `spex.lock` rewritten by hand, `spex.yaml` unchanged, the rewritten lock stands and no failure is recorded, while a resolution the Add path awaits, held and overtaken the same way, is refused `conflict` naming `spex.lock` [[6]];
 - a resolution held at the registry while `spex.yaml` changes, and failing there once released after a later resolution succeeded, records no failure, the later outcome standing; and one finding no solution once released after a later request's resolution failed leaves that later failure standing [[6]];
+- with the registry unavailable, an `environment.resolve` failing beside a current lock and an `environment.install` failing after it stand as two failures, a later installation ending its own alone and a later resolution the first, while a failed resolution of changed requests ends once `spex.lock` is replaced by one answering them, with no operation run [[environments-14](#environments-14)];
 - an environment whose lock and installed files are removed, sent `environment.resolve`, resolves from its current files and installs again [[6]];
 - an operation held while its clone is renamed and the store and environment follow the move reads busy at the new address, and its end is announced there with busy cleared and no failure recorded, nothing written at the old [[environments-14](#environments-14)] [[6]];
 - once the core stops, a request and an install awaited by the Add path are refused `aborted` with `spex.yaml` unchanged [[environments-15](#environments-15)];

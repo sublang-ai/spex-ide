@@ -414,7 +414,14 @@ export interface EnvironmentState {
   /** Resolution failed: the requirements in conflict, by package; null otherwise. */
   conflicts: { name: string; requirements: { by: string; requirement: string }[] }[] | null;
   busy: "resolving" | "installing" | "publishing" | null;
-  /** The last operation's failure, phrased for the reader; null when none. */
+  /** The last resolution's failure, phrased for the reader, standing
+   * until a resolution succeeds or a synced lock answers the requests;
+   * `refused` as below. Absent when none, and where the conflicts say it
+   * all (environments-14). */
+  unresolved?: { error: string; refused?: string[] };
+  /** The input files' refusal while they cannot be read, else the last
+   * installation's failure until one succeeds, phrased for the reader;
+   * null when none. */
   error: string | null;
   /** Only the global environment refused for earlier inputs can be reset. */
   resetAvailable?: boolean;
@@ -422,6 +429,8 @@ export interface EnvironmentState {
    * not found, unauthenticated or forbidden, as for want of a grant
    * (environments-12) — present only while that failure stands. */
   refused?: string[];
+  /** The last publication's failure, phrased for the reader. */
+  publishError?: string;
   /** The last publish from this spex repository's working folder that
    * succeeded: what the registry now holds and its page there
    * (playbook-library-93). */

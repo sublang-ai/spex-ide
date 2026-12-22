@@ -380,13 +380,13 @@ describe("playbook-library-94: each heading and its rows", () => {
     expect(within(row).getByTestId("env-installed-private/notes").textContent).toBe("Not installed");
     expect(within(row).queryByTestId("env-signin-private/notes")).toBeNull();
     // A refusal listing another package leaves this one Not installed.
-    update(PROJECT_ID, { ...environments[PROJECT_ID]!, error: "acme/other is not shared with you at Spex Example — ask its owner", refused: ["acme/other"] });
+    update(PROJECT_ID, { ...environments[PROJECT_ID]!, unresolved: { error: "acme/other is not shared with you at Spex Example — ask its owner", refused: ["acme/other"] } });
     expect(within(row).getByTestId("env-installed-private/notes").textContent).toBe("Not installed");
     expect(within(row).queryByTestId("env-signin-private/notes")).toBeNull();
 
     // [playbook-library-92] the state lists it among the packages the
     // registry refused for want of a grant: Not installed · private.
-    update(PROJECT_ID, { ...environments[PROJECT_ID]!, error: "private/notes is not shared with you at Spex Example — ask its owner", refused: ["private/notes"] });
+    update(PROJECT_ID, { ...environments[PROJECT_ID]!, unresolved: { error: "private/notes is not shared with you at Spex Example — ask its owner", refused: ["private/notes"] } });
     expect(within(row).getByTestId("env-installed-private/notes").textContent).toBe("Not installed · private");
     const signIn = within(row).getByTestId("env-signin-private/notes");
     expect(signIn.textContent).toBe("Sign in");
@@ -394,7 +394,7 @@ describe("playbook-library-94: each heading and its rows", () => {
     fireEvent.click(signIn);
     await vi.waitFor(() => expect(commandMock).toHaveBeenCalledWith("registry.signin.start", { origin: REGISTRY }));
     // The failure still shows its cause in place.
-    expect(projectSection().getByTestId("environment-error").textContent).toContain("not shared with you at Spex Example");
+    expect(projectSection().getByTestId("environment-unresolved").textContent).toContain("not shared with you at Spex Example");
   });
 
   test("Git source tooltips use the display summary through live state updates", async () => {
@@ -1434,6 +1434,40 @@ describe("playbook-library-94: nothing waits on the core's other work", () => {
     expect(projectSection().getByTestId("environment-error").textContent).toBe("acme/labels 0.4.0: a file's digest does not match the lock");
     expect((projectSection().getByTestId("add-open") as HTMLButtonElement).disabled).toBe(false);
   });
+
+  test("a failed resolution carries Update where no chip does, above the rows and beside a failed installation, which carries none", async () => {
+    const reason = "acme/triage: Spex Example could not be reached — check the connection, then Retry";
+    const failure = "acme/labels 0.4.0: a file's digest does not match the lock";
+    await renderTab();
+    const current = { ...environments[PROJECT_ID]!, stale: null, conflicts: null, error: null };
+
+    // Beside a current lock, and with no lock.
+    for (const state of [current, { ...current, packages: [] }]) {
+      update(PROJECT_ID, { ...state, unresolved: { error: reason } });
+      const alert = projectSection().getByTestId("environment-unresolved");
+      expect(alert.textContent).toBe(reason);
+      expect(projectSection().queryByTestId("environment-empty")).toBeNull();
+      const button = within(alert.parentElement!).getByTestId("environment-update");
+      expect(button.compareDocumentPosition(projectSection().getByTestId("environment-packages")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      commandMock.mockClear();
+      fireEvent.click(button);
+      await vi.waitFor(() => expect(commandMock).toHaveBeenCalledWith("environment.resolve", { repository: PROJECT_ID }));
+      await vi.waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+    }
+
+    // Both failures stand; the chip, once there, carries the one Update.
+    update(PROJECT_ID, { ...current, unresolved: { error: reason }, error: failure });
+    expect(projectSection().getByTestId("environment-error").textContent).toBe(failure);
+    expect(projectSection().getAllByTestId("environment-update")).toHaveLength(1);
+    update(PROJECT_ID, { ...current, stale: ["spex.yaml changed"], unresolved: { error: reason } });
+    expect(projectSection().getAllByTestId("environment-update")).toHaveLength(1);
+    expect(within(projectSection().getByTestId("environment-unresolved").parentElement!).queryByTestId("environment-update")).toBeNull();
+
+    // An installation's failure alone offers no Update.
+    update(PROJECT_ID, { ...current, error: failure });
+    expect(projectSection().getByTestId("environment-error").textContent).toBe(failure);
+    expect(projectSection().queryByTestId("environment-update")).toBeNull();
+  });
 });
 
 describe("playbook-library-119: each heading's registry and the account there", () => {
@@ -1651,7 +1685,7 @@ describe("playbook-library-113: Publish a folder package from its row", () => {
       expect(row().getByTestId("publish-button").textContent).toBe("Publishing…");
       expect(row().queryByTestId("publish-done")).toBeNull();
       expect(row().queryByTestId("publish-error")).toBeNull();
-      update(PROJECT_ID, (state = { ...state, busy: null, error: refusal }));
+      update(PROJECT_ID, (state = { ...state, busy: null, publishError: refusal }));
       expect(row().getByTestId("publish-error").textContent).toBe(refusal);
       expect(row().queryByTestId("publish-done")).toBeNull();
     }
@@ -1666,7 +1700,7 @@ describe("playbook-library-113: Publish a folder package from its row", () => {
         : base(type, params));
     await confirm(other);
     expect(commandMock).toHaveBeenCalledWith("environment.publish", { repository: PROJECT_ID, name: other }, { timeoutMs: 35_000 });
-    update(PROJECT_ID, { ...state, error: null, published: { ...receipt, name: other, url: `${REGISTRY}/${other}` } });
+    update(PROJECT_ID, { ...state, publishError: undefined, published: { ...receipt, name: other, url: `${REGISTRY}/${other}` } });
     expect(otherRow.getByTestId("publish-done").textContent).toBe("Published 1.2.3");
     expect(otherRow.getByTestId("publish-link").getAttribute("href")).toBe(`${REGISTRY}/${other}`);
     expect(row().queryByTestId("publish-done")).toBeNull();

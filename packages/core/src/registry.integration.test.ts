@@ -144,12 +144,12 @@ test("core-service-144: a standalone core signed into a private Space installs c
   const publicInstall = await home.client.expectOk("environment.request", { repository: own, name: "public/guide", request: { kind: "registry", version: "^1.0.0" }, wait: true });assert.ok(publicInstall);
   const denied = await home.client.command("environment.request", { repository: own, name: "private/guide", request: { kind: "registry", version: "^1.0.0" }, wait: true });assert.equal(denied.ok, false);
   // [core-service-145] the registry by its descriptor's display name, with what to do.
-  assert.equal((await home.client.expectOk("environment.get", { repository: own })).error, "private/guide is private or not at Public registry — Sign in to Public registry");
+  assert.equal((await home.client.expectOk("environment.get", { repository: own })).unresolved?.error, "private/guide is private or not at Public registry — Sign in to Public registry");
   assert.equal(await fileCredentialStore(home.dataDir, PUBLIC_REGISTRY_ORIGIN, "registry").read(), null);
   await registrySignIn(home, PUBLIC_REGISTRY_ORIGIN, publicHost);
   forbid = true;
   assert.equal((await home.client.command("environment.resolve", { repository: own, wait: true })).ok, false);
-  assert.equal((await home.client.expectOk("environment.get", { repository: own })).error, "private/guide is not shared with you at Public registry — ask its owner");
+  assert.equal((await home.client.expectOk("environment.get", { repository: own })).unresolved?.error, "private/guide is not shared with you at Public registry — ask its owner");
   forbid = false;
   const allowed = await home.client.expectOk("environment.resolve", { repository: own, wait: true });assert.ok(allowed);
   const installed = await home.client.expectOk("environment.get", { repository: own });assert.ok(installed.packages.find((p) => p.name === "private/guide")?.installed);

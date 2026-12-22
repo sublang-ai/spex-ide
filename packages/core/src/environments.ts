@@ -216,14 +216,21 @@ interface CloneState {
    * and versions it read, and fail where the clone moved. */
   key: string;
   running: Set<Operation>;
-  /** The last resolution that found no solution, with the version of
-   * `spex.yaml` it read: shown while the file still stands at it. */
-  conflicts: { requests: FileVersion; conflicts: Conflict[] } | null;
+  /** The last failed resolution, with the versions of `spex.yaml` and
+   * `spex.lock` it read: it stands until a resolution succeeds, or
+   * until either file changed since and the lock answers the requests
+   * (environments-14). `conflicts` is what one finding no solution
+   * found, shown while `spex.yaml` still stands as read. */
+  unresolved: { requests: FileVersion; lock: FileVersion; conflicts: Conflict[] | null; error: string | null; refused: string[] | null } | null;
+  /** The last installation's failure, or the unfinished migration's. */
   error: string | null;
   /** The registry packages the failure in `error` found its registry
    * refusing, as for want of a grant (environments-14); null with any
    * other failure, and with none. */
   refused: string[] | null;
+  /** The last publication's failure, until one or an installation
+   * succeeds. */
+  publishError: string | null;
   published?: { name: string; version: string; url: string };
   /** The version of `spex.lock` the last install, by any operation,
    * was attempted from (environments-26), so a use's read installs only
@@ -899,7 +906,7 @@ export class EnvironmentManager {
   private cloneState(key: string): CloneState {
     let state = this.clones.get(key);
     if (!state) {
-      state = { key, running: new Set(), conflicts: null, error: null, refused: null, unexported: null };
+      state = { key, running: new Set(), unresolved: null, error: null, refused: null, publishError: null, unexported: null };
       this.clones.set(key, state);
     }
     return state;
@@ -1191,9 +1198,10 @@ export class EnvironmentManager {
       }
       await this.settle(repository.key, "auto", false);
       if (builtinError !== undefined) {
-        const state = this.cloneState(repository.key);
-        state.error = failurePhrase("resolve", builtinError);
-        state.refused = null;
+        this.cloneState(repository.key).unresolved = {
+          requests: fileVersion(join(root!, "spex.yaml")), lock: fileVersion(join(root!, "spex.lock")),
+          conflicts: null, error: failurePhrase("resolve", builtinError), refused: null,
+        };
         this.announce(repository.key);
       }
     }
@@ -1372,10 +1380,10 @@ export class EnvironmentManager {
       reading = "spex.lock";
       locked = readLockAt(lockPath);
     } catch (error) {
-      state.error = unreadablePhrase(reading, error);
-      state.refused = null;
+      // The state reads the files itself and reports the refusal while
+      // it holds.
       this.announce(state.key);
-      if (strict) throw new CoreError("invalid_request", state.error);
+      if (strict) throw new CoreError("invalid_request", unreadablePhrase(reading, error));
       return;
     }
     // No requests and no lock: nothing to install, and no exports to keep;
@@ -1410,21 +1418,19 @@ export class EnvironmentManager {
         const phrase = await this.failure("resolve", error, envGit, read.requests, target.origin);
         const changed = this.changedSince(requestsPath, read.version, lockPath, lockVersion);
         if (changed) return this.overtaken(changed, strict);
-        state.error = phrase;
-        state.refused = refusedBy(error);
-        if (strict) throw new CoreError("invalid_request", state.error);
+        state.unresolved = { requests: read.version, lock: lockVersion, conflicts: null, error: phrase, refused: refusedBy(error) };
+        if (strict) throw new CoreError("invalid_request", phrase);
         return;
       }
       if (!result.ok) {
         // A no-solution found for files changed since is no outcome.
         const changed = this.changedSince(requestsPath, read.version, lockPath, lockVersion);
         if (changed) return this.overtaken(changed, strict);
-        state.conflicts = { requests: read.version, conflicts: result.conflicts };
-        state.error = (await this.signedInAtRegistry(target.origin)) === false
+        const hint = (await this.signedInAtRegistry(target.origin)) === false
           ? i18n._({ id: "Sign in to {registry} to see private versions", comment: "No version fits every package while signed out at the registry, whose private versions Spex cannot see; {registry} is its display name", values: { registry: this.registryName(target.origin) } })
           : null;
         const refused = result.conflicts.map((conflict) => conflict.name).filter((name) => unread.has(name));
-        state.refused = state.error !== null && refused.length > 0 ? refused : null;
+        state.unresolved = { requests: read.version, lock: lockVersion, conflicts: result.conflicts, error: hint, refused: hint !== null && refused.length > 0 ? refused : null };
         if (strict) throw new CoreError("invalid_request", this.conflictPhrase(this.shownConflicts(result.conflicts, read.requests, envGit)));
         return;
       }
@@ -1435,13 +1441,13 @@ export class EnvironmentManager {
         lockVersion = sha256(await writeLock(lockPath, result.lock, lockVersion));
       } catch (error) {
         if (error instanceof VersionConflictError) return this.overtaken(error, strict);
-        state.error = await this.failure("resolve", error, envGit, read.requests, target.origin);
-        state.refused = null;
-        if (strict) throw new CoreError("invalid_request", state.error);
+        const phrase = await this.failure("resolve", error, envGit, read.requests, target.origin);
+        state.unresolved = { requests: read.version, lock: lockVersion, conflicts: null, error: phrase, refused: null };
+        if (strict) throw new CoreError("invalid_request", phrase);
         return;
       }
       if (progress) progress.lockWritten = true;
-      if (!this.changedSince(requestsPath, read.version, lockPath, lockVersion)) state.conflicts = null;
+      if (!this.changedSince(requestsPath, read.version, lockPath, lockVersion)) state.unresolved = null;
       lock = result.lock;
     }
     if (lock === null) return;
@@ -1480,8 +1486,6 @@ export class EnvironmentManager {
         // A stale report on files changed since is no outcome either.
         const changed = this.changedSince(requestsPath, read?.version ?? null, lockPath, lockVersion);
         if (changed) return this.overtaken(changed, strict);
-        state.error = null;
-        state.refused = null;
         if (strict) {
           let current: string | null = null;
           try { current = readRequestsAt(requestsPath)?.text ?? null; } catch { /* unreadable reads as changed */ }
@@ -1513,6 +1517,7 @@ export class EnvironmentManager {
           values: { releases: listed(report.left.map((name) => `${name} ${resolutionVersion(lock.packages[name]!)}`)) },
         }) : null;
         state.refused = null;
+        state.publishError = null;
       }
     } catch (error) {
       // The stale lock's refusal above is the strict caller's reply alone.
@@ -2028,13 +2033,11 @@ export class EnvironmentManager {
         await target.source.publish(publicationName, manifest.version, prepared.archive);
         const receipt: PublishedPackage = { instance: preview.instance, name: publicationName, version: manifest.version, url: `${target.origin}/${publicationName}` };
         state.published = { name: receipt.name, version: receipt.version, url: receipt.url };
-        state.error = null;
-        state.refused = null;
+        state.publishError = null;
         return receipt;
       } catch (error) {
-        state.error = this.publishFailure(error, target.origin, preview.name, preview.version);
-        state.refused = null;
-        if (strict) throw new CoreError("invalid_request", state.error);
+        state.publishError = this.publishFailure(error, target.origin, preview.name, preview.version);
+        if (strict) throw new CoreError("invalid_request", state.publishError);
         return undefined;
       }
     });
@@ -2224,7 +2227,14 @@ export class EnvironmentManager {
     }
     if (error && !this.isOwn(key)) error = projectGuidance(refusal, error);
     const installedNames = lock && envRoot !== null ? installedPackages(envRoot, lock) : new Set<string>();
-    const conflicts = clone.conflicts !== null && clone.conflicts.requests === requestsVersion ? clone.conflicts.conflicts : null;
+    const stale = lock ? stalePhrases(lock, requestsText, pathRoot) : null;
+    // A lock another computer resolved, synced here, answers requests
+    // that failed to resolve here: nothing is left to resolve
+    // (environments-14).
+    if (clone.unresolved && lock && envRoot !== null && stale === null
+      && (clone.unresolved.requests !== requestsVersion || clone.unresolved.lock !== fileVersion(join(envRoot, "spex.lock")))) clone.unresolved = null;
+    const unresolved = clone.unresolved;
+    const conflicts = unresolved !== null && unresolved.requests === requestsVersion ? unresolved.conflicts : null;
     // Where each provided spec stands under a project's `specs/`, read
     // through the library as an install finds it, writing nothing
     // (environments-14, environments-41); the global environment
@@ -2291,7 +2301,7 @@ export class EnvironmentManager {
       language: requests?.language ?? null,
       requests: requestMap,
       packages,
-      stale: lock ? stalePhrases(lock, requestsText, pathRoot) : null,
+      stale,
       conflicts: conflicts ? this.shownConflicts(conflicts, requests, envGit) : null,
       busy: this.busyOf(key),
       error,
@@ -2300,6 +2310,8 @@ export class EnvironmentManager {
       // want of a grant: listed only while that failure is the one shown
       // (environments-14).
       ...(error !== null && error === clone.error && clone.refused ? { refused: [...clone.refused] } : {}),
+      ...(unresolved?.error != null ? { unresolved: { error: unresolved.error, ...(unresolved.refused ? { refused: [...unresolved.refused] } : {}) } } : {}),
+      ...(clone.publishError !== null ? { publishError: clone.publishError } : {}),
       published: clone.published ? { ...clone.published } : null,
       pathRoot,
       instance,

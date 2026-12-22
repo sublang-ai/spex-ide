@@ -506,8 +506,8 @@ test("environments-38, environments-12, git-host-31: registry revocation and a s
   }
   const refreshed = pairs()[`registry:${first.url}`];
   assert.ok(refreshed && refreshed.access !== presented.access, "a refresh replaced the pair meanwhile");
-  state = await environmentOf(home, local, (candidate) => candidate.error !== null);
-  assert.match(state.error ?? "", /changed meanwhile/);
+  state = await environmentOf(home, local, (candidate) => candidate.unresolved !== undefined);
+  assert.match(state.unresolved?.error ?? "", /changed meanwhile/);
   assert.deepEqual(receivedFor(R1, one, "acme/open"), [["/api/v1/packages/acme/open", first.url, LOGIN, true]]);
   assert.deepEqual(await signedIn(), [[true, false], [true, false]]);
   assert.equal(pairs()[`registry:${first.url}`]?.access, refreshed.access, "the refreshed registry pair stays");
@@ -516,8 +516,8 @@ test("environments-38, environments-12, git-host-31: registry revocation and a s
   // Both Spaces and the second registry retain their independent grants.
   one = R1.script.received.length;
   await home.client.expectOk("environment.resolve", { repository: local });
-  state = await environmentOf(home, local, (candidate) => candidate.error !== null && !/changed meanwhile/.test(candidate.error));
-  assert.match(state.error ?? "", /Sign-in to .+ expired/);
+  state = await environmentOf(home, local, (candidate) => candidate.unresolved !== undefined && !/changed meanwhile/.test(candidate.unresolved.error));
+  assert.match(state.unresolved?.error ?? "", /Sign-in to .+ expired/);
   assert.deepEqual(receivedFor(R1, one, "acme/open"), [["/api/v1/packages/acme/open", first.url, LOGIN, true]]);
   assert.deepEqual(await signedIn(), [[true, false], [true, false]]);
   assert.equal(pairs()[`registry:${first.url}`], undefined);
@@ -620,19 +620,19 @@ test("environments-34, environments-13, environments-29: a Git source at the sha
   try {
     from = transports.length;
     await home.client.expectOk("environment.resolve", { repository: south });
-    state = await environmentOf(home, south, (candidate) => candidate.error !== null);
+    state = await environmentOf(home, south, (candidate) => candidate.unresolved !== undefined);
   } finally {
     second.script.refuseTransport(null);
   }
-  named(state.error!, SECOND, FIRST);
+  named(state.unresolved!.error, SECOND, FIRST);
   assert.deepEqual(brokers(from), [second.url]);
   await home.client.expectOk("environment.request", { repository: south, name: NAME, request: { ...request, rev: "no-such-rev" } });
-  state = await environmentOf(home, south, (candidate) => candidate.error !== null && candidate.requests[NAME]?.kind === "git" && candidate.requests[NAME].rev === "no-such-rev");
-  named(state.error!, SECOND, FIRST);
-  assert.match(state.error!, /no-such-rev/);
+  state = await environmentOf(home, south, (candidate) => candidate.unresolved !== undefined && candidate.requests[NAME]?.kind === "git" && candidate.requests[NAME].rev === "no-such-rev");
+  named(state.unresolved!.error, SECOND, FIRST);
+  assert.match(state.unresolved!.error, /no-such-rev/);
   assert.deepEqual(state.requests[NAME], { kind: "git", repository: SECOND, rev: "no-such-rev", path: "pkg" });
   await home.client.expectOk("environment.request", { repository: south, name: NAME, request });
-  state = await environmentOf(home, south, (candidate) => (installed(candidate) && candidate.error === null) || (candidate.error !== null && !candidate.error.includes("no-such-rev")));
+  state = await environmentOf(home, south, (candidate) => (installed(candidate) && candidate.unresolved === undefined) || (candidate.unresolved !== undefined && !candidate.unresolved.error.includes("no-such-rev")));
   assert.equal(state.error, null);
 
   // In the local-only project, which has no instance, the same source is
@@ -755,7 +755,7 @@ test("environments-38, environments-10, environments-17, environments-5: publish
   // environment's state.
   const publish = async (key: string, name: string): Promise<EnvironmentState> => {
     assert.deepEqual(await home.client.expectOk("environment.publish", { repository: key, name }), { accepted: true });
-    return environmentOf(home, key, (state) => state.published?.name === name || state.error !== null);
+    return environmentOf(home, key, (state) => state.published?.name === name || state.publishError !== undefined);
   };
 
   // A publish from the second's project goes to the second's registry,

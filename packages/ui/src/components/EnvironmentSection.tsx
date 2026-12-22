@@ -162,10 +162,10 @@ function SourceGlyph({ name, kind, tooltip }: { name: string; kind: EnvironmentP
 
 /** Whether a package stands refused for want of a grant
  * (playbook-library-92): the state lists it among the packages the
- * standing failure's registry refused (environments-14), its files are
+ * standing failures' registry refused (environments-14), its files are
  * not installed, and the person is not signed in at the registry. */
 function refusedAsPrivate(pkg: EnvironmentPackage | undefined, name: string, state: EnvironmentState, signedIn: boolean): boolean {
-  return state.refused?.includes(name) === true && pkg?.installed !== true && !signedIn;
+  return [...(state.refused ?? []), ...(state.unresolved?.refused ?? [])].includes(name) && pkg?.installed !== true && !signedIn;
 }
 
 function PackageRow({
@@ -580,7 +580,8 @@ export function EnvironmentSection({
   const progress = busyWord(state?.busy ?? null);
   // While the global environment requests nothing, the surface reads
   // "No playbooks yet" above its one "Add…" (playbook-library-122).
-  const emptyGlobal = global && state !== undefined && !state.error && packageTree(state).length === 0;
+  const failed = Boolean(state?.unresolved || state?.error || state?.publishError);
+  const emptyGlobal = global && state !== undefined && !failed && packageTree(state).length === 0;
   const addPackages = (
     <AddPackages
       repository={repository}
@@ -619,6 +620,22 @@ export function EnvironmentSection({
     const tree = packageTree(state);
     const conflicts = state.conflicts ?? [];
     const changed = state.stale !== null || conflicts.length > 0;
+    // One Update: in the chip, or, with no chip, beside the resolution's
+    // failure (playbook-library-92).
+    const update = (
+      <button
+        type="button"
+        data-testid="environment-update"
+        disabled={pending === "update"}
+        title={updateTitle()}
+        onClick={() => act("update")}
+        className={PRIMARY}
+      >
+        {pending === "update"
+          ? i18n._({ id: "Updating…", comment: "the packages spex.yaml names are being updated to the newest versions it allows and installed" })
+          : i18n._({ id: "Update", comment: "a package's act: install the newest versions spex.yaml allows" })}
+      </button>
+    );
     body = (
       <>
         {state.committed === false || changed || state.unexported ? (
@@ -644,18 +661,7 @@ export function EnvironmentSection({
                   <span data-testid="environment-stale" title={state.stale?.join("\n") || undefined}>
                     {i18n._({ id: "spex.yaml changed", comment: "a chip: spex.yaml names packages spex.lock does not record yet; keep the file name as it is" })}
                   </span>
-                  <button
-                    type="button"
-                    data-testid="environment-update"
-                    disabled={pending === "update"}
-                    title={updateTitle()}
-                    onClick={() => act("update")}
-                    className={PRIMARY}
-                  >
-                    {pending === "update"
-                      ? i18n._({ id: "Updating…", comment: "the packages spex.yaml names are being updated to the newest versions it allows and installed" })
-                      : i18n._({ id: "Update", comment: "a package's act: install the newest versions spex.yaml allows" })}
-                  </button>
+                  {update}
                 </span>
                 {conflicts.length > 0 ? (
                   <span data-testid="environment-conflicts">
@@ -738,6 +744,19 @@ export function EnvironmentSection({
             ) : null}
           </div>
         ) : null}
+        {state.unresolved ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <p role="alert" data-testid="environment-unresolved" className={ERROR}>
+              {state.unresolved.error}
+            </p>
+            {changed ? null : update}
+          </div>
+        ) : null}
+        {state.publishError ? (
+          <p role="alert" data-testid="environment-publish-error" className={ERROR}>
+            {state.publishError}
+          </p>
+        ) : null}
         {state.error ? (
           <div className="flex flex-col gap-2">
             <p role="alert" data-testid="environment-error" className={ERROR}>
@@ -793,7 +812,7 @@ export function EnvironmentSection({
             ))}
           </ul>
         ) : null}
-        {tree.length === 0 && !state.error ? (
+        {tree.length === 0 && !failed ? (
           global ? (
             <div
               data-testid="playbooks-surface-empty"

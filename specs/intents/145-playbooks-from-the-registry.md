@@ -7,8 +7,8 @@
 
 Planned on `rsi/base-registry-playbooks` (2026-12-22), which started at `d98b49a9`.
 The decision in `f63adbad` and its review fixes through `4d44f594` are in scope.
-Task 1 is complete.
-Tasks 2–9 are open.
+Tasks 1 and 2 are complete.
+Tasks 3–9 are open.
 Work stays local: no push, pull request or release until the seven packages are published.
 No issue is related.
 
@@ -149,6 +149,20 @@ On Node 25.8.0, with the matching build and the registry guard above:
 - `node scripts/run-tests.cjs` in `packages/core` passed all 90 tests of `config`, `config-edit`, `compile`, `session` and `artifacts`, and all 306 integration tests of `core`, `environments`, `environment`, `recovery-ownership`, `storage-git`, `authoring` and `compile-module-scope`.
 - The two `playbook-creation` journeys passed.
 - The guard logged no request to the real registry.
+
+### Task 2 results
+
+The state reports a failed resolution apart from a failed installation, and each ends only when its own kind succeeds.
+A failed resolution also ends once `spex.lock` answers the current requests after either file changed, even when no operation runs, because a synced lock may need nothing installed.
+A failed publication would have replaced or cleared the installation's failure, so it is now reported on its own too, for as long as before.
+The Packages tab and the Playbooks surface show the failures above the rows, with the one Update beside a failed resolution unless the "spex.yaml changed" chip carries it.
+
+On Node 25.8.0, with the matching build and the registry guard above:
+
+- `npm run prepush` passed, and lint reported only the existing `core-service-41` warning.
+- `npm test -w packages/ui` passed all 1,437 tests.
+- `node scripts/run-tests.cjs` in `packages/core` passed all 121 integration tests of `environments`, `environment`, `environments-instances`, `registry`, `registry-space-isolation`, `migrate-environment`, `projects`, `authoring`, `storage-placements` and `config-freshness`, with no request to the real registry.
+- The nine journeys of `known-package`, `playbook-reset`, `playbooks-surface`, `independent-registry`, `publish` and `provides` passed. The guard refused 19 requests their cores made to the real registry, which task 3 ends.
 
 ## After Publication
 

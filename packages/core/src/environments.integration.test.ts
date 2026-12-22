@@ -605,9 +605,9 @@ test("environments-23: a shipped public name colliding with another package refu
   assert.deepEqual(readFileSync(join(root, "spex.yaml")), requests, "the colliding release does not advance the request");
   assert.deepEqual(readFileSync(join(root, "spex.lock")), lock, "the colliding release does not replace the lock");
   const state = await core.client.expectOk("environment.get", { repository: own });
-  assert.match(state.error ?? "", /kit-skill/);
-  assert.match(state.error ?? "", /acme\/kit/);
-  assert.match(state.error ?? "", /sublang\/playbooks/);
+  assert.match(state.unresolved?.error ?? "", /kit-skill/);
+  assert.match(state.unresolved?.error ?? "", /acme\/kit/);
+  assert.match(state.unresolved?.error ?? "", /sublang\/playbooks/);
 });
 
 test("environments-23: a stale global lock is not blessed, and a missing lock gets the shipped request before its first resolve", { timeout: 180_000 }, async (t) => {
@@ -667,7 +667,7 @@ test("environments-23: locked dependent requirements survive compatible upgrades
   core = await startCore(dir, { hostUrl: registry.url, extra: { builtinPackage: newerBuiltin() } });
   assert.deepEqual(readFileSync(join(root, "spex.yaml")), requests);
   assert.deepEqual(readFileSync(join(root, "spex.lock")), lock);
-  assert.match((await core.client.expectOk("environment.get", { repository: own })).error ?? "", /acme\/needs requires sublang\/playbooks/);
+  assert.match((await core.client.expectOk("environment.get", { repository: own })).unresolved?.error ?? "", /acme\/needs requires sublang\/playbooks/);
 });
 
 for (const source of ["path", "git"] as const) {
@@ -1650,15 +1650,15 @@ test("environments-33 through real cores: a skill the global environment request
   // folder holds what the sync drops, a resolution refuses it, the lock
   // keeping its bytes (environments-32).
   await a.client.expectOk("environment.request", { repository: ownKey, name: `${OWN}/later`, request: { kind: "path", path: "mine/later" } });
-  await settled(a.client, (s) => s.error !== null && /mine\/later/.test(s.error));
+  await settled(a.client, (s) => /mine\/later/.test(s.unresolved?.error ?? ""));
   const lockBytes = readFileSync(join(cloneA, "spex.lock"));
   await skillRelease("mine/later", "later", { "skills/later/draft.tmp": "scratch" });
   await a.client.expectOk("environment.resolve", { repository: ownKey });
-  const refused = await settled(a.client, (s) => s.error !== null && /draft\.tmp/.test(s.error));
-  assert.match(refused.error!, /^mine\/later holds mine\/later\/skills\/later\/draft\.tmp, which Git ignores in your Personal records, so it would not sync — remove it, or pick another folder$/, "[environments-32] the resolution refuses the folder [environments-5]");
+  const refused = await settled(a.client, (s) => /draft\.tmp/.test(s.unresolved?.error ?? ""));
+  assert.match(refused.unresolved!.error, /^mine\/later holds mine\/later\/skills\/later\/draft\.tmp, which Git ignores in your Personal records, so it would not sync — remove it, or pick another folder$/, "[environments-32] the resolution refuses the folder [environments-5]");
   assert.ok(readFileSync(join(cloneA, "spex.lock")).equals(lockBytes), "[environments-5] spex.lock keeps its bytes");
   await a.client.expectOk("environment.remove", { repository: ownKey, name: `${OWN}/later` });
-  await settled(a.client, (s) => s.error === null && !(`${OWN}/later` in s.requests) && holds(s));
+  await settled(a.client, (s) => s.error === null && s.unresolved === undefined && !(`${OWN}/later` in s.requests) && holds(s));
   rmSync(join(cloneA, "mine", "later"), { recursive: true });
 
   // The sync carries the folder with the environment; the second home
@@ -1730,8 +1730,8 @@ test("environments-33: a nonignored unreadable subtree refuses request, resoluti
   for (const type of ["environment.resolve", "environment.install"] as const) {
     from = client.mark();
     await client.expectOk(type, { repository: key });
-    const failed = await client.environment(key, from, (state) => state.busy === null && state.error !== null);
-    assert.match(failed.error!, unreadable, `[environments-32] ${type} names the unreadable subtree`);
+    const failed = await client.environment(key, from, (state) => state.busy === null && (type === "environment.resolve" ? state.unresolved?.error : state.error) != null);
+    assert.match((type === "environment.resolve" ? failed.unresolved?.error : failed.error) ?? "", unreadable, `[environments-32] ${type} names the unreadable subtree`);
     assert.deepEqual(readFileSync(requestsFile), requested);
     assert.deepEqual(readFileSync(lockFile), locked);
     assert.deepEqual(readFileSync(exported), exportedBefore, "[environments-7] the last export stays");
@@ -1746,9 +1746,9 @@ test("environments-33: a nonignored unreadable subtree refuses request, resoluti
   // resolution, rather than mistaken for an unreadable standing folder.
   from = client.mark();
   await client.expectOk("environment.request", { repository: key, name: `${OWN}/later`, request: { kind: "path", path: "mine/later" } });
-  const missing = await client.environment(key, from, (state) => state.busy === null && state.error !== null);
-  assert.match(missing.error!, new RegExp(`^${OWN}/later: no folder at mine/later — put the folder back, or Remove ${OWN}/later$`), "[core-service-145] what happened and what to do");
-  assert.doesNotMatch(missing.error!, /cannot be inspected/);
+  const missing = await client.environment(key, from, (state) => state.busy === null && state.unresolved !== undefined);
+  assert.match(missing.unresolved!.error, new RegExp(`^${OWN}/later: no folder at mine/later — put the folder back, or Remove ${OWN}/later$`), "[core-service-145] what happened and what to do");
+  assert.doesNotMatch(missing.unresolved!.error, /cannot be inspected/);
 });
 
 // ---------------------------------------------------------------------------
@@ -1964,12 +1964,12 @@ test("environments-25: every environment command replies and refuses as its tabl
   });
   mark = client.mark();
   await client.expectOk("environment.request", { repository: key, name: "vault/secrets", request: { kind: "registry", version: "^1.0.0" } });
-  const refusedState = await client.environment(key, mark, (state) => state.busy === null && state.error !== null);
-  assert.deepEqual(refusedState.refused, ["vault/secrets"]);
+  const refusedState = await client.environment(key, mark, (state) => state.busy === null && state.unresolved !== undefined);
+  assert.deepEqual(refusedState.unresolved?.refused, ["vault/secrets"]);
   mark = client.mark();
   await client.expectOk("environment.remove", { repository: key, name: "vault/secrets" });
   const unrefused = await client.environment(key, mark, (state) => state.busy === null && !Object.hasOwn(state.requests, "vault/secrets"));
-  assert.equal(unrefused.refused, undefined);
+  assert.equal(unrefused.unresolved, undefined);
 
   // environment.publish: not signed in at the instance it publishes to
   // — the home's recorded origin, no instance listed yet, named by its
@@ -2570,7 +2570,7 @@ test("environments-25: a request is admitted while another's resolution is held,
     held.release();
     const idle = await client.environment(key, mark, (state) => state.busy === null);
     assert.equal(readFileSync(lockPath, "utf8"), lock, "the overtaken resolution wrote nothing");
-    assert.equal(idle.error, null, "an overtaken resolution records no failure");
+    assert.equal(idle.unresolved, undefined, "an overtaken resolution records no failure");
     assert.equal(idle.stale, null);
     assert.ok(["acme/slow", "acme/lint"].every((name) => idle.packages.some((pkg) => pkg.name === name && pkg.installed)));
 
@@ -2586,7 +2586,7 @@ test("environments-25: a request is admitted while another's resolution is held,
     held.release();
     const refused = await client.environment(key, mark, (state) => state.busy === null);
     assert.equal(readFileSync(lockPath, "utf8"), edited, "the hand-edited lock stands");
-    assert.equal(refused.error, null);
+    assert.equal(refused.unresolved, undefined);
     // The enabling path's awaited resolution, overtaken the same way, is
     // refused as its reply alone.
     held.arm((path) => path === "/api/v1/packages/acme/slow");
@@ -2598,7 +2598,7 @@ test("environments-25: a request is admitted while another's resolution is held,
     held.release();
     await assert.rejects(strict, (error: unknown) => refusedWith("conflict")(error) && /spex\.lock changed meanwhile; retry$/.test((error as Error).message));
     assert.equal(readFileSync(lockPath, "utf8"), rewritten);
-    assert.equal((await client.expectOk("environment.get", { repository: key })).error, null);
+    assert.equal((await client.expectOk("environment.get", { repository: key })).unresolved, undefined);
 
     // A resolution failing at the registry once spex.yaml changed under
     // it, after a later resolution succeeded, records nothing over it.
@@ -2609,11 +2609,11 @@ test("environments-25: a request is admitted while another's resolution is held,
     writeFileSync(requestsPath, `${readFileSync(requestsPath, "utf8")}# edited meanwhile\n`);
     mark = client.mark();
     await client.expectOk("environment.resolve", { repository: key });
-    await client.environment(key, mark, (state) => state.stale === null && state.error === null && state.busy === "resolving");
+    await client.environment(key, mark, (state) => state.stale === null && state.unresolved === undefined && state.busy === "resolving");
     mark = client.mark();
     held.release();
     const outlived = await client.environment(key, mark, (state) => state.busy === null);
-    assert.equal(outlived.error, null, "the obsolete failure is recorded nowhere");
+    assert.equal(outlived.unresolved, undefined, "the obsolete failure is recorded nowhere");
     assert.equal(outlived.stale, null);
     assert.ok(["acme/slow", "acme/lint"].every((name) => outlived.packages.some((pkg) => pkg.name === name && pkg.installed)));
 
@@ -2625,17 +2625,17 @@ test("environments-25: a request is admitted while another's resolution is held,
     await until(held.reached, 30_000, "the held unsolvable resolution");
     mark = client.mark();
     await client.expectOk("environment.request", { repository: key, name: "acme/local", request: { kind: "path", path: "missing-kit" } });
-    const failed = await client.environment(key, mark, (state) => /no folder at missing-kit/.test(state.error ?? "") && state.busy === "resolving");
+    const failed = await client.environment(key, mark, (state) => /no folder at missing-kit/.test(state.unresolved?.error ?? "") && state.busy === "resolving");
     mark = client.mark();
     held.release();
     const kept = await client.environment(key, mark, (state) => state.busy === null);
-    assert.equal(kept.error, failed.error, "the obsolete no-solution clears no later failure");
+    assert.deepEqual(kept.unresolved, failed.unresolved, "the obsolete no-solution clears no later failure");
     assert.equal(kept.conflicts, null);
     // Back to requests that resolve.
     await client.expectOk("environment.remove", { repository: key, name: "acme/local" });
     mark = client.mark();
     await client.expectOk("environment.request", { repository: key, name: "acme/slow", request: { kind: "registry", version: "^1.0.0" } });
-    await client.environment(key, mark, (state) => state.busy === null && state.error === null && state.conflicts === null
+    await client.environment(key, mark, (state) => state.busy === null && state.unresolved === undefined && state.conflicts === null
       && ["acme/slow", "acme/lint"].every((name) => state.packages.some((pkg) => pkg.name === name && pkg.installed)));
 
     // A clone whose lock and installed files go, asked to resolve,
@@ -2650,7 +2650,7 @@ test("environments-25: a request is admitted while another's resolution is held,
     assert.ok(existsSync(lockPath), "the lock is resolved again");
     assert.ok(["acme/slow", "acme/lint"].every((name) => resettled.packages.some((pkg) => pkg.name === name && pkg.installed)));
     assert.ok(["slow", "lint"].every((name) => existsSync(join(installedTree, "acme", name, "meta.yaml"))), "and installed again under .spex/packages/");
-    assert.equal(resettled.error, null);
+    assert.equal(resettled.unresolved, undefined);
 
     // Once the core stops, strict environment work is refused before any write.
     const manager = managerOf(core);
@@ -2663,6 +2663,82 @@ test("environments-25: a request is admitted while another's resolution is held,
   } finally {
     held.release();
   }
+});
+
+test("environments-25: a failed resolution and a failed installation stand apart, each until its own kind succeeds, and a synced lock answering the requests ends the first", { timeout: 180_000 }, async (t) => {
+  const registry = await startStandinRegistry({ dir: scratchDir("spex-env-failures-registry-") });
+  t.after(() => registry.close());
+  for (const name of ["tidy", "lint"]) {
+    const release = skillRelease("acme", name);
+    await publishRelease(registry.publisher("acme"), await makeRelease(join(scratchDir("spex-env-failures-release-"), name), release.manifest, release.files));
+  }
+  // The registry's answers this home gets: 503 where `down` matches.
+  let down: ((path: string) => boolean) | undefined;
+  const dir = scratchDir("spex-env-failures-");
+  const core = await startCore(dir, {
+    hostUrl: registry.url,
+    extra: {
+      registryFetch: async (input, init) => {
+        const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+        return down?.(url.pathname) ? new Response("unavailable", { status: 503 }) : fetch(input, init);
+      },
+    },
+  });
+  t.after(() => core.stop());
+  const { client } = core;
+  const project = await client.expectOk("project.register", { path: gitFolder(join(dir, "project")) });
+  const key = project.id;
+  await settledProject(client, key);
+  const files = ["spex.yaml", "spex.lock"].map((name) => join(project.path, name));
+  const settle = async (type: "environment.resolve" | "environment.install"): Promise<EnvironmentState> => {
+    await client.command(type, { repository: key, wait: true });
+    return client.expectOk("environment.get", { repository: key });
+  };
+  const index = (path: string): boolean => path === "/api/v1/packages/acme/tidy";
+  await client.expectOk("environment.request", { repository: key, name: "acme/tidy", request: { kind: "registry", version: "^1.0.0" }, wait: true });
+  const before = files.map((file) => readFileSync(file));
+
+  // An Update failing beside a current lock: the resolution's failure
+  // alone, and installing from the standing lock leaves it.
+  down = index;
+  let state = await settle("environment.resolve");
+  assert.match(state.unresolved?.error ?? "", /acme\/tidy/);
+  assert.deepEqual([state.error, state.stale], [null, null]);
+  const unresolved = state.unresolved;
+  state = await settle("environment.install");
+  assert.deepEqual([state.unresolved, state.error], [unresolved, null], "an installation clears no failed resolution");
+
+  // An installation failing meanwhile stands beside it, and its own
+  // success ends it alone.
+  for (const file of Object.values(parseLock(before[1]!.toString()).packages["acme/tidy"]!.files)) rmSync(join(core.dataDir, "store", file.sha256), { force: true });
+  rmSync(join(core.dataDir, "cache"), { recursive: true, force: true });
+  rmSync(join(project.path, ".spex", "packages"), { recursive: true });
+  down = () => true;
+  state = await settle("environment.install");
+  assert.match(state.error ?? "", /acme\/tidy/);
+  assert.deepEqual(state.unresolved, unresolved);
+  down = index;
+  state = await settle("environment.install");
+  assert.deepEqual([state.unresolved, state.error], [unresolved, null], "the installation ends its own failure");
+  assert.equal(state.packages[0]?.installed, true);
+
+  // A resolution succeeding ends its own.
+  down = undefined;
+  await client.expectOk("environment.request", { repository: key, name: "acme/lint", request: { kind: "registry", version: "^1.0.0" }, wait: true });
+  const after = files.map((file) => readFileSync(file));
+  state = await client.expectOk("environment.get", { repository: key });
+  assert.deepEqual([state.unresolved, state.error], [undefined, null]);
+
+  // Requests this computer cannot resolve, then the lock another one
+  // resolved for them, as a sync brings it: nothing is left to resolve.
+  files.forEach((file, position) => writeFileSync(file, before[position]!));
+  down = index;
+  writeFileSync(files[0]!, after[0]!);
+  state = await settle("environment.resolve");
+  assert.ok(state.unresolved && state.stale, "the requests stand unresolved beside the former lock");
+  writeFileSync(files[1]!, after[1]!);
+  state = await client.expectOk("environment.get", { repository: key });
+  assert.deepEqual([state.unresolved, state.error, state.stale], [undefined, null, null], "the synced lock answers the requests");
 });
 
 test("environments-61 through a real core: an install whose lock or requests changed during its held download publishes nothing and records no failure, one whose files change after its swap leaves the exports standing, a removed clone is not made again, and installed means installed as locked", { timeout: 180_000 }, async (t) => {
@@ -2968,7 +3044,7 @@ test("environments-14: an operation held while its clone moves announces its end
     const mark = client.mark();
     held.release();
     const ended = await client.environment(to, mark, (state) => state.busy === null, 30_000);
-    assert.equal(ended.error, null, "the held resolution records no failure");
+    assert.equal(ended.unresolved, undefined, "the held resolution records no failure");
     assert.equal(existsSync(source), false, "nothing was made at the old address");
     assert.ok(parseLock(readFileSync(join(root, "spex.lock"), "utf8")).packages["acme/slow"], "the held resolution wrote its lock where the environment stands");
     assert.ok(!existsSync(join(target, "spex.lock")), "and none in the clone");
@@ -3144,7 +3220,7 @@ test("environments-29: instance package sources keep transport locators out of s
     assert.ok(Date.now() < installDeadline, "the synthetic install settles");
     state = await home.client.expectOk("environment.get", { repository: own });
     if (state.busy === null && state.packages.some((pkg) => pkg.name === "acme/toolbox" && pkg.installed)) break;
-    if (state.busy === null && state.error) assert.fail(state.error);
+    if (state.busy === null && (state.error ?? state.unresolved?.error)) assert.fail(state.error ?? state.unresolved?.error);
     await sleep(15);
   }
   const instance = instanceOf(await home.client.expectOk("space.get", {}), host.url)?.displayName;
@@ -3210,11 +3286,11 @@ test("environments-29: instance package sources keep transport locators out of s
     for (;;) {
       assert.ok(Date.now() < deadline, "the synthetic failed resolve settles");
       state = await home.client.expectOk("environment.get", { repository: own });
-      if (state.busy === null && (state.error || state.conflicts)) break;
+      if (state.busy === null && (state.unresolved || state.conflicts)) break;
       await sleep(15);
     }
     safe(state);
-    assert.ok(state.error || state.conflicts);
+    assert.ok(state.unresolved || state.conflicts);
     await assert.rejects(manager.installNow(own, true, { lockWritten: false, installed: false }), (error: unknown) => {
       assert.ok(error instanceof CoreError);
       safe((error as Error).message);
@@ -3237,10 +3313,10 @@ test("environments-29: instance package sources keep transport locators out of s
   assert.ok(state!.conflicts?.some((entry) => entry.name === "acme/toolbox" && entry.requirements.some((item) => item.requirement.includes(instance))));
   host.script.refuseTransport(`Denied ${remote}: backing-only-path`);
   await failure("acme/toolbox", { git: remote, rev: "main", path: "pkg" });
-  const failed = state!.error;
+  const failed = state!.unresolved?.error;
   assert.ok(failed);
   writeFileSync(join(clone, "spex.yaml"), stringifyYaml({ format: 2, packages: { "acme/toolbox": { git: "https://example.test/new.git", rev: "main" } } }));
-  assert.equal((await home.client.expectOk("environment.get", { repository: own })).error, failed, "a saved failure retains its original operation source after request edits");
+  assert.equal((await home.client.expectOk("environment.get", { repository: own })).unresolved?.error, failed, "a saved failure retains its original operation source after request edits");
   // Signed out, no origin has been read: even a real denied Git
   // transport cannot expose the backing locator in its unknown state.
   const unknown = await harness.startHome("source-unknown", { project: false, env: { SPEX_HOST_URL: UNREACHABLE } });
@@ -3252,11 +3328,11 @@ test("environments-29: instance package sources keep transport locators out of s
   for (;;) {
     assert.ok(Date.now() < unknownDeadline, "the synthetic unknown transport settles");
     unknownState = await unknown.client.expectOk("environment.get", { repository: unknownKey });
-    if (unknownState.busy === null && unknownState.error) break;
+    if (unknownState.busy === null && unknownState.unresolved) break;
     await sleep(15);
   }
   safe(unknownState);
-  assert.doesNotMatch(unknownState.error!, /Share|Sign in|No longer shared/);
+  assert.doesNotMatch(unknownState.unresolved!.error, /Share|Sign in|No longer shared/);
   await unknown.stop();
   host.script.refuseTransport(null);
   const external = createServer((_request, response) => { response.writeHead(418); response.end("Synthetic refusal"); });
@@ -3264,7 +3340,7 @@ test("environments-29: instance package sources keep transport locators out of s
   t.after(() => new Promise<void>((done) => external.close(() => done())));
   const externalPort = (external.address() as AddressInfo).port;
   await failure("acme/toolbox", { git: `http://secret-user:pa"ss@127.0.0.1:${externalPort}/tools.git`, rev: "main" });
-  assert.match(state!.error!, /418/, "the real external Git refusal reached the unclassified stderr path");
+  assert.match(state!.unresolved!.error, /418/, "the real external Git refusal reached the unclassified stderr path");
   writeFileSync(join(clone, "spex.yaml"), requests);
   writeFileSync(join(clone, "spex.lock"), locked);
   // The saved address gives local reads the Space label before the first read.
@@ -3312,7 +3388,7 @@ test("environments-36: terminal waits retain their own conflict beside immediate
   const first = await pending;
   assert.ok(!first.ok && first.error.code === "conflict", JSON.stringify(first));
   // A package the registry does not list is its answer, never a conflict.
-  await core.client.environment(key, mark, (state) => state.busy === null && state.error !== null && /acme\/missing/.test(state.error));
+  await core.client.environment(key, mark, (state) => state.busy === null && /acme\/missing/.test(state.unresolved?.error ?? ""));
   assert.deepEqual(await core.client.expectOk("environment.remove", { repository: key, name: "acme/missing", wait: true }), { completed: true });
   assert.deepEqual(await core.client.expectOk("environment.install", { repository: key, wait: true }), { completed: true });
   assert.deepEqual(await core.client.expectOk("environment.resolve", { repository: key, wait: true }), { completed: true });

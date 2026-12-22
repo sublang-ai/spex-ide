@@ -1795,7 +1795,7 @@ describe("playbook-library-93: Publish beneath the Add form", () => {
       deliverServerMessageForTests({
         type: "environment.state",
         repository: PROJECT_ID,
-        state: { ...CURRENT, error: "the registry refused acme/triage 0.1.0: that version exists" },
+        state: { ...CURRENT, publishError: "the registry refused acme/triage 0.1.0: that version exists" },
       });
     });
     expect(screen.getByTestId("publish-error").textContent).toBe("the registry refused acme/triage 0.1.0: that version exists");
