@@ -8,8 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { BUILTIN_PACKAGE_NAME, PUBLIC_REGISTRY_ORIGIN, parseLock, parseRequests, type RegistrySourceLock } from "@sublang/spex/environment";
-import { builtinPackage } from "./builtins.js";
+import { PUBLIC_REGISTRY_ORIGIN, parseLock, parseRequests, type RegistrySourceLock } from "@sublang/spex/environment";
 import { Home } from "./home.js";
 import { canonicalOrigin } from "@sublang/spex/instance";
 import { encodePlacementFile, PLACEMENTS_DIR } from "./placements.js";
@@ -321,23 +320,23 @@ test("space-93, space-99, storage-36, space-87, space-29, space-61, space-63, sp
 });
 
 /** An environment's `spex.lock` at its root (environments-26), as
- * written, the registry it records for the built-in spec package
+ * written, the registry it records for the package the project pins
  * (environments-11). */
-function builtinRegistryOf(home: Device, key: string): string | null {
+function pinnedRegistryOf(home: Device, key: string): string | null {
   try {
     const lock = parseLock(readFileSync(join(environmentRoot(home.dataDir, key), "spex.lock"), "utf8"));
-    const source = lock.packages[BUILTIN_PACKAGE_NAME]?.source as RegistrySourceLock | undefined;
+    const source = lock.packages["sublang/code"]?.source as RegistrySourceLock | undefined;
     return source && "registry" in source ? source.registry : null;
   } catch { return null; }
 }
 
-/** The registry a clone's lock records for the built-in spec package,
+/** The registry a clone's lock records for the package it pins,
  * once it reads `expected`. */
-async function builtinRegistry(home: Device, key: string, expected: string): Promise<string | null> {
-  let found = builtinRegistryOf(home, key);
+async function pinnedRegistry(home: Device, key: string, expected: string): Promise<string | null> {
+  let found = pinnedRegistryOf(home, key);
   for (let i = 0; i < 400 && found !== expected; i += 1) {
     await sleep(25);
-    found = builtinRegistryOf(home, key);
+    found = pinnedRegistryOf(home, key);
   }
   return found;
 }
@@ -358,10 +357,9 @@ test("storage-35, space-99, storage-36, space-87, space-29, space-117, environme
   // independently of its collaboration Space (environments-11, -38).
   const code = gitFolder("delta");
   const { key: local, clone } = await addFolder(home, code);
-  // The project pins a package: the built-in spec package, as a project
-  // paired before it became global still requests it (environments-11).
-  await home.client.expectOk("environment.request", { repository: local, name: BUILTIN_PACKAGE_NAME, request: { kind: "registry", version: `^${builtinPackage().version}` }, wait: true });
-  assert.equal(await builtinRegistry(home, local, PUBLIC_REGISTRY_ORIGIN), PUBLIC_REGISTRY_ORIGIN);
+  // The project pins a package.
+  await home.client.expectOk("environment.request", { repository: local, name: "sublang/code", request: { kind: "registry", version: "^1.0.0" }, wait: true });
+  assert.equal(await pinnedRegistry(home, local, PUBLIC_REGISTRY_ORIGIN), PUBLIC_REGISTRY_ORIGIN);
   const root = environmentRoot(home.dataDir, local);
   assert.equal(parseRequests(readFileSync(join(root, "spex.yaml"), "utf8")).registry, PUBLIC_REGISTRY_ORIGIN);
   const packages = parseLock(readFileSync(join(root, "spex.lock"), "utf8")).packages;
@@ -399,7 +397,7 @@ test("storage-35, space-99, storage-36, space-87, space-29, space-117, environme
   assert.equal(typeof (records[`sync:${key}:${secondFolder}:last`] as { at?: unknown } | undefined)?.at, "number");
   assert.deepEqual(Object.keys(syncRecordsOf(home.dataDir, local)), []);
   // Collaboration follows Attach; package provenance stays independent.
-  assert.equal(await builtinRegistry(home, key, PUBLIC_REGISTRY_ORIGIN), PUBLIC_REGISTRY_ORIGIN);
+  assert.equal(await pinnedRegistry(home, key, PUBLIC_REGISTRY_ORIGIN), PUBLIC_REGISTRY_ORIGIN);
   const placedRoot = environmentRoot(home.dataDir, key);
   assert.equal(placedRoot, root, "Attach keeps the environment in its working folder");
   const requests = parseRequests(readFileSync(join(placedRoot, "spex.yaml"), "utf8"));

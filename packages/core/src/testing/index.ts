@@ -22,6 +22,7 @@ export * from "./git-http-host.js";
 // Each enabled playbook's module, supplied to Playbook's launcher at
 // launch beside a Spex config naming no `from` (DR-105).
 export * from "./launch-modules.js";
+export * from "./default-playbooks.js";
 export { installedSpexBin } from "./installed-spex.js";
 // A project holding two approved guards (spec-view-76, spec-view-78).
 export * from "./guard-fixture.js";

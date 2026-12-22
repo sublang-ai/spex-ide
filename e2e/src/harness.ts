@@ -52,6 +52,10 @@ import {
   seedHistorySession,
   appendHistorySession,
   interruptDemoSession,
+  installDefaultPlaybooks,
+  publicRegistryAt,
+  publishDefaultPlaybooks,
+  startDefaultPlaybookRegistry,
   fakeAdapterImports,
   parkingScript,
   failingScript,
@@ -91,6 +95,13 @@ export const uiDist = join(repoRoot, "apps", "server", "ui-dist");
 export interface AppOptions {
   /** Route the canonical registry to the stand-in while retaining its origin. */
   independentRegistry?: boolean;
+  /** Leave the home to its core, for a journey that asserts what a new
+   * home gets: the registry its core asks serves the default playbooks.
+   * Every other hermetic home holds them installed (DR-271). */
+  fresh?: boolean;
+  /** The registry refuses every connection until `answerRegistry`, and
+   * the core asks it again within a moment (environments-101). */
+  registryDown?: boolean;
   /** Additional native-style provider rules for approval journeys. */
   approvalRules?: FakeScript["rules"];
   /** The core host's preferred languages, independent of the browser. */
@@ -252,7 +263,7 @@ export interface AppOptions {
    */
   compiled?: boolean;
   /**
-   * The real Captain shell running the built-in /dev on substitute
+   * The real Captain shell running /dev on substitute
    * agents (run-view-193): the analyst picks decide then code,
    * `decide` asks the coder and the reviewer in parallel and the coder
    * merges and commits, then `code` commits with its review passing.
@@ -698,6 +709,8 @@ export interface App {
   registries: (StandinRegistry | undefined)[];
   /** The global records repository's key, as `home.yaml` now names it (storage-1). */
   readonly ownKey: string;
+  /** Let the registry of a `registryDown` home answer. */
+  answerRegistry(): void;
   /** The bare repository standing in for `origin` (with `remote`), or
    * the stand-in's bare repository of the project once it is there. */
   remotePath?: string;
@@ -804,6 +817,8 @@ async function arrangeApp(
   options: AppOptions,
   started: Started,
 ): Promise<App> {
+  // No hermetic journey reaches the public registry (DR-271).
+  if (!LIVE) await import(new URL("../../packages/core/scripts/no-public-registry.mjs", import.meta.url).href);
   const home = join(scratch, "home");
   mkdirSync(home, { recursive: true });
   const dataDir = join(scratch, "state");
@@ -884,6 +899,29 @@ async function arrangeApp(
     for (const service of owned.reverse()) await service.close().catch(() => undefined);
   };
   started.closeOwned = closeOwned;
+  // The journeys draw and run the default playbooks, so each home but a
+  // fresh one holds the real ones, installed before its core starts
+  // (DR-271).
+  let registryFetch = options.independentRegistry && host ? publicRegistryAt(host.url) : undefined;
+  if (!LIVE) {
+    let playbooks = registryFetch;
+    if (playbooks && registry) await publishDefaultPlaybooks(registry, "real");
+    else {
+      const standin = await startDefaultPlaybookRegistry("real");
+      owned.push(standin);
+      playbooks = standin.registryFetch;
+    }
+    if (!options.fresh) await installDefaultPlaybooks(dataDir, E2E_OWN, playbooks);
+    registryFetch ??= playbooks;
+  }
+  let registryDown = options.registryDown === true;
+  const reached = registryFetch ?? fetch;
+  if (registryDown) {
+    registryFetch = async (input, init) => {
+      if (registryDown) throw new TypeError("the registry is down");
+      return reached(input, init);
+    };
+  }
   if (options.compiler) {
     writeFileSync(configPath, compilerConfig(options.compiler));
   } else if (options.develop) {
@@ -987,10 +1025,8 @@ async function arrangeApp(
           discoverAgentModels: options.discoverAgentModels ?? (async (adapter) => fixtureModelDiscovery(adapter)),
           ...(options.realCaptain || options.park || options.failPlayer || options.ask || options.compiled || options.develop ? {} : { captainFactory: async (_composed: unknown, sessionId: string) => demoCaptain(sessionId, { governedCompletion: options.governedCompletion }) }),
           env,
-          ...(options.independentRegistry && host ? { registryFetch: ((input, init) => {
-            const target = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
-            return fetch(target.origin === "https://spex.sublang.ai" ? `${host!.url}${target.pathname}${target.search}` : input, init);
-          }) as typeof fetch } : {}),
+          ...(registryFetch ? { registryFetch } : {}),
+          ...(options.registryDown ? { registryRepeatMs: 500 } : {}),
           home,
           own: E2E_OWN,
           // New projects must have a real baseline, independent of the
@@ -1036,6 +1072,9 @@ async function arrangeApp(
     hosts,
     registry,
     registries,
+    answerRegistry() {
+      registryDown = false;
+    },
     get ownKey() {
       return ownKey(dataDir);
     },
@@ -1707,25 +1746,6 @@ export function nav(
 }
 
 /**
- * Request the built-in spec package in the project's environment too, at
- * the release the global environment holds (environments-11), as a
- * project paired before DR-176 still requests it: its playbooks then
- * stand placed by both environments, listed once, under Global
- * (playbook-library-1).
- */
-export async function requestBuiltinsInProject(app: App): Promise<void> {
-  const own = await app.core.command("environment.get", { repository: app.ownKey });
-  const version = own.packages.find((pkg) => pkg.name === "sublang/playbooks")?.version;
-  if (!version) throw new Error("the global environment holds no built-in release");
-  await app.core.command("environment.request", {
-    repository: app.projectId!,
-    name: "sublang/playbooks",
-    request: { kind: "registry", version: `^${version}` },
-    wait: true,
-  });
-}
-
-/**
  * Open the Playbooks surface — the global page, the rail's Playbooks
  * entry (playbook-library-122) — and return it once its packages read.
  */
@@ -1777,8 +1797,8 @@ export function playbookCard(scope: Page | Locator, id: string): Locator {
  * Packages tab (playbook-library-92), or the global ones under the
  * Playbooks surface's header (playbook-library-122). Each holds its
  * heading line — "Registry: <registry>" with the account there and one
- * "Add…" (playbook-library-119) — its chips and its rows, the built-in
- * spec package's among them. */
+ * "Add…" (playbook-library-119) — its chips and its rows, the default
+ * playbooks' among them. */
 export function packagesSection(page: Page, whose: PackagesHalf): Locator {
   return whose === "project" ? page.getByTestId("packages-project") : page.getByTestId("surface-packages");
 }
@@ -1792,7 +1812,7 @@ export function packageRow(section: Locator, name: string): Locator {
 
 /** A package row's source glyph, whose tooltip names where the package
  * comes from: "From the registry · <range>", "From folder <path>",
- * "From Git <repository> at <rev>" or "Built in" (playbook-library-92). */
+ * or "From Git <repository> at <rev>" (playbook-library-92). */
 export function packageSource(row: Locator, name: string): Locator {
   return row.getByTestId(`env-source-${name}`);
 }

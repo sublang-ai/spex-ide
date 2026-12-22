@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-import { builtinLaunchModules } from "./testing/launch-modules.js";
+import { defaultLaunchModules } from "./testing/launch-modules.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -63,7 +63,7 @@ playbooks:
     roles:
       coder: dev.coder
 `);
-  const config = executionConfigFromPlan(await loadLaunchPlan({ userConfigPath: configPath, modules: builtinLaunchModules(configPath) }));
+  const config = executionConfigFromPlan(await loadLaunchPlan({ userConfigPath: configPath, modules: defaultLaunchModules(configPath) }));
   const { imports } = fakeAdapterImports({ fallback: { result: "Done" } });
   const sessionsDir = join(clone, "sessions");
   const store = createSessionStore({ sessionsDir });

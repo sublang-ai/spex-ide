@@ -372,7 +372,7 @@ export type ConfigState =
       reseeded?: boolean;
       missingPlayers?: MissingPlayer[];
       /** Why the global environment offers no playbook and how to
-       * restore the built-in ones, in the home's language, while an
+       * restore the default ones, in the home's language, while an
        * earlier version's global inputs can be reset (environments-9). */
       globalReset?: string;
       /** Global configuration only (core-service-45): the digest of
@@ -418,7 +418,14 @@ export interface EnvironmentState {
   /** Resolution failed: the requirements in conflict, by package; null otherwise. */
   conflicts: { name: string; requirements: { by: string; requirement: string }[] }[] | null;
   busy: "resolving" | "installing" | "publishing" | null;
-  /** The last operation's failure, phrased for the reader; null when none. */
+  /** The last resolution's failure, phrased for the reader, standing
+   * until a resolution succeeds or a synced lock answers the requests;
+   * `refused` as below. Absent when none, and where the conflicts say it
+   * all (environments-14). */
+  unresolved?: { error: string; refused?: string[] };
+  /** The input files' refusal while they cannot be read, else the last
+   * installation's failure until one succeeds, phrased for the reader;
+   * null when none. */
   error: string | null;
   /** Only the global environment refused for earlier inputs can be reset. */
   resetAvailable?: boolean;
@@ -426,6 +433,11 @@ export interface EnvironmentState {
    * not found, unauthenticated or forbidden, as for want of a grant
    * (environments-12) — present only while that failure stands. */
   refused?: string[];
+  /** Present while that failure directs the reader to Update
+   * (environments-14). */
+  errorUpdates?: boolean;
+  /** The last publication's failure, phrased for the reader. */
+  publishError?: string;
   /** The last publish from this spex repository's working folder that
    * succeeded: what the registry now holds and its page there
    * (playbook-library-93). */
@@ -445,11 +457,6 @@ export interface EnvironmentState {
    * folder this device does not hold (environments-14,
    * environments-26). */
   committed?: boolean | null;
-  /** The built-in spec package this app ships, where the lock selects an
-   * older release and the requirement `spex.yaml` requests it at admits
-   * the shipped one; absent otherwise. The lock stays until the reader
-   * resolves again (environments-11). */
-  builtinUpdate?: { shipped: string; locked: string };
   /** What the core's last export of this environment left out, where
    * that export went into the working folder now paired; absent where it
    * wrote everything or went into another folder (environments-14): each skill a folder
@@ -472,7 +479,7 @@ export type EnvironmentRequestSummary = Readonly<(
 export interface EnvironmentPackage {
   name: string;
   version: string | null;
-  source: { kind: "registry" | "path" | "git" | "builtin"; detail: string };
+  source: { kind: "registry" | "path" | "git"; detail: string };
   direct: boolean;
   requiredBy: string[];
   artifacts: {
@@ -532,7 +539,7 @@ export interface PlaybookAvailability {
   roles: string[];
   package: string;
   version: string;
-  source: "registry" | "path" | "git" | "builtin";
+  source: "registry" | "path" | "git";
   /** The spex repository whose environment places it. */
   repository: string;
   /** It composes: a session there runs it (core-service-2). */
@@ -1392,7 +1399,6 @@ export const commandSchema = z.discriminatedUnion("type", [
      * canceled only while that instance's compile runs (core-service-96). */
     instance: z.string().regex(UUID_PATTERN).optional(),
   }),
-  z.object({ type: z.literal("library.builtins"), id }),
   z.object({ type: z.literal("specs.get"), id, projectId: z.string().min(1) }),
   z.object({
     type: z.literal("specs.read"),
@@ -1728,7 +1734,6 @@ export interface CommandResults {
   "compile.run": ConfigState;
   "compile.abort": null;
   "playbook.artifacts": PlaybookArtifacts;
-  "library.builtins": { builtins: BuiltinPlaybookInfo[] };
   "specs.get": SpecTreeState;
   /** The file's text with its version token — a digest of the bytes —
    * and last change (spec-view-16, DR-043). */
@@ -2168,24 +2173,6 @@ export interface SpecGuardInfo {
   checked: SpecGuardChecked;
   /** Each error that kept a part from being read, in the library's words. */
   problems: string[];
-}
-
-// ---------------------------------------------------------------------------
-// Built-in playbook catalog (DR-015)
-// ---------------------------------------------------------------------------
-
-export interface BuiltinPlaybookInfo {
-  id: string;
-  command: string;
-  intent: string;
-  /** Registry module specifier for the config `from` key. */
-  from: string;
-  /** Role ids the registry entry requires. */
-  roles: string[];
-  /** True when the active config already registers this id. */
-  configured: boolean;
-  /** Playbook source markdown from the installed package (DR-019). */
-  source?: string;
 }
 
 // ---------------------------------------------------------------------------

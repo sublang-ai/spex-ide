@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
 // PBLIB-25: pipeline artifacts from both layouts, with degradation,
-// and the Gears stage parsed into items (PBLIB-44).
+// and each default playbook's machine graph and parsed Gears items from
+// its installed package (playbook-library-37, playbook-library-44).
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -10,6 +11,7 @@ import { mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:
 import { join } from "node:path";
 
 import { resolveArtifacts } from "./artifacts.js";
+import { installDefaultPlaybooks, startDefaultPlaybookRegistry } from "./testing/default-playbooks.js";
 import { scratchDir } from "./testing/scratch.js";
 
 const FSM = `
@@ -157,7 +159,7 @@ test("served source and gears drop leading comment headers", async () => {
 
 test("a machine load leaves no bundle behind and loads unchanged content once", async (t) => {
   const review = await resolveArtifacts({ id: "review", from: "@sublang/playbook/review/registry" });
-  assert.ok(review.fsm, "the built-in review machine must be readable");
+  assert.ok(review.fsm, "the installed Playbook's review machine must be readable");
   // The real machine at a path no load has read yet, so the first load
   // below bundles it rather than answering from memory. npm gives every
   // file it extracts one mtime, so both versions share one here.
@@ -264,19 +266,26 @@ test("a failed machine load is retried with the same content", async () => {
   assert.equal(second.machine?.initial, "ready");
 });
 
-test("playbook-library-37: every built-in serves a whole machine graph", async () => {
+let installed: Promise<Record<string, string>> | undefined;
+
+/** The registry module of each default playbook, by id, as its installed
+ * package holds it in a scratch home: the real seven, installed once. */
+const installedModules = (): Promise<Record<string, string>> => installed ??= (async () => {
+  const home = scratchDir("spex-artifacts-home-");
+  const registry = await startDefaultPlaybookRegistry("real");
+  try { await installDefaultPlaybooks(home, "tester", registry.registryFetch); } finally { await registry.close(); }
+  const packages = join(home, "workspace", "tester", "tester-spex", ".spex", "packages", "sublang");
+  return Object.fromEntries(["branch", "code", "decide", "dev", "inspect", "pr", "review"].map((id) =>
+    [id, join(packages, id, "playbooks", id, `${id}.playbook`, `${id}.registry.js`)]));
+})();
+
+test("playbook-library-37: every default playbook serves a whole machine graph", async () => {
   // The review machine targets its states by their declared ids, and
   // the extractor used to read those as machine-id-prefixed paths —
   // so every one of its edges resolved to nothing and the card drew
   // states with no transitions at all.
-  const builtins = {
-    code: "@sublang/playbook/code/registry",
-    review: "@sublang/playbook/review/registry",
-    decide: "@sublang/playbook/decide/registry",
-    inspect: "@sublang/playbook/inspect/registry",
-  };
-
-  for (const [id, from] of Object.entries(builtins)) {
+  const modules = await installedModules();
+  for (const [id, from] of Object.entries(modules)) {
     const artifacts = await resolveArtifacts({ id, from });
     const machine = artifacts.machine;
     assert.ok(machine, `${id} must serve a machine graph`);
@@ -290,7 +299,7 @@ test("playbook-library-37: every built-in serves a whole machine graph", async (
 
   // Declared-id targets resolve: review opens into its first review
   // state and resumes from a parked boss reply.
-  const review = (await resolveArtifacts({ id: "review", from: builtins.review }))
+  const review = (await resolveArtifacts({ id: "review", from: modules.review }))
     .machine;
   assert.ok(
     review?.edges.some(
@@ -307,7 +316,7 @@ test("playbook-library-37: every built-in serves a whole machine graph", async (
 
   // A compound state's own done transition is the join out of its
   // regions — a real edge, previously dropped entirely.
-  const decide = (await resolveArtifacts({ id: "decide", from: builtins.decide }))
+  const decide = (await resolveArtifacts({ id: "decide", from: modules.decide }))
     .machine;
   assert.ok(
     decide?.edges.some(
@@ -317,17 +326,10 @@ test("playbook-library-37: every built-in serves a whole machine graph", async (
   );
 });
 
-test("playbook-library-44: every built-in serves its gears as items", async () => {
-  // The shipped gears files carry ALLCAPS ids under role sections —
+test("playbook-library-44: every default playbook serves its gears as items", async () => {
+  // Their gears files carry ALLCAPS ids under role sections —
   // the shape the outline's rows must draw without a fixture's help.
-  const builtins = {
-    code: "@sublang/playbook/code/registry",
-    review: "@sublang/playbook/review/registry",
-    decide: "@sublang/playbook/decide/registry",
-    inspect: "@sublang/playbook/inspect/registry",
-  };
-
-  for (const [id, from] of Object.entries(builtins)) {
+  for (const [id, from] of Object.entries(await installedModules())) {
     const artifacts = await resolveArtifacts({ id, from });
     const gears = artifacts.gearsItems;
     assert.ok(gears, `${id} must serve parsed gears items`);

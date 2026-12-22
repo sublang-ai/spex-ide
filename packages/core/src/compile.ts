@@ -54,7 +54,7 @@ function bundleNodePaths(): string[] {
 
 import { RUNTIME_ABI } from "@sublang/playbook/xstate-runtime";
 
-import { ARTIFACT_SCHEMAS, freshFileUrl, isValidRegistryEntry, REGISTRY_CONTRACT } from "./config.js";
+import { ARTIFACT_SCHEMAS, freshFileUrl, isValidRegistryEntry } from "./config.js";
 import { ENGINE_LINKS_EXCLUDE, type InstallEngine } from "@sublang/spex/environment";
 import { assertPlainDirectory, readVersioned, VersionConflictError, writeVersionedBytes } from "@sublang/spex/files";
 import { i18n } from "./i18n.js";
@@ -880,7 +880,7 @@ export interface FsmInfo {
  * content's result kept under the other's digest. The digest covers
  * the entry alone, which is exact while every other bundled input
  * lies in an installed package the core treats as fixed for its
- * lifetime: the built-in and slc-emitted machines import only
+ * lifetime: the default playbooks' and slc-emitted machines import only
  * `xstate`. A load whose bundle read any other input (a relative
  * module) is not kept, so such a machine is bundled afresh each time.
  * Only a successful load is kept; a failed one is retried on the next
@@ -1029,8 +1029,6 @@ function wrapperSource(options: CompileOptions, entryModulePath: string): string
 // entry's role ids pass through exactly as the gears declared them —
 // the lowercasing and re-casing shim of the v7 host boundary is gone.
 import entry from ${JSON.stringify(`./${options.playbookId}.ts`)};
-
-export const spexRegistryContract = ${REGISTRY_CONTRACT};
 
 export default {
   ...entry,
@@ -1228,11 +1226,7 @@ async function compileAdmitted(
   // The import is keyed by the file's change so a re-packaged bundle
   // — a draft registered with its confirmed command and intent — is
   // checked fresh, never served from the module cache.
-  const moduleValue = (await import(freshFileUrl(registryBundle))) as {
-    default?: unknown;
-    spexRegistryContract?: unknown;
-  };
-  const entry = moduleValue.default;
+  const { default: entry } = (await import(freshFileUrl(registryBundle))) as { default?: unknown };
   if (!isValidRegistryEntry(entry)) {
     throw new Error("generated registry failed structural validation");
   }
@@ -1240,9 +1234,6 @@ async function compileAdmitted(
     throw new Error(
       `generated registry id mismatch: slc derived "${entry.id}" from the source, expected "${id}"`,
     );
-  }
-  if (moduleValue.spexRegistryContract !== REGISTRY_CONTRACT) {
-    throw new Error("generated registry is missing the contract marker");
   }
   // Packaging has no selected runtime configuration: a valid entry may
   // require source-owned options with no default (playbook-library-14).

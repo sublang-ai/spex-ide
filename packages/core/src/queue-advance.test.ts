@@ -12,10 +12,10 @@ import { join } from "node:path";
 import { WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
 import { createSessionStore } from "@sublang/playbook/session-store";
-import { CoreService } from "./service.js";
 import { fakeAdapterImports } from "./testing/fake-adapter.js";
 import { createScriptedCaptain, type CaptainTurnScript } from "./testing/scripted-captain.js";
 import type { AssignedRuntime, Command, CommandResults, IntentInfo, LedgerState, ServerMessage, TmuxPlayRecord } from "./protocol.js";
+import { startCoreWithPlaybooks } from "./testing/default-playbooks.js";
 
 const VALID_CONFIG = `
 captain:
@@ -166,7 +166,7 @@ async function harness(t: TestContext, script: CaptainTurnScript) {
     env: {}, home: join(dir, "home"), own: "tester", watchConfig: false,
   };
   const beforeStop: (() => void)[] = [];
-  let service = await CoreService.start(options);
+  let service = await startCoreWithPlaybooks(options);
   let client = new Client(service.port());
   t.after(async () => {
     for (const cleanup of beforeStop) cleanup();
@@ -184,7 +184,7 @@ async function harness(t: TestContext, script: CaptainTurnScript) {
     async restart() {
       client.close();
       await service.stop();
-      service = await CoreService.start(options);
+      service = await startCoreWithPlaybooks(options);
       client = new Client(service.port());
       await client.open();
     },

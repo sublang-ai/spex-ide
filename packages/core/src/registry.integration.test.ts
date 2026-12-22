@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { fileCredentialStore, GitHostClient } from "@sublang/spex/git-host";
 import { PUBLIC_REGISTRY_ORIGIN, publishRelease, parseLock, parseRequests, requestsDigest } from "@sublang/spex/environment";
 import { makeRelease, startStandinRegistry } from "@sublang/spex/testing";
+import { publicRegistryAt, publishDefaultPlaybooks } from "./testing/default-playbooks.js";
 import { holdingFetch, samePair } from "./testing/holding-fetch.js";
 import { createSpaceHarness, instanceOf, ownClone, environmentRoot, clonePath, hostKey, rowsOf } from "./testing/space-harness.js";
 
@@ -124,16 +125,17 @@ test("core-service-144: a standalone core signed into a private Space installs c
     await makeRelease(folder, { format: 3, org, name: "guide", version: "1.0.0", description: "A guide", license: "MIT", main: [`skills/${org}-guide`] }, { [`skills/${org}-guide/SKILL.md`]: `---\nname: ${org}-guide\ndescription: A guide\n---\nUse it.\n` });
     await publishRelease(registry.publisher(org), folder);
   }
+  // The global environment requests the default playbooks too.
+  await publishDefaultPlaybooks(registry);
   let forbid = false;
   registry.script.setPrivate("private", [publicHost.url]);
   registry.script.setOrgs(publicHost.url, [{ name: "private", path: "private", role: "Owner" }, { name: "other", path: "other", role: "Owner" }]);
-  const registryFetch: typeof fetch = (input, init) => {
-    const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
-    if (forbid && url.pathname.includes("/private/")) {
+  const registryFetch = publicRegistryAt(publicHost.url, (input, init) => {
+    if (forbid && new URL(input instanceof Request ? input.url : input).pathname.includes("/private/")) {
       return Promise.resolve(Response.json({ error: { code: "forbidden", message: "Private package" } }, { status: 403 }));
     }
-    return fetch(url.origin === PUBLIC_REGISTRY_ORIGIN ? `${publicHost.url}${url.pathname}${url.search}` : input, init);
-  };
+    return fetch(input, init);
+  });
   const home = await harness.startHome("registry-independent", { host: selfhost, project: false, extra: { registryFetch } });
   t.after(() => home.stop());
   await harness.signIn(home, selfhost);
@@ -144,12 +146,12 @@ test("core-service-144: a standalone core signed into a private Space installs c
   const publicInstall = await home.client.expectOk("environment.request", { repository: own, name: "public/guide", request: { kind: "registry", version: "^1.0.0" }, wait: true });assert.ok(publicInstall);
   const denied = await home.client.command("environment.request", { repository: own, name: "private/guide", request: { kind: "registry", version: "^1.0.0" }, wait: true });assert.equal(denied.ok, false);
   // [core-service-145] the registry by its descriptor's display name, with what to do.
-  assert.equal((await home.client.expectOk("environment.get", { repository: own })).error, "private/guide is private or not at Public registry — Sign in to Public registry");
+  assert.equal((await home.client.expectOk("environment.get", { repository: own })).unresolved?.error, "private/guide is private or not at Public registry — Sign in to Public registry");
   assert.equal(await fileCredentialStore(home.dataDir, PUBLIC_REGISTRY_ORIGIN, "registry").read(), null);
   await registrySignIn(home, PUBLIC_REGISTRY_ORIGIN, publicHost);
   forbid = true;
   assert.equal((await home.client.command("environment.resolve", { repository: own, wait: true })).ok, false);
-  assert.equal((await home.client.expectOk("environment.get", { repository: own })).error, "private/guide is not shared with you at Public registry — ask its owner");
+  assert.equal((await home.client.expectOk("environment.get", { repository: own })).unresolved?.error, "private/guide is not shared with you at Public registry — ask its owner");
   forbid = false;
   const allowed = await home.client.expectOk("environment.resolve", { repository: own, wait: true });assert.ok(allowed);
   const installed = await home.client.expectOk("environment.get", { repository: own });assert.ok(installed.packages.find((p) => p.name === "private/guide")?.installed);
@@ -191,7 +193,7 @@ test("core-service-144: registry selection keeps installed global playbooks runn
   const lockedText = readFileSync(join(folder, "spex.lock"), "utf8");
   const locked = parseLock(lockedText);
   assert.equal(locked.requests, requestsDigest(requested));
-  assert.ok(locked.packages["sublang/playbooks"]);
+  assert.ok(locked.packages["sublang/code"]);
   const before = await home.client.expectOk("environment.playbooks", { projectId: project.key });
   assert.ok(before.own.some((entry) => entry.id === "code" && entry.present && entry.runs));
 

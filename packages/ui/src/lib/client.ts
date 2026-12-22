@@ -38,6 +38,8 @@ const COMMAND_TIMEOUT_MS: Partial<Record<Command["type"], number>> = {
   // Creation owns configuration/runtime initialization. Wait for its reply
   // or connection failure; a UI deadline cannot cancel that owned work.
   "session.create": 0,
+  // A reset resolves at the registry before it replies.
+  "environment.reset": 0,
 };
 
 export class SpexCommandError extends Error {

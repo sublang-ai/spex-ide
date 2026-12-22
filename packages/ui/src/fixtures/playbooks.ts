@@ -144,9 +144,9 @@ export function available(over: Partial<PlaybookAvailability> & { id: string }):
     command: over.id,
     intent: `${over.id} intent`,
     roles,
-    package: "sublang/playbooks",
-    version: "17.4.1",
-    source: "builtin",
+    package: `sublang/${over.id}`,
+    version: "1.0.0",
+    source: "registry",
     repository: OWN_KEY,
     runs: true,
     placedBy: ["own"],
@@ -189,7 +189,7 @@ export function environment(over: Partial<EnvironmentState> & { repository: stri
 
 /** The project's environment: a registry request whose playbook needs
  * a dependency, an artifact read in its original language where `zh`
- * was wanted, a path source this device lacks, and the built-ins. */
+ * was wanted, a path source this device lacks, and a default playbook. */
 export const PROJECT_ENVIRONMENT = environment({
   repository: PROJECT_ID,
   pathRoot: PROJECT.path,
@@ -197,7 +197,7 @@ export const PROJECT_ENVIRONMENT = environment({
   requests: {
     "acme/triage": { kind: "registry", version: "^1.2.0" },
     "acme/local-tools": { kind: "path", path: "spex-packages/local-tools" },
-    "sublang/playbooks": { kind: "registry", version: "^17.4.1" },
+    "sublang/code": { kind: "registry", version: "^1.0.0" },
   },
   packages: [
     specPackage({
@@ -226,9 +226,7 @@ export const PROJECT_ENVIRONMENT = environment({
       missingPath: "spex-packages/local-tools",
     }),
     specPackage({
-      name: "sublang/playbooks",
-      version: "17.4.1",
-      source: { kind: "builtin", detail: "the app" },
+      name: "sublang/code",
       artifacts: [{ id: "code", kind: "playbook", language: "en", fallback: false, provided: true }],
     }),
   ],
@@ -237,16 +235,10 @@ export const PROJECT_ENVIRONMENT = environment({
 export const OWN_ENVIRONMENT = environment({
   repository: OWN_KEY,
   pathRoot: `/home/me/.spex/workspace/${OWN_KEY}`,
-  requests: { "sublang/playbooks": { kind: "registry", version: "^17.4.1" } },
-  packages: [
-    specPackage({
-      name: "sublang/playbooks",
-      version: "17.4.1",
-      source: { kind: "builtin", detail: "the app" },
-      artifacts: [
-        { id: "code", kind: "playbook", language: "en", fallback: false, provided: true },
-        { id: "review", kind: "playbook", language: "en", fallback: false, provided: true },
-      ],
-    }),
-  ],
+  requests: Object.fromEntries(["code", "review"].map((id) => [`sublang/${id}`, { kind: "registry" as const, version: "^1.0.0" }])),
+  packages: ["code", "review"].map((id) => specPackage({
+    name: `sublang/${id}`,
+    requiredBy: id === "review" ? ["sublang/code"] : [],
+    artifacts: [{ id, kind: "playbook", language: "en", fallback: false, provided: true }],
+  })),
 });

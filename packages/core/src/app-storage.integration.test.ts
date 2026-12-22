@@ -305,7 +305,7 @@ test("storage-15: a former home of two projects and one unmatched session migrat
     assert.deepEqual(ledger.intents.map((entry) => [entry.intent.id, entry.intent.projectId, !!entry.next]),
       [[open, keyA, true], [linked, keyA, false], [other, keyB, true]]);
     assert.ok(ledger.intents.every((entry) => !("rank" in entry.intent) && !("afterId" in entry.intent)));
-    // The config composes with the built-in in place of the dropped from.
+    // The config composes with the default playbook in place of the dropped from.
     assert.equal((await client.ok("config.get", {})).status, "valid");
     // The unmatched session waits in the global records repository.
     const diagnostics = await client.ok("storage.diagnostics", {});

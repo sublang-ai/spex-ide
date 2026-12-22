@@ -126,8 +126,8 @@ export interface MachineHistory {
 }
 
 /** The state a playbook parks in when it fails recoverably: the id
- * every built-in machine gives it, and the one the card already draws
- * in the failure emphasis (run-view-61). */
+ * every default playbook's machine gives it, and the one the card
+ * already draws in the failure emphasis (run-view-61). */
 export const FAILURE_STATE_ID = "failed";
 
 /** The run standing in its recoverable failure state, where one is
@@ -142,7 +142,7 @@ export function parkedFailure(
 }
 
 /** The state a playbook parks in while it waits for the Boss's reply:
- * the id every built-in machine gives it, the other park a run can
+ * the id every default playbook's machine gives it, the other park a run can
  * stand in (run-view-128, DR-073). */
 export const QUESTION_STATE_ID = "awaitBossReply";
 

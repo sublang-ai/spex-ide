@@ -12,11 +12,13 @@ import { syncBuiltinESMExports } from "node:module";
 import { dirname, join } from "node:path";
 import { createSessionStore } from "@sublang/playbook/session-store";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+import { installedDir } from "@sublang/spex/environment";
 import { GitHostClient, HostError, credentialsPath, fileCredentialStore, type StoredCredential } from "@sublang/spex/git-host";
 import { Home } from "./home.js";
 import { canonicalOrigin } from "@sublang/spex/instance";
 import { needsInstancesMigration } from "./migrate-instances.js";
 import { encodePlacementFile, PLACEMENTS_DIR } from "./placements.js";
+import { environmentsSettled } from "./testing/environments-settled.js";
 import { bareOf, clonePath, createSpaceHarness, hostFolder, hostKey, instanceOf, OWN, OWN_KEY, ownClone, placementOf, prefsOf, remoteNamesOf, repositoryOf, rowsOf, stringsOf } from "./testing/space-harness.js";
 import { STANDIN_STORAGE, type StandinHost } from "./testing/standin-host.js";
 import type { SpaceState, RepositoryState, ServerMessage } from "./protocol.js";
@@ -887,7 +889,7 @@ test("git-host-24, git-host-2, git-host-3: a sign-in at the second instance, the
   assert.deepEqual(pairs(), after);
 });
 
-test("space-83, space-4, space-59, space-65, storage-34, storage-2, storage-36: a sign-in at the first, then one naming the second's origin, lists both in that order with their accounts; your local projects folder bears the first's login and its own repository is created in the first's namespace, its remote named by the first's folder; the second's sign-in renames nothing and places it as bob-spex in the second's namespace, its remote named by the second's folder after the first's, its file written, its push there proceeding directly", async (t) => {
+test("space-83, space-4, space-59, space-65, storage-34, storage-2, storage-36: a sign-in at the first, then one naming the second's origin, lists both in that order with their accounts; your local projects folder bears the first's login and its own repository is created in the first's namespace, its remote named by the first's folder; the second's sign-in renames nothing and places it as bob-spex in the second's namespace, its remote named by the second's folder after the first's, its file written, its push there proceeding directly; another home, untouched but for installing the default playbooks, joins the first's global records without a choice", async (t) => {
   const bob = { id: "1002", login: "bob", displayName: "Bob" };
   const first = await startHost();
   const second = await startHost({ displayName: "Second stand-in", person: bob });
@@ -938,6 +940,20 @@ test("space-83, space-4, space-59, space-65, storage-34, storage-2, storage-36: 
   assert.equal(git(second.bareOf(`${bob.login}/${bob.login}-spex`), "rev-parse", "spex"), git(ownDir, "rev-parse", "HEAD"));
   assert.equal(existsSync(join(home.dataDir, "workspace", bob.login)), false, "no folder bears the second's login");
   assert.deepEqual(readdirSync(join(home.dataDir, "workspace")).sort(), [LOGIN], "nothing moved under an instance's folder");
+
+  // The other home's starter configuration differs from the one the
+  // first Space holds, which it takes without asking (space-59).
+  const other = await startHome("installed-untouched", { host: first, project: false, starter: true });
+  t.after(() => other.stop());
+  await environmentsSettled(other.service);
+  assert.ok(existsSync(join(installedDir(ownClone(other.dataDir)), "sublang", "code")), "the default playbooks are installed");
+  const config = readFileSync(join(ownDir, "config", "playbook.config.yaml"), "utf8");
+  assert.notEqual(readFileSync(other.configPath, "utf8"), config);
+  const joining = other.client.mark();
+  await signIn(other, first);
+  const joined = await other.client.waitRepository(joining, HOST_OWN, (repository) => repository.sync.phase === "done" || repository.sync.phase === "choices" || repository.sync.phase === "stopped", 30_000);
+  assert.equal(joined.sync.phase, "done", JSON.stringify(joined.sync));
+  assert.equal(readFileSync(join(clonePath(other.dataDir, HOST_OWN), "config", "playbook.config.yaml"), "utf8"), config);
 });
 
 /** Two stand-in instances on Git backends of their own, each holding a

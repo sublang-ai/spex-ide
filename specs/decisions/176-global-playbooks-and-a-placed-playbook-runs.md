@@ -7,7 +7,7 @@
 
 Accepted (2026-11-02).
 Amends [DR-032](032-session-players.md), [DR-058](058-chat-assisted-playbook-authoring.md), [DR-069](069-key-phrases-not-sentences.md), [DR-103](103-the-home-and-its-groups.md), [DR-104](104-spec-package-format-and-client-environments.md), [DR-105](105-playbook-17-5-0-adoption.md), [DR-165](165-one-package-manager-hosted-by-the-cli-and-the-app.md), [DR-172](172-surfaces-a-fresh-user-reads.md), [DR-174](174-what-a-package-provides-is-placed.md).
-Amended by [DR-218](218-write-a-playbook-before-publishing.md), [DR-241](241-reviewable-builtin-gears.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md).
+Amended by [DR-218](218-write-a-playbook-before-publishing.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-271](271-playbooks-come-from-the-registry.md).
 
 ## Context
 
@@ -25,7 +25,7 @@ Amended by [DR-218](218-write-a-playbook-before-publishing.md), [DR-241](241-rev
 
 ## Decision
 
-The app’s global Playbooks surface owns the global environment and built-ins. Placed playbooks run in the scope where their request lives. Project and global authoring write to their respective package folders.
+The app’s global Playbooks surface owns the global environment. Placed playbooks run in the scope where their request lives. Project and global authoring write to their respective package folders.
 
 ### A page's acts match its scope
 
@@ -67,13 +67,13 @@ The app’s global Playbooks surface owns the global environment and built-ins. 
   Under Global, ✎ offers "Same as global", the default, or a player for this project; a choice writes the project's entry, the other roles as the global one binds them, and a role set back to "Same as global" takes the global player again, the entry leaving once no role differs; a role whose project player differs from the global one carries a dot.
   A project's entry names players by name alone, as today, so a teammate's player of that name plays; tuning stays yours, in your players.
 
-### The built-ins are a global package added at install
+### The default playbooks are global packages added at install
 
-- The built-in spec package is a global package: requested in the global environment once, when the home is made, as the seed writes its entries, and in no project's `spex.yaml` from then on.
-  A project that requested it before this change keeps the request, harmlessly: the playbook lists once, under Global.
-- From the first run on it is one package among the rest: its rows name it with its version as every row does, and it can be removed and added again; at startup the app selects a newer release it ships ([DR-241](241-reviewable-builtin-gears.md)).
-  Removed, it is not seeded again.
-- "built in" retires as a label on a playbook's row and as the Packages tab's one unremovable line; it stays the source's name — the glyph's tooltip, the command line's lock marker — as "From the registry" is a source's name.
+- The default playbooks are global packages: requested in the global environment once, when the home is made, and in no project's `spex.yaml` ([DR-271](271-playbooks-come-from-the-registry.md)).
+  A project that requested their former package before this change keeps the request, and the playbook lists once, under Global.
+- They are packages among the rest: their rows name them with their versions as every row does, and each can be updated, removed and added again.
+  Removed, one is not requested again.
+- Nothing marks a playbook, a package or a source as built in.
 
 ### Authoring starts where its playbook will live
 
@@ -85,8 +85,8 @@ The app’s global Playbooks surface owns the global environment and built-ins. 
 
 ## Consequences
 
-- Three implementation changes follow, each merged on green: the core — a placed playbook runs, the default binding, removal, the clash, the seed's request, authoring in the global environment and what the catalog reports; the IDE — the rail, the global page, the project tab, the Packages tab, the catalogs and the journeys; the documentation.
+- Three implementation changes follow, each merged on green: the core — a placed playbook runs, the default binding, removal, the clash, a new home's requests, authoring in the global environment and what the catalog reports; the IDE — the rail, the global page, the project tab, the Packages tab, the catalogs and the journeys; the documentation.
 - One accepted loss: a project's playbook has no personal off switch.
 - DR-172's accepted loss "With no project open there is no package or playbook surface" closes: the global page stands before the first project.
-- A home seeded before this change reads the same: its built-ins' entries are written entries, above the default; the one visible change is that a project package's playbook nobody enabled now runs, with its default players.
+- A home seeded before this change reads the same: its default playbooks' entries are written entries, above the default; the one visible change is that a project package's playbook nobody enabled now runs, with its default players.
 - A continued session whose playbook's package was removed reports the playbook gone, as it does today.

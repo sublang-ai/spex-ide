@@ -17,7 +17,7 @@
   "scripts": {
     "build": "npm run i18n:check && lingui compile --strict --typescript && tsc && node scripts/stage-ui.mjs",
     "start": "node ../../scripts/start-desktop.mjs",
-    "test": "npm run i18n:check && node --test dist/*.test.js",
+    "test": "npm run i18n:check && node --import=../../packages/core/scripts/no-public-registry.mjs --test dist/*.test.js",
     "i18n:extract": "lingui extract --clean",
     "i18n:check": "node ../../scripts/i18n-check.mjs",
     "package": "npm run package:mac",

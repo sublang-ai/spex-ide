@@ -18,9 +18,10 @@ import { createSessionStore } from "@sublang/playbook/session-store";
 import { CoreService } from "./service.js";
 import type { Command, CommandResults, ServerMessage, StoredRecord } from "./protocol.js";
 import { fakeAdapterImports } from "./testing/fake-adapter.js";
+import { startCoreWithRealPlaybooks } from "./testing/default-playbooks.js";
 
 const exec = promisify(execFile);
-// Every built-in the global environment places has its entry and every
+// Every playbook the global environment places has its entry and every
 // player its block, so the session holds no default binding or stand-in
 // player, which Spex composes and the CLI does not (core-service-16,
 // DR-176): both compose it alike.
@@ -110,7 +111,7 @@ test("core-service-77: a Spex-created session returns from the real CLI to Spex"
     fallback: { result: "Created by the real Spex core." },
   });
   async function startCore(): Promise<void> {
-    service = await CoreService.start({
+    service = await startCoreWithRealPlaybooks({
       dataDir, configPath, token: "test", home, own: "tester", env: { SPEX_HOME: dataDir }, watchConfig: false,
       adapterRuntime: () => ({ usable: true }),
       adapterImports: adapters.imports,
@@ -199,11 +200,11 @@ test("core-service-77: a Spex-created session returns from the real CLI to Spex"
     // The CLI knows no spex repositories: its own config's `sessions` key
     // points it at the project clone's session store. Like Spex's, the
     // config names no `from`: the CLI's record-backed reopen takes the
-    // module Spex launched the session on — the installed built-in in
-    // the project's environment (environments-9) — with none supplied
+    // module Spex launched the session on — the installed one in
+    // the global environment (environments-9) — with none supplied
     // (core-service-16, DR-105).
     const moduleUrl = before.structuralProjection.catalog.code.from as string;
-    assert.match(moduleUrl, /^file:.*\/packages\/sublang\/playbooks\/playbooks\/code\//);
+    assert.match(moduleUrl, /^file:.*\/packages\/sublang\/code\/playbooks\/code\//);
     const cliHome = join(scratch, "cli-home");
     await mkdir(join(cliHome, "config"), { recursive: true, mode: 0o700 });
     assert.doesNotMatch(CONFIG, /\bfrom:/);

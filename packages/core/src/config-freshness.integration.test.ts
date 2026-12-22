@@ -16,14 +16,13 @@ import { pathToFileURL } from "node:url";
 import { WebSocket } from "ws";
 
 import type { LineSpawner } from "./compile.js";
-import { builtinPackage } from "./builtins.js";
-import { CoreService } from "./service.js";
 import type { EnvironmentManager } from "./environments.js";
 import type { Store } from "./store.js";
 import type { Command, CommandResults, ConfigState, ServerMessage } from "./protocol.js";
 import { fakeAdapterImports } from "./testing/fake-adapter.js";
 import { createScriptedCaptain } from "./testing/scripted-captain.js";
 import { scratchDir } from "./testing/scratch.js";
+import { startCoreWithPlaybooks } from "./testing/default-playbooks.js";
 
 const CONFIG = (model: string, extra = ""): string => `captain:
   adapter: claude
@@ -132,7 +131,7 @@ test("core-service-117: commands, turns and compiles read the config files as th
     rules: [{ match: "slow", response: { result: "slow reply", delayMs: 600 } }],
     fallback: { result: "reply" },
   });
-  const service = await CoreService.start({
+  const service = await startCoreWithPlaybooks({
     token: "test", configPath, dataDir: join(dir, "state"), adapterImports: imports, adapterRuntime, compileSpawner,
     // Select the recording spawner's stub even in a core-only installation.
     env: { SPEX_HOST_URL: "http://127.0.0.1:9", SPEX_SLC: "fake-slc" }, home: join(dir, "user"), own: "tester", watchConfig: false, loadModule,
@@ -147,7 +146,7 @@ test("core-service-117: commands, turns and compiles read the config files as th
   });
   const internals = service as unknown as { environments: EnvironmentManager; store: Store };
   const own = internals.store.home.own();
-  await until(() => internals.environments.modulesFor(null).find("code") !== undefined, 60_000, "the built-in environment");
+  await until(() => internals.environments.modulesFor(null).find("code") !== undefined, 60_000, "the global environment");
   const ownCodeModule = internals.environments.modulesFor(null).find("code")!.module;
   codeModule = ownCodeModule;
   assert.ok(isAbsolute(codeModule), "the module entry is a file composition reads");
@@ -260,10 +259,10 @@ test("core-service-117: commands, turns and compiles read the config files as th
   mkdirSync(working);
   execFileSync("git", ["init", "-q", working]);
   const project = await client.ok("project.register", { path: working });
-  // The project requests the built-in spec package itself, so its
+  // The project requests code's package itself, so its
   // composition imports its own copy of code's module, held apart from
   // the global environment's (environments-9).
-  await client.ok("environment.request", { repository: project.id, name: "sublang/playbooks", request: { kind: "registry", version: `^${builtinPackage().version}` }, wait: true });
+  await client.ok("environment.request", { repository: project.id, name: "sublang/code", request: { kind: "registry", version: "^1.0.0" }, wait: true });
   const projectConfig = internals.store.repository(project.id)!.configPath;
   mkdirSync(join(projectConfig, ".."), { recursive: true });
   writeFileSync(projectConfig, "playbooks:\n  code:\n    roles:\n      coder: dev.coder\n");

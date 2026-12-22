@@ -88,9 +88,9 @@ When the desktop's main process receives `SIGINT` or `SIGTERM`, the app shall st
 
 #### app-shell-8
 
-The app shall require network access only for agent turns and forge operations ([DR-006](../decisions/006-projects-and-forge.md)):
+The app shall require network access only for agent turns, forge operations ([DR-006](../decisions/006-projects-and-forge.md)) and fetching packages, the default playbooks' first installation included ([DR-271](../decisions/271-playbooks-come-from-the-registry.md)):
 
-- While the machine has no network connectivity, the app launches, opens projects, browses session history, and edits settings, and surfaces agent-turn and forge-operation failures as errors without blocking other functionality.
+- While the machine has no network connectivity, the app launches, opens projects, browses session history, and edits settings, and surfaces agent-turn, forge-operation and package failures as errors without blocking other functionality.
 
 ### About
 
@@ -175,11 +175,10 @@ When the app starts, the shell shall pass its inherited launch environment to th
 
 #### app-shell-33
 
-The desktop shell shall declare the `claude`, `codex` and `opencode` agent SDKs at the unconstrained range ([DR-024](../decisions/024-app-supplied-agent-runtimes.md)), the playbook compiler `@sublang/slc` at a caret on its CLI contract ([DR-081](../decisions/081-the-app-supplies-the-compiler.md)), its scaffold CLI `@sublang/spex`, and its host engine `@sublang/playbook` at a range compatible with the core and compiler ([DR-167](../decisions/167-the-compiler-shares-the-apps-engine.md)) as its `apps/desktop` package's own dependencies, and shall start the core it embeds with its own Electron binary as the compile runtime and the module directories above its own module [[playbook-library-83](playbook-library.md#playbook-library-83)] — each inside the asar archive named by its asar-unpacked copy [[app-shell-13](#app-shell-13)], so the engine links an install provisions [[environments-11](environments.md#environments-11)] resolve on the real file system — and with the executable entry of the installed `@sublang/spex` resolved there, on that binary run as Node, as the scaffold command [[projects-31](projects.md#projects-31)] ([DR-096](../decisions/096-the-app-supplies-the-scaffold.md)), so compiles and scaffolds run on the app's own Node and find the compiler, the scaffold CLI and the SDKs the app ships:
+The desktop shell shall declare the `claude`, `codex` and `opencode` agent SDKs at the unconstrained range ([DR-024](../decisions/024-app-supplied-agent-runtimes.md)), the playbook compiler `@sublang/slc` at a caret on its CLI contract ([DR-081](../decisions/081-the-app-supplies-the-compiler.md)), its scaffold CLI `@sublang/spex`, and its host engine `@sublang/playbook` at a range compatible with the core and compiler ([DR-167](../decisions/167-the-compiler-shares-the-apps-engine.md)) as its `apps/desktop` package's own dependencies, and shall start the core it embeds with its own Electron binary as the compile runtime and the module directories above its own module [[playbook-library-83](playbook-library.md#playbook-library-83)] — each inside the asar archive named by its asar-unpacked copy [[app-shell-13](#app-shell-13)], so the engine links an install provisions [[environments-60](environments.md#environments-60)] resolve on the real file system — and with the executable entry of the installed `@sublang/spex` resolved there, on that binary run as Node, as the scaffold command [[projects-31](projects.md#projects-31)] ([DR-096](../decisions/096-the-app-supplies-the-scaffold.md)), so compiles and scaffolds run on the app's own Node and find the compiler, the scaffold CLI and the SDKs the app ships:
 
 - Codex calls on both platforms use the supplied adapter's official SDK path, preserving declared permission and approval values without a shell wrapper or forced Windows backend ([DR-167](../decisions/167-the-compiler-shares-the-apps-engine.md));
-- the shell declares the same shared Playbook dependency as its embedded core, so packaging keeps an older compiler-private runtime from becoming the engine linked into installed playbooks ([DR-178](../decisions/178-native-windows-private-storage.md));
-- the shell also ships the built-in spec package the core seeds at start [[environments-11](environments.md#environments-11)], staged from the `@sublang/playbook` it depends on at build time, so the built-in playbooks work offline from the first start ([DR-104](../decisions/104-spec-package-format-and-client-environments.md)).
+- the shell declares the same shared Playbook dependency as its embedded core, so packaging keeps an older compiler-private runtime from becoming the engine linked into installed playbooks ([DR-178](../decisions/178-native-windows-private-storage.md)).
 
 ### Packaging
 

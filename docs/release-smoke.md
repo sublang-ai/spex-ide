@@ -50,11 +50,11 @@ the README on this machine:
   port (`--port=0`) so it never meets a server already on 8137. It is
   walked over its printed token URL — the default loopback host with a
   generated token: the page served, the socket's hello, the config
-  seeded in your global records repository under the home and valid with
-  every template playbook, the built-in catalog and the `/code`
-  artifacts, readiness for the Captain's and each bound player's adapter
-  (this machine's sign-ins; none is asserted ready and no agent is
-  called), the compiler check naming the clone's own `@sublang/slc`, the
+  seeded in your global records repository under the home and valid, the
+  default playbooks installed from the registry with the `/code`
+  artifacts served, readiness for the Captain's and each bound player's
+  adapter (this machine's sign-ins; none is asserted ready and no agent
+  is called), the compiler check naming the clone's own `@sublang/slc`, the
   Academy example seeded and parsed. SIGTERM then exits it 0 with the
   port closed.
 - `npm start` builds, rebuilds the native module for Electron, renders
@@ -69,9 +69,10 @@ the README on this machine:
   resumed run.
 - `--keep` keeps the fresh install's scratch directory, screenshot
   included; a failure always keeps it and prints its path.
-- The fresh install needs the network (the npm registry, and Electron's
-  binary unless Electron's own download cache holds it) and a display:
-  on a headless Linux, run `xvfb-run -a npm run smoke`.
+- The fresh install needs the network (the npm registry, the package
+  registry at `spex.sublang.ai`, and Electron's binary unless Electron's
+  own download cache holds it) and a display: on a headless Linux, run
+  `xvfb-run -a npm run smoke`.
 
 ## 2. The live smoke — every app release candidate
 
@@ -85,10 +86,11 @@ after the install, the live desktop smoke runs from the fresh
 install's clone and inside it — the app as a new user installed it —
 on this machine's signed-in agents and a scratch Spex home. It boots
 the real desktop app and walks the critical path over the app's own
-socket: seeded config valid → Academy seeds and parses → session
-starts → a minimal `/code` turn dispatches → the coder emits text,
-thinking or tool activity (initialization alone does not count) →
-abort → released session → clean teardown, with the clone's native
+socket: seeded config valid → `/code` installed from the registry →
+Academy seeds and parses → session starts → a minimal `/code` turn
+dispatches → the coder emits text, thinking or tool activity
+(initialization alone does not count) → abort → released session →
+clean teardown, with the clone's native
 module flipped to Electron and restored by the driver. Needs a locally
 signed-in Claude adapter; budget ~5–8 minutes beyond the smoke's own.
 

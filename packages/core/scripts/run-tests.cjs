@@ -8,6 +8,7 @@
 
 const { readdirSync, statSync } = require("fs");
 const { join, relative } = require("path");
+const { pathToFileURL } = require("url");
 const { execFileSync } = require("child_process");
 const { availableParallelism } = require("os");
 
@@ -82,6 +83,9 @@ execFileSync(
     "--test",
     "--test-timeout=1200000",
     "--import=@sublang/spex/testing/exit-guard",
+    // No test process, or process it starts, reaches the public
+    // registry (DR-271).
+    `--import=${pathToFileURL(join(__dirname, "no-public-registry.mjs")).href}`,
     `--test-concurrency=${concurrency}`,
     ...files,
   ],

@@ -7,6 +7,7 @@
 
 Accepted (2026-12-13), revised (2026-12-17).
 Amends [DR-241](241-reviewable-builtin-gears.md).
+Amended by [DR-271](271-playbooks-come-from-the-registry.md).
 
 ## Context
 
@@ -29,7 +30,7 @@ It grants no exception to the dependency checks on the delivered tree.
 
 Adopt the floors in [DR-241](241-reviewable-builtin-gears.md) together after verifying the published Playbook 21.0.0 and compatible slc releases.
 The compiler's required Playbook peer must admit 21.0.0 and its Cligent range must admit 0.41.0.
-Stage the built-ins from the installed Playbook and verify the clean registry installation again.
+Verify the clean registry installation again.
 Changes requiring the new contract land with these floors.
 
 - Both shells keep supplying all three SDKs under [DR-024](024-app-supplied-agent-runtimes.md), even though Playbook 21 also installs Claude and Codex.
@@ -45,17 +46,17 @@ Changes requiring the new contract land with these floors.
 Playbook 20 and 21 both use schema 9, but published 20.0.0 rejects the `reportedEvidence` in a 21.0.0 shell snapshot before consuming hints [[5]].
 The separate observation that 20.0.0 overwrites v2 hints came from a synthetic checkpoint it could read [[5]].
 
-Resolve outstanding work on 20.0.0 before upgrading the CLI's default catalog or the IDE's managed global built-ins.
+Resolve outstanding work on 20.0.0 before upgrading the CLI's default catalog or the IDE's global playbooks.
 Start a new session on 21.0.0 for further work.
 Six bundled intents change [[5]].
 The whole recorded catalog must match, even for chat, starting another job or Restore after an interruption.
 Finishing a job on 20 does not make its session compatible.
 
 The CLI default resolves the installed package.
-The IDE advances its global registry selection in place at startup [[environments-11](../packages/environments.md#environments-11)].
+The IDE's global playbooks change with the packages its global environment selects, including the move to the registry packages ([DR-271](271-playbooks-come-from-the-registry.md)).
 For a message, the core refuses a change to any recorded intent before opening the runtime [[core-service-92](../packages/core-service.md#core-service-92)], even in an idle conversation that never called that playbook.
 Restore uses the attempted configuration, so Playbook checks the saved catalog and the core relays any refusal [[core-service-82](../packages/core-service.md#core-service-82)].
-Changing settings back cannot restore the managed built-ins.
+Changing settings back cannot restore replaced definitions.
 For independently managed modules, keep the working directory, definitions and module locations unchanged and upgrade the runtime they load along with the host.
 
 Stop every CLI, Spex shell and other embedded writer sharing the store across all synced devices.

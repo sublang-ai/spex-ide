@@ -119,10 +119,9 @@ import {
 } from "./config-edit.js";
 import { migrateManagedLibraryConfig } from "./config-migrate.js";
 import { resolveArtifacts } from "./artifacts.js";
-import { builtinPackage, loadBuiltinCatalog } from "./builtins.js";
 import { AuthorManager } from "./authoring.js";
 import { DraftStore, isDraftPackagePath, newPackageDefaults, packageFolderFor, prepareAuthoringPackage } from "./drafts.js";
-import { EnvironmentLookupError, EnvironmentManager, toRequest } from "./environments.js";
+import { EnvironmentLookupError, EnvironmentManager, prepareGlobalEnvironment, toRequest } from "./environments.js";
 import {
   INSTALL_RECORD,
   installedDir,
@@ -132,11 +131,9 @@ import {
   isSkillName,
   packageRoot,
   playbookModuleCandidates,
-  prepareBuiltinEnvironment,
   prepareProjectEnvironment,
   readManifest,
   writeExcludeBlock,
-  type BuiltinPackage,
 } from "@sublang/spex/environment";
 import { splitKey } from "./home.js";
 import type { AssignedRuntime, CommandResults, IntentInfo, InvalidPlaybookEntry, PlaybookAvailability, ProjectInfo, PublishPreview, RoleBindingSummary } from "./protocol.js";
@@ -270,9 +267,6 @@ export interface CoreServiceOptions {
    * shell's own executable, Electron's run as Node; this process's by
    * default. */
   hostRuntime?: { execPath: string; electron: boolean };
-  /** The built-in spec package this app ships (environments-11): the
-   * build's staged one by default; null ships none. A test seam. */
-  builtinPackage?: BuiltinPackage | null;
   /** Your agents' home folders' root, where the global environment’s skills are
    * exported (environments-8); null writes none. By default the given
    * `home`, or this user's home for the default Spex home at `~/.spex`;
@@ -281,6 +275,12 @@ export interface CoreServiceOptions {
   userHome?: string | null;
   /** The registry's fetch (environments-12); a test seam. */
   registryFetch?: typeof fetch;
+  /** How long a start waits to replace `sublang/playbooks`
+   * (environments-102); ten seconds by default. A test seam. */
+  replacementWaitMs?: number;
+  /** How long until an attempt that reached no registry is repeated
+   * (environments-101); 30 seconds by default. A test seam. */
+  registryRepeatMs?: number;
   /** The stop's bounds (core-service-39, DR-134): from the stop's start
    * to SIGTERM unless every turn settles first, 10 s by default, and
    * from SIGTERM to SIGKILL, 5 s by default. A test seam. */
@@ -714,8 +714,9 @@ export class CoreService {
       userHome: CoreService.userHomeOf(options, this.env, this.home),
       deviceHome: this.home,
       ...(options.compileRuntime?.modulePaths ? { modulePaths: options.compileRuntime.modulePaths } : {}),
-      builtin: CoreService.shippedBuiltin(options),
       ...(options.registryFetch ? { fetch: options.registryFetch } : {}),
+      ...(options.replacementWaitMs !== undefined ? { replacementWaitMs: options.replacementWaitMs } : {}),
+      ...(options.registryRepeatMs !== undefined ? { repeatMs: options.registryRepeatMs } : {}),
       placedAt: (key) => this.space.instanceOriginOf(key),
       // Only the registry pair used by this request can be signed out
       // on its refusal, even at a shared Space origin (git-host-4, DR-168).
@@ -730,7 +731,7 @@ export class CoreService {
               if (!(await client.signOutRefused(pair))) throw new CredentialChanged();
             },
           };
-        } catch (error) { throw new Error(relayHostError(error, this.registry.name(origin))); }
+        } catch (error) { throw new Error(relayHostError(error, this.registry.name(origin)), { cause: error }); }
       },
       // The instance a publish goes to, named by its display name as last
       // read, else its host name (environments-10, playbook-library-93).
@@ -901,12 +902,6 @@ export class CoreService {
   }
 
   // -- environments (DR-104) --------------------------------------------------
-
-  /** The built-in spec package this app ships (environments-11). */
-  private static shippedBuiltin(options: CoreServiceOptions): BuiltinPackage | null {
-    if (options.builtinPackage !== undefined) return options.builtinPackage;
-    try { return builtinPackage(); } catch { return null; }
-  }
 
   /** Where the global environment’s skills are exported (environments-8): the
    * given root; else the given `home`; else, for the default Spex home
@@ -1298,11 +1293,10 @@ export class CoreService {
     }
     // The home opens under its lease, migrating the former layout once
     // before any writer is admitted (storage-9, core-service-15). The global records clone
-    // requests the built-in spec package as the home is
+    // requests the default playbooks as the home is
     // made, before its first commit, and a project paired here is
     // written an environment requesting nothing (storage-6,
     // environments-11, DR-176).
-    const builtin = CoreService.shippedBuiltin(options);
     const credentials = await seedCredentials(env, options.home ?? env.HOME ?? homedir(), options.agentSignIn);
     const store = await Store.open({
       seedCredentials: credentials,
@@ -1314,9 +1308,9 @@ export class CoreService {
       ...(options.home !== undefined ? { home: options.home } : {}),
       ...(options.dataDir ? { libraryDir: options.libraryDir ?? join(options.dataDir, "playbooks") } : {}),
       ...(relocateConfig ? { relocateConfig } : {}),
-      prepareRepository: (dir: string, _key: string, registryOrigin: string, space: string | null, global: boolean) => {
-        if (!global) prepareProjectEnvironment(dir, space);
-        else if (builtin) prepareBuiltinEnvironment(dir, builtin, registryOrigin, space);
+      prepareRepository: (dir, _key, space, global) => {
+        if (global) prepareGlobalEnvironment(dir, space);
+        else prepareProjectEnvironment(dir, space);
       },
     });
     let service: CoreService;
@@ -1344,10 +1338,11 @@ export class CoreService {
     // An apply a crash interrupted is repaired from its marker before the
     // clone reopens (space-31); a failure stands as a blocking issue.
     await service.space.repairAtStartup();
-    // The built-in spec package is seeded and every environment installed
-    // and exported before the config composes from them (environments-11,
-    // environments-9).
-    await service.environments.startup();
+    // The global environment is made, the store collected and a request
+    // for `sublang/playbooks` replaced before any client is admitted; the
+    // config then composes from the environments as they stand installed
+    // (environments-11, environments-52, environments-102, environments-9).
+    await service.environments.prepare();
     await service.reloadConfig();
     await service.store.initializeSessions();
     await service.syncForeignSessions();
@@ -1365,6 +1360,9 @@ export class CoreService {
     service.watches.update();
     await service.listen(options.port ?? 0);
     service.started = true;
+    // Installing waits for a registry, which no start does
+    // (environments-60): each environment reports as it settles.
+    service.environments.startup();
     return service;
     } catch (error) {
       await service.stop();
@@ -1578,7 +1576,8 @@ export class CoreService {
       this.replayTails.stop();
       // A Space transport in flight is stopped; a local step finishes.
       await bound.within(this.space.stop());
-      // An environment's resolve or install finishes; nothing new starts.
+      // A request a registry holds is ended; an environment's local step
+      // finishes, and nothing new starts.
       await bound.within(this.environments.stop());
       await bound.within(this.registry.stop());
       await bound.within(this.sessionScans.settled());
@@ -2747,6 +2746,9 @@ export class CoreService {
           catch { throw changedMeanwhile(join(this.store.dir, "home.yaml")); }
         };
         assertCurrent();
+        // Nothing to add where the global packages are yet to be installed.
+        const uninstalled = composed.playbooks.length === 0 ? this.environments.uninstalledCause() : null;
+        if (uninstalled !== null) throw new CoreError("invalid_config", uninstalled);
         return this.sessions.createSession(project, composed, assertCurrent);
       }
       case "session.dispose":
@@ -3002,21 +3004,6 @@ export class CoreService {
           );
         }
         return resolveArtifacts({ id: command.playbookId, from }, this.env);
-      }
-      case "library.builtins": {
-        // The built-in spec package's playbooks the global environment installs, each `configured` where the config
-        // enables it (playbook-library-34), as its files stand (DR-111).
-        await this.settledConfig();
-        const configuredIds = new Set(
-          this.composed?.playbooks.map((playbook) => playbook.id) ?? [],
-        );
-        return {
-          builtins: await loadBuiltinCatalog(
-            this.environments.locations(this.store.home.own()),
-            configuredIds,
-            this.options.loadModule,
-          ),
-        };
       }
       case "compile.run": {
         if (!existsSync(this.configPath)) {
@@ -3685,7 +3672,7 @@ export class CoreService {
         this.environments.use(command.repository);
         return this.environments.state(command.repository);
       case "environment.reset":
-        this.environments.reset(command.repository);
+        await this.environments.reset(command.repository);
         return { accepted: true };
       case "environment.request": {
         // A dry run replies what the request would take and writes
@@ -3879,9 +3866,8 @@ export class CoreService {
           } catch { entry = undefined; }
         }
         const resolution = lock?.packages[location.package];
-        const source: PlaybookAvailability["source"] = location.builtin ? "builtin"
-          : resolution && isPathSource(resolution.source) ? "path"
-            : resolution && isGitSource(resolution.source) ? "git" : "registry";
+        const source: PlaybookAvailability["source"] = resolution && isPathSource(resolution.source) ? "path"
+          : resolution && isGitSource(resolution.source) ? "git" : "registry";
         const running = composed?.playbooks.find((playbook) => playbook.id === location.id);
         const shown = summary?.playbooks.find((playbook) => playbook.id === location.id);
         const aside = running ? undefined : composed?.standsAside.find((standing) => standing.playbook === location.id && (standing.package === undefined || standing.package === location.package));
@@ -3967,8 +3953,10 @@ export class CoreService {
         const composed = await compose();
         const aside = composed.standsAside.find((standing) => standing.playbook === id);
         if (!aside) return;
+        const awaited = (): boolean => [this.store.home.own(), ...(config === "project" && project ? [project.key] : [])].some((key) => this.environments.awaits(key, id));
         if (refusal && aside.package === undefined) refused.push({ config, playbook: id, reason: refusal });
-        else invalid.push({ config, playbook: id, reason: aside.reason });
+        // One an installation still to come may place is neither.
+        else if (aside.package !== undefined || !awaited()) invalid.push({ config, playbook: id, reason: aside.reason });
       } catch (error) {
         invalid.push({ config, playbook: id, reason: reason(error) });
       }
@@ -4054,7 +4042,7 @@ export class CoreService {
     const base = this.modules(targetKey === own ? null : targetKey);
     const overlay: PlaybookModules = {
       repository: base.repository,
-      find: (id) => (id === playbookId ? { module: result.from, builtin: false } : base.find(id)),
+      find: (id) => (id === playbookId ? { module: result.from } : base.find(id)),
     };
     const context = targetKey === own ? undefined : this.projectConfigContext(targetKey);
     let validationFailure: { error: unknown } | undefined;

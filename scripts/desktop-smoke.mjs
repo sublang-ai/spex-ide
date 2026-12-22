@@ -250,6 +250,15 @@ try {
     });
   }
 
+  at("playbooks");
+  // The app opens before the default playbooks arrive from the registry
+  // (environments-60).
+  await waitFor(
+    async () => (await command("config.get")).summary.playbooks.some((playbook) => playbook.command === "code"),
+    BUDGET_MS,
+    "/code to install from the registry",
+  );
+
   at("academy");
   const project = await command("project.create", {
     path: join(scratch, "academy"),

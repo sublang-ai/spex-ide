@@ -7,7 +7,7 @@
 
 Accepted, revised (2026-12-13).
 Amends [DR-003](003-runtime-reuse.md), [DR-014](014-released-toolchain.md), [DR-019](019-inline-agent-configuration.md).
-Amended by [DR-044](044-no-money-in-the-interface.md), [DR-052](052-runtime-model-options.md), [DR-067](067-tuning-for-one-conversation.md), [DR-093](093-a-players-subagent-model.md), [DR-095](095-a-subagents-effort-and-the-agents-own-model.md), [DR-146](146-a-lane-appears-with-its-first-call.md), [DR-155](155-players-named-delegated-and-recovered.md), [DR-160](160-the-captain-dispatches-in-plain-sight.md), [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md), [DR-238](238-claude-resumes-keep-the-session-model.md).
+Amended by [DR-044](044-no-money-in-the-interface.md), [DR-052](052-runtime-model-options.md), [DR-067](067-tuning-for-one-conversation.md), [DR-093](093-a-players-subagent-model.md), [DR-095](095-a-subagents-effort-and-the-agents-own-model.md), [DR-146](146-a-lane-appears-with-its-first-call.md), [DR-155](155-players-named-delegated-and-recovered.md), [DR-160](160-the-captain-dispatches-in-plain-sight.md), [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md), [DR-238](238-claude-resumes-keep-the-session-model.md), [DR-271](271-playbooks-come-from-the-registry.md).
 
 ## Context
 
@@ -106,6 +106,6 @@ Usage rolls up by player across all the playbooks and jobs that share that lane.
 
 - The core-service, run-view, settings, playbook-library, shared-config-roundtrip, and dashboard packages all gain items; those asserting per-role agent blocks, generated player ids, the retired usage fields, or the readiness position string are rewritten rather than reinterpreted, since [[meta-12](../meta.md#meta-12)] binds an id to its concern.
 - Readiness positions stop being a parsed `<playbook>.<role>` string — the dot is now part of an id — and become structured: the captain, and each referenced player with the roles it serves.
-- The registry contract marker bumps: a playbook compiled by an earlier Spex fails closed with recompilation guidance, and the compile form asks for roles, emitting `Roles:` source.
+- A playbook compiled by an earlier Spex fails closed with recompilation guidance, and the compile form asks for roles, emitting `Roles:` source.
 - `SessionInfo.players` becomes the bound player roster; stored v7 sessions are discarded with the store rather than reinterpreted, since their generated ids name lanes the new model has no place for.
-- The seed binds `dev.coder` and `dev.reviewer` across the built-ins — the configuration that makes a coder's context survive a handoff.
+- The seed binds `dev.coder` and `dev.reviewer` across the default playbooks — the configuration that makes a coder's context survive a handoff.

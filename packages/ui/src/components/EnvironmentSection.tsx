@@ -10,14 +10,12 @@
 // "spex.yaml, spex.lock not committed", "spex.yaml changed" with Update,
 // "Not in the agents' folders" with Place skills again — then one row per
 // package spex.yaml names, each package it requires under it: its name,
-// its version, a source glyph, what it provides and its standing, the
-// built-in package's "Update to <shipped>" among them, Remove and Publish
-// in its overflow, expanding to one line per artifact its release
-// provides with its one act — a playbook's "/<command>" with none, a
-// spec's waiting links' Add requesting the package they wait for, as
-// Add… does, with its receipt. The built-in spec package is one row
-// among the rest. No heading names the spex repository behind it
-// (DR-172). A sync, an update or an install running beside it refuses
+// its version, a source glyph, what it provides and its standing,
+// Remove and Publish in its overflow, expanding to one line per
+// artifact its release provides with its one act — a playbook's
+// "/<command>" with none, a spec's waiting links' Add requesting the
+// package they wait for, as Add… does, with its receipt. No heading
+// names the spex repository behind it (DR-172). A sync, an update or an install running beside it refuses
 // nothing (DR-111): its progress shows by the heading, and a change the
 // core refuses shows its cause in place.
 
@@ -38,7 +36,6 @@ import {
   addsTitle,
   busyWord,
   firstRequirement,
-  isBuiltinPackage,
   listOf,
   providesPhrase,
   publishTargetOf,
@@ -95,8 +92,7 @@ const updateTitle = (): string =>
 
 /** The packages in the order the heading draws them: each one spex.yaml
  * names with what it requires beneath it, then any the lock holds that
- * no listed package names as its requirer — the built-in spec package
- * as any other (playbook-library-92). */
+ * no listed package names as its requirer (playbook-library-92). */
 function packageTree(state: EnvironmentState): { pkg: EnvironmentPackage | undefined; name: string; depth: number }[] {
   const byName = new Map(state.packages.map((pkg) => [pkg.name, pkg]));
   const rows: { pkg: EnvironmentPackage | undefined; name: string; depth: number }[] = [];
@@ -162,10 +158,10 @@ function SourceGlyph({ name, kind, tooltip }: { name: string; kind: EnvironmentP
 
 /** Whether a package stands refused for want of a grant
  * (playbook-library-92): the state lists it among the packages the
- * standing failure's registry refused (environments-14), its files are
+ * standing failures' registry refused (environments-14), its files are
  * not installed, and the person is not signed in at the registry. */
 function refusedAsPrivate(pkg: EnvironmentPackage | undefined, name: string, state: EnvironmentState, signedIn: boolean): boolean {
-  return state.refused?.includes(name) === true && pkg?.installed !== true && !signedIn;
+  return [...(state.refused ?? []), ...(state.unresolved?.refused ?? [])].includes(name) && pkg?.installed !== true && !signedIn;
 }
 
 function PackageRow({
@@ -207,13 +203,11 @@ function PackageRow({
   const expandable = hasArtifactLines(pkg);
   const expandRef = useRef<HTMLButtonElement>(null);
   const install = store((current) => current.installEnvironment);
-  const resolve = store((current) => current.resolveEnvironment);
   const removePackage = store((current) => current.removeSpecPackage);
   const account = useRegistrySignIn(state.registry?.origin);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [installing, setInstalling] = useState(false);
-  const [updating, setUpdating] = useState(false);
   const [error, setError] = useState<string>();
   // Each Publish chosen from the overflow is its own attempt, asking for
   // its preview once (playbook-library-113).
@@ -246,18 +240,6 @@ function PackageRow({
     void install(repository)
       .catch((cause: Error) => setError(cause.message))
       .finally(() => setInstalling(false));
-  }
-
-  // A newer built-in release the app ships reads on the built-in spec
-  // package's row as "Update to <shipped>" (playbook-library-92,
-  // environments-11), picking the newest versions spex.yaml allows.
-  const shipped = isBuiltinPackage(name, pkg) ? state.builtinUpdate?.shipped : undefined;
-  function updateBuiltin(): void {
-    setUpdating(true);
-    setError(undefined);
-    void resolve(repository)
-      .catch((cause: Error) => setError(cause.message))
-      .finally(() => setUpdating(false));
   }
 
   const entries: MenuEntry[] = [];
@@ -415,24 +397,6 @@ function PackageRow({
         ) : null}
         <span className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1.5">
           {standing}
-          {shipped ? (
-            <button
-              type="button"
-              data-testid={`env-update-${name}`}
-              disabled={updating}
-              title={updateTitle()}
-              onClick={updateBuiltin}
-              className={PRIMARY}
-            >
-              {updating
-                ? i18n._({ id: "Updating…", comment: "the packages spex.yaml names are being updated to the newest versions it allows and installed" })
-                : i18n._({
-                    id: "Update to {version}",
-                    comment: "on the built-in package's row: update to the release this app ships; {version} is that release",
-                    values: { version: shipped },
-                  })}
-            </button>
-          ) : null}
           <MoreMenu of={name} testId={`env-more-${name}`} entries={entries} buttonRef={moreRef} />
         </span>
       </div>
@@ -580,7 +544,8 @@ export function EnvironmentSection({
   const progress = busyWord(state?.busy ?? null);
   // While the global environment requests nothing, the surface reads
   // "No playbooks yet" above its one "Add…" (playbook-library-122).
-  const emptyGlobal = global && state !== undefined && !state.error && packageTree(state).length === 0;
+  const failed = Boolean(state?.unresolved || state?.error || state?.publishError);
+  const emptyGlobal = global && state !== undefined && !failed && packageTree(state).length === 0;
   const addPackages = (
     <AddPackages
       repository={repository}
@@ -619,6 +584,23 @@ export function EnvironmentSection({
     const tree = packageTree(state);
     const conflicts = state.conflicts ?? [];
     const changed = state.stale !== null || conflicts.length > 0;
+    // One Update: in the chip, or, with no chip, beside the resolution's
+    // failure, else an installation's that directs to it
+    // (playbook-library-92).
+    const update = (
+      <button
+        type="button"
+        data-testid="environment-update"
+        disabled={pending === "update"}
+        title={updateTitle()}
+        onClick={() => act("update")}
+        className={PRIMARY}
+      >
+        {pending === "update"
+          ? i18n._({ id: "Updating…", comment: "the packages spex.yaml names are being updated to the newest versions it allows and installed" })
+          : i18n._({ id: "Update", comment: "a package's act: install the newest versions spex.yaml allows" })}
+      </button>
+    );
     body = (
       <>
         {state.committed === false || changed || state.unexported ? (
@@ -644,18 +626,7 @@ export function EnvironmentSection({
                   <span data-testid="environment-stale" title={state.stale?.join("\n") || undefined}>
                     {i18n._({ id: "spex.yaml changed", comment: "a chip: spex.yaml names packages spex.lock does not record yet; keep the file name as it is" })}
                   </span>
-                  <button
-                    type="button"
-                    data-testid="environment-update"
-                    disabled={pending === "update"}
-                    title={updateTitle()}
-                    onClick={() => act("update")}
-                    className={PRIMARY}
-                  >
-                    {pending === "update"
-                      ? i18n._({ id: "Updating…", comment: "the packages spex.yaml names are being updated to the newest versions it allows and installed" })
-                      : i18n._({ id: "Update", comment: "a package's act: install the newest versions spex.yaml allows" })}
-                  </button>
+                  {update}
                 </span>
                 {conflicts.length > 0 ? (
                   <span data-testid="environment-conflicts">
@@ -738,11 +709,27 @@ export function EnvironmentSection({
             ) : null}
           </div>
         ) : null}
+        {state.unresolved ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <p role="alert" data-testid="environment-unresolved" className={ERROR}>
+              {state.unresolved.error}
+            </p>
+            {changed ? null : update}
+          </div>
+        ) : null}
+        {state.publishError ? (
+          <p role="alert" data-testid="environment-publish-error" className={ERROR}>
+            {state.publishError}
+          </p>
+        ) : null}
         {state.error ? (
           <div className="flex flex-col gap-2">
-            <p id={explanationId} role="alert" data-testid="environment-error" className={ERROR}>
-              {state.error}
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p id={explanationId} role="alert" data-testid="environment-error" className={ERROR}>
+                {state.error}
+              </p>
+              {state.errorUpdates && !state.unresolved && !changed ? update : null}
+            </div>
             {global && state.resetAvailable === true ? (
               <div>
                 <button
@@ -754,8 +741,8 @@ export function EnvironmentSection({
                   className={PRIMARY}
                 >
                   {i18n._({
-                    id: "Reset to built-in playbooks",
-                    comment: "explicitly replace eligible earlier-format global package requests and lock with the playbooks shipped by the app",
+                    id: "Reset to default playbooks",
+                    comment: "explicitly replace eligible earlier-format global package requests and lock with those of the default playbooks",
                   })}
                 </button>
               </div>
@@ -787,7 +774,7 @@ export function EnvironmentSection({
             ))}
           </ul>
         ) : null}
-        {tree.length === 0 && !state.error ? (
+        {tree.length === 0 && !failed ? (
           global ? (
             <div
               data-testid="playbooks-surface-empty"

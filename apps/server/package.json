@@ -17,7 +17,7 @@
   "scripts": {
     "build": "tsc && node scripts/stage-ui.mjs",
     "start": "node ../../scripts/start-server.mjs",
-    "test": "node --test dist/*.test.js"
+    "test": "node --import=../../packages/core/scripts/no-public-registry.mjs --test dist/*.test.js"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "*",

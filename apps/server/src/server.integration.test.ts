@@ -34,8 +34,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { brotliDecompressSync, gunzipSync } from "node:zlib";
 import { WebSocket } from "ws";
-import { moduleDirectoriesAbove } from "@sublang/spex-core";
-import { fakeAdapterImports, installedSpexBin, startStandinHost } from "@sublang/spex-core/testing";
+import { defaultOwnName, moduleDirectoriesAbove } from "@sublang/spex-core";
+import { fakeAdapterImports, installDefaultPlaybooks, installedSpexBin, startDefaultPlaybookRegistry, startStandinHost } from "@sublang/spex-core/testing";
 
 import {
   parseArgs,
@@ -989,6 +989,10 @@ test("SIGTERM mid-turn ends a stubborn agent within the bounds and leaves its se
   const workingFolder = join(dir, "project");
   mkdirSync(workingFolder);
   execFileSync("git", ["init", "-q", workingFolder]);
+  // The session needs a playbook to exist, installed before the shell
+  // starts (DR-271).
+  const playbooks = await startDefaultPlaybookRegistry();
+  try { await installDefaultPlaybooks(join(dir, "state"), defaultOwnName({}), playbooks.registryFetch); } finally { await playbooks.close(); }
   // The seams have no command-line form (SERVER-SHELL-20): a launcher
   // starts the shell from code with them, under its own signal handling.
   const child = spawn(

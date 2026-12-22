@@ -43,6 +43,7 @@ import type {
 import { scratchDir } from "./testing/scratch.js";
 import { rowsOf } from "./testing/space-harness.js";
 import { startStandinRegistry, type StandinRegistry } from "@sublang/spex/testing";
+import { startCoreWithPlaybooks } from "./testing/default-playbooks.js";
 
 // ---------------------------------------------------------------------------
 // Harness
@@ -304,7 +305,7 @@ async function startHarness(options: { script: FakeScript; slc: string; dir?: st
   const dataDir = join(dir, "state");
   const { imports, stats } = fakeAdapterImports(options.script);
   const slcCalls: Harness["slcCalls"] = [];
-  const service = await CoreService.start({
+  const service = await startCoreWithPlaybooks({
     token: "test",
     configPath,
     dataDir,
@@ -423,7 +424,7 @@ test("playbook-library-72: a draft is authored, compiled, proposed, and register
   assert.equal(record.package, "spex-packages/acme/triage");
   assert.deepEqual(record.queued, []);
   assert.equal(record.failures, 0);
-  // An id a configured playbook, a built-in, or a draft holds is refused.
+  // An id a configured playbook, a default playbook, or a draft holds is refused.
   await client.expectError("draft.create", { projectId, draftId: "code", ...NEW_PACKAGE }, "invalid_request");
   await client.expectError("draft.create", { projectId, draftId: "decide", ...NEW_PACKAGE }, "invalid_request");
   await client.expectError("draft.create", { projectId, draftId: "triage", ...NEW_PACKAGE }, "conflict");

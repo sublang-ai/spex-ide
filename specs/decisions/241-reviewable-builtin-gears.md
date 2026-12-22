@@ -1,20 +1,18 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai> -->
 
-# DR-241: Reviewable Built-In GEARS and the Runtime Floors
+# DR-241: The Runtime Floors
 
 ## Status
 
-Accepted (2026-11-16) on the owner's direction to release the latest built-in GEARS and select the app's shipped release automatically, revised (2026-12-17).
-Amends [DR-104](104-spec-package-format-and-client-environments.md), [DR-165](165-one-package-manager-hosted-by-the-cli-and-the-app.md), [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md).
-Amended by [DR-262](262-qualify-playbook-21-before-adoption.md), [DR-267](267-adopting-spec-package-format-3.md).
+Accepted (2026-11-16), revised (2026-12-17).
+Amended by [DR-262](262-qualify-playbook-21-before-adoption.md), [DR-271](271-playbooks-come-from-the-registry.md).
 
 ## Context
 
 - Spex embeds Playbook's engine and runs slc's compiler, both on Cligent; each runtime release Spex adopts changes what an install runs, and earlier adoptions repeated the same steps.
 - Playbook 19.0.0 publishes the SDLC references with GEARS organized for human review as requirements, actions and verification items.
   SLC 0.22.0 adopts those compiler definitions and requires a compatible Playbook 19 engine.
-- Shipping newer built-in files alone leaves an existing global environment selecting the older references, so an app upgrade does not deliver the verified built-ins it ships.
 - The runtime keeps closed vocabularies a client must phrase — its failure-code list among them — and composes the lines it writes to the Boss; a copy Spex kept would drift.
 - A session or ledger written by a newer Playbook may carry fields an older one rejects, so every host sharing a store upgrades together.
 - Rules the runtime enforces for every host — such as Playbook refusing a fresh engagement of the packaged `code` or `decide` while `review` is disabled, and Windows private storage admitting another principal's read grant as [DR-223](223-windows-storage-checks-what-macos-checks.md)'s does — need no second copy in Spex.
@@ -44,15 +42,6 @@ The floors move together where changing one alone would break the shared install
 - A runtime upgrade leaves saved sessions and user-compiled registries alone.
   Compile re-links an authored playbook against the supplied engine.
 
-### The shipped built-ins
-
-- The built-in playbooks stage as `sublang/playbooks` at the installed Playbook's version from the published Playbook package.
-- At startup, the app advances a compatible existing registry request for `sublang/playbooks` in the global environment to a caret on the verified release it ships and selects that release, keeping a request or locked release already newer and leaving an equal locked release unchanged.
-- This selection follows the app's shipped release, not the registry's latest release, and preserves other packages' requests and locked resolutions.
-- Removal stands; path and Git sources and project environments retain their explicit selections.
-- The upgrade requires a compatible retained dependency graph and collision-free public names [[environments-11](../packages/environments.md#environments-11)].
-  Earlier-format inputs await an explicit choice under [DR-267](267-adopting-spec-package-format-3.md).
-
 Considered and declined:
 
 - rewriting every installed registry at an upgrade: a registry is a release's own file, and the app writes none it did not compile;
@@ -60,7 +49,6 @@ Considered and declined:
 
 ## Consequences
 
-- An app upgrade delivers its verified built-in GEARS to compatible global installations, and new full compilations emit the same reviewable form.
-- Projects and explicit source overrides keep their selected releases, and an older app does not downgrade a newer global selection.
+- New full compilations emit GEARS in the reviewable form.
 - A runtime fix reaches Spex by raising a floor, and a new runtime failure code or Boss-facing line needs no Spex copy to stay in step.
 - Homes sharing a store with the Playbook CLI stop every older writer before the first new one runs.

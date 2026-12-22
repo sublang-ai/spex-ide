@@ -4,17 +4,18 @@
 // A project's Playbooks and Packages tabs and the Playbooks surface as a
 // user works them (playbook-library-41, DR-176): the Playbooks tab lists
 // what runs in the project under its name and "Global", each playbook
-// once — the built-ins under Global though both environments place
-// them — with no switch and no Enable or Disable; a built-in's role
-// overridden for the project under Global carries a dot and writes the
-// project's config, and "Same as global" takes the entry out again; the
+// once — the default ones under Global, one of them though both
+// environments place it — with no switch and no Enable or Disable; a
+// global one's role overridden for the project under Global carries a
+// dot and writes the project's config, and "Same as global" takes the
+// entry out again; the
 // card's stage row opens, swaps and closes; "Manage packages" opens the
 // Packages tab, whose one heading, "Packages", carries one "Add…"; the
 // rail's Playbooks entry opens the global page, whose ✎ writes the
 // global config, a row's Remove carrying its consequence as its tooltip;
 // a role's tuning saved in the global entry from that page
 // (playbook-library-39); and a project's playbook taking /inspect, the
-// built-in standing aside until its package goes (playbook-library-94).
+// global one standing aside until its package goes (playbook-library-94).
 
 import { join } from "node:path";
 import { parse } from "yaml";
@@ -31,15 +32,15 @@ import {
   playbooksSurface,
   projectTab,
   projectTabControl,
-  requestBuiltinsInProject,
   rowAct,
 } from "../src/harness";
 
 test.use({ appOptions: { project: true } });
 
-/** The built-in spec package the global environment requests as the
- * home is made (environments-11). */
-const BUILTINS = "sublang/playbooks";
+/** The default playbooks, each its own package `sublang/<id>`. */
+const DEFAULTS = ["branch", "code", "decide", "dev", "inspect", "pr", "review"];
+/** The one of them the project's environment requests too. */
+const CODE = "sublang/code";
 
 /** The project as its tabs name it (playbook-library-1). */
 const PROJECT = "demo-project";
@@ -188,10 +189,10 @@ test("playbook-library-41: the tabs' and the surface's words, an override under 
   app,
 }) => {
   test.setTimeout(90_000);
-  // The project's environment requests the built-ins beside the global
+  // The project's environment requests one of them beside the global
   // one, and a package by folder of its own (arranged over the
   // protocol), so its Packages tab holds a row of its own.
-  await requestBuiltinsInProject(app);
+  await app.core.command("environment.request", { repository: app.projectId!, name: CODE, request: { kind: "registry", version: "^1.0.0" }, wait: true });
   await makeRelease(join(app.projectDir, NOTES_PATH), {
     format: 3, org: "acme", name: "notes-kit", version: "0.1.0", description: "A note reader", license: "Apache-2.0",
     main: ["skills/notes-reader"],
@@ -215,8 +216,8 @@ test("playbook-library-41: the tabs' and the surface's words, an override under 
   await expect(projectTabControl(page, "Packages")).toHaveAttribute("aria-selected", "true");
 
   // The Packages tab: the project's packages alone under one heading,
-  // "Packages", with one "Add…", naming no spex repository; the built-in
-  // spec package the project requests is one row among the rest
+  // "Packages", with one "Add…", naming no spex repository; a default
+  // playbook's package the project requests is one row among the rest
   // (playbook-library-92, DR-172).
   const packages = packagesSection(page, "project");
   await expect(page.getByTestId("packages-tab").getByRole("heading")).toHaveText(["Packages"]);
@@ -225,10 +226,10 @@ test("playbook-library-41: the tabs' and the surface's words, an override under 
   await expect(packages).not.toContainText("-spex");
   await expect(packages).not.toContainText(app.projectId!);
   await expect(packageRow(packages, NOTES)).toBeVisible();
-  await expect(packageRow(packages, BUILTINS)).toBeVisible();
+  await expect(packageRow(packages, CODE)).toBeVisible();
 
-  // Every playbook that runs, once: the built-ins under Global though
-  // both environments place them, each with its command, intent,
+  // Every playbook that runs, once: the default ones under Global, /code
+  // too though both environments place it, each with its command, intent,
   // `from <org/pkg> <version>` and its roles — no heading for the
   // project, which places none of its own (playbook-library-1,
   // playbook-library-29, playbook-library-34).
@@ -236,13 +237,15 @@ test("playbook-library-41: the tabs' and the surface's words, an override under 
   const global = page.getByTestId("playbooks-global");
   await expect(global.getByRole("heading").first()).toHaveText("Global");
   await expect(page.getByTestId("playbooks-project")).toHaveCount(0);
-  for (const id of ["code", "review", "decide"]) await expect(page.getByTestId(`playbook-card-${id}`)).toHaveCount(1);
+  await expect(playbooks.getByTestId(/^playbook-card-/)).toHaveCount(DEFAULTS.length);
+  for (const id of DEFAULTS) {
+    await expect(playbookCard(global, id)).toContainText(`/${id}`);
+    await expect(playbookCard(global, id).getByTestId(`playbook-from-${id}`)).toHaveText(`from sublang/${id} 1.0.0`);
+  }
   const code = playbookCard(global, "code");
   const review = playbookCard(global, "review");
-  await expect(code).toContainText("/code");
   const { default: codeRegistry } = await import("@sublang/playbook/code/registry");
   await expect(code).toContainText(codeRegistry.intent);
-  await expect(code.getByTestId("playbook-from-code")).toHaveText(new RegExp(`^from ${BUILTINS} \\d+\\.\\d+\\.\\d+$`));
   await expect(code.getByTestId("role-binding-code-coder")).toHaveText("Ccoder");
   await expect(code.getByTestId("role-binding-code-coder")).toHaveAttribute("title", /^dev\.coder · /);
   await expect(review.getByTestId("role-binding-review-coder")).toHaveText("Ccoder");
@@ -253,7 +256,7 @@ test("playbook-library-41: the tabs' and the surface's words, an override under 
     await expect(playbooks).not.toContainText(words);
   }
 
-  // A built-in's role overridden for the project under Global: the
+  // A global playbook's role overridden for the project under Global: the
   // editor offers "Same as global" first and the player alone; a choice
   // writes the project's entry, the other roles as the global binding
   // has them, and the role carries a dot — no confirm asked
@@ -371,10 +374,10 @@ test("playbook-library-41: the tabs' and the surface's words, an override under 
   const global_ = packagesSection(page, "global");
   await expect(global_.getByRole("heading", { name: "Playbooks", exact: true })).toBeVisible();
   await expect(global_.getByRole("button", { name: "Add…", exact: true })).toHaveCount(1);
-  const builtins = packageRow(global_, BUILTINS);
-  await expect(builtins).toBeVisible();
-  const placed = surface.getByTestId(`surface-playbooks-${BUILTINS}`);
-  for (const id of ["code", "review", "decide"]) await expect(playbookCard(placed, id)).toHaveCount(1);
+  const codeRow = packageRow(global_, CODE);
+  await expect(codeRow).toBeVisible();
+  const placed = (id: string) => playbookCard(surface.getByTestId(`surface-playbooks-sublang/${id}`), id);
+  for (const id of DEFAULTS) await expect(placed(id)).toHaveCount(1);
   await expect(surface.getByTestId("new-playbook")).toBeVisible();
   await expect(surface).not.toContainText(PROJECT);
   for (const words of ["Enable", "Disable", "Available", "Personal", "built in"]) {
@@ -385,25 +388,25 @@ test("playbook-library-41: the tabs' and the surface's words, an override under 
   // unchanged (playbook-library-4).
   expect(parse(app.readConfig()).playbooks.branch).toBeUndefined();
   const projectBefore = app.readProjectConfig();
-  await expect(playbookCard(placed, "branch").getByTestId("role-binding-branch-coder")).toHaveAttribute("title", /^dev\.coder · /);
-  await playbookCard(placed, "branch").getByTestId("role-bind-branch-coder").click();
+  await expect(placed("branch").getByTestId("role-binding-branch-coder")).toHaveAttribute("title", /^dev\.coder · /);
+  await placed("branch").getByTestId("role-bind-branch-coder").click();
   const surfaceEditor = page.getByTestId("binding-editor-coder");
   await expect(surfaceEditor.getByTestId("binding-player").locator("option").first()).not.toHaveText("Same as global");
   await surfaceEditor.getByTestId("binding-player").selectOption("dev.reviewer");
   await surfaceEditor.getByTestId("binding-save").click();
   await expect(surfaceEditor).toBeHidden();
   await expect.poll(() => parse(app.readConfig()).playbooks.branch?.roles).toEqual({ coder: "dev.reviewer" });
-  await expect(playbookCard(placed, "branch").getByTestId("role-binding-branch-coder")).toHaveAttribute("title", /^dev\.reviewer · /);
+  await expect(placed("branch").getByTestId("role-binding-branch-coder")).toHaveAttribute("title", /^dev\.reviewer · /);
   expect(app.readProjectConfig()).toBe(projectBefore);
 
   // Remove in a package row's overflow carries its consequence as its
   // tooltip (playbook-library-92, playbook-library-26); Escape leaves
   // the package where it is.
-  const remove = await rowAct(builtins, "Remove");
-  await expect(remove).toHaveAttribute("title", `Removes ${BUILTINS} from spex.yaml and uninstalls it`);
+  const remove = await rowAct(codeRow, "Remove");
+  await expect(remove).toHaveAttribute("title", `Removes ${CODE} from spex.yaml and uninstalls it`);
   await page.keyboard.press("Escape");
-  await expect(builtins.getByRole("menu")).toHaveCount(0);
-  await expect(builtins).toBeVisible();
+  await expect(codeRow.getByRole("menu")).toHaveCount(0);
+  await expect(codeRow).toBeVisible();
 });
 
 test("playbook-library-41: the Captain home's slash menu offers a placed playbook no entry binds", async ({
@@ -421,7 +424,7 @@ test("playbook-library-41: the Captain home's slash menu offers a placed playboo
   await expect(page.getByRole("listbox")).toContainText("/review");
 });
 
-test.describe("a project's playbook taking a built-in's command", () => {
+test.describe("a project's playbook taking a global playbook's command", () => {
   // An authored playbook added to the project with the command /inspect,
   // its spec package requested by path from the working folder
   // (playbook-library-7): compiled by the passing stub, as the authoring
@@ -433,7 +436,7 @@ test.describe("a project's playbook taking a built-in's command", () => {
     },
   });
 
-  test("playbook-library-94: the built-in /inspect stands aside for the project's, and lists with its roles once the package is removed", async ({
+  test("playbook-library-94: the global /inspect stands aside for the project's, and lists with its roles once the package is removed", async ({
     page,
     app,
   }) => {
@@ -460,7 +463,7 @@ test.describe("a project's playbook taking a built-in's command", () => {
     const playbooks = await projectTab(page, "Playbooks");
 
     // The project's playbook lists under its name with its roles; the
-    // built-in /inspect under Global reads that it stands aside, naming
+    // global /inspect reads that it stands aside, naming
     // the package whose playbook takes the command, in place of its
     // roles (playbook-library-1, core-service-2).
     const own = page.getByTestId("playbooks-project");

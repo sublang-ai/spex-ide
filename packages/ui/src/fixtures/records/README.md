@@ -14,7 +14,7 @@ posed by hand.
 
 Both come from the browser harness's `develop` option
 (`developRunScript`, `@sublang/spex-core/testing`): the real Captain
-shell and built-in playbooks, only provider replies substituted. Each
+shell and default playbooks, only provider replies substituted. Each
 session's `history.get` records are kept with the Captain's own prompt
 and event records dropped, strings past 240 characters cut, and the
 scratch root's path read as `/scratch`.

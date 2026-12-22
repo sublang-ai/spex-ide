@@ -8,7 +8,7 @@
 // folder added through the surface's Add… lists its playbook beneath its
 // row at once and under Global on the project's tab; ✎ on the surface
 // shows on the project's tab as the role's new player under Global, no
-// dot; and with every package removed, the built-in one among them, the
+// dot; and with every package removed, the default ones among them, the
 // surface reads "No playbooks yet" above Add… while the project's tab
 // holds no Global heading.
 
@@ -29,9 +29,9 @@ import {
 } from "../src/harness";
 import { expectSurfaceGuttersToScroll, setRail } from "../src/fit";
 
-/** The built-in spec package the global environment requests as the
- * home is made (environments-11). */
-const BUILTINS = "sublang/playbooks";
+/** The default playbooks' packages the global environment holds, each
+ * before the ones it needs, so removing it leaves no row behind. */
+const DEFAULTS = ["dev", "pr", "decide", "code", "review", "branch", "inspect"].map((id) => `sublang/${id}`);
 
 test.use({
   appOptions: {
@@ -48,7 +48,7 @@ test("playbook-library-123: both gutters scroll the bounded Playbooks content", 
   await setRail(page, true);
   await page.setViewportSize({ width: 1600, height: 400 });
   const surface = await playbooksSurface(page);
-  await expect(surface.getByTestId(`surface-playbooks-${BUILTINS}`)).toBeVisible();
+  await expect(surface.getByTestId("surface-playbooks-sublang/code")).toBeVisible();
   await expectSurfaceGuttersToScroll(page, surface, surface.getByTestId("playbooks-surface-content"));
 });
 
@@ -130,7 +130,7 @@ test("playbook-library-123: the surface adds, binds and removes the global packa
   // lists the role's new player under Global with no dot, the project's
   // config untouched (playbook-library-4, playbook-library-1).
   await playbooksSurface(page);
-  const placed = surface.getByTestId(`surface-playbooks-${BUILTINS}`);
+  const placed = surface.getByTestId("surface-playbooks-sublang/branch");
   const projectBefore = app.readProjectConfig();
   await playbookCard(placed, "branch").getByTestId("role-bind-branch-coder").click();
   const editor = page.getByTestId("binding-editor-coder");
@@ -144,12 +144,14 @@ test("playbook-library-123: the surface adds, binds and removes the global packa
   await expect(branch.getByTestId("role-binding-branch-coder")).toHaveAttribute("title", /^dev\.reviewer · /);
   await expect(branch.getByTestId("role-override-dot-branch-coder")).toHaveCount(0);
 
-  // (c) Every package removed through its row's Remove, the built-in one
+  // (c) Every package removed through its row's Remove, the default ones
   // among them: the surface reads "No playbooks yet" above its one
   // Add…, and the project's tab holds no Global heading
   // (playbook-library-122, playbook-library-92, playbook-library-1).
+  // Each default one stands as an ordinary row with its version.
   await playbooksSurface(page);
-  for (const pkg of [name, BUILTINS]) {
+  for (const pkg of DEFAULTS) await expect(packageRow(global, pkg).getByTestId(`env-version-${pkg}`)).toHaveText("1.0.0");
+  for (const pkg of [name, ...DEFAULTS]) {
     const row = packageRow(global, pkg);
     await (await rowAct(row, "Remove")).click();
     await expect(row).toHaveCount(0);

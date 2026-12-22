@@ -1639,10 +1639,10 @@ test.describe("the Packages tab's popovers at the narrowest width", () => {
       await page.keyboard.press("Escape");
       await expect(section.getByTestId("registry-chooser-menu")).toHaveCount(0);
     }
-    // The built-in spec package's row on the surface, with its overflow.
-    const builtins = packagesSection(page, "global").getByTestId("env-package-sublang/playbooks");
-    await builtins.getByTestId("env-more-sublang/playbooks").click();
-    await inside(builtins.getByTestId("env-more-sublang/playbooks-menu"), "the built-in row's overflow");
+    // A default playbook's row on the surface, with its overflow.
+    const code = packagesSection(page, "global").getByTestId("env-package-sublang/code");
+    await code.getByTestId("env-more-sublang/code").click();
+    await inside(code.getByTestId("env-more-sublang/code-menu"), "a default playbook's overflow");
   });
 });
 

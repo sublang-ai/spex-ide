@@ -48,9 +48,9 @@ function deviceOf(home: Home): string {
  * first's spex repository through one bare remote. */
 async function pairedHomes(name: string, t: TestContext) {
   const bare = bareRepo();
-  const a = await startHome(`${name}-a`, { extra: { runtimeLabel: "laptop-a", adapterImports: holdingAdapter() } });
+  const a = await startHome(`${name}-a`, { playbooks: "real", extra: { runtimeLabel: "laptop-a", adapterImports: holdingAdapter() } });
   t.after(() => a.stop());
-  const b = await startHome(`${name}-b`, { project: false, env: otherDevice(`${name}-b`), extra: { runtimeLabel: "laptop-b" } });
+  const b = await startHome(`${name}-b`, { playbooks: "real", project: false, env: otherDevice(`${name}-b`), extra: { runtimeLabel: "laptop-b" } });
   t.after(() => b.stop());
   const { key, clone: aClone } = await addFolder(a, a.projectDir);
   await a.client.expectOk("space.remote.set", { repository: key, url: bare });

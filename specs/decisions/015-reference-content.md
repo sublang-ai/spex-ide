@@ -7,7 +7,7 @@
 
 Accepted.
 Amends [DR-011](011-project-workspace.md).
-Amended by [DR-058](058-chat-assisted-playbook-authoring.md), [DR-089](089-every-fresh-user-scenario-walked-for-real.md), [DR-104](104-spec-package-format-and-client-environments.md), [DR-140](140-reopen-the-removed-academy-example.md), [DR-158](158-a-legible-graph-and-outline.md).
+Amended by [DR-058](058-chat-assisted-playbook-authoring.md), [DR-089](089-every-fresh-user-scenario-walked-for-real.md), [DR-104](104-spec-package-format-and-client-environments.md), [DR-140](140-reopen-the-removed-academy-example.md), [DR-158](158-a-legible-graph-and-outline.md), [DR-271](271-playbooks-come-from-the-registry.md).
 
 ## Context
 
@@ -17,9 +17,9 @@ Amended by [DR-058](058-chat-assisted-playbook-authoring.md), [DR-089](089-every
 
 ## Decision
 
-### The built-in playbooks
+### The default playbooks
 
-- The built-in playbooks come from a spec package the app ships ([DR-104](104-spec-package-format-and-client-environments.md)), their sources browsable before any configuration change.
+- The default playbooks are ordinary global packages from the registry ([DR-271](271-playbooks-come-from-the-registry.md)), their sources browsable before any configuration change.
 
 ### The slc demo example
 

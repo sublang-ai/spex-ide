@@ -107,6 +107,11 @@ msgstr "{cause} — 请修复全局环境文件或更新 Spex。"
 msgid "{cause} — Use spex migrate for format 2 package folders. Correct the requests, then run spex update."
 msgstr "{cause} — 格式 2 的规约包目录请用 spex migrate 迁移。修正规约包请求后，运行 spex update。"
 
+#. The retired package sublang/playbooks could not be replaced by the seven default playbooks yet; {cause} says why. Update is the control beside this message
+#: src/environments.ts
+msgid "{cause}. The installed sublang/playbooks keeps running until Spex next starts or you choose Update."
+msgstr "{cause}。已安装的 sublang/playbooks 会继续运行，直到 Spex 下次启动或你选择“更新”。"
+
 #. Refusal of Install: spex.lock no longer matches what it was written from, so nothing installs until Update; {changes} is the stale report, such as "spex.yaml changed"
 #: src/environments.ts
 msgid "{changes} — Update first"
@@ -772,10 +777,35 @@ msgstr "{registry} 返回了 {status} — 请稍后重试"
 msgid "{registry} could not be reached — check the connection, then Retry"
 msgstr "无法连接 {registry} — 请检查网络连接，然后重试"
 
+#. The registry did not answer, and Spex asks it again by itself until the packages are installed; {registry} is the registry's display name as last read, else its host
+#: src/environments.ts
+msgid "{registry} could not be reached — Spex keeps trying"
+msgstr "无法连接 {registry} — Spex 会继续尝试"
+
+#. A start of Spex waits only some seconds for the registry; {registry} is its display name
+#: src/environments.ts
+msgid "{registry} did not answer in time"
+msgstr "{registry} 未及时响应"
+
 #. The registry answered that it cannot serve now; {registry} is its display name, {status} the HTTP status it answered, such as 503
 #: src/environments.ts
 msgid "{registry} is down ({status}) — Retry later"
 msgstr "{registry} 暂时无法服务（{status}）— 请稍后重试"
+
+#. A project asks for the retired package sublang/playbooks, {release}, with its version where known; {registry} is the registry's display name. Keep the file name spex.yaml
+#: src/environments.ts
+msgid "{release} is not at {registry} — remove it from spex.yaml"
+msgstr "{registry} 上没有 {release} — 请从 spex.yaml 中移除它"
+
+#. {release} is the retired package sublang/playbooks with its version; {registry} is the registry's display name. Update is the control beside this message
+#: src/environments.ts
+msgid "{release} is not at {registry} — Update installs the packages that replace it"
+msgstr "{registry} 上没有 {release} — 选择“更新”会安装取代它的规约包"
+
+#. The named packages require the retired package sublang/playbooks, {release}, with its version where known; {registry} is the registry's display name
+#: src/environments.ts
+msgid "{release}, required by {packages}, is not at {registry} — remove or change {packages}"
+msgstr "{registry} 上没有 {packages} 需要的 {release} — 请移除或更改 {packages}"
 
 #: src/installation-readiness.ts
 msgid "{runtime} is missing or unavailable."
@@ -1250,8 +1280,8 @@ msgstr "无法刷新 Space 项目，请重试"
 
 #. The global reset failed before installation. The cause comes from the library or filesystem.
 #: src/environments.ts
-msgid "Could not reset to built-in playbooks: {cause}"
-msgstr "无法重置为内置规程：{cause}"
+msgid "Could not reset to default playbooks: {cause}"
+msgstr "无法重置为默认规程：{cause}"
 
 #. Storage diagnostic; Delete is the control's own name on the draft's row
 #: src/authoring.ts
@@ -1482,11 +1512,6 @@ msgstr "H1 标识符“{identifier}”与文件名“{basename}”不一致"
 #: src/compile.ts
 msgid "Install Node >= 23.6 first; slc runs on it."
 msgstr "请先安装 Node >= 23.6；slc 依赖它运行。"
-
-#. The installer skipped the named built-in releases but published the rest of the installation.
-#: src/environments.ts
-msgid "Installation finished without {releases}. Neither the built-ins nor the registry could supply this release."
-msgstr "安装已完成，但未安装 {releases}。内置资源和注册中心均无法提供这个版本。"
 
 #. Installing a project's packages failed and kept the files installed before; {cause} is the library's or the registry's own words. Retry is the control that runs it again
 #: src/environments.ts
@@ -2171,8 +2196,8 @@ msgstr "playbooks.{id}：其模块“{from}”导入失败：{message}"
 
 #. Config error; "Playbooks" is the app's own surface
 #: src/config.ts
-msgid "playbooks.{id}: its module \"{from}\" is not compatible with this version of Spex; compile its source in Playbooks to run \"{id}\""
-msgstr "playbooks.{id}：其模块“{from}”与此版本的 Spex 不兼容；请在“规程”中编译其源文本以运行“{id}”"
+msgid "playbooks.{id}: its module \"{from}\" is not compatible with this version of Spex; update its package or compile its source in Playbooks to run \"{id}\""
+msgstr "playbooks.{id}：其模块“{from}”与此版本的 Spex 不兼容；请更新其规约包，或在“规程”中编译其源文本，以运行“{id}”"
 
 #. Why a written playbook entry stands aside, composing nothing: no environment of the session places the playbook; {repository} is the spex repository's key
 #: src/config.ts
@@ -2548,6 +2573,11 @@ msgstr "Spex 正在打包 {folder}；请在它结束后重试"
 msgid "Spex is signed in. You may close this browser window."
 msgstr "Spex 已登录。你可以关闭此浏览器窗口。"
 
+#. Refusal of a new session: no playbook runs yet, because the packages of the Playbooks page are still being installed
+#: src/environments.ts
+msgid "Spex is still installing the global packages — wait, then Retry"
+msgstr "Spex 仍在安装全局规约包 — 请稍候再重试"
+
 #. Refusal: package work asked while Spex shuts down
 #: src/environments.ts
 msgid "Spex is stopping"
@@ -2723,6 +2753,11 @@ msgstr "配置无效；请先在设置中修复，智能体才能作答"
 msgid "The core is stopping."
 msgstr "核心服务正在停止。"
 
+#. Why the retired package sublang/playbooks could not be replaced by the seven default playbooks: the named installed packages require it or conflict with them
+#: src/environments.ts
+msgid "The default playbooks do not fit beside {packages}"
+msgstr "默认规程无法与 {packages} 同时安装"
+
 #. Media transfer refusal
 #: src/media-transfers.ts
 msgid "The file has not finished uploading."
@@ -2747,6 +2782,11 @@ msgstr "小应用 {applet} 的文件不在本机上 — 请在“规约包”中
 #: src/environments.ts
 msgid "The folder of {name} is missing at {path} — choose its folder, then Retry"
 msgstr "{name} 的文件夹不在 {path} — 请选择它的文件夹，然后重试"
+
+#. Refusal of a new session: no playbook runs, because the packages of the Playbooks page could not be installed; {cause} is that failure, itself a message
+#: src/environments.ts
+msgid "The global packages are not installed: {cause}"
+msgstr "全局规约包尚未安装：{cause}"
 
 #. Refusal: the work named is not this session's project's
 #: src/service.ts
@@ -3286,8 +3326,8 @@ msgstr "你的全局规约包所在的文件夹不在这台电脑上"
 
 #. Shown on every page and as the reason a session cannot start. Quote the button's label and the Playbooks page's name as the interface shows them.
 #: src/environments.ts
-msgid "Your global playbooks were set up by an earlier version of Spex. “Reset to built-in playbooks” on the Playbooks page restores the built-in playbooks and replaces every other global package request."
-msgstr "你的全局规程由早期版本的 Spex 设置。“规程”页面上的“重置为内置规程”会恢复内置规程，并替换其他所有全局规约包请求。"
+msgid "Your global playbooks were set up by an earlier version of Spex. “Reset to default playbooks” on the Playbooks page restores the default playbooks and replaces every other global package request."
+msgstr "你的全局规程由早期版本的 Spex 设置。“规程”页面上的“重置为默认规程”会恢复默认规程，并替换其他所有全局规约包请求。"
 
 #. Guidance under a send the Space refused twice because its records moved meanwhile
 #: src/space.ts

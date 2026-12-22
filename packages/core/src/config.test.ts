@@ -153,11 +153,10 @@ function baseConfig(): Record<string, unknown> {
 }
 
 /** The environments' module locations, standing in: each playbook
- * from the stub loader's specifier, as the built-in spec package's
- * modules are, needing no marker (environments-9). */
+ * from the stub loader's specifier (environments-9). */
 const STUB_MODULES: PlaybookModules = {
   repository: "me/me-spex",
-  find: (id) => ({ module: `@sublang/playbook/${id}/registry`, builtin: true }),
+  find: (id) => ({ module: `@sublang/playbook/${id}/registry` }),
 };
 
 function compose(top: unknown, loader?: LoadModule, path?: string, options: ComposeOptions = {}) {
@@ -319,7 +318,7 @@ test("core-service-2: a from in your own file is refused, and a module that will
   const top = baseConfig();
   codeBlock(top).from = "@sublang/playbook/code/registry";
   await expectError(top, /^playbooks\.code\.from is not allowed: a playbook's module comes from the environment that installs its spec package$/);
-  const missing: PlaybookModules = { repository: "me/me-spex", find: (id) => (id === "code" ? { module: "@nope/missing", builtin: false } : STUB_MODULES.find(id)) };
+  const missing: PlaybookModules = { repository: "me/me-spex", find: (id) => (id === "code" ? { module: "@nope/missing" } : STUB_MODULES.find(id)) };
   await assert.rejects(compose(baseConfig(), stubLoader, undefined, { modules: missing }), (error: Error) => {
     assert.equal(error.message, 'playbooks.code: its module "@nope/missing" failed to import: no module @nope/missing');
     // The failure carries its kind, so callers never read the words.
@@ -327,42 +326,6 @@ test("core-service-2: a from in your own file is refused, and a module that will
     assert.equal(error.kind, "unavailable");
     return true;
   });
-});
-
-test("playbook-library-91: a compiled module's compatibility guidance is truthful and keeps the marker gate; a built-in needs none", async () => {
-  const top = baseConfig();
-  const registry = join(scratchDir("spex-registry-compatibility-"), "registry.mjs");
-  const compiled: PlaybookModules = { repository: "me/a-spex", find: (id) => (id === "code" ? { module: registry, builtin: false } : STUB_MODULES.find(id)) };
-  const builtin: PlaybookModules = { repository: "me/a-spex", find: (id) => (id === "code" ? { module: registry, builtin: true } : STUB_MODULES.find(id)) };
-  // Freshly supplied current-schema entry: an absent host wrapper marker
-  // establishes no fact about its generation age or compiler version.
-  const entry = registryEntry();
-  try {
-    for (const language of ["en", "zh"] as const) {
-      speak(language);
-      for (const marker of [undefined, 2, "3", 999]) {
-        const loader: LoadModule = async (specifier) => specifier === registry
-          ? { default: entry, ...(marker === undefined ? {} : { spexRegistryContract: marker }) }
-          : stubLoader(specifier);
-        await assert.rejects(compose(top, loader, undefined, { modules: compiled }), (error: Error) => {
-          const expected = language === "zh"
-            ? `playbooks.code：其模块“${registry}”与此版本的 Spex 不兼容；请在“规程”中编译其源文本以运行“code”`
-            : `playbooks.code: its module "${registry}" is not compatible with this version of Spex; compile its source in Playbooks to run "code"`;
-          assert.equal(error.message, expected);
-          assert.ok(error instanceof RegistryError);
-          assert.equal(error.kind, "stale");
-          return true;
-        });
-        // The built-in spec package's module needs no marker.
-        assert.equal((await compose(top, loader, undefined, { modules: builtin })).playbooks[0].from, registry);
-      }
-      const currentLoader: LoadModule = async (specifier) => specifier === registry
-        ? { default: entry, spexRegistryContract: 3 }
-        : stubLoader(specifier);
-      assert.equal((await compose(top, currentLoader, undefined, { modules: compiled })).playbooks[0].from, registry);
-      assert.ok((await compose(baseConfig(), stubLoader)).playbooks.some((playbook) => playbook.id === "code"));
-    }
-  } finally { speak("en"); }
 });
 
 test("invalid registry entries and id mismatches are rejected", async () => {
@@ -908,12 +871,12 @@ test("core-service-2: command overrides land in captain options; of two playbook
       : stubLoader(specifier);
   const modules: PlaybookModules = {
     repository: "me/me-spex",
-    find: (id) => ({ module: `@sublang/playbook/${id}/registry`, builtin: true, package: id === "other" ? "zeta/other" : "sublang/playbooks", version: "1.0.0", environment: "own", repository: "me/me-spex" }),
+    find: (id) => ({ module: `@sublang/playbook/${id}/registry`, package: id === "other" ? "zeta/other" : "acme/flows", version: "1.0.0", environment: "own", repository: "me/me-spex" }),
   };
   const clashed = await compose(dupes, loader, undefined, { modules });
   assert.equal(clashed.playbooks.find((playbook) => playbook.command === "code")?.id, "code");
   assert.ok(!clashed.playbooks.some((playbook) => playbook.id === "other"));
-  assert.deepEqual(clashed.standsAside, [{ playbook: "other", package: "zeta/other", reason: "/code is sublang/playbooks's", winner: "sublang/playbooks" }]);
+  assert.deepEqual(clashed.standsAside, [{ playbook: "other", package: "zeta/other", reason: "/code is acme/flows's", winner: "acme/flows" }]);
 });
 
 /** The environments placing playbooks, standing in: each location the
@@ -923,7 +886,7 @@ function placedModules(locations: { id: string; package: string; environment: "p
     id: location.id,
     ...(location.present === false ? { present: false as const }
       : { present: true as const, module: location.module ?? `@sublang/playbook/${location.id}/registry` }),
-    builtin: true,
+    builtin: false,
     package: location.package,
     version: "1.0.0",
     environment: location.environment,
@@ -945,11 +908,11 @@ test("core-service-2: a placed playbook no entry binds composes on dev.<role>, t
   const top = baseConfig();
   top.playbooks = {};
   const modules = placedModules([
-    { id: "dev", package: "sublang/playbooks", environment: "own" },
-    { id: "review", package: "sublang/playbooks", environment: "own" },
+    { id: "dev", package: "acme/flows", environment: "own" },
+    { id: "review", package: "acme/flows", environment: "own" },
   ]);
   const composed = await compose(top, stubLoader, undefined, { modules });
-  assert.deepEqual(composed.playbooks.map((playbook) => [playbook.id, playbook.origin, playbook.package]), [["dev", "default", "sublang/playbooks"], ["review", "default", "sublang/playbooks"]]);
+  assert.deepEqual(composed.playbooks.map((playbook) => [playbook.id, playbook.origin, playbook.package]), [["dev", "default", "acme/flows"], ["review", "default", "acme/flows"]]);
   assert.equal(composed.captainOptions.playbooks.dev.roles.analyst.playerId, "dev.analyst");
   assert.equal(composed.captainOptions.playbooks.review.roles.coder.playerId, "dev.coder");
   assert.equal(composed.captainOptions.playbooks.review.roles.reviewer.playerId, "dev.reviewer");
@@ -977,9 +940,9 @@ test("core-service-2: a default that will not compose stands aside and invalidat
   top.playbooks = {};
   const modules = placedModules([
     { id: "review", package: "acme/review", environment: "project", module: "@sublang/playbook/project-review/registry" },
-    { id: "review", package: "sublang/playbooks", environment: "own" },
-    { id: "dev", package: "sublang/playbooks", environment: "own" },
-    { id: "inspect", package: "sublang/playbooks", environment: "own", present: false },
+    { id: "review", package: "acme/flows", environment: "own" },
+    { id: "dev", package: "acme/flows", environment: "own" },
+    { id: "inspect", package: "acme/flows", environment: "own", present: false },
   ]);
   const loader: LoadModule = async (specifier) => {
     if (specifier === "@sublang/playbook/project-review/registry") return { default: reviewEntry() };
@@ -993,7 +956,7 @@ test("core-service-2: a default that will not compose stands aside and invalidat
   assert.equal(composed.playbooks[0]?.environment, "project");
   assert.deepEqual(composed.standsAside.map((entry) => entry.playbook).sort(), ["dev", "inspect"]);
   assert.match(composed.standsAside.find((entry) => entry.playbook === "dev")!.reason, /must bind to distinct players/);
-  assert.equal(composed.standsAside.find((entry) => entry.playbook === "inspect")!.reason, "sublang/playbooks places inspect, but its files are not on this computer");
+  assert.equal(composed.standsAside.find((entry) => entry.playbook === "inspect")!.reason, "acme/flows places inspect, but its files are not on this computer");
 });
 
 test("core-service-2: one command — the project's over the global, a written entry over a default, else the first package by name", async () => {

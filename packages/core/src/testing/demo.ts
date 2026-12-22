@@ -19,12 +19,11 @@ import type { Captain } from "@sublang/cligent/tmux-play";
 
 import { academyCorpusDir } from "../forge.js";
 import { Store } from "../store.js";
-import { builtinPackage } from "../builtins.js";
-import { prepareBuiltinEnvironment } from "@sublang/spex/environment";
+import { prepareProjectEnvironment } from "@sublang/spex/environment";
 import { fakeAdapterImports, type FakeScript } from "./fake-adapter.js";
 import { createScriptedCaptain, type CaptainTurnScript } from "./scripted-captain.js";
 
-/** A starter config naming two players and the code/review built-ins;
+/** A starter config naming two players and the code/review playbooks;
  * the captain and coder ride the claude adapter, the reviewer codex. */
 export const DEMO_CONFIG = `# Spex demo config — the comment is kept by every in-app edit.
 captain:
@@ -98,10 +97,9 @@ export async function seedDemoHistory(
   // The pairing writes the project's environment at its working
   // folder's root as the core's own registration does (storage-6,
   // environments-11, environments-26).
-  const builtin = builtinPackage();
   const store = await Store.open({
     dir: dataDir, machineIdentity, ...(own ? { own } : {}),
-    prepareRepository: (root, _key, registryOrigin, space) => { prepareBuiltinEnvironment(root, builtin, registryOrigin, space); },
+    prepareRepository: (root, _key, space, global) => { if (!global) prepareProjectEnvironment(root, space); },
   });
   try {
     const project = store.registerProject(projectDir, "demo-project", 1);

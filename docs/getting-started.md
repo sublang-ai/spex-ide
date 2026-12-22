@@ -134,10 +134,11 @@ back what `spex.lock` records, as `spex install` does after a clone.
 **Playbooks**, beside **Space** and **Settings**, holds your global
 packages: their playbooks run in every project of yours. Its **Add…**
 works as the **Packages** tab's, **New playbook** starts a global
-playbook, and ✎ on a role chooses its player everywhere. The built-in
-playbooks, `sublang/playbooks`, are a global package Spex adds when it
-first starts: you can remove it and add it again like any other, and
-it offers **Update to ⟨version⟩** when the app ships a newer release.
+playbook, and ✎ on a role chooses its player everywhere. The default
+playbooks are seven packages, `sublang/branch`, `code`, `decide`, `dev`,
+`inspect`, `pr` and `review`, which Spex requests when it first starts
+and installs from the registry. You can remove them and add them again
+like any other package.
 On a project's **Playbooks** tab, ✎ on a role under **Global** gives it
 another player in that project alone, **Same as global** sets it back,
 and a dot marks a role that differs.
@@ -191,9 +192,10 @@ Use the CLI to verify project guards and review a guard’s protected cases befo
 
 ## Try a spec-first task
 
-The built-in playbooks, `sublang/playbooks`, come with Spex as a global
-package and supply starter workflows to every project. Open **Specs** to
-read your project, then describe your goal or use a command:
+The default playbooks supply starter workflows to every project. If Spex
+first starts without a network, it opens without them, says so and
+installs them once the registry answers. Open **Specs** to read your
+project, then describe your goal or use a command:
 
 ```text
 /decide Define a small local task list's behavior and acceptance checks.

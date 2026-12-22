@@ -120,7 +120,7 @@ test("playbook-library-117: install a private known package with explicit requir
   await expect(unlisted).toContainText(`${refusedName} · not listed publicly`);
   await unlisted.getByTestId("known-package-version").fill("1.2.3");
   await unlisted.getByTestId("known-package-request-submit").click();
-  await expect(packages.getByTestId("environment-error")).toHaveText(
+  await expect(packages.getByTestId("environment-unresolved")).toHaveText(
     `${refusedName} is not at ${SECOND_HOST_NAME}, or not shared with you — check the name, or ask its owner`,
   );
   await expect(packageRow(packages, refusedName).getByTestId(`env-installed-${refusedName}`)).toHaveText(/^Not installed/);

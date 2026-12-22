@@ -11,10 +11,14 @@
 // runs this file on Windows on that Node.
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs, { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { syncBuiltinESMExports } from "node:module";
+import type { AddressInfo } from "node:net";
 import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
+import WebSocket from "ws";
 
 import {
   ContentStore,
@@ -23,6 +27,7 @@ import {
   INSTALL_RECORD,
   installedPackages,
   InstallError,
+  parseLock,
   parseRequests,
   publishRelease,
   RegistryClient,
@@ -37,6 +42,7 @@ import { makeRelease, startStandinRegistry, type StandinRegistry } from "@sublan
 import { ENGINE_LINKS, installEngine, provisionEngineLinks } from "./compile.js";
 import { migrateEnvironments } from "./migrate-environment.js";
 import { CoreService } from "./service.js";
+import { environmentsSettled } from "./testing/environments-settled.js";
 import { scratchDir } from "./testing/scratch.js";
 
 const machineIdentity = "machine-id:v1:00000000-0000-4000-8000-0000000000b5";
@@ -128,6 +134,7 @@ function asFormerTree(root: string, lock: Lock, store: ContentStore): void {
 /** A real core on the scratch home `dataDir`, touching nothing of the host's. */
 function startCore(root: string): Promise<CoreService> {
   return CoreService.start({
+    token: "test",
     dataDir: join(root, "home"),
     configPath: join(root, "config", "playbook.yaml"),
     machineIdentity,
@@ -135,10 +142,36 @@ function startCore(root: string): Promise<CoreService> {
     own: "tester",
     env: {},
     watchConfig: false,
-    builtinPackage: null,
     adapterRuntime: () => ({ usable: true }),
     agentSignIn: async () => ({ state: "signed-out" }),
   });
+}
+
+/** Start a core, let its environments install, and stop it. */
+async function runCore(root: string): Promise<void> {
+  const service = await startCore(root);
+  try { await environmentsSettled(service); } finally { await service.stop(); }
+}
+
+/** A client of a running core sending one command at a time. */
+async function connect(service: CoreService): Promise<{ send(type: string, fields: object): Promise<{ ok: boolean; result?: Record<string, unknown>; error?: { code: string } }>; close(): void }> {
+  const socket = new WebSocket(`ws://127.0.0.1:${service.port()}/?token=test`);
+  await new Promise<void>((opened, failed) => { socket.once("open", opened); socket.once("error", failed); });
+  let id = 0;
+  return {
+    close: () => socket.close(),
+    send: (type, fields) => new Promise((replied) => {
+      const sent = `c${(id += 1)}`;
+      const read = (data: WebSocket.RawData): void => {
+        const message = JSON.parse(String(data)) as { type: string; id?: string; ok: boolean };
+        if (message.type !== "reply" || message.id !== sent) return;
+        socket.off("message", read);
+        replied(message);
+      };
+      socket.on("message", read);
+      socket.send(JSON.stringify({ type, id: sent, ...fields }));
+    }),
+  };
 }
 
 /** A scratch home whose global environment installs `acme/kit`
@@ -146,12 +179,12 @@ function startCore(root: string): Promise<CoreService> {
  * selects beside it. */
 async function homeWithStray(): Promise<{ root: string; store: ContentStore; lock: Lock; stray: string }> {
   const root = scratchDir("spex-store-removal-");
-  await (await startCore(root)).stop();
+  await runCore(root);
   const home = join(root, "home");
   const own = join(home, "workspace", "tester", "tester-spex");
   const lock = await lockAt(own, join(home, "cache"), "1.0.0");
   await writeLock(join(own, "spex.lock"), lock);
-  await (await startCore(root)).stop();
+  await runCore(root);
   const store = new ContentStore(home);
   for (const file of storedFiles(store, lock)) assert.ok(existsSync(file), "the start installed the lock through the store");
   const bytes = Buffer.from("selected by no lock\n");
@@ -170,7 +203,7 @@ test("environments-53: a start removes a read-only stored file no lock selects a
   // A kept file made writable, as a removed link leaves one on Windows.
   const [writable, sealed] = storedFiles(store, lock);
   chmodSync(writable!, 0o644);
-  await (await startCore(root)).stop();
+  await runCore(root);
   assert.equal(existsSync(stray), false, "[environments-52] the read-only file no lock selects is removed");
   assert.equal(existsSync(dirname(former)), false, "[environments-52] the former store/x/ is removed whole");
   assertStored(store, lock, "after a start");
@@ -189,7 +222,7 @@ test("environments-53: a start takes a former store/x/ copy that a stale lock se
   // spex.yaml changed since: the lock is stale, so the start installs
   // nothing and takes no former copy at an install.
   writeFileSync(join(own, "spex.yaml"), requestsOf("^1.0.0"));
-  await (await startCore(root)).stop();
+  await runCore(root);
   const record = JSON.parse(readFileSync(join(own, ".spex", "packages", INSTALL_RECORD), "utf8")) as { format: number };
   assert.equal(record.format, 1, "the stale lock installed nothing");
   assertStored(store, lock, "after a start over a stale lock");
@@ -206,7 +239,7 @@ test("environments-53: a start removes, untaken, a former store/x/ copy of a kep
   writeFileSync(former, "changed behind the store\n");
   // The lock is stale, so no install takes or refuses the copy first.
   writeFileSync(join(own, "spex.yaml"), requestsOf("^1.0.0"));
-  await (await startCore(root)).stop();
+  await runCore(root);
   assert.equal(existsSync(join(store.root, "x")), false, "[environments-52] the former store/x/ is removed");
   assert.equal(store.has(executable.sha256), false, "[environments-52] a copy that does not match its digest is not taken as the stored file");
 });
@@ -227,7 +260,7 @@ test("environments-53: a former store/x/ copy of a kept file that the store cann
   // The store's folder takes no new file: the copy cannot be stored.
   chmodSync(store.root, 0o555);
   try {
-    await (await startCore(root)).stop();
+    await runCore(root);
   } finally {
     chmodSync(store.root, 0o755);
   }
@@ -239,10 +272,70 @@ test("environments-53: a former store/x/ copy of a kept file that the store cann
   assert.match(diagnostic, new RegExp(`store/x/${executable.sha256} stays`), "[environments-52] naming the copy kept");
   assert.match(diagnostic, /EACCES|EPERM/, "[environments-52] and its cause");
   // The store writable again: the next start takes the copy.
-  await (await startCore(root)).stop();
+  await runCore(root);
   assertStored(store, lock, "after a later start");
   assert.equal(existsSync(join(store.root, "x")), false, "[environments-52] the former store/x/ is removed once nothing in it is kept");
   assert.equal(existsSync(stray), false);
+});
+
+test("environments-53, environments-61: a start whose registry holds its answer has collected the store before it admits a client, holds up no other environment, and stops without that answer", { timeout: 120_000 }, async (t) => {
+  const { root, store, stray } = await homeWithStray();
+  const own = join(root, "home", "workspace", "tester", "tester-spex");
+  const asking = (origin: string): string => `${requestsOf("^1.0.0")}registry: ${origin}\n`;
+  // A project installed once, its installed files then gone.
+  const folder = join(root, "project");
+  mkdirSync(folder, { recursive: true });
+  execFileSync("git", ["init", "-q", folder]);
+  writeFileSync(join(folder, "spex.yaml"), asking(registry.url));
+  let service = await startCore(root);
+  t.after(() => service.stop());
+  let client = await connect(service);
+  const project = await client.send("project.register", { path: folder });
+  assert.ok(project.ok, JSON.stringify(project));
+  const key = String(project.result!.id);
+  client.close();
+  await environmentsSettled(service);
+  await service.stop();
+  const projectLock = parseLock(readFileSync(join(folder, "spex.lock"), "utf8"));
+  rmSync(join(folder, ".spex"), { recursive: true });
+
+  // A registry that accepts every request and answers none.
+  let asked!: () => void;
+  const reached = new Promise<void>((resolve) => { asked = resolve; });
+  const silent = createServer(() => asked());
+  await new Promise<void>((listening) => { silent.listen(0, "127.0.0.1", listening); });
+  t.after(() => { silent.closeAllConnections(); silent.close(); });
+  // The global environment asks it, no lock standing.
+  writeFileSync(join(own, "spex.yaml"), asking(`http://127.0.0.1:${(silent.address() as AddressInfo).port}`));
+  rmSync(join(own, "spex.lock"));
+
+  service = await startCore(root);
+  assert.equal(existsSync(stray), false, "[environments-52] the file no lock selects is gone before a client is admitted");
+  assert.deepEqual([...installedPackages(folder, projectLock)], [], "[environments-60] the start waited for no installation");
+  client = await connect(service);
+  await reached;
+  const repository = "tester/tester-spex";
+  const held = await client.send("environment.get", { repository });
+  assert.equal(held.result?.busy, "resolving", "[environments-60] the global environment waits for its registry");
+
+  // The project's own environment installs beside it, and so does what
+  // a client asks for.
+  const deadline = Date.now() + 30_000;
+  while (!installedPackages(folder, projectLock).has("acme/kit")) {
+    assert.ok(Date.now() < deadline, "[environments-60] the project's environment installs beside the held one");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.deepEqual((await client.send("environment.install", { repository: key, wait: true })).result, { completed: true }, "[environments-52] an install a client starts finishes whole");
+  assertStored(store, projectLock, "after an install beside a held resolution");
+
+  // Stopping waits for no registry: the agents' bound is ten seconds.
+  const waiting = client.send("environment.resolve", { repository, wait: true });
+  while ((service as unknown as { environments: { operations: Set<unknown> } }).environments.operations.size < 2) await new Promise((resolve) => setTimeout(resolve, 20));
+  const stopping = Date.now();
+  await service.stop();
+  assert.ok(Date.now() - stopping < 8_000, "[environments-60] the stop ended the request the registry held");
+  assert.equal((await waiting).error?.code, "aborted", "[environments-60] the caller waiting on it is told");
+  assert.equal(existsSync(join(own, "spex.lock")), false, "[environments-60] the ended resolution wrote nothing");
 });
 
 test("environments-53: a former store/x/ that cannot be removed leaves every other stored file collected", {
@@ -255,7 +348,7 @@ test("environments-53: a former store/x/ that cannot be removed leaves every oth
   const diagnostics = t.mock.method(console, "error", () => {});
   chmodSync(dirname(former), 0o555);
   try {
-    await (await startCore(root)).stop();
+    await runCore(root);
   } finally {
     chmodSync(dirname(former), 0o755);
   }
@@ -274,7 +367,7 @@ test("environments-53: a collection that fails fails no start", {
   const diagnostics = t.mock.method(console, "error", () => {});
   chmodSync(store.root, 0o555);
   try {
-    await (await startCore(root)).stop();
+    await runCore(root);
   } finally {
     chmodSync(store.root, 0o755);
   }

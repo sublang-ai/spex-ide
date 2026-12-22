@@ -81,5 +81,5 @@ test("run-view-122: the sidebar's selection follows the surface", async ({
   await expect(page.getByTestId("playbooks-surface")).toBeVisible();
   // The surface's reads land before the journey ends, so no read of
   // the home is in flight as its scratch folder goes.
-  await expect(page.getByTestId("surface-packages").getByTestId("env-package-sublang/playbooks")).toBeVisible();
+  await expect(page.getByTestId("surface-packages").getByTestId("env-package-sublang/code")).toBeVisible();
 });

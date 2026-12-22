@@ -62,6 +62,6 @@ Amended by [DR-160](160-the-captain-dispatches-in-plain-sight.md), [DR-231](231-
 ## Consequences
 
 - The run-view machine items are rewritten to this shape — lifetime, containment, strips, the aliveness grammar, and the edge law — with replay coverage for the ghost-card, nesting, and geometry cases.
-- The playbook-library graph contract gains id-resolved targets and compound-done transitions — machine-level transitions stay out — with coverage that the installed built-ins each serve a complete, non-empty edge set.
+- The playbook-library graph contract gains id-resolved targets and compound-done transitions — machine-level transitions stay out — with coverage that the default playbooks each serve a complete, non-empty edge set.
 - The card's stacked presentation and its depth-gated join are removed; the left-to-right direction [DR-028](028-run-machine-view.md) chose is corrected to the top-to-bottom the shipped drawing uses, and the run-view item follows.
 - The design-check gate re-runs on the drawn result in both themes.

@@ -5,7 +5,8 @@
 //
 //   node dist/bin/dev-core.js            # real config, real adapters
 //   node dist/bin/dev-core.js --fake     # temp config, scripted captain,
-//                                        # fake adapters (no credentials)
+//                                        # fake adapters (no credentials,
+//                                        # no public registry)
 //
 // Prints the WebSocket URL; the UI's default port is 8137.
 
@@ -18,6 +19,7 @@ import { removeTree } from "@sublang/spex/files";
 import { moduleDirectoriesAbove } from "../compile.js";
 import { suppliedScaffold } from "../forge.js";
 import { CoreService, type CoreServiceOptions } from "../service.js";
+import { startCoreWithRealPlaybooks } from "../testing/default-playbooks.js";
 import {
   DEMO_CONFIG,
   demoAdapterImports,
@@ -77,7 +79,7 @@ async function main(): Promise<void> {
 
   let service: CoreService;
   try {
-    service = await CoreService.start(options);
+    service = await (fake ? startCoreWithRealPlaybooks({ ...options, dataDir: options.dataDir! }) : CoreService.start(options));
   } catch (error) {
     removeScratch();
     throw error;

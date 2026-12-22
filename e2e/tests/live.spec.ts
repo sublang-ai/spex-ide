@@ -268,8 +268,7 @@ test.describe("the changelog playbook", () => {
     const TURN = 10 * 60_000;
     await open(page, app);
     await projectTab(page, "Playbooks");
-    // The seeded template configures every built-in, so no built-ins
-    // section stands here; the New playbook field proves the surface.
+    // The New playbook field proves the surface.
     const idField = page.getByTestId("new-playbook-id");
     await expect(idField).toBeVisible();
     await idField.fill("changelog");

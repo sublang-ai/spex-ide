@@ -14,9 +14,10 @@
 //   server     npm run start:server as the README runs it, on a scratch
 //              Spex home, walked over its printed token URL — the page,
 //              the WebSocket hello, the config seeded in the home, the
-//              built-in catalog, the /code artifacts, the bound
-//              adapters' readiness, the compiler check, the Academy
-//              example — then stopped by SIGTERM
+//              default playbooks installed from the registry, the
+//              /code artifacts, the bound adapters' readiness, the
+//              compiler check, the Academy example — then stopped by
+//              SIGTERM
 //   desktop    npm start in acceptance mode on scratch user data: the
 //              build, the Electron rebuild, the render with its clicks
 //              and screenshot, and the Node restore, all in the clone
@@ -25,9 +26,10 @@
 // HOME stays the machine's, so readiness reports this machine's
 // sign-ins; nothing asserts that an adapter is ready and no agent is
 // called. The developer tree is only read: its native module is never
-// rebuilt. Needs the network (npm ci, and Electron's binary on first
-// launch unless Electron's own download cache holds it) and a display
-// (xvfb-run on a headless Linux); never runs in CI. The scratch
+// rebuilt. Needs the network (npm ci, the package registry, and
+// Electron's binary on first launch unless Electron's own download cache
+// holds it) and a display (xvfb-run on a headless Linux); never runs in
+// CI. The scratch
 // directory is removed on success and kept, its path printed, on
 // failure; `--keep` keeps it always. `--hand-off=<file>` keeps it on
 // success too and writes its path and the clone's to that file as
@@ -62,9 +64,10 @@ const INSTALL_BUDGET_MS = 20 * 60_000;
 // The launcher builds every workspace before it prints the URL.
 const SERVER_URL_BUDGET_MS = 6 * 60_000;
 const SERVER_STOP_BUDGET_MS = 30_000;
+const PLAYBOOKS_BUDGET_MS = 2 * 60_000;
 const DESKTOP_BUDGET_MS = 10 * 60_000;
-// Every playbook the seeded template enables, by command.
-const TEMPLATE_COMMANDS = ["code", "review", "decide", "dev", "branch", "pr"];
+// Every default playbook, by command.
+const DEFAULT_COMMANDS = ["code", "review", "decide", "dev", "branch", "pr", "inspect"];
 // Rail entries the render activates by accessible name (NavRail's
 // labels); a click that misses is a console error, which fails the
 // render. The names are English, so the desktop's home stores English
@@ -171,7 +174,7 @@ const within = (promise, ms) =>
 async function waitFor(check, budgetMs, what) {
   const deadline = Date.now() + budgetMs;
   for (;;) {
-    const value = check();
+    const value = await check();
     if (value) return value;
     if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
     await delay(250);
@@ -527,7 +530,7 @@ try {
       `core ${core.hello.coreVersion}`,
   );
 
-  const config = await core.command("config.get");
+  let config = await core.command("config.get");
   assert(
     config.status === "valid",
     `the seeded config is not valid: ${JSON.stringify(config)}`,
@@ -540,23 +543,19 @@ try {
     config.summary.path === configPath && existsSync(configPath),
     `the config was seeded at ${config.summary.path}, not ${configPath}`,
   );
-  const commands = config.summary.playbooks.map((playbook) => playbook.command);
-  const absent = TEMPLATE_COMMANDS.filter((name) => !commands.includes(name));
-  assert(
-    absent.length === 0,
-    `template playbooks missing: ${absent.join(", ")} (have ${commands.join(", ")})`,
+  // The server answers before the default playbooks arrive from the
+  // registry (environments-60).
+  await waitFor(
+    async () => {
+      config = await core.command("config.get");
+      const commands = config.summary.playbooks.map((playbook) => playbook.command);
+      return DEFAULT_COMMANDS.every((name) => commands.includes(name));
+    },
+    PLAYBOOKS_BUDGET_MS,
+    "the default playbooks to install from the registry",
   );
-  say(`config: seeded and valid with ${commands.map((name) => `/${name}`).join(" ")}`);
+  say(`config: seeded and valid with ${DEFAULT_COMMANDS.map((name) => `/${name}`).join(" ")}`);
 
-  const { builtins } = await core.command("library.builtins");
-  for (const id of ["code", "review", "decide"]) {
-    const entry = builtins.find((builtin) => builtin.id === id);
-    assert(entry, `the built-in catalog lacks ${id}`);
-    assert(
-      entry.source?.startsWith(`# ${id[0].toUpperCase()}${id.slice(1)}`),
-      `built-in ${id} source missing or unstripped`,
-    );
-  }
   const artifacts = await core.command("playbook.artifacts", {
     playbookId: "code",
   });
@@ -564,7 +563,7 @@ try {
     artifacts.missing.length === 0,
     `/code artifacts missing: ${artifacts.missing.join(", ")}`,
   );
-  say("catalog: code, review and decide with their sources; /code artifacts complete");
+  say("/code: artifacts complete");
 
   // One entry per adapter in use (ReadinessEntry): `ready` is true,
   // false with the requirement a human meets, or null where the adapter

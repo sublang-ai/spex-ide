@@ -25,7 +25,7 @@ Authoring uses the selected agent's saved setting and offers the same setup
 check beside its selector. No MCP package or command needs to be chosen.
 
 Use `/inspect` for a task such as “Open my local app and explain its UX with
-screenshots.” It comes with the built-in playbooks and runs in every project;
+screenshots.” It is one of the default playbooks and runs in every project;
 to choose who plays its Inspector role, use ✎ on that role on **Playbooks**.
 Enable Browser for the worker assigned to Inspect; the Captain's
 routing calls stay tool-free.

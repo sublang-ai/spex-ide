@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// The built-in playbooks' step and outcome words (run-view-180,
-// localization-12): each step a player runs, keyed by its playbook and
-// state id, a short name a person reads; each outcome its words; and
+// The default playbooks' step and outcome words (run-view-188): each
+// step a player runs, keyed by its playbook and state id, a short name
+// a person reads; each outcome its words; and
 // the outcome fields the runtime itself writes from the repository —
 // the only ones a return line shows. A playbook of one's own is not
 // listed, so its ids read as their words. Playbook does not publish
@@ -15,7 +15,7 @@ import { humanizeId } from "./labels.js";
 
 type Words = () => string;
 
-/** Each built-in step a player runs, by playbook and state id. */
+/** Each default playbook's step a player runs, by playbook and state id. */
 const STEPS: Record<string, Record<string, Words>> = {
   dev: {
     planAnalysis: () => i18n._({ id: "Choose the approach", comment: "a step: the analyst chooses which workflows the request takes" }),
@@ -47,7 +47,7 @@ const STEPS: Record<string, Record<string, Words>> = {
   },
 };
 
-/** Each built-in outcome's words, by outcome id: what a return line
+/** Each default playbook's outcome in words, by outcome id: what a return line
  * says the call came back with. */
 const OUTCOMES: Record<string, Words> = {
   directCommit: () => i18n._({ id: "committed", comment: "a call's outcome: it committed its change" }),
@@ -65,6 +65,8 @@ const OUTCOMES: Record<string, Words> = {
   decideThenCode: () => i18n._({ id: "chose /decide, then /code", comment: "a call's outcome: the analyst chose to decide before coding" }),
   codeViaPullRequest: () => i18n._({ id: "chose /code with a pull request", comment: "a call's outcome: the analyst chose to code and deliver by pull request" }),
   decideThenCodeViaPullRequest: () => i18n._({ id: "chose /decide, then /code with a pull request", comment: "a call's outcome: the analyst chose to decide, then code and deliver by pull request" }),
+  newBranch: () => i18n._({ id: "proposed a new branch", comment: "a call's outcome: the coder named a new branch, which the workflow then creates" }),
+  continueBranch: () => i18n._({ id: "chose to continue the branch", comment: "a call's outcome: the coder kept the existing branch the Boss asked to continue on" }),
   branched: () => i18n._({ id: "created the branch", comment: "a call's outcome: the branch exists" }),
   refused: () => i18n._({ id: "refused", comment: "a call's outcome: the player declined the step" }),
   opened: () => i18n._({ id: "opened the pull request", comment: "a call's outcome: the pull request exists" }),
@@ -109,7 +111,7 @@ export function stepName(playbookId: string, stateId: string): string {
     : humanizeId(stateId);
 }
 
-/** An outcome's words: the table's for a built-in step, else its id's. */
+/** An outcome's words: the table's for a listed step, else its id's. */
 export function outcomeWords(playbookId: string, stateId: string, outcome: string): string {
   return knownStep(playbookId, stateId) && Object.hasOwn(OUTCOMES, outcome)
     ? OUTCOMES[outcome]()

@@ -140,20 +140,19 @@ source; run source with `npm ci` and `npm start` (desktop) or
   Git uses Spex's credential helper, and the device token stays in the
   owner-only `local/credentials.yaml`. When you open Space after restarting while signed in, it loads your projects. If the Space signs this device out,
   Space offers to sign in again as the same account.
-- Playbooks come in spec packages ([DR-104](specs/decisions/104-spec-package-format-and-client-environments.md)).
-  Each project and the global records repository has an environment: `spex.yaml` requests
-  spec packages from its selected registry, a Git repository or a local
-  folder, and `spex.lock` pins the versions, languages and
-  files resolved, so each device installs the same files. Installs
-  go through one content-addressed store under the home, replace an
-  environment's files at once, and export skills into each agent's
-  folder in the working folder or, for the global environment, your home. The
-  app ships the built-in spec package `sublang/playbooks`, seeded at the
-  first start so the built-in playbooks run offline. **Playbooks** shows
-  each environment's spec packages and the playbooks they export,
-  enabling one by choosing a player for each role; a playbook you author
-  is a spec package in the working folder, compiled there, enabled by
-  path and published to the registry.
+- Playbooks come in spec packages
+  ([DR-104](specs/decisions/104-spec-package-format-and-client-environments.md)).
+  Each project and the global records repository has an environment:
+  `spex.yaml` requests spec packages from its selected registry, a Git
+  repository or a local folder, and `spex.lock` pins the versions,
+  languages and files resolved, so each device installs the same files.
+  Installs go through one content-addressed store under the home,
+  replace an environment's files at once, and export skills into each
+  agent's folder in the working folder or, for the global environment,
+  your home. **Playbooks** shows your global packages and their
+  playbooks, and a project's **Packages** tab shows its own. A playbook
+  you author is a spec package too, which you can publish to the
+  registry.
 - Publish a directly requested local spec package from its Playbooks row,
   including spec-only and ordinary-skill packages, without authoring or
   compiling a playbook ([DR-151](specs/decisions/151-publish-local-spec-packages.md)).
@@ -325,23 +324,16 @@ source; run source with `npm ci` and `npm start` (desktop) or
   Collapse control and stays folded across launches. A folded group
   keeps its most severe attention mark; the project's Overview always
   shows every band.
-- The Playbooks surface says when the app ships newer built-in
-  playbooks than an environment runs. An app update still changes no
-  environment by itself — the lock keeps the built-in release it
-  selected — but where the app ships a newer `sublang/playbooks` that
-  the environment's request admits, the environment reads "Built-in
-  playbooks 17.8.0 shipped with this app; this environment runs
-  17.7.0" with one **Update**, which resolves it again. `environment.get`
-  and `environment.state` carry it as the optional
-  `builtinUpdate: { shipped, locked }`; the protocol version is unchanged.
 
 ### Changed
 
+- **Breaking** — The default playbooks are now seven ordinary packages from the registry: `sublang/branch`, `code`, `decide`, `dev`, `inspect`, `pr` and `review`. A new home requests them once, and you can remove and add them like any other package. If it first starts without a network, the app still opens, says what is missing and installs them once the registry answers. An existing home moves from `sublang/playbooks` at its next start or at **Update** on **Playbooks**, keeping your role assignments. The start leaves every other package at its version, while **Update** may also bring those up to date. Until the new packages arrive, the home keeps running the old one. Conversations begun on the old package stay readable, and a new conversation continues the work. An earlier Spex refuses the new packages, so upgrade every device that syncs your global records together. If a project's `spex.yaml` requests `sublang/playbooks`, remove that request ([DR-271](specs/decisions/271-playbooks-come-from-the-registry.md)).
+
 - App releases start by dispatching the release workflow on `main`. The full checks and both installers pass on that commit before its tag is created, and the release carries the exact installers checked. Pull requests run the gates, script tests and affected suites on Linux with Node 22 only; the other platforms and the browser checks run in full validation ([DR-270](specs/decisions/270-release-from-a-dispatch.md)).
 
-- The app now uses Spex CLI `8.0.0` and authors playbooks in package format 3. If an earlier version of Spex set up your global playbooks, every page now says so in plain words, with **Open Playbooks** leading to **Reset to built-in playbooks**. The reset restores the built-in playbooks and replaces every other global package request. Projects show the CLI refusal and guidance for `spex migrate` or `spex update`. Older authoring packages also need `spex migrate` before editing.
+- The app now uses Spex CLI `8.0.0` and authors playbooks in package format 3. If an earlier version of Spex set up your global playbooks, every page now says so in plain words, with **Open Playbooks** leading to **Reset to default playbooks**. The reset installs the default playbooks from the registry and replaces every other global package request. Projects show the CLI refusal and guidance for `spex migrate` or `spex update`. Older authoring packages also need `spex migrate` before editing.
 
-- **Breaking** — The IDE now ships Playbook 21.0.0 and its built-ins with Cligent 0.41.0 and slc 0.25.0. Before upgrading, restore interrupted turns, answer pending questions and finish or end parked runs on Playbook 20. [Stop all writers, back up the home and upgrade together](docs/storage.md#coordinated-writer-upgrades). Start a new conversation on 21 if any enabled definition changed, even if you never ran it. Configurations using `gemini` or `kimi` need Claude Code, Codex or OpenCode. The IDE leaves those files unchanged. `/dev` now defaults to pull-request delivery when a remote exists unless you request local work. Ending the run leaves requested auto-merge in place.
+- **Breaking** — The IDE now ships Playbook 21.0.0 with Cligent 0.41.0 and slc 0.25.0. Before upgrading, restore interrupted turns, answer pending questions and finish or end parked runs on Playbook 20. [Stop all writers, back up the home and upgrade together](docs/storage.md#coordinated-writer-upgrades). Start a new conversation on 21 if any enabled definition changed, even if you never ran it. Configurations using `gemini` or `kimi` need Claude Code, Codex or OpenCode. The IDE leaves those files unchanged. `/dev` now defaults to pull-request delivery when a remote exists unless you request local work. Ending the run leaves requested auto-merge in place.
 
 - The IDE has its own repository, [`sublang-ai/spex-ide`](https://github.com/sublang-ai/spex-ide), which holds the earlier history and the `app-v*` tags. The `spex` command line and its library stay in [`sublang-ai/spex`](https://github.com/sublang-ai/spex): the app takes `@sublang/spex` 7.0.0 from npm at a locked version instead of building it in the same checkout. New app releases publish from this repository, and earlier release pages stay where they were ([DR-255](specs/decisions/255-two-repositories-spex-and-spex-ide.md)).
 
@@ -355,9 +347,9 @@ source; run source with `npm ci` and `npm start` (desktop) or
 
 - Resuming a Claude conversation without choosing a model leaves the choice to Claude Code: it keeps the conversation's model unless `ANTHROPIC_MODEL` is set.
 
-- The built-in `/code` reviews a whole task once, after its last step, instead of after every step, so a task of several steps costs one review; a review that has not settled after three rounds stops and says so instead of running on. A long session no longer slows down as it grows, and a run you stop while Captain is thinking reads as stopped rather than as a fault to report.
+- `/code` reviews a whole task once, after its last step, instead of after every step, so a task of several steps costs one review; a review that has not settled after three rounds stops and says so instead of running on. A long session no longer slows down as it grows, and a run you stop while Captain is thinking reads as stopped rather than as a fault to report.
 
-- Built-in GEARS now presents requirements, actions and verification items for human review. New full compilations emit the same GEARS form. App upgrades select their newer bundled playbooks in the global environment automatically, including across major versions ([DR-241](specs/decisions/241-reviewable-builtin-gears.md)).
+- The default playbooks' GEARS now presents requirements, actions and verification items for human review. New full compilations emit the same GEARS form ([DR-241](specs/decisions/241-reviewable-builtin-gears.md)).
 
 - App and CLI release versions now come from their tags; CI prepares matching workspace/lock metadata, generates notes when no exact-version section exists, and verifies the final artifacts without a version-only PR ([DR-220](specs/decisions/220-tags-own-release-versions.md)).
 
@@ -416,19 +408,14 @@ source; run source with `npm ci` and `npm start` (desktop) or
   ([DR-237](specs/decisions/237-published-agent-runtime-floors.md)).
   The app requires Playbook 18.1.2, Cligent 0.37.0, whose Codex runtime
   floor 0.159.1 serves that model, and slc 0.20.1, which shares that
-  Cligent. The built-in playbooks stage as `sublang/playbooks` 18.1.2,
-  unchanged from 18.1.0. Existing configs you have edited keep their
-  models and efforts.
+  Cligent. Existing configs you have edited keep their models and
+  efforts.
 - Require Playbook 18.1.0, the first release publishing its seed rule
   ([DR-154](specs/decisions/154-the-seed-follows-playbooks-rule.md)).
-  The built-in playbooks stage as `sublang/playbooks` 18.1.0, unchanged
-  from 18.0.1.
 
-- Adopt Playbook 18.0.1 and stage its corrected CODE workflow: standalone
+- Adopt Playbook 18.0.1 and its corrected CODE workflow: standalone
   documentation or status work without an unfinished IR task is new change
-  work, with review of the exact commit still required. Existing environments
-  keep their selected built-in version until **Update** resolves the newer
-  release. Finish saved CODE deliveries with their original Playbook version,
+  work, with review of the exact commit still required. Finish saved CODE deliveries with their original Playbook version,
   or start a new run after upgrading.
 
 - The collaboration destination is **Space**, and the public server product is
@@ -487,9 +474,8 @@ source; run source with `npm ci` and `npm start` (desktop) or
 - Each environment searches, resolves and publishes at its selected
   registry; Git sources use its selected Space's broker. Independent
   installs use the lock's recorded registry or an explicitly trusted
-  equivalent, preserving the locked version and checksum; built-ins use
-  the local seed when its files match the lock. `environment.search`
-  requires `repository`.
+  equivalent, preserving the locked version and checksum.
+  `environment.search` requires `repository`.
 
 - The app previously adopted Cligent 0.34.1 and slc 0.18.1, keeping Playbook 17.10.1 and the locked agent SDKs ([DR-241](specs/decisions/241-reviewable-builtin-gears.md)). On POSIX, Codex retains Unicode line and paragraph separators in valid JSON output; the compiler verifies JSON renderings of typed arrays and records without changing their input shapes.
 
@@ -1028,7 +1014,7 @@ source; run source with `npm ci` and `npm start` (desktop) or
   reveals entries above the reader without raising the Latest pill, and
   a player's text or tool event no longer raises one in a Captain pane
   whose own content did not change.
-- The seven built-in playbooks' intents read in the reader's language,
+- The default playbooks' intents read in the reader's language,
   on the quick-start card, the slash menu and Playbooks, translated in
   the Chinese catalog.
 - A host's rate limit is its own cause, no longer a network failure: a sync stops "⟨host⟩ asks to wait N seconds" (or "a moment") with "Retry waits, then runs the step."; a sync's calls and the host read wait out the time asked, 120 s at most, a Stop ending the wait, and any other act meanwhile is refused at once with the seconds that remain.

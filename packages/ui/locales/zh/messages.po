@@ -151,7 +151,7 @@ msgstr "{command} 在 {step} 失败"
 msgid "{command} is not installed"
 msgstr "未安装 {command}"
 
-#. a hint on a built-in playbook's card: it runs only once /review runs too; the tagged /review shows /review's row; {command} is its command, such as /code
+#. a hint on a default playbook's card: it runs only once /review runs too; the tagged /review shows /review's row; {command} is its command, such as /code
 #: src/components/PlaybookCard.tsx
 msgid "{command} needs <0>/review</0> to run"
 msgstr "{command} 需要 <0>/review</0> 才能运行"
@@ -1421,7 +1421,7 @@ msgstr "已请求编译"
 msgid "asks you"
 msgstr "向你提问"
 
-#. the built-in /review playbook's intent, as its registry entry states it
+#. the default /review playbook's intent, as its registry entry states it
 #: src/lib/playbook-intent.ts
 msgid "assess committed changes against the requested intent, criteria, required checks and intended use"
 msgstr "根据请求的意图、标准、必需检查和预期用途评估已提交的改动"
@@ -1618,11 +1618,6 @@ msgstr "已修复缺陷"
 msgid "build and review step by step"
 msgstr "逐步开发和审阅"
 
-#. the tooltip of a package's source glyph: the app ships it
-#: src/lib/environments.ts
-msgid "Built in"
-msgstr "内置"
-
 #. permission mode: no prompts at all
 #: src/components/AgentEditor.tsx
 msgid "bypass"
@@ -1737,10 +1732,15 @@ msgstr "Captain 智能体"
 msgid "Captain is thinking…"
 msgstr "Captain 思考中…"
 
-#. the built-in /dev playbook's intent, as its registry entry states it
+#. the default /dev playbook's intent, as its registry entry states it
 #: src/lib/playbook-intent.ts
 msgid "carry a development request through any needed design decision, an intent record, verified implementation and review, then merge through a pull request by default unless Boss asks for local work or the repository has no remote"
 msgstr "完成开发请求所需的设计决策、意图记录、实现、验证和审阅，再默认通过 PR 合并，除非 Boss 要求本地工作或未配置远程仓库"
+
+#. the default /dev playbook's intent, as sublang/dev 1.0.0 states it
+#: src/lib/playbook-intent.ts
+msgid "carry a development request through any needed design decision, verified implementation and review, then merge through a pull request by default unless Boss asks for local work or the repository has no remote"
+msgstr "完成开发请求所需的设计决策、实现、验证和审阅，再默认通过 PR 合并，除非 Boss 要求本地工作或未配置远程仓库"
 
 #. guard block row label: the guard's permitted and forbidden cases
 #: src/components/SpecItemRows.tsx
@@ -1966,6 +1966,11 @@ msgstr "选择先 /decide 再 /code"
 #: src/lib/step-words.ts
 msgid "chose /decide, then /code with a pull request"
 msgstr "选择先 /decide 再 /code 并开 PR"
+
+#. a call's outcome: the coder kept the existing branch the Boss asked to continue on
+#: src/lib/step-words.ts
+msgid "chose to continue the branch"
+msgstr "选择继续使用现有分支"
 
 #. package card: opens the list of packages sharing citations with the selected one
 #: src/components/SpecGraph.tsx
@@ -2340,7 +2345,7 @@ msgstr "确认"
 msgid "Confirm the command, intent and players, then add it"
 msgstr "确认命令、意图和 Player，然后添加"
 
-#. the built-in /branch playbook's intent, as its registry entry states it
+#. the default /branch playbook's intent, as its registry entry states it
 #: src/lib/playbook-intent.ts
 msgid "confirm the pull-request destination and check out a new branch for the issue or request at the current commit, preserving local changes"
 msgstr "确认 PR 的目标位置，并从当前提交创建并切换到用于该 Issue 或请求的新分支，保留本地改动"
@@ -3489,7 +3494,6 @@ msgstr "来自本次更改前的编译"
 
 #. the tooltip of a package's source glyph, for a package another package requires: it comes from the registry
 #. tooltip: a package taken from the registry
-#. tooltip: a package taken from the registry
 #: src/components/PlaybookCard.tsx
 #: src/lib/environments.ts
 msgid "From the registry"
@@ -3712,7 +3716,7 @@ msgstr "实现"
 msgid "Implement an IR task"
 msgstr "实现 IR 任务"
 
-#. the built-in /code playbook's intent, as its registry entry states it
+#. the default /code playbook's intent, as its registry entry states it
 #: src/lib/playbook-intent.ts
 msgid "implement and verify a coding request directly or through an intent record, then obtain one review of the requested scope and all phase commits"
 msgstr "直接或通过意图记录实现并验证编码请求，再对请求范围及所有阶段提交进行一次审阅"
@@ -3756,7 +3760,7 @@ msgstr "继承 Player（开启）"
 msgid "Inspect"
 msgstr "调查"
 
-#. the built-in /inspect playbook's intent, as its registry entry states it
+#. the default /inspect playbook's intent, as its registry entry states it
 #: src/lib/playbook-intent.ts
 msgid "inspect supplied material or a running web interface and explain observed evidence without changing the repository"
 msgstr "检查给定材料或运行中的网页界面，并解释观察到的证据，不改动仓库"
@@ -5424,6 +5428,11 @@ msgstr "提议的 {command}"
 msgid "proposed a design"
 msgstr "已提出方案"
 
+#. a call's outcome: the coder named a new branch, which the workflow then creates
+#: src/lib/step-words.ts
+msgid "proposed a new branch"
+msgstr "已提议新分支"
+
 #. an agent chip's model reading when the provider's own default is taken
 #: src/lib/session-agents.ts
 msgid "provider default"
@@ -5459,7 +5468,7 @@ msgstr "发布"
 msgid "Publish {name} {version} to {registry}"
 msgstr "将 {name} {version} 发布到 {registry}"
 
-#. the built-in /pr playbook's intent, as its registry entry states it; `code` is the /code playbook
+#. the default /pr playbook's intent, as its registry entry states it; `code` is the /code playbook
 #: src/lib/playbook-intent.ts
 msgid "publish a branch head with clean independent review and passing verification for the full proposed delivery, wait for its pull request checks, repair actionable failures through code, and merge it"
 msgstr "在拟交付的全部改动经独立审阅确认无遗留问题且验证通过后，发布分支的最新提交，等待 PR 检查，通过 code 修复能解决的检查问题，然后合并 PR"
@@ -5959,10 +5968,10 @@ msgstr "请求工具审批：{tool} — {reason}"
 msgid "Required by {packages}"
 msgstr "{packages} 依赖它"
 
-#. explicitly replace eligible earlier-format global package requests and lock with the playbooks shipped by the app
+#. explicitly replace eligible earlier-format global package requests and lock with those of the default playbooks
 #: src/components/EnvironmentSection.tsx
-msgid "Reset to built-in playbooks"
-msgstr "重置为内置规程"
+msgid "Reset to default playbooks"
+msgstr "重置为默认规程"
 
 #: src/components/ProjectGroup.tsx
 msgid "Resize History"
@@ -7123,7 +7132,7 @@ msgstr "{age}同步 · 发出 {sent} · 收到 {received}"
 msgid "Syncing…"
 msgstr "同步中…"
 
-#. the built-in /decide playbook's intent, as its registry entry states it
+#. the default /decide playbook's intent, as its registry entry states it
 #: src/lib/playbook-intent.ts
 msgid "synthesize independent Coder and Reviewer proposals into one design commit and review it against the topic and any stated use"
 msgstr "将 Coder 与 Reviewer 各自独立的提案综合为一个设计提交，并根据议题及明确提出的用途审阅该提交"
@@ -7861,11 +7870,6 @@ msgstr "接下来：<0>{title}</0>"
 msgid "Update"
 msgstr "更新"
 
-#. on the built-in package's row: update to the release this app ships; {version} is that release
-#: src/components/EnvironmentSection.tsx
-msgid "Update to {version}"
-msgstr "更新到 {version}"
-
 #. a sync unit's change: it changed on this side
 #: src/components/SpaceSync.tsx
 msgid "updated"
@@ -7892,7 +7896,6 @@ msgstr "已按当前登录更新 <0>{path}</0> 的初始配置"
 msgid "Updating model…"
 msgstr "正在更新模型…"
 
-#. the packages spex.yaml names are being updated to the newest versions it allows and installed
 #. the packages spex.yaml names are being updated to the newest versions it allows and installed
 #. the packages spex.yaml names are being updated to the newest versions it allows and installed
 #: src/components/EnvironmentSection.tsx
@@ -7973,6 +7976,11 @@ msgstr "{first} 在用"
 #: src/components/AgentCards.tsx
 msgid "Used by {first} and {count, plural, one {# more role} other {# more roles}}"
 msgstr "{first} 等 {total} 个角色在用"
+
+#. the default /branch playbook's intent, as sublang/branch 1.0.0 states it
+#: src/lib/playbook-intent.ts
+msgid "verify the delivery destination and create a new branch or confirm explicit continuation on the named current branch, preserving local changes"
+msgstr "核实交付的目标位置，创建新分支，或确认按明确要求在指定的当前分支上继续，保留本地改动"
 
 #. the accessible name of a version choice in Add…; {name} is the package
 #. the accessible name of a version choice in Add…; {name} is the package

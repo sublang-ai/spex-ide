@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { fileCredentialStore } from "@sublang/spex/git-host";
 import { PUBLIC_REGISTRY_ORIGIN, gitSource, parseRequests, publishRelease, RegistryClient, resolve, serializeLock } from "@sublang/spex/environment";
 import { makeRelease, startStandinRegistry } from "@sublang/spex/testing";
+import { publicRegistryAt } from "./testing/default-playbooks.js";
 import { createSpaceHarness, instanceOf, ownClone } from "./testing/space-harness.js";
 
 const harness = createSpaceHarness();
@@ -48,7 +49,7 @@ test("environments-38, environments-40, environments-27: missing registry config
   const registryFetch: typeof fetch = async (input, init) => {
     const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
     packageOrigins.push(url.origin);
-    const response = await fetch(url.origin === PUBLIC_REGISTRY_ORIGIN ? `${publicHost.url}${url.pathname}${url.search}` : input, init);
+    const response = await publicRegistryAt(publicHost.url)(input, init);
     if (url.origin === PUBLIC_REGISTRY_ORIGIN && url.pathname === "/api/v1/account/orgs" && response.ok) {
       const data = await response.json() as { orgs: unknown[] };
       return Response.json({ ...data, orgs: [...data.orgs].reverse() });

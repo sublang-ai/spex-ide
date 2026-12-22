@@ -22,7 +22,6 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { basename, dirname, join, relative } from "node:path";
 import { createSessionStore } from "@sublang/playbook/session-store";
 import { stringify as stringifyYaml } from "yaml";
-import { builtinPackage } from "./builtins.js";
 import { Home, orderRemotes, remoteOrderOf } from "./home.js";
 import type { SpaceState, SpaceUnit } from "./protocol.js";
 import { bareOf, clonePath, createSpaceHarness, hostFolder, hostKey, instanceOf, placementOf, prefsOf, repositoryOf, syncRecordsOf, remoteNamesOf } from "./testing/space-harness.js";
@@ -680,10 +679,8 @@ test("storage-39, storage-36, storage-34, storage-1, storage-31, storage-6, stor
   // exported into its working folder (storage-36, storage-1, storage-31).
   const code = gitFolder("atlas");
   const { key: local } = await addFolder(home, code);
-  // A package of its own whose skills its environment exports: the
-  // built-in spec package, as a project paired before it became global
-  // still requests it (environments-11).
-  await home.client.expectOk("environment.request", { repository: local, name: "sublang/playbooks", request: { kind: "registry", version: `^${builtinPackage().version}` }, wait: true });
+  // A package of its own whose skills its environment exports.
+  await home.client.expectOk("environment.request", { repository: local, name: "sublang/code", request: { kind: "registry", version: "^1.0.0" }, wait: true });
   mark = home.client.mark();
   await home.client.expectOk("space.pick", { repository: local, choice: { kind: "create", instance: first.url, name: "atlas" } });
   const key = hostKey(first, "ada/atlas-spex");
@@ -741,7 +738,7 @@ test("storage-39, storage-36, storage-34, storage-1, storage-31, storage-6, stor
   // global records repository there. That join and the project's join
   // each write the same placement file bytes as the first home
   // (storage-36, space-63). The home is made with the first's origin, as
-  // the first home was, so its global environment locks the built-in
+  // the first home was, so its global environment locks the default playbooks
   // at the same registry and its sign-in's join asks no choice (space-59).
   const other = await startHome("end-to-end-other", { host: first, project: false });
   t.after(() => other.stop());

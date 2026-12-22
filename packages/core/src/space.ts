@@ -86,6 +86,7 @@ import {
   type StorageTrees,
 } from "./storage-git.js";
 import { prefsFileOf, type SpexRepository, type Store } from "./store.js";
+import { parseLock, requestsDigest } from "@sublang/spex/environment";
 import { isSpaceGitOrigin } from "@sublang/spex/home-file";
 import { foldTurnEvent } from "./stream-fold.js";
 
@@ -3955,7 +3956,8 @@ class RepositorySync {
 
   /** Whether the saved clone still holds its exact generated bootstrap
    * (space-59), beside the placement files the core writes as it places
-   * the clone (storage-36), which hold nothing of the reader's own.
+   * the clone (storage-36) and the `spex.lock` it resolves from the
+   * bootstrap's requests, which hold nothing of the reader's own.
    * Missing proof asks choices; commit subjects and Saves cannot prove
    * that configuration or environment bytes are unowned. */
   private async holdsNothingOfItsOwn(head: string, saved: StorageTree, saves: ReadonlySet<string>): Promise<boolean> {
@@ -3981,7 +3983,14 @@ class RepositorySync {
     if (log.length > limit || log.at(-1) !== bootstrap || !log.slice(0, -1).every((commit) => saves.has(commit))) return false;
     const entries = async (commit: string): Promise<string[]> => (await this.git.ok(["ls-tree", "-r", "-z", "--full-tree", commit]))
       .split("\0").filter((line) => line !== "" && !line.slice(line.indexOf("\t") + 1).startsWith(`${PLACEMENTS_DIR}/`));
-    const [kept, generated] = [await entries(head), await entries(bootstrap)];
+    let [kept, generated] = [await entries(head), await entries(bootstrap)];
+    const locked = (line: string): boolean => line.endsWith("\tspex.lock");
+    if (kept.some(locked) && !generated.some(locked)) {
+      const read = async (path: string): Promise<string> => (await this.git.run(["show", `${head}:${path}`])).stdout.toString("utf8");
+      try { if (parseLock(await read("spex.lock")).requests !== requestsDigest(await read("spex.yaml"))) return false; }
+      catch { return false; }
+      kept = kept.filter((line) => !locked(line));
+    }
     return kept.length === generated.length && kept.every((line, index) => line === generated[index]);
   }
 
@@ -6286,9 +6295,9 @@ export class SpaceManager {
     this.endWaiting(machine.key);
     const picked = this.localOnly(machine.key);
     await this.moveAtPick(instance, machine, repository);
-    // The pick places the project at its instance, moved or not: the
-    // built-in its pairing locked at the default instance is locked at
-    // this one before its records first sync (environments-11, DR-127).
+    // The pick places the project at its instance, moved or not: its
+    // environment names that `space` before its records first sync
+    // (environments-11, DR-127).
     if (picked) this.host.environmentPlaced?.(machine.key);
     await this.publish();
     this.startSync(machine.key, { join, ...(setUp ? { setUp } : {}) }, then);

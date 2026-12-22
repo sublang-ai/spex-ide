@@ -26,6 +26,7 @@ import { fakeAdapterImports } from "./testing/fake-adapter.js";
 import type { SignInAnswer } from "./local-credentials.js";
 import { createScriptedCaptain } from "./testing/scripted-captain.js";
 import { scratchDir } from "./testing/scratch.js";
+import { startCoreWithPlaybooks } from "./testing/default-playbooks.js";
 
 type Reply<T extends Command["type"]> =
   | { ok: true; result: CommandResults[T] }
@@ -131,7 +132,7 @@ async function start(
   for (const folder of options.homeFolders ?? []) mkdirSync(join(home, folder));
   for (const [file, text] of Object.entries(options.homeFiles ?? {})) writeFileSync(join(home, file), text);
   const { imports } = fakeAdapterImports({ rules: [], fallback: { result: "reply" } });
-  const service = await CoreService.start({
+  const service = await startCoreWithPlaybooks({
     token: "test", configPath, dataDir: join(dir, "state"), adapterImports: imports,
     adapterRuntime: options.adapterRuntime ?? (() => ({ usable: true })),
     // The agents' own status commands are faked, so the host's sign-ins
@@ -142,7 +143,7 @@ async function start(
   });
   const client = new Client(service.port());
   await client.open();
-  // The built-in environment installs at start; a config enabling its
+  // The global environment is prepared at start; a config enabling its
   // playbooks composes once it stands.
   for (let attempt = 0; ; attempt += 1) {
     const state = await client.ok("config.get", {});
@@ -209,9 +210,9 @@ test("settings-19: readiness takes each credential form, always names Claude and
       // (settings-14).
       assert.deepEqual(entries.map((e) => e.adapter).sort(), ["claude", "codex", "opencode"], entry.label);
       assert.deepEqual(map.get("codex")?.usedBy, [], entry.label);
-      // The built-ins the config names no entry for compose on their
+      // The playbooks the config names no entry for compose on their
       // default bindings too (core-service-2).
-      assert.deepEqual(map.get("claude")?.usedBy, ["dev.coder (code.coder, review.coder, review.reviewer, decide.coder, branch.coder, pr.coder)"], entry.label);
+      assert.deepEqual(map.get("claude")?.usedBy, ["dev.coder (code.coder, review.coder, review.reviewer, branch.coder, decide.coder, pr.coder)"], entry.label);
       // The players those defaults name and the roster lacks stand in on
       // the Captain's block (core-service-2).
       assert.deepEqual(map.get("opencode")?.usedBy, ["captain", "dev.reviewer (decide.reviewer)", "dev.analyst (dev.analyst)", "dev.inspector (inspect.inspector)"], entry.label);

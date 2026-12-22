@@ -222,8 +222,8 @@ function PublishAttempt({
       : undefined;
   const refusal =
     error ??
-    (settled && environment?.error
-      ? environment.error
+    (settled && environment?.publishError
+      ? environment.publishError
       : undefined);
 
   async function ask(): Promise<void> {

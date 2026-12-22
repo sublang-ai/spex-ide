@@ -3,8 +3,9 @@
 
 import type { TmuxPlayApprovalHandler } from "@sublang/cligent/tmux-play";
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { isAbsolute } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { createTmuxPlayRuntime, type Captain, type PlayerAdapterImports, type TmuxPlayRuntime } from "@sublang/cligent/tmux-play";
 import type { OwnerAssetStore, SessionTurnInput } from "@sublang/playbook/session-assets";
@@ -349,7 +350,7 @@ function tunedExecution(composed: ComposedConfig, cwd: string, members: StoredMe
   catch (error) {
     if (!stored || error instanceof SettingsDriftError) throw error;
     let untuned: SessionExecutionProjection;
-    try { untuned = executionConfig(composed, cwd, members); }
+    try { untuned = keepStoredModules(executionConfig(composed, cwd, members), stored); }
     catch (cause) {
       // A stored playbook's role rebound to a player outside the session's
       // own leaves no projection to compare: the rebinding is the drift,
@@ -400,7 +401,8 @@ function reboundRoles(composed: ComposedConfig, stored: SessionStructuralProject
  * applies (DR-051). So a session begun before its playbook came from an
  * environment (DR-104) — on a package specifier or a library path —
  * continues on that module, while every new session takes the module
- * the environments export (environments-9).
+ * the environments export (environments-9). A module gone from this
+ * device is not kept, so its `from` reads as changed (core-service-92).
  */
 function keepStoredModules(config: SessionExecutionProjection, stored: SessionStructuralProjection | undefined): SessionExecutionProjection {
   if (!stored) return config;
@@ -410,7 +412,7 @@ function keepStoredModules(config: SessionExecutionProjection, stored: SessionSt
   const next: Record<string, unknown> = {};
   for (const [id, entry] of Object.entries(catalog)) {
     const from = storedCatalog[id]?.from;
-    if (typeof from === "string" && from !== entry.from) { next[id] = { ...entry, from }; changed = true; }
+    if (typeof from === "string" && from !== entry.from && !(from.startsWith("file:") && !existsSync(fileURLToPath(from)))) { next[id] = { ...entry, from }; changed = true; }
     else next[id] = entry;
   }
   return changed ? validateCaptainSessionExecutionProjection({ ...config, catalog: next } as SessionExecutionProjection) : config;
@@ -466,7 +468,7 @@ function structuralDriftError(stored: SessionStructuralProjection, current: Sess
     if (!after) { changes.push(playbookGone(id)); continue; }
     for (const field of ["from", "manifestCommand", "command", "intent", "artifactSchema", "requiredRoleIds", "concurrentRoleSets", "options"]) {
       if (isDeepStrictEqual(before[field], after[field])) continue;
-      if (field === "intent") definitionChanged = true;
+      if (field === "intent" || field === "from") definitionChanged = true;
       changes.push(i18n._({
         id: "playbook {playbookId}'s {field} changed",
         comment:

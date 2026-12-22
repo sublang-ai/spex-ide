@@ -21,6 +21,7 @@ import { WebSocket } from "ws";
 import { CoreService } from "./service.js";
 import type { Command, CommandResults, ServerMessage } from "./protocol.js";
 import { appletPolicy } from "./applets.js";
+import { publishDefaultPlaybooks } from "./testing/default-playbooks.js";
 import { APPLET_ENTRY, APPLET_ID, APPLET_PACKAGE, APPLET_SCRIPT, publishAppletRelease } from "./testing/applet-release.js";
 import { fakeAdapterImports } from "./testing/fake-adapter.js";
 import { createScriptedCaptain } from "./testing/scripted-captain.js";
@@ -152,6 +153,9 @@ const CAPABILITY_PATH = /^\/applets\/[A-Za-z0-9_-]{43}\/$/;
 test("applets-7: applet.open answers each capability, the core's endpoint serves the applet and the working folder by the table, refuses the rest, and stops serving once the package leaves", { timeout: 240_000 }, async (t) => {
   const registry = await startStandinRegistry({ dir: scratchDir("spex-applets-registry-") });
   t.after(() => registry.close());
+  // The global environment requests the default playbooks too, so the
+  // registry it moves to below serves them.
+  await publishDefaultPlaybooks(registry);
   const releaseDir = await publishAppletRelease(join(scratchDir("spex-applets-release-"), "report-kit"), registry);
 
   const dir = scratchDir("spex-applets-");

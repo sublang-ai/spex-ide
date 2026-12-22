@@ -255,7 +255,7 @@ test("release-33: fast gates precede selected suites, once per row; Windows reta
   assert.equal(lfs.if, `runner.os != 'Windows' && (${AFFECTED} == 'all' || contains(${AFFECTED}, 'packages/core'))`);
   const windows = [
     ["Windows UI tests", "npm test -w packages/ui"],
-    ["Windows native core tests", "node --test packages/core/dist/platform.integration.test.js packages/core/dist/windows-storage.integration.test.js packages/core/dist/compile-module-scope.integration.test.js packages/core/dist/space-git.test.js"],
+    ["Windows native core tests", "node --import=./packages/core/scripts/no-public-registry.mjs --test packages/core/dist/platform.integration.test.js packages/core/dist/windows-storage.integration.test.js packages/core/dist/compile-module-scope.integration.test.js packages/core/dist/space-git.test.js"],
   ];
   for (const [name, run] of windows) {
     const step = steps.find((candidate) => candidate.name === name);
@@ -267,7 +267,7 @@ test("release-33: fast gates precede selected suites, once per row; Windows reta
   const appNode = steps.find((candidate) => candidate.name === "Windows core suites on the app's Node");
   assert.equal(appNode.shell, "bash");
   assert.equal(appNode.if, "runner.os == 'Windows'");
-  assert.equal(appNode.run, "env -u ELECTRON_SKIP_BINARY_DOWNLOAD node node_modules/electron/install.js\nELECTRON_RUN_AS_NODE=1 \"$(node -p \"require('electron')\")\" --test packages/core/dist/store-removal.integration.test.js packages/core/dist/git-removal.integration.test.js packages/core/dist/git-credential.integration.test.js packages/core/dist/clone-moves.integration.test.js\n");
+  assert.equal(appNode.run, "env -u ELECTRON_SKIP_BINARY_DOWNLOAD node node_modules/electron/install.js\nELECTRON_RUN_AS_NODE=1 \"$(node -p \"require('electron')\")\" --import=./packages/core/scripts/no-public-registry.mjs --test packages/core/dist/store-removal.integration.test.js packages/core/dist/git-removal.integration.test.js packages/core/dist/git-credential.integration.test.js packages/core/dist/clone-moves.integration.test.js\n");
   assert.ok(!steps.some((step) => /^npm test\s*$/.test(step.run ?? "")));
 });
 
@@ -791,7 +791,7 @@ function runnerFixture(t) {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, "scripts"));
   mkdirSync(join(dir, "dist"));
-  writeFileSync(join(dir, "scripts", "run-tests.cjs"), readFileSync(join(root, "packages/core/scripts/run-tests.cjs")));
+  for (const file of ["run-tests.cjs", "no-public-registry.mjs"]) writeFileSync(join(dir, "scripts", file), readFileSync(join(root, "packages/core/scripts", file)));
   const scope = join(dir, "node_modules", "@sublang");
   mkdirSync(scope, { recursive: true });
   const packageRoot = dirname(fileURLToPath(import.meta.resolve("@sublang/spex/package.json")));
