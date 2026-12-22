@@ -170,7 +170,7 @@ When opening a session for a message [[core-service-73](#core-service-73)], the 
 - a changed player adapter alone leaves the structure intact, including for the first message and an answer to a parked question [[core-service-93](#core-service-93)];
 - a changed playbook intent calls for a new session without suggesting that reverting settings will undo a definition upgrade ([DR-262](../decisions/262-qualify-playbook-21-before-adoption.md));
 - a playbook or player the session never had is left out of the projection and changes nothing;
-- a host held idle since session creation is reopened for the first message only when its effective execution projection changed, so compatible tuning edits before that message apply to its first call;
+- a host held idle since session creation is reopened for the first message only when its effective execution projection or the installation of a playbook it holds [[environments-9](environments.md#environments-9)] changed, so compatible tuning edits and updates before that message apply to its first call;
 - a pending config reload is awaited before the projection is taken, so the comparison uses the latest configuration;
 - the session's own tuning is applied after selecting the defaults for this session [[core-service-100](#core-service-100)] — at the Captain's block, at each tuned player's block, and at every role binding naming a tuned player, since a role's provider call is built from its binding — so a tuned session changes no other session and no config file ([DR-067](../decisions/067-tuning-for-one-conversation.md)).
 
@@ -1161,6 +1161,7 @@ When the integration suite settles and restarts a shared-store session, it shall
 
 - listing and state reports after configuration or binding changes name deterministic continuation refusals before submission, restore normal continuability when those causes are removed, and preserve exact checkpoint/replay/hint bytes and session lease state without opening a runtime or calling an agent [[core-service-32](#core-service-32)] [[core-service-34](#core-service-34)]; concurrent input edits produce no stale positive reading, lose no settlement notification, and never republish a removed session;
 - a changed intent in the recorded catalog, or a recorded module gone from the device, directs the reader to a new session without suggesting a settings reversal [[core-service-92](#core-service-92)];
+- a session created before an update that keeps its playbook's definition, and first used after it, runs the updated release from its first call [[core-service-92](#core-service-92)];
 - with job-scoped hints, reopening a job preserves its player's conversation across nested calls and retries, adoption transfers that continuity, and a new job reusing the player starts fresh while the Captain continues [[core-service-72](#core-service-72)] [[core-service-91](#core-service-91)];
 - on reopening an active job with v1 Captain and player hints, the job-scoped host resumes only the Captain for a matching session and checkpoint, and neither participant if either binding differs [[core-service-72](#core-service-72)].
 - a session parked on a question keeps its summons across the release and answers where it waited [[core-service-93](#core-service-93)];
