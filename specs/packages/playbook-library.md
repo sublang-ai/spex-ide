@@ -31,7 +31,7 @@ When the Playbooks surface is shown — the rail's Playbooks entry [[run-view-67
 
 | Global environment | Layout |
 | --- | --- |
-| Eligible for reset [[playbook-library-129](#playbook-library-129)] | The registry and account header when the registry is known [[playbook-library-119](#playbook-library-119)], the library's refusal, a warning that reset replaces all global package requests and the lock, and one package action, “Reset to default playbooks”, disabled while disconnected; no Add, Authoring or New playbook, even when configuration is unavailable |
+| Eligible for reset [[playbook-library-129](#playbook-library-129)] | The registry and account header when the registry is known [[playbook-library-119](#playbook-library-119)], in place of the library's refusal the reset explanation — an earlier version of Spex set up the global playbooks, and reset restores the default ones and replaces every other global package request [[environments-14](environments.md#environments-14)] — and one package action it describes, “Reset to default playbooks”, disabled while disconnected; no Add, Authoring or New playbook, even when configuration is unavailable |
 | Otherwise | Every requested spec package with its dependencies beneath it [[environments-14](environments.md#environments-14)], the Packages tab's failure, rows and overflow [[playbook-library-92](#playbook-library-92)] [[playbook-library-113](#playbook-library-113)], and each package's playbooks beneath it as the project tab lists them [[playbook-library-1](#playbook-library-1)]; a header carrying the global registry and account [[playbook-library-119](#playbook-library-119)] and “Add…” [[playbook-library-92](#playbook-library-92)]; then Authoring [[playbook-library-50](#playbook-library-50)] and “New playbook” [[playbook-library-51](#playbook-library-51)]; ✎ edits the global role entry [[playbook-library-4](#playbook-library-4)], every act writes the global config or environment, and a readable environment requesting nothing reads “No playbooks yet” above “Add…” |
 
 #### playbook-library-129
@@ -41,6 +41,10 @@ When a client requests `environment.reset` for a repository, the core shall rese
 - Recheck eligibility and refuse a project, a current environment or an unrelated error, including a newer format, without writing.
 - Resolve a new home’s format 2 requests alone [[environments-11](environments.md#environments-11)] before replacing either file, preserving both and refusing with the cause on resolution failure, an unreachable registry included.
 - Write the requests and their format 2 lock under the versions read, then reply `{ accepted: true }` without awaiting the installation, which runs as `environment.install` does [[environments-60](environments.md#environments-60)], reporting the outcome through environment state [[environments-14](environments.md#environments-14)].
+
+#### playbook-library-132
+
+While the global config state carries the reset explanation — an earlier version of Spex set up the global playbooks, and the reset on the Playbooks page restores the default ones and replaces every other global package request [[environments-9](environments.md#environments-9)] — and a surface other than Playbooks is shown, the app shall show that explanation in a band above the surface, whether or not a project is registered or the sidebar is collapsed, with one action, “Open Playbooks”, opening the Playbooks surface [[playbook-library-122](#playbook-library-122)] ([DR-267](../decisions/267-adopting-spec-package-format-3.md)).
 
 #### playbook-library-128
 
@@ -786,7 +790,8 @@ Where a scratch home's global environment requests the default playbooks, anothe
 When the integration suite exercises refused environments and the global reset, it shall verify these cases:
 
 - On an offline home, startup keeps both format 1 files byte-identical with no global playbook offered [[playbook-library-129](#playbook-library-129)].
-- In the browser, the surface shows the refusal, the consequence and one reset action, without Add, Authoring or New playbook, and shows the registry and account only once reset makes the requests readable [[playbook-library-119](#playbook-library-119)] [[playbook-library-122](#playbook-library-122)].
+- In the browser, another surface shows the band with the reset explanation, “Open Playbooks” opens the Playbooks surface, where no band stands, and after the reset no surface shows it; the UI fixtures show the band with no project registered and with the sidebar collapsed [[playbook-library-132](#playbook-library-132)].
+- In the browser, the surface shows the reset explanation, none of the library’s refusal and one reset action, without Add, Authoring or New playbook, and shows the registry and account only once reset makes the requests readable [[playbook-library-119](#playbook-library-119)] [[playbook-library-122](#playbook-library-122)].
 - With readable requests and a format 1 lock, the UI fixtures keep the registry and account in the reset layout even with configuration unavailable and disable reset while disconnected, enabling it on reconnect [[playbook-library-122](#playbook-library-122)].
 - The real core replies accepted before the first installation outcome, and the browser journey verifies the format 2 pair for the default playbooks alone and runs one of them [[playbook-library-129](#playbook-library-129)].
 - With a stale project lock or format 1 global requests, the real core lists no runnable playbook for the project and limits the session’s refusal and remedy to written entries whose placement cannot be determined [[playbook-library-1](#playbook-library-1)].
@@ -1104,15 +1109,15 @@ When a real-core integration client refreshes the project's playbook list on eac
 
 ## References
 
-[1]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-8 "Spex environments-8"
-[2]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-7 "Spex environments-7"
-[3]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-26 "Spex environments-26"
-[4]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-1 "Spex environments-1"
-[5]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-6 "Spex environments-6"
-[6]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-4 "Spex environments-4"
-[7]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-38 "Spex environments-38"
-[8]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-39 "Spex environments-39"
-[9]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-27 "Spex environments-27"
-[10]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-47 "Spex environments-47"
-[11]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-2 "Spex environments-2"
-[12]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-80 "Spex environments-80"
+[1]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-8 "Spex environments-8"
+[2]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-7 "Spex environments-7"
+[3]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-26 "Spex environments-26"
+[4]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-1 "Spex environments-1"
+[5]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-6 "Spex environments-6"
+[6]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-4 "Spex environments-4"
+[7]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-38 "Spex environments-38"
+[8]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-39 "Spex environments-39"
+[9]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-27 "Spex environments-27"
+[10]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-47 "Spex environments-47"
+[11]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-2 "Spex environments-2"
+[12]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-80 "Spex environments-80"

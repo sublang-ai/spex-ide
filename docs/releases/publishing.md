@@ -1,28 +1,48 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai> -->
 
-# TAG-driven publishing
+# Publishing an app release
 
-After release preparation, select the intended committed and pushed
-source revision and an unused tag. No manifest bump or version-only PR is needed.
-The workflow definition must already exist at that revision.
+After [release preparation](../release-smoke.md), dispatch the `App Release`
+workflow on `main` with an unused tag. It releases the head of `main` at that
+moment. No manifest bump or version-only PR is needed.
+
+Pushing a tag starts nothing, except on a commit from before
+[DR-270](../../specs/decisions/270-release-from-a-dispatch.md), whose own
+workflow still publishes from an `app-v*` tag. Never push one by hand.
 
 | Tag | Published output |
 | --- | --- |
 | `app-vX.Y.Z` | Mac arm64 DMG and Windows x64 installer |
 | `app-vX.Y.Z-beta.N` (`N >= 1`) | Same downloads, GitHub pre-release |
 
-For example, substituting a real unused version and intended revision:
+For example, substituting a real unused version:
 
 ```sh
-git tag -s app-vX.Y.Z-beta.N <source-commit> -m 'Spex App X.Y.Z-beta.N'
-git push origin app-vX.Y.Z-beta.N
+gh workflow run app-release.yml --ref main -f tag=app-vX.Y.Z-beta.N
 ```
+
+The run works on that one commit throughout:
+
+1. It checks the tag's form, that the version is unreleased and any existing
+   tag names this commit, the notes, the commit's attribution and signature,
+   and the registry-locked runtimes.
+2. It runs full app validation while both native runners build, sign and
+   check the installers.
+3. Only after all pass, it checks the installers against their recorded
+   hashes, creates the tag and publishes the GitHub release with them.
+
+A failed check leaves no tag: merge the fix and dispatch the same version
+again. If the last job fails after creating the tag, use **Re-run failed
+jobs** on that run. It keeps the tag and publishes the same installers.
+Afterwards, delete any draft the failed attempt left. The workflow never moves
+a tag.
 
 CI prepares the desktop and server workspace versions and their lockfile entries before
 installation, validation and packaging. It never writes those changes back to
-Git or resolves new dependencies. Full app validation gates publication. Mac downloads require signing and
-notarization; both native builds and packaged strict compiler checks must pass.
+Git or resolves new dependencies. Full app validation gates the tag and
+publication. Mac downloads require signing and notarization; both native builds
+and packaged strict compiler checks must pass.
 
 An existing exact-version changelog section supplies curated notes. Otherwise CI
 generates the commit range since the previous published same-channel ancestor,
@@ -46,8 +66,7 @@ producer can verify it when promoting the same CLI source to stable.
 The archived app version and native product metadata must
 match the tag; CI publishes the exact inspected archive/downloads. Existing
 GitHub releases (including drafts) and registry lookup errors stop
-publication. Diagnose a partial failure rather than moving an existing tag or
-expecting the workflow to overwrite a release.
+the run before the checks start or before the tag is created.
 
 To reproduce version preparation locally, use a scratch checkout:
 
@@ -81,19 +100,18 @@ The local smoke and manual acceptance scopes remain in
 - No tag, GitHub Actions release run, merge, npm publication or Apple submission
   was performed for this local verification.
 
-## Branch verification without publication
+## Rehearsal without publication
 
-Dispatch `app-release.yml` at the candidate branch and pass an
-unused channel tag through the required `tag` input. The tag exists only in the
-preparation runner for notes assembly and is never pushed. Version injection,
-full validation, native signing/notarization, packing and actual artifact checks
-use the production jobs; native packaging runs alongside full validation.
-Both must pass for final acceptance. The checked installers and checksums
-remain available as Actions artifacts. GitHub Release creation requires
-an actual channel-tag push, so manual dispatch cannot publish them.
+Dispatch `app-release.yml` on a branch other than `main`, with an unused tag.
+Version preparation, full validation, native signing and notarization, and the
+artifact checks use the release's own jobs. The checked installers remain
+available as Actions artifacts. The job that creates the tag and the release
+runs only for `main`.
 
-For targeted native-package repair, an app branch dispatch may explicitly set
+To run full validation alone, dispatch `ci.yml` on any branch.
+
+For targeted native-package repair, a dispatch on any branch may set
 `build-only: true`. This runs the native generated-module-scope regression before packaging,
 skips reusable CI for that diagnostic run and leaves
-the final publication/checksum job ineligible. It is package evidence only;
-normal branch dispatch and every actual tag push still require full validation.
+the tag and publication job ineligible. It is package evidence only; every
+other dispatch requires full validation.

@@ -7,7 +7,7 @@
 
 Accepted (2026-09-28).
 Amends [DR-020](020-desktop-live-smoke.md), [DR-039](039-browser-acceptance-journeys.md), [DR-040](040-source-only-app-releases.md).
-Amended by [DR-089](089-every-fresh-user-scenario-walked-for-real.md), [DR-145](145-merge-on-green.md), [DR-199](199-release-gated-full-validation.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md).
+Amended by [DR-089](089-every-fresh-user-scenario-walked-for-real.md), [DR-145](145-merge-on-green.md), [DR-199](199-release-gated-full-validation.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-270](270-release-from-a-dispatch.md).
 
 ## Context
 
@@ -28,7 +28,7 @@ Keep hermetic suites on pull requests and run every journey and native acceptanc
 ### The checks run the journeys on the desktop's platform
 
 - Full app validation runs the journeys on Linux and on macOS: the fit journeys measure real fonts, and the desktop ships on macOS first.
-- The smoke does not re-run the checks: full validation on the exact tagged tree supplies that evidence, and a local repeat adds none.
+- The smoke does not re-run the checks: full validation of the exact commit released supplies that evidence, and a local repeat adds none.
 
 ### The live smoke stays
 

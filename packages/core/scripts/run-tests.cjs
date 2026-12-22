@@ -84,7 +84,7 @@ execFileSync(
     "--test-timeout=1200000",
     "--import=@sublang/spex/testing/exit-guard",
     // No test process, or process it starts, reaches the public
-    // registry (DR-270).
+    // registry (DR-271).
     `--import=${pathToFileURL(join(__dirname, "no-public-registry.mjs")).href}`,
     `--test-concurrency=${concurrency}`,
     ...files,

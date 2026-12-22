@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { parse } from "yaml";
 import { DEVELOP_RUN } from "@sublang/spex-core/testing";
 import { builtinPackage } from "../../packages/core/dist/builtins.js";
-import { clonePath, expect, open, playbooksSurface, send, surfaceEntry, test } from "../src/harness";
+import { clonePath, expect, open, send, surfaceEntry, test } from "../src/harness";
 
 test.use({ appOptions: { project: true, host: { registry: true }, independentRegistry: true, seed: true, develop: {}, agentDelayMs: 1 } });
 
@@ -29,12 +29,19 @@ test("playbook-library-130: explicitly reset an earlier global environment offli
   await app.start();
 
   await open(page, app);
-  const surface = await playbooksSurface(page);
-  await expect(surface.getByTestId("environment-error")).toContainText(/spex\.yaml.*format 1/i);
-  await expect(surface.getByTestId("environment-reset-warning")).toHaveText("Replaces all global package requests and the lock.");
+  // The home opens on the explanation, which leads to the reset.
+  const explanation = "Your global playbooks were set up by an earlier version of Spex. “Reset to built-in playbooks” on the Playbooks page restores the built-in playbooks and replaces every other global package request.";
+  const band = page.getByTestId("global-reset-banner");
+  await expect(band).toContainText(explanation);
+  await band.getByRole("button", { name: "Open Playbooks", exact: true }).click();
+  const surface = page.getByTestId("playbooks-surface");
+  await expect(surfaceEntry(page, "Playbooks")).toHaveAttribute("aria-current", "page");
+  await expect(band).toHaveCount(0);
+  await expect(surface.getByTestId("environment-error")).toHaveText(explanation);
   await expect(surface.getByTestId("registry-account")).toHaveCount(0);
   const reset = surface.getByRole("button", { name: "Reset to built-in playbooks", exact: true });
   await expect(reset).toHaveCount(1);
+  await expect(reset).toHaveAccessibleDescription(explanation);
   await expect(surface.getByTestId("add-open")).toHaveCount(0);
   await expect(surface.getByTestId("drafts-section")).toHaveCount(0);
   await expect(surface.getByTestId("new-playbook")).toHaveCount(0);
@@ -73,7 +80,11 @@ test("playbook-library-130: explicitly reset an earlier global environment offli
     .rejects.toThrow("invalid_request Only an earlier-format global environment can be reset.");
   expect([readFileSync(requestsPath), readFileSync(lockPath)]).toEqual(current);
 
-  await surfaceEntry(page, "Workspace").click();
+  for (const name of ["Dashboard", "Space", "Settings", "Workspace"] as const) {
+    await surfaceEntry(page, name).click();
+    await expect(page.getByRole("main")).toBeVisible();
+    await expect(band).toHaveCount(0);
+  }
   await send(page, `/dev ${DEVELOP_RUN.request}`);
   await expect(page.getByTestId("captain-pane")).toContainText(DEVELOP_RUN.closing, { timeout: 60_000 });
 });

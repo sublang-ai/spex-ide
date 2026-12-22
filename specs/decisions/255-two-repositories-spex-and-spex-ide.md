@@ -5,8 +5,9 @@
 
 ## Status
 
-Accepted (2026-12-05); revised (2026-12-18).
+Accepted (2026-12-05); revised (2026-12-22).
 Amends [DR-002](002-desktop-app-architecture.md), [DR-040](040-source-only-app-releases.md), [DR-096](096-the-app-supplies-the-scaffold.md), [DR-165](165-one-package-manager-hosted-by-the-cli-and-the-app.md), [DR-167](167-the-compiler-shares-the-apps-engine.md), [DR-185](185-the-suites-a-change-reaches.md), [DR-199](199-release-gated-full-validation.md), [DR-220](220-tags-own-release-versions.md), [DR-253](253-a-test-file-that-outlives-its-tests-fails-by-name.md).
+Amended by [DR-270](270-release-from-a-dispatch.md).
 
 ## Context
 
@@ -82,9 +83,10 @@ The division is the package line: `spex` keeps the published `@sublang/spex` pac
 - The CLI gains prereleases: a `cli-vX.Y.Z-beta.N` tag publishes to npm under the `next` tag, never `latest`, and as a GitHub pre-release.
   A stable release's notes list the changes since the stable release before it, whatever prereleases lie between.
 - `spex-ide` adopts a CLI release by a pull request that changes its range and lock and moves its spec references to that release's tag, whose checks find every item they name there.
-- A CLI release that breaks the executable or an export is published first as a prerelease.
-  `spex-ide` adopts that on a pull request that passes the app's full validation because the selected pull-request checks omit macOS journeys and packaged desktop acceptance.
-  The stable tag then names the commit that prerelease named.
+- A CLI release that breaks the executable or an export takes a new major version.
+  A prerelease before it is optional, and the stable tag may name a later commit than the prerelease did.
+- `spex-ide` adopts a breaking prerelease on a pull request that passes the app's full validation because pull-request checks omit the Windows and macOS suites, the browser journeys and packaged desktop acceptance.
+  A stable release takes the ordinary pull-request checks, with full validation before the next app release ([DR-199](199-release-gated-full-validation.md)).
 - A stable app release locks a stable CLI release; a beta app release may lock a prerelease.
 - For work on both at once, `spex-ide` installs a tarball packed from a `spex` checkout without saving it.
 
@@ -144,7 +146,8 @@ The division is the package line: `spex` keeps the published `@sublang/spex` pac
 
 - A change that needs both sides lands twice: in `spex` with a release or a prerelease, then in `spex-ide` by adoption.
   About three in ten of the recent commits to the core were of this kind.
-- The executable and the library's exports become a contract kept by version, with one consumer to prove each break against before it is stable.
+- The executable and the library's exports become a contract kept by version.
+  A break can be stable before the app has tried it, and a Windows, macOS, browser or packaged-desktop regression from a stable release can reach `main` until the next app release's full validation.
 - A CLI change no longer runs the app's suites, and a CLI release builds no workspace of the app.
 - The packaged app carries one published CLI, named by its version.
 - A library phrase added in `spex` needs its translation in `spex-ide` when that release is adopted; the app's build refuses the adoption until it is there.
@@ -154,5 +157,5 @@ The division is the package line: `spex` keeps the published `@sublang/spex` pac
 
 ## References
 
-[1]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-7 "Spex environments-7"
-[2]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-41 "Spex environments-41"
+[1]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-7 "Spex environments-7"
+[2]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-41 "Spex environments-41"

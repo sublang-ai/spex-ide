@@ -1468,11 +1468,6 @@ msgstr "GitHub CLI is not authenticated. Run `gh auth login`."
 msgid "Give this computer access, then Retry"
 msgstr "Give this computer access, then Retry"
 
-#. A launch cannot use earlier global inputs. Name the Playbooks surface and its reset button.
-#: src/environments.ts
-msgid "Global environment: {cause} — In Playbooks, choose “Reset to built-in playbooks”."
-msgstr "Global environment: {cause} — In Playbooks, choose “Reset to built-in playbooks”."
-
 #. Spec notice: the project's guards were not read; the library's own words follow
 #: src/guards.ts
 msgid "guards could not be read: {reason}"
@@ -3288,6 +3283,11 @@ msgstr "You stopped the transfer; your commits stand. Git runs without prompts, 
 #: src/service.ts
 msgid "Your global packages' folder is not on this computer"
 msgstr "Your global packages' folder is not on this computer"
+
+#. Shown on every page and as the reason a session cannot start. Quote the button's label and the Playbooks page's name as the interface shows them.
+#: src/environments.ts
+msgid "Your global playbooks were set up by an earlier version of Spex. “Reset to built-in playbooks” on the Playbooks page restores the built-in playbooks and replaces every other global package request."
+msgstr "Your global playbooks were set up by an earlier version of Spex. “Reset to built-in playbooks” on the Playbooks page restores the built-in playbooks and replaces every other global package request."
 
 #. Guidance under a send the Space refused twice because its records moved meanwhile
 #: src/space.ts

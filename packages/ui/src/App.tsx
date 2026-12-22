@@ -333,7 +333,29 @@ function RefreshErrorBanner() {
   );
 }
 
-
+/** Every surface but Playbooks says why an earlier version's global
+ * playbooks are missing, and leads there (playbook-library-132). The
+ * core composes the explanation. */
+function GlobalResetBanner({ onOpenPlaybooks }: { onOpenPlaybooks: () => void }) {
+  const configState = useAppStore((state) => state.configState);
+  const explanation = configState?.status === "valid" ? configState.globalReset : undefined;
+  if (!explanation) return null;
+  return (
+    <div
+      data-testid="global-reset-banner"
+      className="flex items-center justify-center gap-2 border-b border-amber-300 bg-amber-50 px-4 py-1.5 text-center text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200"
+    >
+      {explanation}
+      <button
+        type="button"
+        onClick={onOpenPlaybooks}
+        className="shrink-0 font-medium text-brand-700 hover:underline dark:text-brand-300"
+      >
+        {i18n._({ id: "Open Playbooks", comment: "opens the Playbooks page, named as the rail names it" })}
+      </button>
+    </div>
+  );
+}
 
 /** Session tab identity (DR-011): the first Boss turn names the tab
  * — the project name lives in the sidebar, not on tabs. The listing's
@@ -1652,6 +1674,15 @@ export function App() {
       <ApprovalInbox />
       <ApprovalFeedback />
       <RefreshErrorBanner />
+      {surface === "Playbooks" ? null : (
+        <GlobalResetBanner
+          onOpenPlaybooks={() => {
+            setSurface("Playbooks");
+            // The band leaves with its button: focus follows to the surface.
+            setLanding({ on: "surface" });
+          }}
+        />
+      )}
       {paletteOpen ? (
         <ProjectPalette
           addProjectOnly={paletteAddProject}

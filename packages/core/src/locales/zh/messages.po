@@ -1468,11 +1468,6 @@ msgstr "GitHub CLI 尚未登录。请运行 `gh auth login`。"
 msgid "Give this computer access, then Retry"
 msgstr "给本机访问权限，然后重试"
 
-#. A launch cannot use earlier global inputs. Name the Playbooks surface and its reset button.
-#: src/environments.ts
-msgid "Global environment: {cause} — In Playbooks, choose “Reset to built-in playbooks”."
-msgstr "全局环境：{cause} — 请在“规程”中选择“重置为内置规程”。"
-
 #. Spec notice: the project's guards were not read; the library's own words follow
 #: src/guards.ts
 msgid "guards could not be read: {reason}"
@@ -3288,6 +3283,11 @@ msgstr "你已停止传输；你的提交仍然有效。Git 以无交互方式�
 #: src/service.ts
 msgid "Your global packages' folder is not on this computer"
 msgstr "你的全局规约包所在的文件夹不在这台电脑上"
+
+#. Shown on every page and as the reason a session cannot start. Quote the button's label and the Playbooks page's name as the interface shows them.
+#: src/environments.ts
+msgid "Your global playbooks were set up by an earlier version of Spex. “Reset to built-in playbooks” on the Playbooks page restores the built-in playbooks and replaces every other global package request."
+msgstr "你的全局规程由早期版本的 Spex 设置。“规程”页面上的“重置为内置规程”会恢复内置规程，并替换其他所有全局规约包请求。"
 
 #. Guidance under a send the Space refused twice because its records moved meanwhile
 #: src/space.ts

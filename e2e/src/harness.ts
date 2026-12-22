@@ -97,7 +97,7 @@ export interface AppOptions {
   independentRegistry?: boolean;
   /** Leave the home to the package its core seeds, for a journey that
    * asserts the seed; every other hermetic home holds the default
-   * playbooks installed from a stand-in registry (DR-270). */
+   * playbooks installed from a stand-in registry (DR-271). */
   seed?: boolean;
   /** Additional native-style provider rules for approval journeys. */
   approvalRules?: FakeScript["rules"];
@@ -812,7 +812,7 @@ async function arrangeApp(
   options: AppOptions,
   started: Started,
 ): Promise<App> {
-  // No hermetic journey reaches the public registry (DR-270).
+  // No hermetic journey reaches the public registry (DR-271).
   if (!LIVE) await import(new URL("../../packages/core/scripts/no-public-registry.mjs", import.meta.url).href);
   const home = join(scratch, "home");
   mkdirSync(home, { recursive: true });
@@ -895,7 +895,7 @@ async function arrangeApp(
   };
   started.closeOwned = closeOwned;
   // The journeys draw and run the default playbooks, so each home holds
-  // the real ones, installed before its core starts (DR-270).
+  // the real ones, installed before its core starts (DR-271).
   let registryFetch = options.independentRegistry && host ? publicRegistryAt(host.url) : undefined;
   if (!LIVE && !options.seed) {
     let playbooks = registryFetch;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// The seven default playbooks for a hermetic suite (DR-270): packages
+// The seven default playbooks for a hermetic suite (DR-271): packages
 // named `sublang/<id>`, published to a stand-in registry in the layout
 // the public registry serves, as small fixtures or, for a suite that
 // runs a default playbook or reads what one contains, from the Playbook

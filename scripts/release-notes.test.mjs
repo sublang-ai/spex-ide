@@ -40,7 +40,7 @@ function fixture(t) {
 }
 const published = (tag, day) => ({ tag_name: tag, published_at: `2026-11-${day}T00:00:00Z`, draft: false });
 
-test("release-28: curated notes belong only to the exact version and links use the tagged tree", () => {
+test("release-28: curated notes belong only to the exact version and links use the release tag", () => {
   const release = parseTag("app-v1.2.3");
   const notes = releaseNotes({ changelog, release, repository, generated: "fallback must not leak" });
   assert.match(notes, /Curated fix/);
@@ -82,7 +82,7 @@ test("release-28: generated ranges use the newest published ancestor in the same
 
 test("app-shell-36: no version bump or changelog section is needed by the actual notes command", t => {
   const { root, git, commit } = fixture(t);
-  commit("source without version bump"); git("tag", "app-v2.0.0-beta.1");
+  commit("source without version bump");
   const records = join(root, "releases.json"); writeFileSync(records, "[]");
   const out = join(root, "notes.md");
   const args = [script, "notes", "--tag=app-v2.0.0-beta.1", `--repository=${repository}`, `--out=${out}`, `--root=${root}`, `--releases=${records}`];
@@ -96,8 +96,16 @@ test("app-shell-36: no version bump or changelog section is needed by the actual
   writeFileSync(records, JSON.stringify([published("app-v2.0.0-beta.1", "03")]));
   const repeated = spawnSync(process.execPath, args, { encoding: "utf8" });
   assert.notEqual(repeated.status, 0); assert.match(repeated.stderr, /Release already exists/);
-  commit("wrong checkout");
-  assert.throws(() => generatedChanges(root, parseTag("app-v2.0.0-beta.1"), repository, []), /does not name the checked-out commit/);
+  // A tag a partial release left at this commit is accepted; at another it refuses.
+  writeFileSync(records, "[]");
+  for (const annotate of [[], ["-a", "-m", "annotated"]]) {
+    git("tag", "-f", ...annotate, "app-v2.0.0-beta.1");
+    const resumed = spawnSync(process.execPath, args, { encoding: "utf8" });
+    assert.equal(resumed.status, 0, resumed.stderr);
+  }
+  commit("another commit");
+  const moved = spawnSync(process.execPath, args, { encoding: "utf8" });
+  assert.notEqual(moved.status, 0); assert.match(moved.stderr, /app-v2\.0\.0-beta\.1 already names another commit/);
 });
 
 test("source directions clone the named IDE repository", () => {

@@ -553,7 +553,7 @@ export function EnvironmentSection({
 }) {
   const store = useAppStore;
   const global = projectId === undefined;
-  const resetWarningId = useId();
+  const explanationId = useId();
   const state = store((current) => current.environments[repository]);
   const registryAccounts = store((current) => current.registryAccounts);
   const target = publishTargetOf(state, registryAccounts);
@@ -759,21 +759,15 @@ export function EnvironmentSection({
         ) : null}
         {state.error ? (
           <div className="flex flex-col gap-2">
-            <p role="alert" data-testid="environment-error" className={ERROR}>
+            <p id={explanationId} role="alert" data-testid="environment-error" className={ERROR}>
               {state.error}
             </p>
             {global && state.resetAvailable === true ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <p id={resetWarningId} data-testid="environment-reset-warning" className="text-xs text-neutral-600 dark:text-neutral-400">
-                  {i18n._({
-                    id: "Replaces all global package requests and the lock.",
-                    comment: "the consequence of resetting an earlier-format global environment to the shipped built-in playbooks",
-                  })}
-                </p>
+              <div>
                 <button
                   type="button"
                   data-testid="environment-reset"
-                  aria-describedby={resetWarningId}
+                  aria-describedby={explanationId}
                   disabled={!connected || pending === "reset"}
                   onClick={() => act("reset")}
                   className={PRIMARY}

@@ -4962,6 +4962,11 @@ msgstr "Open here"
 msgid "Open its package"
 msgstr "Open its package"
 
+#. opens the Playbooks page, named as the rail names it
+#: src/App.tsx
+msgid "Open Playbooks"
+msgstr "Open Playbooks"
+
 #. a resolved repair's control: shows the project it made
 #: src/components/SpaceProjects.tsx
 #: src/components/SpaceRepairs.tsx
@@ -5901,11 +5906,6 @@ msgstr "Removing…"
 #: src/components/DraftSourceTab.tsx
 msgid "Replace the source with pasted text or a file"
 msgstr "Replace the source with pasted text or a file"
-
-#. the consequence of resetting an earlier-format global environment to the shipped built-in playbooks
-#: src/components/EnvironmentSection.tsx
-msgid "Replaces all global package requests and the lock."
-msgstr "Replaces all global package requests and the lock."
 
 #: src/components/DraftSourceTab.tsx
 msgid "Replaces the playbook's source"

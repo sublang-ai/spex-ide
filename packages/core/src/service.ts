@@ -2054,6 +2054,7 @@ export class CoreService {
         // batch names as the config its edits were made against
         // (core-service-45).
         const revision = inputs.get(this.configPath);
+        const globalReset = this.environments.globalReset();
         nextState = {
           status: "valid",
           summary: summarizeConfig(loaded),
@@ -2061,6 +2062,7 @@ export class CoreService {
           seeded: this.seeded,
           ...(this.reseeded ? { reseeded: true } : {}),
           ...(missingPlayers.length > 0 ? { missingPlayers } : {}),
+          ...(globalReset !== null ? { globalReset } : {}),
         };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);

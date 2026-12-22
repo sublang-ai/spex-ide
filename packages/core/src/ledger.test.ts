@@ -2857,7 +2857,7 @@ async function startHarness(
     own: OWN,
     watchConfig: false,
   };
-  // A decision that starts a playbook runs the real one (DR-270).
+  // A decision that starts a playbook runs the real one (DR-271).
   const start = () => startCoreWithPlaybooks(serviceOptions, options.decision === undefined ? "fixture" : "real");
   let service = await start();
   return {

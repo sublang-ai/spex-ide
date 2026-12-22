@@ -18,7 +18,7 @@ tree. The strict packaged compiler check also runs after App signing.
 
 ## GitHub repository secrets
 
-Configure these on the repository whose app tag will run the workflow.
+Configure these on the repository that runs the release workflow.
 Secrets belonging to the KeySync repository are not automatically shared.
 Use the verified original credential files and values; never commit them.
 

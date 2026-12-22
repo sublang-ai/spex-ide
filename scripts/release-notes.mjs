@@ -55,7 +55,9 @@ export function pinLinks(text, repository, tag) {
 export function generatedChanges(root, release, repository, releases) {
   const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   const commit = git("rev-parse", "HEAD");
-  if (git("rev-parse", `refs/tags/${release.tag}^{commit}`) !== commit) throw new Error("Release tag does not name the checked-out commit");
+  // The workflow creates the tag last; one already here must name this commit.
+  const tagged = git("for-each-ref", "--format=%(objectname) %(*objectname)", `refs/tags/${release.tag}`).split(" ").pop();
+  if (tagged && tagged !== commit) throw new Error(`Release tag ${release.tag} already names another commit`);
   const published = releases.filter(item => !item.draft && item.published_at && item.tag_name !== release.tag)
     .filter(item => { try { const candidate = parseTag(item.tag_name); return candidate.channel === release.channel; } catch { return false; } })
     .sort((a, b) => b.published_at.localeCompare(a.published_at));

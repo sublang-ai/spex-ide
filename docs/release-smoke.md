@@ -3,23 +3,24 @@
 
 # Release Smoke Checklist
 
-What to run before tagging, by tier
+What to run before dispatching a release, by tier
 ([DR-086](../specs/decisions/086-tests-in-tiers.md),
 [DR-089](../specs/decisions/089-every-fresh-user-scenario-walked-for-real.md)).
-Full automated validation belongs to the release workflow: pushing a tag
-runs the channel's full CI on that exact tree before publication
-(release-18, [DR-199](../specs/decisions/199-release-gated-full-validation.md)).
+Full automated validation belongs to the release workflow: dispatching it
+runs the channel's full CI on that exact commit before the tag is created
+(release-18, [DR-199](../specs/decisions/199-release-gated-full-validation.md),
+[DR-270](../specs/decisions/270-release-from-a-dispatch.md)).
 App validation includes the platform matrix, browser journeys and native
 browser acceptance.
-Nothing below repeats those suites, and a prior CI run is not required
-before tagging.
+Nothing below repeats those suites, and a prior full run is not required
+before dispatching.
 
 | Tag | Smoke | Live smoke | Regression | Manual residue |
 | --- | --- | --- | --- | --- |
 | `app-vX.Y.Z` | `npm run smoke -- --live` | its `live` stage | yes | yes |
 | `app-vX.Y.Z-beta.N` | `npm run smoke -- --live` | its `live` stage | no | no |
 
-An app tag runs the smoke and the live smoke as one command: the live
+An app release runs the smoke and the live smoke as one command: the live
 smoke is the smoke's last stage, run inside the fresh install (section
 2).
 
@@ -114,7 +115,7 @@ Enter to finish; after five minutes the check fails and cleans up. No
 extra agent turn runs.
 
 A provider-side failure may be retried or waived, its reason recorded
-beside the tag; an app-side failure blocks the tag.
+beside the release; an app-side failure blocks the release.
 
 The separate `npm run test:inspect-host` feature check exercises native
 screenshots, picked images, and Claude tool denial/one-time approval from
@@ -183,10 +184,10 @@ the source. Judge each failure by its class
 
 | Failure | Outcome |
 | --- | --- |
-| Provider-side: a refusal, a quota, an outage | retried, or waived with its reason recorded beside the tag |
-| The bundled compiler refusing the app's own example on its first compile | blocks the tag |
+| Provider-side: a refusal, a quota, an outage | retried, or waived with its reason recorded beside the release |
+| The bundled compiler refusing the app's own example on its first compile | blocks the release |
 | The compiler refusing the chat-authored source after the bounded relay | may be waived, the compiler's output attached and an issue filed against `slc` |
-| Any other app-side failure | blocks the tag |
+| Any other app-side failure | blocks the release |
 
 The hermetic journeys run the example as the real `slc` compiled it
 (playbook-library-87) from a committed fixture, captured by the first
@@ -201,26 +202,26 @@ What no automation sees (release-21).
 
 | Step | Expect |
 | --- | --- |
-| A settled turn's notification and badge: `SPEX_SMOKE_MANUAL=1 npm run smoke:desktop` | The native notification follows the scratch preferences; the dock badge matches the Dashboard's attention, and a cleanly settled standalone session leaves both at zero. A failure blocks the tag. |
-| Local package preview: `npm run package:mac -w apps/desktop` on macOS, or `npm run package:windows -w apps/desktop` on Windows | The DMG or installer in `apps/desktop/release/` carries the product icon; the packaged app boots to the Captain home and seeds the Academy example. Both native builds are required by the tag workflow ([DR-184](../specs/decisions/184-native-desktop-tag-packages.md)). |
-| `Ctrl+C` in the terminal running `npm start` against a scratch home (`SPEX_HOME=$(mktemp -d) npm start`) | The app quits without a confirmation, the command returns 130 after the Node restore, and the scratch home holds no `.lease/`, only `.lease.retired/<token>/` ([DR-108](../specs/decisions/108-the-root-lease-names-the-machine.md)). A failure blocks the tag. |
+| A settled turn's notification and badge: `SPEX_SMOKE_MANUAL=1 npm run smoke:desktop` | The native notification follows the scratch preferences; the dock badge matches the Dashboard's attention, and a cleanly settled standalone session leaves both at zero. A failure blocks the release. |
+| Local package preview: `npm run package:mac -w apps/desktop` on macOS, or `npm run package:windows -w apps/desktop` on Windows | The DMG or installer in `apps/desktop/release/` carries the product icon; the packaged app boots to the Captain home and seeds the Academy example. Both native builds are required by the release workflow ([DR-184](../specs/decisions/184-native-desktop-tag-packages.md)). |
+| `Ctrl+C` in the terminal running `npm start` against a scratch home (`SPEX_HOME=$(mktemp -d) npm start`) | The app quits without a confirmation, the command returns 130 after the Node restore, and the scratch home holds no `.lease/`, only `.lease.retired/<token>/` ([DR-108](../specs/decisions/108-the-root-lease-names-the-machine.md)). A failure blocks the release. |
 
 ## 5. Beta app releases
 
 A beta ships for early trial without the regression
 ([DR-087](../specs/decisions/087-beta-app-releases.md)).
 
-- Tag `app-vX.Y.Z-beta.N`, `N` counting from 1 within one version; the
+- Name the tag `app-vX.Y.Z-beta.N`, `N` counting from 1 within one version; the
   workflow refuses any other pre-release identifier.
-- The tag workflow prepares both shell versions and their lockfile entries
+- The release workflow prepares both shell versions and their lockfile entries
   from the tag. No version-only source change or PR is required.
-- Before tagging: `npm run smoke -- --live`, the smoke with the live
-  smoke as its last stage. The tag workflow then requires full app
-  validation before publication. No regression, no manual residue.
+- Before dispatching: `npm run smoke -- --live`, the smoke with the live
+  smoke as its last stage. The release workflow then requires full app
+  validation before it creates the tag. No regression, no manual residue.
 - Notes use an optional exact-version section or generated commits since the
   previous published same-channel ancestor, never stale `[Unreleased]` text.
 - The GitHub release is a pre-release titled `Spex App vX.Y.Z-beta.N`.
-  Notes do not infer local smoke outcomes from the beta tag alone.
+  Notes do not infer local smoke outcomes from the beta version alone.
 
 ## 6. Record
 
@@ -229,22 +230,24 @@ and its reason — in `docs/releases/<version>-preparation.md`, shaped like
 the existing files there, as the release playbook
 ([`playbooks/release.md`](../playbooks/release.md)) does; the smoke's
 clean-tree check exempts that directory, so a gate re-run needs no
-`--allow-dirty` over the record. Any red step blocks the tag.
+`--allow-dirty` over the record. Any red step blocks the release.
 
-## 7. Native downloads from an app tag
+## 7. Native downloads
 
-Push `app-vX.Y.Z` or `app-vX.Y.Z-beta.N` only after the preparation gates
-above pass. The tag supplies both shell versions; source manifests may still
-carry development defaults. See [TAG-driven publishing](releases/tag-driven-publishing.md).
-The app release workflow runs full app validation on that tagged commit,
-validates the version and notes, then builds on macOS and Windows native runners.
-Only after both succeed does one release publish:
+Dispatch the `App Release` workflow on `main` with `app-vX.Y.Z` or
+`app-vX.Y.Z-beta.N` only after the preparation gates above pass. The tag
+supplies both shell versions; source manifests may still carry development
+defaults. See [Publishing an app release](releases/publishing.md).
+The workflow validates the version and notes, then runs full app validation
+and builds on macOS and Windows native runners, all at the dispatched commit.
+Only after all succeed does it create the tag and publish one release:
 
 - `Spex-<version>-mac-arm64.dmg` — macOS Apple Silicon.
 - `Spex-<version>-win-x64.exe` — Windows x64 per-user NSIS installer.
 - `SHA256SUMS` — both downloads' SHA-256 hashes.
 
 Packaging commands use `--publish never`; only the final workflow job
-publishes. Missing downloads or a failed build prevent that job.
+creates the tag and publishes. A failed check, a failed build or a download that
+differs from the one checked prevents both.
 Mac downloads require Developer ID signing, Accepted Apple notarization and
 stapled tickets. Windows downloads remain unsigned; notes disclose this. Agent authentication remains the user's own setup.

@@ -7,6 +7,7 @@
 
 Accepted (2026-11-03) on the owner's request.
 Amends [DR-184](184-native-desktop-tag-packages.md).
+Amended by [DR-270](270-release-from-a-dispatch.md).
 
 ## Context
 
@@ -18,7 +19,7 @@ That acceptance required a fresh temporary keychain to sign the DMG after packag
 
 - Amends [DR-184](184-native-desktop-tag-packages.md) for macOS signing and notarization; its architectures, Windows signing status and publication gates remain.
 - Keep Spex and `ai.sublang.spex`, using the configured Developer ID Application identity and team independently of the product name.
-- Require signing credentials for the distribution command and the native Mac tag job; never fall back silently to unsigned or pending-notarization downloads.
+- Require signing credentials for the distribution command and the native Mac release job; never fall back silently to unsigned or pending-notarization downloads.
 - Sign the App with hardened runtime and Electron's required entitlements, preserving its Electron-as-Node compiler and native dependencies.
 - Obtain Accepted notarization and staple the App before packaging the DMG, then sign that DMG with a secure timestamp in a fresh temporary keychain, obtain Accepted notarization and staple it.
 - Retry the same stapler operation at most twice for observed Apple ticket-service connection loss/timeout; all other failures and exhausted retries still block distribution.

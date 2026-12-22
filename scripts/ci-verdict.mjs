@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// The required CI verdict (release-44, DR-199). Missing, failed or
+// The required CI verdict (release-44, DR-199, DR-270). Missing, failed or
 // unexpectedly skipped checks must never satisfy the merge/release gate.
 import { resolve } from "node:path";
 
@@ -21,32 +21,18 @@ export function testMatrix(full, affected) {
   if (typeof affected !== "string") throw new Error("affected is missing");
   const workspaces = new Set(affected.split(/\s+/));
   const reachesCore = workspaces.has("all") || workspaces.has("packages/core");
+  const parts = reachesCore ? ["rest", ...Array.from({ length: CORE_PARTS }, (_, i) => `core ${i + 1}/${CORE_PARTS}`)] : ["all"];
+  const rows = (os, node) => parts.map((part) => ({ os, "node-version": node, part }));
+  const merge = rows("ubuntu-latest", 22);
+  if (!all) return { include: merge };
   // Windows runs its own subset in one job; see the workflow's Windows steps.
-  const rows = (os, node) => reachesCore && os !== "windows-latest"
-    ? ["rest", ...Array.from({ length: CORE_PARTS }, (_, i) => `core ${i + 1}/${CORE_PARTS}`)].map((part) => ({ os, "node-version": node, part }))
-    : [{ os, "node-version": node, part: "all" }];
-  if (all) return { include: [
-    ...rows("ubuntu-latest", 22), ...rows("ubuntu-latest", 24),
-    ...rows("macos-latest", 22), ...rows("windows-latest", 22),
+  return { include: [
+    ...merge, ...rows("ubuntu-latest", 24), ...rows("macos-latest", 22),
+    { os: "windows-latest", "node-version": 22, part: "all" },
   ] };
-  const include = rows("ubuntu-latest", 22);
-  if (["all", "packages/core", "packages/ui"].some((name) => workspaces.has(name))) {
-    include.push(...rows("windows-latest", 22));
-  }
-  return { include };
 }
 
-// The server stages the UI without a manifest dependency, so a UI change
-// alone can reach the browser without selecting e2e (DR-199).
-function journeyPlatforms(full, affected, event = "pull_request") {
-  if (full) return ["ubuntu-latest", "macos-latest"];
-  if (event !== "pull_request") return [];
-  const workspaces = new Set(affected.split(/\s+/));
-  const selected = ["all", "packages/ui", "apps/server", "packages/core", "e2e"].some((name) => workspaces.has(name));
-  return selected ? ["ubuntu-latest"] : [];
-}
-
-export function verifyChecks(needs, event) {
+export function verifyChecks(needs) {
   if (needs?.changes?.result !== "success") throw new Error("changes did not succeed");
   const outputs = needs.changes.outputs;
   const full = boolean(outputs?.full, "full");
@@ -62,7 +48,7 @@ export function verifyChecks(needs, event) {
   }
   const expected = {
     test: !docsOnly,
-    journeys: journeyPlatforms(full, affected, event).length > 0,
+    journeys: full,
     "desktop-browser": full,
   };
   const results = [];
@@ -77,14 +63,12 @@ export function verifyChecks(needs, event) {
 
 if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
   try {
-    const event = process.env.GITHUB_EVENT_NAME;
     if (process.argv[2] === "--matrix") {
       const { CI_FULL: full, CI_AFFECTED: affected } = process.env;
       console.log(`matrix=${JSON.stringify(testMatrix(full, affected))}`);
-      console.log(`journeys=${JSON.stringify(journeyPlatforms(full === "true", affected, event))}`);
     } else {
       if (process.argv.length > 2) throw new Error("unknown argument");
-      console.log(verifyChecks(JSON.parse(process.env.CI_NEEDS ?? "null"), event).join("\n"));
+      console.log(verifyChecks(JSON.parse(process.env.CI_NEEDS ?? "null")).join("\n"));
     }
   } catch (error) {
     console.error(`CI checks: ${error.message}`);

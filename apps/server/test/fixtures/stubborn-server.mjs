@@ -54,7 +54,7 @@ const running = await startServer({
     adapterImports: fakeAdapterImports({ rules: [], fallback: { result: "ok" } }).imports,
     adapterRuntime: () => ({ usable: true }),
     captainFactory: async () => captain,
-    // The home already holds its playbooks (DR-270).
+    // The home already holds its playbooks (DR-271).
     builtinPackage: null,
     env: {},
     home: join(dir, "home"),

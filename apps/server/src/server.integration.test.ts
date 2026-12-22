@@ -990,7 +990,7 @@ test("SIGTERM mid-turn ends a stubborn agent within the bounds and leaves its se
   mkdirSync(workingFolder);
   execFileSync("git", ["init", "-q", workingFolder]);
   // The session needs a playbook to exist, installed before the shell
-  // starts (DR-270).
+  // starts (DR-271).
   const playbooks = await startDefaultPlaybookRegistry();
   try { await installDefaultPlaybooks(join(dir, "state"), defaultOwnName({}), playbooks.registryFetch); } finally { await playbooks.close(); }
   // The seams have no command-line form (SERVER-SHELL-20): a launcher

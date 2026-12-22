@@ -7,8 +7,8 @@
 
 Planned on `rsi/base-registry-playbooks` (2026-12-22), which started at `d98b49a9`.
 The decision in `f63adbad`, its review fixes through `4d44f594` and its correction as [DR-271](../decisions/271-playbooks-come-from-the-registry.md) are in scope.
-Tasks 1–3 are complete.
-The merge of `main` and tasks 4–9 are open; task 4 has an uncommitted draft in the checkout.
+Tasks 1–3 and the merge of `main` through `252c1f54` are complete.
+Tasks 4–9 are open; task 4 has an uncommitted draft in the checkout.
 The seven packages are published at 1.0.0.
 Work stays local: no push or pull request.
 No issue is related.
@@ -34,12 +34,7 @@ Leave Captain as it is, and every dependency at the version `main` has.
 Each task is one commit that builds and passes the tests it reaches.
 It carries its tests, its English and Simplified Chinese catalog entries, any spec correction the work proves necessary, and its results below.
 
-Before task 4, take `main` in as a merge commit of its own, setting the task 4 draft aside meanwhile without the shared stash:
-
-- Keep `main`'s workflow conditions with this branch's registry guard, its `cli-v8.0.0` links and its reset explanation, which then says “Reset to default playbooks” and “default playbooks” in the specs, as this branch's reset does. The code follows in task 8.
-- Keep this branch's removal of the shipped package from [DR-241](../decisions/241-reviewable-builtin-gears.md), [DR-267](../decisions/267-adopting-spec-package-format-3.md) and the affected items, and `main`'s DR-270 beside DR-271 in the map.
-- Point the comments that cite this decision as DR-270, in the seven files of `f63adbad..c71f0771` that carry it, to DR-271.
-- Run `npm ci`, since `main` adopted `@sublang/spex` 8.0.0.
+`main` was taken in before task 4 as a merge commit of its own, whose results are below.
 
 1. **Use one compatibility rule.**
    Delete `spexRegistryContract` from the loader and from the entry Spex writes around slc's output, with the exemption for shipped modules.
@@ -82,7 +77,7 @@ Before task 4, take `main` in as a merge commit of its own, setting the task 4 d
    Cover the unreachable, held, missing-package and project cases of [[environments-23](../packages/environments.md#environments-23)] and the journey [[playbook-library-133](../packages/playbook-library.md#playbook-library-133)].
 8. **Show the seven as ordinary packages.**
    Remove the built-in source, label and "Update to" control from the protocol and interface [[playbook-library-1](../packages/playbook-library.md#playbook-library-1)] [[playbook-library-29](../packages/playbook-library.md#playbook-library-29)] [[playbook-library-92](../packages/playbook-library.md#playbook-library-92)].
-   Rename the reset to “Reset to default playbooks” there, in the explanation `main` added and in the core's refusals [[playbook-library-122](../packages/playbook-library.md#playbook-library-122)] [[environments-9](../packages/environments.md#environments-9)] [[environments-62](../packages/environments.md#environments-62)].
+   Rename the reset to “Reset to default playbooks” there and in the one explanation of the core, which then says “default playbooks”, as the merged specs already read [[playbook-library-122](../packages/playbook-library.md#playbook-library-122)] [[environments-9](../packages/environments.md#environments-9)] [[environments-62](../packages/environments.md#environments-62)].
    Give the `/review` hint by package name [[playbook-library-89](../packages/playbook-library.md#playbook-library-89)] [[playbook-library-90](../packages/playbook-library.md#playbook-library-90)].
    Add the intent and outcome words of `sublang/branch` 1.0.0, which differ from Playbook 21.0.0's, beside the existing ones [[localization-4](../packages/localization.md#localization-4)] [[localization-9](../packages/localization.md#localization-9)].
    Read them from the published package, and compare the other six packages' intents with the catalogs too.
@@ -189,3 +184,20 @@ On Node 25.8.0, with the matching build and the guard loaded:
 - `scripts/ci-workflow.test.mjs`, `scripts/source-launch.integration.test.mjs` and `scripts/smoke.test.mjs` passed all 32 tests.
 - The desktop suite passed its 26 tests outside `compiler-runtime`, which could not finish because its download of Electron's binary stalls here. That file is left to CI.
 - `npm run e2e` passed 140 journeys and skipped `playbook-library-87`, which needs compiled output kept from a live run.
+
+### Results of the merge of `main`
+
+`main` brought `@sublang/spex` 8.0.0, releases by dispatch as its DR-270, and one plain explanation of the global reset on every surface.
+The merge keeps its workflow conditions with this branch's registry guard, its `cli-v8.0.0` links, and its explanation, which reads “default playbooks” in the specs and still “built-in” in the code until task 8.
+It keeps this branch's removal of the shipped package from the decisions and items both sides changed.
+The comments that cited this decision as DR-270 now cite DR-271.
+The dependency versions are `main`'s.
+
+On Node 25.8.0, with the matching build, the draft of task 4 set aside and the guard loaded:
+
+- `npm run prepush` passed, and lint reported only the existing `core-service-41` warning.
+- `node scripts/release-spec-references.mjs` and `node scripts/dependency-closure.mjs --registry-only` passed at 8.0.0.
+- `npm test -w packages/ui` passed all 1,441 tests, and `node --test scripts/*.test.mjs` all 139.
+- In `packages/core`, `scripts/run-tests.cjs` ran the 39 test files that use the library, its stand-in registry or the default playbooks: of 768 tests 761 passed and 6 for Windows were skipped. `space-118` passed its time limit while the machine was loaded, and passed with its whole file when run again alone.
+- `npm test -w apps/server` passed all 15 tests, and the desktop suite its 26 outside `compiler-runtime`, which is left to CI.
+- The 21 journeys of `first-run`, `library`, `playbooks-surface`, `playbook-reset`, `publish`, `independent-registry`, `known-package`, `provides` and `playbook-creation` passed.

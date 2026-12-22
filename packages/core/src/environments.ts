@@ -270,8 +270,10 @@ const shownName = (key: string): string => splitKey(key).name.replace(/-spex$/, 
 const listed = (items: readonly string[]): string =>
   items.join(i18n._({ id: "; ", comment: "Separates reasons listed in one message" }));
 
-/** A file's issues as one cause, in the library's own words. */
+/** A file's issues as one cause, in the library's own words. Only the
+ * message of an earlier requests refusal names its file. */
 function issuesCause(error: RequestsError | LockError): string {
+  if (error instanceof LegacyRequestsError) return error.message;
   return listed(error.issues.map((issue) => issue.message));
 }
 
@@ -291,6 +293,15 @@ function projectGuidance(error: unknown, cause: string): string {
     values: { cause },
   });
   return cause;
+}
+
+/** What every surface says while the global environment can be reset
+ * (environments-9, playbook-library-129). */
+function resetExplanation(): string {
+  return i18n._({
+    id: "Your global playbooks were set up by an earlier version of Spex. “Reset to built-in playbooks” on the Playbooks page restores the built-in playbooks and replaces every other global package request.",
+    comment: "Shown on every page and as the reason a session cannot start. Quote the button's label and the Playbooks page's name as the interface shows them.",
+  });
 }
 
 /** Earlier formats have their own way out. In particular, keep the
@@ -1057,6 +1068,14 @@ export class EnvironmentManager {
       const lock = inspect("spex.lock", parseLock);
       return earlier ? { requests, lock } : null;
     } catch { return null; }
+  }
+
+  /** The reset explanation while the global environment can be reset,
+   * else null (environments-9). */
+  globalReset(): string | null {
+    const key = this.store.home.own();
+    const root = this.rootOf(key);
+    return root !== null && this.resetVersions(key, root) ? resetExplanation() : null;
   }
 
   /** Prepare exactly the fresh home's pair offline before replacing
@@ -2116,11 +2135,7 @@ export class EnvironmentManager {
     } catch (error) {
       if (strict) {
         const cause = earlierInput(error) ? issuesCause(error) : error instanceof Error ? error.message : String(error);
-        if (earlierInput(error) && this.resetVersions(key, root)) throw new EnvironmentLookupError("invalid_config", i18n._({
-          id: "Global environment: {cause} — In Playbooks, choose “Reset to built-in playbooks”.",
-          comment: "A launch cannot use earlier global inputs. Name the Playbooks surface and its reset button.",
-          values: { cause },
-        }));
+        if (earlierInput(error) && this.resetVersions(key, root)) throw new EnvironmentLookupError("invalid_config", resetExplanation());
         const message = !this.isOwn(key) ? projectGuidance(error, cause)
           : error instanceof StaleLockError ? i18n._({
             id: "{cause} — In Playbooks, choose Update.",
@@ -2226,6 +2241,8 @@ export class EnvironmentManager {
       error = unreadablePhrase("spex.lock", cause);
     }
     if (error && !this.isOwn(key)) error = projectGuidance(refusal, error);
+    const resetAvailable = envRoot !== null && earlierInput(refusal) && this.resetVersions(key, envRoot) !== null;
+    if (resetAvailable) error = resetExplanation();
     const installedNames = lock && envRoot !== null ? installedPackages(envRoot, lock) : new Set<string>();
     const stale = lock ? stalePhrases(lock, requestsText, pathRoot) : null;
     // A lock another computer resolved, synced here, answers requests
@@ -2269,7 +2286,8 @@ export class EnvironmentManager {
         provided: true,
       }));
       const entries = publicEntries(name, resolution.main, requests?.packages[name]?.alias);
-      const spec = resolution.main.includes("spec") ? specs.get(name) : undefined;
+      const provided = resolution.main.includes("spec") ? specs.get(name) : undefined;
+      const spec = provided && specPlacementOf(provided);
       const builtin = name === BUILTIN_PACKAGE_NAME && isRegistrySource(source);
       packages.push({
         name,
@@ -2285,7 +2303,7 @@ export class EnvironmentManager {
         exports: entries.map(({ exportedName, id }) => ({ name: exportedName, artifact: id })),
         installed,
         missingPath: missing && pathSource ? source.path : null,
-        ...(spec ? { placement: { spec: specPlacementOf(spec) } } : {}),
+        ...(spec ? { placement: { spec } } : {}),
       });
     }
     const requestMap: Record<string, EnvironmentRequestSummary> = {};
@@ -2305,7 +2323,7 @@ export class EnvironmentManager {
       conflicts: conflicts ? this.shownConflicts(conflicts, requests, envGit) : null,
       busy: this.busyOf(key),
       error,
-      ...(envRoot && earlierInput(refusal) && this.resetVersions(key, envRoot) ? { resetAvailable: true } : {}),
+      ...(resetAvailable ? { resetAvailable: true } : {}),
       // Which packages the standing failure's registry refused, as for
       // want of a grant: listed only while that failure is the one shown
       // (environments-14).
@@ -2333,12 +2351,15 @@ export class EnvironmentManager {
 }
 
 /** A provided spec's placement as `environment.get` carries it
- * (environments-14, environments-41). The library's states are the
- * protocol's four, so each is carried as it is; a state the library
- * adds fails to compile here until it is mapped to one of them. */
-function specPlacementOf(placement: SpecPlacement): NonNullable<NonNullable<EnvironmentPackage["placement"]>["spec"]> {
+ * (environments-14, environments-41), or none for a copy that awaits an
+ * install. The library's other states are the protocol's four, so each
+ * is carried as it is; a state the library adds fails to compile here
+ * until it is mapped to one of them. */
+function specPlacementOf(placement: SpecPlacement): NonNullable<EnvironmentPackage["placement"]>["spec"] {
+  const { state } = placement;
+  if (state === "pending") return undefined;
   return {
-    state: placement.state,
+    state,
     path: placement.path,
     waiting: placement.waiting.map(({ name, count }) => ({ name, count })),
     ...(placement.waitingVersion !== undefined ? { waitingVersion: placement.waitingVersion } : {}),

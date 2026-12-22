@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted (2026-10-23).
+Accepted (2026-10-23); revised (2026-12-22).
 Amends [DR-086](086-tests-in-tiers.md).
 Amended by [DR-185](185-the-suites-a-change-reaches.md), [DR-199](199-release-gated-full-validation.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md).
 
@@ -23,6 +23,8 @@ The suites held assumptions the CI platform did not share: an order Git's listin
 - Amends [DR-086](086-tests-in-tiers.md) in the CI check tier: the check is the gate every merge into `main` passes through, run once per pull-request head.
 - `main` is protected: a merge into it requires the CI workflow's one `checks` result ([DR-199](199-release-gated-full-validation.md)) and the trusted `artifact-policy` status to have passed on the pull request's head, with no requirement that the branch be up to date with `main`, so a green run stands until the branch itself changes.
 - A pull request merges by GitHub's auto-merge once its checks pass, the maintainer having asked for the merge when the pull request was ready, so no interval stands between green and merged for `main` to move in; where the repository can hold no protection — a private repository on GitHub's free plan — the maintainer merges through `npm run merge-on-green`, which waits for the checks of the head's newest run and rechecks current PR text before merging the exact checked head.
+- A pull request description may carry AI attribution footers: it enters no commit or release, and agent tools add such a footer on every edit, so rejecting it blocks merges without protecting history.
+  Titles, which become merge commit messages, and the rest of the description keep the release notes' rules.
 - The CI workflow runs one run per pull-request head: a push to the branch cancels the run of the head it supersedes, while a push to `main` cancels nothing.
 - A pull request runs the checks selected for the workspaces its change reaches ([DR-185](185-the-suites-a-change-reaches.md)); full validation runs for publication or on request, never on a schedule or after a push to `main` ([DR-199](199-release-gated-full-validation.md)).
 - A base branch is never deleted while a pull request still targets it: GitHub retargets its children only when the base merges, and deleting it closes them.

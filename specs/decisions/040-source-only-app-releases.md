@@ -7,7 +7,7 @@
 
 Accepted (2026-09-02) on the owner's direction.
 Amends [DR-002](002-desktop-app-architecture.md), [DR-033](033-remote-gui-serving.md).
-Amended by [DR-079](079-the-core-speaks-the-homes-language.md), [DR-086](086-tests-in-tiers.md), [DR-087](087-beta-app-releases.md), [DR-184](184-native-desktop-tag-packages.md), [DR-199](199-release-gated-full-validation.md), [DR-220](220-tags-own-release-versions.md), [DR-255](255-two-repositories-spex-and-spex-ide.md).
+Amended by [DR-079](079-the-core-speaks-the-homes-language.md), [DR-086](086-tests-in-tiers.md), [DR-087](087-beta-app-releases.md), [DR-184](184-native-desktop-tag-packages.md), [DR-199](199-release-gated-full-validation.md), [DR-220](220-tags-own-release-versions.md), [DR-255](255-two-repositories-spex-and-spex-ide.md), [DR-270](270-release-from-a-dispatch.md).
 
 ## Context
 
@@ -27,7 +27,7 @@ Amended by [DR-079](079-the-core-speaks-the-homes-language.md), [DR-086](086-tes
 
 ### The gates
 
-- Publication waits on full app validation of the tagged tree ([DR-199](199-release-gated-full-validation.md)); the tiers a regular app tag runs are [DR-086](086-tests-in-tiers.md)'s, and a beta's are [DR-087](087-beta-app-releases.md)'s.
+- The tag and publication wait on full app validation of the commit released ([DR-199](199-release-gated-full-validation.md), [DR-270](270-release-from-a-dispatch.md)); the tiers a regular app release runs are [DR-086](086-tests-in-tiers.md)'s, and a beta's are [DR-087](087-beta-app-releases.md)'s.
 
 ## Consequences
 
