@@ -7,8 +7,7 @@
 
 Planned on `rsi/base-registry-playbooks` (2026-12-22), which started at `d98b49a9`.
 The decision in `f63adbad`, its review fixes through `4d44f594` and its correction as [DR-271](../decisions/271-playbooks-come-from-the-registry.md) are in scope.
-Tasks 1–8 and the merge of `main` through `252c1f54` are complete.
-Task 9 is open.
+All nine tasks and the merge of `main` through `252c1f54` are complete.
 The seven packages are published at 1.0.0.
 Work stays local: no push or pull request.
 No issue is related.
@@ -26,7 +25,7 @@ Leave Captain as it is, and every dependency at the version `main` has.
 - [x] The seven run once installed, under one compatibility rule for every module (tasks 1 and 5).
 - [x] An existing home moves to the seven with its role bindings and other packages intact, ending no conversation in use (task 6).
 - [x] With the registry unreachable, the IDE opens, says what is missing and installs once the registry answers (tasks 2, 4 and 7).
-- [ ] This repository no longer requests `sublang/playbooks`, and another project's failure says to remove it (tasks 7 and 9).
+- [x] This repository no longer requests `sublang/playbooks`, and another project's failure says to remove it (tasks 7 and 9).
 - [x] Hermetic suites use the stand-in registry and never contact the real one (task 3, kept by every later task).
 
 ## Tasks
@@ -296,3 +295,31 @@ On Node 25.8.0, with the final build and the guard loaded:
 - `npm test -w packages/ui` passed all 375 tests of `packages-tab`, `playbooks-surface`, `playbooks-tab`, `default-intents`, `authoring-workspace`, `captain-home`, `step-calls`, `applet-tab`, `registration-defaults` and `settings-surface`.
 - In `packages/core`, `scripts/run-tests.cjs` passed all 100 tests of `config`, `environment.integration`, `environments.integration`, `playbook-replacement.integration` and `registry.integration`.
 - The 23 journeys of `playbook-reset`, `library`, `playbooks-surface`, `known-package`, `registry-unreachable`, `first-run`, `dispatch`, `language` and `provides` passed.
+
+### Task 9 results
+
+The guides, the storage notes and the unreleased changelog describe the seven registry packages, the move and what a project does about `sublang/playbooks`.
+The entries on the shipped copy, its staging and its update notice are gone.
+The fresh-install smoke waits for all seven, the live smoke for `/code`, the live new-project journey for the playbooks it runs and the inspection acceptance for `/inspect`.
+The acceptance no longer asks for Playbook's own INSPECT module, which the IDE does not run.
+The configuration tests name an invented package where they named `sublang/playbooks`.
+
+The published 1.0.0 packages were confirmed with real cores on scratch homes, asking https://spex.sublang.ai:
+
+- Three homes running an installed `sublang/playbooks` were admitted after 4.21, 3.11 and 3.13 seconds, already holding, locking and running the seven at 1.0.0 with every role bound. The bound is ten seconds.
+- New homes were admitted after 0.17 seconds and had the seven installed within 16 seconds, no artifact missing.
+- With substitute agents, each of the seven started and ran on the installed Playbook 21.0.0. REVIEW, CODE, DECIDE, BRANCH and INSPECT finished successfully. PR ran its script steps and ended with its checks failed, as a stand-in `gh` without the pull request requires. DEV called BRANCH, CODE with its REVIEW, and PR, and reported PR's failure.
+
+`npm exec --offline -- spex remove sublang/playbooks` left `spex.yaml` and `spex.lock` requesting nothing, and removed the installed copy and its skills from this checkout.
+
+On Node 25.8.0, with the final build and the guard loaded, all of Verification ran and every deliverable was checked:
+
+- `npm run prepush`, `git diff --check` against the merge base and lint passed, with only the existing `core-service-41` warning.
+- In `packages/core`, all 259 tests of the 13 named files passed, and by name the 13 `core-service-2` and `core-service-77` cases of `core.integration` and the nine remaining `core-service-77` and `space-83` cases of `space-code-join.integration`, `cli-continuation.integration`, `ledger` and `media.integration`.
+- All 321 tests of the seven changed interface files passed.
+- All 46 server, source-launch, smoke and workflow tests passed without `FORCE_COLOR`, which this shell sets: two workflow tests read the runner's plain output and fail on colour codes.
+- All 50 journeys of the named files and `language` passed.
+- The built tree has no `assets/builtins`, the search for the seed's names prints nothing, every `sublang/playbooks` match serves the move, its guidance, its history or a test's request, and only the named `package.json` scripts differ.
+- `scripts/install-smoke.mjs` passed every stage against the real registry, on a clone of task 8's commit and a scratch user home.
+
+The live smoke, the live journeys and the inspection acceptance need signed-in agents and run with the app release.

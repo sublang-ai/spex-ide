@@ -164,7 +164,7 @@ Unsaved drafts and access tokens are not portable session state.
 This IDE ships Playbook 21.0.0, Cligent 0.41.0 and slc 0.25.0 ([DR-262](../specs/decisions/262-qualify-playbook-21-before-adoption.md)).
 Playbook 20 and 21 both use schema 9, but 20.0.0 refuses a 21-written snapshot's `reportedEvidence` before reading its private hints.
 
-**Before upgrading, finish work in IDE conversations with the built-ins enabled and in CLI sessions using the default 20.0.0 catalog.**
+**Before upgrading, finish work in IDE conversations with the default playbooks enabled and in CLI sessions using the default 20.0.0 catalog.**
 On 20, check each conversation for outstanding work. Restore interrupted turns, answer waiting questions and finish parked work or use **End run** to drop it.
 Record what remains and check which changes already landed. After upgrading, use a **new conversation** for further work.
 
@@ -172,11 +172,15 @@ Record what remains and check which changes already landed. After upgrading, use
 If Restore refuses the old catalog, leave the saved session intact. Opening a new conversation can put the interrupted request back in **Up next**, where finishing another intent can send it automatically.
 Before starting any other intent, check that queue. Edit the request to cover only remaining work, or save what you need and remove the duplicate.
 
-The IDE updates its managed global built-ins in place at startup. The CLI's default catalog loads the installed package.
-Six definitions change in both cases (CODE, REVIEW, DECIDE, DEV, BRANCH and PR).
-Each session records the entire enabled catalog. If it includes a changed definition, 21 cannot continue the session, even an idle chat or a session that used only INSPECT.
+At start, which waits ten seconds at most for this, or when you choose **Update** on **Playbooks**, the IDE replaces a global `sublang/playbooks` with the seven packages of the default playbooks, `sublang/branch`, `code`, `decide`, `dev`, `inspect`, `pr` and `review`, from the registry ([DR-271](../specs/decisions/271-playbooks-come-from-the-registry.md)).
+Role bindings and other packages stay, and the old package keeps running until the new ones are on the device.
+An earlier Spex refuses the new packages, so upgrade every device that syncs your global records together.
+If a project's own `spex.yaml` requests `sublang/playbooks`, remove that request.
+The CLI's default catalog loads the copies in its installed Playbook package.
+Six definitions change there (CODE, REVIEW, DECIDE, DEV, BRANCH and PR), and in the IDE all seven also move to a new location.
+Each session records the entire enabled catalog. If it includes a changed or moved definition, 21 cannot continue the session, even an idle chat or a session that used only INSPECT.
 Finishing the job on 20 does not make that session available for chat, a new job or Restore on 21.
-Settings cannot undo the built-in upgrade, and pointing at copies changes the recorded locations.
+Settings cannot undo the change, and pointing at copies changes the recorded locations.
 
 For independently managed definitions, continuation requires the same working directory and every recorded definition unchanged at its original module location.
 Upgrade the runtime those modules load together with the hosts. Only then can you answer a waiting question in the original session.

@@ -871,12 +871,12 @@ test("core-service-2: command overrides land in captain options; of two playbook
       : stubLoader(specifier);
   const modules: PlaybookModules = {
     repository: "me/me-spex",
-    find: (id) => ({ module: `@sublang/playbook/${id}/registry`, package: id === "other" ? "zeta/other" : "sublang/playbooks", version: "1.0.0", environment: "own", repository: "me/me-spex" }),
+    find: (id) => ({ module: `@sublang/playbook/${id}/registry`, package: id === "other" ? "zeta/other" : "acme/flows", version: "1.0.0", environment: "own", repository: "me/me-spex" }),
   };
   const clashed = await compose(dupes, loader, undefined, { modules });
   assert.equal(clashed.playbooks.find((playbook) => playbook.command === "code")?.id, "code");
   assert.ok(!clashed.playbooks.some((playbook) => playbook.id === "other"));
-  assert.deepEqual(clashed.standsAside, [{ playbook: "other", package: "zeta/other", reason: "/code is sublang/playbooks's", winner: "sublang/playbooks" }]);
+  assert.deepEqual(clashed.standsAside, [{ playbook: "other", package: "zeta/other", reason: "/code is acme/flows's", winner: "acme/flows" }]);
 });
 
 /** The environments placing playbooks, standing in: each location the
@@ -908,11 +908,11 @@ test("core-service-2: a placed playbook no entry binds composes on dev.<role>, t
   const top = baseConfig();
   top.playbooks = {};
   const modules = placedModules([
-    { id: "dev", package: "sublang/playbooks", environment: "own" },
-    { id: "review", package: "sublang/playbooks", environment: "own" },
+    { id: "dev", package: "acme/flows", environment: "own" },
+    { id: "review", package: "acme/flows", environment: "own" },
   ]);
   const composed = await compose(top, stubLoader, undefined, { modules });
-  assert.deepEqual(composed.playbooks.map((playbook) => [playbook.id, playbook.origin, playbook.package]), [["dev", "default", "sublang/playbooks"], ["review", "default", "sublang/playbooks"]]);
+  assert.deepEqual(composed.playbooks.map((playbook) => [playbook.id, playbook.origin, playbook.package]), [["dev", "default", "acme/flows"], ["review", "default", "acme/flows"]]);
   assert.equal(composed.captainOptions.playbooks.dev.roles.analyst.playerId, "dev.analyst");
   assert.equal(composed.captainOptions.playbooks.review.roles.coder.playerId, "dev.coder");
   assert.equal(composed.captainOptions.playbooks.review.roles.reviewer.playerId, "dev.reviewer");
@@ -940,9 +940,9 @@ test("core-service-2: a default that will not compose stands aside and invalidat
   top.playbooks = {};
   const modules = placedModules([
     { id: "review", package: "acme/review", environment: "project", module: "@sublang/playbook/project-review/registry" },
-    { id: "review", package: "sublang/playbooks", environment: "own" },
-    { id: "dev", package: "sublang/playbooks", environment: "own" },
-    { id: "inspect", package: "sublang/playbooks", environment: "own", present: false },
+    { id: "review", package: "acme/flows", environment: "own" },
+    { id: "dev", package: "acme/flows", environment: "own" },
+    { id: "inspect", package: "acme/flows", environment: "own", present: false },
   ]);
   const loader: LoadModule = async (specifier) => {
     if (specifier === "@sublang/playbook/project-review/registry") return { default: reviewEntry() };
@@ -956,7 +956,7 @@ test("core-service-2: a default that will not compose stands aside and invalidat
   assert.equal(composed.playbooks[0]?.environment, "project");
   assert.deepEqual(composed.standsAside.map((entry) => entry.playbook).sort(), ["dev", "inspect"]);
   assert.match(composed.standsAside.find((entry) => entry.playbook === "dev")!.reason, /must bind to distinct players/);
-  assert.equal(composed.standsAside.find((entry) => entry.playbook === "inspect")!.reason, "sublang/playbooks places inspect, but its files are not on this computer");
+  assert.equal(composed.standsAside.find((entry) => entry.playbook === "inspect")!.reason, "acme/flows places inspect, but its files are not on this computer");
 });
 
 test("core-service-2: one command — the project's over the global, a written entry over a default, else the first package by name", async () => {

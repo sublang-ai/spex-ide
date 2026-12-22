@@ -110,6 +110,12 @@ test("dashboard-63, run-view-150 @live: a project created from the palette devel
   await expect(palette).toBeHidden({ timeout: 5 * 60_000 });
   const home = page.getByTestId("captain-home");
   await expect(home).toContainText("new-project");
+  // The page opens before the default playbooks arrive from the registry
+  // (environments-60).
+  await expect.poll(async () => {
+    const config = await app.core.command("config.get", {});
+    return config.status === "valid" && config.summary.playbooks.map((playbook) => playbook.id);
+  }, { timeout: 2 * 60_000 }).toEqual(expect.arrayContaining(["code", "decide", "review"]));
   // The seeded template's agents must be ready on this machine, or the
   // lane proves nothing: fail early, naming what is not signed in.
   await expect(home).not.toContainText(/aren't ready/i);

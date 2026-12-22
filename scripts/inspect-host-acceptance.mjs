@@ -37,8 +37,6 @@ import { measure, record, setRail } from "../e2e/src/fit.ts";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const adapter = process.env.SPEX_INSPECT_ADAPTER ?? "claude";
 assert.ok(["claude", "codex"].includes(adapter), "Inspect acceptance requires a native image-capable Claude or Codex worker");
-// Refuse the old closure before launching an app or using a provider.
-import.meta.resolve("@sublang/playbook/inspect/registry");
 const executablePath = process.env.SPEX_INSPECT_APP_EXECUTABLE;
 const browserCacheSource = process.env.SPEX_INSPECT_BROWSER_CACHE_SOURCE;
 assert.ok(!executablePath || browserCacheSource === undefined, "Explicit cache copying requires the installed source checkout's managed runtime");
@@ -330,8 +328,10 @@ try {
   let page = await launch();
   const config = await client.command("config.get");
   assert.equal(config.status, "valid");
-  const inspector = config.summary.playbooks.find((entry) => entry.id === "inspect")?.roles.inspector.playerId;
-  assert.ok(inspector, "fresh published configuration must seed Inspect");
+  // The app opens before the default playbooks arrive from the registry
+  // (environments-60).
+  const inspector = await waitFor(async () => (await client.command("config.get")).summary.playbooks
+    .find((entry) => entry.id === "inspect")?.roles.inspector.playerId, 120_000, "Inspect to install from the registry");
   const configPath = ownConfigPath(join(profile, "spex-home"));
   const seeded = parse(readFileSync(configPath, "utf8"));
   assert.notEqual(seeded.players[inspector].browser, true, "fresh Browser choice is off");
