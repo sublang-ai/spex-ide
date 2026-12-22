@@ -3,10 +3,10 @@
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
 // Pre-release smoke (release-20, DR-086, DR-089, docs/release-smoke.md):
-// the local pass a release candidate makes before tagging. The checks —
-// unit, integration and browser journeys — are CI's, and its success
-// for the tagged commit is their evidence (release-15), so none of
-// them runs here. This builds the tree, lints the specs, installs the
+// the local pass a release candidate makes before its release is
+// dispatched. The checks — unit, integration and browser journeys — are
+// the release workflow's full validation (release-15), so none of them
+// runs here. This builds the tree, lints the specs, installs the
 // release from a fresh clone and launches both shells as a user does
 // (scripts/install-smoke.mjs). The desktop renders inside that clone, so
 // the developer tree's native module is never flipped to Electron.
@@ -59,7 +59,7 @@ Stages, fail-fast: build, lint, fresh-install; with --live,
 then live — the live desktop smoke inside the fresh install's clone,
 on this machine's signed-in agents.
 
-  --live           add the live stage (every app release tag)
+  --live           add the live stage (every app release)
   --from=<stage>   resume at a stage once every earlier one has passed
                    on the current inputs; with --live, only up to
                    fresh-install, whose clone the live stage runs in

@@ -49,7 +49,7 @@ function registryEntry(name, entry) {
   } catch { return false; }
 }
 
-/** Release tags consume published runtime packages, never developer snapshots.
+/** Releases consume published runtime packages, never developer snapshots.
  * This lock-only check runs before npm ci; npm verifies the actual integrity. */
 export function checkPublishedRuntimes(root, appTag) {
   const lock = json(join(root, "package-lock.json"));

@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { parseTag, prepareVersion, verifyVersion } from "./release-version.mjs";
-import { verifyApp } from "./release-artifacts.mjs";
+import { recordHash, verifyApp } from "./release-artifacts.mjs";
 
 const script = resolve(import.meta.dirname, "release-version.mjs");
 const paths = ["apps/desktop", "apps/server"];
@@ -46,7 +46,7 @@ test("release-46: tag-only preparation changes exactly the channel's version met
     const bytes = readFileSync(join(root, "package-lock.json"));
     prepareVersion(root, release);
     assert.deepEqual(readFileSync(join(root, "package-lock.json")), bytes);
-    const cli = spawnSync(process.execPath, [script, "verify", `--root=${root}`], { env: { ...process.env, GITHUB_REF_NAME: tag }, encoding: "utf8" });
+    const cli = spawnSync(process.execPath, [script, "verify", `--root=${root}`], { env: { ...process.env, RELEASE_TAG: tag }, encoding: "utf8" });
     assert.equal(cli.status, 0, cli.stderr);
   }
 });
@@ -80,6 +80,10 @@ test("release-46: app receipts and native product metadata must match the tag on
     json(join(output, "macos-signing.json"), { status: "passed", version: release.version, appNotarization: { status: "Accepted" }, dmgNotarization: { status: "Accepted" }, dmg: { file: name, sha256: createHash("sha256").update(readFileSync(file)).digest("hex") } });
     const options = { output, platform, inspect: () => release.version };
     assert.equal(verifyApp(output, release, options), file);
+    const outputs = join(output, "github-output");
+    const sha256 = createHash("sha256").update("native installer fixture").digest("hex");
+    assert.equal(recordHash(file, outputs, platform), sha256);
+    assert.equal(readFileSync(outputs, "utf8"), `${mac ? "mac" : "win"}-sha256=${sha256}\n`);
     assert.throws(() => verifyApp(output, release, { ...options, inspect: () => "1.2.3" }), /native product version/);
     json(join(output, compiler), { status: "passed", appVersion: "1.2.3" });
     assert.throws(() => verifyApp(output, release, options), /packaged app manifest/);

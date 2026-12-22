@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// Repository-system audit: both release channels require full validation of
-// their tagged tree; native downloads must publish together after packaging.
+// Repository-system audit: a release starts from a dispatch, passes full
+// validation and native packaging of that commit, and only then creates its
+// tag and publishes the files checked (DR-270).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -17,28 +18,28 @@ const read = (path) => readFileSync(new URL(path, root), "utf8");
 const workflow = parse(read(".github/workflows/app-release.yml"));
 const desktop = JSON.parse(read("apps/desktop/package.json"));
 
-test("release-45: tag-driven validation requires full checks for IDE releases", () => {
+test("release-45: a release starts from a dispatch alone and requires full checks of its commit", () => {
   for (const [channel, current] of [["app", workflow]]) {
-    assert.deepEqual(current.on.push, { tags: [`${channel}-v*`] });
+    assert.deepEqual(Object.keys(current.on), ["workflow_dispatch"]);
     assert.equal(current.on.workflow_dispatch.inputs.tag.required, true);
     assert.deepEqual(current.permissions, {});
     assert.deepEqual(current.jobs.validate, {
-      ...(channel === "app" ? { if: "github.event_name != 'workflow_dispatch' || !inputs.build-only" } : {}),
+      if: "${{ !inputs.build-only }}",
       needs: "prepare",
       uses: "./.github/workflows/ci.yml",
       permissions: { contents: "read" },
-      with: { full: true, channel, "release-tag": "${{ inputs.tag || github.ref_name }}" },
+      with: { full: true, channel, "release-tag": "${{ inputs.tag }}" },
     }, "a local reusable call validates the caller's exact commit with explicit full channel scope");
     assert.equal(current.jobs["require-ci-green"], undefined, "a prior CI run cannot substitute for full validation");
     const releaseNeeds = [current.jobs.release.needs].flat();
     assert.ok(releaseNeeds.includes("validate"), `${channel} publication directly requires full validation`);
     for (const [id, job] of Object.entries(current.jobs)) {
-      if (channel === "app" && id === "validate") assert.equal(job.if, "github.event_name != 'workflow_dispatch' || !inputs.build-only");
-      else assert.equal(job.if, undefined, `${channel}/${id} must skip when a required job fails, skips or is cancelled`);
+      const condition = { validate: "${{ !inputs.build-only }}", release: "github.ref == 'refs/heads/main' && !inputs.build-only" }[id];
+      assert.equal(job.if, condition, `${channel}/${id} must skip when a required job fails, skips or is cancelled`);
       assert.equal(job["continue-on-error"], undefined, `${channel}/${id} cannot forgive failure`);
       for (const step of job.steps ?? []) {
         if (step.uses?.startsWith("actions/checkout@")) {
-          assert.equal(step.with?.ref, undefined, "check out the workflow's tagged tree, not a moving branch");
+          assert.equal(step.with?.ref, undefined, "check out the dispatched commit, not a moving branch");
         }
       }
     }
@@ -89,7 +90,7 @@ test("release-40: both native jobs build locked dependencies and upload their ex
   assert.equal(macBuild.if, "runner.os == 'macOS'");
   assert.equal(macBuild.run, "npm run package:mac -w apps/desktop");
   const checkout = job.steps.find((s) => s.uses?.startsWith("actions/checkout@"));
-  assert.equal(checkout.with.ref, undefined, "build this workflow's tagged tree, not moving main");
+  assert.equal(checkout.with.ref, undefined, "build the dispatched commit, not moving main");
   const upload = job.steps.find((s) => s.uses?.startsWith("actions/upload-artifact@"));
   assert.equal(upload.with.path, "apps/desktop/release/Spex-${{ needs.prepare.outputs.version }}-${{ matrix.asset }}");
   assert.equal(upload.with["if-no-files-found"], "error");
@@ -210,7 +211,8 @@ test("app-shell-44: the model check requires the expected selection and the same
 test("release-40: the sole publisher waits for both platforms, requires both downloads and adds checksums", () => {
   const release = workflow.jobs.release;
   assert.deepEqual(release.needs, ["validate", "prepare", "package"]);
-  assert.equal(release.if, undefined, "failed needs must skip publication");
+  // Without a status function GitHub adds success(): failed, cancelled or skipped needs skip the job.
+  assert.equal(release.if, "github.ref == 'refs/heads/main' && !inputs.build-only");
   assert.deepEqual(release.permissions, { contents: "write" });
   assert.deepEqual(Object.entries(workflow.jobs).filter(([, j]) => j.permissions?.contents === "write").map(([id]) => id), ["release"]);
   assert.equal(release.steps.some((s) => s.run?.includes("npm publish")), false);
@@ -222,66 +224,135 @@ test("release-40: the sole publisher waits for both platforms, requires both dow
   assert.equal(sums["working-directory"], "artifacts");
   assert.equal(sums.env.VERSION, "${{ needs.prepare.outputs.version }}");
   assert.match(sums.run, /set -euo pipefail/);
-  assert.match(sums.run, /test -s "Spex-\$VERSION-mac-arm64\.dmg"/);
-  assert.match(sums.run, /test -s "Spex-\$VERSION-win-x64\.exe"/);
-  assert.match(sums.run, /sha256sum "Spex-\$VERSION-mac-arm64\.dmg" "Spex-\$VERSION-win-x64\.exe" > SHA256SUMS/);
+  // The hashes come from the packaging jobs that checked the files.
+  const packaging = workflow.jobs.package;
+  const verified = packaging.steps.find((s) => s.run === "node scripts/release-artifacts.mjs app");
+  assert.equal(verified.id, "verify");
+  assert.deepEqual(packaging.outputs, { "mac-sha256": "${{ steps.verify.outputs.mac-sha256 }}", "win-sha256": "${{ steps.verify.outputs.win-sha256 }}" });
+  assert.equal(sums.env.MAC_SHA256, "${{ needs.package.outputs.mac-sha256 }}");
+  assert.equal(sums.env.WIN_SHA256, "${{ needs.package.outputs.win-sha256 }}");
+  assert.equal(release.steps.some((s) => /npm |electron-builder|actions\/checkout/.test(`${s.run ?? ""}${s.uses ?? ""}`)), false, "the publisher builds nothing");
   const publish = release.steps.at(-1);
   assert.ok(publish.uses.startsWith("softprops/action-gh-release@"));
   assert.equal(publish.with["fail_on_unmatched_files"], true);
   assert.deepEqual(publish.with.files.trim().split("\n"), ["artifacts/*.dmg", "artifacts/*.exe", "artifacts/SHA256SUMS"]);
+  assert.equal(publish.with.tag_name, "${{ inputs.tag }}");
   assert.equal(publish.with.prerelease, "${{ needs.prepare.outputs.beta == 'true' }}");
 });
 
-test("release-40: the publication command rejects a missing platform and hashes both supplied downloads", { skip: process.platform === "win32" }, (t) => {
+test("release-40: the publisher refuses a missing, altered or unrecorded download and lists the recorded hashes", { skip: process.platform === "win32" }, (t) => {
   const dir = mkdtempSync(join(tmpdir(), "spex-release-assets-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const version = "1.2.3-beta.1";
   const mac = `Spex-${version}-mac-arm64.dmg`;
   const win = `Spex-${version}-win-x64.exe`;
+  const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
   const command = workflow.jobs.release.steps.find((s) => s.run).run;
-  const run = () => spawnSync("bash", ["-c", command], {
-    cwd: dir, env: { ...process.env, VERSION: version }, encoding: "utf8",
+  const run = (env = {}) => spawnSync("bash", ["-c", command], {
+    cwd: dir, env: { ...process.env, VERSION: version, MAC_SHA256: hash("mac fixture"), WIN_SHA256: hash("win fixture"), ...env }, encoding: "utf8",
   });
   writeFileSync(join(dir, mac), "mac fixture");
-  assert.notEqual(run().status, 0);
-  assert.equal(existsSync(join(dir, "SHA256SUMS")), false);
+  assert.notEqual(run().status, 0, "a missing platform");
+  writeFileSync(join(dir, win), "rebuilt fixture");
+  assert.notEqual(run().status, 0, "bytes other than those checked");
   writeFileSync(join(dir, win), "win fixture");
+  assert.notEqual(run({ WIN_SHA256: "" }).status, 0, "no recorded hash");
   const result = run();
   assert.equal(result.status, 0, result.stderr);
-  const expected = [[mac, "mac fixture"], [win, "win fixture"]]
-    .map(([name, bytes]) => `${createHash("sha256").update(bytes).digest("hex")}  ${name}\n`).join("");
-  assert.equal(readFileSync(join(dir, "SHA256SUMS"), "utf8"), expected);
+  assert.equal(readFileSync(join(dir, "SHA256SUMS"), "utf8"), `${hash("mac fixture")}  ${mac}\n${hash("win fixture")}  ${win}\n`);
 });
 
-
-test("release-47: branch dispatch shares packaging but cannot publish or push a candidate tag", () => {
-  for (const [channel, current] of [["app", workflow]]) {
-    assert.equal(current.env.RELEASE_TAG, "${{ inputs.tag || github.ref_name }}");
-    const candidate = current.jobs.prepare.steps.find(s => s.name === "Create local candidate tag for branch validation");
-    assert.equal(candidate.if, "github.event_name == 'workflow_dispatch'");
-    assert.match(candidate.run, new RegExp(`check --tag=.*--channel=${channel}`));
-    assert.match(candidate.run, /git -c tag\.gpgsign=false tag/);
-    assert.doesNotMatch(candidate.run, /git push/);
-    const effects = Object.values(current.jobs).flatMap(job => job.steps ?? []).filter(s => s.uses?.startsWith("softprops/action-gh-release@") || s.name === "Publish to npm");
-    assert(effects.length > 0);
-    for (const step of effects) assert.equal(step.if, `github.event_name == 'push' && startsWith(github.ref, 'refs/tags/${channel}-v')`);
-    assert(current.jobs.release.steps.some(s => s.uses?.startsWith("actions/upload-artifact@")));
+test("release-47: only a dispatch on main without build-only reaches the tag and the release", () => {
+  assert.equal(workflow.env.RELEASE_TAG, "${{ inputs.tag }}");
+  const effects = (step) => step.uses?.startsWith("softprops/action-gh-release@") || /git\/refs|git push|git (-c \S+ )*tag |gh release|npm publish/.test(step.run ?? "");
+  for (const [name, job] of Object.entries(workflow.jobs)) {
+    assert.equal(job["continue-on-error"], undefined, name);
+    assert.equal((job.steps ?? []).some(effects), name === "release", `${name}: effects belong to the release job alone`);
+    for (const step of job.steps ?? []) {
+      assert.equal(step["continue-on-error"], undefined, `${name}: ${step.name}`);
+      assert.doesNotMatch(step.run ?? "", /\$\{\{\s*(inputs|github)\b/, `${name}: inputs reach the shell through env`);
+      if (/always\(\)|failure\(\)|cancelled\(\)/.test(step.if ?? "")) assert.equal(step.name, "Remove private macOS signing inputs");
+    }
   }
+  const steps = workflow.jobs.release.steps;
+  assert.deepEqual(steps.slice(-2).map((step) => step.name), ["Create the release tag at the checked commit", "Create GitHub release with both native downloads"]);
+  assert.ok(steps.every((step) => step.if === undefined));
+});
+
+test("release-64: no workflow starts from a tag", () => {
+  for (const file of readdirSync(new URL(".github/workflows/", root))) {
+    const push = parse(read(`.github/workflows/${file}`)).on.push;
+    if (push !== undefined) assert.ok(push?.branches && !push.tags, `${file} answers branch pushes only`);
+  }
+});
+
+test("release-64: the tag is created at the checked commit, resumed there, and never moved or shared with an existing release", { skip: process.platform === "win32" }, (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "spex-release-tag-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  // The stand-in gh keeps tags and releases as files and answers the three calls the step makes.
+  writeFileSync(join(dir, "gh"), [
+    "#!/usr/bin/env bash",
+    'case "$2" in',
+    '  */commits/refs/tags/*) cat "$FIXTURE/tags/${2##*/}" ;;',
+    '  */releases\?*) [ -e "$FIXTURE/releases" ] && cat "$FIXTURE/releases" ;;',
+    '  */git/refs) [ -e "$FIXTURE/refused" ] && exit 1',
+    '    [ "$3" = -f ] && [ "$5" = -f ] || exit 9',
+    '    tag=${4#ref=refs/tags/}; [ -e "$FIXTURE/tags/$tag" ] && exit 1; printf "%s\\n" "${6#sha=}" > "$FIXTURE/tags/$tag" ;;',
+    "  *) exit 9 ;;",
+    "esac",
+    "",
+  ].join("\n"), { mode: 0o755 });
+  const step = workflow.jobs.release.steps.find((s) => s.name === "Create the release tag at the checked commit");
+  assert.deepEqual(step.env, { GH_TOKEN: "${{ github.token }}" });
+  const tag = "app-v1.2.3-beta.1";
+  const sha = "a".repeat(40);
+  const other = "b".repeat(40);
+  let count = 0;
+  const attempt = ({ existing, releases = "", refused = false } = {}) => {
+    const fixture = join(dir, String(count += 1));
+    mkdirSync(join(fixture, "tags"), { recursive: true });
+    if (existing) writeFileSync(join(fixture, "tags", tag), `${existing}\n`);
+    writeFileSync(join(fixture, "releases"), releases);
+    if (refused) writeFileSync(join(fixture, "refused"), "");
+    const run = spawnSync("bash", ["-e", "-c", step.run], {
+      encoding: "utf8", env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, FIXTURE: fixture, RELEASE_TAG: tag, GITHUB_SHA: sha, GITHUB_REPOSITORY: "sublang-ai/spex-ide" },
+    });
+    const file = join(fixture, "tags", tag);
+    return { status: run.status, output: run.stdout + run.stderr, tagged: existsSync(file) ? readFileSync(file, "utf8").trim() : undefined };
+  };
+  const created = attempt({ releases: "app-v1.2.3-beta.10\napp-v1.2.2\n" });
+  assert.equal(created.status, 0, created.output);
+  assert.equal(created.tagged, sha);
+  const resumed = attempt({ existing: sha, releases: `${tag}\n` });
+  assert.equal(resumed.status, 0, resumed.output);
+  assert.match(resumed.output, /resuming its release/);
+  const moved = attempt({ existing: other });
+  assert.notEqual(moved.status, 0);
+  assert.match(moved.output, /already names b{40}, not a{40}/);
+  assert.equal(moved.tagged, other);
+  const drafted = attempt({ releases: `app-v1.2.2\n${tag}\n` });
+  assert.notEqual(drafted.status, 0);
+  assert.match(drafted.output, /release or draft for app-v1\.2\.3-beta\.1 already exists/);
+  assert.equal(drafted.tagged, undefined);
+  const refused = attempt({ refused: true });
+  assert.notEqual(refused.status, 0, "a refused tag stops before the release");
+  assert.equal(refused.tagged, undefined);
 });
 
 
 test("release-47: targeted package diagnostics cannot satisfy the publication dependency", () => {
   assert.deepEqual(workflow.on.workflow_dispatch.inputs["build-only"], { description: "Diagnose native packages without full CI; cannot publish", type: "boolean", default: false });
-  assert.equal(workflow.jobs.validate.if, "github.event_name != 'workflow_dispatch' || !inputs.build-only");
+  assert.equal(workflow.jobs.validate.if, "${{ !inputs.build-only }}");
   assert(workflow.jobs.release.needs.includes("validate"));
-  assert.equal(workflow.jobs.release.if, undefined, "default dependency success is required; a skipped validation cannot reach publication");
+  assert.match(workflow.jobs.release.if, /!inputs\.build-only/);
+  assert.doesNotMatch(workflow.jobs.release.if, /always|failure|cancelled|success|\|\|/, "the skipped validation cannot reach publication");
 });
 
 
 test("release-47: package-only diagnostics check real generated-module loading before signing on each platform", () => {
   const steps = workflow.jobs.package.steps;
   const at = steps.findIndex(s => s.name === "Check module scope for package diagnostics");
-  assert.equal(steps[at].if, "github.event_name == 'workflow_dispatch' && inputs.build-only");
+  assert.equal(steps[at].if, "inputs.build-only");
   assert.equal(steps[at].run, "node --test packages/core/dist/compile-module-scope.integration.test.js");
   assert(at > steps.findIndex(s => s.run === "npm run build"));
   assert(at < steps.findIndex(s => s.name === "Prepare private macOS signing inputs"));

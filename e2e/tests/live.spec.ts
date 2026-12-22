@@ -141,7 +141,7 @@ test.describe("the app's own example", () => {
         `the example's first compile ended ${outcome}${phase ? ` at ${phase}` : ""}; ` +
           "class it by the compiler's output attached (DR-089): a provider-side cause in " +
           "the compile's agent — a refusal, a quota, an outage — is retried or waived, " +
-          "and the compiler refusing the example blocks the tag",
+          "and the compiler refusing the example blocks the release",
       );
     }
     await expect(page.getByTestId("phase-link")).toHaveAttribute("data-status", "done");
