@@ -31,7 +31,7 @@ When the Playbooks surface is shown — the rail's Playbooks entry [[run-view-67
 
 | Global environment | Layout |
 | --- | --- |
-| Eligible for reset [[playbook-library-129](#playbook-library-129)] | The registry and account header when the registry is known [[playbook-library-119](#playbook-library-119)], the reset explanation [[environments-14](environments.md#environments-14)] and one package action it describes, “Reset to built-in playbooks”, disabled while disconnected; no Add, Authoring or New playbook, even when configuration is unavailable |
+| Eligible for reset [[playbook-library-129](#playbook-library-129)] | The registry and account header when the registry is known [[playbook-library-119](#playbook-library-119)], in place of the library's refusal the reset explanation — an earlier version of Spex set up the global playbooks, and reset restores the built-in ones and replaces every other global package request [[environments-14](environments.md#environments-14)] — and one package action it describes, “Reset to built-in playbooks”, disabled while disconnected; no Add, Authoring or New playbook, even when configuration is unavailable |
 | Otherwise | Every requested spec package with its dependencies beneath it [[environments-14](environments.md#environments-14)], the Packages tab's rows and overflow [[playbook-library-92](#playbook-library-92)] [[playbook-library-113](#playbook-library-113)], and each package's playbooks beneath it as the project tab lists them [[playbook-library-1](#playbook-library-1)]; a header carrying the global registry and account [[playbook-library-119](#playbook-library-119)] and “Add…” [[playbook-library-92](#playbook-library-92)]; then Authoring [[playbook-library-50](#playbook-library-50)] and “New playbook” [[playbook-library-51](#playbook-library-51)]; ✎ edits the global role entry [[playbook-library-4](#playbook-library-4)], every act writes the global config or environment, and a readable environment requesting nothing reads “No playbooks yet” above “Add…” |
 
 #### playbook-library-129
@@ -44,7 +44,7 @@ When a client requests `environment.reset` for a repository, the core shall rese
 
 #### playbook-library-132
 
-While the global config state carries the reset explanation [[environments-9](environments.md#environments-9)] and a surface other than Playbooks is shown, the app shall show that explanation in a band above the surface, whether or not a project is registered or the sidebar is collapsed, with one action, “Open Playbooks”, opening the Playbooks surface [[playbook-library-122](#playbook-library-122)] ([DR-267](../decisions/267-adopting-spec-package-format-3.md)).
+While the global config state carries the reset explanation — an earlier version of Spex set up the global playbooks, and the reset on the Playbooks page restores the built-in ones and replaces every other global package request [[environments-9](environments.md#environments-9)] — and a surface other than Playbooks is shown, the app shall show that explanation in a band above the surface, whether or not a project is registered or the sidebar is collapsed, with one action, “Open Playbooks”, opening the Playbooks surface [[playbook-library-122](#playbook-library-122)] ([DR-267](../decisions/267-adopting-spec-package-format-3.md)).
 
 #### playbook-library-128
 
