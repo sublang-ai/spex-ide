@@ -1001,7 +1001,7 @@ Where the authoring workspace renders a transcript whose agent reply holds a spe
 
 ### Browser Journeys
 
-#### playbook-library-132
+#### playbook-library-133
 
 Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-journeys.md)) boots the served shell on a new home whose registry cannot be reached, when the journey opens the Playbooks surface and the registry then answers, the test suite shall assert that the page opens, that the surface lists the seven default playbooks' packages as "Not installed" under a failure naming the registry, and that each package then reads its version and "Installed" with its playbook beneath it without a reload or an act on the page [[playbook-library-122](#playbook-library-122)] [[playbook-library-92](#playbook-library-92)].
 

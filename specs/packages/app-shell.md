@@ -88,7 +88,7 @@ When the desktop's main process receives `SIGINT` or `SIGTERM`, the app shall st
 
 #### app-shell-8
 
-The app shall require network access only for agent turns, forge operations ([DR-006](../decisions/006-projects-and-forge.md)) and fetching packages, the default playbooks' first installation included ([DR-270](../decisions/270-playbooks-come-from-the-registry.md)):
+The app shall require network access only for agent turns, forge operations ([DR-006](../decisions/006-projects-and-forge.md)) and fetching packages, the default playbooks' first installation included ([DR-271](../decisions/271-playbooks-come-from-the-registry.md)):
 
 - While the machine has no network connectivity, the app launches, opens projects, browses session history, and edits settings, and surfaces agent-turn, forge-operation and package failures as errors without blocking other functionality.
 

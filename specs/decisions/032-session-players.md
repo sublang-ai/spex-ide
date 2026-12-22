@@ -7,7 +7,7 @@
 
 Accepted, revised (2026-12-13).
 Amends [DR-003](003-runtime-reuse.md), [DR-014](014-released-toolchain.md), [DR-019](019-inline-agent-configuration.md).
-Amended by [DR-044](044-no-money-in-the-interface.md), [DR-052](052-runtime-model-options.md), [DR-067](067-tuning-for-one-conversation.md), [DR-093](093-a-players-subagent-model.md), [DR-095](095-a-subagents-effort-and-the-agents-own-model.md), [DR-146](146-a-lane-appears-with-its-first-call.md), [DR-155](155-players-named-delegated-and-recovered.md), [DR-160](160-the-captain-dispatches-in-plain-sight.md), [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md), [DR-238](238-claude-resumes-keep-the-session-model.md), [DR-270](270-playbooks-come-from-the-registry.md).
+Amended by [DR-044](044-no-money-in-the-interface.md), [DR-052](052-runtime-model-options.md), [DR-067](067-tuning-for-one-conversation.md), [DR-093](093-a-players-subagent-model.md), [DR-095](095-a-subagents-effort-and-the-agents-own-model.md), [DR-146](146-a-lane-appears-with-its-first-call.md), [DR-155](155-players-named-delegated-and-recovered.md), [DR-160](160-the-captain-dispatches-in-plain-sight.md), [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md), [DR-238](238-claude-resumes-keep-the-session-model.md), [DR-271](271-playbooks-come-from-the-registry.md).
 
 ## Context
 

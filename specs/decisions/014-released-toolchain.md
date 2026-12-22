@@ -6,7 +6,7 @@
 ## Status
 
 Accepted.
-Amended by [DR-019](019-inline-agent-configuration.md), [DR-032](032-session-players.md), [DR-270](270-playbooks-come-from-the-registry.md).
+Amended by [DR-019](019-inline-agent-configuration.md), [DR-032](032-session-players.md), [DR-271](271-playbooks-come-from-the-registry.md).
 
 ## Context
 

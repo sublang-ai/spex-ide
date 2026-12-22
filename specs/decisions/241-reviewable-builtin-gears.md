@@ -6,7 +6,7 @@
 ## Status
 
 Accepted (2026-11-16), revised (2026-12-17).
-Amended by [DR-262](262-qualify-playbook-21-before-adoption.md), [DR-270](270-playbooks-come-from-the-registry.md).
+Amended by [DR-262](262-qualify-playbook-21-before-adoption.md), [DR-271](271-playbooks-come-from-the-registry.md).
 
 ## Context
 

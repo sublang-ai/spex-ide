@@ -7,7 +7,7 @@
 
 Accepted (2026-11-02).
 Amends [DR-032](032-session-players.md), [DR-058](058-chat-assisted-playbook-authoring.md), [DR-069](069-key-phrases-not-sentences.md), [DR-103](103-the-home-and-its-groups.md), [DR-104](104-spec-package-format-and-client-environments.md), [DR-105](105-playbook-17-5-0-adoption.md), [DR-165](165-one-package-manager-hosted-by-the-cli-and-the-app.md), [DR-172](172-surfaces-a-fresh-user-reads.md), [DR-174](174-what-a-package-provides-is-placed.md).
-Amended by [DR-218](218-write-a-playbook-before-publishing.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-270](270-playbooks-come-from-the-registry.md).
+Amended by [DR-218](218-write-a-playbook-before-publishing.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-271](271-playbooks-come-from-the-registry.md).
 
 ## Context
 
@@ -69,7 +69,7 @@ The app’s global Playbooks surface owns the global environment. Placed playboo
 
 ### The default playbooks are global packages added at install
 
-- The default playbooks are global packages: requested in the global environment once, when the home is made, and in no project's `spex.yaml` ([DR-270](270-playbooks-come-from-the-registry.md)).
+- The default playbooks are global packages: requested in the global environment once, when the home is made, and in no project's `spex.yaml` ([DR-271](271-playbooks-come-from-the-registry.md)).
   A project that requested their former package before this change keeps the request, and the playbook lists once, under Global.
 - They are packages among the rest: their rows name them with their versions as every row does, and each can be updated, removed and added again.
   Removed, one is not requested again.

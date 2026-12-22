@@ -7,7 +7,7 @@
 
 Accepted (2026-09-01).
 Amends [DR-036](036-file-state-store.md).
-Amended by [DR-045](045-unified-session-storage.md), [DR-080](080-the-config-directory-is-named-config.md), [DR-104](104-spec-package-format-and-client-environments.md), [DR-154](154-the-seed-follows-playbooks-rule.md), [DR-254](254-sessions-are-a-manifest-and-a-replay-log.md), [DR-270](270-playbooks-come-from-the-registry.md).
+Amended by [DR-045](045-unified-session-storage.md), [DR-080](080-the-config-directory-is-named-config.md), [DR-104](104-spec-package-format-and-client-environments.md), [DR-154](154-the-seed-follows-playbooks-rule.md), [DR-254](254-sessions-are-a-manifest-and-a-replay-log.md), [DR-271](271-playbooks-come-from-the-registry.md).
 
 ## Context
 

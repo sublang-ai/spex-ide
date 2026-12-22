@@ -7,7 +7,7 @@
 
 Accepted (2026-12-21).
 Amends [DR-104](104-spec-package-format-and-client-environments.md), [DR-174](174-what-a-package-provides-is-placed.md).
-Amended by [DR-270](270-playbooks-come-from-the-registry.md).
+Amended by [DR-271](271-playbooks-come-from-the-registry.md).
 
 ## Context
 

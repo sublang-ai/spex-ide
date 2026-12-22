@@ -7,7 +7,7 @@
 
 Accepted (2026-12-13), revised (2026-12-17).
 Amends [DR-241](241-reviewable-builtin-gears.md).
-Amended by [DR-270](270-playbooks-come-from-the-registry.md).
+Amended by [DR-271](271-playbooks-come-from-the-registry.md).
 
 ## Context
 
@@ -53,7 +53,7 @@ The whole recorded catalog must match, even for chat, starting another job or Re
 Finishing a job on 20 does not make its session compatible.
 
 The CLI default resolves the installed package.
-The IDE's global playbooks change with the packages its global environment selects, including the move to the registry packages ([DR-270](270-playbooks-come-from-the-registry.md)).
+The IDE's global playbooks change with the packages its global environment selects, including the move to the registry packages ([DR-271](271-playbooks-come-from-the-registry.md)).
 For a message, the core refuses a change to any recorded intent before opening the runtime [[core-service-92](../packages/core-service.md#core-service-92)], even in an idle conversation that never called that playbook.
 Restore uses the attempted configuration, so Playbook checks the saved catalog and the core relays any refusal [[core-service-82](../packages/core-service.md#core-service-82)].
 Changing settings back cannot restore replaced definitions.

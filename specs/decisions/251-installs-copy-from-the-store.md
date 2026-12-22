@@ -7,7 +7,7 @@
 
 Accepted (2026-11-25) on the owner's direction.
 Amends [DR-104](104-spec-package-format-and-client-environments.md), [DR-113](113-a-projects-environment-lives-in-its-working-folder.md), [DR-165](165-one-package-manager-hosted-by-the-cli-and-the-app.md).
-Amended by [DR-270](270-playbooks-come-from-the-registry.md).
+Amended by [DR-271](271-playbooks-come-from-the-registry.md).
 
 ## Context
 

@@ -7,7 +7,7 @@
 
 Accepted (2026-11-30), revised (2026-12-13).
 Amends [DR-037](037-playbook-12-adoption.md), [DR-045](045-unified-session-storage.md), [DR-144](144-bounded-session-storage.md), [DR-189](189-repairs-explain-the-next-step.md), [DR-194](194-saved-work-is-a-choice-not-setup-debt.md), [DR-197](197-dismiss-reminders-without-losing-history.md).
-Amended by [DR-270](270-playbooks-come-from-the-registry.md).
+Amended by [DR-271](271-playbooks-come-from-the-registry.md).
 
 ## Context
 
