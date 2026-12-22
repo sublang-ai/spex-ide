@@ -530,7 +530,8 @@ test("release-33: the merge-on-green script polls again after a failed or empty 
     { name: "green, then a merge GitHub refuses", replies: [head, state(head), text(null)], status: 2, merged: true, refused: true },
     { name: "green CI waits for a missing and then pending artifact status", replies: [head, missingPolicy, pendingPolicy, state(head), text("")], status: 0, merged: true, waits: true },
     { name: "green CI refuses a permanently missing artifact status", replies: [head, ...Array(11).fill(missingPolicy)], status: 1, merged: false, waits: true, missing: true },
-    { name: "green with a footer in the latest text", replies: [head, state(head), text("Reviewer: GPT-6.2 Sol")], status: 1, merged: false, footer: true },
+    { name: "green with a footer in the latest text", replies: [head, state(head), text("Reviewer: GPT-6.2 Sol")], status: 0, merged: true },
+    { name: "green with session metadata in the latest text", replies: [head, state(head), text("**Claude-Session**: opaque")], status: 1, merged: false, prohibited: true },
   ];
   const merge = `pr merge 232 --merge --match-head-commit ${head}`;
   for (const [index, c] of cases.entries()) {
@@ -560,8 +561,8 @@ test("release-33: the merge-on-green script polls again after a failed or empty 
       assert.doesNotMatch(run.stdout, /Merged #232/, c.name);
     } else if (c.missing) {
       assert.match(run.stderr, /No artifact-policy status was reported/, c.name);
-    } else if (c.footer) {
-      assert.match(run.stderr, /Current PR description: line 1 has an AI attribution footer/, c.name);
+    } else if (c.prohibited) {
+      assert.match(run.stderr, /Current PR description: line 1 has agent session metadata/, c.name);
     } else {
       assert.match(run.stderr, /The head moved; run again for the new head\./, c.name);
     }
