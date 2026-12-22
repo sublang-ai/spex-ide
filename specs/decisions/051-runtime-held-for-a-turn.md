@@ -7,7 +7,7 @@
 
 Accepted (2026-09-07) on the owner's two questions, revised (2026-12-13).
 Amends [DR-002](002-desktop-app-architecture.md), [DR-003](003-runtime-reuse.md), [DR-006](006-projects-and-forge.md), [DR-029](029-session-history-home.md), [DR-035](035-intent-ledger.md), [DR-038](038-history-is-done-work.md).
-Amended by [DR-067](067-tuning-for-one-conversation.md), [DR-074](074-a-parked-run-survives.md), [DR-077](077-up-next-is-a-committed-queue.md), [DR-134](134-execution-ownership.md), [DR-238](238-claude-resumes-keep-the-session-model.md).
+Amended by [DR-067](067-tuning-for-one-conversation.md), [DR-074](074-a-parked-run-survives.md), [DR-077](077-up-next-is-a-committed-queue.md), [DR-134](134-execution-ownership.md), [DR-238](238-claude-resumes-keep-the-session-model.md), [DR-268](268-a-session-keeps-its-players-adapters.md).
 
 ## Context
 
@@ -40,11 +40,13 @@ Amended by [DR-067](067-tuning-for-one-conversation.md), [DR-074](074-a-parked-r
 - The runtime is released at settlement whether or not unresolved repository effects stand ([DR-074](074-a-parked-run-survives.md)).
 - There is no ending control and no "ended" state in the interface; `session.dispose` stays as the protocol's abort-and-detach primitive for shells, drivers, and tests.
 
-### Every message applies the current settings
+### A message uses the session’s stored members
 
-- A message opens the runtime with the settings the core holds when the message arrives and the session's own tuning ([DR-067](067-tuning-for-one-conversation.md)), projected onto the session's stored members — its playbooks, and its referenced players in stored order — so an unrelated new playbook or player never invalidates a conversation.
-- Tuning changes — model, effort, fast mode of the Captain, a player, or a binding — apply on the next call; an unpinned Claude primary is left to Claude Code's native resume selection ([DR-238](238-claude-resumes-keep-the-session-model.md)).
-  Structural changes — adapter, instruction, permissions, a player's presence or place, a binding's player, a session playbook removed or changed, its options — are refused before the runtime opens, naming the fields that changed and offering a new session.
+- A message projects current settings onto the session's playbooks and referenced players in stored order, retaining each player's adapter ([DR-268](268-a-session-keeps-its-players-adapters.md)) and applying the session's own tuning ([DR-067](067-tuning-for-one-conversation.md)).
+  Unrelated additions leave the session alone.
+- Changes to the effective tuning apply on the next call.
+  Claude Code selects the model on an unpinned native resume ([DR-238](238-claude-resumes-keep-the-session-model.md)).
+  A change to the Captain's adapter, any agent's instruction or permissions, the session's roster, a role's player or a session playbook or its options is refused before opening, naming the changed fields and offering a new session.
 - A turn in flight keeps the settings it opened with; while the config is invalid, a message is refused naming the error.
 
 ### One working turn per project
@@ -69,7 +71,7 @@ Amended by [DR-067](067-tuning-for-one-conversation.md), [DR-074](074-a-parked-r
 
 - The core detaches at settle, narrows the projection to stored members and names drift, derives current-conversation lanes, reads a dispose trace outside a turn as a pause, awaits a pending config reload before opening, and refuses by name.
 - The run view loses its End control, confirm, and ended notice; tabs, sidebar rows, and headers lose the word "ended"; the Now band and intent staging follow the current conversation; queued messages dispatch after the turn settles although the session is no longer live.
-- The terminal can continue any Spex conversation between turns, and the desktop refuses a message while the terminal holds a turn — the shared store's promise ([DR-045](045-unified-session-storage.md)) without a gesture.
+- Between turns the terminal can acquire the conversation under its own compatibility checks, and the desktop refuses a message while the terminal holds a turn ([DR-045](045-unified-session-storage.md)).
 - Every message pays a reopen: sub-second today, growing with the replay's length through Playbook's three digest passes — an upstream cost to watch.
 - `run-view-47` retires with its ID reserved; items across core-service, run-view, dashboard, projects, and app-shell are reworded; four browser journeys and the release smoke driver change their ending steps.
 - Left open: reopening the last conversation at launch.

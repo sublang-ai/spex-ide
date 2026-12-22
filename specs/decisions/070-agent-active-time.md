@@ -6,7 +6,7 @@
 ## Status
 
 Accepted (2026-09-17).
-Amended by [DR-071](071-active-time-follows-held-calls.md).
+Amended by [DR-071](071-active-time-follows-held-calls.md), [DR-269](269-work-and-waits-during-a-turn.md).
 
 ## Context
 
@@ -36,7 +36,8 @@ Amended by [DR-071](071-active-time-follows-held-calls.md).
 - The core folds complete persisted records and publishes one optional figure per measured agent; the view formats that fold and never derives another, so replay after a restart produces the same reading.
 - The Captain pane's header and each player pane's header carry a separate muted phrase, `active · 3m 12s`, beside the agent's identity and outside its settings chip, whose meaning remains a setting rather than an execution receipt ([DR-067](067-tuning-for-one-conversation.md)).
 - A player's existing "⟨role⟩ working · ⟨elapsed⟩" occupies the same at-a-glance place while its call is open; a fold-changing finished record refreshes the cached cumulative figure behind it, and after the closing record the slot follows the latest published figure or silence.
-- The Captain's existing "Captain is thinking…" thread indicator remains the turn's live non-player progress signal, but it does not itself advance the Captain's active-time figure; only a folded finished call does.
+- The live indicator reports an open Captain call ([DR-269](269-work-and-waits-during-a-turn.md)).
+  Only a folded finished call advances the Captain’s active-time figure.
 - The title and accessible description name the measure, its value, and its overlap rule in one phrase: "Completed active time this session: 3m 12s · parallel calls overlap" ([DR-069](069-key-phrases-not-sentences.md)).
 - Before an agent has a completed call, its header says nothing rather than `0`; a measured zero uses the duration vocabulary's `<1s` form.
 - The phrase is the first header extra to yield as its pane narrows under [DR-041](041-chrome-that-fits.md), while its reading remains in the header's accessible description; a folded player lane carries it only in the rail's tooltip and accessible description.

@@ -7,7 +7,7 @@
 
 Accepted (2026-10-27), revised (2026-12-13).
 Amends [DR-031](031-machine-call-tree.md), [DR-032](032-session-players.md), [DR-075](075-a-failure-says-what-and-what-now.md), [DR-155](155-players-named-delegated-and-recovered.md).
-Amended by [DR-264](264-what-needs-attention.md).
+Amended by [DR-264](264-what-needs-attention.md), [DR-269](269-work-and-waits-during-a-turn.md).
 
 ## Context
 
@@ -15,7 +15,7 @@ Amended by [DR-264](264-what-needs-attention.md).
 - With players called and lanes standing ([DR-146](146-a-lane-appears-with-its-first-call.md), [DR-155](155-players-named-delegated-and-recovered.md)), nothing on screen says it is the Captain handing out work: a lane does not say which step of which playbook it is doing, the thread says "Handed to coder" once and never that the work came back, and only the Captain's prose ties the two together.
 - The surfaces disagree about one state: a run stopped by the Boss reads "failed" on its card, "running" on its badge, "needs attention" in the header and "stopped" once settled, and the lanes say "working".
 - A machine card follows one active state, so a parallel step — `decide`'s two proposals — loses both of its running steps and their players.
-- Everything needed is already in the records the run view folds ([DR-003](003-runtime-reuse.md)): Playbook traces each player call's start and finish with its state, role and player, each accepted outcome after the Captain judged it, and the repository identity it wrote into the transition from the repository's own receipt (Playbook DR-045).
+- Playbook traces each player call's start and finish with its state, role and player, each accepted outcome after the Captain judged it, and the repository identity the transition carries from its receipt.
 - An outcome record carries no call id, and a call id counts within one runtime session only, so a call and its outcome have to be matched by rule.
 
 ## Decision
@@ -46,7 +46,7 @@ Amended by [DR-264](264-what-needs-attention.md).
 - A failed call puts no return line: its failure card says what happened.
 - A call that asks the Boss reads "← coder asks you", waiting for him, without the question's words: the question reaches him in the Captain's words alone ([DR-085](085-boss-talks-through-captain.md)).
 - A delegation or return line leads to the call on its lane; a call that failed before its player recorded anything has no lane, so its line leads nowhere.
-- While calls run, a strip under the thread names each — "(C) coder · Merge the proposals · 58s" — and leads to its lane.
+- While players work, the strip under the thread names them and leads to their lanes ([DR-269](269-work-and-waits-during-a-turn.md)).
 
 ### On the lanes and the card
 
