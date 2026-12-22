@@ -1,0 +1,384 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
+
+// The seven default playbooks taking the place of `sublang/playbooks` in
+// an existing home (environments-99, environments-102, DR-271), through
+// real cores against a stand-in for the public registry.
+
+import { test, type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { parse as parseYaml } from "yaml";
+
+import { installedPackages, parseLock, publishRelease, PUBLIC_REGISTRY_ORIGIN } from "@sublang/spex/environment";
+import { makeRelease, startStandinRegistry, type StandinRegistry } from "@sublang/spex/testing";
+import { installGlobal, publicRegistryAt, publishDefaultPlaybooks, publishRetiredPlaybooks } from "./testing/default-playbooks.js";
+import { environmentsSettled } from "./testing/environments-settled.js";
+import { holdingFetch } from "./testing/holding-fetch.js";
+import { createSpaceHarness, OWN, OWN_KEY, ownClone } from "./testing/space-harness.js";
+
+const { scratch, git, bareRepo, peerClone, peerPush, startHome, runTurn, ...fixture } = createSpaceHarness();
+test.after(() => fixture.dispose());
+
+type Home = Awaited<ReturnType<typeof startHome>>;
+type HomeOptions = NonNullable<Parameters<typeof startHome>[1]>;
+
+const SEVEN = ["branch", "code", "decide", "dev", "inspect", "pr", "review"].map((id) => `sublang/${id}`);
+const OLD = "sublang/playbooks";
+const CARET = { version: "^1.0.0" };
+const requestsText = (packages: string): string => `format: 2\nregistry: ${PUBLIC_REGISTRY_ORIGIN}\npackages:\n${packages}`;
+
+/** The registry as the public one stands: the seven, and none of the old
+ * package though `install` still finds it. */
+async function publicRegistry(t: TestContext): Promise<{ registry: StandinRegistry; install: typeof fetch; now: typeof fetch }> {
+  const registry = await startStandinRegistry({ dir: mkdtempSync(join(scratch, "registry-")) });
+  t.after(() => registry.close());
+  await publishDefaultPlaybooks(registry);
+  await publishRetiredPlaybooks(registry);
+  const install = publicRegistryAt(registry.url);
+  const missing = (path: string): Response => Response.json({ error: { code: "not_found", message: `${path} is not here` } }, { status: 404 });
+  const now: typeof fetch = async (input, init) => {
+    const { pathname } = new URL(input instanceof Request ? input.url : String(input));
+    return pathname.includes("/sublang/playbooks") ? missing("sublang/playbooks") : install(input, init);
+  };
+  return { registry, install, now };
+}
+
+async function publish(registry: StandinRegistry, name: string, version: string, dependencies: Record<string, string> = {}): Promise<void> {
+  const [org, pkg] = name.split("/") as [string, string];
+  await publishRelease(registry.publisher(org), await makeRelease(join(mkdtempSync(join(scratch, "release-")), pkg), {
+    format: 3, org, name: pkg, version, description: pkg, license: "Apache-2.0", dependencies, main: [`skills/${pkg}-skill`],
+  }, { [`skills/${pkg}-skill/SKILL.md`]: `---\nname: ${pkg}-skill\ndescription: ${pkg}\n---\n\n${pkg} ${version}.\n` }));
+}
+
+/** The Git repository of the reader's own `sublang/<id>`. */
+async function repositoryOf(id: string): Promise<string> {
+  const folder = mkdtempSync(join(scratch, "custom-"));
+  await makeRelease(folder, { format: 3, org: "sublang", name: id, version: "1.0.0", description: "Mine", license: "Apache-2.0", main: ["skills/mine"] }, { "skills/mine/SKILL.md": "---\nname: mine\ndescription: Mine\n---\n\nMine.\n" });
+  git(folder, "init", "-q");
+  git(folder, "add", ".");
+  git(folder, "commit", "-qm", "Mine");
+  return folder;
+}
+
+/** A home as the app that shipped the old package left it, not yet
+ * opened by this one. */
+async function oldHome(install: typeof fetch, packages: string): Promise<string> {
+  const dataDir = mkdtempSync(join(scratch, "old-"));
+  await installGlobal(dataDir, OWN, requestsText(packages), install);
+  return dataDir;
+}
+
+const files = (dataDir: string): [string, string] => [readFileSync(join(ownClone(dataDir), "spex.yaml"), "utf8"), readFileSync(join(ownClone(dataDir), "spex.lock"), "utf8")];
+const requestsOf = (dataDir: string): Record<string, unknown> => (parseYaml(files(dataDir)[0]) as { packages: Record<string, unknown> }).packages;
+const lockOf = (dataDir: string) => parseLock(files(dataDir)[1]);
+const installed = (dataDir: string): string[] => [...installedPackages(ownClone(dataDir), lockOf(dataDir))].sort();
+const start = (t: TestContext, dataDir: string, registryFetch: typeof fetch, options: HomeOptions = {}): Promise<Home> =>
+  startHome("moved", { playbooks: "fresh", dataDir, project: false, ...options, extra: { registryFetch, ...options.extra } }).then((home) => { t.after(() => home.stop()); return home; });
+const stateOf = (home: Home) => home.client.expectOk("environment.get", { repository: OWN_KEY });
+/** Each playbook that runs, with the player each role has. */
+const playbooksOf = async (home: Home): Promise<unknown[]> => (await home.client.expectOk("environment.playbooks", {})).own
+  .map((row) => [row.id, row.runs, Object.fromEntries(Object.entries(row.bindings).map(([role, binding]) => [role, binding.playerId]))]).sort();
+const unreachable: typeof fetch = async () => { throw new TypeError("refused"); };
+
+/** Answers no request for a path matching `path` until `count` of them
+ * wait. */
+function together(inner: typeof fetch, path: RegExp, count: number): typeof fetch {
+  let arrived = 0;
+  let open!: () => void;
+  const all = new Promise<void>((resolve) => { open = resolve; });
+  return async (input, init) => {
+    if (path.test(new URL(String(input)).pathname)) {
+      if ((arrived += 1) === count) open();
+      await all;
+    }
+    return inner(input, init);
+  };
+}
+
+const REPLACED = Object.fromEntries(SEVEN.map((name) => [name, CARET]));
+const KEEPS = /keeps running until Spex next starts or you choose Update\.$/;
+
+test("environments-23, environments-102, environments-14, core-service-77, core-service-92: a home whose registry cannot be reached at start keeps sublang/playbooks and the conversation begun on it until Update, which puts the seven in place although another package fails", { timeout: 180_000 }, async (t) => {
+  const { registry, install, now } = await publicRegistry(t);
+  await publish(registry, "acme/kit", "1.0.0");
+  await publish(registry, "hidden/notes", "1.0.0");
+  const dataDir = await oldHome(install, `  ${OLD}:\n    version: ^1.0.0\n  acme/kit:\n    version: ^1.0.0\n  hidden/notes:\n    version: ^1.0.0\n`);
+  await publish(registry, "acme/kit", "1.1.0");
+  registry.script.setPrivate("hidden", []);
+  const before = files(dataDir);
+  const locked = lockOf(dataDir);
+
+  let answers = false;
+  const home = await start(t, dataDir, (input, init) => answers ? now(input, init) : unreachable(input, init), { project: true });
+  await environmentsSettled(home.service);
+  assert.deepEqual(files(dataDir), before, "neither file changed");
+  const kept = await stateOf(home);
+  assert.match(kept.unresolved?.error ?? "", /could not be reached/);
+  assert.match(kept.unresolved?.error ?? "", KEEPS);
+  assert.equal(kept.stale, null);
+  const running = await playbooksOf(home);
+  assert.equal(running.length, 7, JSON.stringify(running));
+  // An installation from the standing lock is another kind of success.
+  await home.client.expectOk("environment.install", { repository: OWN_KEY, wait: true });
+  assert.match((await stateOf(home)).unresolved?.error ?? "", KEEPS);
+
+  // The registry answers again: nothing but the reader's act moves it.
+  answers = true;
+  const project = await home.client.expectOk("project.register", { path: home.projectDir });
+  const session = await runTurn(home, project.id, "First message");
+  const bare = bareRepo();
+  await home.client.expectOk("space.remote.set", { repository: OWN_KEY, url: bare });
+  assert.equal((await home.client.settle("space.sync", { repository: OWN_KEY })).sync.phase, "done");
+  await peerPush(peerClone(bare), (dir) => appendFileSync(join(dir, "config", "playbook.config.yaml"), "# from another device\n"));
+  assert.equal((await home.client.settle("space.sync", { repository: OWN_KEY })).sync.phase, "done");
+  await environmentsSettled(home.service);
+  assert.deepEqual(files(dataDir), before, "a sync replaces nothing");
+  await runTurn(home, project.id, "Second message", session);
+
+  await home.client.expectError("environment.resolve", { repository: OWN_KEY, wait: true }, "invalid_request", /hidden\/notes/);
+  const kit = { "acme/kit": CARET, "hidden/notes": CARET };
+  assert.deepEqual(requestsOf(dataDir), { ...REPLACED, ...kit });
+  for (const name of Object.keys(kit)) assert.deepEqual(lockOf(dataDir).packages[name], locked.packages[name], `${name} stays as locked`);
+  assert.deepEqual(installed(dataDir), [...SEVEN, ...Object.keys(kit)].sort());
+  const moved = await stateOf(home);
+  assert.equal(moved.stale, null);
+  assert.match(moved.unresolved?.error ?? "", /hidden\/notes/, "the rest of the update failed");
+  assert.doesNotMatch(moved.unresolved?.error ?? "", KEEPS);
+  assert.deepEqual(await playbooksOf(home), running, "every role has the player it had");
+
+  // The conversation's module left with the package it came from.
+  const refusal = await home.client.expectError("turn.submit", { sessionId: session, text: "Third message" }, "invalid_config", /^Playbook definitions changed since this session started: .*playbook code's from changed.* Start a new session\.$/);
+  assert.doesNotMatch(refusal, /change them back/);
+  const listed = (await home.client.expectOk("session.list", {})).find((entry) => entry.id === session)!;
+  assert.deepEqual([listed.live, listed.turns, listed.continuable ?? false], [false, 2, false]);
+  assert.ok((await home.client.expectOk("history.get", { sessionId: session })).records.length > 0, "it stays readable");
+  await runTurn(home, project.id, "A new conversation");
+});
+
+test("environments-23, environments-102, environments-99: the next start puts the seven in place of sublang/playbooks before it admits a client, every other package, setting and binding unchanged", { timeout: 180_000 }, async (t) => {
+  const { registry, install, now } = await publicRegistry(t);
+  await publish(registry, "acme/kit", "1.0.0", { "sublang/inspect": "^1.0.0" });
+  await publish(registry, "hidden/notes", "1.0.0");
+  const mine = await repositoryOf("decide");
+  const kit = `  acme/kit:\n    version: ^1.0.0 # mine\n  hidden/notes:\n    version: ^1.0.0\n  sublang/decide:\n    git: ${mine}\n    rev: HEAD\n`;
+  const dataDir = await oldHome(install, `  ${OLD}:\n    version: ^1.0.0\n    alias:\n      playbooks/code: my-code\n      playbooks/inspect: my-inspect\n${kit}`);
+  await publish(registry, "acme/kit", "1.1.0");
+  await publish(registry, "sublang/inspect", "1.1.0");
+  // What the lock holds needs neither a release still offered nor its Git.
+  registry.script.yank("sublang/inspect", "1.0.0");
+  rmSync(mine, { recursive: true });
+  registry.script.setPrivate("hidden", []);
+  const before = lockOf(dataDir);
+  mkdirSync(join(ownClone(dataDir), "config"), { recursive: true });
+  const configPath = join(ownClone(dataDir), "config", "playbook.config.yaml");
+  writeFileSync(configPath, "captain:\n  adapter: claude\n  model: claude-test\nplayers:\n  mine:\n    adapter: claude\n    model: claude-test\nplaybooks:\n  code:\n    roles:\n      coder: mine\n");
+  const config = readFileSync(configPath);
+
+  // Asked for one after another, neither the packages nor their files
+  // would ever be answered.
+  const home = await start(t, dataDir, together(together(now, /\/packages\/sublang\/[a-z]+$/, 6), /\/packages\/sublang\/[a-z]+\/1\.0\.0\/download$/, 5));
+  // Read at once: a start returns when it admits clients.
+  assert.deepEqual(requestsOf(dataDir), { ...REPLACED, "sublang/code": { ...CARET, alias: { "playbooks/code": "my-code" } }, "sublang/inspect": { ...CARET, alias: { "playbooks/inspect": "my-inspect" } }, "acme/kit": CARET, "hidden/notes": CARET, "sublang/decide": { git: mine, rev: "HEAD" } });
+  assert.deepEqual(installed(dataDir), [...SEVEN, "acme/kit", "hidden/notes"].sort());
+  const [text] = files(dataDir);
+  assert.ok(text.startsWith(requestsText("")) && text.includes(kit), "the other settings stand as written");
+  const after = lockOf(dataDir);
+  for (const name of ["acme/kit", "hidden/notes", "sublang/inspect"]) assert.deepEqual(after.packages[name], before.packages[name], `${name} stays as locked`);
+  assert.deepEqual(after.packages["sublang/decide"], { ...before.packages["sublang/decide"], requiredBy: ["sublang/dev"] });
+  assert.deepEqual(readFileSync(configPath), config);
+  assert.equal(existsSync(join(ownClone(dataDir), ".spex", "packages", "sublang", "playbooks")), false);
+
+  await environmentsSettled(home.service);
+  const state = await stateOf(home);
+  assert.deepEqual([state.stale, state.error, state.unresolved, state.conflicts], [null, null, undefined, null]);
+  assert.deepEqual(state.packages.find((pkg) => pkg.name === "sublang/code")?.exports, [{ name: "my-code", artifact: "code" }]);
+  const code = (await home.client.expectOk("environment.playbooks", {})).own.find((row) => row.id === "code");
+  assert.deepEqual([code?.runs, code?.bindings.coder?.playerId], [true, "mine"], JSON.stringify(code));
+});
+
+test("environments-23, environments-102, environments-14: a start whose registry lacks one of the seven or holds its answer admits clients within the limit and changes neither file, then or once the answer comes", { timeout: 180_000 }, async (t) => {
+  const { install, now } = await publicRegistry(t);
+  const lacking: typeof fetch = async (input, init) => new URL(String(input)).pathname.endsWith("/sublang/pr")
+    ? Response.json({ error: { code: "not_found", message: "no such package" } }, { status: 404 }) : now(input, init);
+  const holding = holdingFetch(now);
+  for (const { name, registryFetch, hold, says } of [
+    { name: "a release missing", registryFetch: lacking, hold: undefined, says: /sublang\/pr/ },
+    { name: "a resolution held", registryFetch: holding.fetch, hold: /\/packages\/sublang\/dev$/, says: /did not answer in time/ },
+    { name: "a download held", registryFetch: holding.fetch, hold: /\/sublang\/dev\/1\.0\.0\/download$/, says: /did not answer in time/ },
+  ]) {
+    const dataDir = await oldHome(install, `  ${OLD}:\n    version: ^1.0.0\n`);
+    const before = files(dataDir);
+    const held = hold && holding.hold((path) => hold.test(path));
+    const began = Date.now();
+    const home = await start(t, dataDir, registryFetch, { extra: { replacementWaitMs: 2_000 } });
+    assert.ok(Date.now() - began < 10_000, `${name}: the start waited ${Date.now() - began} ms`);
+    await held?.reached;
+    assert.deepEqual(files(dataDir), before, name);
+    held?.release();
+    await environmentsSettled(home.service);
+    assert.deepEqual(files(dataDir), before, `${name}, once answered`);
+    const state = await stateOf(home);
+    assert.match(state.unresolved?.error ?? "", says, name);
+    assert.match(state.unresolved?.error ?? "", KEEPS, name);
+    assert.deepEqual([state.error, state.busy, (await playbooksOf(home)).length], [null, null, 7], name);
+    if (!hold) {
+      await home.client.expectError("environment.resolve", { repository: OWN_KEY, wait: true }, "invalid_request", KEEPS);
+      assert.deepEqual(files(dataDir), before, `${name}: nor does an Update`);
+    }
+    await home.stop();
+  }
+
+  // Records from another computer: nothing installed here keeps running.
+  const dataDir = await oldHome(install, `  ${OLD}:\n    version: ^1.0.0\n`);
+  rmSync(join(ownClone(dataDir), ".spex"), { recursive: true });
+  const home = await start(t, dataDir, unreachable);
+  await environmentsSettled(home.service);
+  assert.match((await stateOf(home)).unresolved?.error ?? "", /could not be reached/);
+  assert.doesNotMatch((await stateOf(home)).unresolved?.error ?? "", /keeps running/);
+});
+
+test("environments-23, environments-102, environments-99, environments-14: a kept package that requires sublang/playbooks or conflicts with one of the seven keeps a start from replacing it and is named, and Update changes that package where a release fits and else names it to remove", { timeout: 240_000 }, async (t) => {
+  for (const { name, needs, says } of [
+    { name: "acme/needs", needs: { [OLD]: "^1.0.0" }, says: /sublang\/playbooks, required by acme\/needs, is not at .+ remove or change acme\/needs/ },
+    { name: "acme/pins", needs: { "sublang/code": "2.0.0" }, says: /acme\/pins/ },
+  ]) {
+    const { registry, install, now } = await publicRegistry(t);
+    if (name === "acme/pins") await publish(registry, "sublang/code", "2.0.0");
+    await publish(registry, name, "1.0.0", needs);
+    const dataDir = await oldHome(install, `  ${OLD}:\n    version: ^1.0.0\n  ${name}:\n    version: ^1.0.0\n`);
+    const before = files(dataDir);
+    const home = await start(t, dataDir, now);
+    await environmentsSettled(home.service);
+    assert.deepEqual(files(dataDir), before, `${name}: a start changes neither file`);
+    const refused = await stateOf(home);
+    assert.ok(refused.unresolved?.error.includes(`do not fit beside ${name}.`), JSON.stringify(refused.unresolved));
+    assert.equal((await playbooksOf(home)).length, 7);
+
+    // No release fits.
+    await home.client.expectError("environment.resolve", { repository: OWN_KEY, wait: true }, "invalid_request", says);
+    assert.deepEqual(files(dataDir), before, `${name}: nor does an Update that fails`);
+    const failed = await stateOf(home);
+    assert.ok(JSON.stringify([failed.unresolved, failed.conflicts]).includes(name), JSON.stringify(failed.unresolved));
+    assert.ok(!failed.unresolved?.refused?.includes(OLD));
+
+    if (name === "acme/needs") {
+      // Its removal lets the seven in.
+      await home.client.expectOk("environment.remove", { repository: OWN_KEY, name, wait: true });
+      assert.deepEqual(requestsOf(dataDir), REPLACED);
+    } else {
+      // A newer release that fits does too.
+      await publish(registry, name, "1.1.0", { "sublang/code": "^1.0.0" });
+      await home.client.expectOk("environment.resolve", { repository: OWN_KEY, wait: true });
+      assert.deepEqual(requestsOf(dataDir), { ...REPLACED, [name]: CARET });
+      assert.ok(files(dataDir)[1].includes("1.1.0"));
+    }
+    const state = await stateOf(home);
+    assert.deepEqual([state.unresolved, state.conflicts, state.error, state.stale], [undefined, null, null, null]);
+    assert.deepEqual(installed(dataDir), Object.keys(requestsOf(dataDir)).sort());
+    await home.stop();
+  }
+});
+
+test("environments-23, environments-99: without a current lock the next resolution writes the seven with their lock, and one that fails writes neither file", { timeout: 180_000 }, async (t) => {
+  const { registry, install, now } = await publicRegistry(t);
+  await publish(registry, "acme/kit", "1.0.0");
+  const dataDir = await oldHome(install, `  ${OLD}:\n    version: ^1.0.0\n    alias:\n      playbooks/inspect: old-inspect\n  sublang/inspect:\n    version: 1.0.0\n`);
+  // No lock: the start resolves, and what it writes comes together.
+  const [yaml] = files(dataDir);
+  rmSync(join(ownClone(dataDir), "spex.lock"));
+  let answers = false;
+  const registryFetch: typeof fetch = (input, init) => answers ? now(input, init) : unreachable(input, init);
+  let home = await start(t, dataDir, registryFetch);
+  await environmentsSettled(home.service);
+  assert.equal(readFileSync(join(ownClone(dataDir), "spex.yaml"), "utf8"), yaml);
+  assert.equal(existsSync(join(ownClone(dataDir), "spex.lock")), false);
+  assert.match((await stateOf(home)).unresolved?.error ?? "", /could not be reached/);
+  await home.stop();
+  answers = true;
+  home = await start(t, dataDir, registryFetch);
+  await environmentsSettled(home.service);
+  assert.deepEqual(requestsOf(dataDir), { ...REPLACED, "sublang/inspect": { version: "1.0.0" } }, "a request already held stays as written");
+  assert.deepEqual(installed(dataDir), SEVEN);
+  await home.stop();
+
+  // Stale: the resolution an Add begins.
+  const stale = await oldHome(install, `  ${OLD}:\n    version: ^1.0.0\n`);
+  answers = false;
+  home = await start(t, stale, registryFetch);
+  await environmentsSettled(home.service);
+  await home.client.expectError("environment.request", { repository: OWN_KEY, name: "acme/kit", request: { kind: "registry", version: "^1.0.0" }, wait: true }, "invalid_request", /could not be reached/);
+  assert.deepEqual(requestsOf(stale), { [OLD]: CARET, "acme/kit": CARET }, "only the request asked for");
+  answers = true;
+  await home.client.expectOk("environment.resolve", { repository: OWN_KEY, wait: true });
+  assert.deepEqual(requestsOf(stale), { ...REPLACED, "acme/kit": CARET });
+  assert.deepEqual(installed(stale), ["acme/kit", ...SEVEN].sort());
+});
+
+test("environments-23, environments-99, environments-102: an edit made during a replacement stays, and a request for sublang/playbooks by path or Git, or a project's, stays as written", { timeout: 180_000 }, async (t) => {
+  const { install, now } = await publicRegistry(t);
+  const dataDir = await oldHome(install, `  ${OLD}:\n    version: ^1.0.0\n`);
+  const installedHome = await oldHome(install, `  ${OLD}:\n    version: ^1.0.0\n`);
+  const holding = holdingFetch(now);
+  let answers = false;
+  const home = await start(t, dataDir, (input, init) => answers ? holding.fetch(input, init) : unreachable(input, init), { project: true });
+  await environmentsSettled(home.service);
+  answers = true;
+  const held = holding.hold((path) => path.endsWith("/sublang/dev"));
+  const update = home.client.expectError("environment.resolve", { repository: OWN_KEY, wait: true }, "conflict");
+  await held.reached;
+  appendFileSync(join(ownClone(dataDir), "spex.yaml"), "# an edit\n");
+  const edited = files(dataDir);
+  held.release();
+  await update;
+  await environmentsSettled(home.service);
+  assert.deepEqual(files(dataDir), edited);
+
+  // One made during a start's wait leaves nothing to report but itself.
+  const waiting = await oldHome(install, `  ${OLD}:\n    version: ^1.0.0\n`);
+  const slow = holding.hold((path) => path.endsWith("/sublang/dev"));
+  const starting = start(t, waiting, holding.fetch, { extra: { replacementWaitMs: 2_000 } });
+  await slow.reached;
+  appendFileSync(join(ownClone(waiting), "spex.yaml"), "# an edit\n");
+  const [text, lock] = files(waiting);
+  const late = await starting;
+  slow.release();
+  await environmentsSettled(late.service);
+  assert.deepEqual(files(waiting), [text, lock]);
+  const state = await stateOf(late);
+  assert.equal(state.unresolved, undefined);
+  assert.ok(state.stale);
+  await late.stop();
+
+  // A project's request is the project's own file, with a lock or none.
+  const project = await home.client.expectOk("project.register", { path: home.projectDir });
+  await environmentsSettled(home.service);
+  const theirs = requestsText(`  ${OLD}:\n    version: ^1.0.0\n`);
+  writeFileSync(join(home.projectDir, "spex.yaml"), theirs);
+  await home.client.expectError("environment.resolve", { repository: project.id, wait: true }, "invalid_request", /sublang\/playbooks/);
+  assert.equal(readFileSync(join(home.projectDir, "spex.yaml"), "utf8"), theirs);
+  for (const file of ["spex.yaml", "spex.lock"]) writeFileSync(join(home.projectDir, file), readFileSync(join(ownClone(installedHome), file)));
+  await home.client.expectError("environment.resolve", { repository: project.id, wait: true }, "invalid_request", /sublang\/playbooks/);
+  for (const file of ["spex.yaml", "spex.lock"]) assert.deepEqual(readFileSync(join(home.projectDir, file)), readFileSync(join(ownClone(installedHome), file)), file);
+  await home.stop();
+
+  for (const source of ["path", "git"] as const) {
+    const custom = mkdtempSync(join(scratch, "custom-home-"));
+    const root = ownClone(custom);
+    const folder = await repositoryOf("playbooks");
+    mkdirSync(join(root, "mine"), { recursive: true });
+    if (source === "path") cpSync(folder, join(root, "mine", "playbooks"), { recursive: true, filter: (from) => !from.includes(".git") });
+    const text = requestsText(`  ${OLD}:\n${source === "path" ? "    path: mine/playbooks\n" : `    git: ${folder}\n    rev: HEAD\n`}`);
+    writeFileSync(join(root, "spex.yaml"), text);
+    let own = await start(t, custom, now);
+    await environmentsSettled(own.service);
+    assert.deepEqual([files(custom)[0], (await stateOf(own)).packages.map((pkg) => [pkg.name, pkg.installed])], [text, [[OLD, true]]], source);
+    const locked = files(custom);
+    await own.stop();
+    own = await start(t, custom, now);
+    await own.client.expectOk("environment.resolve", { repository: OWN_KEY, wait: true });
+    assert.deepEqual(files(custom), locked, source);
+    await own.stop();
+  }
+});

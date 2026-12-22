@@ -62,6 +62,7 @@ import {
   LockError,
   lockStaleness,
   lockStoreKeys,
+  MissingDependencyError,
   moduleLocations,
   ownFolderIssue,
   packageRoot,
@@ -75,11 +76,13 @@ import {
   publishIssues,
   preparePublication,
   PUBLIC_REGISTRY_ORIGIN,
+  publicNameConflicts,
   readRelease,
   readSpecPlacements,
   RegistryClient,
   RegistryError,
   removeExports,
+  requestCandidate,
   requestIssues,
   requestsDigest,
   RequestsError,
@@ -89,6 +92,7 @@ import {
   setRequest,
   StaleLockError,
   unaskedRegistry,
+  unpackRelease,
   writeLock,
   type Conflict,
   type CredentialArgs,
@@ -150,6 +154,9 @@ export interface EnvironmentManagerOptions {
   modulePaths?: string[];
   /** The registry's fetch, for tests. */
   fetch?: typeof fetch;
+  /** How long a start waits to replace `sublang/playbooks`
+   * (environments-102), for tests; ten seconds by default. */
+  replacementWaitMs?: number;
   /** The origin of the instance a spex repository is placed at
    * (storage-31): a project's by its key or remote, the global records
    * repository's by its remote, and null for a local-only repository
@@ -391,7 +398,7 @@ function grantRefusal(error: unknown): error is RegistryError {
 /** The spec package a failure's registry refused for want of a grant,
  * as the state lists it (environments-14), else null. */
 function refusedBy(error: unknown): string[] | null {
-  return grantRefusal(error) && error.packageName ? [error.packageName] : null;
+  return grantRefusal(error) && error.packageName && error.packageName !== BUILTIN_PACKAGE_NAME ? [error.packageName] : null;
 }
 
 /** A registry source noting each spec package whose version index it
@@ -406,6 +413,33 @@ function noteRefusals(source: RegistrySource, refused: Set<string>): RegistrySou
     }),
     version: (name, version) => source.version(name, version),
     file: (name, version, path) => source.file(name, version, path),
+    archive: (name, version) => source.archive(name, version),
+    publish: (name, version, tgz) => source.publish(name, version, tgz),
+    search: (query) => source.search(query),
+  };
+}
+
+/** A registry source that asks for each thing once, so resolutions run
+ * side by side and after one another share its answers, and that offers
+ * of each package in `kept` its locked version alone, yanked or not. */
+function sharedSource(source: RegistrySource, kept: Lock["packages"]): RegistrySource {
+  const asked = new Map<string, Promise<unknown>>();
+  const once = <T>(what: string, ask: () => Promise<T>): Promise<T> => {
+    if (!asked.has(what)) asked.set(what, ask());
+    return asked.get(what) as Promise<T>;
+  };
+  const holds = (name: string, version: string): boolean => kept[name] !== undefined && resolutionVersion(kept[name]) === version;
+  return {
+    get url() { return source.url; },
+    index: (name) => once(name, async () => {
+      const index = await source.index(name);
+      return kept[name] ? { ...index, versions: index.versions.filter((entry) => holds(name, entry.version)).map((entry) => ({ ...entry, yanked: false })) } : index;
+    }),
+    version: (name, version) => once(`${name}@${version}`, async () => {
+      const release = await source.version(name, version);
+      return holds(name, version) ? { ...release, yanked: false } : release;
+    }),
+    file: (name, version, path) => once(`${name}@${version}/${path}`, () => source.file(name, version, path)),
     archive: (name, version) => source.archive(name, version),
     publish: (name, version, tgz) => source.publish(name, version, tgz),
     search: (query) => source.search(query),
@@ -584,13 +618,55 @@ const conflictError = (error: VersionConflictError): CoreError => new CoreError(
  * on its first release at the public registry, `space` naming the Space
  * the records are placed at, if any. */
 function defaultRequests(space: string | null): string {
-  const playbooks = ["branch", "code", "decide", "dev", "inspect", "pr", "review"];
   return new Document({
     format: 2,
     ...(space !== null ? { space } : {}),
     registry: PUBLIC_REGISTRY_ORIGIN,
-    packages: Object.fromEntries(playbooks.map((id) => [`sublang/${id}`, { version: "^1.0.0" }])),
+    packages: Object.fromEntries(DEFAULT_PLAYBOOKS.map((name) => [name, { ...DEFAULT_REQUEST }])),
   }).toString({ lineWidth: 0 });
+}
+
+const DEFAULT_PLAYBOOKS = ["branch", "code", "decide", "dev", "inspect", "pr", "review"].map((id) => `sublang/${id}`);
+const DEFAULT_REQUEST = { version: "^1.0.0" };
+
+/** Requests with the default playbooks they lack in place of a registry
+ * request for `sublang/playbooks`, each alias of its passing to the
+ * package now providing that entry, and the names added
+ * (environments-99); null where they hold no such request. */
+function replacedRequests(read: { requests: Requests; text: string }): { requests: Requests; text: string; added: string[] } | null {
+  const old = read.requests.packages[BUILTIN_PACKAGE_NAME];
+  if (!old || !isRegistryRequest(old)) return null;
+  let next = requestCandidate(read.text, BUILTIN_PACKAGE_NAME, null);
+  const added: string[] = [];
+  for (const name of DEFAULT_PLAYBOOKS) {
+    if (read.requests.packages[name]) continue;
+    const entry = name.replace("sublang", "playbooks");
+    const alias = old.alias?.[entry];
+    next = requestCandidate(next.text, name, { ...DEFAULT_REQUEST, ...(alias ? { alias: { [entry]: alias } } : {}) });
+    added.push(name);
+  }
+  return { ...next, added };
+}
+
+/** The replacement of a request for `sublang/playbooks` beside a current
+ * lock: the files read, and the requests to take their place. */
+interface Replacement {
+  read: NonNullable<ReturnType<typeof readRequestsAt>>;
+  locked: NonNullable<ReturnType<typeof readLockAt>>;
+  next: NonNullable<ReturnType<typeof replacedRequests>>;
+}
+
+/** The default playbooks do not fit beside packages kept as locked: only
+ * a resolution free to change those can put them in place
+ * (environments-102). */
+class KeptPackageError extends Error {
+  constructor(names: string[]) {
+    super(i18n._({
+      id: "The default playbooks do not fit beside {packages}",
+      comment: "Why the retired package sublang/playbooks could not be replaced by the seven default playbooks: the named installed packages require it or conflict with them",
+      values: { packages: [...new Set(names)].sort().join(", ") },
+    }));
+  }
 }
 
 /** Write a new home's requests at `root` where it holds neither file; an
@@ -677,6 +753,13 @@ export class EnvironmentManager {
     } else if (error instanceof ResolveError && error.packageName) {
       const request = requests?.packages[error.packageName];
       if (request && isGitRequest(request)) error = new Error(this.sourceText(error.message, request.git, git));
+    }
+    if (error instanceof MissingDependencyError && error.packageName === BUILTIN_PACKAGE_NAME) {
+      return i18n._({
+        id: "sublang/playbooks, required by {packages}, is not at {registry} — remove or change {packages}",
+        comment: "No version of the named packages goes without the retired package sublang/playbooks; {registry} is the registry's display name",
+        values: { packages: [...new Set(error.requiredBy.map(({ by }) => by))].sort().join(", "), registry: this.registryName(this.refusedAt(error, origin)) },
+      });
     }
     const refusal = error instanceof RegistryError ? error
       : error instanceof InstallError && error.cause instanceof RegistryError ? error.cause : null;
@@ -1092,13 +1175,15 @@ export class EnvironmentManager {
 
   /** At start, before the core admits clients: move every project's
    * environment its clone still holds into its working folder
-   * (storage-24), make the global environment where the home holds none
-   * and collect the store over the locks then standing. The global
+   * (storage-24), make the global environment where the home holds none,
+   * collect the store over the locks then standing and replace a global
+   * request for `sublang/playbooks`, so no conversation of a client's
+   * loses the tree it runs from (environments-102). The global
    * environment requests the default playbooks once, when the home is
    * made, and never again once it stands, so a removal stands; a
    * project's working folder holding no `spex.yaml` holds no environment
    * until its pairing writes one (environments-11, storage-6). */
-  prepare(): void {
+  async prepare(): Promise<void> {
     this.migrate(null);
     const own = this.store.home.own();
     const root = this.rootOf(own);
@@ -1115,6 +1200,35 @@ export class EnvironmentManager {
     // reported and never fails the start (environments-52).
     try { this.collect(); }
     catch (error) { console.error(`spex: the store was not collected: ${error instanceof Error ? error.message : String(error)}`); }
+    if (root !== null && !this.migrationBlocked.has(own)) await this.replaceAtStart(own, root);
+  }
+
+  /** The replacement a start makes (environments-102), waited for ten
+   * seconds at most: past them it writes nothing, while an installation
+   * of what it wrote goes on. */
+  private async replaceAtStart(key: string, root: string): Promise<void> {
+    let replacement: Replacement | null;
+    // The state reads the files itself and reports one that does not read.
+    try { replacement = this.replacementOf(key, readRequestsAt(join(root, "spex.yaml")), readLockAt(join(root, "spex.lock"))); }
+    catch { return; }
+    if (replacement === null) return;
+    const { origin } = this.registryOf(key);
+    const limit = new AbortController();
+    const timer = setTimeout(() => limit.abort(), this.options.replacementWaitMs ?? 10_000);
+    const ended = new Promise<false>((resolve) => { limit.signal.addEventListener("abort", () => resolve(false), { once: true }); });
+    const late = (): string => i18n._({ id: "{registry} did not answer in time", comment: "A start of Spex waits only some seconds for the registry; {registry} is its display name", values: { registry: this.registryName(origin) } });
+    // The start's own client, so the limit ends what a registry is holding.
+    const remote = new RegistryClient({ url: origin, token: () => this.tokenAt(origin), fetch: (input, init) => this.fetch(input, { ...init, signal: limit.signal }) });
+    try {
+      const replaced = await Promise.race([ended, this.run(key, async (step) => {
+        await this.replacePlaybooks(key, root, replacement, remote, limit.signal, step);
+        return true;
+      })]);
+      if (replaced) await Promise.race([ended, this.settle(key, "start", false)]);
+      else this.keptOld(key, root, replacement, late());
+    } catch (error) {
+      this.keptOld(key, root, replacement, limit.signal.aborted ? late() : await this.replacementFailure(key, replacement, error, origin), error);
+    } finally { clearTimeout(timer); }
   }
 
   /** At start, once the core admits clients: settle every environment
@@ -1263,6 +1377,94 @@ export class EnvironmentManager {
     return null;
   }
 
+  /** The replacement the global environment's files call for: a registry
+   * request for `sublang/playbooks` beside a current lock
+   * (environments-102); null where they call for none. */
+  private replacementOf(key: string, read: ReturnType<typeof readRequestsAt>, locked: ReturnType<typeof readLockAt>): Replacement | null {
+    const next = this.isOwn(key) && read && locked ? replacedRequests(read) : null;
+    if (!next) return null;
+    // A folder that does not read is a full resolution's to report.
+    try { if (stalePhrases(locked!.lock, read!.text, this.pathRoot(key))) return null; } catch { return null; }
+    return { read: read!, locked: locked!, next };
+  }
+
+  /**
+   * Put the default playbooks in place of `sublang/playbooks`
+   * (environments-102): they alone are resolved, beside every other
+   * package as locked, and both files are written at once when every file
+   * they add is on this device, so a registry failing part way leaves the
+   * old package running. The registry is asked side by side, to stay
+   * within the start's wait. Writes nothing once `ended`.
+   */
+  private async replacePlaybooks(key: string, root: string, { read, locked, next }: Replacement, remote: RegistrySource, ended: AbortSignal, step: (busy: Busy) => void): Promise<void> {
+    step("resolving");
+    const { [BUILTIN_PACKAGE_NAME]: old, ...kept } = locked.lock.packages;
+    if (old?.requiredBy.length) throw new KeptPackageError(old.requiredBy);
+    const registry = sharedSource(remote, kept);
+    // One already held from Git is held at its commit, wherever its branch is.
+    const wanted = Object.entries(next.requests.packages).filter(([name]) => DEFAULT_PLAYBOOKS.includes(name)).map(([name, request]) => {
+      const source = kept[name]?.source;
+      return [name, source && isGitSource(source) ? { ...request, rev: source.commit } : request] as const;
+    });
+    const git = this.gitOf(key, next.requests);
+    const resolved = (packages: Requests["packages"]) => resolve({
+      requests: { ...next.requests, packages }, registry, pathRoot: this.pathRoot(key), confined: true, git: this.git, gitCredential: git.credential, previous: locked.lock,
+    });
+    // Each alone first: the resolution of all then finds every answer here.
+    await Promise.allSettled(wanted.map(([name, request]) => resolved({ [name]: request })));
+    const result = await resolved(Object.fromEntries(wanted));
+    const refuse = (conflicts: readonly Conflict[]): never => {
+      const names = conflicts.flatMap((conflict) => [conflict.name, ...conflict.requirements.map(({ by }) => by)]).filter((name) => kept[name]);
+      throw names.length > 0
+        // A default playbook kept is one another package requires.
+        ? new KeptPackageError(names.flatMap((name) => next.added.includes(name) ? kept[name]!.requiredBy : [name]))
+        : new Error(this.conflictPhrase(conflicts));
+    };
+    if (!result.ok) return refuse(result.conflicts);
+    const packages = { ...result.lock.packages };
+    for (const [name, resolution] of Object.entries(kept)) {
+      packages[name] = { ...resolution, requiredBy: [...new Set([...resolution.requiredBy, ...packages[name]?.requiredBy ?? []])].sort() };
+    }
+    const conflicts = publicNameConflicts(packages, next.requests, true);
+    if (conflicts.length > 0) refuse(conflicts);
+    await Promise.all(Object.entries(packages).filter(([name]) => !kept[name]).map(([name, resolution]) => this.fetchRelease(registry, name, resolution)));
+    ended.throwIfAborted();
+    writePair(root, read, next.text, locked, serializeLock({ ...locked.lock, requests: requestsDigest(next.text), packages }));
+    this.cloneState(key).unresolved = null;
+  }
+
+  /** Every file of a registry release into the store, verified by its
+   * digest, so an install needs no registry for it. */
+  private async fetchRelease(registry: RegistrySource, name: string, resolution: Lock["packages"][string]): Promise<void> {
+    const { source } = resolution;
+    const missing = resolution.files.filter((file) => !this.contentStore.has(file.sha256));
+    if (missing.length === 0 || !isRegistrySource(source)) return;
+    const { data } = unpackRelease(await registry.archive(name, source.version), name.split("/")[1]!);
+    for (const file of missing) {
+      this.contentStore.put(data.get(file.path) ?? await registry.file(name, source.version, file.path), file.sha256, `${name} ${file.path}`);
+    }
+  }
+
+  /** The reader's words for why a replacement failed. */
+  private replacementFailure(key: string, { next }: Replacement, error: unknown, origin: string): Promise<string> | string {
+    return error instanceof KeptPackageError ? error.message : this.failure("resolve", error, this.gitOf(key, next.requests), next.requests, origin);
+  }
+
+  /** Record a replacement that failed as a failed resolution while both
+   * files stand as read (environments-14), and return its words. */
+  private keptOld(key: string, root: string, { read, locked }: Replacement, cause: string, error?: unknown): string {
+    // Records a sync brought may never have installed the old package here.
+    const phrase = !installedPackages(root, locked.lock).has(BUILTIN_PACKAGE_NAME) ? cause : i18n._({
+      id: "{cause}. The installed sublang/playbooks keeps running until Spex next starts or you choose Update.",
+      comment: "The retired package sublang/playbooks could not be replaced by the seven default playbooks yet; {cause} says why. Update is the control beside this message",
+      values: { cause },
+    });
+    if (!this.changedSince(join(root, "spex.yaml"), read.version, join(root, "spex.lock"), locked.version)) {
+      this.cloneState(key).unresolved = { requests: read.version, lock: locked.version, conflicts: null, error: phrase, refused: refusedBy(error) };
+    }
+    return phrase;
+  }
+
   private async settleNow(key: string, mode: SettleMode, strict: boolean, step: (busy: Busy) => void, progress?: SettleProgress): Promise<void> {
     const dir = this.store.repository(key)?.dir;
     // A clone gone has nothing to settle; a strict caller is refused.
@@ -1310,8 +1512,36 @@ export class EnvironmentManager {
     const target = environmentRegistry(read?.requests ?? null, { origin: this.store.home.defaultInstance().origin, instances: this.store.home.instances() });
     const registry = this.registryAt(target.origin).remote;
     const needsResolve = mode === "resolve" || (mode !== "install" && lock === null && read !== null);
+    // Update replaces the retired package first and by itself, so another
+    // package's failure keeps no home from it (environments-102).
+    const replacement = mode === "resolve" ? this.replacementOf(key, read, locked) : null;
+    if (replacement) {
+      let replaced = true;
+      try {
+        await this.replacePlaybooks(key, root, replacement, registry, this.stopping.signal, step);
+      } catch (error) {
+        if (this.stopped) return this.interrupted(strict);
+        const cause = await this.replacementFailure(key, replacement, error, target.origin);
+        const changed = this.changedSince(requestsPath, replacement.read.version, lockPath, lockVersion);
+        if (changed) return this.overtaken(changed, strict);
+        // One a kept package prevents is left to the resolution below.
+        replaced = false;
+        if (!(error instanceof KeptPackageError)) {
+          const phrase = this.keptOld(key, root, replacement, cause, error);
+          if (strict) throw new CoreError("invalid_request", phrase);
+          return;
+        }
+      }
+      if (replaced) {
+        await this.settleNow(key, "install", false, step, progress);
+        return this.settleNow(key, "resolve", strict, step, progress);
+      }
+    }
     if (needsResolve && read !== null) {
       step("resolving");
+      // The default playbooks take the retired package's place in what is
+      // resolved, and in `spex.yaml` once it succeeds (environments-99).
+      const asked = (this.isOwn(key) ? replacedRequests(read) : null) ?? read;
       // A version index the registry refused reads as no version; the
       // names it refused are noted, so a resolution finding no version
       // for them says they were refused (environments-14).
@@ -1319,14 +1549,14 @@ export class EnvironmentManager {
       let result: Awaited<ReturnType<typeof resolve>>;
       try {
         result = await resolve({
-          requests: read.requests, requestsText: read.text, registry: noteRefusals(registry, unread), pathRoot, confined: this.isOwn(key), git: this.git, gitCredential: envGit.credential,
+          requests: asked.requests, requestsText: asked.text, registry: noteRefusals(registry, unread), pathRoot, confined: this.isOwn(key), git: this.git, gitCredential: envGit.credential,
           // A package resolving to the release its lock records keeps the
           // registry recorded there (environments-5).
           ...(locked ? { previous: locked.lock } : {}),
         });
       } catch (error) {
         if (this.stopped) return this.interrupted(strict);
-        const phrase = await this.failure("resolve", error, envGit, read.requests, target.origin);
+        const phrase = await this.failure("resolve", error, envGit, asked.requests, target.origin);
         const changed = this.changedSince(requestsPath, read.version, lockPath, lockVersion);
         if (changed) return this.overtaken(changed, strict);
         state.unresolved = { requests: read.version, lock: lockVersion, conflicts: null, error: phrase, refused: refusedBy(error) };
@@ -1342,17 +1572,24 @@ export class EnvironmentManager {
           : null;
         const refused = result.conflicts.map((conflict) => conflict.name).filter((name) => unread.has(name));
         state.unresolved = { requests: read.version, lock: lockVersion, conflicts: result.conflicts, error: hint, refused: hint !== null && refused.length > 0 ? refused : null };
-        if (strict) throw new CoreError("invalid_request", this.conflictPhrase(this.shownConflicts(result.conflicts, read.requests, envGit)));
+        if (strict) throw new CoreError("invalid_request", this.conflictPhrase(this.shownConflicts(result.conflicts, asked.requests, envGit)));
         return;
       }
       // The lock is written only while `spex.yaml` stands as resolved and
       // the lock as read, both checked at the instant of the write.
       try {
-        if (fileVersion(requestsPath) !== read.version) throw new VersionConflictError(requestsPath);
-        lockVersion = sha256(await writeLock(lockPath, result.lock, lockVersion));
+        if (asked !== read) {
+          const text = serializeLock(result.lock);
+          writePair(root, read, asked.text, locked, text);
+          read = { ...asked, version: sha256(Buffer.from(asked.text)) };
+          lockVersion = sha256(Buffer.from(text));
+        } else {
+          if (fileVersion(requestsPath) !== read.version) throw new VersionConflictError(requestsPath);
+          lockVersion = sha256(await writeLock(lockPath, result.lock, lockVersion));
+        }
       } catch (error) {
         if (error instanceof VersionConflictError) return this.overtaken(error, strict);
-        const phrase = await this.failure("resolve", error, envGit, read.requests, target.origin);
+        const phrase = await this.failure("resolve", error, envGit, asked.requests, target.origin);
         state.unresolved = { requests: read.version, lock: lockVersion, conflicts: null, error: phrase, refused: null };
         if (strict) throw new CoreError("invalid_request", phrase);
         return;

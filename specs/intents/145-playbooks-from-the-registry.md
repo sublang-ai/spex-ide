@@ -7,8 +7,8 @@
 
 Planned on `rsi/base-registry-playbooks` (2026-12-22), which started at `d98b49a9`.
 The decision in `f63adbad`, its review fixes through `4d44f594` and its correction as [DR-271](../decisions/271-playbooks-come-from-the-registry.md) are in scope.
-Tasks 1–5 and the merge of `main` through `252c1f54` are complete.
-Tasks 6–9 are open.
+Tasks 1–6 and the merge of `main` through `252c1f54` are complete.
+Tasks 7–9 are open.
 The seven packages are published at 1.0.0.
 Work stays local: no push or pull request.
 No issue is related.
@@ -24,7 +24,7 @@ Leave Captain as it is, and every dependency at the version `main` has.
 - [ ] A new home requests the seven and installs them from the registry. They are then listed, updated, removed and added again as any package is (tasks 5 and 8).
 - [ ] The build neither stages nor ships `sublang/playbooks`, the code that existed only for it is gone, and no playbook is installed from `@sublang/playbook` (tasks 5 and 8).
 - [x] The seven run once installed, under one compatibility rule for every module (tasks 1 and 5).
-- [ ] An existing home moves to the seven with its role bindings and other packages intact, ending no conversation in use (task 6).
+- [x] An existing home moves to the seven with its role bindings and other packages intact, ending no conversation in use (task 6).
 - [ ] With the registry unreachable, the IDE opens, says what is missing and installs once the registry answers (tasks 2, 4 and 7).
 - [ ] This repository no longer requests `sublang/playbooks`, and another project's failure says to remove it (tasks 7 and 9).
 - [x] Hermetic suites use the stand-in registry and never contact the real one (task 3, kept by every later task).
@@ -105,7 +105,7 @@ The core, server, desktop and journey suites and the source-launch checks load `
   ```sh
   (cd packages/core
    files='artifacts|compile|compile-module-scope\.integration|config|environment\.integration|environments\.integration'
-   files="$files|environments-instances\.integration|migrate-environment\.integration|session|space-host\.integration"
+   files="$files|environments-instances\.integration|migrate-environment\.integration|playbook-replacement\.integration|session|space-host\.integration"
    files="$files|space-instance\.integration|store-removal\.integration"
    node scripts/run-tests.cjs "^($files)\.test\.js$")
   ```
@@ -238,3 +238,21 @@ On Node 25.8.0, with the final build and the guard loaded:
 - The server's integration tests and `scripts/smoke.test.mjs` passed all 16 tests.
 - The 24 journeys of `first-run`, `library`, `playbooks-surface`, `playbook-reset`, `dispatch`, `sidebar`, `publish`, `independent-registry`, `known-package`, `provides` and `playbook-creation` passed.
 - The changed live journeys were only type-checked and `scripts/install-smoke.mjs` only syntax-checked, because both need the real registry or a signed-in agent.
+
+### Task 6 results
+
+A home that requests `sublang/playbooks` beside a current lock now gets the seven before its next start admits clients, or at Update.
+They are resolved alone, side by side, and their files are in the store before `spex.yaml` and `spex.lock` are written together.
+Every other package keeps the release or commit its lock names, even one since yanked or whose Git no longer answers.
+A start waits ten seconds at most and writes nothing later.
+A replacement that fails changes neither file and is reported, unless either file was edited meanwhile. The installed package keeps running and so do its conversations.
+Without a current lock, the next resolution makes the same replacement.
+A conversation whose recorded module left with the old package is refused before its runtime opens, and its reader is directed to a new session.
+The case of `environments-23` that no repeated attempt makes this move is covered with task 7, which adds that attempt.
+
+On Node 25.8.0, with the final build and the guard loaded:
+
+- `npm run prepush` passed, and lint reported only the existing `core-service-41` warning.
+- In `packages/core`, `scripts/run-tests.cjs` passed all 152 tests of `artifacts`, `cli-continuation.integration`, `config-freshness.integration`, `environment.integration`, `environments.integration`, `environments-instances.integration`, `migrate-environment.integration`, `playbook-replacement.integration`, `registry.integration`, `session` and `space-host.integration`, and all 40 of `shutdown.integration` and `space-instance.integration`. The 10 cases of `core.integration` named for `core-service-77` or `-92` passed.
+- The server's integration tests and `scripts/smoke.test.mjs` passed all 16 tests.
+- The 15 journeys of `first-run`, `playbooks-surface`, `known-package`, `playbook-reset`, `dispatch` and `continue` passed.

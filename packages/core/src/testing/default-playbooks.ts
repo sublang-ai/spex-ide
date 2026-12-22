@@ -96,6 +96,18 @@ export async function publishDefaultPlaybooks(registry: StandinRegistry, form: D
   } finally { removeTree(scratch); }
 }
 
+/** Publish `sublang/playbooks` 1.0.0, the package that provided the
+ * seven before each was its own (environments-102). */
+export async function publishRetiredPlaybooks(registry: StandinRegistry): Promise<void> {
+  const scratch = mkdtempSync(join(tmpdir(), "spex-retired-playbooks-"));
+  try {
+    await publishRelease(registry.publisher("sublang"), await makeRelease(join(scratch, "playbooks"), {
+      format: 3, org: "sublang", name: "playbooks", version: "1.0.0", description: "The seven playbooks", license: "Apache-2.0",
+      main: DEFAULT_PLAYBOOK_IDS.map((id) => `playbooks/${id}`),
+    }, Object.assign({}, ...DEFAULT_PLAYBOOK_IDS.map((id) => filesOf(id, "fixture"))) as Record<string, string>));
+  } finally { removeTree(scratch); }
+}
+
 /** The `fetch` that finds a stand-in where the public registry is asked. */
 export const publicRegistryAt = (standin: string, inner: typeof fetch = fetch): typeof fetch => (input, init) => {
   const url = new URL(input instanceof Request ? input.url : input);
@@ -115,18 +127,21 @@ export async function startDefaultPlaybookRegistry(form: DefaultPlaybooks = "fix
 /** Install the seven in a home no core has opened yet, as a core that
  * reached the registry `registryFetch` finds leaves its global
  * environment; a home already holding one keeps it. */
-export async function installDefaultPlaybooks(dataDir: string, own: string, registryFetch: typeof fetch): Promise<void> {
+export const installDefaultPlaybooks = (dataDir: string, own: string, registryFetch: typeof fetch): Promise<void> =>
+  installGlobal(dataDir, own, stringify({ format: 2, registry: PUBLIC_REGISTRY_ORIGIN, packages: Object.fromEntries(DEFAULT_PLAYBOOK_IDS.map((id) => [`sublang/${id}`, { version: "^1.0.0" }])) }), registryFetch);
+
+/** The same for any requests to the public registry, `spex.yaml`'s text. */
+export async function installGlobal(dataDir: string, own: string, text: string, registryFetch: typeof fetch): Promise<void> {
   const folder = recordedOwnName(dataDir) ?? own;
   const root = join(dataDir, "workspace", folder, `${folder}-spex`);
   if (existsSync(join(root, "spex.yaml"))) return;
   mkdirSync(root, { recursive: true, mode: 0o700 });
-  const text = stringify({ format: 2, registry: PUBLIC_REGISTRY_ORIGIN, packages: Object.fromEntries(DEFAULT_PLAYBOOK_IDS.map((id) => [`sublang/${id}`, { version: "^1.0.0" }])) });
   const store = new ContentStore(dataDir);
   const cache = join(dataDir, "cache");
   const registry = new RegistryClient({ url: PUBLIC_REGISTRY_ORIGIN, fetch: registryFetch });
   const git = gitSource(cache);
-  const result = await resolve({ requests: parseRequests(text), requestsText: text, registry, pathRoot: root, git });
-  if (!result.ok) throw new Error(`the default playbooks do not resolve: ${JSON.stringify(result.conflicts)}`);
+  const result = await resolve({ requests: parseRequests(text), requestsText: text, registry, pathRoot: root, confined: true, git });
+  if (!result.ok) throw new Error(`the global requests do not resolve: ${JSON.stringify(result.conflicts)}`);
   writeFileSync(join(root, "spex.yaml"), text);
   await install({ root, lock: result.lock, lockVersion: null, store, cache, registry, git, pathRoot: root, requestsText: text, engine: installEngine() });
   await writeLock(join(root, "spex.lock"), result.lock, null);

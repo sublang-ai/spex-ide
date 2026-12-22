@@ -275,6 +275,9 @@ export interface CoreServiceOptions {
   userHome?: string | null;
   /** The registry's fetch (environments-12); a test seam. */
   registryFetch?: typeof fetch;
+  /** How long a start waits to replace `sublang/playbooks`
+   * (environments-102); ten seconds by default. A test seam. */
+  replacementWaitMs?: number;
   /** The stop's bounds (core-service-39, DR-134): from the stop's start
    * to SIGTERM unless every turn settles first, 10 s by default, and
    * from SIGTERM to SIGKILL, 5 s by default. A test seam. */
@@ -709,6 +712,7 @@ export class CoreService {
       deviceHome: this.home,
       ...(options.compileRuntime?.modulePaths ? { modulePaths: options.compileRuntime.modulePaths } : {}),
       ...(options.registryFetch ? { fetch: options.registryFetch } : {}),
+      ...(options.replacementWaitMs !== undefined ? { replacementWaitMs: options.replacementWaitMs } : {}),
       placedAt: (key) => this.space.instanceOriginOf(key),
       // Only the registry pair used by this request can be signed out
       // on its refusal, even at a shared Space origin (git-host-4, DR-168).
@@ -1330,10 +1334,11 @@ export class CoreService {
     // An apply a crash interrupted is repaired from its marker before the
     // clone reopens (space-31); a failure stands as a blocking issue.
     await service.space.repairAtStartup();
-    // The global environment is made and the store collected before any
-    // client is admitted; the config then composes from the environments as they stand installed
-    // (environments-11, environments-52, environments-9).
-    service.environments.prepare();
+    // The global environment is made, the store collected and a request
+    // for `sublang/playbooks` replaced before any client is admitted; the
+    // config then composes from the environments as they stand installed
+    // (environments-11, environments-52, environments-102, environments-9).
+    await service.environments.prepare();
     await service.reloadConfig();
     await service.store.initializeSessions();
     await service.syncForeignSessions();

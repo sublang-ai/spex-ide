@@ -107,6 +107,11 @@ msgstr "{cause} — 请修复全局环境文件或更新 Spex。"
 msgid "{cause} — Use spex migrate for format 2 package folders. Correct the requests, then run spex update."
 msgstr "{cause} — 格式 2 的规约包目录请用 spex migrate 迁移。修正规约包请求后，运行 spex update。"
 
+#. The retired package sublang/playbooks could not be replaced by the seven default playbooks yet; {cause} says why. Update is the control beside this message
+#: src/environments.ts
+msgid "{cause}. The installed sublang/playbooks keeps running until Spex next starts or you choose Update."
+msgstr "{cause}。已安装的 sublang/playbooks 会继续运行，直到 Spex 下次启动或你选择“更新”。"
+
 #. Refusal of Install: spex.lock no longer matches what it was written from, so nothing installs until Update; {changes} is the stale report, such as "spex.yaml changed"
 #: src/environments.ts
 msgid "{changes} — Update first"
@@ -771,6 +776,11 @@ msgstr "{registry} 返回了 {status} — 请稍后重试"
 #: src/registry.ts
 msgid "{registry} could not be reached — check the connection, then Retry"
 msgstr "无法连接 {registry} — 请检查网络连接，然后重试"
+
+#. A start of Spex waits only some seconds for the registry; {registry} is its display name
+#: src/environments.ts
+msgid "{registry} did not answer in time"
+msgstr "{registry} 未及时响应"
 
 #. The registry answered that it cannot serve now; {registry} is its display name, {status} the HTTP status it answered, such as 503
 #: src/environments.ts
@@ -2639,6 +2649,11 @@ msgstr "仍在同步：{projects} — 请先停止它们"
 msgid "Stopped while waiting for {host}"
 msgstr "在等待 {host} 时已停止"
 
+#. No version of the named packages goes without the retired package sublang/playbooks; {registry} is the registry's display name
+#: src/environments.ts
+msgid "sublang/playbooks, required by {packages}, is not at {registry} — remove or change {packages}"
+msgstr "{packages} 需要的 sublang/playbooks 不在 {registry} 上 — 请移除或更改 {packages}"
+
 #. Guidance where the folder a project's records move to is kept for the project {other}'s records
 #: src/space.ts
 msgid "Sync {other} first, then Retry."
@@ -2722,6 +2737,11 @@ msgstr "配置无效；请先在设置中修复，智能体才能作答"
 #: src/session.ts
 msgid "The core is stopping."
 msgstr "核心服务正在停止。"
+
+#. Why the retired package sublang/playbooks could not be replaced by the seven default playbooks: the named installed packages require it or conflict with them
+#: src/environments.ts
+msgid "The default playbooks do not fit beside {packages}"
+msgstr "默认规程无法与 {packages} 同时安装"
 
 #. Media transfer refusal
 #: src/media-transfers.ts

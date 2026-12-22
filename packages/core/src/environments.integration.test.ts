@@ -25,11 +25,11 @@ import { CoreError } from "./session.js";
 import type { Store } from "./store.js";
 import { defaultSpawner, ENGINE_LINKS_EXCLUDE, type LineSpawner } from "./compile.js";
 import { ARTIFACT_SCHEMAS, createModuleLoader, starterText, templatePath } from "./config.js";
-import { ContentStore, gitSource, install, installedPackages, INSTALL_RECORD, parseLock, parseRequests, publishRelease, readRelease, RegistryClient, requestsDigest, resolve as resolveRequests, serializeLock, sha256Hex, writeLock, type Lock, type RegistrySourceLock } from "@sublang/spex/environment";
+import { ContentStore, gitSource, install, installedPackages, INSTALL_RECORD, parseLock, parseRequests, publishRelease, readRelease, RegistryClient, requestsDigest, resolve as resolveRequests, serializeLock, sha256Hex, writeLock, type Lock, type RegistrySourceLock, PUBLIC_REGISTRY_ORIGIN } from "@sublang/spex/environment";
 import { fileVersion } from "@sublang/spex/files";
 import { fileCredentialStore } from "@sublang/spex/git-host";
 import type { Command, CommandResults, EnvironmentState, ServerMessage } from "./protocol.js";
-import { publicRegistryAt, publishDefaultPlaybooks, startCoreWithPlaybooks, startFreshCore } from "./testing/default-playbooks.js";
+import { installGlobal, publicRegistryAt, publishDefaultPlaybooks, startCoreWithPlaybooks, startFreshCore } from "./testing/default-playbooks.js";
 import { environmentsSettled } from "./testing/environments-settled.js";
 import { installedSpexBin } from "./testing/installed-spex.js";
 import { authoringScript } from "./testing/authoring.js";
@@ -579,7 +579,10 @@ test("environments-23, environments-60: a locked release the installer leaves ou
     "playbooks/code/code.playbook/code.registry.js": `export default { id: "code", command: "code", intent: "Code", artifactSchema: ${ARTIFACT_SCHEMAS.at(-1)}, requiredRoleIds: ["coder"], validateOptions: (value) => value ?? {}, createRuntime() {} };\n`,
   }));
   const dir = scratchDir("spex-env-left-out-");
-  const core = await startCore(dir, { hostUrl: registry.url, requests: ["acme/kit", "sublang/playbooks"] });
+  // The registry lacks the seven, so the start keeps the package it would replace.
+  const registryFetch = publicRegistryAt(registry.url);
+  await installGlobal(join(dir, "state"), OWN, stringifyYaml({ format: 2, registry: PUBLIC_REGISTRY_ORIGIN, packages: { "acme/kit": { version: "^1.0.0" }, "sublang/playbooks": { version: "^1.0.0" } } }), registryFetch);
+  const core = await startCore(dir, { hostUrl: registry.url, extra: { registryFetch } });
   t.after(() => core.stop());
   const own = `${OWN}/${OWN}-spex`;
   const lockFile = join(clonePath(core.dataDir, own), "spex.lock");
