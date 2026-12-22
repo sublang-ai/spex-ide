@@ -214,7 +214,7 @@ describe("playbook-library-94: each heading and its rows", () => {
   });
 
   test.each([
-    ["requests", "spex.yaml format 1 or select requires review — Use spex migrate for format 2 package folders. Correct the requests, then run spex update."],
+    ["requests", "spex.yaml: format 1 requires review; set format: 2; run an explicit update (through the IDE for its global environment) — Use spex migrate for format 2 package folders. Correct the requests, then run spex update."],
     ["lock", "spex.lock format 1 requires reviewed format 2 requests — Check the project requests, then run spex update."],
   ])("a project's earlier-format refusal for %s retains its CLI guidance and offers no global reset", async (_input, refusal) => {
     environments[PROJECT_ID] = {

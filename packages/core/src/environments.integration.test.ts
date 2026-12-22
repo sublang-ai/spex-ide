@@ -403,7 +403,7 @@ test("environments-23: an offline home launches its built-ins and automatically 
   assert.equal(refusedGlobal.resetAvailable, true);
   assert.equal((await core.client.expectOk("config.get", {})).status, "valid");
   await core.client.expectOk("config.edit", { op: { kind: "captain.set", patch: { model: "claude-other" } } });
-  const globalRefusal = await core.client.expectError("session.create", { projectId: project.id }, "invalid_config", /spex.yaml format 1/);
+  const globalRefusal = await core.client.expectError("session.create", { projectId: project.id }, "invalid_config", /spex.yaml: format 1 requires review/);
   assert.match(globalRefusal, /Reset to built-in playbooks/);
   assert.match(globalRefusal, /Playbooks/);
   await assertRefusedList("own", globalRefusal);
@@ -474,9 +474,9 @@ test("playbook-library-130, environments-62: reset accepts only earlier global i
   for (const [requests, lock, cause, remedy] of [
     ["format: 3\npackages: {}\n", olderLock, /newer Spex.*format 3/, /update Spex/],
     [selected, "format: 3\npackages: {}\n", /select/, /update Spex/],
-    ["format: 2\npackages: []\n", olderLock, /packages.*mapping/, /fix the file/],
+    ["format: 2\npackages: []\n", olderLock, /packages must list requests by name/, /fix the file/],
     [current, "format: 2\npackages: []\n", /spex.lock cannot be read/, /remove it, then Update/],
-    [selected, olderLock, /select/, null],
+    [selected, olderLock, /spex.yaml: select requires review/, null],
     [current, olderLock, /spex.lock.*format 1/, null],
   ] as const) {
     writeFileSync(requestsPath, requests);
@@ -508,8 +508,8 @@ test("playbook-library-130, environments-62: reset accepts only earlier global i
 
   const projectInputs = pair(project.path);
   for (const [requests, lock, cause, migrate] of [
-    ["format: 1\npackages: {}\n", projectInputs[1]!, /spex.yaml format 1 or select requires review/, true],
-    [selected, projectInputs[1]!, /spex.yaml format 1 or select requires review/, true],
+    ["format: 1\npackages: {}\n", projectInputs[1]!, /spex.yaml: format 1 requires review/, true],
+    [selected, projectInputs[1]!, /spex.yaml: select requires review/, true],
     [projectInputs[0]!, olderLock, /spex.lock.*format 1/, false],
   ] as const) {
     writeFileSync(join(project.path, "spex.yaml"), requests);

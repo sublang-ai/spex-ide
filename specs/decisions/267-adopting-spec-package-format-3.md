@@ -33,4 +33,4 @@ Compatible homes retain normal built-in upgrades [[environments-11](../packages/
 
 ## References
 
-[1]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0-beta.4/specs/packages/environments.md#environments-80 "Spex environments-80"
+[1]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-80 "Spex environments-80"

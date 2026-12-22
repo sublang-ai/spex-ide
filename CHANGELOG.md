@@ -337,7 +337,7 @@ source; run source with `npm ci` and `npm start` (desktop) or
 
 ### Changed
 
-- The app now uses Spex CLI `8.0.0-beta.4` and authors playbooks in package format 3. For an older global environment, choose **Reset to built-in playbooks** in Playbooks. This replaces every global package request and the lock with the shipped playbooks. Projects show the CLI refusal and guidance for `spex migrate` or `spex update`. Older authoring packages also need `spex migrate` before editing.
+- The app now uses Spex CLI `8.0.0` and authors playbooks in package format 3. For an older global environment, choose **Reset to built-in playbooks** in Playbooks. This replaces every global package request and the lock with the shipped playbooks. Projects show the CLI refusal and guidance for `spex migrate` or `spex update`. Older authoring packages also need `spex migrate` before editing.
 
 - **Breaking** — The IDE now ships Playbook 21.0.0 and its built-ins with Cligent 0.41.0 and slc 0.25.0. Before upgrading, restore interrupted turns, answer pending questions and finish or end parked runs on Playbook 20. [Stop all writers, back up the home and upgrade together](docs/storage.md#coordinated-writer-upgrades). Start a new conversation on 21 if any enabled definition changed, even if you never ran it. Configurations using `gemini` or `kimi` need Claude Code, Codex or OpenCode. The IDE leaves those files unchanged. `/dev` now defaults to pull-request delivery when a remote exists unless you request local work. Ending the run leaves requested auto-merge in place.
 

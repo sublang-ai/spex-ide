@@ -5,10 +5,11 @@
 
 ## Status
 
-Planned on `adopt-spex-8-and-explain-format-1-home` (2026-12-22).
+In progress on `adopt-spex-8-and-explain-format-1-home` (2026-12-22).
 The branch started at `d98b49a9`.
 The decision in `b7a38bf6` and its review fixes through `7e27c141` are in scope.
-Tasks 1 and 2 are not started.
+Task 1 is complete.
+Task 2 is not started.
 
 ## Intent
 
@@ -17,7 +18,7 @@ Implement [DR-255](../decisions/255-two-repositories-spex-and-spex-ide.md) and [
 
 ## Deliverables
 
-- [ ] Task 1 has every pin, locked entry, name and spec reference of the app at `@sublang/spex` 8.0.0, with current behavior kept where the library changed.
+- [x] Task 1 has every pin, locked entry, name and spec reference of the app at `@sublang/spex` 8.0.0, with current behavior kept where the library changed.
 - [ ] Task 2 gives the plain explanation on Playbooks and on every other surface, with a way to Playbooks, in English and Simplified Chinese.
 - [ ] After implementation, one independently reviewed pull request merges on green into `sublang-ai/spex-ide` → `main`.
 
@@ -34,6 +35,7 @@ Keep the affected spec items and tests in sync in that commit and record results
    - Report no placement for a spec the library calls `pending`, which keeps the protocol and interface as they are [[environments-14](../packages/environments.md#environments-14)].
    - Keep naming `spex.yaml` in the refusal of an earlier project's requests, whose cause no longer names the file [[playbook-library-92](../packages/playbook-library.md#playbook-library-92)].
    - Move test expectations that quote the library's earlier wording.
+   - Result: of the cited library items, those that changed between the two tags still support the app's text, so no app item needed a new requirement.
 2. **Explain the reset where its effect shows.**
    - Phrase the explanation once in the core and give it as the session refusal, the global environment's error and the valid global config state's `globalReset` [[environments-9](../packages/environments.md#environments-9)] [[environments-14](../packages/environments.md#environments-14)].
    - Show the band with “Open Playbooks” on every surface but Playbooks [[playbook-library-132](../packages/playbook-library.md#playbook-library-132)].

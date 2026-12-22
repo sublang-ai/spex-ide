@@ -263,8 +263,10 @@ const shownName = (key: string): string => splitKey(key).name.replace(/-spex$/, 
 const listed = (items: readonly string[]): string =>
   items.join(i18n._({ id: "; ", comment: "Separates reasons listed in one message" }));
 
-/** A file's issues as one cause, in the library's own words. */
+/** A file's issues as one cause, in the library's own words. Only the
+ * message of an earlier requests refusal names its file. */
 function issuesCause(error: RequestsError | LockError): string {
+  if (error instanceof LegacyRequestsError) return error.message;
   return listed(error.issues.map((issue) => issue.message));
 }
 
@@ -2259,7 +2261,8 @@ export class EnvironmentManager {
         provided: true,
       }));
       const entries = publicEntries(name, resolution.main, requests?.packages[name]?.alias);
-      const spec = resolution.main.includes("spec") ? specs.get(name) : undefined;
+      const provided = resolution.main.includes("spec") ? specs.get(name) : undefined;
+      const spec = provided && specPlacementOf(provided);
       const builtin = name === BUILTIN_PACKAGE_NAME && isRegistrySource(source);
       packages.push({
         name,
@@ -2275,7 +2278,7 @@ export class EnvironmentManager {
         exports: entries.map(({ exportedName, id }) => ({ name: exportedName, artifact: id })),
         installed,
         missingPath: missing && pathSource ? source.path : null,
-        ...(spec ? { placement: { spec: specPlacementOf(spec) } } : {}),
+        ...(spec ? { placement: { spec } } : {}),
       });
     }
     const requestMap: Record<string, EnvironmentRequestSummary> = {};
@@ -2321,12 +2324,15 @@ export class EnvironmentManager {
 }
 
 /** A provided spec's placement as `environment.get` carries it
- * (environments-14, environments-41). The library's states are the
- * protocol's four, so each is carried as it is; a state the library
- * adds fails to compile here until it is mapped to one of them. */
-function specPlacementOf(placement: SpecPlacement): NonNullable<NonNullable<EnvironmentPackage["placement"]>["spec"]> {
+ * (environments-14, environments-41), or none for a copy that awaits an
+ * install. The library's other states are the protocol's four, so each
+ * is carried as it is; a state the library adds fails to compile here
+ * until it is mapped to one of them. */
+function specPlacementOf(placement: SpecPlacement): NonNullable<EnvironmentPackage["placement"]>["spec"] {
+  const { state } = placement;
+  if (state === "pending") return undefined;
   return {
-    state: placement.state,
+    state,
     path: placement.path,
     waiting: placement.waiting.map(({ name, count }) => ({ name, count })),
     ...(placement.waitingVersion !== undefined ? { waitingVersion: placement.waitingVersion } : {}),

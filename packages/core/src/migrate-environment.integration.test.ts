@@ -243,7 +243,7 @@ test("environments-51, storage-25, storage-24: a home whose project clones hold 
   const assertIncompatible = async (): Promise<void> => {
     for (const entry of incompatible) {
       const state = await environmentOf(home, entry.key, (value) => value.error !== null);
-      assert.match(state.error!, entry.input === "requests" ? /spex\.yaml format 1/ : /spex\.lock.*format 1/);
+      assert.match(state.error!, entry.input === "requests" ? /spex\.yaml: format 1/ : /spex\.lock.*format 1/);
       assert.deepEqual(state.packages, [], "refused inputs infer no installed packages");
       assert.deepEqual(FILES.map((file) => readFileSync(join(entry.folder, file))), [Buffer.from(entry.files.requests), Buffer.from(entry.files.lock)], "the earlier pair moves byte-for-byte, with no Space added");
       for (const file of FILES) assert.equal(existsSync(join(entry.clone, file)), false, `the earlier ${entry.input} clone holds no ${file}`);
