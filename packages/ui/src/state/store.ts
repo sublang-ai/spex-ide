@@ -2569,7 +2569,7 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
         if (staged) get().clearStagedIntent(sessionId);
       };
       if (session?.live !== false && (session?.turnActive ?? view?.turnActive)) {
-        throw new Error(i18n._("Captain is working. Wait for the turn to finish."));
+        throw new Error(i18n._("Wait for the current turn to finish."));
       }
       try {
         // The runtime is held only for a turn (DR-051): a message to a

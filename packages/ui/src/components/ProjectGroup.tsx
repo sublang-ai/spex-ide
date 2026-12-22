@@ -37,6 +37,7 @@ import {
   type AttentionKind,
 } from "../state/dashboard.js";
 import { i18n } from "../i18n.js";
+import { turnWork } from "../lib/turn-work.js";
 import { stateLabel, type StatusTone } from "../lib/labels.js";
 import { parkedFailure } from "../lib/machine-frames.js";
 import { absoluteTitle, relativeAge } from "../lib/time.js";
@@ -99,30 +100,19 @@ export function queueOf(
   );
 }
 
-/** What a session is doing, in the one status vocabulary
- * (dashboard-28, dashboard-50, DR-010 §2): the label the Now band
- * shows and the raw state it speaks for, with activity supplied by
- * the caller — a live turn with no leaf state says "working" while a
- * player runs and "deciding" while the Captain has the floor, and a
- * settled session with a run parked in its failure state reads that
- * run's own state rather than the last one reported (run-view-59,
- * DR-061). */
-export function sessionStatus(
-  view: SessionView | undefined,
-  turnActive: boolean | undefined,
-): { text: string; tone: StatusTone; state?: string } {
-  return stateLabel(view?.fsmState, {
-    pendingQuestion: view?.pendingQuestion !== undefined,
-    parkedFailure: parkedFailure(view?.frames ?? [])?.active ?? undefined,
-    turnActive,
-    playersRunning: runningPlayer(view) !== undefined,
-  });
-}
-
-/** The player holding the floor, when one runs: the Running band
- * names it beside the state (dashboard-50). */
-export function runningPlayer(view: SessionView | undefined): string | undefined {
-  return Object.values(view?.players ?? {}).find((player) => player.running)?.id;
+/** Now and Running use the thread's call evidence. A parked failure
+ * still answers for its leaf after settlement (dashboard-28/50). */
+export function sessionStatus(view: SessionView | undefined, session: SessionInfo) {
+  const work = turnWork(view, session);
+  return {
+    ...stateLabel(view?.fsmState, {
+      pendingQuestion: view?.pendingQuestion !== undefined,
+      parkedFailure: parkedFailure(view?.frames ?? [])?.active ?? undefined,
+      turnActive: session.turnActive ?? view?.turnActive,
+      captainCalling: work?.captainCalling,
+    }),
+    player: work?.traces[0]?.playerId ?? work?.prompts[0]?.playerId,
+  };
 }
 
 /** When the session's turn in flight began — the first line it drew,
@@ -793,7 +783,7 @@ function NowBand({
         tone: "amber" as const,
         state: session.recovery.state,
       }
-    : sessionStatus(view, turnActive);
+    : sessionStatus(view, session);
   // The open intent this lane serves: the newest open dispatch into
   // the session owns the conversation (dashboard-28/33).
   const served = intents

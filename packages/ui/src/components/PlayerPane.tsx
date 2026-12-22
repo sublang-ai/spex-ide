@@ -13,6 +13,7 @@ import { absoluteTitle, clockTime, duration } from "../lib/time.js";
 import { currentLocale, i18n } from "../i18n.js";
 import { mediaOrigin } from "../lib/media.js";
 import { inputBlocks, outputBlock } from "../lib/tool-body.js";
+import { latestCall } from "../lib/turn-work.js";
 import { useClock } from "../lib/useClock.js";
 import { FAST_MODE_MARK } from "./AgentChip.js";
 import { AgentChipButton, useAgentReading, reportedPhrase } from "./AgentSettings.js";
@@ -68,33 +69,6 @@ const SUBJECT_KEYS = [
   "prompt",
   "description",
 ] as const;
-
-/** What the call acts on, in one line: a collapsed card that says only
- * "Bash" leaves the reader guessing at every step of a run. */
-/** The call a lane is on, or was last on: its latest prompt names the
- * role it served and when it opened (run-view-7). */
-export function latestCall(
-  view: PlayerView,
-): { role?: string; at: number } | undefined {
-  for (let i = view.segments.length - 1; i >= 0; i -= 1) {
-    const segment = view.segments[i];
-    if (segment.kind === "prompt") {
-      return { at: segment.at, ...(segment.role ? { role: segment.role } : {}) };
-    }
-  }
-  return undefined;
-}
-
-/** The seq of the open call's prompt: every tool card after it with
- * no result yet is still at work (run-view-4). */
-function openCallSeq(view: PlayerView): number | undefined {
-  if (!view.running) return undefined;
-  for (let i = view.segments.length - 1; i >= 0; i -= 1) {
-    const segment = view.segments[i];
-    if (segment.kind === "prompt") return segment.seq;
-  }
-  return undefined;
-}
 
 function pendingTool(segment: TranscriptSegment, openSeq: number | undefined): boolean {
   return openSeq !== undefined && segment.kind === "tool" &&
@@ -648,7 +622,7 @@ export function PlayerPane({
   }
 
   const segments = view.segments.slice(-windowSize);
-  const openSeq = openCallSeq(view);
+  const openSeq = view.running ? call?.seq : undefined;
   // The lane's frame wears its status (run-view-186): running while its
   // call is open, failed where its last call failed.
   const lastResult = [...view.segments].reverse().find((segment) => segment.kind === "result");

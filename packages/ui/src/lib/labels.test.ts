@@ -48,7 +48,7 @@ describe("stateLabel", () => {
       stateLabel("hub", {
         parkedFailure: "failed",
         turnActive: true,
-        playersRunning: true,
+        captainCalling: false,
       }),
     ).toEqual({ text: "running", tone: "emerald", state: "hub" });
     // A question outranks the failure, and the tooltip follows the
@@ -88,20 +88,20 @@ describe("stateLabel", () => {
   });
 
   test("a live turn with no leaf state is deciding or running, never idle", () => {
-    expect(stateLabel(undefined, { turnActive: true })).toEqual({
+    expect(stateLabel(undefined, { turnActive: true, captainCalling: true })).toEqual({
       text: "deciding",
       tone: "emerald",
     });
-    expect(stateLabel("hub", { turnActive: true, playersRunning: true })).toEqual({
+    expect(stateLabel("hub", { turnActive: true, captainCalling: false })).toEqual({
       text: "running",
       tone: "emerald",
       state: "hub",
     });
-    expect(stateLabel("idle", { turnActive: true, playersRunning: false }).text).toBe(
-      "deciding",
+    expect(stateLabel("idle", { turnActive: true }).text).toBe(
+      "running",
     );
     // A real leaf state keeps its own words.
-    expect(stateLabel("coding", { turnActive: true, playersRunning: true }).text).toBe(
+    expect(stateLabel("coding", { turnActive: true, captainCalling: false }).text).toBe(
       "coding",
     );
   });

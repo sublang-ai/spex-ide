@@ -521,11 +521,48 @@ const TURN_ONLY_STARTED = [
 ];
 
 describe("RUN-37: the thread stays alive while a turn runs", () => {
-  test("a working indicator shows when the captain is silent", () => {
-    renderRun(TURN_ONLY_STARTED);
-    expect(screen.getByTestId("working-indicator").textContent).toContain(
-      "Captain is thinking…",
-    );
+  test("without a confirmed call the turn waits, even with an old Captain summary", () => {
+    renderRun(TURN_ONLY_STARTED, false, {
+      ...SESSION, turnActivity: { turnId: 8, captainCalling: true, since: 1 },
+    });
+    expect(screen.getByTestId("working-indicator").textContent).toContain("Waiting for an update…");
+    expect(screen.getByTestId("state-chip").textContent).toBe("running");
+  });
+
+  test("an abort clears an unfinished prompt while the host settles", () => {
+    renderRun([
+      ...TURN_ONE.slice(0, 5),
+      { seq: 6, record: { type: "turn_aborted", turnId: 1, timestamp: Date.now(), reason: "Stopped" } as TmuxPlayRecord },
+    ], false, { ...SESSION, turnActive: true });
+    expect(screen.queryByTestId("working-indicator")).toBeNull();
+    expect(screen.queryByTestId("player-running")).toBeNull();
+  });
+
+  test("an untraced player and its role stay visible beside another player's trace", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(121_000);
+    try {
+      renderRun([
+        ...TURN_ONLY_STARTED,
+        { seq: 2, record: { type: "captain_telemetry", timestamp: 1_000, turnId: 9,
+          topic: "playbook.trace", payload: { type: "player.call.started", playbookId: "code",
+            sessionId: "child", callId: "one", payload: { stateId: "firstPhase",
+              playerId: "dev.coder", roleId: "coder" } } } },
+        { seq: 3, role: "analyst", record: { type: "player_prompt", timestamp: 61_000,
+          turnId: 9, playerId: "dev.reviewer", prompt: "Read the plan" } },
+      ] as typeof FULL_RUN, false, {
+        ...SESSION, turnActivity: { turnId: 9, captainCalling: true, since: 1_000 },
+      });
+      const indicator = screen.getByTestId("working-indicator");
+      expect(indicator.textContent).toContain("analyst · reviewer running · 1m");
+      expect(screen.getByTestId("dispatch-chip-dev.coder").textContent).toContain("2m");
+      expect(screen.getByTestId("state-chip").textContent).toBe("running");
+      act(() => vi.advanceTimersByTime(1_000));
+      expect(indicator.textContent).toContain("analyst · reviewer running · 1m 1s");
+      expect(screen.getByTestId("player-working").textContent).toContain("1m 1s");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("a running player is named with the span since its call, ticking", () => {
@@ -664,7 +701,8 @@ describe("run-view-143/144: cumulative active time stays with its agent", () => 
       renderRun(
         TURN_ONLY_STARTED,
         false,
-        timedSession({ captain: 3_840_000 }),
+        { ...timedSession({ captain: 3_840_000 }), live: true, endedAt: null,
+          turnActivity: { turnId: 9, captainCalling: true, since: 1 } },
       );
       expect(screen.getByTestId("working-indicator").textContent)
         .toContain("Captain is thinking…");
@@ -2351,11 +2389,11 @@ describe("run-view-8/38: the composer says what a send does mid-turn", () => {
     // sentence rides the tooltip ahead of the keys.
     const send = screen.getByRole("button", { name: "Send" });
     expect(send.title).toBe(
-      "Captain is working…",
+      "Working…",
     );
     expect(
       screen.getByTestId("boss-composer").getAttribute("placeholder"),
-    ).toBe("Captain is working…");
+    ).toBe("Working…");
     expect(screen.getByTestId("queue-indicator").textContent).toContain(
       "sends when this turn ends",
     );
@@ -3045,8 +3083,8 @@ describe("run-view-110: explicit uncertain-turn recovery", () => {
         record: { type: "turn_finished", turnId: 1, timestamp: 1 } as TmuxPlayRecord }));
       expect(command).not.toHaveBeenCalled();
       expect(useAppStore.getState().views.s1.turnActive).toBe(true);
-      expect(screen.getByTestId("working-indicator")).toBeTruthy();
-      expect(screen.getByRole("button", { name: "Send" })).toBeTruthy();
+      expect(screen.queryByTestId("working-indicator")).toBeNull();
+      expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
       act(() => deliverServerMessageForTests({ type: "session.state", session: { ...SESSION, live: false, recovery: { state: "uncertain", input: "saved", discardable: true } } }));
       expect(command).not.toHaveBeenCalled();
       expect(useAppStore.getState().composers.s1.queued).toHaveLength(1);
@@ -4963,7 +5001,9 @@ describe("Captain conversation between turns", () => {
       views: { s1: initialSessionView(PLAYERS) },
       composers: { s1: { queued: [], draft: "Do not lose this" } }, stagedIntents: {} });
     try {
-      await expect(useAppStore.getState().submitBossText("s1", "Do not lose this")).rejects.toBeDefined();
+      const attempt = useAppStore.getState().submitBossText("s1", "Do not lose this");
+      if (kind === "known") await expect(attempt).rejects.toThrow("Wait for the current turn to finish.");
+      else await expect(attempt).rejects.toBeDefined();
       expect(useAppStore.getState().composers.s1).toEqual({ queued: [], draft: "Do not lose this" });
       expect(command).toHaveBeenCalledTimes(kind === "known" ? 0 : 1);
     } finally { setClientForTests(undefined); }

@@ -1429,13 +1429,13 @@ Where a turn routes to a playbook that calls a child, when the integration suite
 - three minutes after routing finishes with no frame yet, the thread reads “Waiting for an update…” with `3m` elapsed and the chip reads “running” [[run-view-37](#run-view-37)] [[run-view-59](#run-view-59)];
 - before the first player call, the thread names the child playbook and step beside “Waiting for an update…” and shows `6m 24s` from step entry even after a reconnect [[run-view-37](#run-view-37)] [[run-view-145](#run-view-145)];
 - the first player call replaces the wait, two parallel calls show both players, and an hour of silence after one finishes leaves only the other player and its ticking span until it finishes [[run-view-37](#run-view-37)] [[run-view-145](#run-view-145)];
-- the indicator disappears at turn end [[run-view-37](#run-view-37)].
+- the indicator disappears at finish or abort even during settlement, and a stopped session's calls and step do not appear as work on a later turn [[run-view-37](#run-view-37)] [[run-view-8](#run-view-8)].
 
 #### run-view-53
 
 While a fixture turn is active, the test suite shall verify the working indicator and composer in the run view:
 
-- an untraced player prompt puts the player and its distinct role in the thread with the same ticking span as the pane header [[run-view-37](#run-view-37)] [[run-view-7](#run-view-7)];
+- an untraced player prompt puts the player and its distinct role in the thread with the same ticking span as the pane header, even beside another player's traced call with its own start time [[run-view-37](#run-view-37)] [[run-view-7](#run-view-7)];
 - the disabled composer’s placeholder and Send tooltip read “Working…” [[run-view-8](#run-view-8)] [[run-view-106](#run-view-106)];
 - queued entries render in full with their pending caption [[run-view-38](#run-view-38)] inside a frame kept at its end beside the fixed composer box [[run-view-106](#run-view-106)];
 - the composer keeps the supplied draft, allows edits after settlement and reports them to the store [[run-view-39](#run-view-39)] [[run-view-8](#run-view-8)];

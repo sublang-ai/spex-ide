@@ -217,6 +217,9 @@ export interface SessionView {
   calledPlayers: string[];
   turnActive: boolean;
   currentTurnId: number | null;
+  /** Latest visible wait boundary. Null once the turn has ended,
+   * even while the host still holds it for settlement. */
+  waitSince?: number | null;
   /** True while a history replay is loading after (re)subscription. */
   loading?: boolean;
   /** A failed backfill is separate from a refused session command. */
@@ -699,9 +702,16 @@ function traceCallLines(
     if (call.playerId) openDelegation(view, call.playerId, call.role, contextSeq, turnId, at, call.key);
     return;
   }
+  if (call.finishedAt === at && view.waitSince !== null) view.waitSince = at;
   if (call.status === "returned" || call.status === "aborted") {
     view.captain.push({ kind: "return", text: call.playerId ?? call.stateId, callKey: call.key, turnId, at });
   }
+}
+
+function closeCalls(view: SessionView): void {
+  view.captainDraft = "";
+  for (const lane of Object.values(view.players)) lane.running = false;
+  closeTurn(view.stepCalls);
 }
 
 export function applyRecord(
@@ -733,9 +743,12 @@ export function applyRecord(
       break;
     }
     case "turn_started": {
+      // A truncated earlier turn may have no terminal record.
+      if (view.waitSince != null) closeCalls(view);
       view.turnActive = true;
       const turn = r.turn as { id: number; prompt: string; attachments?: readonly MediaAsset[] };
       view.currentTurnId = turn.id;
+      view.waitSince = r.timestamp;
       // A restore's report starts the interrupted turn again under its
       // own id and message (run-view-110): the message was sent once,
       // so where the lost attempt already drew it, it is not drawn again.
@@ -752,14 +765,12 @@ export function applyRecord(
       });
       break;
     }
-    case "turn_finished": {
-      view.turnActive = false;
-      closeTurn(view.stepCalls);
-      break;
-    }
+    case "turn_finished":
     case "turn_aborted": {
       view.turnActive = false;
-      closeTurn(view.stepCalls);
+      view.waitSince = null;
+      closeCalls(view);
+      if (r.type === "turn_finished") break;
       // The Boss's stop is said by this line: the runtime's error that
       // carried the same reason just before it is no failure of its own
       // (run-view-186).
@@ -822,6 +833,7 @@ export function applyRecord(
     }
     case "player_finished": {
       const target = player(view, String(r.playerId));
+      if (target.running && view.waitSince !== null) view.waitSince = r.timestamp;
       target.running = false;
       const result = r.result as {
         status: "ok" | "aborted" | "error";
@@ -996,8 +1008,7 @@ export function applyRecord(
         const fold = foldRestored(view.frames, runs, r.timestamp, view.settledRuns);
         // The call the process died in no longer runs: no lane reads as
         // working on it (run-view-74, run-view-7).
-        for (const lane of Object.values(view.players)) lane.running = false;
-        closeTurn(view.stepCalls);
+        closeCalls(view);
         const graphs = typeof r.contextSeq === "number" ? view.contexts[r.contextSeq] : undefined;
         const execution = recordedExecution(view, r.contextSeq);
         const bind = (frame: MachineFrame): void => {

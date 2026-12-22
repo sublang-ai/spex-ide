@@ -20,6 +20,8 @@ export interface MachineTransition {
 }
 
 export interface MachineFrame {
+  /** Most recent turn in which the run reported its position. */
+  turnId?: number;
   /** The trace's own session identity — the frame key. */
   traceSessionId: string;
   /** Frozen definition from this run's recorded context; null means observed only. */
@@ -574,6 +576,7 @@ export function foldTrace(
 
   const withFrame = (frame: MachineFrame): FrameFoldState => {
     const next = [...open];
+    if (turnId !== null && frame.turnId !== turnId) frame = { ...frame, turnId };
     if (index >= 0) next[index] = frame;
     else {
       next.push(frame);

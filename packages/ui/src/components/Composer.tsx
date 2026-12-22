@@ -324,7 +324,7 @@ export function Composer({
   const placeholder = !connected
     ? i18n._("Connecting…")
     : view.turnActive
-      ? i18n._("Captain is working…")
+      ? i18n._("Working…")
       : awaiting
         ? replyPlaceholder(view.pendingQuestionPlayer)
         : i18n._("Message the Captain…");
@@ -568,7 +568,7 @@ export function Composer({
                   !connected
                     ? i18n._("Not connected")
                     : view.turnActive
-                      ? i18n._("Captain is working…")
+                      ? i18n._("Working…")
                       : sendKeys()
                 }
               >

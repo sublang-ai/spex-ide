@@ -911,6 +911,7 @@ export function RunView({
           }`}
         >
           <CaptainPane
+            session={session}
             view={activityView}
             activeMs={session.agentActiveMs?.[CAPTAIN_AGENT_ID]}
             machineGraphs={machineGraphs}

@@ -9,11 +9,11 @@
 // the cases a recording cannot pose.
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
 import { RunView } from "./RunView.js";
 import { applyRecords, initialSessionView, type SessionView } from "../state/reducer.js";
-import { setClientForTests, useAppStore } from "../state/store.js";
+import { deliverServerMessageForTests, setClientForTests, useAppStore } from "../state/store.js";
 import { activateLanguage } from "../i18n.js";
 import type { SessionInfo, TmuxPlayRecord } from "@sublang/spex-core/protocol";
 import type { FixtureEntry } from "../fixtures/sample-run.js";
@@ -227,6 +227,171 @@ describe("run-view-190: the same run in Chinese", () => {
     expect(within(coder).getAllByTestId(/^call-label-/).map((label) => label.textContent))
       .toEqual(["decide › 写方案", "decide › 合并方案", "code › 实现", "code › 实现 IR 任务"]);
   });
+});
+
+test("run-view-214: a new turn inherits neither the interrupted calls nor their step", () => {
+  const both = seqOf(RUN, (record) => record.type === "player_prompt" && record.playerId === "dev.reviewer");
+  const entries = upTo(RUN, both);
+  const stopped = mount(entries, { live: false, turnActive: false });
+  expect(screen.queryByTestId("dispatch-strip")).toBeNull();
+  expect(screen.queryByTestId("working-indicator")).toBeNull();
+  stopped.unmount();
+
+  mount([...entries, { seq: both + 1, record: { type: "turn_started", turnId: 2,
+    turn: { id: 2, prompt: "What happened?" }, timestamp: Date.now() } as TmuxPlayRecord }],
+    { turnActive: true });
+  expect(screen.queryByTestId("dispatch-strip")).toBeNull();
+  expect(screen.queryByTestId("player-running")).toBeNull();
+  expect(screen.getByTestId("working-indicator").textContent).toMatch(/^Waiting for an update…/u);
+});
+
+test("run-view-214: routing, a child wait across reconnect, and silent parallel calls keep their own clocks", async () => {
+  const previous = useAppStore.getState();
+  const history: Entry[] = [];
+  let session: SessionInfo = { ...SESSION, turnActive: true };
+  const subscribe = vi.fn(async () => {});
+  const command = vi.fn(async (type: string, input?: { afterSeq?: number }) =>
+    type === "history.get"
+      ? { records: history.filter((entry) => entry.seq > (input?.afterSeq ?? 0)) }
+      : {},
+  );
+  setClientForTests({ command, subscribe } as never);
+  useAppStore.setState({
+    sessions: [session], views: { s1: initialSessionView(PLAYERS) },
+    composers: { s1: { queued: [] } }, activeSessionId: "s1", connection: "open",
+    collapsedLanes: {}, configState: undefined, ledger: undefined, stagedIntents: {}, specTrees: {},
+  });
+
+  function ConnectedRun() {
+    const session = useAppStore((state) => state.sessions.find(({ id }) => id === "s1")!);
+    const view = useAppStore((state) => state.views.s1);
+    const connected = useAppStore((state) => state.connection === "open");
+    return view ? <RunView session={session} view={view} composer={{ queued: [] }} connected={connected}
+      onSubmit={async () => {}} onAbort={() => {}} onRemoveQueued={() => {}} onDismissError={() => {}} /> : null;
+  }
+
+  // Preserve the real /dev -> /decide trace, bindings and parallel state;
+  // stretch only its recorded timestamps to pose the reported handoffs.
+  function deliver(sourceSeq: number, timestamp: number) {
+    const source = RUN.find((entry) => entry.seq === sourceSeq)!;
+    const original = source.record;
+    const record = original.type === "captain_telemetry" && original.topic === "playbook.trace"
+      ? { ...original, timestamp, payload: { ...original.payload as object, timestamp } }
+      : { ...original, timestamp };
+    const entry = { ...source, seq: history.length + 1, record };
+    history.push(entry);
+    act(() => deliverServerMessageForTests({ type: "record", channel: "session", sessionId: "s1", ...entry }));
+  }
+  function summary(turnActivity: SessionInfo["turnActivity"], turnActive = true) {
+    session = { ...session, turnActive, turnActivity };
+    act(() => deliverServerMessageForTests({ type: "session.state", session }));
+  }
+  function clock(timestamp: number) {
+    act(() => { vi.setSystemTime(timestamp - 1_000); vi.advanceTimersByTime(1_000); });
+  }
+  async function reconnect() {
+    await act(async () => {
+      useAppStore.setState({ connection: "closed" });
+      await useAppStore.getState().loadPastSession("s1", true);
+      useAppStore.setState({ connection: "open" });
+      deliverServerMessageForTests({ type: "session.state", session });
+    });
+  }
+  const waiting = () => screen.getByTestId("working-indicator").textContent!;
+  const chips = () => screen.queryAllByTestId(/^dispatch-chip-/);
+  const routingFinished = t0 + 10_000;
+  const stepEntered = t0 + 210_000;
+  const firstCall = stepEntered + 385_000;
+  vi.useFakeTimers();
+  vi.setSystemTime(t0);
+  const rendered = render(<ConnectedRun />);
+  try {
+    deliver(1, t0);
+    deliver(6, t0);
+    // The routing prompt and finish are hidden: only the core's summary
+    // confirms Captain work and establishes the following gap's boundary.
+    summary({ turnId: 1, captainCalling: true, since: t0 });
+    expect(waiting()).toContain("Captain is thinking");
+    expect(screen.getByTestId("state-chip").textContent).toBe("deciding");
+    clock(routingFinished);
+    summary({ turnId: 1, captainCalling: false, since: routingFinished });
+    clock(routingFinished + 180_000);
+    expect(waiting()).toContain("Waiting for an update");
+    expect(waiting()).toMatch(/\b3m\b/u);
+    expect(screen.queryAllByTestId(/^machine-card-/)).toHaveLength(0);
+    expect(screen.getByTestId("state-chip").textContent).toBe("running");
+
+    for (const entry of RUN.filter(({ seq }) => seq >= 12 && seq <= 57)) {
+      deliver(entry.seq, entry.seq < 52 ? t0 + 200_000 + entry.seq * 10 : stepEntered);
+    }
+    summary({ turnId: 1, captainCalling: false, since: t0 + 200_290 });
+    clock(stepEntered + 383_000);
+    expect(waiting()).toContain("/decide");
+    expect(waiting()).toContain("independent proposals");
+    expect(waiting()).toContain("6m 23s");
+    // Reconnect through the same subscription/history fold used by the
+    // client; replay must keep the step entry rather than restart its wait.
+    await reconnect();
+    expect(subscribe).toHaveBeenCalledWith({ kind: "session", sessionId: "s1" });
+    expect(command).toHaveBeenCalledWith("history.get", { sessionId: "s1", afterSeq: 0 });
+    clock(stepEntered + 384_000);
+    expect(waiting()).toContain("/decide");
+    expect(waiting()).toContain("independent proposals");
+    expect(waiting()).toContain("Waiting for an update");
+    expect(waiting()).toContain("6m 24s");
+
+    clock(firstCall);
+    deliver(58, firstCall);
+    expect(screen.queryByTestId("working-indicator")).toBeNull();
+    expect(chips()).toHaveLength(1);
+    deliver(60, firstCall + 1_000);
+    summary({ turnId: 1, captainCalling: false, since: firstCall + 1_000 });
+    clock(firstCall + 2_000);
+    expect(screen.queryByTestId("working-indicator")).toBeNull();
+    expect(chips()).toHaveLength(1);
+    expect(chips()[0].textContent).toContain("coder");
+    expect(chips()[0].textContent).toContain("Propose a design");
+    expect(chips()[0].textContent).toContain("2s");
+    deliver(59, firstCall + 2_000);
+    deliver(61, firstCall + 3_000);
+    summary({ turnId: 1, captainCalling: false, since: firstCall + 3_000 });
+    clock(firstCall + 4_000);
+    expect(chips()).toHaveLength(2);
+    expect(chips().map((chip) => chip.dataset.testid)).toEqual(["dispatch-chip-dev.coder", "dispatch-chip-dev.reviewer"]);
+    expect(chips()[0].textContent).toContain("4s");
+    expect(chips()[1].textContent).toContain("Propose a design");
+    expect(chips()[1].textContent).toContain("2s");
+    deliver(65, firstCall + 4_000);
+    deliver(66, firstCall + 4_000);
+    summary({ turnId: 1, captainCalling: false, since: firstCall + 4_000 });
+    clock(firstCall + 3_604_000);
+    expect(chips()).toHaveLength(1);
+    expect(chips()[0].dataset.testid).toBe("dispatch-chip-dev.reviewer");
+    expect(chips()[0].textContent).toContain("1h");
+    expect(screen.queryByTestId("working-indicator")).toBeNull();
+    await reconnect();
+    expect(chips()).toHaveLength(1);
+    expect(chips()[0].dataset.testid).toBe("dispatch-chip-dev.reviewer");
+    expect(chips()[0].textContent).toContain("1h");
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(chips()[0].textContent).toContain("1h 1m");
+    deliver(68, Date.now());
+    deliver(69, Date.now());
+    summary({ turnId: 1, captainCalling: false, since: Date.now() });
+    expect(chips()).toHaveLength(0);
+    expect(waiting()).toContain("Waiting for an update");
+    deliver(263, Date.now());
+    summary(undefined); // Runtime still held for settlement, but the turn ended.
+    expect(screen.queryByTestId("working-indicator")).toBeNull();
+    expect(screen.queryByTestId("dispatch-strip")).toBeNull();
+    summary(undefined, false);
+    expect(screen.queryByTestId("working-indicator")).toBeNull();
+  } finally {
+    rendered.unmount();
+    vi.useRealTimers();
+    setClientForTests(undefined);
+    useAppStore.setState(previous, true);
+  }
 });
 
 describe("run-view-191: a Boss abort reads aborted, and only where it landed", () => {

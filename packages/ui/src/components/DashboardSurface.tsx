@@ -35,7 +35,6 @@ import {
   ProjectGroup,
   TONE_CHIP,
   queueOf,
-  runningPlayer,
   sessionStatus,
   sessionWorkTitle,
   turnStartedAt,
@@ -481,8 +480,8 @@ function RunningRow({
   onOpen: () => void;
 }) {
   const view = useAppStore((state) => state.views[session.id]);
-  const status = sessionStatus(view, session.turnActive ?? view?.turnActive);
-  const player = runningPlayer(view);
+  const status = sessionStatus(view, session);
+  const player = status.player;
   const startedAt = turnStartedAt(view);
   // The Now band's rule: the turn that opened the work the session is
   // doing, never an answer to its run's question (dashboard-50, DR-119).

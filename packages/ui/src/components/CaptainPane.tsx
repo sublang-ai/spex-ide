@@ -18,7 +18,9 @@ import { currentLocale, i18n } from "../i18n.js";
 import { mediaOrigin } from "../lib/media.js";
 import { useClock } from "../lib/useClock.js";
 import { useStickToBottom, jumpPillClasses } from "../lib/useStickToBottom.js";
-import { latestCall } from "./PlayerPane.js";
+import { turnWork } from "../lib/turn-work.js";
+import { stepName } from "../lib/step-words.js";
+import { AgentMark } from "./AgentMark.js";
 import { StoredMedia } from "./StoredMedia.js";
 import { Markdown } from "./Markdown.js";
 import { MachineCard } from "./MachineCard.js";
@@ -32,7 +34,7 @@ import { SourceChip } from "./DeliveryCard.js";
 import type { StepCallState } from "../lib/step-calls.js";
 import { DispatchLine, DispatchStrip, ReturnLine } from "./CallLines.js";
 import type { MachineCardProps } from "./MachineCard.js";
-import type { IntentSource, MachineGraph } from "@sublang/spex-core/protocol";
+import type { IntentSource, MachineGraph, SessionInfo } from "@sublang/spex-core/protocol";
 
 /** A node the thread hosts after a given line — the run view anchors
  * an intent's delivery card at its final turn's end (run-view-87). */
@@ -417,8 +419,19 @@ const STATE_TONE_CLASSES: Record<string, string> = {
     "bg-neutral-100 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400",
 };
 
+function waitLabel(frame: SessionView["frames"][number] | undefined, elapsed?: number): string {
+  if (elapsed === undefined) return i18n._("Waiting for an update…");
+  const span = duration(elapsed);
+  if (!frame) return i18n._("Waiting for an update… · {span}", { span });
+  const place = frame.active
+    ? i18n._("/{playbook} › {step}", { playbook: frame.playbookId, step: stepName(frame.playbookId, frame.active) })
+    : `/${frame.playbookId}`;
+  return i18n._("{place} · Waiting for an update… · {span}", { place, span });
+}
+
 export function CaptainPane({
   view,
+  session,
   machineGraphs,
   bossSources,
   extras,
@@ -439,6 +452,7 @@ export function CaptainPane({
   card,
 }: {
   view: SessionView;
+  session?: SessionInfo;
   /** How a player id reads over the session's roster (run-view-177). */
   names?: (id: string) => string;
   /** A delegation or return line, or a working chip, brings its
@@ -536,27 +550,8 @@ export function CaptainPane({
     };
   }
 
-  // Who is at work, and since when (DR-010 §5): the running lanes'
-  // latest calls, named by the role each serves, the span since the
-  // earliest open call ticking so a minutes-long call never reads as
-  // a hang.
-  const working = Object.values(view.players)
-    .filter((playerView) => playerView.running)
-    .map((playerView) => ({
-      who: latestCall(playerView)?.role ?? playerView.id,
-      at: latestCall(playerView)?.at,
-    }));
-  const anyPlayerRunning = working.length > 0;
-  // The traced calls at work, one chip each (run-view-183).
-  const openCalls = view.stepCalls.calls.filter((call) => call.status === "running");
-  const since = working
-    .map((entry) => entry.at)
-    .filter((at): at is number => at !== undefined)
-    .reduce<number | undefined>(
-      (earliest, at) => (earliest === undefined ? at : Math.min(earliest, at)),
-      undefined,
-    );
-  const now = useClock((anyPlayerRunning && since !== undefined) || openCalls.length > 0);
+  const work = turnWork(view, session);
+  const now = useClock(!!work && !view.captainDraft && !work.captainCalling);
   const status = stateLabel(view.fsmState, {
     pendingQuestion: view.pendingQuestion !== undefined,
     // The leaf answers for the leaf (DR-061): the reported state is
@@ -568,9 +563,7 @@ export function CaptainPane({
       return frame ? card?.aborted?.(frame) ?? false : false;
     })(),
     turnActive: view.turnActive,
-    playersRunning: Object.values(view.players).some(
-      (playerView) => playerView.running,
-    ),
+    captainCalling: work?.captainCalling,
   });
   // The live call tree's roots: a frame with no caller the pane knows
   // (run-view-63/78).
@@ -737,22 +730,34 @@ export function CaptainPane({
                   <Markdown text={view.captainDraft} links="web-only" />
                 </div>
               </div>
-            ) : view.turnActive && openCalls.length > 0 ? (
-              // Who is at work on which step, each chip a way to its
-              // lane (run-view-183, DR-010 §3).
-              <DispatchStrip
-                calls={openCalls}
-                names={names ?? ((id) => id)}
-                now={now}
-                onShow={(call) => call.playerId && onShowLane?.(call.playerId, call.key)}
-              />
-            ) : view.turnActive ? (
-              // Life sign while agents work and the Captain is silent
-              // (DR-010 §3): the thread is never inert mid-turn.
-              <div
-                className="flex justify-start"
-                data-testid="working-indicator"
-              >
+            ) : work && (work.traces.length || work.prompts.length) ? (
+              <>
+                {work.traces.length > 0 && (
+                  <DispatchStrip
+                    calls={work.traces}
+                    names={names ?? ((id) => id)}
+                    now={now}
+                    onShow={(call) => call.playerId && onShowLane?.(call.playerId, call.key)}
+                  />
+                )}
+                {work.prompts.map(({ playerId, prompt }) => {
+                  const name = names?.(playerId) ?? playerId;
+                  const who = prompt?.role && prompt.role !== name
+                    ? i18n._("{role} · {player}", { role: prompt.role, player: name })
+                    : name;
+                  return (
+                    <div key={playerId} data-testid="working-indicator" title={playerId}
+                      className="flex items-center gap-1.5 text-xs text-neutral-500 dark:text-neutral-400">
+                      <AgentMark player={name} size="sm" />
+                      {prompt
+                        ? i18n._("{who} running · {span}", { who, span: duration(now - prompt.at) })
+                        : i18n._("{who} running…", { who })}
+                    </div>
+                  );
+                })}
+              </>
+            ) : work ? (
+              <div className="flex justify-start" data-testid="working-indicator">
                 <div className="flex items-center gap-2 rounded-2xl rounded-bl-md bg-neutral-100 px-3 py-2 dark:bg-neutral-800">
                   <span className="flex gap-1">
                     <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-neutral-400 [animation-delay:0ms]" />
@@ -760,25 +765,9 @@ export function CaptainPane({
                     <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-neutral-400 [animation-delay:300ms]" />
                   </span>
                   <span className="text-xs text-neutral-500 dark:text-neutral-400">
-                    {anyPlayerRunning
-                      ? since !== undefined
-                        ? i18n._({
-                            id: "{who} running · {span}",
-                            values: {
-                              who: working.map((entry) => entry.who).join(", "),
-                              span: duration(now - since),
-                            },
-                            comment:
-                              "who is at work and how long the open call has run",
-                          })
-                        : i18n._({
-                            id: "{who} running…",
-                            values: {
-                              who: working.map((entry) => entry.who).join(", "),
-                            },
-                            comment: "who is at work, with no span to report yet",
-                          })
-                      : i18n._("Captain is thinking…")}
+                    {work.captainCalling
+                      ? i18n._("Captain is thinking…")
+                      : waitLabel(work.frame, work.since === undefined ? undefined : now - work.since)}
                   </span>
                 </div>
               </div>

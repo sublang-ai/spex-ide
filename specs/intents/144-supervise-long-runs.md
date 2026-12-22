@@ -8,7 +8,7 @@
 Planned on `fix-long-run-supervision` (2026-12-21).
 The branch started at `0f5e3877`.
 The decisions in `f1044b7e` and their review fixes through `17ac7857` are in scope.
-Tasks 1–3 complete. Task 4, independent review of the full change and delivery are pending.
+Tasks 1–4 complete. Independent review of the full change and delivery are pending.
 
 ## Intent
 
@@ -21,7 +21,7 @@ If a remaining fix needs another decision or belongs upstream, report it and del
 - [x] Task 1 keeps earlier sessions continuable on their original player adapters while new sessions use the new selection.
 - [x] Task 2 explains the difference without blocking work and shows the settings each player will use.
 - [x] Task 3 establishes the live call evidence and investigates both reported delays, recording measured findings, any IDE fix and any upstream dependency.
-- [ ] Task 4 shows active players, confirmed Captain work and timed waits, and verifies the complete change.
+- [x] Task 4 shows active players, confirmed Captain work and timed waits, and verifies the complete change.
 - [ ] After implementation, one independently reviewed pull request merges on green into `sublang-ai/spex-ide` → `main`.
 
 ## Tasks
@@ -72,8 +72,8 @@ Leave full suites to CI.
   ```sh
   npm test -w packages/ui -- src/components/run-view.test.tsx \
     src/components/step-calls.test.tsx src/lib/labels.test.ts src/state/reducer.test.ts \
-    src/components/model-options.test.tsx \
-    -t 'RUN-(19|20|21|37|38)|run-view-(8/38|133|138|143|152|190|213|214)|stateLabel|a Claude conversation|role and conversation|an inherited On'
+    src/components/model-options.test.tsx src/components/dashboard-surface.test.tsx \
+    -t 'RUN-(19|20|21|22|37|38|39|40)|run-view-(8/38|133|138|143|152|190|191|194|213|214)|stateLabel|a Claude conversation|role and conversation|an inherited On|summary activity|a live turn with nothing to answer|holds queued messages through|stored mid-turn history|Captain conversation between turns|recorded position stands the run'
   ```
 
   Confirm the new cases ran, including the notice, an untraced prompt, nested parallel calls and an hour of silence with one player still working.
@@ -138,7 +138,32 @@ No checkpoint overlapped either interval. Playbook reported the child call start
 Neither the three-minute nor the six-minute, 24-second delay reproduced.
 Repository preparation took the largest measured share of the child handoff here. The timings establish no IDE bottleneck and do not explain the reported delays.
 No performance change was justified. Identifying the operation in a slow run may require Playbook or Cligent timing from that run.
-Task 4 can show the elapsed wait and last confirmed step without guessing the cause.
+
+### Task 4 results
+
+The thread used to name the Captain whenever it saw no open player. It also hid untraced prompts whenever a traced call was open.
+The thread and dashboard now use the same evidence, matching each traced call to its prompt once and showing other running players separately.
+The Captain needs a confirmed call. Otherwise the thread shows the current step when known and times the wait. The busy composer says “Working…”.
+
+The controlled clock and recorded dev → decide run showed a three-minute routing wait and a six-minute, 24-second child wait across a history reload.
+Both parallel players appeared, then the reviewer alone kept ticking through an hour of silence and a second reload.
+An untraced player retained its own role and clock alongside a traced call. Finish, abort and loss of liveness cleared the reading.
+The fixtures reproduce the display conditions. They do not establish which operation delayed the reported run.
+
+With the same isolated Node 22.24.0 installation, all 32 focused core tests and 97 focused UI tests passed.
+This includes the adapter change with a question pending across restart, distinct defaults after clearing an override, retained refusals, the notice and the new session's provider.
+The core build, prepush, spec lint and merge-base whitespace check passed.
+Lint retained the existing `core-service-41` warning and Vite warned about chunks over 500 kB.
+
+The final real-shell runs below use the task 3 fixture and timing procedure, in milliseconds.
+Neither delay reproduced. Checkpoints again fell outside the intervals. The child call started 6 and 5 ms before its prompt respectively.
+
+| Replay bytes | Interval | Elapsed | IDE records | Playbook replay | Playbook repository | Unattributed |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 184,557 | Routing to engagement | 10 | 1.16 | 7.16 | 0 | 1.68 |
+| 184,557 | Child entry to prompt | 408 | 6.44 | 65.95 | 228.11 | 107.50 |
+| 2,313,215 | Routing to engagement | 16 | 1.69 | 11.40 | 0 | 2.91 |
+| 2,313,215 | Child entry to prompt | 415 | 5.45 | 65.90 | 235.52 | 108.13 |
 
 ### Delivery after implementation
 

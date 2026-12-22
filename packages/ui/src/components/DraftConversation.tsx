@@ -40,7 +40,8 @@ import { Icon } from "./Icon.js";
 import { Markdown } from "./Markdown.js";
 import { MediaOwnerProvider } from "./StoredMedia.js";
 import { draftMediaOwner } from "../lib/drafts.js";
-import { Segment, latestCall } from "./PlayerPane.js";
+import { Segment } from "./PlayerPane.js";
+import { latestCall } from "../lib/turn-work.js";
 import { RunningMark } from "./RunningMark.js";
 import { withCode } from "./PlaybookCard.js";
 
