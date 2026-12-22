@@ -1,0 +1,145 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai> -->
+
+# IR-145: Playbooks from the Registry
+
+## Status
+
+Planned on `rsi/base-registry-playbooks` (2026-12-22), which started at `d98b49a9`.
+The decision in `f63adbad` and its review fixes through `4d44f594` are in scope.
+Tasks 1–9 are open.
+Work stays local: no push, pull request or release until the seven packages are published.
+No issue is related.
+
+## Intent
+
+Install BRANCH, CODE, DECIDE, DEV, INSPECT, PR and REVIEW from the registry as the ordinary packages `sublang/<id>`, and remove the shipped `sublang/playbooks`, under [DR-270](../decisions/270-playbooks-come-from-the-registry.md).
+Take the simplest route, delete rather than add, and add nothing beyond the request.
+Leave Captain and every dependency version as they are.
+
+## Deliverables
+
+- [ ] A new home requests the seven and installs them from the registry. They are then listed, updated, removed and added again as any package is (tasks 5 and 8).
+- [ ] The build neither stages nor ships `sublang/playbooks`, the code that existed only for it is gone, and no playbook is installed from `@sublang/playbook` (tasks 5 and 8).
+- [ ] The seven run once installed, under one compatibility rule for every module (tasks 1 and 5).
+- [ ] An existing home moves to the seven with its role bindings and other packages intact (task 6).
+- [ ] With the registry unreachable, the IDE opens, says what is missing and installs once the registry answers (tasks 2, 4 and 7).
+- [ ] Hermetic suites use the stand-in registry and never contact the real one (task 3, kept by every later task).
+
+## Tasks
+
+Each task is one commit that builds and passes the tests it reaches.
+It carries its tests, its English and Simplified Chinese catalog entries, any spec correction the work proves necessary, and its results below.
+
+1. **Use one compatibility rule.**
+   Delete `spexRegistryContract` from the loader and from the entry Spex writes around slc's output, with the exemption for shipped modules.
+   Refuse an unsupported artifact schema with the typed fault and its new guidance before the generic entry check, which now rejects it without guidance [[playbook-library-33](../packages/playbook-library.md#playbook-library-33)] [[playbook-library-14](../packages/playbook-library.md#playbook-library-14)] [[playbook-library-91](../packages/playbook-library.md#playbook-library-91)].
+   This comes first because the current rule refuses the new packages.
+2. **Report resolution and installation failures separately.**
+   Keep each until its own kind of operation succeeds [[environments-14](../packages/environments.md#environments-14)].
+   Show both above the rows, with Update beside a failed resolution [[playbook-library-92](../packages/playbook-library.md#playbook-library-92)] [[playbook-library-94](../packages/playbook-library.md#playbook-library-94)] [[playbook-library-122](../packages/playbook-library.md#playbook-library-122)].
+   Settle in the spec that a resolution failure also ends when a synced lock already answers the current requests, since nothing is then left to resolve here.
+3. **Serve the test suites' playbooks from a stand-in.**
+   Add one test-support helper that publishes the seven names as fixture packages, or packs the real seven from the installed Playbook for the suites [DR-270](../decisions/270-playbooks-come-from-the-registry.md) names.
+   Find the real files through Playbook's `<id>/registry` exports, whose names outlast its file layout.
+   Move the core, server, desktop and journey harnesses onto it while the seed still stands. Homes that only need playbooks to exist have them installed before the core starts, and child processes get no route to the public registry.
+4. **Admit clients before installing.**
+   Collect the store, admit clients, then resolve and install every environment side by side [[environments-52](../packages/environments.md#environments-52)] [[environments-60](../packages/environments.md#environments-60)] [[environments-53](../packages/environments.md#environments-53)].
+   Stopping the core ends a request the registry is holding, because the client sets no time limit and shutdown is bounded [[server-shell-12](../packages/server-shell.md#server-shell-12)].
+5. **Request the seven and delete the seed.**
+   A new home and a reset use one list of requests [[environments-11](../packages/environments.md#environments-11)] [[playbook-library-129](../packages/playbook-library.md#playbook-library-129)] [[playbook-library-130](../packages/playbook-library.md#playbook-library-130)].
+   Delete the staging script and its build steps, the shipped package's offline serving, upgrades and catalog command, and their tests. Remove the ignored `packages/core/assets/builtins/` from the checkout too, since the core's package carries `assets/`.
+   Recognize an untouched new home by its requests alone, before and after it resolves a lock [[space-59](../packages/space.md#space-59)] [[space-83](../packages/space.md#space-83)].
+   Cover the fresh-home and removal cases of [[environments-23](../packages/environments.md#environments-23)], [[playbook-library-37](../packages/playbook-library.md#playbook-library-37)] and [[playbook-library-44](../packages/playbook-library.md#playbook-library-44)] for all seven, and move the affected journeys [[playbook-library-41](../packages/playbook-library.md#playbook-library-41)] [[playbook-library-123](../packages/playbook-library.md#playbook-library-123)] [[run-view-193](../packages/run-view.md#run-view-193)].
+6. **Move an existing home.**
+   Replace a registry request for `sublang/playbooks` in one resolution that writes both files or neither [[environments-99](../packages/environments.md#environments-99)].
+   Trigger it at start, after a sync and when the reader's act resolves the environment.
+   A session start or a read does not trigger it, so a slow registry holds up no home whose installed release still runs. State that exclusion in [[environments-60](../packages/environments.md#environments-60)].
+   Refuse to continue a conversation whose recorded module the move removed, before its runtime opens, and direct the reader to a new session [[core-service-92](../packages/core-service.md#core-service-92)] [[core-service-77](../packages/core-service.md#core-service-77)].
+   Cover the move cases of [[environments-23](../packages/environments.md#environments-23)].
+7. **Say what is missing and keep trying.**
+   Repeat an unreachable attempt every 30 seconds [[environments-101](../packages/environments.md#environments-101)].
+   Refuse a session by naming the running installation or its failure [[core-service-2](../packages/core-service.md#core-service-2)].
+   Keep the seeded role entries of packages not installed yet from reading as invalid with a Remove act, and state that case in [[playbook-library-2](../packages/playbook-library.md#playbook-library-2)].
+   Cover the unreachable, held and missing-package cases of [[environments-23](../packages/environments.md#environments-23)] and the journey [[playbook-library-132](../packages/playbook-library.md#playbook-library-132)].
+8. **Show the seven as ordinary packages.**
+   Remove the built-in source, label and "Update to" control from the protocol and interface [[playbook-library-1](../packages/playbook-library.md#playbook-library-1)] [[playbook-library-29](../packages/playbook-library.md#playbook-library-29)] [[playbook-library-92](../packages/playbook-library.md#playbook-library-92)].
+   Rename the reset to “Reset to default playbooks” there and in the core's refusals [[playbook-library-122](../packages/playbook-library.md#playbook-library-122)] [[environments-9](../packages/environments.md#environments-9)] [[environments-62](../packages/environments.md#environments-62)].
+   Give the `/review` hint by package name [[playbook-library-89](../packages/playbook-library.md#playbook-library-89)] [[playbook-library-90](../packages/playbook-library.md#playbook-library-90)].
+   Add the intent and outcome words of `sublang/branch` 1.0.0, which differ from Playbook 21.0.0's, beside the existing ones [[localization-4](../packages/localization.md#localization-4)] [[localization-9](../packages/localization.md#localization-9)].
+   Read them from `reference/branch/` on the playbook repository's `reference-spec-packages` branch.
+9. **Align the guides and smokes, then verify everything.**
+   Correct the guides, storage notes and unreleased changelog entries that describe shipped or offline playbooks.
+   Make the fresh-install and live smokes and the inspection acceptance wait for the installed playbooks [[release-20](../packages/release.md#release-20)] [[release-22](../packages/release.md#release-22)].
+   Run all of Verification on the final implementation and check each deliverable.
+
+## Verification
+
+Use Node 22.19 or later with the locked dependencies and a matching `better-sqlite3` build.
+During a task run the checks it reaches, and in task 9 run all of them on the inputs of the final commit.
+Leave the full suites to CI.
+Run the commands from the repository root in one shell, after this setup, which refuses and logs any request to the real registry:
+
+```sh
+base=$(git merge-base origin/main HEAD)
+guard=$(mktemp -d)
+export REGISTRY_LOG="$guard/requests.log"
+cat > "$guard/no-registry.mjs" <<'EOF'
+import { appendFileSync } from "node:fs";
+const real = globalThis.fetch;
+globalThis.fetch = async (input, init) => {
+  const url = String(input?.url ?? input);
+  if (url.startsWith("https://spex.sublang.ai")) {
+    appendFileSync(process.env.REGISTRY_LOG, `${process.argv[1]} ${url}\n`);
+    throw new TypeError("fetch failed");
+  }
+  return real(input, init);
+};
+EOF
+```
+
+- **Specs and build:** `npm exec --offline -- spex lint`, `git diff --check "$base"` and `npm run prepush`, which also checks types and catalogs.
+  Lint reports 0 errors and only the existing `core-service-41` warning.
+- **Core:** run every changed test file and every file using changed test support.
+
+  ```sh
+  (cd packages/core
+   support=$(git diff --name-only "$base" -- src/testing | sed 's|.*/||; s|\.ts$||' | paste -sd '|' -)
+   files=$({ git diff --name-only --diff-filter=d "$base" -- 'src/*.test.ts'
+             grep -lE "testing/($support)\.js" src/*.test.ts; } | sed 's|.*/||; s|\.ts$||' | sort -u | paste -sd '|' -)
+   NODE_OPTIONS="--import=$guard/no-registry.mjs" node scripts/run-tests.cjs "^($files)\.js$")
+  ```
+
+  Confirm that every case of `environments-23`, `space-83`, `core-service-77`, `playbook-library-91` and `playbook-library-130` ran.
+  `space-lfs` needs `git-lfs`. Without it, record the same failure at `$base` and leave that file to CI.
+- **Interface:** `npm test -w packages/ui`.
+- **Shells:** `NODE_OPTIONS="--import=$guard/no-registry.mjs" npm test -w apps/server`, the same for `apps/desktop`, and the same guard on `node --test scripts/source-launch.integration.test.mjs scripts/smoke.test.mjs`.
+  The desktop suite downloads Electron's binary where it is missing.
+- **Journeys:** with Playwright's Chromium installed, run these and any other journey file the work adds or changes, `playbook-library-132`'s included:
+
+  ```sh
+  NODE_OPTIONS="--import=$guard/no-registry.mjs" npm run e2e -- tests/first-run.spec.ts \
+    tests/library.spec.ts tests/playbooks-surface.spec.ts tests/playbook-reset.spec.ts \
+    tests/dispatch.spec.ts tests/fit.spec.ts tests/sidebar.spec.ts tests/publish.spec.ts \
+    tests/media-inspect.spec.ts tests/independent-registry.spec.ts tests/known-package.spec.ts \
+    tests/provides.spec.ts tests/playbook-creation.spec.ts tests/personal-space.spec.ts tests/space-fit.spec.ts
+  ```
+
+- **No real registry:** after all of the above, `test ! -s "$REGISTRY_LOG"` passes.
+- **Nothing left of the seed:** `test ! -e packages/core/assets/builtins` passes after the build, and this prints nothing:
+
+  ```sh
+  git grep -nE 'spexRegistryContract|REGISTRY_CONTRACT|stage-builtins|assets/builtins|builtinPackage|library\.builtins|builtinUpdate|eset to built-in' -- \
+    . ':!specs/intents' ':!docs/releases'
+  ```
+
+  Read `git grep -n 'sublang/playbooks'` and confirm that every match serves the move, tells its history or is a project's own request, as this repository's `spex.yaml` is.
+- **Dependencies unchanged:** `git diff "$base" -- package-lock.json '*package.json'` shows only the core's two script edits.
+
+## After Publication
+
+These belong to the app release, not to a task above.
+
+- Confirm that the published 1.0.0 packages load and run on the installed Playbook. Fixture packages and Playbook 21.0.0's own copies cannot show this.
+- Compare their intents with the interface catalogs.
+- Run the smokes, which need the real registry.
