@@ -194,14 +194,14 @@ Where the app is packaged, the packaged app shall ship its complete `node_module
 
 #### app-shell-14
 
-When a valid tag matching `app-v*` is pushed, the app release workflow shall create a GitHub release for that tag carrying prepared release notes [[release-5](release.md#release-5)], the run-from-source instructions and both native desktop downloads ([DR-184](../decisions/184-native-desktop-tag-packages.md)):
+When a release is dispatched on `main` with a valid tag matching `app-v*` [[release-19](release.md#release-19)], the app release workflow shall create that tag and a GitHub release for it carrying prepared release notes [[release-5](release.md#release-5)], the run-from-source instructions and both native desktop downloads ([DR-184](../decisions/184-native-desktop-tag-packages.md)):
 
-- the workflow requires successful full app validation of the exact tagged tree [[release-18](release.md#release-18)], prepares both shells and their lockfile entries from the tag before installation [[release-16](release.md#release-16)], and verifies native metadata and archived app versions before creating the release;
+- the workflow requires successful full app validation of the dispatched commit [[release-18](release.md#release-18)], prepares both shells and their lockfile entries from the tag before installation [[release-16](release.md#release-16)], and verifies native metadata and archived app versions before creating the tag and the release [[release-63](release.md#release-63)];
 - the release names Node.js 22.19 or later and, from a checkout of its tag, `node scripts/release-version.mjs prepare --tag=<tag>` followed by `npm ci`, `npm start` for the desktop, and `npm run start:server` for the server shell as the way to run it;
 - the desktop package names its Electron version exactly, never as a range: the local packager (`npm run package -w apps/desktop`, electron-builder [[3]]) downloads the platform binaries of one release and refuses a range outright;
 - the downloads are a macOS Apple Silicon DMG and a Windows x64 per-user NSIS installer ([DR-184](../decisions/184-native-desktop-tag-packages.md)), named with version, platform and architecture, with SHA-256 checksums and notes identifying signed and notarized macOS downloads and unsigned Windows downloads ([DR-219](../decisions/219-developer-id-macos-downloads.md));
-- native runners build both downloads with the shipped physical dependency tree [[app-shell-13](#app-shell-13)], and the workflow publishes only after both packaging jobs succeed [[release-37](release.md#release-37)];
-- the workflow does not publish to npm and does not run for CLI tags, keeping the release channels disjoint [[release-19](release.md#release-19)].
+- native runners build both downloads with the shipped physical dependency tree [[app-shell-13](#app-shell-13)], and the workflow publishes only after both packaging jobs succeed [[release-39](release.md#release-39)];
+- the workflow does not publish to npm and accepts no CLI tag, keeping the release channels disjoint [[release-19](release.md#release-19)].
 
 ### App Data
 
@@ -347,7 +347,7 @@ When the signing integration suite drives the distribution command with recorded
 
 #### app-shell-36
 
-When the app release workflow's notes assembly runs over an isolated tagged checkout with no version bump or changelog section, the test suite shall assert successful automatic notes, the root manifest's Node.js floor, version preparation before source installation, both versioned native downloads and checksums, and accurate Mac/Windows signing status [[app-shell-14](#app-shell-14)].
+When the app release workflow's notes assembly runs over an isolated checkout with no tag, version bump or changelog section, the test suite shall assert successful automatic notes, the root manifest's Node.js floor, version preparation before source installation, both versioned native downloads and checksums, and accurate Mac/Windows signing status [[app-shell-14](#app-shell-14)].
 
 ## References
 
