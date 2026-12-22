@@ -278,6 +278,9 @@ export interface CoreServiceOptions {
   /** How long a start waits to replace `sublang/playbooks`
    * (environments-102); ten seconds by default. A test seam. */
   replacementWaitMs?: number;
+  /** How long until an attempt that reached no registry is repeated
+   * (environments-101); 30 seconds by default. A test seam. */
+  registryRepeatMs?: number;
   /** The stop's bounds (core-service-39, DR-134): from the stop's start
    * to SIGTERM unless every turn settles first, 10 s by default, and
    * from SIGTERM to SIGKILL, 5 s by default. A test seam. */
@@ -713,6 +716,7 @@ export class CoreService {
       ...(options.compileRuntime?.modulePaths ? { modulePaths: options.compileRuntime.modulePaths } : {}),
       ...(options.registryFetch ? { fetch: options.registryFetch } : {}),
       ...(options.replacementWaitMs !== undefined ? { replacementWaitMs: options.replacementWaitMs } : {}),
+      ...(options.registryRepeatMs !== undefined ? { repeatMs: options.registryRepeatMs } : {}),
       placedAt: (key) => this.space.instanceOriginOf(key),
       // Only the registry pair used by this request can be signed out
       // on its refusal, even at a shared Space origin (git-host-4, DR-168).
@@ -727,7 +731,7 @@ export class CoreService {
               if (!(await client.signOutRefused(pair))) throw new CredentialChanged();
             },
           };
-        } catch (error) { throw new Error(relayHostError(error, this.registry.name(origin))); }
+        } catch (error) { throw new Error(relayHostError(error, this.registry.name(origin)), { cause: error }); }
       },
       // The instance a publish goes to, named by its display name as last
       // read, else its host name (environments-10, playbook-library-93).
@@ -2742,6 +2746,9 @@ export class CoreService {
           catch { throw changedMeanwhile(join(this.store.dir, "home.yaml")); }
         };
         assertCurrent();
+        // Nothing to add where the global packages are yet to be installed.
+        const uninstalled = composed.playbooks.length === 0 ? this.environments.uninstalledCause() : null;
+        if (uninstalled !== null) throw new CoreError("invalid_config", uninstalled);
         return this.sessions.createSession(project, composed, assertCurrent);
       }
       case "session.dispose":
@@ -3947,8 +3954,10 @@ export class CoreService {
         const composed = await compose();
         const aside = composed.standsAside.find((standing) => standing.playbook === id);
         if (!aside) return;
+        const awaited = (): boolean => [this.store.home.own(), ...(config === "project" && project ? [project.key] : [])].some((key) => this.environments.awaits(key, id));
         if (refusal && aside.package === undefined) refused.push({ config, playbook: id, reason: refusal });
-        else invalid.push({ config, playbook: id, reason: aside.reason });
+        // One an installation still to come may place is neither.
+        else if (aside.package !== undefined || !awaited()) invalid.push({ config, playbook: id, reason: aside.reason });
       } catch (error) {
         invalid.push({ config, playbook: id, reason: reason(error) });
       }

@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// The seven default playbooks taking the place of `sublang/playbooks` in
-// an existing home (environments-99, environments-102, DR-271), through
-// real cores against a stand-in for the public registry.
+// The seven default playbooks reaching a home from a registry that may
+// not answer (environments-101) and taking the place of
+// `sublang/playbooks` in an existing one (environments-99,
+// environments-102, DR-271), through real cores against a stand-in for
+// the public registry.
 
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { parse as parseYaml } from "yaml";
 
 import { installedPackages, parseLock, publishRelease, PUBLIC_REGISTRY_ORIGIN } from "@sublang/spex/environment";
+import { fileCredentialStore } from "@sublang/spex/git-host";
 import { makeRelease, startStandinRegistry, type StandinRegistry } from "@sublang/spex/testing";
 import { installGlobal, publicRegistryAt, publishDefaultPlaybooks, publishRetiredPlaybooks } from "./testing/default-playbooks.js";
 import { environmentsSettled } from "./testing/environments-settled.js";
@@ -76,7 +80,7 @@ const lockOf = (dataDir: string) => parseLock(files(dataDir)[1]);
 const installed = (dataDir: string): string[] => [...installedPackages(ownClone(dataDir), lockOf(dataDir))].sort();
 const start = (t: TestContext, dataDir: string, registryFetch: typeof fetch, options: HomeOptions = {}): Promise<Home> =>
   startHome("moved", { playbooks: "fresh", dataDir, project: false, ...options, extra: { registryFetch, ...options.extra } }).then((home) => { t.after(() => home.stop()); return home; });
-const stateOf = (home: Home) => home.client.expectOk("environment.get", { repository: OWN_KEY });
+const stateOf = (home: Home, repository = OWN_KEY) => home.client.expectOk("environment.get", { repository });
 /** Each playbook that runs, with the player each role has. */
 const playbooksOf = async (home: Home): Promise<unknown[]> => (await home.client.expectOk("environment.playbooks", {})).own
   .map((row) => [row.id, row.runs, Object.fromEntries(Object.entries(row.bindings).map(([role, binding]) => [role, binding.playerId]))]).sort();
@@ -98,7 +102,214 @@ function together(inner: typeof fetch, path: RegExp, count: number): typeof fetc
 }
 
 const REPLACED = Object.fromEntries(SEVEN.map((name) => [name, CARET]));
+/** The repeated attempt's interval, shortened. */
+const REPEAT = 100;
 const KEEPS = /keeps running until Spex next starts or you choose Update\.$/;
+
+const TRIES = "spex.sublang.ai could not be reached — Spex keeps trying";
+
+/** Await a state of an environment, read again until it holds. */
+async function until(home: Home, repository: string, holds: (state: Awaited<ReturnType<typeof stateOf>>) => boolean): Promise<Awaited<ReturnType<typeof stateOf>>> {
+  for (const end = Date.now() + 60_000; ;) {
+    const state = await stateOf(home, repository);
+    if (state.busy === null && holds(state)) return state;
+    assert.ok(Date.now() < end, JSON.stringify(state));
+    await sleep(20);
+  }
+}
+
+test("environments-23, environments-101, environments-60, environments-14, core-service-2, playbook-library-2: a new home whose registry cannot be reached opens, says so and installs the seven once it answers, with neither a restart nor a command", { timeout: 180_000 }, async (t) => {
+  const { now } = await publicRegistry(t);
+  const holding = holdingFetch(now);
+  let mode: "refused" | "cut off" | "answers" = "refused";
+  let asked = 0;
+  const registryFetch: typeof fetch = async (input, init) => {
+    asked += 1;
+    if (mode === "refused") return unreachable(input, init);
+    // A connection lost while the packages arrive.
+    if (mode === "cut off" && new URL(String(input)).pathname.endsWith("/sublang/dev/1.0.0/download")) {
+      return new Response(new ReadableStream({ start: (body) => { body.enqueue(new Uint8Array(10)); body.error(new TypeError("terminated")); } }));
+    }
+    return holding.fetch(input, init);
+  };
+  // The config a new home gets binds the playbooks' roles.
+  const home = await start(t, mkdtempSync(join(scratch, "fresh-")), registryFetch, { starter: true, project: true, extra: { registryRepeatMs: REPEAT } });
+  await environmentsSettled(home.service);
+  const missing = await stateOf(home);
+  assert.deepEqual([Object.keys(missing.requests).sort(), missing.packages, missing.unresolved], [SEVEN, [], { error: TRIES }]);
+  const project = await home.client.expectOk("project.register", { path: home.projectDir });
+  const listed = await home.client.expectOk("environment.playbooks", { projectId: project.id });
+  assert.deepEqual([listed.own, listed.invalid, listed.refused], [[], undefined, undefined], "no entry reads as invalid");
+  const entries = await home.client.expectOk("config.get", {});
+  assert.ok(entries.status === "valid" && entries.summary.standsAside.some(({ playbook }) => playbook === "code"), "though the config holds them");
+  await home.client.expectError("session.create", { projectId: project.id }, "invalid_config", /^(The global packages are not installed: spex\.sublang\.ai could not be reached — Spex keeps trying|Spex is still installing the global packages — wait, then Retry)$/);
+  const before = asked;
+  await sleep(5 * REPEAT);
+  assert.ok(asked > before, "it keeps trying");
+
+  // The lock now stands, and the files it names are still to come.
+  mode = "cut off";
+  const locked = await until(home, OWN_KEY, (state) => state.error !== null);
+  assert.deepEqual([locked.error, locked.unresolved, locked.errorUpdates, locked.packages.length], [TRIES, undefined, undefined, 7]);
+  const { invalid } = await home.client.expectOk("environment.playbooks", { projectId: project.id });
+  assert.equal(invalid, undefined);
+  // While an attempt waits for an answer, no other joins it.
+  const held = holding.hold((path) => path.endsWith("/download"));
+  mode = "answers";
+  await held.reached;
+  await home.client.expectError("session.create", { projectId: project.id }, "invalid_config", /^Spex is still installing the global packages — wait, then Retry$/);
+  const during = asked;
+  await sleep(5 * REPEAT);
+  assert.equal(asked, during);
+  held.release();
+  const whole = await until(home, OWN_KEY, (state) => state.packages.every((pkg) => pkg.installed));
+  assert.deepEqual([whole.error, whole.unresolved, whole.stale], [null, undefined, null]);
+  await environmentsSettled(home.service);
+  await runTurn(home, project.id, "Hello");
+  const after = asked;
+  await sleep(5 * REPEAT);
+  assert.equal(asked, after, "nothing is left to try");
+});
+
+test("environments-101: an expired sign-in the registry cannot renew while out of reach is no other failure, and the attempt is repeated", { timeout: 60_000 }, async (t) => {
+  const dataDir = mkdtempSync(join(scratch, "fresh-"));
+  mkdirSync(join(dataDir, "local"), { mode: 0o700 });
+  assert.ok(fileCredentialStore(dataDir, PUBLIC_REGISTRY_ORIGIN, "registry").replace(null, { access: "expired", accessExpiresAt: 0, refresh: "unused" }));
+  let asked = 0;
+  let down = false;
+  const home = await start(t, dataDir, (input, init) => {
+    asked += 1;
+    return down ? Promise.resolve(Response.json({ error: { code: "provider_unavailable", message: "down" } }, { status: 503 })) : unreachable(input, init);
+  }, { extra: { registryRepeatMs: REPEAT } });
+  await environmentsSettled(home.service);
+  assert.deepEqual((await stateOf(home)).unresolved, { error: TRIES });
+
+  // Files unreadable for a while do not end it.
+  const requests = join(ownClone(dataDir), "spex.yaml");
+  const text = readFileSync(requests, "utf8");
+  writeFileSync(requests, "packages: [");
+  await environmentsSettled(home.service);
+  await sleep(3 * REPEAT);
+  const away = asked;
+  await sleep(3 * REPEAT);
+  assert.equal(asked, away);
+  writeFileSync(requests, text);
+  for (const end = Date.now() + 30_000; asked === away; await sleep(20)) assert.ok(Date.now() < end, "it keeps asking");
+
+  // A registry that answers the renewal with an error was reached.
+  down = true;
+  const failed = await until(home, OWN_KEY, (state) => state.unresolved?.error !== TRIES);
+  assert.ok(failed.unresolved?.error);
+  await environmentsSettled(home.service);
+  const before = asked;
+  await sleep(5 * REPEAT);
+  assert.equal(asked, before);
+});
+
+test("core-service-2, environments-14: a session no playbook runs for is refused with the conflict that keeps the global packages from installing", { timeout: 60_000 }, async (t) => {
+  const { registry, now } = await publicRegistry(t);
+  await publish(registry, "acme/kit", "1.0.0");
+  const home = await start(t, mkdtempSync(join(scratch, "fresh-")), now, { project: true });
+  await environmentsSettled(home.service);
+  const root = ownClone(home.dataDir);
+  rmSync(join(root, "spex.lock"));
+  writeFileSync(join(root, "spex.yaml"), "format: 2\npackages:\n  acme/kit:\n    version: ^9.0.0\n");
+  const project = await home.client.expectOk("project.register", { path: home.projectDir });
+  await home.client.expectError("environment.resolve", { repository: OWN_KEY, wait: true }, "invalid_request");
+  await home.client.expectError("session.create", { projectId: project.id }, "invalid_config", /^The global packages are not installed: No version fits every package: acme\/kit/);
+});
+
+test("environments-23, environments-60, environments-101, environments-14: a new home opens while its registry holds an answer, and a package the registry lacks waits for Update", { timeout: 180_000 }, async (t) => {
+  const { now } = await publicRegistry(t);
+  const holding = holdingFetch(now);
+  const held = holding.hold((path) => path.endsWith("/sublang/pr"));
+  let lacking = true;
+  let asked = 0;
+  const home = await start(t, mkdtempSync(join(scratch, "fresh-")), async (input, init) => {
+    asked += 1;
+    const answer = await holding.fetch(input, init);
+    return lacking && new URL(String(input)).pathname.endsWith("/sublang/pr") ? Response.json({ error: { code: "not_found", message: "no such package" } }, { status: 404 }) : answer;
+  }, { extra: { registryRepeatMs: REPEAT } });
+  await held.reached;
+  const waiting = await stateOf(home);
+  assert.deepEqual([Object.keys(waiting.requests).sort(), waiting.packages, waiting.busy], [SEVEN, [], "resolving"]);
+  held.release();
+  await environmentsSettled(home.service);
+  assert.match((await stateOf(home)).unresolved?.error ?? "", /^sublang\/pr is private or not at spex\.sublang\.ai/);
+  // The read above resolves once more on its own (environments-26).
+  await environmentsSettled(home.service);
+  const before = asked;
+  await sleep(5 * REPEAT);
+  assert.equal(asked, before);
+  lacking = false;
+  await home.client.expectOk("environment.resolve", { repository: OWN_KEY, wait: true });
+  assert.deepEqual(installed(home.dataDir), SEVEN);
+});
+
+test("environments-23, environments-14, environments-102: an installation says what replaces sublang/playbooks, or a withdrawn release, and Update follows where it directs there", { timeout: 240_000 }, async (t) => {
+  const { registry, install, now } = await publicRegistry(t);
+  await publish(registry, "acme/kit", "1.0.0", { [OLD]: "^1.0.0" });
+  await publish(registry, "acme/tool", "1.0.0");
+  const from = async (packages: string): Promise<[string, string]> => files(await oldHome(install, packages));
+  const old = await from(`  ${OLD}:\n    version: ^1.0.0\n`);
+  const needs = await from("  acme/kit:\n    version: ^1.0.0\n");
+  const tool = await from("  acme/tool:\n    version: ^1.0.0\n");
+  const home = await start(t, await oldHome(install, "  sublang/code:\n    version: ^1.0.0\n"), now, { project: true });
+  const project = await home.client.expectOk("project.register", { path: home.projectDir });
+  await environmentsSettled(home.service);
+  const inProject = (name: string): string => join(home.projectDir, name);
+  const place = async ([yaml, lock]: [string, string | null]): Promise<void> => {
+    writeFileSync(inProject("spex.yaml"), yaml);
+    if (lock === null) rmSync(inProject("spex.lock"), { force: true });
+    else writeFileSync(inProject("spex.lock"), lock);
+  };
+
+  // A project is told to drop the request, or what requires the package.
+  await place([old[0], null]);
+  const remove = "sublang/playbooks is not at spex.sublang.ai — remove it from spex.yaml";
+  assert.equal(await home.client.expectError("environment.resolve", { repository: project.id, wait: true }, "invalid_request"), remove);
+  assert.deepEqual((await stateOf(home, project.id)).unresolved, { error: remove });
+  assert.deepEqual([readFileSync(inProject("spex.yaml"), "utf8"), existsSync(inProject("spex.lock"))], [old[0], false]);
+  for (const { pair, says } of [
+    { pair: old, says: "sublang/playbooks 1.0.0 is not at spex.sublang.ai — remove it from spex.yaml" },
+    { pair: needs, says: "sublang/playbooks 1.0.0, required by acme/kit, is not at spex.sublang.ai — remove or change acme/kit" },
+  ]) {
+    await place(pair);
+    assert.equal(await home.client.expectError("environment.install", { repository: project.id, wait: true }, "invalid_request"), says);
+    const state = await stateOf(home, project.id);
+    assert.deepEqual([state.error, state.refused, state.errorUpdates], [says, undefined, undefined]);
+    assert.deepEqual([readFileSync(inProject("spex.yaml"), "utf8"), readFileSync(inProject("spex.lock"), "utf8")], pair);
+  }
+
+  // The global environment's old request arrives by a sync.
+  const bare = bareRepo();
+  await home.client.expectOk("space.remote.set", { repository: OWN_KEY, url: bare });
+  assert.equal((await home.client.settle("space.sync", { repository: OWN_KEY })).sync.phase, "done");
+  await peerPush(peerClone(bare), (dir) => { writeFileSync(join(dir, "spex.yaml"), old[0]); writeFileSync(join(dir, "spex.lock"), old[1]); });
+  assert.equal((await home.client.settle("space.sync", { repository: OWN_KEY })).sync.phase, "done");
+  const arrived = await until(home, OWN_KEY, (state) => state.error !== null);
+  assert.deepEqual([arrived.error, arrived.errorUpdates, arrived.refused, arrived.unresolved], ["sublang/playbooks 1.0.0 is not at spex.sublang.ai — Update installs the packages that replace it", true, undefined, undefined]);
+  assert.deepEqual(files(home.dataDir), old);
+  await home.client.expectOk("environment.resolve", { repository: OWN_KEY, wait: true });
+  assert.deepEqual([requestsOf(home.dataDir), installed(home.dataDir)], [REPLACED, SEVEN]);
+
+  // A release withdrawn since it was locked, in either environment.
+  registry.script.suppress("acme/tool", "1.0.0");
+  await publish(registry, "acme/tool", "1.0.1");
+  await place(tool);
+  const root = ownClone(home.dataDir);
+  writeFileSync(join(root, "spex.yaml"), tool[0]);
+  writeFileSync(join(root, "spex.lock"), tool[1]);
+  for (const repository of [project.id, OWN_KEY]) {
+    const says = "acme/tool is withdrawn at spex.sublang.ai — Update picks another version";
+    assert.equal(await home.client.expectError("environment.install", { repository, wait: true }, "invalid_request"), says);
+    const state = await stateOf(home, repository);
+    assert.deepEqual([state.error, state.errorUpdates, state.refused], [says, true, undefined]);
+    await home.client.expectOk("environment.resolve", { repository, wait: true });
+    const after = await stateOf(home, repository);
+    assert.deepEqual([after.error, after.errorUpdates, after.packages.map((pkg) => [pkg.version, pkg.installed])], [null, undefined, [["1.0.1", true]]]);
+  }
+});
 
 test("environments-23, environments-102, environments-14, core-service-77, core-service-92: a home whose registry cannot be reached at start keeps sublang/playbooks and the conversation begun on it until Update, which puts the seven in place although another package fails", { timeout: 180_000 }, async (t) => {
   const { registry, install, now } = await publicRegistry(t);
@@ -111,7 +322,7 @@ test("environments-23, environments-102, environments-14, core-service-77, core-
   const locked = lockOf(dataDir);
 
   let answers = false;
-  const home = await start(t, dataDir, (input, init) => answers ? now(input, init) : unreachable(input, init), { project: true });
+  const home = await start(t, dataDir, (input, init) => answers ? now(input, init) : unreachable(input, init), { project: true, extra: { registryRepeatMs: REPEAT } });
   await environmentsSettled(home.service);
   assert.deepEqual(files(dataDir), before, "neither file changed");
   const kept = await stateOf(home);
@@ -126,6 +337,8 @@ test("environments-23, environments-102, environments-14, core-service-77, core-
 
   // The registry answers again: nothing but the reader's act moves it.
   answers = true;
+  await sleep(5 * REPEAT);
+  assert.deepEqual(files(dataDir), before, "nor does the repeated attempt's interval");
   const project = await home.client.expectOk("project.register", { path: home.projectDir });
   const session = await runTurn(home, project.id, "First message");
   const bare = bareRepo();

@@ -621,7 +621,8 @@ export function EnvironmentSection({
     const conflicts = state.conflicts ?? [];
     const changed = state.stale !== null || conflicts.length > 0;
     // One Update: in the chip, or, with no chip, beside the resolution's
-    // failure (playbook-library-92).
+    // failure, else an installation's that directs to it
+    // (playbook-library-92).
     const update = (
       <button
         type="button"
@@ -759,9 +760,12 @@ export function EnvironmentSection({
         ) : null}
         {state.error ? (
           <div className="flex flex-col gap-2">
-            <p id={explanationId} role="alert" data-testid="environment-error" className={ERROR}>
-              {state.error}
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p id={explanationId} role="alert" data-testid="environment-error" className={ERROR}>
+                {state.error}
+              </p>
+              {state.errorUpdates && !state.unresolved && !changed ? update : null}
+            </div>
             {global && state.resetAvailable === true ? (
               <div>
                 <button

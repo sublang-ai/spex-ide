@@ -52,7 +52,7 @@ While the Playbooks surface shows its list, the surface shall keep its content i
 
 #### playbook-library-2
 
-Where a written playbook entry fails config validation ([DR-004](../decisions/004-config-and-persistence.md)) or successful lookup establishes that its placement or module is missing [[environments-9](environments.md#environments-9)], the Playbooks tab shall list the entry with its specific failure and a Remove act deleting it [[playbook-library-3](#playbook-library-3)].
+Where a written playbook entry fails config validation ([DR-004](../decisions/004-config-and-persistence.md)) or successful lookup establishes that its placement or module is missing [[environments-9](environments.md#environments-9)] and that no package still to be installed may place it [[environments-14](environments.md#environments-14)], the Playbooks tab shall list the entry with its specific failure and a Remove act deleting it [[playbook-library-3](#playbook-library-3)].
 
 ### Packages Tab
 
@@ -1008,7 +1008,7 @@ Where the authoring workspace renders a transcript whose agent reply holds a spe
 
 #### playbook-library-133
 
-Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-journeys.md)) boots the served shell on a new home whose registry cannot be reached, when the journey opens the Playbooks surface and the registry then answers, the test suite shall assert that the page opens, that the surface lists the seven default playbooks' packages as "Not installed" under a failure naming the registry, and that each package then reads its version and "Installed" with its playbook beneath it without a reload or an act on the page [[playbook-library-122](#playbook-library-122)] [[playbook-library-92](#playbook-library-92)].
+Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-journeys.md)) boots the served shell on a new home whose registry cannot be reached, when the journey opens the Playbooks surface and the registry then answers, the test suite shall assert that the page opens, that the surface lists the seven default playbooks' packages as "Not installed" under a failure naming the registry and no written entry as failing [[playbook-library-2](#playbook-library-2)], and that each package then reads its version and "Installed" with its playbook beneath it without a reload or an act on the page [[playbook-library-122](#playbook-library-122)] [[playbook-library-92](#playbook-library-92)].
 
 #### playbook-library-41
 

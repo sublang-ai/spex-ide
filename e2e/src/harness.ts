@@ -99,6 +99,9 @@ export interface AppOptions {
    * home gets: the registry its core asks serves the default playbooks.
    * Every other hermetic home holds them installed (DR-271). */
   fresh?: boolean;
+  /** The registry refuses every connection until `answerRegistry`, and
+   * the core asks it again within a moment (environments-101). */
+  registryDown?: boolean;
   /** Additional native-style provider rules for approval journeys. */
   approvalRules?: FakeScript["rules"];
   /** The core host's preferred languages, independent of the browser. */
@@ -706,6 +709,8 @@ export interface App {
   registries: (StandinRegistry | undefined)[];
   /** The global records repository's key, as `home.yaml` now names it (storage-1). */
   readonly ownKey: string;
+  /** Let the registry of a `registryDown` home answer. */
+  answerRegistry(): void;
   /** The bare repository standing in for `origin` (with `remote`), or
    * the stand-in's bare repository of the project once it is there. */
   remotePath?: string;
@@ -909,6 +914,14 @@ async function arrangeApp(
     if (!options.fresh) await installDefaultPlaybooks(dataDir, E2E_OWN, playbooks);
     registryFetch ??= playbooks;
   }
+  let registryDown = options.registryDown === true;
+  const reached = registryFetch ?? fetch;
+  if (registryDown) {
+    registryFetch = async (input, init) => {
+      if (registryDown) throw new TypeError("the registry is down");
+      return reached(input, init);
+    };
+  }
   if (options.compiler) {
     writeFileSync(configPath, compilerConfig(options.compiler));
   } else if (options.develop) {
@@ -1013,6 +1026,7 @@ async function arrangeApp(
           ...(options.realCaptain || options.park || options.failPlayer || options.ask || options.compiled || options.develop ? {} : { captainFactory: async (_composed: unknown, sessionId: string) => demoCaptain(sessionId, { governedCompletion: options.governedCompletion }) }),
           env,
           ...(registryFetch ? { registryFetch } : {}),
+          ...(options.registryDown ? { registryRepeatMs: 500 } : {}),
           home,
           own: E2E_OWN,
           // New projects must have a real baseline, independent of the
@@ -1058,6 +1072,9 @@ async function arrangeApp(
     hosts,
     registry,
     registries,
+    answerRegistry() {
+      registryDown = false;
+    },
     get ownKey() {
       return ownKey(dataDir);
     },

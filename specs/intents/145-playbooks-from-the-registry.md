@@ -7,8 +7,8 @@
 
 Planned on `rsi/base-registry-playbooks` (2026-12-22), which started at `d98b49a9`.
 The decision in `f63adbad`, its review fixes through `4d44f594` and its correction as [DR-271](../decisions/271-playbooks-come-from-the-registry.md) are in scope.
-Tasks 1–6 and the merge of `main` through `252c1f54` are complete.
-Tasks 7–9 are open.
+Tasks 1–7 and the merge of `main` through `252c1f54` are complete.
+Tasks 8 and 9 are open.
 The seven packages are published at 1.0.0.
 Work stays local: no push or pull request.
 No issue is related.
@@ -25,7 +25,7 @@ Leave Captain as it is, and every dependency at the version `main` has.
 - [ ] The build neither stages nor ships `sublang/playbooks`, the code that existed only for it is gone, and no playbook is installed from `@sublang/playbook` (tasks 5 and 8).
 - [x] The seven run once installed, under one compatibility rule for every module (tasks 1 and 5).
 - [x] An existing home moves to the seven with its role bindings and other packages intact, ending no conversation in use (task 6).
-- [ ] With the registry unreachable, the IDE opens, says what is missing and installs once the registry answers (tasks 2, 4 and 7).
+- [x] With the registry unreachable, the IDE opens, says what is missing and installs once the registry answers (tasks 2, 4 and 7).
 - [ ] This repository no longer requests `sublang/playbooks`, and another project's failure says to remove it (tasks 7 and 9).
 - [x] Hermetic suites use the stand-in registry and never contact the real one (task 3, kept by every later task).
 
@@ -113,10 +113,10 @@ The core, server, desktop and journey suites and the source-launch checks load `
   Confirm that every case of `environments-23`, `space-83`, `core-service-77`, `playbook-library-91` and `playbook-library-130` ran.
 - **Interface:** `npm test -w packages/ui -- $(cd packages/ui && git diff --relative --name-only --diff-filter=d "$base" -- 'src/*.test.ts' 'src/*.test.tsx')`.
 - **Shells:** `npm run build`, then with `node --import=./packages/core/scripts/no-public-registry.mjs --test` the files `apps/server/dist/server.integration.test.js`, `scripts/source-launch.integration.test.mjs`, `scripts/smoke.test.mjs` and `scripts/ci-workflow.test.mjs`.
-- **Journeys:** with Playwright's Chromium installed, run these and any other journey file the work adds or changes, `playbook-library-133`'s included:
+- **Journeys:** with Playwright's Chromium installed, run these and any other journey file the work adds or changes:
 
   ```sh
-  npm run e2e -- tests/first-run.spec.ts \
+  npm run e2e -- tests/first-run.spec.ts tests/registry-unreachable.spec.ts \
     tests/library.spec.ts tests/playbooks-surface.spec.ts tests/playbook-reset.spec.ts \
     tests/dispatch.spec.ts tests/fit.spec.ts tests/sidebar.spec.ts tests/publish.spec.ts \
     tests/media-inspect.spec.ts tests/independent-registry.spec.ts tests/known-package.spec.ts \
@@ -256,3 +256,22 @@ On Node 25.8.0, with the final build and the guard loaded:
 - In `packages/core`, `scripts/run-tests.cjs` passed all 152 tests of `artifacts`, `cli-continuation.integration`, `config-freshness.integration`, `environment.integration`, `environments.integration`, `environments-instances.integration`, `migrate-environment.integration`, `playbook-replacement.integration`, `registry.integration`, `session` and `space-host.integration`, and all 40 of `shutdown.integration` and `space-instance.integration`. The 10 cases of `core.integration` named for `core-service-77` or `-92` passed.
 - The server's integration tests and `scripts/smoke.test.mjs` passed all 16 tests.
 - The 15 journeys of `first-run`, `playbooks-surface`, `known-package`, `playbook-reset`, `dispatch` and `continue` passed.
+
+### Task 7 results
+
+A home whose registry cannot be reached opens, lists its packages as not installed, and says that Spex keeps trying.
+Every 30 seconds Spex asks again for what is missing, a lock or the files a lock names, until the packages are installed or an attempt fails for another reason.
+An answer that breaks off and a sign-in that cannot be renewed count as unreachable, while a registry that answers with an error does not.
+The repeated attempt never replaces `sublang/playbooks`, which completes the coverage task 6 left open.
+Where the registry does not hold that package, a project is told to remove it from `spex.yaml` or to change the package that requires it, and the global environment to choose Update.
+Update stands beside that failure and beside a withdrawn release's.
+A session that finds no playbook is refused with the running installation or its failure.
+A written entry whose package is still to be installed no longer lists as failing with a Remove act.
+
+On Node 25.8.0, with the final build and the guard loaded:
+
+- `npm run prepush` passed, and lint reported only the existing `core-service-41` warning.
+- In `packages/core`, `scripts/run-tests.cjs` passed all 207 tests of `artifacts`, `config`, `config-freshness.integration`, `environment.integration`, `environments.integration`, `environments-instances.integration`, `migrate-environment.integration`, `playbook-replacement.integration`, `registry.integration`, `registry-space-isolation.integration`, `session`, `shutdown.integration` and `space-host.integration`. The 13 cases of `core.integration` named for `core-service-2` or `-77` passed.
+- `npm test -w packages/ui` passed all 74 tests of `packages-tab` and `playbooks-surface`.
+- The server's integration tests and `scripts/smoke.test.mjs` passed all 16 tests.
+- The 17 journeys of `registry-unreachable`, `first-run`, `playbooks-surface`, `known-package`, `playbook-reset`, `independent-registry` and `library` passed.

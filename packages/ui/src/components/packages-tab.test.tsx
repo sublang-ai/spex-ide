@@ -1434,7 +1434,7 @@ describe("playbook-library-94: nothing waits on the core's other work", () => {
     expect((projectSection().getByTestId("add-open") as HTMLButtonElement).disabled).toBe(false);
   });
 
-  test("a failed resolution carries Update where no chip does, above the rows and beside a failed installation, which carries none", async () => {
+  test("a failed resolution carries Update where no chip does, above the rows and beside a failed installation, which carries it alone where it directs there", async () => {
     const reason = "acme/triage: Spex Example could not be reached — check the connection, then Retry";
     const failure = "acme/labels 0.4.0: a file's digest does not match the lock";
     await renderTab();
@@ -1462,10 +1462,23 @@ describe("playbook-library-94: nothing waits on the core's other work", () => {
     expect(projectSection().getAllByTestId("environment-update")).toHaveLength(1);
     expect(within(projectSection().getByTestId("environment-unresolved").parentElement!).queryByTestId("environment-update")).toBeNull();
 
-    // An installation's failure alone offers no Update.
+    // An installation's failure alone offers none, unless it directs
+    // there; the one Update then gives way as before.
     update(PROJECT_ID, { ...current, error: failure });
     expect(projectSection().getByTestId("environment-error").textContent).toBe(failure);
     expect(projectSection().queryByTestId("environment-update")).toBeNull();
+    const withdrawn = { ...current, error: "acme/labels is withdrawn at Spex Example — Update picks another version", errorUpdates: true };
+    update(PROJECT_ID, withdrawn);
+    const button = within(projectSection().getByTestId("environment-error").parentElement!).getByTestId("environment-update");
+    commandMock.mockClear();
+    fireEvent.click(button);
+    await vi.waitFor(() => expect(commandMock).toHaveBeenCalledWith("environment.resolve", { repository: PROJECT_ID }));
+    await vi.waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+    for (const other of [{ unresolved: { error: reason } }, { stale: ["spex.yaml changed"] }]) {
+      update(PROJECT_ID, { ...withdrawn, ...other });
+      expect(projectSection().getAllByTestId("environment-update")).toHaveLength(1);
+      expect(within(projectSection().getByTestId("environment-error").parentElement!).queryByTestId("environment-update")).toBeNull();
+    }
   });
 });
 

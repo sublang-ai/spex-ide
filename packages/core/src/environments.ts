@@ -115,7 +115,7 @@ import {
 import { Document, parseDocument } from "yaml";
 import { installEngine } from "./compile.js";
 import { i18n } from "./i18n.js";
-import { CredentialChanged } from "@sublang/spex/git-host";
+import { CredentialChanged, HostError } from "@sublang/spex/git-host";
 import { relayHostError } from "./space-catalog.js";
 import { migrateEnvironments, type MigratedRepository } from "./migrate-environment.js";
 import { gitEnvironment } from "./storage-git.js";
@@ -157,6 +157,9 @@ export interface EnvironmentManagerOptions {
   /** How long a start waits to replace `sublang/playbooks`
    * (environments-102), for tests; ten seconds by default. */
   replacementWaitMs?: number;
+  /** How long until an attempt that reached no registry is repeated
+   * (environments-101); 30 seconds by default. A test seam. */
+  repeatMs?: number;
   /** The origin of the instance a spex repository is placed at
    * (storage-31): a project's by its key or remote, the global records
    * repository's by its remote, and null for a local-only repository
@@ -222,6 +225,10 @@ interface CloneState {
    * refusing, as for want of a grant (environments-14); null with any
    * other failure, and with none. */
   refused: string[] | null;
+  /** Whether the failure in `error` directs the reader to Update. */
+  updates: boolean;
+  /** The next repeated attempt (environments-101). */
+  repeat?: NodeJS.Timeout;
   /** The last publication's failure, until one or an installation
    * succeeds. */
   publishError: string | null;
@@ -388,35 +395,52 @@ function isDirectory(path: string): boolean {
   try { return statSync(path).isDirectory(); } catch { return false; }
 }
 
+/** The registry's answer behind a failure, where one is: the error
+ * itself, or the first an install met (environments-7). */
+function registryAnswer(error: unknown): RegistryError | null {
+  return error instanceof RegistryError ? error
+    : error instanceof InstallError && error.cause instanceof RegistryError ? error.cause : null;
+}
+
 /** Whether a registry's answer refused a spec package as it refuses
  * one for want of a grant: not found — a private package reads so to a
- * reader without one —, unauthenticated or forbidden (environments-12). */
-function grantRefusal(error: unknown): error is RegistryError {
-  return error instanceof RegistryError && (error.kind === "not_found" || error.kind === "unauthenticated" || error.kind === "forbidden");
+ * reader without one —, unauthenticated or forbidden (environments-12).
+ * A withdrawn release is refused to every reader. */
+function grantRefusal(error: RegistryError | null): error is RegistryError {
+  return error !== null && error.code !== "suppressed" && (error.kind === "not_found" || error.kind === "unauthenticated" || error.kind === "forbidden");
 }
+
+/** Whether the registry does not hold the retired `sublang/playbooks`,
+ * which no sign-in changes (environments-14). */
+const lacksRetired = (error: RegistryError | null): boolean =>
+  grantRefusal(error) && error.kind === "not_found" && error.packageName === BUILTIN_PACKAGE_NAME;
 
 /** The spec package a failure's registry refused for want of a grant,
  * as the state lists it (environments-14), else null. */
 function refusedBy(error: unknown): string[] | null {
-  return grantRefusal(error) && error.packageName && error.packageName !== BUILTIN_PACKAGE_NAME ? [error.packageName] : null;
+  const answer = registryAnswer(error);
+  return grantRefusal(answer) && answer.packageName && !lacksRetired(answer) ? [answer.packageName] : null;
 }
 
-/** A registry source noting each spec package whose version index it
- * refused for want of a grant, which resolution reads as no version
- * (environments-5, environments-14). */
-function noteRefusals(source: RegistrySource, refused: Set<string>): RegistrySource {
-  return {
-    get url() { return source.url; },
-    index: (name) => source.index(name).catch((error: unknown) => {
-      if (grantRefusal(error)) refused.add(name);
+/** Whether a failure's words direct to Update (environments-14): a
+ * release its registry withdrew, or a registry address the lock lacks. */
+function directsToUpdate(error: unknown): boolean {
+  const code = registryAnswer(error)?.code;
+  return code === "suppressed" || code === "unasked";
+}
+
+/** A registry source reporting each refusal of a read, whose cause
+ * neither a resolution finding no version nor an install leaving
+ * `sublang/playbooks` out carries (environments-5, environments-14). */
+function noteRefusals(source: RegistrySource, note: (name: string, error: RegistryError) => void): RegistrySource {
+  const noted = <A extends unknown[], T>(read: (name: string, ...rest: A) => Promise<T>) => (name: string, ...rest: A): Promise<T> =>
+    read.call(source, name, ...rest).catch((error: unknown) => {
+      if (error instanceof RegistryError) note(name, error);
       throw error;
-    }),
-    version: (name, version) => source.version(name, version),
-    file: (name, version, path) => source.file(name, version, path),
-    archive: (name, version) => source.archive(name, version),
-    publish: (name, version, tgz) => source.publish(name, version, tgz),
-    search: (query) => source.search(query),
-  };
+    });
+  return Object.assign(Object.create(source) as RegistrySource, {
+    index: noted(source.index), version: noted(source.version), file: noted(source.file), archive: noted(source.archive),
+  });
 }
 
 /** A registry source that asks for each thing once, so resolutions run
@@ -739,7 +763,7 @@ export class EnvironmentManager {
    * environment names its registry, a sign-in that expired, a registry
    * not reached or down; else the stage's phrase carrying the library's
    * words. */
-  private async failure(stage: "resolve" | "install", error: unknown, git: EnvironmentGit, requests: Requests | undefined, origin: string): Promise<string> {
+  private async failure(stage: "resolve" | "install", error: unknown, git: EnvironmentGit, requests: Requests | undefined, origin: string, repeats = false): Promise<string> {
     // A Personal package's folder your Personal records refuse, said as
     // when it was added (environments-32).
     const confined = error instanceof ResolveError && error.detail.confined && error.detail.path !== undefined
@@ -754,20 +778,15 @@ export class EnvironmentManager {
       const request = requests?.packages[error.packageName];
       if (request && isGitRequest(request)) error = new Error(this.sourceText(error.message, request.git, git));
     }
-    if (error instanceof MissingDependencyError && error.packageName === BUILTIN_PACKAGE_NAME) {
-      return i18n._({
-        id: "sublang/playbooks, required by {packages}, is not at {registry} — remove or change {packages}",
-        comment: "No version of the named packages goes without the retired package sublang/playbooks; {registry} is the registry's display name",
-        values: { packages: [...new Set(error.requiredBy.map(({ by }) => by))].sort().join(", "), registry: this.registryName(this.refusedAt(error, origin)) },
-      });
-    }
-    const refusal = error instanceof RegistryError ? error
-      : error instanceof InstallError && error.cause instanceof RegistryError ? error.cause : null;
+    const refusal = registryAnswer(error);
     if (refusal === null) return failurePhrase(stage, error);
     const at = this.refusedAt(refusal, origin);
     const registry = this.registryName(at);
+    // Only a project's own request reaches a resolution's registry: the
+    // global environment's is replaced before (environments-99).
+    if (lacksRetired(refusal)) return this.retired(refusal instanceof MissingDependencyError ? refusal.requiredBy.map(({ by }) => by) : [], false, registry);
     const name = refusal.packageName ?? (error instanceof InstallError ? error.packageName : undefined);
-    if (name !== undefined && refusal.kind === "not_found" && refusal.code === "suppressed") {
+    if (name !== undefined && refusal.code === "suppressed") {
       return i18n._({ id: "{name} is withdrawn at {registry} — Update picks another version", comment: "The registry's operator withdrew the version spex.lock records; {registry} is the registry's display name. Update is the Packages tab's control that picks the versions again", values: { name, registry } });
     }
     if (name !== undefined && (refusal.kind === "forbidden" || refusal.kind === "not_found")) {
@@ -784,7 +803,58 @@ export class EnvironmentManager {
       }
       return i18n._({ id: "{name} is not at {registry}, or private — check the name and your sign-in, then Retry", comment: "A package the registry does not show, when whether this computer is signed in there cannot be read now; {registry} is the registry's display name", values: { name, registry } });
     }
+    if (repeats) {
+      return i18n._({ id: "{registry} could not be reached — Spex keeps trying", comment: "The registry did not answer, and Spex asks it again by itself until the packages are installed; {registry} is the registry's display name as last read, else its host", values: { registry } });
+    }
     return this.registryPhrase(refusal, registry, name) ?? failurePhrase(stage, error);
+  }
+
+  /** What to do about `sublang/playbooks`, `release` with its version
+   * where one is locked, at a registry that does not hold it: change
+   * what requires it, else drop the request — a project's by the reader,
+   * the global environment's by an Update (environments-14, DR-271). */
+  private retired(requiredBy: readonly string[], own: boolean, registry: string, release = BUILTIN_PACKAGE_NAME): string {
+    if (requiredBy.length > 0) {
+      return i18n._({
+        id: "{release}, required by {packages}, is not at {registry} — remove or change {packages}",
+        comment: "The named packages require the retired package sublang/playbooks, {release}, with its version where known; {registry} is the registry's display name",
+        values: { release, packages: [...new Set(requiredBy)].sort().join(", "), registry },
+      });
+    }
+    return own
+      ? i18n._({
+        id: "{release} is not at {registry} — Update installs the packages that replace it",
+        comment: "{release} is the retired package sublang/playbooks with its version; {registry} is the registry's display name. Update is the control beside this message",
+        values: { release, registry },
+      })
+      : i18n._({
+        id: "{release} is not at {registry} — remove it from spex.yaml",
+        comment: "A project asks for the retired package sublang/playbooks, {release}, with its version where known; {registry} is the registry's display name. Keep the file name spex.yaml",
+        values: { release, registry },
+      });
+  }
+
+  /** Whether an attempt failed because a registry could not be reached:
+   * the registry itself, or the sign-in there it needed renewed. */
+  private unreached(error: unknown, origin: string): boolean {
+    const answer = registryAnswer(error);
+    return answer !== null && answer.kind === "unavailable"
+      && (answer.code === "unreachable" || (answer.code === undefined && answer.status === undefined && this.unrenewed.has(this.refusedAt(answer, origin))));
+  }
+
+  /** Repeat an attempt that reached no registry (environments-101)
+   * until one that nothing overtook ends otherwise. It asks only while
+   * the environment lacks a lock or files: with a lock it installs, so
+   * it never replaces one. */
+  private repeat(state: CloneState, unreached: boolean): void {
+    clearTimeout(state.repeat);
+    if (!unreached || this.stopped) return;
+    state.repeat = setTimeout(() => {
+      if (!this.store.repository(state.key)) return;
+      this.repeat(state, true);
+      if (state.running.size === 0 && this.needsSettle(state.key)) void this.settle(state.key, "auto", false).catch(() => {});
+    }, this.options.repeatMs ?? 30_000);
+    state.repeat.unref();
   }
 
   /** The registry a refusal came from: the one it names, else the one
@@ -968,9 +1038,15 @@ export class EnvironmentManager {
 
   /** The library's client sets no time limit, so a stop ends every read
    * a registry is holding; an upload is left to finish within the stop's
-   * bound (core-service-39). */
-  private readonly fetch: typeof fetch = (input, init) =>
-    (this.options.fetch ?? fetch)(input, init?.method === "PUT" ? init : { ...init, signal: init?.signal ? AbortSignal.any([this.stopping.signal, init.signal]) : this.stopping.signal });
+   * bound (core-service-39). An answer is read whole, so one that breaks
+   * off reads as a registry not reached (environments-101). */
+  private readonly fetch: typeof fetch = async (input, init) => {
+    const ask = this.options.fetch ?? fetch;
+    if (init?.method === "PUT") return ask(input, init);
+    const answer = await ask(input, { ...init, signal: init?.signal ? AbortSignal.any([this.stopping.signal, init.signal]) : this.stopping.signal });
+    const body = await answer.arrayBuffer();
+    return new Response(body.byteLength > 0 ? body : null, { status: answer.status, statusText: answer.statusText, headers: answer.headers });
+  };
 
   /** The package registry: one client per origin for the run, each
    * using registry authority (environments-12). */
@@ -993,9 +1069,23 @@ export class EnvironmentManager {
 
   /** The registry account's access secret, kept current by its scoped
    * client (environments-12), independent of Space membership. */
-  private tokenAt(origin: string) {
-    return this.options.tokenFor(origin);
+  private async tokenAt(origin: string) {
+    try {
+      const token = await this.options.tokenFor(origin);
+      this.unrenewed.delete(origin);
+      return token;
+    } catch (error) {
+      const cause = (error as Error).cause;
+      // Without a status there was no answer at all.
+      if (cause instanceof HostError && cause.kind === "unreachable" && cause.status === null) this.unrenewed.add(origin);
+      else this.unrenewed.delete(origin);
+      throw error;
+    }
   }
+
+  /** The registries whose last sign-in renewal reached no registry: the
+   * client reports the call it was for without that cause. */
+  private readonly unrenewed = new Set<string>();
 
   /** Install from the lock's exact registry provenance, never from
    * collaboration membership (environments-7). */
@@ -1007,7 +1097,7 @@ export class EnvironmentManager {
   private cloneState(key: string): CloneState {
     let state = this.clones.get(key);
     if (!state) {
-      state = { key, running: new Set(), unresolved: null, error: null, refused: null, publishError: null, unexported: null };
+      state = { key, running: new Set(), unresolved: null, error: null, refused: null, updates: false, publishError: null, unexported: null };
       this.clones.set(key, state);
     }
     return state;
@@ -1521,6 +1611,7 @@ export class EnvironmentManager {
         await this.replacePlaybooks(key, root, replacement, registry, this.stopping.signal, step);
       } catch (error) {
         if (this.stopped) return this.interrupted(strict);
+        if (this.unreached(error, target.origin) && this.needsSettle(key)) this.repeat(state, true);
         const cause = await this.replacementFailure(key, replacement, error, target.origin);
         const changed = this.changedSince(requestsPath, replacement.read.version, lockPath, lockVersion);
         if (changed) return this.overtaken(changed, strict);
@@ -1549,16 +1640,20 @@ export class EnvironmentManager {
       let result: Awaited<ReturnType<typeof resolve>>;
       try {
         result = await resolve({
-          requests: asked.requests, requestsText: asked.text, registry: noteRefusals(registry, unread), pathRoot, confined: this.isOwn(key), git: this.git, gitCredential: envGit.credential,
+          requests: asked.requests, requestsText: asked.text, registry: noteRefusals(registry, (name, refusal) => { if (grantRefusal(refusal) && !lacksRetired(refusal)) unread.add(name); }), pathRoot, confined: this.isOwn(key), git: this.git, gitCredential: envGit.credential,
           // A package resolving to the release its lock records keeps the
           // registry recorded there (environments-5).
           ...(locked ? { previous: locked.lock } : {}),
         });
       } catch (error) {
         if (this.stopped) return this.interrupted(strict);
-        const phrase = await this.failure("resolve", error, envGit, asked.requests, target.origin);
+        const unreached = this.unreached(error, target.origin);
+        // Beside a lock the repeated attempt installs, and resolves nothing.
+        if (unreached && this.needsSettle(key)) this.repeat(state, true);
+        const phrase = await this.failure("resolve", error, envGit, asked.requests, target.origin, unreached && locked === null);
         const changed = this.changedSince(requestsPath, read.version, lockPath, lockVersion);
         if (changed) return this.overtaken(changed, strict);
+        if (!unreached && locked === null) this.repeat(state, false);
         state.unresolved = { requests: read.version, lock: lockVersion, conflicts: null, error: phrase, refused: refusedBy(error) };
         if (strict) throw new CoreError("invalid_request", phrase);
         return;
@@ -1567,6 +1662,7 @@ export class EnvironmentManager {
         // A no-solution found for files changed since is no outcome.
         const changed = this.changedSince(requestsPath, read.version, lockPath, lockVersion);
         if (changed) return this.overtaken(changed, strict);
+        if (locked === null) this.repeat(state, false);
         const hint = (await this.signedInAtRegistry(target.origin)) === false
           ? i18n._({ id: "Sign in to {registry} to see private versions", comment: "No version fits every package while signed out at the registry, whose private versions Spex cannot see; {registry} is its display name", values: { registry: this.registryName(target.origin) } })
           : null;
@@ -1590,6 +1686,7 @@ export class EnvironmentManager {
       } catch (error) {
         if (error instanceof VersionConflictError) return this.overtaken(error, strict);
         const phrase = await this.failure("resolve", error, envGit, asked.requests, target.origin);
+        if (locked === null) this.repeat(state, false);
         state.unresolved = { requests: read.version, lock: lockVersion, conflicts: null, error: phrase, refused: null };
         if (strict) throw new CoreError("invalid_request", phrase);
         return;
@@ -1606,6 +1703,8 @@ export class EnvironmentManager {
     step("installing");
     let obsolete: VersionConflictError | null = null;
     let altered = mode !== "start" || needsResolve;
+    // Why the installer left `sublang/playbooks` out, which it does not say.
+    let unserved: RegistryError | undefined;
     try {
       const report = await install({
         root,
@@ -1614,7 +1713,8 @@ export class EnvironmentManager {
         store: this.contentStore,
         cache: this.cacheDir,
         registry,
-        registries: (source) => this.installRegistries(target, source),
+        registries: (source) => this.installRegistries(target, source)
+          .map((remote) => noteRefusals(remote, (name, refusal) => { if (name === BUILTIN_PACKAGE_NAME) unserved ??= refusal; })),
         git: this.git,
         gitCredential: envGit.credential,
         pathRoot,
@@ -1650,22 +1750,30 @@ export class EnvironmentManager {
       // while both still stand as this install left them, so no export
       // mixes two locks (environments-8).
       if (fileVersion(lockPath) !== lockVersion) throw new VersionConflictError(lockPath);
-      if (!this.installedWhole(root, lock, report.left)) throw new VersionConflictError(installedDir(root));
+      if (this.notInstalled(root, lock).some((name) => !report.left?.includes(name))) throw new VersionConflictError(installedDir(root));
       const exportedTo = this.workingFolder(key);
       const exported = await this.exportNow(root, key, lock, exportedTo);
       this.removeFormerTrees(dir, root);
       state.unexported = exported.skipped.length > 0 || exported.missing.length > 0
         ? { folder: exportedTo, skipped: exported.skipped, missing: exported.missing }
         : null;
-      // The new tree stands even if the installer left a built-in out.
+      // The new tree stands even where the installer left one out.
+      const left = report.left?.[0];
+      if (left === undefined) unserved = undefined;
+      const own = this.isOwn(key);
+      const requiredBy = left === undefined ? [] : lock.packages[left]!.requiredBy;
+      const lacking = left !== undefined && (unserved === undefined || lacksRetired(unserved));
+      const unreached = left !== undefined && !lacking && this.unreached(unserved, target.origin);
+      if (unreached) this.repeat(state, true);
+      const phrase = left === undefined ? null
+        : lacking ? this.retired(requiredBy, own, this.registryName(unserved ? this.refusedAt(unserved, target.origin) : target.origin), `${left} ${resolutionVersion(lock.packages[left]!)}`)
+          : await this.failure("install", unserved, envGit, read?.requests, target.origin, unreached);
       obsolete = this.changedSince(requestsPath, read?.version ?? null, lockPath, lockVersion);
       if (!obsolete) {
-        state.error = report.left?.length ? i18n._({
-          id: "Installation finished without {releases}. Neither the built-ins nor the registry could supply this release.",
-          comment: "The installer skipped the named built-in releases but published the rest of the installation.",
-          values: { releases: listed(report.left.map((name) => `${name} ${resolutionVersion(lock.packages[name]!)}`)) },
-        }) : null;
-        state.refused = null;
+        if (!unreached) this.repeat(state, false);
+        state.error = phrase;
+        state.updates = lacking ? own && requiredBy.length === 0 : directsToUpdate(unserved);
+        state.refused = refusedBy(unserved);
         state.publishError = null;
       }
     } catch (error) {
@@ -1673,10 +1781,14 @@ export class EnvironmentManager {
       if (error instanceof CoreError) throw error;
       if (error instanceof VersionConflictError) return this.overtaken(error, strict);
       if (this.stopped) return this.interrupted(strict);
-      const phrase = await this.failure("install", error, envGit, read?.requests, target.origin);
+      const unreached = this.unreached(error, target.origin);
+      if (unreached) this.repeat(state, true);
+      const phrase = await this.failure("install", error, envGit, read?.requests, target.origin, unreached);
       const changed = this.changedSince(requestsPath, read?.version ?? null, lockPath, lockVersion);
       if (changed) return this.overtaken(changed, strict);
+      if (!unreached) this.repeat(state, false);
       state.error = phrase;
+      state.updates = directsToUpdate(error);
       state.refused = refusedBy(error);
       if (strict) throw new CoreError("invalid_request", state.error);
       return;
@@ -1686,11 +1798,11 @@ export class EnvironmentManager {
     else if (strict && state.error) throw new CoreError("invalid_request", state.error);
   }
 
-  /** Every registry and Git source of a lock installed as it locks it
-   * under the root's `.spex/`. */
-  private installedWhole(root: string, lock: Lock, left: string[] = []): boolean {
+  /** The registry and Git sources of a lock not installed as it locks
+   * them under the root's `.spex/`. */
+  private notInstalled(root: string, lock: Lock): string[] {
     const installed = installedPackages(root, lock);
-    return Object.entries(lock.packages).every(([name, resolution]) => isPathSource(resolution.source) || left.includes(name) || installed.has(name));
+    return Object.entries(lock.packages).filter(([name, { source }]) => !isPathSource(source) && !installed.has(name)).map(([name]) => name);
   }
 
   /** Export the installed environment into its root's `.spex/skills/`,
@@ -1898,22 +2010,58 @@ export class EnvironmentManager {
     }
   }
 
-  /** Whether a clone's files need a settle before a session uses them:
-   * requests with no lock, or a current lock not installed as it locks. */
-  private needsSettle(key: string): boolean {
+  /** What a clone's files still lack before a session uses them: a lock
+   * for the requests, or the files a current lock names of these
+   * packages; none where there is nothing to install. */
+  private uninstalled(key: string): "lock" | string[] {
     const dir = this.store.repository(key)?.dir;
     const root = this.rootOf(key);
-    if (!dir || root === null) return false;
+    if (!dir || root === null) return [];
     try {
       const read = readRequestsAt(join(root, "spex.yaml"));
-      if (read === null) return false;
+      if (read === null) return [];
       const lock = readLockSync(join(root, "spex.lock"));
-      if (lock === null) return true;
-      if (stalePhrases(lock, read.text, this.pathRoot(key))) return false;
-      return !this.installedWhole(root, lock);
+      if (lock === null) return "lock";
+      return stalePhrases(lock, read.text, this.pathRoot(key)) ? [] : this.notInstalled(root, lock);
     } catch {
-      return false;
+      return [];
     }
+  }
+
+  private needsSettle(key: string): boolean {
+    return this.uninstalled(key).length > 0;
+  }
+
+  /** Whether an installation still to come may place a playbook: its
+   * environment has no lock, or its lock names a package placing it whose
+   * files are not here (playbook-library-2). */
+  awaits(key: string, playbook: string): boolean {
+    const lacks = this.uninstalled(key);
+    if (lacks === "lock" || lacks.length === 0) return lacks === "lock";
+    const packages = this.lockOf(key)?.packages ?? {};
+    const requests = this.requestsOf(key)?.packages ?? {};
+    return lacks.some((name) => publicEntries(name, packages[name]?.main ?? [], requests[name]?.alias)
+      .some(({ path, id, exportedName }) => path.startsWith("playbooks/") && (id === playbook || exportedName === playbook)));
+  }
+
+  /** Why the global environment's packages are not installed, for a
+   * session that finds no playbook (core-service-2): their installation
+   * running, or its failure; null where they are, or neither is known. */
+  uninstalledCause(): string | null {
+    const own = this.store.home.own();
+    if (!this.needsSettle(own)) return null;
+    const { error, unresolved, conflicts } = this.state(own);
+    // Beside a conflict the resolution's words are only a hint to sign
+    // in, which helps where the registry refused a package.
+    const cause = conflicts && !unresolved?.refused ? this.conflictPhrase(conflicts) : unresolved?.error ?? error;
+    if (this.busyOf(own) !== null) {
+      return i18n._({ id: "Spex is still installing the global packages — wait, then Retry", comment: "Refusal of a new session: no playbook runs yet, because the packages of the Playbooks page are still being installed" });
+    }
+    return cause === null ? null : i18n._({
+      id: "The global packages are not installed: {cause}",
+      comment: "Refusal of a new session: no playbook runs, because the packages of the Playbooks page could not be installed; {cause} is that failure, itself a message",
+      values: { cause },
+    });
   }
 
   /** Make a clone ready for a session from its files (environments-5):
@@ -2459,6 +2607,7 @@ export class EnvironmentManager {
       // want of a grant: listed only while that failure is the one shown
       // (environments-14).
       ...(error !== null && error === clone.error && clone.refused ? { refused: [...clone.refused] } : {}),
+      ...(error !== null && error === clone.error && clone.updates ? { errorUpdates: true } : {}),
       ...(unresolved?.error != null ? { unresolved: { error: unresolved.error, ...(unresolved.refused ? { refused: [...unresolved.refused] } : {}) } } : {}),
       ...(clone.publishError !== null ? { publishError: clone.publishError } : {}),
       published: clone.published ? { ...clone.published } : null,
@@ -2477,6 +2626,7 @@ export class EnvironmentManager {
    * on no longer; nothing is broadcast after. */
   async stop(): Promise<void> {
     this.stopping.abort();
+    for (const { repeat } of this.clones.values()) clearTimeout(repeat);
     await Promise.allSettled([...this.operations]);
   }
 }

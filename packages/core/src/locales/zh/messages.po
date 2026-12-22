@@ -777,6 +777,11 @@ msgstr "{registry} 返回了 {status} — 请稍后重试"
 msgid "{registry} could not be reached — check the connection, then Retry"
 msgstr "无法连接 {registry} — 请检查网络连接，然后重试"
 
+#. The registry did not answer, and Spex asks it again by itself until the packages are installed; {registry} is the registry's display name as last read, else its host
+#: src/environments.ts
+msgid "{registry} could not be reached — Spex keeps trying"
+msgstr "无法连接 {registry} — Spex 会继续尝试"
+
 #. A start of Spex waits only some seconds for the registry; {registry} is its display name
 #: src/environments.ts
 msgid "{registry} did not answer in time"
@@ -786,6 +791,21 @@ msgstr "{registry} 未及时响应"
 #: src/environments.ts
 msgid "{registry} is down ({status}) — Retry later"
 msgstr "{registry} 暂时无法服务（{status}）— 请稍后重试"
+
+#. A project asks for the retired package sublang/playbooks, {release}, with its version where known; {registry} is the registry's display name. Keep the file name spex.yaml
+#: src/environments.ts
+msgid "{release} is not at {registry} — remove it from spex.yaml"
+msgstr "{registry} 上没有 {release} — 请从 spex.yaml 中移除它"
+
+#. {release} is the retired package sublang/playbooks with its version; {registry} is the registry's display name. Update is the control beside this message
+#: src/environments.ts
+msgid "{release} is not at {registry} — Update installs the packages that replace it"
+msgstr "{registry} 上没有 {release} — 选择“更新”会安装取代它的规约包"
+
+#. The named packages require the retired package sublang/playbooks, {release}, with its version where known; {registry} is the registry's display name
+#: src/environments.ts
+msgid "{release}, required by {packages}, is not at {registry} — remove or change {packages}"
+msgstr "{registry} 上没有 {packages} 需要的 {release} — 请移除或更改 {packages}"
 
 #: src/installation-readiness.ts
 msgid "{runtime} is missing or unavailable."
@@ -1492,11 +1512,6 @@ msgstr "H1 标识符“{identifier}”与文件名“{basename}”不一致"
 #: src/compile.ts
 msgid "Install Node >= 23.6 first; slc runs on it."
 msgstr "请先安装 Node >= 23.6；slc 依赖它运行。"
-
-#. The installer skipped the named built-in releases but published the rest of the installation.
-#: src/environments.ts
-msgid "Installation finished without {releases}. Neither the built-ins nor the registry could supply this release."
-msgstr "安装已完成，但未安装 {releases}。内置资源和注册中心均无法提供这个版本。"
 
 #. Installing a project's packages failed and kept the files installed before; {cause} is the library's or the registry's own words. Retry is the control that runs it again
 #: src/environments.ts
@@ -2558,6 +2573,11 @@ msgstr "Spex 正在打包 {folder}；请在它结束后重试"
 msgid "Spex is signed in. You may close this browser window."
 msgstr "Spex 已登录。你可以关闭此浏览器窗口。"
 
+#. Refusal of a new session: no playbook runs yet, because the packages of the Playbooks page are still being installed
+#: src/environments.ts
+msgid "Spex is still installing the global packages — wait, then Retry"
+msgstr "Spex 仍在安装全局规约包 — 请稍候再重试"
+
 #. Refusal: package work asked while Spex shuts down
 #: src/environments.ts
 msgid "Spex is stopping"
@@ -2648,11 +2668,6 @@ msgstr "仍在同步：{projects} — 请先停止它们"
 #: src/space.ts
 msgid "Stopped while waiting for {host}"
 msgstr "在等待 {host} 时已停止"
-
-#. No version of the named packages goes without the retired package sublang/playbooks; {registry} is the registry's display name
-#: src/environments.ts
-msgid "sublang/playbooks, required by {packages}, is not at {registry} — remove or change {packages}"
-msgstr "{packages} 需要的 sublang/playbooks 不在 {registry} 上 — 请移除或更改 {packages}"
 
 #. Guidance where the folder a project's records move to is kept for the project {other}'s records
 #: src/space.ts
@@ -2767,6 +2782,11 @@ msgstr "小应用 {applet} 的文件不在本机上 — 请在“规约包”中
 #: src/environments.ts
 msgid "The folder of {name} is missing at {path} — choose its folder, then Retry"
 msgstr "{name} 的文件夹不在 {path} — 请选择它的文件夹，然后重试"
+
+#. Refusal of a new session: no playbook runs, because the packages of the Playbooks page could not be installed; {cause} is that failure, itself a message
+#: src/environments.ts
+msgid "The global packages are not installed: {cause}"
+msgstr "全局规约包尚未安装：{cause}"
 
 #. Refusal: the work named is not this session's project's
 #: src/service.ts

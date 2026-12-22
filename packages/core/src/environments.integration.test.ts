@@ -600,7 +600,7 @@ test("environments-23, environments-60: a locked release the installer leaves ou
   const mark = core.client.mark();
   await core.client.expectOk("environment.install", { repository: own });
   const state = await core.client.environment(own, mark, (candidate) => candidate.busy === null && candidate.error !== null);
-  assert.match(state.error!, /Installation finished without sublang\/playbooks 1\.0\.1/);
+  assert.match(state.error!, /^sublang\/playbooks 1\.0\.1 is not at spex\.sublang\.ai — Update installs/);
   await core.client.waitFor((m) => m.type === "config.state" && m.state.status === "valid" && !m.state.summary.playbooks.some((p) => p.id === "code"), 30_000, mark);
   assert.deepEqual(state.packages.map((pkg) => [pkg.name, pkg.installed]), [["acme/kit", true], ["sublang/playbooks", false]]);
   assert.ok(existsSync(join(clonePath(core.dataDir, own), ".spex", "packages", "acme", "kit", "skills", "kit-skill", "SKILL.md")));
