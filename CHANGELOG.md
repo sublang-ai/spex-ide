@@ -337,6 +337,8 @@ source; run source with `npm ci` and `npm start` (desktop) or
 
 ### Changed
 
+- App releases start by dispatching the release workflow on `main`. The full checks and both installers pass on that commit before its tag is created, and the release carries the exact installers checked. Pull requests run the gates, script tests and affected suites on Linux with Node 22 only; the other platforms and the browser checks run in full validation ([DR-270](specs/decisions/270-release-from-a-dispatch.md)).
+
 - The app now uses Spex CLI `8.0.0` and authors playbooks in package format 3. If an earlier version of Spex set up your global playbooks, every page now says so in plain words, with **Open Playbooks** leading to **Reset to built-in playbooks**. The reset restores the built-in playbooks and replaces every other global package request. Projects show the CLI refusal and guidance for `spex migrate` or `spex update`. Older authoring packages also need `spex migrate` before editing.
 
 - **Breaking** — The IDE now ships Playbook 21.0.0 and its built-ins with Cligent 0.41.0 and slc 0.25.0. Before upgrading, restore interrupted turns, answer pending questions and finish or end parked runs on Playbook 20. [Stop all writers, back up the home and upgrade together](docs/storage.md#coordinated-writer-upgrades). Start a new conversation on 21 if any enabled definition changed, even if you never ran it. Configurations using `gemini` or `kimi` need Claude Code, Codex or OpenCode. The IDE leaves those files unchanged. `/dev` now defaults to pull-request delivery when a remote exists unless you request local work. Ending the run leaves requested auto-merge in place.

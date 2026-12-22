@@ -9,6 +9,7 @@ Implementation is complete on `adopt-spex-8-and-explain-format-1-home` (2026-12-
 The branch started at `d98b49a9`.
 The decision in `b7a38bf6` and its review fixes through `7e27c141` are in scope.
 Tasks 1 and 2 are complete.
+The branch includes `main` through `a6d443d1`, and every check below passed again on that merge.
 Independent review and delivery are pending.
 
 ## Intent
@@ -48,7 +49,7 @@ Keep the affected spec items and tests in sync in that commit and record results
 
 Use Node 22.19 or later and locked dependencies (`npm ci`) in a checkout isolated from unrelated edits.
 Run the checks each task reaches during it, and all of them in task 2.
-Leave full suites to CI.
+Leave the other affected Linux suites to the pull request's checks, and the other platforms and the remaining browser journeys to full validation before the next app release ([DR-270](../decisions/270-release-from-a-dispatch.md)).
 
 - **Pins and references.**
   From the root run the following; the last command lists only this record and the one of the beta's adoption.
@@ -92,6 +93,7 @@ Leave full suites to CI.
 
 ### Delivery after implementation
 
+Fetch `origin/main` first.
 Compare the full candidate with the merge base of `origin/main` using `git diff origin/main...HEAD` and `git log origin/main..HEAD`, including the decision commits.
 Require a clean independent review of that full scope and passing evidence for every check above at the final evaluated revision.
 Open one pull request to `sublang-ai/spex-ide` on `main` with no attribution footer in its description, and merge it once the required checks pass.

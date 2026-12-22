@@ -7,7 +7,7 @@
 
 Accepted (2026-10-31); revised (2026-11-26).
 Amends [DR-040](040-source-only-app-releases.md).
-Amended by [DR-219](219-developer-id-macos-downloads.md), [DR-220](220-tags-own-release-versions.md).
+Amended by [DR-219](219-developer-id-macos-downloads.md), [DR-220](220-tags-own-release-versions.md), [DR-270](270-release-from-a-dispatch.md).
 
 ## Context
 
@@ -19,12 +19,12 @@ The owner asked for installers giving the usual desktop installation experience 
 ## Decision
 
 - Amends [DR-040](040-source-only-app-releases.md) in binary distribution; source instructions, channel versions and the existing release gates remain.
-- An accepted `app-v<version>` tag builds, on their respective native runners, a macOS arm64 DMG for M-series computers, opened to drag Spex.app into Applications, and a Windows x64 per-user NSIS installer for 64-bit Intel/AMD computers; x86 denotes x86-64 in this scope.
-- The tag workflow, download links and checksums name the DMG.
-- Both builds must succeed before the workflow creates the GitHub release with both downloads and SHA-256 checksums.
+- A release for an accepted `app-v<version>` tag builds, on their respective native runners, a macOS arm64 DMG for M-series computers, opened to drag Spex.app into Applications, and a Windows x64 per-user NSIS installer for 64-bit Intel/AMD computers; x86 denotes x86-64 in this scope.
+- The release workflow, download links and checksums name the DMG.
+- Both builds must succeed before the workflow creates the tag and the GitHub release with both downloads and SHA-256 checksums.
 - The existing release gates remain.
 - Packaging never publishes independently of the final release job.
-- Release tags consume checksum-locked Cligent and Playbook versions from the public npm registry; temporary file, vendor and Git snapshots are not release inputs.
+- Releases consume checksum-locked Cligent and Playbook versions from the public npm registry; temporary file, vendor and Git snapshots are not release inputs.
 - Downloads identify their version, platform and architecture, and release notes disclose the Windows download's unsigned status; the macOS download is signed and notarized ([DR-219](219-developer-id-macos-downloads.md)).
 - Source instructions remain available, including native Windows subject to its private-storage admission.
 

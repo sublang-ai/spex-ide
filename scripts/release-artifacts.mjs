@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, statSync } from "node:fs";
+import { appendFileSync, readFileSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseTag } from "./release-version.mjs";
@@ -34,13 +34,21 @@ export function verifyApp(root, release, { output = join(root, "apps/desktop/rel
   return file;
 }
 
+/** Record the verified installer's hash as a job output; the release job publishes only the file with it (release-8). */
+export function recordHash(file, output, platform = process.platform) {
+  const hash = createHash("sha256").update(readFileSync(file)).digest("hex");
+  if (output) appendFileSync(output, `${platform === "darwin" ? "mac" : "win"}-sha256=${hash}\n`);
+  return hash;
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const [command, ...args] = process.argv.slice(2);
     const options = Object.fromEntries(args.map(arg => { const match = /^--([a-z]+)=(.*)$/.exec(arg); if (!match) throw new Error(`Unknown argument: ${arg}`); return [match[1], match[2]]; }));
     const root = resolve(options.root ?? ".");
-    const release = parseTag(options.tag ?? process.env.RELEASE_TAG ?? process.env.GITHUB_REF_NAME ?? "");
-    if (command === "app") console.log(verifyApp(root, release));
-    else throw new Error("Use app");
+    const release = parseTag(options.tag ?? process.env.RELEASE_TAG ?? "");
+    if (command !== "app") throw new Error("Use app");
+    const file = verifyApp(root, release);
+    console.log(`${recordHash(file, process.env.GITHUB_OUTPUT)}  ${file}`);
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }

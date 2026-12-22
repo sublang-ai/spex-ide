@@ -1,14 +1,14 @@
 name: App Release
 
-# App tags build native desktop downloads; publish only when both platforms pass.
+# Releases the dispatched commit of main (DR-270): full validation and both
+# native packages first, then the tag, then the GitHub release with the
+# files checked. A dispatch on any other branch rehearses the same run
+# and stops before the tag.
 on:
-  push:
-    tags:
-      - "app-v*"
   workflow_dispatch:
     inputs:
       tag:
-        description: Candidate release tag to validate without publishing
+        description: Release tag to create, app-vX.Y.Z or app-vX.Y.Z-beta.N
         type: string
         required: true
       build-only:
@@ -19,7 +19,7 @@ on:
 permissions: {}
 
 env:
-  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+  RELEASE_TAG: ${{ inputs.tag }}
 
 concurrency:
   group: app-release-${{ github.ref }}
@@ -27,14 +27,14 @@ concurrency:
 
 jobs:
   validate:
-    if: github.event_name != 'workflow_dispatch' || !inputs.build-only
+    if: ${{ !inputs.build-only }}
     needs: prepare
     uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
     with:
       full: true
-      release-tag: ${{ inputs.tag || github.ref_name }}
+      release-tag: ${{ inputs.tag }}
       channel: app
 
   prepare:
@@ -52,13 +52,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Create local candidate tag for branch validation
-        if: github.event_name == 'workflow_dispatch'
-        shell: bash
-        run: |
-          set -euo pipefail
-          node scripts/release-version.mjs check --tag="$RELEASE_TAG" --channel=app
-          git -c tag.gpgsign=false tag "$RELEASE_TAG" "$GITHUB_SHA"
       - name: Prepare version from tag
         id: version
         run: node scripts/release-version.mjs prepare --channel=app
@@ -70,7 +63,7 @@ jobs:
           --tag="$RELEASE_TAG"
           --repository="$GITHUB_REPOSITORY"
           --out=release-notes.md
-      - name: Validate the tagged source and prepared notes
+      - name: Validate the source commit and prepared notes
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/artifact-policy.mjs release-file "$(git rev-parse HEAD)" release-notes.md
@@ -97,6 +90,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
+    # Each platform's job sets its own; the other's stays unset there.
+    outputs:
+      mac-sha256: ${{ steps.verify.outputs.mac-sha256 }}
+      win-sha256: ${{ steps.verify.outputs.win-sha256 }}
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
@@ -113,7 +110,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - name: Check module scope for package diagnostics
-        if: github.event_name == 'workflow_dispatch' && inputs.build-only
+        if: inputs.build-only
         run: node --test packages/core/dist/compile-module-scope.integration.test.js
       - name: Prepare private macOS signing inputs
         if: runner.os == 'macOS'
@@ -162,7 +159,8 @@ jobs:
           import os, shutil
           from pathlib import Path
           shutil.rmtree(Path(os.environ['RUNNER_TEMP']) / 'spex-macos-secrets', ignore_errors=True)
-      - name: Verify installer version matches tag
+      - name: Verify the installer and record its hash
+        id: verify
         run: node scripts/release-artifacts.mjs app
       - uses: actions/upload-artifact@v4
         with:
@@ -185,6 +183,8 @@ jobs:
 
   release:
     needs: [validate, prepare, package]
+    # Needs that failed, were cancelled or skipped still skip this job.
+    if: github.ref == 'refs/heads/main' && !inputs.build-only
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -198,24 +198,45 @@ jobs:
           pattern: desktop-*
           merge-multiple: true
           path: artifacts
-      - name: Verify both downloads and write checksums
+      - name: Verify both downloads against their recorded hashes
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
+          MAC_SHA256: ${{ needs.package.outputs.mac-sha256 }}
+          WIN_SHA256: ${{ needs.package.outputs.win-sha256 }}
         working-directory: artifacts
         run: |
           set -euo pipefail
-          test -s "Spex-$VERSION-mac-arm64.dmg"
-          test -s "Spex-$VERSION-win-x64.exe"
-          sha256sum "Spex-$VERSION-mac-arm64.dmg" "Spex-$VERSION-win-x64.exe" > SHA256SUMS
+          printf '%s  %s\n' "$MAC_SHA256" "Spex-$VERSION-mac-arm64.dmg" "$WIN_SHA256" "Spex-$VERSION-win-x64.exe" > SHA256SUMS
+          sha256sum --check --strict SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: verified-desktop-checksums
           path: artifacts/SHA256SUMS
           if-no-files-found: error
+          overwrite: true
+      - name: Create the release tag at the checked commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          if commit=$(gh api "$repo/commits/refs/tags/$RELEASE_TAG" --jq .sha 2> /dev/null); then
+            # A re-run finds the tag its first attempt created.
+            [ "$commit" = "$GITHUB_SHA" ] || { echo "::error::$RELEASE_TAG already names $commit, not $GITHUB_SHA."; exit 1; }
+            echo "$RELEASE_TAG already names this commit; resuming its release."
+            exit 0
+          fi
+          # Drafts are listed only to a token that may write.
+          releases=$(gh api "$repo/releases?per_page=100" --paginate --jq '.[].tag_name')
+          if grep -Fxq -- "$RELEASE_TAG" <<< "$releases"; then
+            echo "::error::A release or draft for $RELEASE_TAG already exists."
+            exit 1
+          fi
+          gh api "$repo/git/refs" -f ref="refs/tags/$RELEASE_TAG" -f sha="$GITHUB_SHA"
       - name: Create GitHub release with both native downloads
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/app-v')
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.tag }}
           name: ${{ needs.prepare.outputs.title }}
           body_path: notes/release-notes.md
           prerelease: ${{ needs.prepare.outputs.beta == 'true' }}
