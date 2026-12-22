@@ -78,6 +78,8 @@ Leave full suites to CI.
 
   Confirm the new cases ran, including the notice, an untraced prompt, nested parallel calls and an hour of silence with one player still working.
   Use a controlled clock for the three-minute wait after routing and the six-minute, 24-second wait from child step entry across reconnect.
+- After the root build, run `npm run e2e -- tests/session.spec.ts --project=chromium --grep 'run-view-98:'` with Playwright Chromium installed.
+  Verify the disabled composer reads “Working…” during the turn and accepts a follow-up after settlement [[run-view-98](../packages/run-view.md#run-view-98)] [[run-view-53](../packages/run-view.md#run-view-53)].
 - For task 3 and final verification, drive the real shell with scripted providers in a scratch project through routing and a child playbook’s first call.
   Compare stored timestamps from routing finish to engagement and from child entry to first player call with elapsed time in the IDE’s record and checkpoint callbacks.
   Record the fixture, replay size, timings and remaining unaccounted time here, repeating the same input after any fix.
@@ -184,6 +186,12 @@ Neither reported delay reproduced and no checkpoint overlapped either interval.
 | 184,557 | Child entry to prompt | 488 | 7.17 | 76.10 | 290.17 | 114.57 |
 | 2,313,215 | Routing to engagement | 12 | 1.17 | 9.60 | 0 | 1.23 |
 | 2,313,215 | Child entry to prompt | 516 | 8.30 | 96.89 | 288.62 | 122.19 |
+
+The focused Chromium journey reproduced the outdated composer expectation at `1358dcac`.
+With the scripted journey and both live project cycles aligned to “Working…”, the scripted journey passed through settlement and follow-up.
+The live project journey passed type checking and discovery only.
+Repeating the task 3 fixture after this repair gave routing and child intervals of 11 and 481 ms for 184,557 replay bytes (1.49 and 112.89 ms unattributed), and 14 and 501 ms for 2,313,215 bytes (1.82 and 140.35 ms unattributed).
+No checkpoint overlapped either interval and neither reported delay reproduced.
 
 ### Delivery after implementation
 

@@ -67,7 +67,7 @@ test("run-view-98: the first task runs, settles, and accepts a follow-up", async
 
   // Input is unavailable while work runs, then the same composer accepts a follow-up.
   const box = page.getByTestId("boss-composer");
-  await expect(box).toHaveAttribute("placeholder", "Captain is working…");
+  await expect(box).toHaveAttribute("placeholder", "Working…");
   await expect(box).toBeDisabled();
   await expect(page.getByRole("button", { name: "Send", exact: true })).toBeDisabled();
   await expect(page.getByTestId("queue-indicator")).toHaveCount(0);

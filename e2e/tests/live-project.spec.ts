@@ -201,7 +201,7 @@ test("dashboard-63, run-view-150 @live: a project created from the palette devel
   await page.getByTestId(`running-session-${sessionId}`).click();
   await awaitCaptainLine(page, "/decide started", 10 * 60_000, 1, answering);
   await expect(box).toBeDisabled();
-  await expect(box).toHaveAttribute("placeholder", "Captain is working…");
+  await expect(box).toHaveAttribute("placeholder", "Working…");
   const coder = page.getByTestId("player-pane-dev.coder");
   await awaitRun(
     page,
@@ -241,7 +241,7 @@ test("dashboard-63, run-view-150 @live: a project created from the palette devel
   //    while it ran and reads ready after, and nothing ends (run-view-69).
   await page.getByTestId(`running-session-${sessionId}`).click();
   await expect(box).toBeDisabled();
-  await expect(box).toHaveAttribute("placeholder", "Captain is working…");
+  await expect(box).toHaveAttribute("placeholder", "Working…");
   await awaitCaptainLine(page, "/code finished", CYCLE, 1, answering);
   await attachRun(page, "cycle 2: finished");
   await expect(captain).not.toContainText(/turn failed/i);
