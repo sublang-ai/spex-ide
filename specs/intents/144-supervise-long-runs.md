@@ -1,0 +1,92 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai> -->
+
+# IR-144: Supervise Long Runs
+
+## Status
+
+Planned on `fix-long-run-supervision` (2026-12-21).
+The branch started at `0f5e3877`.
+The decisions in `f1044b7e` and their review fixes through `17ac7857` are in scope.
+Tasks 1–4, independent review of the full change and delivery are pending.
+
+## Intent
+
+Let the Boss see who is working, follow a quiet handoff and answer a pending question after changing a player’s adapter in Settings.
+Implement [DR-268](../decisions/268-a-session-keeps-its-players-adapters.md) and [DR-269](../decisions/269-work-and-waits-during-a-turn.md) with minimal changes.
+If a remaining fix needs another decision or belongs upstream, report it and deliver the independent fixes.
+
+## Deliverables
+
+- [ ] Task 1 keeps earlier sessions continuable on their original player adapters while new sessions use the new selection.
+- [ ] Task 2 explains the difference without blocking work and shows the settings each player will use.
+- [ ] Task 3 establishes the live call evidence and investigates both reported delays, recording measured findings, any IDE fix and any upstream dependency.
+- [ ] Task 4 shows active players, confirmed Captain work and timed waits, and verifies the complete change.
+- [ ] After implementation, one independently reviewed pull request merges on green into `sublang-ai/spex-ide` → `main`.
+
+## Tasks
+
+Each numbered task is one commit.
+Keep the affected spec items and tests in sync in that commit, update English and Simplified Chinese catalogs with changed messages, and record results here.
+
+1. **Resolve player settings once in core.**
+   Apply [[core-service-168](../packages/core-service.md#core-service-168)] to listing, first send, continuation and tuning validation, including role bindings.
+   Preserve the other refusal cases in [[core-service-92](../packages/core-service.md#core-service-92)].
+   Publish retained selections on listings and changes [[core-service-32](../packages/core-service.md#core-service-32)] [[core-service-34](../packages/core-service.md#core-service-34)].
+   Replace the adapter refusal expectation in [[core-service-101](../packages/core-service.md#core-service-101)] and exercise [[core-service-170](../packages/core-service.md#core-service-170)].
+2. **Explain retained adapters in the run view.**
+   Use the reported defaults in the chip and editor and show one notice even before the player has a lane [[run-view-212](../packages/run-view.md#run-view-212)].
+   Cover answering a parked question, focus, draft, model reports and removal of the notice [[run-view-213](../packages/run-view.md#run-view-213)] [[run-view-152](../packages/run-view.md#run-view-152)].
+3. **Trace the handoffs and report live activity.**
+   Measure the intervals below before optimizing and fix any demonstrated IDE bottleneck within scope.
+   Report the evidence and ownership of work inside Playbook or Cligent, leaving their internals to those projects ([DR-003](../decisions/003-runtime-reuse.md)).
+   Publish the current turn’s call evidence without exposing hidden records or charging gaps to agents [[core-service-169](../packages/core-service.md#core-service-169)] [[core-service-171](../packages/core-service.md#core-service-171)].
+4. **Show calls and waits consistently.**
+   Trace the incorrect label through live delivery and replay, correcting any lost player activity.
+   Align the thread, state chip and composer [[run-view-37](../packages/run-view.md#run-view-37)] [[run-view-59](../packages/run-view.md#run-view-59)] [[run-view-53](../packages/run-view.md#run-view-53)].
+   Exercise [[run-view-214](../packages/run-view.md#run-view-214)] and run all verification below against the final implementation.
+
+## Verification
+
+Use Node 22.19 or later and the locked dependencies (`npm ci` in a fresh checkout) isolated from unrelated edits.
+Run only reached checks during each task and all of these checks in task 4.
+Keep the file and name filters below aligned with the affected cases as they are added.
+Leave full suites to CI.
+
+- From the root run `npm exec --offline -- spex lint` after spec changes and `git diff --check "$(git merge-base origin/main HEAD)"`.
+  Run `npm run prepush` for the final build, catalog, type, conflict and spec checks.
+- For tasks 1 and 3, build with `npm run build -w packages/core` before testing, unless already built on the same inputs.
+  Run the focused core tests from `packages/core`.
+
+  ```sh
+  LC_ALL=C LANG=C node --test --import=@sublang/spex/testing/exit-guard \
+    --test-timeout=1200000 --test-concurrency=1 \
+    --test-name-pattern='^(CORE-22:|core-service-(35|77|101|103|116|170|171):|first message refreshes|end-to-end turn produces|DR-032: a shared lane)' \
+    dist/core.integration.test.js dist/session.test.js
+  ```
+
+  Verify an old session answers after restart, a new one uses the new provider, clearing an override restores distinct binding defaults and unrelated structural drift still refuses.
+  Check hidden call boundaries, abort and restart without disclosing hidden traffic or increasing completed time during waits.
+- For tasks 2 and 4, use the matching core build and run the focused UI tests from the root.
+
+  ```sh
+  npm test -w packages/ui -- src/components/run-view.test.tsx \
+    src/components/step-calls.test.tsx src/lib/labels.test.ts src/state/reducer.test.ts \
+    -t 'RUN-(19|20|21|37|38)|run-view-(8/38|133|138|143|152|190|213|214)|stateLabel'
+  ```
+
+  Confirm the new cases ran, including the notice, an untraced prompt, nested parallel calls and an hour of silence with one player still working.
+  Use a controlled clock for the three-minute wait after routing and the six-minute, 24-second wait from child step entry across reconnect.
+- For task 3 and final verification, drive the real shell with scripted providers in a scratch project through routing and a child playbook’s first call.
+  Compare stored timestamps from routing finish to engagement and from child entry to first player call with elapsed time in the IDE’s record and checkpoint callbacks.
+  Record the fixture, replay size, timings and remaining unaccounted time here, repeating the same input after any fix.
+  Distinguish measured waits from suspected causes and report a failure to reproduce either delay.
+
+### Delivery after implementation
+
+Compare the full candidate with the merge base of `origin/main` using `git diff origin/main...HEAD` and `git log origin/main..HEAD`, including the authorized starting scope and both decision commits.
+Require a clean independent review of that full scope and passing evidence for every required check at the final evaluated revision.
+Recheck changed inputs after fixes.
+Open one PR to `sublang-ai/spex-ide` on `main` with the timing findings and any upstream dependency, without closing an issue.
+Keep commits and PR text free of AI footers, session links and session IDs, with commit credits only as prescribed by [[git-4](../packages/git.md#git-4)].
+Merge is authorized once green.
