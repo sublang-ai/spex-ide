@@ -159,7 +159,6 @@ beforeEach(() => {
         };
       case "environment.request":
       case "environment.remove":
-      case "environment.resolve":
       case "environment.install":
         return { accepted: true };
       case "environment.registry.set":

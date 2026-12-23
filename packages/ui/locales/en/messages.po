@@ -4967,7 +4967,9 @@ msgid "Open its package"
 msgstr "Open its package"
 
 #. opens the Playbooks page, named as the rail names it
+#. opens the Playbooks page, named as the rail names it
 #: src/App.tsx
+#: src/components/PlaybooksTab.tsx
 msgid "Open Playbooks"
 msgstr "Open Playbooks"
 

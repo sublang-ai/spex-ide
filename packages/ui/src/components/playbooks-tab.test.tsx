@@ -126,10 +126,11 @@ function seed(over: Partial<ReturnType<typeof useAppStore.getState>> = {}) {
 async function renderTab(
   next: Partial<CommandResults["environment.playbooks"]> = {},
   over: Partial<ReturnType<typeof useAppStore.getState>> = {},
+  onNavigate?: (surface: string) => void,
 ) {
   lists = { project: [TRIAGE], own: [CODE_GLOBAL, REVIEW_DEFAULT], ...next };
   seed(over);
-  const view = render(<PlaybooksTab project={PROJECT} />);
+  const view = render(<PlaybooksTab project={PROJECT} onNavigate={onNavigate} />);
   await vi.waitFor(() => expect(useAppStore.getState().playbookLists).toBeTruthy());
   return view;
 }
@@ -241,7 +242,7 @@ describe("playbook-library-1: what runs in the project, under the project's name
     expect(commandMock).toHaveBeenCalledWith("environment.playbooks", { projectId: PROJECT_ID });
   });
 
-  test("a heading with no row is left out; with neither, the list reads No playbooks yet", async () => {
+  test("a heading with no row is left out; with neither, the list reads No playbooks yet and leads to the Playbooks surface", async () => {
     const view = await renderTab({ project: [] });
     expect(screen.queryByTestId("playbooks-project")).toBeNull();
     expect(screen.getByTestId("playbooks-global")).toBeTruthy();
@@ -252,10 +253,14 @@ describe("playbook-library-1: what runs in the project, under the project's name
     expect(screen.queryByTestId("playbooks-global")).toBeNull();
     second.unmount();
 
-    await renderTab({ project: [], own: [] });
+    const onNavigate = vi.fn();
+    await renderTab({ project: [], own: [] }, {}, onNavigate);
     expect(screen.queryByTestId("playbooks-project")).toBeNull();
     expect(screen.queryByTestId("playbooks-global")).toBeNull();
-    expect(screen.getByTestId("playbooks-empty").textContent).toBe("No playbooks yet");
+    const empty = screen.getByTestId("playbooks-empty");
+    expect(empty.querySelector("p")!.textContent).toBe("No playbooks yet");
+    fireEvent.click(within(empty).getByRole("button", { name: "Open Playbooks" }));
+    expect(onNavigate).toHaveBeenCalledExactlyOnceWith("Playbooks");
   });
 
   test("a read for another project, or for the Playbooks surface, lists nothing here", async () => {

@@ -207,10 +207,8 @@ interface Operation {
 /** What the files cannot say: the operations running now, and the last
  * one's report. */
 interface CloneState {
-  /** The address progress and outcomes are announced at: a move updates
-   * it, so an operation that began at the old one announces at the new.
-   * Only announcements follow it; an operation's writes keep the paths
-   * and versions it read, and fail where the clone moved. */
+  /** The address an operation announces at and places skills for: a
+   * move updates it, so one that began at the old ends at the new. */
   key: string;
   running: Set<Operation>;
   /** The last failed resolution, with the versions of `spex.yaml` and

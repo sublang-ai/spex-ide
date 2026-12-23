@@ -7,7 +7,7 @@
 
 Planned on `registry-playbook-gaps` (2026-12-22), which started at `8142a806`, the head of pull request 49, since merged.
 The decision in `130452c0` and its review fixes through `1246c193` are in scope.
-Tasks 1 to 3 are complete; task 4 is next.
+All four tasks are complete; the independent review and the pull request are pending.
 No issue is related, and no release follows.
 
 ## Intent
@@ -21,7 +21,7 @@ Take the simplest fix for each, delete what it makes unnecessary, and change not
 - [x] Task 1: an installed release runs whole in the running app, in every conversation opened after its installation.
 - [x] Task 2: one Update beside "Add…" brings an environment's packages to their newest allowed releases and says what moved, and the conditional Update buttons and what served them are gone.
 - [x] Task 3: signing in waits for no registry, and an untouched home joins its account without a choice whenever its playbooks arrive.
-- [ ] Task 4: a project's empty Playbooks tab leads to the Playbooks surface.
+- [x] Task 4: a project's empty Playbooks tab leads to the Playbooks surface.
 - [ ] After implementation, one independently reviewed pull request merges on green into `sublang-ai/spex-ide` → `main`.
 
 ## Obligations
@@ -92,6 +92,10 @@ It carries its tests, any spec correction the work proves necessary, and its res
    - Extend the journey of [[playbook-library-133](../packages/playbook-library.md#playbook-library-133)] with a project whose tab leads to the surface.
    - Read the whole change for code, messages and tests the three fixes left unused, and delete them.
    - Run every check below at the final implementation and check each deliverable.
+   - Results (2026-12-22):
+     - The act carries keyboard focus to the surface, as the reset band's does; the tab leaves with its button.
+     - Reading the whole change found no code or message without a use beyond an unused test reply and a harness branch, both deleted, and three comments that no longer held.
+     - [[space-60](../packages/space.md#space-60)], [[storage-38](../packages/storage.md#storage-38)] and [DR-103](../decisions/103-the-home-and-its-groups.md) still placed a moved clone's skills in the move's own step, and [[space-32](../packages/space.md#space-32)] and DR-103 still described the former bootstrap check; all now follow task 3.
 
 ## Verification
 

@@ -711,8 +711,8 @@ export interface App {
   readonly ownKey: string;
   /** Let the registry of a `registryDown` home answer. */
   answerRegistry(): void;
-  /** Publish a later version of a default playbook where the home's
-   * registry finds it. */
+  /** Publish a later version of a default playbook at the registry a
+   * home without `independentRegistry` asks. */
   releasePlaybook(id: string, version: string): Promise<void>;
   /** The bare repository standing in for `origin` (with `remote`), or
    * the stand-in's bare repository of the project once it is there. */
@@ -909,10 +909,8 @@ async function arrangeApp(
   let playbookRegistry: StandinRegistry | undefined;
   if (!LIVE) {
     let playbooks = registryFetch;
-    if (playbooks && registry) {
-      await publishDefaultPlaybooks(registry, "real");
-      playbookRegistry = registry;
-    } else {
+    if (playbooks && registry) await publishDefaultPlaybooks(registry, "real");
+    else {
       const standin = await startDefaultPlaybookRegistry("real");
       owned.push(standin);
       playbooks = standin.registryFetch;
@@ -1083,7 +1081,7 @@ async function arrangeApp(
       registryDown = false;
     },
     async releasePlaybook(id, version) {
-      if (!playbookRegistry) throw new Error("the live lane publishes nothing");
+      if (!playbookRegistry) throw new Error("this home has no registry of default playbooks");
       await publishDefaultPlaybooks(playbookRegistry, "real", { ids: [id], version });
     },
     get ownKey() {

@@ -477,7 +477,7 @@ describe("playbook-library-50: the Authoring section", () => {
     render(<PlaybooksTab project={PROJECT} />);
     expect(screen.queryByTestId("drafts-section")).toBeNull();
     const empty = await screen.findByTestId("playbooks-empty");
-    expect(empty.textContent).toBe("No playbooks yet");
+    expect(empty.querySelector("p")!.textContent).toBe("No playbooks yet");
     // A heading with no row is left out (playbook-library-1).
     expect(screen.queryByTestId("playbooks-project")).toBeNull();
     expect(screen.queryByTestId("playbooks-global")).toBeNull();

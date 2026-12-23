@@ -41,7 +41,7 @@ The Space decides who reads a spex repository; Spex adds no access control, role
 
 - Spex works offline. Add a working folder and work. Sign in when you want your records on another device.
 - Before you sign in, the personal records folder under `workspace/` is named after your user name on this device. The first sign-in renames that folder and the global records repository after your account there ([DR-221](221-your-own-groups-folder-is-a-lowercase-name-checked-before-it-moves.md)). If another device of yours already pushed one, Spex joins the two as it joins any two histories: every unit on both sides is one choice.
-- Where this device's global records clone provably holds only its unchanged generated bootstrap — no session, intent or authoring session, and nothing the reader changed, the lock its first installation writes not counting as a change — that join takes the Space's side for every unit without asking, so a second device starts from what the first pushed instead of asking about a seeded environment the person never touched.
+- Where this device's global records clone provably holds only its unchanged generated bootstrap — no session, intent or authoring session but the Space's own, and nothing the reader changed, neither the lock Spex resolves nor a file already the Space's own copy counting as a change — that join takes the Space's side for every unit without asking, so a second device starts from what the first pushed instead of asking about a seeded environment the person never touched.
 
 ### What Spex does at a Space
 
@@ -98,7 +98,7 @@ Everything else stays with the Space.
 
 - A unit is a session, an intent with its attachments, `spex.yaml` with `spex.lock`, `config/playbook.config.yaml`, or `project.json`. A unit is taken whole from one side.
 - Every spex repository syncs on its own, as [DR-057](057-space-surface.md) decided: Spex commits local changes, fetches, compares each unit with the Space's copy, asks you where both sides changed one, applies, and pushes.
-- A rename or move at the Space moves the matching clone on the next sync, and in the same step updates `home.yaml` and the exports beneath it.
+- A rename or move at the Space moves the matching clone on the next sync, and in the same step updates `home.yaml`; the exports beneath it follow in its environment's own operation.
 - A spex repository is reachable, unreachable (the Space refused, you are offline, or you are signed out), read-only (archived, over quota, or you may only read), or local only (not at a Space yet).
 - A read-only spex repository keeps your new sessions on this device and says so.
 

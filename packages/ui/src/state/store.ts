@@ -3149,8 +3149,9 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
       }
     },
 
-    // Each change is accepted at once; resolving and installing report
-    // through environment.state (environments-15, DR-010 §5).
+    // Each change but an Update, which waits for its end, is accepted at
+    // once and reports through environment.state (environments-15,
+    // DR-010 §5).
     async requestSpecPackage(repository, name, request): Promise<void> {
       await getClient().command("environment.request", { repository, name, request });
     },

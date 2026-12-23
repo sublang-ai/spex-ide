@@ -559,8 +559,8 @@ export function EnvironmentSection({
       : undefined;
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState<"place" | "reset">();
-  // An Update waits for its own end, so it is held apart from the acts
-  // that are only accepted.
+  // Held apart from `pending`: "Place skills again" may end while an
+  // Update still runs.
   const [updating, setUpdating] = useState(false);
   const [added, setAdded] = useState<string>();
   const [updated, setUpdated] = useState<string>();
