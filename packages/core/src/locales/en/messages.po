@@ -107,7 +107,7 @@ msgstr "{cause} — Repair the global environment files or update Spex."
 msgid "{cause} — Use spex migrate for format 2 package folders. Correct the requests, then run spex update."
 msgstr "{cause} — Use spex migrate for format 2 package folders. Correct the requests, then run spex update."
 
-#. The retired package sublang/playbooks could not be replaced by the seven default playbooks yet; {cause} says why. Update is the control beside this message
+#. The retired package sublang/playbooks could not be replaced by the seven default playbooks yet; {cause} says why. Update is the control beside Add… in the heading above this message
 #: src/environments.ts
 msgid "{cause}. The installed sublang/playbooks keeps running until Spex next starts or you choose Update."
 msgstr "{cause}. The installed sublang/playbooks keeps running until Spex next starts or you choose Update."
@@ -298,7 +298,7 @@ msgstr "{name} belongs to {host} — choose that Space to sync"
 msgid "{name} belongs to {project} on this computer — open {project} instead"
 msgstr "{name} belongs to {project} on this computer — open {project} instead"
 
-#. The stale report: a package added from a folder changed its meta.yaml since spex.lock was written; {path} is that folder. Shown beside the Packages tab's Update control
+#. The stale report: a package added from a folder changed its meta.yaml since spex.lock was written; {path} is that folder. Shown as the tooltip of the Packages tab's chip spex.yaml changed
 #: src/environments.ts
 msgid "{name} changed in {path}"
 msgstr "{name} changed in {path}"
@@ -797,7 +797,7 @@ msgstr "{registry} is down ({status}) — Retry later"
 msgid "{release} is not at {registry} — remove it from spex.yaml"
 msgstr "{release} is not at {registry} — remove it from spex.yaml"
 
-#. {release} is the retired package sublang/playbooks with its version; {registry} is the registry's display name. Update is the control beside this message
+#. {release} is the retired package sublang/playbooks with its version; {registry} is the registry's display name. Update is the control beside Add… in the heading above this message
 #: src/environments.ts
 msgid "{release} is not at {registry} — Update installs the packages that replace it"
 msgstr "{release} is not at {registry} — Update installs the packages that replace it"
@@ -2628,7 +2628,7 @@ msgstr "spex.lock written"
 msgid "spex.yaml cannot be read: {cause} — fix the file, then Retry"
 msgstr "spex.yaml cannot be read: {cause} — fix the file, then Retry"
 
-#. The stale report: spex.yaml no longer matches spex.lock, the last installed files staying in use until Update; the Packages tab's chip reads it beside its Update control
+#. The stale report: spex.yaml no longer matches spex.lock, the last installed files staying in use until Update; the Packages tab's chip reads it
 #: src/environments.ts
 msgid "spex.yaml changed"
 msgstr "spex.yaml changed"

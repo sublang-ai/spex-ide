@@ -107,7 +107,7 @@ msgstr "{cause} — 请修复全局环境文件或更新 Spex。"
 msgid "{cause} — Use spex migrate for format 2 package folders. Correct the requests, then run spex update."
 msgstr "{cause} — 格式 2 的规约包目录请用 spex migrate 迁移。修正规约包请求后，运行 spex update。"
 
-#. The retired package sublang/playbooks could not be replaced by the seven default playbooks yet; {cause} says why. Update is the control beside this message
+#. The retired package sublang/playbooks could not be replaced by the seven default playbooks yet; {cause} says why. Update is the control beside Add… in the heading above this message
 #: src/environments.ts
 msgid "{cause}. The installed sublang/playbooks keeps running until Spex next starts or you choose Update."
 msgstr "{cause}。已安装的 sublang/playbooks 会继续运行，直到 Spex 下次启动或你选择“更新”。"
@@ -298,7 +298,7 @@ msgstr "{name} 属于 {host}，请选择该 Space 以同步"
 msgid "{name} belongs to {project} on this computer — open {project} instead"
 msgstr "{name} 在本机属于 {project} — 请改为打开 {project}"
 
-#. The stale report: a package added from a folder changed its meta.yaml since spex.lock was written; {path} is that folder. Shown beside the Packages tab's Update control
+#. The stale report: a package added from a folder changed its meta.yaml since spex.lock was written; {path} is that folder. Shown as the tooltip of the Packages tab's chip spex.yaml changed
 #: src/environments.ts
 msgid "{name} changed in {path}"
 msgstr "{name} 在 {path} 中已更改"
@@ -797,7 +797,7 @@ msgstr "{registry} 暂时无法服务（{status}）— 请稍后重试"
 msgid "{release} is not at {registry} — remove it from spex.yaml"
 msgstr "{registry} 上没有 {release} — 请从 spex.yaml 中移除它"
 
-#. {release} is the retired package sublang/playbooks with its version; {registry} is the registry's display name. Update is the control beside this message
+#. {release} is the retired package sublang/playbooks with its version; {registry} is the registry's display name. Update is the control beside Add… in the heading above this message
 #: src/environments.ts
 msgid "{release} is not at {registry} — Update installs the packages that replace it"
 msgstr "{registry} 上没有 {release} — 选择“更新”会安装取代它的规约包"
@@ -2628,7 +2628,7 @@ msgstr "已写入 spex.lock"
 msgid "spex.yaml cannot be read: {cause} — fix the file, then Retry"
 msgstr "无法读取 spex.yaml：{cause} — 请修正该文件，然后重试"
 
-#. The stale report: spex.yaml no longer matches spex.lock, the last installed files staying in use until Update; the Packages tab's chip reads it beside its Update control
+#. The stale report: spex.yaml no longer matches spex.lock, the last installed files staying in use until Update; the Packages tab's chip reads it
 #: src/environments.ts
 msgid "spex.yaml changed"
 msgstr "spex.yaml 已更改"

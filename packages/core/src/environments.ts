@@ -207,10 +207,8 @@ interface Operation {
 /** What the files cannot say: the operations running now, and the last
  * one's report. */
 interface CloneState {
-  /** The address progress and outcomes are announced at: a move updates
-   * it, so an operation that began at the old one announces at the new.
-   * Only announcements follow it; an operation's writes keep the paths
-   * and versions it read, and fail where the clone moved. */
+  /** The address an operation announces at and places skills for: a
+   * move updates it, so one that began at the old ends at the new. */
   key: string;
   running: Set<Operation>;
   /** The last failed resolution, with the versions of `spex.yaml` and
@@ -225,8 +223,6 @@ interface CloneState {
    * refusing, as for want of a grant (environments-14); null with any
    * other failure, and with none. */
   refused: string[] | null;
-  /** Whether the failure in `error` directs the reader to Update. */
-  updates: boolean;
   /** The next repeated attempt (environments-101). */
   repeat?: NodeJS.Timeout;
   /** The last publication's failure, until one or an installation
@@ -347,11 +343,11 @@ function failurePhrase(stage: "resolve" | "install" | "publish", error: unknown)
 
 /** The one stale phrase of playbook-library-92, and one per path
  * source whose manifest moved where its path resolves under
- * `pathRoot`: what the Packages tab's chip reads beside Update. */
+ * `pathRoot`: what the Packages tab's chip reads. */
 function stalePhrases(lock: Lock, requestsText: string | null, pathRoot: string | null): string[] | null {
   const phrases: string[] = [];
   if (requestsText === null || requestsDigest(requestsText) !== lock.requests) {
-    phrases.push(i18n._({ id: "spex.yaml changed", comment: "The stale report: spex.yaml no longer matches spex.lock, the last installed files staying in use until Update; the Packages tab's chip reads it beside its Update control" }));
+    phrases.push(i18n._({ id: "spex.yaml changed", comment: "The stale report: spex.yaml no longer matches spex.lock, the last installed files staying in use until Update; the Packages tab's chip reads it" }));
   }
   for (const name of Object.keys(lock.packages).sort()) {
     const resolution = lock.packages[name]!;
@@ -368,7 +364,7 @@ function stalePhrases(lock: Lock, requestsText: string | null, pathRoot: string 
     if (verdict.stale) {
       phrases.push(i18n._({
         id: "{name} changed in {path}",
-        comment: "The stale report: a package added from a folder changed its meta.yaml since spex.lock was written; {path} is that folder. Shown beside the Packages tab's Update control",
+        comment: "The stale report: a package added from a folder changed its meta.yaml since spex.lock was written; {path} is that folder. Shown as the tooltip of the Packages tab's chip spex.yaml changed",
         values: { name, path: resolution.source.path },
       }));
     }
@@ -420,13 +416,6 @@ const lacksRetired = (error: RegistryError | null): boolean =>
 function refusedBy(error: unknown): string[] | null {
   const answer = registryAnswer(error);
   return grantRefusal(answer) && answer.packageName && !lacksRetired(answer) ? [answer.packageName] : null;
-}
-
-/** Whether a failure's words direct to Update (environments-14): a
- * release its registry withdrew, or a registry address the lock lacks. */
-function directsToUpdate(error: unknown): boolean {
-  const code = registryAnswer(error)?.code;
-  return code === "suppressed" || code === "unasked";
 }
 
 /** A registry source reporting each refusal of a read, whose cause
@@ -824,7 +813,7 @@ export class EnvironmentManager {
     return own
       ? i18n._({
         id: "{release} is not at {registry} — Update installs the packages that replace it",
-        comment: "{release} is the retired package sublang/playbooks with its version; {registry} is the registry's display name. Update is the control beside this message",
+        comment: "{release} is the retired package sublang/playbooks with its version; {registry} is the registry's display name. Update is the control beside Add… in the heading above this message",
         values: { release, registry },
       })
       : i18n._({
@@ -1097,7 +1086,7 @@ export class EnvironmentManager {
   private cloneState(key: string): CloneState {
     let state = this.clones.get(key);
     if (!state) {
-      state = { key, running: new Set(), unresolved: null, error: null, refused: null, updates: false, publishError: null, unexported: null };
+      state = { key, running: new Set(), unresolved: null, error: null, refused: null, publishError: null, unexported: null };
       this.clones.set(key, state);
     }
     return state;
@@ -1546,7 +1535,7 @@ export class EnvironmentManager {
     // Records a sync brought may never have installed the old package here.
     const phrase = !installedPackages(root, locked.lock).has(BUILTIN_PACKAGE_NAME) ? cause : i18n._({
       id: "{cause}. The installed sublang/playbooks keeps running until Spex next starts or you choose Update.",
-      comment: "The retired package sublang/playbooks could not be replaced by the seven default playbooks yet; {cause} says why. Update is the control beside this message",
+      comment: "The retired package sublang/playbooks could not be replaced by the seven default playbooks yet; {cause} says why. Update is the control beside Add… in the heading above this message",
       values: { cause },
     });
     if (!this.changedSince(join(root, "spex.yaml"), read.version, join(root, "spex.lock"), locked.version)) {
@@ -1649,7 +1638,7 @@ export class EnvironmentManager {
         if (this.stopped) return this.interrupted(strict);
         const unreached = this.unreached(error, target.origin);
         // Beside a lock the repeated attempt installs, and resolves nothing.
-        if (unreached && this.needsSettle(key)) this.repeat(state, true);
+        if (unreached && this.needsSettle(state.key)) this.repeat(state, true);
         const phrase = await this.failure("resolve", error, envGit, asked.requests, target.origin, unreached && locked === null);
         const changed = this.changedSince(requestsPath, read.version, lockPath, lockVersion);
         if (changed) return this.overtaken(changed, strict);
@@ -1751,8 +1740,10 @@ export class EnvironmentManager {
       // mixes two locks (environments-8).
       if (fileVersion(lockPath) !== lockVersion) throw new VersionConflictError(lockPath);
       if (this.notInstalled(root, lock).some((name) => !report.left?.includes(name))) throw new VersionConflictError(installedDir(root));
-      const exportedTo = this.workingFolder(key);
-      const exported = await this.exportNow(root, key, lock, exportedTo);
+      // Its clone may have moved meanwhile, a project's files staying in
+      // its working folder (environments-60).
+      const exportedTo = this.workingFolder(state.key);
+      const exported = await this.exportNow(root, state.key, lock, exportedTo);
       this.removeFormerTrees(dir, root);
       state.unexported = exported.skipped.length > 0 || exported.missing.length > 0
         ? { folder: exportedTo, skipped: exported.skipped, missing: exported.missing }
@@ -1772,7 +1763,6 @@ export class EnvironmentManager {
       if (!obsolete) {
         if (!unreached) this.repeat(state, false);
         state.error = phrase;
-        state.updates = lacking ? own && requiredBy.length === 0 : directsToUpdate(unserved);
         state.refused = refusedBy(unserved);
         state.publishError = null;
       }
@@ -1788,12 +1778,11 @@ export class EnvironmentManager {
       if (changed) return this.overtaken(changed, strict);
       if (!unreached) this.repeat(state, false);
       state.error = phrase;
-      state.updates = directsToUpdate(error);
       state.refused = refusedBy(error);
       if (strict) throw new CoreError("invalid_request", state.error);
       return;
     }
-    if (altered) this.options.changed?.(key);
+    if (altered) this.options.changed?.(state.key);
     if (obsolete) this.overtaken(obsolete, strict);
     else if (strict && state.error) throw new CoreError("invalid_request", state.error);
   }
@@ -2170,13 +2159,12 @@ export class EnvironmentManager {
   /** A placement changes collaboration alone: the manifest's Space
    * binding and a current lock's request digest, never its package
    * source or registry selection (environments-38). */
-  placed(key: string): Promise<void> {
+  placed(key: string, origin: string): Promise<void> {
     if (this.migrationBlocked.has(key)) return Promise.resolve();
     const dir = this.rootOf(key);
     if (!this.store.repository(key) || dir === null || this.stopped) return Promise.resolve();
-    const placed = this.options.placedAt(key);
     try {
-      if (placed === null || !editOrigin(dir, "space", canonicalOrigin(placed))) return Promise.resolve();
+      if (!editOrigin(dir, "space", canonicalOrigin(origin))) return Promise.resolve();
     } catch (error) {
       if (!(error instanceof VersionConflictError)) console.error(`spex: ${key} could not finish updating its Space binding: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -2184,9 +2172,11 @@ export class EnvironmentManager {
     return Promise.resolve();
   }
 
-  /** A clone moved: its report follows, and it is exported again. An
-   * operation still running at the old address finds its files gone and
-   * writes nothing there. */
+  /** A clone moved: its report follows, and one operation at the new
+   * address resolves, installs and exports what it lacks
+   * (environments-60). An operation still running at the old address
+   * finds the global environment's files gone and writes nothing there;
+   * a project's stay in its working folder, and it goes on. */
   moved(oldKey: string, newKey: string): Promise<void> {
     if (this.migrationBlocked.delete(oldKey)) this.migrationBlocked.add(newKey);
     const state = this.clones.get(oldKey);
@@ -2606,7 +2596,6 @@ export class EnvironmentManager {
       // want of a grant: listed only while that failure is the one shown
       // (environments-14).
       ...(error !== null && error === clone.error && clone.refused ? { refused: [...clone.refused] } : {}),
-      ...(error !== null && error === clone.error && clone.updates ? { errorUpdates: true } : {}),
       ...(unresolved?.error != null ? { unresolved: { error: unresolved.error, ...(unresolved.refused ? { refused: [...unresolved.refused] } : {}) } } : {}),
       ...(clone.publishError !== null ? { publishError: clone.publishError } : {}),
       published: clone.published ? { ...clone.published } : null,

@@ -443,6 +443,8 @@ export interface AppState extends AttachmentState {
    * (environments-15). */
   previewFolderPackage(repository: string, path: string): Promise<RequestPreview>;
   removeSpecPackage(repository: string, name: string): Promise<void>;
+  /** Update every package to the newest version `spex.yaml` allows and
+   * install it, settling when that ends (playbook-library-92). */
   resolveEnvironment(repository: string): Promise<void>;
   installEnvironment(repository: string): Promise<void>;
   /** Replace eligible earlier-format global requests and lock with the
@@ -3147,8 +3149,9 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
       }
     },
 
-    // Each change is accepted at once; resolving and installing report
-    // through environment.state (environments-15, DR-010 §5).
+    // Each change but an Update, which waits for its end, is accepted at
+    // once and reports through environment.state (environments-15,
+    // DR-010 §5).
     async requestSpecPackage(repository, name, request): Promise<void> {
       await getClient().command("environment.request", { repository, name, request });
     },
@@ -3167,7 +3170,7 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
     },
 
     async resolveEnvironment(repository: string): Promise<void> {
-      await getClient().command("environment.resolve", { repository });
+      await getClient().command("environment.resolve", { repository, wait: true });
     },
 
     async installEnvironment(repository: string): Promise<void> {

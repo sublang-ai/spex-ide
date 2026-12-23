@@ -6,7 +6,8 @@
 // session lists there and not on the project's tab, the project's there
 // and not on the surface; a spec package of the global environment's
 // folder added through the surface's Add… lists its playbook beneath its
-// row at once and under Global on the project's tab; ✎ on the surface
+// row at once and under Global on the project's tab; Update brings a
+// default playbook's newer release and says so; ✎ on the surface
 // shows on the project's tab as the role's new player under Global, no
 // dot; and with every package removed, the default ones among them, the
 // surface reads "No playbooks yet" above Add… while the project's tab
@@ -126,6 +127,21 @@ test("playbook-library-123: the surface adds, binds and removes the global packa
   await expect(playbookCard(page.getByTestId("playbooks-global"), id)).toBeVisible();
   await expect(page.getByTestId("playbooks-project")).toHaveCount(0);
 
+  // Update brings the newer release of an installed default playbook and
+  // names it alone; pressed again it finds nothing newer
+  // (playbook-library-122, playbook-library-92).
+  await playbooksSurface(page);
+  await app.releasePlaybook("pr", "1.0.1");
+  const update = global.getByTestId("environment-update");
+  await expect(update).toHaveText("Update");
+  await update.click();
+  await expect(global.getByTestId("update-note")).toHaveText("Updated sublang/pr 1.0.1", { timeout: 30_000 });
+  await expect(packageRow(global, "sublang/pr").getByTestId("env-version-sublang/pr")).toHaveText("1.0.1");
+  await expect(packageRow(global, "sublang/pr").getByTestId("env-installed-sublang/pr")).toHaveText("Installed");
+  await expect(playbookCard(surface.getByTestId("surface-playbooks-sublang/pr"), "pr")).toBeVisible();
+  await update.click();
+  await expect(global.getByTestId("update-note")).toHaveText("Up to date", { timeout: 30_000 });
+
   // (b) ✎ on the surface writes the global entry; the project's tab
   // lists the role's new player under Global with no dot, the project's
   // config untouched (playbook-library-4, playbook-library-1).
@@ -150,7 +166,7 @@ test("playbook-library-123: the surface adds, binds and removes the global packa
   // (playbook-library-122, playbook-library-92, playbook-library-1).
   // Each default one stands as an ordinary row with its version.
   await playbooksSurface(page);
-  for (const pkg of DEFAULTS) await expect(packageRow(global, pkg).getByTestId(`env-version-${pkg}`)).toHaveText("1.0.0");
+  for (const pkg of DEFAULTS) await expect(packageRow(global, pkg).getByTestId(`env-version-${pkg}`)).toHaveText(pkg === "sublang/pr" ? "1.0.1" : "1.0.0");
   for (const pkg of [name, ...DEFAULTS]) {
     const row = packageRow(global, pkg);
     await (await rowAct(row, "Remove")).click();
@@ -159,6 +175,7 @@ test("playbook-library-123: the surface adds, binds and removes the global packa
   const empty = global.getByTestId("playbooks-surface-empty");
   await expect(empty).toBeVisible();
   await expect(empty.locator("p")).toHaveText("No playbooks yet");
+  await expect(global.getByTestId("environment-update")).toHaveCount(0);
   await expect(global.getByRole("button", { name: "Add…", exact: true })).toHaveCount(1);
   await expect(empty.getByRole("button", { name: "Add…", exact: true })).toBeVisible();
   expect(

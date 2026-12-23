@@ -69,6 +69,20 @@ test("a delayed real-wire session creation is sent once and can finish after the
   } finally { await w.close(); }
 });
 
+test("playbook-library-94: an Update waits for its reply past the ordinary reply bound", async () => {
+  const w = await wire();
+  try {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const update = observe(w.client.command("environment.resolve", { repository: "person/project-spex", wait: true }));
+    await w.flush();
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(update.state).toBe("pending");
+    w.peer.send(JSON.stringify({ type: "reply", id: w.requests.find(r => r.type === "environment.resolve")!.id, ok: true, result: { completed: true } }));
+    await w.flush();
+    expect(update).toEqual({ state: "answered", value: { completed: true } });
+  } finally { await w.close(); }
+});
+
 test("an explicit observation bound still works and an owned creation rejects on disconnect without resending", async () => {
   const w = await wire();
   try {

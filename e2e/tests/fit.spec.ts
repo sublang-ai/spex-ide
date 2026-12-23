@@ -604,7 +604,7 @@ async function assertSurfaceMatrix(
       // (playbook-library-92) — a full folder package row with its
       // name, version, source glyph, what it provides, its standing and
       // its overflow, expanded to its lines; the chips "spex.yaml,
-      // spex.lock not committed" and "spex.yaml changed" with Update.
+      // spex.lock not committed" and "spex.yaml changed".
       name: "Packages tab",
       show: async () => {
         await makeRelease(join(app.projectDir, FIT_PACKAGE_PATH), {
@@ -623,7 +623,7 @@ async function assertSurfaceMatrix(
         const row = packagesSection(page, "project").getByTestId(`env-package-${FIT_PACKAGE}`);
         await expect(row.getByTestId(`env-installed-${FIT_PACKAGE}`)).toHaveText("Installed", { timeout: 30_000 });
         // spex.yaml edited past its lock: the tab, read again, wears
-        // "spex.yaml changed" with Update.
+        // "spex.yaml changed".
         fitRequests = readFileSync(join(app.projectDir, "spex.yaml"), "utf8");
         writeFileSync(join(app.projectDir, "spex.yaml"), `${fitRequests}# measured\n`);
         await projectTab(page, "Playbooks");
@@ -638,7 +638,7 @@ async function assertSurfaceMatrix(
         await expect(row.getByTestId(`env-more-${FIT_PACKAGE}`)).toBeVisible();
         await expect(row.getByTestId(`env-artifacts-${FIT_PACKAGE}`)).toBeVisible();
         await expect(project.getByTestId("environment-uncommitted")).toBeVisible();
-        await expect(project.getByTestId("environment-update")).toBeVisible();
+        await expect(project.getByTestId("environment-stale")).toBeVisible();
       },
       // spex.yaml as it was, so no later surface reads it changed.
       settle: async () => {
@@ -1588,7 +1588,7 @@ test.describe("the strip's pinned tabs at the narrowest width", () => {
 test.describe("the Packages tab's popovers at the narrowest width", () => {
   test.use({ appOptions: { project: true } });
 
-  test("run-view-105, playbook-library-92: at 320px Add… on its three tabs, the registry chooser and a row's overflow stand inside the Packages tab and the Playbooks surface", async ({
+  test("run-view-105, playbook-library-92: at 320px the heading with Update in both languages, Add… on its three tabs, the registry chooser and a row's overflow stand inside the Packages tab and the Playbooks surface", async ({
     page,
     app,
   }) => {
@@ -1638,6 +1638,27 @@ test.describe("the Packages tab's popovers at the narrowest width", () => {
       await inside(section.getByTestId("registry-chooser-menu"), `${whose} registry chooser`);
       await page.keyboard.press("Escape");
       await expect(section.getByTestId("registry-chooser-menu")).toHaveCount(0);
+      for (const [language, reads] of [["zh", "更新"], ["en", "Update"]] as const) {
+        await app.core.command("language.set", { language });
+        const update = section.getByTestId("environment-update");
+        const add = section.getByTestId("add-open");
+        await expect(update).toHaveText(reads);
+        const parts = { heading: section.getByRole("heading").first(), registry: registryChooser(section), Update: update, "Add…": add };
+        const boxes: { what: string; box: { x: number; y: number; width: number; height: number } }[] = [];
+        for (const [part, locator] of Object.entries(parts)) {
+          const what = `${whose} ${part} in ${language}`;
+          await inside(locator, what);
+          expect(await locator.evaluate((element) => element.scrollWidth <= element.clientWidth + 1), `${what} reads whole`).toBe(true);
+          boxes.push({ what, box: (await locator.boundingBox())! });
+        }
+        for (const [index, one] of boxes.entries()) {
+          for (const other of boxes.slice(index + 1)) {
+            const apart = one.box.x + one.box.width <= other.box.x + 0.5 || other.box.x + other.box.width <= one.box.x + 0.5
+              || one.box.y + one.box.height <= other.box.y + 0.5 || other.box.y + other.box.height <= one.box.y + 0.5;
+            expect(apart, `${one.what} overlaps ${other.what}`).toBe(true);
+          }
+        }
+      }
     }
     // A default playbook's row on the surface, with its overflow.
     const code = packagesSection(page, "global").getByTestId("env-package-sublang/code");

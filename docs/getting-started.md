@@ -123,22 +123,26 @@ version such as `1.2.3`, `^1.2.3` or `~1.2.3` and choose **Add**, or run
 packages. A package the registry would not give you reads
 **Not installed · private**, with **Sign in**.
 
-When `spex.yaml` changes — after a pull, or an edit by hand — the tab
-shows **spex.yaml changed** with **Update**, which moves to the newest
-versions `spex.yaml` allows and installs them; `spex update` does the
-same. A row reading **Files missing** offers **Install**, which puts
-back what `spex.lock` records, as `spex install` does after a clone.
-**Remove** stands in a package row's overflow; once you commit
-`spex.yaml`, its playbooks leave the project for everyone.
+**Update**, beside **Add…**, moves every package to the newest version
+`spex.yaml` allows, installs them and says what changed; `spex update`
+does the same. Conversations take the update without a restart, though
+one whose playbook changed its definition needs a new session. When
+`spex.yaml` changes — after a pull, or an edit by hand — the tab shows
+**spex.yaml changed** until you choose **Update**. A row reading **Files
+missing** offers **Install**, which puts back what `spex.lock` records,
+as `spex install` does after a clone. **Remove** stands in a package
+row's overflow; once you commit `spex.yaml`, its playbooks leave the
+project for everyone.
 
 **Playbooks**, beside **Space** and **Settings**, holds your global
-packages: their playbooks run in every project of yours. Its **Add…**
-works as the **Packages** tab's, **New playbook** starts a global
-playbook, and ✎ on a role chooses its player everywhere. The default
-playbooks are seven packages, `sublang/branch`, `code`, `decide`, `dev`,
-`inspect`, `pr` and `review`, which Spex requests when it first starts
-and installs from the registry. You can remove them and add them again
-like any other package.
+packages: their playbooks run in every project of yours. Its **Update**
+and **Add…** work as the **Packages** tab's, **New playbook** starts a
+global playbook, and ✎ on a role chooses its player everywhere. The
+default playbooks are seven packages, `sublang/branch`, `code`,
+`decide`, `dev`, `inspect`, `pr` and `review`, which Spex requests when
+it first starts and installs from the registry. Choose **Update** to get
+their newer releases: a new version of the app no longer brings them.
+You can remove them and add them again like any other package.
 On a project's **Playbooks** tab, ✎ on a role under **Global** gives it
 another player in that project alone, **Same as global** sets it back,
 and a dot marks a role that differs.

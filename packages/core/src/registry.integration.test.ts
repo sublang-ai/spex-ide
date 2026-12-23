@@ -314,15 +314,17 @@ test("space-118: placement changes only the Space binding and a current lock dig
     assert.match(requested, /^registry: https:\/\/spex.sublang.ai$/m);
     const from = home.client.messages.length;
     await home.client.expectOk("space.pick", { repository: project.key, choice: { kind: "create", instance: second.url, name } });
+    const key = hostKey(second, `ada/${name}-spex`);
     if (condition.startsWith("earlier") || condition.startsWith("newer")) {
-      const key = hostKey(second, `ada/${name}-spex`);
       await home.client.waitRepository(from, key, (row) => row.sync.phase === "done");
       assert.ok((await home.client.expectOk("environment.get", { repository: key })).error);
       assert.equal(readFileSync(join(root, "spex.yaml"), "utf8"), requested);
       assert.equal(readFileSync(lockPath, "utf8"), lockedText);
       continue;
     }
-    const message = await home.client.waitFor((entry) => home.client.messages.indexOf(entry) >= from && entry.type === "environment.state" && entry.state.pathRoot === folder && entry.state.instance === second.url);
+    // Its new address: the pick names the Space before the clone moves,
+    // so the former address reports it first (environments-60).
+    const message = await home.client.waitFor((entry) => home.client.messages.indexOf(entry) >= from && entry.type === "environment.state" && entry.state.repository === key && entry.state.instance === second.url);
     assert.equal(message.type, "environment.state");if (message.type !== "environment.state") throw new Error("Expected the placed environment");
     assert.deepEqual(message.state.registry, { origin: PUBLIC_REGISTRY_ORIGIN, legacy: false });
     const placedRoot = environmentRoot(home.dataDir, message.state.repository);

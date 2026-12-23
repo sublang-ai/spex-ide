@@ -433,9 +433,6 @@ export interface EnvironmentState {
    * not found, unauthenticated or forbidden, as for want of a grant
    * (environments-12) — present only while that failure stands. */
   refused?: string[];
-  /** Present while that failure directs the reader to Update
-   * (environments-14). */
-  errorUpdates?: boolean;
   /** The last publication's failure, phrased for the reader. */
   publishError?: string;
   /** The last publish from this spex repository's working folder that

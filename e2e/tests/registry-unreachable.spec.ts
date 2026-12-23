@@ -2,18 +2,26 @@
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
 // A new home whose registry cannot be reached (playbook-library-133,
-// DR-271): the app opens, says what is missing, and shows the default
-// playbooks once the registry answers.
+// DR-271): the app opens, a project's empty Playbooks tab leads to what
+// is missing, and the default playbooks show once the registry answers.
 
-import { expect, open, packageRow, packagesSection, playbookCard, playbooksSurface, test } from "../src/harness";
+import { expect, open, packageRow, packagesSection, playbookCard, projectTab, surfaceEntry, test } from "../src/harness";
 
 const SEVEN = ["branch", "code", "decide", "dev", "inspect", "pr", "review"];
 
-test.use({ appOptions: { config: "none", fresh: true, registryDown: true } });
+test.use({ appOptions: { config: "none", fresh: true, registryDown: true, project: true } });
 
 test("playbook-library-133: a new home opens without its registry and installs the default playbooks once it answers", async ({ page, app }) => {
   await open(page, app);
-  const surface = await playbooksSurface(page);
+  // The project's tab says why nothing is listed by leading there
+  // (playbook-library-1).
+  const empty = (await projectTab(page, "Playbooks")).getByTestId("playbooks-empty");
+  await expect(empty).toContainText("No playbooks yet");
+  await empty.getByRole("button", { name: "Open Playbooks" }).press("Enter");
+  await expect(surfaceEntry(page, "Playbooks")).toHaveAttribute("aria-current", "page");
+  // The tab left with its button, and focus followed (run-view-50).
+  await expect(page.getByRole("main")).toBeFocused();
+  const surface = page.getByTestId("playbooks-surface");
   const global = packagesSection(page, "global");
   await expect(global.getByTestId("environment-unresolved")).toHaveText("spex.sublang.ai could not be reached — Spex keeps trying");
   await expect(global.getByTestId(/^env-installed-/)).toHaveText(SEVEN.map(() => "Not installed"));

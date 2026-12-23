@@ -29,7 +29,7 @@ import {
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, parse, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMap, isScalar, parse as parseYaml, parseDocument } from "yaml";
 import {
@@ -39,6 +39,7 @@ import {
   supportedEffortValues,
 } from "@sublang/cligent";
 import type { ModuleLocation } from "@sublang/spex/environment";
+import { importFreshArtifact } from "@sublang/playbook/artifact-environment";
 import { isUltracodeSupported } from "@sublang/playbook/playbook-captain";
 import { isKnownPlayerAdapter, KNOWN_PLAYER_ADAPTERS } from "@sublang/cligent/tmux-play";
 import { installationFaults, installationProbe, type InstallationProbe } from "./installation-readiness.js";
@@ -487,16 +488,28 @@ export function createModuleLoader(
     .split(":")
     .map((entry) => entry.trim())
     .filter(Boolean);
+  // One import per module file and time of last change: every import
+  // makes new module objects.
+  const imports = new Map<string, { version: string; module: Promise<unknown> }>();
+  const importFile = (path: string): Promise<unknown> => {
+    const version = freshFileUrl(path);
+    const kept = imports.get(path);
+    if (kept?.version === version) return kept.module;
+    // An installation in place reaches every file the module imports by
+    // path, never only the module itself (environments-9); bare imports
+    // and node_modules keep the app's one engine.
+    const module = importFreshArtifact(path, parse(path).root);
+    const entry = { version, module };
+    imports.set(path, entry);
+    // A failed import is tried again.
+    module.catch(() => { if (imports.get(path) === entry) imports.delete(path); });
+    return module;
+  };
   return async (specifier: string): Promise<unknown> => {
     try {
-      // A compiled registry names its bundle by absolute path; the
-      // ESM loader takes a path only as a file URL on Windows. The
-      // file's last change keys the import, so a bundle re-packaged
-      // in place — a draft registered with its confirmed command and
-      // intent (DR-058) — is never served from the module cache.
-      return await import(
-        isAbsolute(specifier) ? freshFileUrl(specifier) : specifier,
-      );
+      // Configuration names a module by its path, a session by its URL.
+      if (specifier.startsWith("file:")) return await importFile(fileURLToPath(specifier));
+      return await (isAbsolute(specifier) ? importFile(specifier) : import(specifier));
     } catch (error) {
       for (const dir of extraDirs) {
         try {

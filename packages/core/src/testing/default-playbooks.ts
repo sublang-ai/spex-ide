@@ -81,13 +81,13 @@ function filesOf(id: string, form: DefaultPlaybooks): Record<string, string> {
   return files;
 }
 
-/** Publish the seven at 1.0.0. */
-export async function publishDefaultPlaybooks(registry: StandinRegistry, form: DefaultPlaybooks = "fixture"): Promise<void> {
+/** Publish the seven, or those named, at 1.0.0 or a later version. */
+export async function publishDefaultPlaybooks(registry: StandinRegistry, form: DefaultPlaybooks = "fixture", { ids = DEFAULT_PLAYBOOK_IDS, version = "1.0.0" } = {}): Promise<void> {
   const scratch = mkdtempSync(join(tmpdir(), "spex-default-playbooks-"));
   try {
-    for (const id of DEFAULT_PLAYBOOK_IDS) {
+    for (const id of ids) {
       const release = await makeRelease(join(scratch, id), {
-        format: 3, org: "sublang", name: id, version: "1.0.0", description: `The ${id} playbook`, license: "Apache-2.0",
+        format: 3, org: "sublang", name: id, version, description: `The ${id} playbook`, license: "Apache-2.0",
         dependencies: Object.fromEntries(DEFAULT_PLAYBOOKS[id]!.calls.map((called) => [`sublang/${called}`, "^1.0.0"])),
         main: [`playbooks/${id}`],
       }, filesOf(id, form));
@@ -116,12 +116,12 @@ export const publicRegistryAt = (standin: string, inner: typeof fetch = fetch): 
 
 /** A stand-in registry serving the seven, as the `fetch` that finds it
  * where the public registry is asked, until closed. */
-export async function startDefaultPlaybookRegistry(form: DefaultPlaybooks = "fixture"): Promise<{ registryFetch: typeof fetch; close(): Promise<void> }> {
+export async function startDefaultPlaybookRegistry(form: DefaultPlaybooks = "fixture"): Promise<{ registry: StandinRegistry; registryFetch: typeof fetch; close(): Promise<void> }> {
   const dir = mkdtempSync(join(tmpdir(), "spex-default-registry-"));
   const registry = await startStandinRegistry({ dir });
   const close = async (): Promise<void> => { await registry.close(); removeTree(dir); };
   try { await publishDefaultPlaybooks(registry, form); } catch (error) { await close(); throw error; }
-  return { registryFetch: publicRegistryAt(registry.url), close };
+  return { registry, registryFetch: publicRegistryAt(registry.url), close };
 }
 
 /** Install the seven in a home no core has opened yet, as a core that

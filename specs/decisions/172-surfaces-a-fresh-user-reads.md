@@ -7,7 +7,7 @@
 
 Accepted (2026-10-31) on the owner's direction to make every package and Space operation easy to understand for a person who installed Spex today, favoring simple and reliable over complete.
 Amends [DR-010](010-interface-craft.md), [DR-011](011-project-workspace.md), [DR-041](041-chrome-that-fits.md), [DR-057](057-space-surface.md), [DR-058](058-chat-assisted-playbook-authoring.md), [DR-069](069-key-phrases-not-sentences.md), [DR-078](078-the-interface-speaks-the-readers-language.md), [DR-103](103-the-home-and-its-groups.md), [DR-104](104-spec-package-format-and-client-environments.md), [DR-120](120-the-instance-is-the-space.md), [DR-128](128-a-spex-repository-placed-at-several-instances.md), [DR-135](135-a-welcome-page-before-the-first-project.md), [DR-137](137-specs-first-welcome-and-distinct-project-paths.md), [DR-151](151-publish-local-spec-packages.md), [DR-165](165-one-package-manager-hosted-by-the-cli-and-the-app.md), [DR-168](168-independent-package-registry.md).
-Amended by [DR-173](173-the-registry-is-no-face-of-a-space.md), [DR-174](174-what-a-package-provides-is-placed.md), [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md), [DR-189](189-repairs-explain-the-next-step.md), [DR-194](194-saved-work-is-a-choice-not-setup-debt.md), [DR-209](209-a-project-row-with-one-menu.md), [DR-218](218-write-a-playbook-before-publishing.md), [DR-225](225-bounded-surfaces-and-attached-records.md), [DR-226](226-project-names-align-with-their-actions.md), [DR-227](227-remove-the-storage-footer-from-space.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md).
+Amended by [DR-173](173-the-registry-is-no-face-of-a-space.md), [DR-174](174-what-a-package-provides-is-placed.md), [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md), [DR-189](189-repairs-explain-the-next-step.md), [DR-194](194-saved-work-is-a-choice-not-setup-debt.md), [DR-209](209-a-project-row-with-one-menu.md), [DR-218](218-write-a-playbook-before-publishing.md), [DR-225](225-bounded-surfaces-and-attached-records.md), [DR-226](226-project-names-align-with-their-actions.md), [DR-227](227-remove-the-storage-footer-from-space.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-271](271-playbooks-come-from-the-registry.md).
 
 ## Context
 
@@ -88,7 +88,7 @@ The IDE exposes actions in the scope that owns them. A project’s Packages tab 
 
 ### The Packages tab
 
-- A header with the registry chooser and the sign-in; chips "spex.yaml, spex.lock not committed" and "spex.yaml changed" with Update.
+- A header with the registry chooser, the sign-in and one Update beside "Add…"; chips "spex.yaml, spex.lock not committed" and "spex.yaml changed".
 - One row per package with its version, a source glyph, what it provides and its standing, Remove in the overflow with its consequence as the tooltip; a row expands to what it provides, one line each.
 - Amends [DR-151](151-publish-local-spec-packages.md): one "Add…" opens the registry search, a folder and a Git source, with a known name the registry does not list addable where it was typed; Publish shows the registry's display name, the package's name and version, the file count and the org, and reads "Sign in to publish" while signed out.
 

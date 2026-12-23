@@ -13,7 +13,7 @@
 
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { ARTIFACT_SCHEMAS } from "../config.js";
@@ -120,13 +120,15 @@ export async function recordingResolutions<T>(work: () => Promise<T>): Promise<{
 }
 
 /** The modules a file's own imports resolved to, by specifier: the
- * loader names a module by its real path, so the file is too. */
+ * loader names a module by its real path, so the file is too, an
+ * installed one's name behind a prefix of its own import. */
 export function importsOf(resolutions: readonly Resolution[], file: string): Map<string, string> {
   const real = realpathSync(file);
   const out = new Map<string, string>();
   for (const resolution of resolutions) {
     if (!resolution.parentURL?.startsWith("file:")) continue;
-    if (fileURLToPath(new URL(resolution.parentURL.split("?")[0]!)) !== real) continue;
+    const parent = fileURLToPath(new URL(resolution.parentURL.split("?")[0]!));
+    if (dirname(parent) !== dirname(real) || !basename(parent).endsWith(basename(real))) continue;
     out.set(resolution.specifier, resolution.url);
   }
   return out;

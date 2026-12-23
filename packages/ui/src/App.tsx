@@ -1667,6 +1667,13 @@ export function App() {
   const addProjectByPath = useAppStore((state) => state.addProjectByPath);
   const createProject = useAppStore((state) => state.createProject);
 
+  // The band or the empty tab leaves with its button: focus follows to
+  // the surface.
+  const openPlaybooks = () => {
+    setSurface("Playbooks");
+    setLanding({ on: "surface" });
+  };
+
   return (
     <div className="flex h-full flex-col">
       <Announcer ledger={ledger} />
@@ -1675,13 +1682,7 @@ export function App() {
       <ApprovalFeedback />
       <RefreshErrorBanner />
       {surface === "Playbooks" ? null : (
-        <GlobalResetBanner
-          onOpenPlaybooks={() => {
-            setSurface("Playbooks");
-            // The band leaves with its button: focus follows to the surface.
-            setLanding({ on: "surface" });
-          }}
-        />
+        <GlobalResetBanner onOpenPlaybooks={openPlaybooks} />
       )}
       {paletteOpen ? (
         <ProjectPalette
@@ -1756,7 +1757,7 @@ export function App() {
           ) : (
             <>
               <WorkspaceSurface
-                onNavigate={setSurface}
+                onNavigate={(next) => (next === "Playbooks" ? openPlaybooks() : setSurface(next))}
                 onOpenFolderReview={openFolderReview}
                 onOpenAgentSettings={(agent) => {
                   setAgentAsk(agent);

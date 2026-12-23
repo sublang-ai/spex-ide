@@ -20,7 +20,7 @@ import {
 } from "@sublang/playbook/session-store";
 import { resolveArtifacts } from "./artifacts.js";
 import { i18n } from "./i18n.js";
-import { delegatedModel, assertUltracode, assertSubagentEffort, assertSubagentModel, type ComposedConfig, type HostRoleBinding, type LoadModule } from "./config.js";
+import { delegatedModel, freshFileUrl, assertUltracode, assertSubagentEffort, assertSubagentModel, type ComposedConfig, type HostRoleBinding, type LoadModule } from "./config.js";
 import { BOSS_ABORT_REASON, CORE_STOP_REASON, controlRecord, isInvestigationAction, pendingRestore, restoredRecord, restoredRuns, restoreReports, restoringRecord, runsOnPhrase, runtimeRecord, type TurnControlKind } from "./control-record.js";
 import { foldConditions, stateName } from "./ledger.js";
 import { CAPTAIN_AGENT_ID, type AdapterName, type AssignedRuntime, type Command, type MediaAsset, type ParkedRunAction, type ProjectInfo, type RetainedAdapter, type SessionAgentSettings, type SessionInfo, type SessionAgentSettingsMap, type TmuxPlayRecord } from "./protocol.js";
@@ -130,6 +130,8 @@ interface ActiveControl {
 
 interface LiveSession {
   executionProjection?: SessionExecutionProjection;
+  /** Its playbooks' modules as installed when it opened. */
+  modules: string[];
   info: SessionInfo;
   controller: SessionHostController;
   runtime: SessionHostController["host"];
@@ -338,6 +340,10 @@ export function executionConfig(composed: ComposedConfig, cwd: string, members?:
     })),
   });
 }
+
+/** The module of each playbook an execution holds, as last installed. */
+const installedModules = (config?: SessionExecutionProjection): string[] =>
+  Object.values(config?.catalog ?? {}).map(({from}) => from.startsWith("file:") ? freshFileUrl(fileURLToPath(from)) : from);
 
 /** The projection a session opens on, its own tuning read on. A
  * continued session's tuning was validated against the adapters it
@@ -634,13 +640,15 @@ export class SessionManager {
     }
     return this.open(project, composed, randomUUID(), "new", assertCurrent);
   }
-  /** Refresh only a never-used host whose effective settings changed. */
+  /** Refresh only a never-used host whose effective settings or
+   * installed playbooks changed. */
   async refreshInitialHost(project: ProjectInfo, composed: ComposedConfig, sessionId: string): Promise<void> {
     const held = this.live.get(sessionId);
     if (!held || held.turnActive || held.info.turns !== 0) return;
     const stored = await this.storedStructure(sessionId);
     const next = this.checkedExecution(project, composed, sessionId, stored);
-    if (this.live.get(sessionId) === held && !held.turnActive && !isDeepStrictEqual(held.executionProjection, next)) await this.disposeSession(sessionId);
+    if (this.live.get(sessionId) === held && !held.turnActive
+      && !(isDeepStrictEqual(held.executionProjection, next) && isDeepStrictEqual(held.modules, installedModules(next)))) await this.disposeSession(sessionId);
   }
   async continueSession(project: ProjectInfo, composed: ComposedConfig, session: SessionInfo): Promise<SessionInfo> {
     return this.open(project, composed, session.id, "continue");
@@ -802,6 +810,8 @@ export class SessionManager {
         comment: "Refusal: no project of this id is registered",
         values: { projectId: project.id },
       }));
+      // Read before the host loads them, so a change meanwhile is seen.
+      const modules = installedModules(config);
       constructingHost = true;
       controller = await openSessionHost({
         store: this.store.sessionStore(project.id), sessionId, mode, cwd: project.path,
@@ -876,7 +886,7 @@ export class SessionManager {
       // English, deliberately (core-service-111): the shared store just
       // wrote this session, so an unreadable one is an internal failure.
       if (!info) throw new Error("shared session has no readable project history");
-      entry = {info, ...(config ? {executionProjection: config} : {}), controller, runtime: controller.host, seq: this.store.maxSeq(sessionId), turnActive: false};
+      entry = {info, ...(config ? {executionProjection: config} : {}), modules, controller, runtime: controller.host, seq: this.store.maxSeq(sessionId), turnActive: false};
       this.live.set(sessionId, entry);
       // A new session is assigned to this runtime before its first turn
       // is admitted, under its lease, and before it is reported

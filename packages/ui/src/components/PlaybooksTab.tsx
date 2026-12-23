@@ -142,7 +142,7 @@ export function PlaybooksTab({
 }: {
   /** The project whose Playbooks tab is open. */
   project: ProjectInfo;
-  onNavigate?: (surface: "Settings" | "Space") => void;
+  onNavigate?: (surface: "Settings" | "Space" | "Playbooks") => void;
 }) {
   const store = useAppStore;
   const configState = store((state) => state.configState);
@@ -328,9 +328,18 @@ export function PlaybooksTab({
       {empty ? (
         <div
           data-testid="playbooks-empty"
-          className="rounded-lg border border-dashed border-neutral-300 px-4 py-5 text-center text-sm text-neutral-500 dark:border-neutral-700"
+          className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-neutral-300 px-4 py-5 text-sm text-neutral-500 dark:border-neutral-700"
         >
-          {i18n._({ id: "No playbooks yet", comment: "a Playbooks list while no package places a playbook" })}
+          <p>{i18n._({ id: "No playbooks yet", comment: "a Playbooks list while no package places a playbook" })}</p>
+          {/* What the global environment is missing stands there, with
+              its cause (playbook-library-1). */}
+          <button
+            type="button"
+            onClick={() => onNavigate?.("Playbooks")}
+            className="text-xs text-brand-600 hover:underline dark:text-brand-300"
+          >
+            {i18n._({ id: "Open Playbooks", comment: "opens the Playbooks page, named as the rail names it" })}
+          </button>
         </div>
       ) : null}
 

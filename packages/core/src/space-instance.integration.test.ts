@@ -18,13 +18,15 @@ import { Home } from "./home.js";
 import { canonicalOrigin } from "@sublang/spex/instance";
 import { needsInstancesMigration } from "./migrate-instances.js";
 import { encodePlacementFile, PLACEMENTS_DIR } from "./placements.js";
+import { seedHistorySession } from "./testing/demo.js";
+import { publishDefaultPlaybooks, startDefaultPlaybookRegistry } from "./testing/default-playbooks.js";
 import { environmentsSettled } from "./testing/environments-settled.js";
 import { bareOf, clonePath, createSpaceHarness, hostFolder, hostKey, instanceOf, OWN, OWN_KEY, ownClone, placementOf, prefsOf, remoteNamesOf, repositoryOf, rowsOf, stringsOf } from "./testing/space-harness.js";
 import { STANDIN_STORAGE, type StandinHost } from "./testing/standin-host.js";
 import type { SpaceState, RepositoryState, ServerMessage } from "./protocol.js";
 
 const fixture = createSpaceHarness();
-const { scratch, git, gitFolder, bareRepo, addFolder, sleep, startHome, startHost, signIn, signOut, forget, runTurn } = fixture;
+const { scratch, git, gitFolder, bareRepo, addFolder, sleep, startHome, startHost, signIn, signOut, forget, runTurn, turnRecords } = fixture;
 test.after(() => fixture.dispose());
 
 /** The stand-in's person, and the global records repository once signed in. */
@@ -954,6 +956,94 @@ test("space-83, space-4, space-59, space-65, storage-34, storage-2, storage-36: 
   const joined = await other.client.waitRepository(joining, HOST_OWN, (repository) => repository.sync.phase === "done" || repository.sync.phase === "choices" || repository.sync.phase === "stopped", 30_000);
   assert.equal(joined.sync.phase, "done", JSON.stringify(joined.sync));
   assert.equal(readFileSync(join(clonePath(other.dataDir, HOST_OWN), "config", "playbook.config.yaml"), "utf8"), config);
+});
+
+test("space-83, space-4, space-59, space-65: while the registry holds its answers, an untouched home's sign-in completes and joins the account's global records without a choice, their packages installing once it answers, after the join or between its Save and its Apply; a home whose reader changed its config or packages first is still asked", { timeout: 180_000 }, async (t) => {
+  const host = await startHost();
+  const playbooks = await startDefaultPlaybookRegistry();
+  t.after(() => playbooks.close());
+  await publishDefaultPlaybooks(playbooks.registry, "fixture", { ids: ["code"], version: "1.0.1" });
+  const files = ["spex.yaml", "spex.lock", "config/playbook.config.yaml"];
+  const bytes = (dataDir: string, key: string): (string | null)[] => files.map((file) => {
+    const path = join(clonePath(dataDir, key), file);
+    return existsSync(path) ? readFileSync(path, "utf8") : null;
+  });
+
+  // The account's records, whose packages and config both differ from a
+  // new home's: /code stays at its first release.
+  const first = await startHome("registry-answers", { host, project: false, model: "claude-test-first", extra: { registryFetch: playbooks.registryFetch } });
+  t.after(() => first.stop());
+  const from = first.client.mark();
+  await signIn(first, host);
+  await first.client.waitRepository(from, HOST_OWN, (repository) => repository.sync.phase === "done", 30_000);
+  await first.client.expectOk("environment.request", { repository: HOST_OWN, name: "sublang/code", request: { kind: "registry", version: "1.0.0" }, wait: true });
+  // And records of the reader's, which an Apply writes before the packages.
+  await first.client.expectOk("draft.create", { projectId: HOST_OWN, draftId: "triage" });
+  const session = await seedHistorySession(join(clonePath(first.dataDir, HOST_OWN), "sessions"), first.dataDir, turnRecords("On the first device", 1));
+  assert.equal((await first.client.settle("space.sync", { repository: HOST_OWN })).sync.phase, "done");
+  const held = bytes(first.dataDir, HOST_OWN);
+
+  /** A new home whose registry holds every answer until `answer`. */
+  const newHome = async (name: string) => {
+    let answer!: () => void;
+    let asked!: () => void;
+    const answers = new Promise<void>((resolve) => { answer = resolve; });
+    const asking = new Promise<void>((resolve) => { asked = resolve; });
+    const home = await startHome(name, { host, project: false, starter: true, extra: { registryFetch: async (input, init) => { asked(); await answers; return playbooks.registryFetch(input, init); } } });
+    t.after(async () => { answer(); await home.stop(); });
+    await asking;
+    assert.notEqual(bytes(home.dataDir, OWN_KEY)[2], held[2]);
+    assert.equal(bytes(home.dataDir, OWN_KEY)[1], null, "its playbooks are still arriving");
+    return { home, answer };
+  };
+  const ended = (home: Awaited<ReturnType<typeof startHome>>, mark: number) =>
+    home.client.waitRepository(mark, HOST_OWN, (repository) => ["done", "choices", "stopped"].includes(repository.sync.phase), 30_000);
+
+  for (const moment of ["after the join", "between its Save and its Apply"] as const) {
+    const { home, answer } = await newHome("registry-holds");
+    const steps: string[] = [];
+    let landed: string | null = null;
+    home.hooks.beforeStep = async ({ op, step, repository }) => {
+      if (op !== "sync" || repository !== HOST_OWN) return;
+      steps.push(step);
+      if (step !== "apply" || moment === "after the join" || landed !== null) return;
+      answer();
+      await environmentsSettled(home.service);
+      landed = bytes(home.dataDir, HOST_OWN)[1]!;
+    };
+    const mark = home.client.mark();
+    await signIn(home, host);
+    assert.equal(Home.load(home.dataDir).ownName, LOGIN, `${moment}: the records folder has moved`);
+    const joined = await ended(home, mark);
+    assert.equal(joined.sync.phase, "done", `${moment}: ${JSON.stringify(joined.sync)}`);
+    assert.deepEqual(home.client.readings(mark, [OWN_KEY, HOST_OWN]).filter((repository) => repository.sync.phase === "choices"), [], moment);
+    for (const record of ["authoring/triage.json", `sessions/${session}.json`]) assert.ok(existsSync(join(clonePath(home.dataDir, HOST_OWN), record)), `${moment}: ${record}`);
+    if (moment === "after the join") {
+      assert.deepEqual(bytes(home.dataDir, HOST_OWN), held, "joined with no answer of the registry's");
+      assert.ok(!existsSync(join(installedDir(clonePath(home.dataDir, HOST_OWN)), "sublang", "code")));
+      answer();
+    } else {
+      assert.ok(landed !== null && landed !== held[1], "the home's own lock landed before the Apply");
+      assert.equal(steps.filter((step) => step === "apply").length, 2, "so the join ran again from Save");
+    }
+    await environmentsSettled(home.service);
+    assert.deepEqual(bytes(home.dataDir, HOST_OWN), held, moment);
+    const state = await home.client.expectOk("environment.get", { repository: HOST_OWN });
+    assert.deepEqual([state.unresolved, state.error, state.packages.every((pkg) => pkg.installed), state.packages.find((pkg) => pkg.name === "sublang/code")?.version], [undefined, null, true, "1.0.0"], moment);
+  }
+
+  for (const changed of ["config", "packages"] as const) {
+    const { home } = await newHome(`registry-holds-${changed}`);
+    if (changed === "config") await home.client.expectOk("config.edit", { op: { kind: "captain.set", patch: { model: "claude-test-mine" } } });
+    else await home.client.expectOk("environment.remove", { repository: OWN_KEY, name: "sublang/inspect" });
+    const before = bytes(home.dataDir, OWN_KEY);
+    const mark = home.client.mark();
+    await signIn(home, host);
+    const asked = await ended(home, mark);
+    assert.equal(asked.sync.phase, "choices", `${changed}: ${JSON.stringify(asked.sync)}`);
+    assert.deepEqual(asked.conflicts.map((conflict) => conflict.unit.unit).sort(), ["config/playbook.config.yaml", "environment"]);
+    assert.deepEqual(bytes(home.dataDir, HOST_OWN), before, `${changed}: nothing was replaced`);
+  }
 });
 
 /** Two stand-in instances on Git backends of their own, each holding a

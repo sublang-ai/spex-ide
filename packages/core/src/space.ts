@@ -144,9 +144,6 @@ export interface SpaceHost {
    * move them (space-59, space-60, storage-35, storage-38), until the
    * function returned takes it up again wherever the clones then lie. */
   releaseClones?: (keys: readonly string[]) => () => void;
-  /** The environment's exports beneath a moved clone are rewritten
-   * (space-60): the `.git/info/exclude` blocks naming its paths. */
-  environmentMoved?: (oldKey: string, newKey: string) => void | Promise<void>;
   /** A join paired its clone with a working folder (space-63): a folder
    * holding no environment is written one naming its instance and
    * requesting nothing (storage-6, environments-11, DR-176), written
@@ -155,7 +152,7 @@ export interface SpaceHost {
   /** A pick placed a local-only project's clone at an instance
    * (storage-35), moved or not: update its collaboration binding while
    * preserving package registry selection and locked sources. */
-  environmentPlaced?: (key: string) => void;
+  environmentPlaced?: (key: string, origin: string) => void;
   /** Throws where an Apply or a repair may not replace authoring session
    * `id` of clone `key` now — its turn runs in this core (space-19):
    * called synchronously at that unit's write, after its version check
@@ -3940,7 +3937,7 @@ class RepositorySync {
     if (await this.git.succeeds(["merge-base", "--is-ancestor", origin, head])) {
       return { outcome: "nothing", counts: { sent: local.length, received: 0 } };
     }
-    if (setUpSaves && conflicts.length > 0 && Object.keys(choices).length === 0 && await this.holdsNothingOfItsOwn(head, trees.ours, setUpSaves)) {
+    if (setUpSaves && conflicts.length > 0 && Object.keys(choices).length === 0 && await this.holdsNothingOfItsOwn(head, origin, setUpSaves)) {
       choices = Object.fromEntries(conflicts.map((c) => [c.name, "theirs" as const]));
     }
     const mismatch = conflicts.some((c) => choices[c.name] === undefined)
@@ -3956,42 +3953,48 @@ class RepositorySync {
 
   /** Whether the saved clone still holds its exact generated bootstrap
    * (space-59), beside the placement files the core writes as it places
-   * the clone (storage-36) and the `spex.lock` it resolves from the
-   * bootstrap's requests, which hold nothing of the reader's own.
+   * the clone (storage-36), the `spex.lock` it resolves from the
+   * bootstrap's requests and any file already the host's own, as one
+   * this join applied before it ran again: none is the reader's.
    * Missing proof asks choices; commit subjects and Saves cannot prove
    * that configuration or environment bytes are unowned. */
-  private async holdsNothingOfItsOwn(head: string, saved: StorageTree, saves: ReadonlySet<string>): Promise<boolean> {
-    const records = /^(?:sessions|intents|authoring)\//;
-    if ([...saved.keys()].some((path) => records.test(path))) return false;
-    for (const folder of ["sessions", "intents", "authoring"]) {
-      let entries: string[];
-      try { entries = readdirSync(join(this.dir, folder)); }
-      catch (error) {
-        // A folder that does not read may hold anything: the join asks.
-        if (["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) continue;
-        return false;
-      }
-      if (entries.length > 0) return false;
-    }
+  private async holdsNothingOfItsOwn(head: string, origin: string, saves: ReadonlySet<string>): Promise<boolean> {
     const proof = await this.git.run(["config", "--local", "--get", "spex.bootstrap"]);
     const bootstrap = proof.stdout.toString("utf8").trim();
     if (proof.code !== 0 || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(bootstrap)) return false;
     // The recorded bootstrap must be the root beneath this operation's
-    // Saves, and every saved byte must still be exactly its generated tree.
+    // Saves, and every path of its tree must still stand.
     const limit = saves.size + 1;
     const log = (await this.git.ok(["log", "--no-show-signature", "-n", String(limit + 1), "--format=%H", head])).split("\n").filter(Boolean);
     if (log.length > limit || log.at(-1) !== bootstrap || !log.slice(0, -1).every((commit) => saves.has(commit))) return false;
     const entries = async (commit: string): Promise<string[]> => (await this.git.ok(["ls-tree", "-r", "-z", "--full-tree", commit]))
       .split("\0").filter((line) => line !== "" && !line.slice(line.indexOf("\t") + 1).startsWith(`${PLACEMENTS_DIR}/`));
-    let [kept, generated] = [await entries(head), await entries(bootstrap)];
-    const locked = (line: string): boolean => line.endsWith("\tspex.lock");
-    if (kept.some(locked) && !generated.some(locked)) {
-      const read = async (path: string): Promise<string> => (await this.git.run(["show", `${head}:${path}`])).stdout.toString("utf8");
-      try { if (parseLock(await read("spex.lock")).requests !== requestsDigest(await read("spex.yaml"))) return false; }
-      catch { return false; }
-      kept = kept.filter((line) => !locked(line));
+    const [kept, generated, hosted] = [await entries(head), await entries(bootstrap), await entries(origin)];
+    const pathOf = (line: string): string => line.slice(line.indexOf("\t") + 1);
+    // On disk, files Git ignores among them: a session, intent or
+    // authoring session is the reader's unless the host holds it. An id
+    // begins each name, after a dot for the lease an Apply took.
+    const recordOf = (path: string): string => (/^[^/]+\/\.?[^./]+/.exec(path)?.[0] ?? path).replace("/.", "/");
+    const records = new Set(hosted.map((line) => recordOf(pathOf(line))));
+    for (const folder of ["sessions", "intents", "authoring"]) {
+      let names: string[];
+      try { names = readdirSync(join(this.dir, folder)); }
+      catch (error) {
+        // A folder that does not read may hold anything: the join asks.
+        if (["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) continue;
+        return false;
+      }
+      if (names.some((name) => !records.has(recordOf(`${folder}/${name}`)))) return false;
     }
-    return kept.length === generated.length && kept.every((line, index) => line === generated[index]);
+    const paths = new Set(kept.map(pathOf));
+    if (!generated.every((line) => paths.has(pathOf(line)))) return false;
+    const unowned = new Set([...generated, ...hosted]);
+    const others = kept.filter((line) => !unowned.has(line)).map(pathOf);
+    if (others.length === 0) return true;
+    if (others.length > 1 || others[0] !== "spex.lock") return false;
+    const read = async (file: string): Promise<string> => (await this.git.run(["show", file])).stdout.toString("utf8");
+    try { return parseLock(await read(`${head}:spex.lock`)).requests === requestsDigest(await read(`${bootstrap}:spex.yaml`)); }
+    catch { return false; }
   }
 
   private markerPath(): string { return join(this.dir, APPLY_MARKER); }
@@ -6293,12 +6296,8 @@ export class SpaceManager {
     // The clone's first placement with an instance ends every creation
     // it waited for (space-97).
     this.endWaiting(machine.key);
-    const picked = this.localOnly(machine.key);
+    this.namePicked(machine.key, instance.origin);
     await this.moveAtPick(instance, machine, repository);
-    // The pick places the project at its instance, moved or not: its
-    // environment names that `space` before its records first sync
-    // (environments-11, DR-127).
-    if (picked) this.host.environmentPlaced?.(machine.key);
     await this.publish();
     this.startSync(machine.key, { join, ...(setUp ? { setUp } : {}) }, then);
   }
@@ -6338,6 +6337,14 @@ export class SpaceManager {
       return;
     }
     if (moved) await this.afterMove([{ from, to }]);
+  }
+
+  /** The pick places a local-only project at its instance, moved or not:
+   * its environment names that `space` before its records first sync
+   * (environments-11, DR-127), and before the move, whose operation then
+   * reads the file as it stands (environments-60). */
+  private namePicked(key: string, origin: string): void {
+    if (this.localOnly(key)) this.host.environmentPlaced?.(key, origin);
   }
 
   /** Whether a key names a local-only clone under the personal records folder, its own
@@ -6762,10 +6769,9 @@ export class SpaceManager {
     const name = machine.facts.remoteName ?? placementName(instance.folder());
     this.endWaiting(machine.key);
     machine.oweJoin(name);
-    const picked = this.localOnly(machine.key);
+    this.namePicked(machine.key, instance.origin);
     try { await this.moveAtPick(instance, machine, repository); }
     catch (error) { console.error(`spex: ${machine.key} stays where it lies until its next sync: ${error instanceof Error ? error.message : String(error)}`); }
-    if (picked) this.host.environmentPlaced?.(machine.key);
   }
 
   private projectFile(repository: SpexRepository): { name: string; remote: string | null } | undefined {
@@ -7799,10 +7805,6 @@ export class SpaceManager {
   private async afterMove(moves: { from: string; to: string }[]): Promise<void> {
     try { await this.host.repositoriesMoved?.(moves); }
     catch (error) { console.error(`spex: re-pointing moved clones failed: ${error instanceof Error ? error.message : String(error)}`); }
-    for (const { from, to } of moves) {
-      try { await this.host.environmentMoved?.(from, to); }
-      catch (error) { console.error(`spex: the exports of ${to} were not rewritten: ${error instanceof Error ? error.message : String(error)}`); }
-    }
   }
 
   /** The machine of one spex repository, made on first use. */
