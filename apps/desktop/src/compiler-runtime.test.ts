@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// The desktop compiles playbooks on its own runtime: Electron's Node,
-// run through ELECTRON_RUN_AS_NODE, answers the toolchain probe above
-// slc's floor and runs the compiler the desktop declares, the variable
-// dropped before the compiler starts (app-shell-33, playbook-library-80,
-// DR-081) — no system Node is asked for.
+// The desktop hands the core its own runtime to compile on: Electron's
+// Node, run through ELECTRON_RUN_AS_NODE, answers the toolchain probe,
+// and where it meets slc's floor it runs the compiler the desktop
+// declares, the variable dropped before the compiler starts; below the
+// floor a PATH Node runs that same copy, or the compile is reported
+// unavailable (app-shell-33, playbook-library-80, DR-081).
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -16,7 +17,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { checkToolchain, moduleDirectoriesAbove, suppliedScaffold } from "@sublang/spex-core";
+import { checkToolchain, MIN_NODE_MAJOR, MIN_NODE_MINOR, moduleDirectoriesAbove, suppliedScaffold } from "@sublang/spex-core";
 import { installedSpexBin } from "@sublang/spex-core/testing";
 
 /** Every scratch directory a test here makes, removed once the file's
@@ -56,31 +57,60 @@ test("the desktop declares the compiler and its host engine beside the agent SDK
 });
 
 test(
-  "the desktop compiles on its own Electron as Node (app-shell-33, playbook-library-80)",
+  "the desktop's Electron answers as Node and compiles where it meets the floor (app-shell-33, playbook-library-80)",
   { skip: electron && existsSync(electron) ? false : "needs the Electron binary" },
   async () => {
     const { SPEX_NODE: _node, SPEX_SLC: _slc, ...env } = process.env;
+    // The binary answers the probe as Node.
+    const answered = spawnSync(electron!, ["--version"], {
+      env: { ...env, ELECTRON_RUN_AS_NODE: "1" },
+      encoding: "utf8",
+    });
+    assert.equal(answered.status, 0, answered.stderr);
+    const own = answered.stdout.trim();
+    const [major, minor] = (/^v(\d+)\.(\d+)\./.exec(own) ?? []).slice(1).map(Number);
+    assert.ok(Number.isInteger(major) && Number.isInteger(minor), own);
+    const meetsFloor = major > MIN_NODE_MAJOR || (major === MIN_NODE_MAJOR && minor >= MIN_NODE_MINOR);
+
     const status = await checkToolchain(env, undefined, {
       execPath: electron!,
       electron: true,
       modulePaths: moduleDirectoriesAbove(import.meta.url),
     });
+    const ownCli = join("@sublang", "slc", "dist", "cli.js");
+    if (!meetsFloor) {
+      if (!status.node.ok) {
+        // No Node at the floor anywhere: unavailable, naming what
+        // Electron answered, and no compiler command.
+        assert.equal(status.node.version, own);
+        assert.ok(status.node.guidance?.includes(`found ${own}`), status.node.guidance ?? "no guidance");
+        assert.equal(status.slc.ok, false);
+        assert.deepEqual(status.slc.command, []);
+        return;
+      }
+      // A PATH Node at the floor runs the desktop's own copy, as a
+      // plain Node: no variable, no preload.
+      assert.equal(status.node.command, "node");
+      assert.equal(status.node.env, undefined);
+      assert.equal(status.slc.ok, true, status.slc.guidance ?? "no guidance");
+      assert.equal(status.slc.env, undefined);
+      assert.equal(status.slc.command.length, 2);
+      assert.equal(status.slc.command[0], "node");
+      assert.ok(status.slc.command[1].endsWith(ownCli), status.slc.command.join(" "));
+      const ran = spawnSync("node", [status.slc.command[1], "--version"], { env, encoding: "utf8" });
+      assert.equal(ran.status, 0, ran.stderr);
+      assert.match(ran.stdout, /^slc \d+\.\d+\.\d+/);
+      return;
+    }
     assert.equal(status.node.ok, true, status.node.guidance ?? "no guidance");
     assert.equal(status.node.command, electron);
+    assert.equal(status.node.version, own);
     assert.deepEqual(status.node.env, { ELECTRON_RUN_AS_NODE: "1" });
-    const [major, minor] = (status.node.version ?? "v0.0")
-      .slice(1)
-      .split(".")
-      .map(Number);
-    assert.ok(major > 23 || (major === 23 && minor >= 6), status.node.version ?? "no version");
     assert.equal(status.slc.ok, true, status.slc.guidance ?? "no guidance");
     const [command, ...args] = status.slc.command;
     const cli = args.at(-1) ?? "";
     assert.equal(command, electron);
-    assert.ok(
-      cli.endsWith(join("@sublang", "slc", "dist", "cli.js")),
-      status.slc.command.join(" "),
-    );
+    assert.ok(cli.endsWith(ownCli), status.slc.command.join(" "));
     // The compiler itself answers on that runtime.
     const ran = spawnSync(command, [...args, "--version"], {
       env: { ...env, ...status.node.env },

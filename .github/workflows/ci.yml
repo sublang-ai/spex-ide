@@ -177,11 +177,11 @@ jobs:
 
       # The authoring journeys compile with a stub slc under this Node,
       # which stands in for the system Node the compile floor checks
-      # (DR-081: >= 23.6); an older Node fails every compile "at
+      # (DR-081: >= 25.5); an older Node fails every compile "at
       # toolchain" before the compiler runs.
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 26
           cache: npm
 
       - name: Prepare release version
@@ -219,6 +219,15 @@ jobs:
           EOF
           # https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md
           sudo apparmor_parser -r "$RUNNER_TEMP/spex-browser-apparmor"
+
+      # The installed compiler itself, agent-free, through the core's
+      # compile job: this job's Node is the only one in CI that meets
+      # the compiler's floor, so here the test must run, never skip
+      # (playbook-library-134).
+      - name: The installed compiler through the compile job
+        env:
+          SPEX_COMPILE_REAL: required
+        run: node --import=./packages/core/scripts/no-public-registry.mjs --test packages/core/dist/compile-real.integration.test.js
 
       - name: Browser journeys
         run: npm run e2e -- --shard=${{ matrix.shard }}/3

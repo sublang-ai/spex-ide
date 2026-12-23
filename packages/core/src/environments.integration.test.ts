@@ -182,7 +182,7 @@ function userHome(path: string): string {
 function probeSpawner(): LineSpawner {
   return (command, args, cwd, onLine, signal, env) => {
     if (args.length === 1 && args[0] === "--version" && command !== process.execPath) {
-      onLine("v24.1.0");
+      onLine("v26.1.0");
       return Promise.resolve(0);
     }
     return defaultSpawner(command, args, cwd, onLine, signal, env);

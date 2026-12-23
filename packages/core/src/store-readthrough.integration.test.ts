@@ -411,7 +411,7 @@ test("storage-29: a compile admitted before home.yaml is damaged settles as this
   const reached = new Promise<void>((resolveReached) => { arrived = resolveReached; });
   const compileSpawner: LineSpawner = async (command, args, cwd, onLine, signal, spawnEnv) => {
     const probe = args.length === 1 && args[0] === "--version";
-    if (probe && command !== process.execPath) { onLine("v24.1.0"); return 0; }
+    if (probe && command !== process.execPath) { onLine("v26.1.0"); return 0; }
     if (!probe) { arrived(); await held; }
     return defaultSpawner(command, args, cwd, onLine, signal, spawnEnv);
   };

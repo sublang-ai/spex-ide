@@ -22,6 +22,8 @@ export { CONTENT_TYPES } from "./applets.js";
 export { suppliedScaffold, type SuppliedScaffold } from "./forge.js";
 export {
   checkToolchain,
+  MIN_NODE_MAJOR,
+  MIN_NODE_MINOR,
   compilerAgentEnv,
   moduleDirectoriesAbove,
   unpackedPath,

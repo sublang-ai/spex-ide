@@ -15,10 +15,14 @@ Amended by [DR-084](084-the-block-is-the-whole-compiler-agent.md), [DR-096](096-
 - Compilation is agent-driven and long-running: slc drives a credentialed coding agent, so a compile needs network access and agent credentials.
 - The embedded Playbook Captain shell ([DR-003](003-runtime-reuse.md)) loads playbooks through registry entries and validates them fail-closed.
 - An external `slc` drives a coding agent through the Cligent and SDK installation it resolves, which can differ from the app's supplied installation ([DR-024](024-app-supplied-agent-runtimes.md)) and leave a compile unable to start its agent.
-- The compiler once needed a system Node >= 23.6 because Electron's Node then lacked type stripping; Node strips types by default since 22.18 and 23.6 [[1]], Electron 44 bundles Node 24.18 [[2]], and `ELECTRON_RUN_AS_NODE=1` runs the app's own binary as that Node — cligent already spawns Node helpers this way under Electron.
+- slc 0.25 declares Node >= 25.5 and refuses to compile on a Node lacking what it needs of that release: it verifies what it emits in a child Node under Node's permission model [[1]], and requires that model to cover network access.
+  Electron 44 bundles Node 24.18 [[2]], below that floor.
+- `ELECTRON_RUN_AS_NODE=1` runs the app's own binary as its Node — cligent already spawns Node helpers this way under Electron.
   The variable is inherited by every descendant, so an Electron-based tool an agent launched would start as bare Node unless it is dropped again.
 - Spex parses the compiler's contract — its progress lines, exit code 2 with the clarification report, the `<id>.playbook/` layout, the `<id>.mjs` entry, `SLC_STALL_TIMEOUT` — so unlike an SDK, whose usable versions cligent enforces at load, the compiler's version is Spex's to track; [DR-023](023-runtime-compatibility-from-cligent.md) recorded that a caret on a 0.x version pins the minor.
 - `slc` links artifacts against the playbook engine beside it and Spex bundles the artifact against the app's; both engines declare a runtime ABI and the artifact schemas they support (Playbook DR-022).
+- `slc` prepares `<id>.playbook/` through that engine before its first phase — a `package.json` carrying the engine's mark, which sets the directory's ESM scope, and runtime links — and refuses a directory whose `package.json` is not that one.
+  Spex once wrote a `package.json` there itself to set that scope.
 - `slc` chooses its agent from `SLC_AGENT`, `SLC_MODEL`, `SLC_EFFORT` and `SLC_FAST_MODE`, else from a config it seeds with `claude-code` on first run, so a Codex-only home compiled with Claude unless the person configured slc by hand; the draft's authoring agent already follows the draft's block, the Captain's by default ([DR-058](058-chat-assisted-playbook-authoring.md)).
 
 ## Decision
@@ -38,8 +42,10 @@ Amended by [DR-084](084-the-block-is-the-whole-compiler-agent.md), [DR-096](096-
   Installed beside the SDKs the shells declare, the compiler's nested cligent resolves them by walking up, as slc's own install rules require.
 - The shell that declares the compiler tells the core where it lives: each shell hands the core its own executable and the node_modules directories above its own module as the compile runtime, and the core finds `@sublang/slc` there — never on `PATH`, never through `npx`; `SPEX_SLC` stays the explicit override the test stubs use.
   A tree without the copy reports the compile unavailable with the restore command and spawns nothing.
-- The compiler runs on the runtime the app already runs on when it meets slc's floor — Electron's Node in the desktop, through `ELECTRON_RUN_AS_NODE=1`, the server's own Node otherwise — else on a `PATH` Node that does; `SPEX_NODE` stays the explicit override.
+- The compiler runs on the runtime the app already runs on when it meets slc's floor, Node 25.5 — Electron's Node in the desktop, through `ELECTRON_RUN_AS_NODE=1`, the server's own Node otherwise — else on a `PATH` Node that does; `SPEX_NODE` stays the explicit override.
   On Electron the compiler starts behind a preload that drops the variable, so the compiler runs as Node while the agents it spawns inherit nothing of it.
+- The compiler alone prepares `<id>.playbook/`: Spex writes no `package.json` there, removes the one an earlier Spex wrote before the compiler starts, and leaves any other for the compiler to refuse in its own words.
+  Before the compiler starts and once it has ended, Spex removes the runtime links there, which the compiler makes on every run: the folder's own engine links resolve the same packages, and a path source of the global environment is refused while it holds a link Git does not ignore [[environments-32](../packages/environments.md#environments-32)].
 - The compiler shares the app's engine ([DR-167](167-the-compiler-shares-the-apps-engine.md)); the core still reads the engine the compiler resolves and refuses the compiler, naming both engines, when its runtime ABI differs from the app's or it emits an artifact schema the app does not support, which diagnoses a changed installation.
 - The compile's agent is the block the compile is resolved from — the authoring session's answering agent, or the Captain's for the registry form — handed to slc through its agent variables — `SLC_AGENT`, `SLC_MODEL`, `SLC_EFFORT`, `SLC_FAST_MODE` and the fields later records add ([DR-084](084-the-block-is-the-whole-compiler-agent.md)) — unless the environment sets any of those variables, in which case the environment configures slc wholesale.
   An adapter slc does not drive is refused before the compiler runs, naming the adapters it drives: left to slc's seeded default the compile would run on Claude and fail at sign-in with no cause named.
@@ -61,15 +67,16 @@ Considered and declined:
 - The fail-closed validation gate bounds the blast radius of a bad compile, and a missing compiler is a degraded mode, not a failure mode.
 - A fresh checkout compiles with nothing installed beyond `npm ci` and a signed-in agent; the compiler, its cligent and the SDKs move together with the lockfile.
   Adding the compiler pulled the hoisted `xstate` and `yaml` forward within their ranges and adds about 35 MB, a second TypeScript included.
-- The desktop asks for no separately installed Node for the compiler itself.
+- While the desktop's Electron bundles a Node below slc's floor, the desktop compiles on a `PATH` Node meeting it, or the one `SPEX_NODE` names, and otherwise reports the compile unavailable with the version found, every other surface working; it compiles on its own Node again once its Electron bundles one at the floor.
   The server shell compiles only when its own Node, or a `PATH` Node, meets slc's floor; the root's Node 22 floor runs it but does not compile, which the README states, and `npm ci` on Node 22 warns about slc's engines without failing.
 - The compiler runs on the app's own Cligent and Playbook ([DR-167](167-the-compiler-shares-the-apps-engine.md)); an effort, model or fast mode Cligent rejects fails the compile before the compiler ran, as the toolchain failure the workspace already shows.
 - Where the environment configures slc, slc's own configuration stands; where the block drives the compile, no configuration slc would discover fills what the block leaves unset ([DR-084](084-the-block-is-the-whole-compiler-agent.md)).
   The compiler's own `@sublang/spex` grammar dependency is an ordinary one and may differ from the app's scaffold CLI ([DR-167](167-the-compiler-shares-the-apps-engine.md)).
-- A packaged build keeps the compiler inside the archive — Electron as Node reads an ESM entry and its imports from an asar, and slc spawns no executable of its own — while the SDK binaries the agents spawn stay unpacked [[app-shell-13](../packages/app-shell.md#app-shell-13)].
+- A packaged build's compiler is read from the asar-unpacked dependency tree, beside the SDK binaries the agents spawn [[app-shell-13](../packages/app-shell.md#app-shell-13)], so a `PATH` Node reads it as ordinary files.
+- A folder an earlier Spex compiled recompiles without the person touching it, its `<id>.ts` entry from an earlier compiler removed; a `package.json` anyone else put in `<id>.playbook/` fails the compile until it is removed.
 - The core stays private to the workspace, so nothing resolves the compiler outside a shell; the catalogs lose the `npx` guidance and gain the restore and engine guidance; the README no longer asks for `slc`.
 
 ## References
 
-[1]: https://nodejs.org/api/typescript.html "Node.js — Modules: TypeScript (type stripping)"
+[1]: https://nodejs.org/api/permissions.html "Node.js — Permissions"
 [2]: https://releases.electronjs.org/release/v44.0.0 "Electron 44.0.0 release"

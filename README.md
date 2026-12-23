@@ -40,8 +40,9 @@ npm start                # the desktop app
 npm run start:server     # or the browser app, at the URL it prints
 ```
 
-The browser app compiles playbooks only where its Node.js is 23.6 or
-later; the desktop app compiles on the Node inside its Electron
+Compiling playbooks needs Node.js 25.5 or later: the browser app's own
+Node or a `node` on `PATH`, and for the desktop app a `node` on `PATH`,
+since the Node inside its Electron is older
 ([what you need](docs/running.md#what-you-need)).
 
 **2. Sign in a coding agent.** Run `claude` (Claude Code) or `codex`

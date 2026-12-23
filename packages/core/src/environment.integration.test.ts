@@ -221,7 +221,7 @@ async function compiledReview(): Promise<{ folder: string; compiled: Buffer; car
   const stub = join(dir, "stub-slc.cjs");
   writeFileSync(stub, stubSlcScriptedSource(["ok"], "['coder', 'reviewer']", { fixtureDir: fixture }));
   const spawner: LineSpawner = async (command, args, cwd, onLine) => {
-    if (args[0] === "--version") { onLine("v24.1.0"); return 0; }
+    if (args[0] === "--version") { onLine("v26.1.0"); return 0; }
     return defaultSpawner(command, args, cwd, onLine);
   };
   const libraryDir = join(dir, "playbooks");

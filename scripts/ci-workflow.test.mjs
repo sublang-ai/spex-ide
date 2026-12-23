@@ -173,7 +173,7 @@ test("release-33: full validation repeats every check of every pull request (rel
     ...[1, 2, 3, 4].map((part) => `npm test -w packages/core --if-present [core ${part}/4]`),
   ]) assert.ok(full.has(`ubuntu-latest | Node 22 | ${check}`), check);
   assert.ok(full.has("windows-latest | Node 22 | npm test -w packages/ui"));
-  assert.ok(full.has("macos-latest | Node 24 | npm run e2e -- --shard=3/3"));
+  assert.ok(full.has("macos-latest | Node 26 | npm run e2e -- --shard=3/3"));
   for (const [os, display] of [["ubuntu-latest", "xvfb-run -a "], ["macos-latest", ""]]) {
     for (const packaged of [false, true]) {
       const command = `${packaged ? 'PLAYWRIGHT_BROWSERS_PATH="$SPEX_PACKAGED_BROWSER_CACHE" ' : ""}SPEX_BROWSER_REQUIRE_EMPTY_CACHE=1 ${packaged ? 'SPEX_BROWSER_APP_EXECUTABLE="$packaged_app" ' : ""}${display}npm run test:browser-host`;
@@ -329,6 +329,15 @@ test("release-33: each journey shard runs its third of the journeys and keeps it
   assert.equal(journeys.if, undefined);
   assert.equal(journeys["continue-on-error"], undefined);
   assert.equal(journeys.run, "npm run e2e -- --shard=${{ matrix.shard }}/3");
+  // The job's Node meets the compiler's floor, the only one in CI that does, so
+  // the core's real-compiler test runs here and may not pass by skipping.
+  assert.equal(steps.find((step) => step.uses?.startsWith("actions/setup-node@")).with["node-version"], 26);
+  const compiler = steps.find((step) => step.name === "The installed compiler through the compile job");
+  assert.equal(compiler.if, undefined);
+  assert.equal(compiler["continue-on-error"], undefined);
+  assert.deepEqual(compiler.env, { SPEX_COMPILE_REAL: "required" });
+  assert.equal(compiler.run, "node --import=./packages/core/scripts/no-public-registry.mjs --test packages/core/dist/compile-real.integration.test.js");
+  assert.ok(steps.indexOf(compiler) > steps.findIndex((step) => step.run === "npm run build"), "the test runs on the built core");
   // npm reads an option after a script's name as its own unless a `--` precedes it, so the root script ends with one.
   assert.equal(JSON.parse(readFileSync(join(root, "package.json"), "utf8")).scripts.e2e, "npm run journeys -w e2e --", "the shard reaches Playwright");
   const report = steps.find((step) => typeof step.uses === "string" && step.uses.startsWith("actions/upload-artifact@"));

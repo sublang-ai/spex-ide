@@ -267,7 +267,7 @@ function probeSpawner(slcCalls: Harness["slcCalls"]): LineSpawner {
   return (command, args, cwd, onLine, signal, env) => {
     const probe = args.length === 1 && args[0] === "--version";
     if (probe && command !== process.execPath) {
-      onLine("v24.1.0");
+      onLine("v26.1.0");
       return Promise.resolve(0);
     }
     if (!probe) slcCalls.push({ argv: [command, ...args], env });

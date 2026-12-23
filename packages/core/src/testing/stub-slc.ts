@@ -12,7 +12,10 @@
 // compiled fixture — a real `slc`'s output, captured with the source
 // it compiled (playbook-library-87) — a passing run places that output
 // instead of its own, refusing a draft whose id or source is not the
-// fixture's.
+// fixture's. Every run first prepares `<id>.playbook/` through the
+// engine's own artifact environment, as slc does before its first
+// phase, so a directory the real compiler would refuse the stub
+// refuses in the engine's words (playbook-library-12).
 
 import { ARTIFACT_SCHEMAS } from "../config.js";
 
@@ -22,6 +25,10 @@ export const SLC_PHASES = ["normalize", "text2gears", "optimize", "prefix", "gea
 /** One scripted run's behavior: pass, fail at a phase, ask for
  * clarification, or stay in flight until killed. */
 export type StubSlcStep = "ok" | `fail:${string}` | "clarify" | "block";
+
+/** The engine module slc prepares an artifact directory through: the
+ * app's own, as the compiler shares the app's engine (DR-167). */
+const ARTIFACT_ENVIRONMENT = import.meta.resolve("@sublang/playbook/artifact-environment");
 
 /** The release token a held stub waits for, beside the source: a
  * journey writes it to let the run past its first phase, and the stub
@@ -59,6 +66,19 @@ async function phaseLines(upTo) {
     progress("✓ " + phase + " wrote " + base + ".playbook/" + base + "." + phase + " (1s)");
   }
 }
+// slc's managed compilation prepares the artifact directory before any
+// phase: the engine writes its package.json and runtime links there and
+// refuses a directory holding another's, which ends the run as slc's
+// environment error does.
+async function prepareEnvironment() {
+  const { prepareArtifactEnvironment } = await import(ARTIFACT_ENVIRONMENT);
+  try {
+    await prepareArtifactEnvironment({ artifactDir: path.join(srcDir, base + ".playbook"), authority: "compiler" });
+  } catch (error) {
+    progress("environment: " + (error instanceof Error ? error.message : String(error)));
+    process.exit(1);
+  }
+}
 // A compiled fixture stands only for the source it was compiled from.
 function checkFixture() {
   if (!FIXTURE_DIR) return;
@@ -73,12 +93,16 @@ function emitArtifacts() {
   if (FIXTURE_DIR) {
     const sourceArtifact = path.join(FIXTURE_DIR, base + ".playbook");
     const targetArtifact = path.join(srcDir, base + ".playbook");
-    fs.mkdirSync(targetArtifact, { recursive: true });
-    // Captured compiler fixtures are flat source artifacts; preserve the
-    // boundary already prepared by the app and copy each file explicitly.
-    for (const file of fs.readdirSync(sourceArtifact)) {
-      fs.copyFileSync(path.join(sourceArtifact, file), path.join(targetArtifact, file));
-    }
+    // The environment prepared above is this folder's own: a capture's
+    // package.json and runtime links, which name the capturing
+    // machine's installation, are never placed over it.
+    fs.cpSync(sourceArtifact, targetArtifact, {
+      recursive: true,
+      filter: (source) => {
+        const relative = path.relative(sourceArtifact, source);
+        return relative !== "package.json" && relative.split(path.sep)[0] !== "node_modules";
+      },
+    });
     fs.copyFileSync(path.join(FIXTURE_DIR, ENTRY), path.join(srcDir, ENTRY));
     return;
   }
@@ -170,6 +194,7 @@ function emitArtifacts() {
   );
 }
 async function runStep(step) {
+  await prepareEnvironment();
   if (step === "ok") {
     checkFixture();
     await phaseLines(undefined);
@@ -251,6 +276,7 @@ export function stubSlcScriptedSource(
 ): string {
   return `
 const FIXTURE_DIR = ${JSON.stringify(options.fixtureDir ?? null)};
+const ARTIFACT_ENVIRONMENT = ${JSON.stringify(ARTIFACT_ENVIRONMENT)};
 const PHASES = ${JSON.stringify(SLC_PHASES)};
 const REQUIRED_ROLE_IDS = ${rolesLiteral};
 const ARTIFACT_SCHEMA = ${ARTIFACT_SCHEMAS[0]};

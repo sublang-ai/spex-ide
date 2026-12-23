@@ -354,7 +354,7 @@ beforeEach(() => {
     const state = useAppStore.getState();
     switch (type) {
       case "compile.check":
-        return { node: { ok: true, version: "v23.6.0", command: "node" }, slc: { ok: true, command: ["npx", "@sublang/slc"] } };
+        return { node: { ok: true, version: "v26.1.0", command: "node" }, slc: { ok: true, command: ["npx", "@sublang/slc"] } };
       case "environment.playbooks":
         return lists;
       case "environment.get":
@@ -790,7 +790,7 @@ describe("playbook-library-57/59/60: the right pane by the draft's state", () =>
     commandMock.mockImplementation(async (type: string) => {
       if (type === "draft.compile") throw Object.assign(new Error("a compile is writing /work/spex-packages/acme/triage/playbooks/triage; retry once it ends"), { code: "busy" });
       if (type === "draft.list") return Object.values(useAppStore.getState().drafts);
-      if (type === "compile.check") return { node: { ok: true, version: "v23.6.0", command: "node" }, slc: { ok: true, command: ["npx"] } };
+      if (type === "compile.check") return { node: { ok: true, version: "v26.1.0", command: "node" }, slc: { ok: true, command: ["npx"] } };
       return null;
     });
     renderWorkspace(draftInfo(), { view: foldView(THREAD) });
@@ -1191,7 +1191,7 @@ describe("playbook-library-54: the composer", () => {
     commandMock.mockImplementation(async (type: string) => {
       if (type === "draft.send") throw new Error("the draft is being deleted");
       if (type === "draft.list") return Object.values(useAppStore.getState().drafts);
-      if (type === "compile.check") return { node: { ok: true, version: "v23.6.0", command: "node" }, slc: { ok: true, command: ["npx"] } };
+      if (type === "compile.check") return { node: { ok: true, version: "v26.1.0", command: "node" }, slc: { ok: true, command: ["npx"] } };
       return null;
     });
     renderWorkspace(draftInfo(), { view: foldView(THREAD) });

@@ -1461,7 +1461,7 @@ test("CORE-28: scalar shorthands compose and share adapter entries", async () =>
 function hangingCompileSpawner(): LineSpawner {
   return (command, args, cwd, onLine, signal) => {
     if (args[0] === "--version") {
-      onLine("v24.0.0");
+      onLine("v26.0.0");
       return Promise.resolve(0);
     }
     onLine("slc: working");
@@ -5928,7 +5928,7 @@ test("playbook-library-32: compile.run binds derived roles however the form case
     compileSpawner: (command, args, cwd, onLine, signal, env) => {
       const probe = args.length === 1 && args[0] === "--version";
       if (probe && command !== process.execPath) {
-        onLine("v24.1.0");
+        onLine("v26.1.0");
         return Promise.resolve(0);
       }
       if (!probe) slcEnvs.push(env);

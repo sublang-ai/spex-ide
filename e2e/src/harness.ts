@@ -36,7 +36,7 @@ import type {
   RepositoryState,
   ServerMessage,
 } from "@sublang/spex-core";
-import { ARTIFACT_SCHEMAS, suppliedCompiler, templatePath } from "@sublang/spex-core";
+import { ARTIFACT_SCHEMAS, MIN_NODE_MAJOR, MIN_NODE_MINOR, suppliedCompiler, templatePath } from "@sublang/spex-core";
 import { defaultRunCommand } from "../../packages/core/dist/forge.js";
 import { canonicalOrigin, instanceFolder, instanceSegmentOf } from "@sublang/spex/instance";
 import {
@@ -239,7 +239,7 @@ export interface AppOptions {
    * a state-by-state walk then asserts the running state and scans it
    * at its own pace, however slow the machine, and releases the run
    * when done. The stub runs under the running Node, which stands in
-   * for the system Node the compile floor checks (DR-081: >= 23.6), so
+   * for the system Node the compile floor checks (DR-081: >= 25.5), so
    * `startApp` refuses an older Node up front rather than letting
    * every compile fail "at toolchain".
    */
@@ -353,10 +353,9 @@ function compilerConfig(compiler: NonNullable<AppOptions["compiler"]>): string {
   return doc.toString();
 }
 
-/** The compile floor of DR-081 (`MIN_NODE_MAJOR.MIN_NODE_MINOR` in the
- * core's compile module): slc's dynamic import of `.ts` artifacts needs
- * Node's type stripping. */
-const COMPILE_NODE_FLOOR = { major: 23, minor: 6 };
+/** The compile floor of DR-081, the core's own (the supplied slc
+ * declares it and refuses to compile below it). */
+const COMPILE_NODE_FLOOR = { major: MIN_NODE_MAJOR, minor: MIN_NODE_MINOR };
 
 /** Refuse a running Node below the compile floor when the journey
  * compiles: the stub `slc` runs under it, and the compile check would
@@ -2247,7 +2246,13 @@ export async function captureCompiled(
   mkdirSync(dest, { recursive: true });
   cpSync(join(draft, `${id}.playbook`), join(dest, `${id}.playbook`), {
     recursive: true,
-    filter: (path) => !path.split(sep).includes("node_modules"),
+    // The compiler's environment — its `package.json` and runtime
+    // links — names this machine's installation, and the stub prepares
+    // the placing folder's own; its attempt records and verification
+    // copies are no part of what a release holds either.
+    filter: (path) =>
+      !path.split(sep).some((segment) => segment === "node_modules" || segment === ".slc" || segment === ".slc-verify")
+      && path !== join(draft, `${id}.playbook`, "package.json"),
   });
   cpSync(join(draft, entryName), join(dest, entryName));
   cpSync(join(draft, `${id}.md`), join(dest, `${id}.md`));
