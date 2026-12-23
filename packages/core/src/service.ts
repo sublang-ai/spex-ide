@@ -322,13 +322,6 @@ interface PlaybookInventory {
   refusal?: string;
 }
 
-/** What a sync tells the environments once it applied a lock or moved a
- * clone (environments-8, environments-17): optional on the Space host. */
-interface SpaceEnvironmentHooks {
-  environmentChanged?(key: string): void | Promise<void>;
-  environmentMoved?(oldKey: string, newKey: string): void | Promise<void>;
-}
-
 /** The engine links a compile provisions in a spec package under
  * development stay out of the working folder's Git (playbook-library-12),
  * as an install's in a path source's playbook folders do. */
@@ -765,17 +758,13 @@ export class CoreService {
     // A working folder unpaired from its project keeps nothing the
     // exports wrote there (environments-8).
     this.store.onProjectRemoving = (key, folder) => this.environments.removeExportsFor(key, folder);
-    // The hooks a sync calls once it applied a lock or moved a clone
-    // (environments-8, environments-17), beside the host's own fields.
-    const spaceHost: SpaceHost & SpaceEnvironmentHooks = {
-      environmentChanged: (key: string) => this.environments.applied(key),
-      environmentMoved: (oldKey: string, newKey: string) => this.environments.moved(oldKey, newKey),
+    const spaceHost: SpaceHost = {
       // A clone a join paired is written an environment naming its
       // instance and requesting nothing where its folder holds none, then
       // installs and exports; one a pick placed at an instance names it
       // (storage-6, environments-11, environments-31).
       environmentPaired: (key: string) => { void this.environments.paired(key).catch(() => {}); },
-      environmentPlaced: (key: string) => { void this.environments.placed(key).catch(() => {}); },
+      environmentPlaced: (key: string, origin: string) => { void this.environments.placed(key, origin).catch(() => {}); },
       home: this.store.dir,
       env: this.env,
       store: this.store,
@@ -4176,15 +4165,18 @@ export class CoreService {
    * session and ledger is announced under its new key.
    */
   private async repositoriesMoved(moves: { from: string; to: string }[]): Promise<void> {
+    // First, so each environment's one operation starts and reports at
+    // its new address; nothing here waits for it (environments-60).
+    for (const { from, to } of moves) void this.environments.moved(from, to).catch(() => {});
     if (this.options.configPath === undefined) {
       const configPath = this.store.ownRepository().configPath;
       if (configPath !== this.configPath) {
-        // Watched where it now lies (afterRepositoriesChanged).
         this.configPath = configPath;
         await this.reloadConfig();
       }
     }
-    this.afterRepositoriesChanged();
+    this.watches.update();
+    this.authors.republish();
     const moved = new Set(moves.map((move) => move.to));
     for (const session of this.sessions.listSessions()) {
       if (moved.has(session.projectId)) this.broadcast({ type: "session.state", session });

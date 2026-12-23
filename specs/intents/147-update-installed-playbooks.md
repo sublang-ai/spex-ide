@@ -7,7 +7,7 @@
 
 Planned on `registry-playbook-gaps` (2026-12-22), which started at `8142a806`, the head of pull request 49, since merged.
 The decision in `130452c0` and its review fixes through `1246c193` are in scope.
-Tasks 1 and 2 are complete; task 3 is next.
+Tasks 1 to 3 are complete; task 4 is next.
 No issue is related, and no release follows.
 
 ## Intent
@@ -20,7 +20,7 @@ Take the simplest fix for each, delete what it makes unnecessary, and change not
 
 - [x] Task 1: an installed release runs whole in the running app, in every conversation opened after its installation.
 - [x] Task 2: one Update beside "Add…" brings an environment's packages to their newest allowed releases and says what moved, and the conditional Update buttons and what served them are gone.
-- [ ] Task 3: signing in waits for no registry, and an untouched home joins its account without a choice whenever its playbooks arrive.
+- [x] Task 3: signing in waits for no registry, and an untouched home joins its account without a choice whenever its playbooks arrive.
 - [ ] Task 4: a project's empty Playbooks tab leads to the Playbooks surface.
 - [ ] After implementation, one independently reviewed pull request merges on green into `sublang-ai/spex-ide` → `main`.
 
@@ -79,6 +79,14 @@ It carries its tests, any spec correction the work proves necessary, and its res
    - Cover the two cases a move adds to [[environments-25](../packages/environments.md#environments-25)].
    - Cover the held registry of [[space-83](../packages/space.md#space-83)] with no wait for the environments to settle, which the present join tests make first, and also with the answers released between Save and Apply.
    - Note the unblocked sign-in in the Unreleased changelog.
+   - Results (2026-12-22):
+     - The order holds: the core's handler of a move starts each environment's operation first, and no longer settles every clone after the config reload.
+       The separate hook that awaited the installation is gone.
+     - Three cases beyond the plan needed a fix once nothing waited.
+       A pick writes `space` before its clone moves, or that write would end the move's operation with nothing installed.
+       An operation begun before a project moved places skills in the working folder paired at the new address.
+       A session or authoring session a join has applied is the Space's own copy, as [[space-59](../packages/space.md#space-59)] now says.
+     - Without the changed bootstrap check, the lock landing between Save and Apply asked for a choice; with the former wait, sign-in did not end while the registry held its answers.
 4. **Lead from the empty project tab, and verify the whole.**
    - Give "No playbooks yet" on the project's tab the act “Open Playbooks”, reading no further state [[playbook-library-1](../packages/playbook-library.md#playbook-library-1)].
    - Extend the journey of [[playbook-library-133](../packages/playbook-library.md#playbook-library-133)] with a project whose tab leads to the surface.
@@ -111,7 +119,8 @@ On `1246c193` with Node 25.8.0, `npm run prepush` and every test command below p
   LC_ALL=C LANG=C node --test --import=@sublang/spex/testing/exit-guard \
     --import=./scripts/no-public-registry.mjs --test-timeout=1200000 --test-concurrency=2 \
     --test-name-pattern='^(environments-(9|23|25|60|62)|core-service-77)' \
-    dist/environments.integration.test.js dist/core.integration.test.js
+    dist/environments.integration.test.js dist/environments-instances.integration.test.js \
+    dist/core.integration.test.js
   ```
 
   Add any other file that comes to hold one of the cases above.

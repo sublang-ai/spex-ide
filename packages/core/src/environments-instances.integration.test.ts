@@ -30,7 +30,7 @@ import {
 } from "@sublang/spex/environment";
 import type { EnvironmentState, SpaceState, RepositoryState } from "./protocol.js";
 import { credentialsPath, fileCredentialStore, GitHostClient, type StoredCredential } from "@sublang/spex/git-host";
-import { publicRegistryAt, publishDefaultPlaybooks } from "./testing/default-playbooks.js";
+import { publicRegistryAt, publishDefaultPlaybooks, startDefaultPlaybookRegistry } from "./testing/default-playbooks.js";
 import { environmentsSettled } from "./testing/environments-settled.js";
 import { holdingFetch } from "./testing/holding-fetch.js";
 import { clonePath, createSpaceHarness, environmentRoot, hostFolder, hostKey, instanceOf, ownClone, rowsOf, remoteNamesOf } from "./testing/space-harness.js";
@@ -230,6 +230,50 @@ async function joinAt(home: Home, host: StandinHost, path: string, folder?: stri
   await home.client.waitRepository(mark, key, (row) => row.state === "reachable" && row.sync.phase === "idle" && (folder === undefined || row.folder !== null), 30_000);
   return key;
 }
+
+test("environments-25, environments-60, environments-11: a project placed at a Space while the registry holds its answers names that Space, and its packages install once the registry answers", async (t) => {
+  const playbooks = await startDefaultPlaybookRegistry();
+  t.after(() => playbooks.close());
+  const host = await startHost();
+  let answers: Promise<void> | undefined;
+  let answer = (): void => {};
+  let asked = 0;
+  const home = await startHome("placed-while-held", { host, project: false, extra: { registryFetch: async (input, init) => { asked += 1; await answers; return playbooks.registryFetch(input, init); } } });
+  t.after(async () => { answer(); await home.stop(); });
+  const signing = home.client.mark();
+  await signIn(home, host);
+  await home.client.waitRepository(signing, HOST_OWN, (repository) => repository.sync.phase === "done", 30_000);
+  await environmentsSettled(home.service);
+
+  const folder = gitFolder("held");
+  writeFileSync(join(folder, "spex.yaml"), STARTER_REQUESTS);
+  answers = new Promise((resolve) => { answer = resolve; });
+  const before = asked;
+  const { key: added } = await fixture.addFolder(home, folder);
+  while (asked === before) await sleep(25);
+  const key = await pickAt(home, added, host, "held");
+  assert.equal(spaceOf(home, key), host.url);
+  assert.ok(!existsSync(join(folder, "spex.lock")), "placed with no answer of the registry's");
+  answer();
+  await environmentsSettled(home.service);
+  assert.ok(existsSync(join(folder, "spex.lock")));
+  const state = await home.client.expectOk("environment.get", { repository: key });
+  assert.deepEqual([state.stale, state.unresolved, state.error, state.packages.map((pkg) => [pkg.name, pkg.installed])], [null, undefined, null, [[STARTER, true]]]);
+
+  // A pick joining the repository the clone's own `origin` already names,
+  // whose remote's name tells no Space.
+  const listed = host.script.addRepository({ group: LOGIN, name: "named-spex" });
+  let mark = home.client.mark();
+  await home.client.expectOk("space.refresh", {});
+  await home.client.waitSpace(mark, (state) => rowsOf(state).some((row) => row.key === hostKey(host, `${LOGIN}/named-spex`)), 30_000);
+  const { key: named } = await fixture.addFolder(home, gitFolder("named"));
+  assert.equal(spaceOf(home, named), undefined);
+  git(clonePath(home.dataDir, named), "remote", "add", "origin", `${host.gitOrigin}/${LOGIN}/named-spex.git`);
+  mark = home.client.mark();
+  await home.client.expectOk("space.pick", { repository: named, choice: { kind: "join", instance: host.url, hostId: listed.id } });
+  await home.client.waitRepository(mark, hostKey(host, `${LOGIN}/named-spex`), (row) => row.folder !== null && row.sync.phase !== "idle" && row.sync.phase !== "running", 30_000);
+  assert.equal(spaceOf(home, hostKey(host, `${LOGIN}/named-spex`)), host.url);
+});
 
 /** Two Spaces over one Git backend and two explicitly selected registry
  * accounts. Legacy project locks retain their original source when a

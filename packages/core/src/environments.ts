@@ -1640,7 +1640,7 @@ export class EnvironmentManager {
         if (this.stopped) return this.interrupted(strict);
         const unreached = this.unreached(error, target.origin);
         // Beside a lock the repeated attempt installs, and resolves nothing.
-        if (unreached && this.needsSettle(key)) this.repeat(state, true);
+        if (unreached && this.needsSettle(state.key)) this.repeat(state, true);
         const phrase = await this.failure("resolve", error, envGit, asked.requests, target.origin, unreached && locked === null);
         const changed = this.changedSince(requestsPath, read.version, lockPath, lockVersion);
         if (changed) return this.overtaken(changed, strict);
@@ -1742,8 +1742,10 @@ export class EnvironmentManager {
       // mixes two locks (environments-8).
       if (fileVersion(lockPath) !== lockVersion) throw new VersionConflictError(lockPath);
       if (this.notInstalled(root, lock).some((name) => !report.left?.includes(name))) throw new VersionConflictError(installedDir(root));
-      const exportedTo = this.workingFolder(key);
-      const exported = await this.exportNow(root, key, lock, exportedTo);
+      // Its clone may have moved meanwhile, a project's files staying in
+      // its working folder (environments-60).
+      const exportedTo = this.workingFolder(state.key);
+      const exported = await this.exportNow(root, state.key, lock, exportedTo);
       this.removeFormerTrees(dir, root);
       state.unexported = exported.skipped.length > 0 || exported.missing.length > 0
         ? { folder: exportedTo, skipped: exported.skipped, missing: exported.missing }
@@ -1782,7 +1784,7 @@ export class EnvironmentManager {
       if (strict) throw new CoreError("invalid_request", state.error);
       return;
     }
-    if (altered) this.options.changed?.(key);
+    if (altered) this.options.changed?.(state.key);
     if (obsolete) this.overtaken(obsolete, strict);
     else if (strict && state.error) throw new CoreError("invalid_request", state.error);
   }
@@ -2159,13 +2161,12 @@ export class EnvironmentManager {
   /** A placement changes collaboration alone: the manifest's Space
    * binding and a current lock's request digest, never its package
    * source or registry selection (environments-38). */
-  placed(key: string): Promise<void> {
+  placed(key: string, origin: string): Promise<void> {
     if (this.migrationBlocked.has(key)) return Promise.resolve();
     const dir = this.rootOf(key);
     if (!this.store.repository(key) || dir === null || this.stopped) return Promise.resolve();
-    const placed = this.options.placedAt(key);
     try {
-      if (placed === null || !editOrigin(dir, "space", canonicalOrigin(placed))) return Promise.resolve();
+      if (!editOrigin(dir, "space", canonicalOrigin(origin))) return Promise.resolve();
     } catch (error) {
       if (!(error instanceof VersionConflictError)) console.error(`spex: ${key} could not finish updating its Space binding: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -2173,9 +2174,11 @@ export class EnvironmentManager {
     return Promise.resolve();
   }
 
-  /** A clone moved: its report follows, and it is exported again. An
-   * operation still running at the old address finds its files gone and
-   * writes nothing there. */
+  /** A clone moved: its report follows, and one operation at the new
+   * address resolves, installs and exports what it lacks
+   * (environments-60). An operation still running at the old address
+   * finds the global environment's files gone and writes nothing there;
+   * a project's stay in its working folder, and it goes on. */
   moved(oldKey: string, newKey: string): Promise<void> {
     if (this.migrationBlocked.delete(oldKey)) this.migrationBlocked.add(newKey);
     const state = this.clones.get(oldKey);

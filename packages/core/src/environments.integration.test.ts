@@ -2871,6 +2871,98 @@ test("environments-14: an operation held while its clone moves announces its end
   }
 });
 
+test("environments-25, environments-60, environments-14: a clone moves without waiting for its environment — one with no lock starts one operation at the new address, its failure reported there and its packages installed once the registry answers, and an installed one lacking a skill has it placed again with nothing fetched", { timeout: 120_000 }, async (t) => {
+  const registry = await startStandinRegistry({ dir: scratchDir("spex-env-moving-registry-") });
+  t.after(() => registry.close());
+  const release = skillRelease("acme", "slow");
+  await publishRelease(registry.publisher("acme"), await makeRelease(join(scratchDir("spex-env-moving-release-"), "slow"), release.manifest, release.files));
+  // The registry answers, holds its answers or cannot be reached.
+  let answers: Promise<unknown> = Promise.resolve();
+  let down = false;
+  let asked = 0;
+  const dir = scratchDir("spex-env-moving-");
+  const core = await startCore(dir, {
+    hostUrl: registry.url,
+    extra: {
+      registryRepeatMs: 200,
+      registryFetch: async (input, init) => {
+        asked += 1;
+        await answers;
+        if (down) throw new TypeError("unreachable");
+        return fetch(input, init);
+      },
+    },
+  });
+  let answer = (): void => {};
+  t.after(async () => { answer(); await core.stop(); });
+  const { client } = core;
+  const manager = managerOf(core);
+  // Each operation the environments start, by its clone.
+  const started: string[] = [];
+  const settle = manager.settle.bind(manager);
+  manager.settle = (key, ...rest) => { started.push(key); return settle(key, ...rest); };
+  /** Move a clone as a sign-in or a sync does, then what follows it. */
+  const move = async (from: string, to: string, own?: string): Promise<void> => {
+    mkdirSync(dirname(clonePath(core.dataDir, to)), { recursive: true });
+    renameSync(clonePath(core.dataDir, from), clonePath(core.dataDir, to));
+    const service = core.service as unknown as { store: Store; space: { afterMove(moves: { from: string; to: string }[]): Promise<void> } };
+    service.store.moveRepositories([{ from, to }], own);
+    started.length = 0;
+    await service.space.afterMove([{ from, to }]);
+  };
+
+  // An installed project whose folder lost a skill.
+  const project = await client.expectOk("project.register", { path: gitFolder(join(dir, "project")) });
+  await settledProject(client, project.id);
+  await client.expectOk("environment.request", { repository: project.id, name: "acme/slow", request: { kind: "registry", version: "^1.0.0" }, wait: true });
+  const skill = join(project.path, ".claude", "skills", "slow-skill");
+  assert.ok(existsSync(join(skill, "SKILL.md")));
+  rmSync(skill, { recursive: true });
+  const fetched = asked;
+  const projectTo = `${OWN}/moved-spex`;
+  await move(project.id, projectTo);
+  await environmentsSettled(core.service);
+  assert.deepEqual(started, [projectTo]);
+  assert.ok(existsSync(join(skill, "SKILL.md")), "the skill is placed again");
+  assert.equal(asked, fetched, "from the files already here");
+
+  // The same project with no lock: its files stay in its working folder,
+  // so whichever operation the registry answers first ends the work there.
+  for (const path of [join(project.path, "spex.lock"), join(project.path, ".spex"), skill]) rmSync(path, { recursive: true });
+  answers = new Promise<void>((resolve) => { answer = resolve; });
+  await client.expectOk("environment.get", { repository: projectTo });
+  await until(() => asked > fetched, 30_000, "the project's held resolution");
+  const projectOn = `${OWN}/moved-on-spex`;
+  await move(projectTo, projectOn);
+  assert.deepEqual(started, [projectOn]);
+  answer();
+  await environmentsSettled(core.service);
+  assert.ok(existsSync(join(skill, "SKILL.md")), "the skill is placed in the working folder paired at the new address");
+  const resolved = asked;
+
+  // The global records, requesting a package no lock answers yet.
+  const from = `${OWN}/${OWN}-spex`;
+  const to = "moved/moved-spex";
+  rmSync(join(clonePath(core.dataDir, from), "spex.lock"), { force: true });
+  answers = new Promise<void>((resolve) => { answer = resolve; });
+  await client.expectOk("environment.request", { repository: from, name: "acme/slow", request: { kind: "registry", version: "^1.0.0" } });
+  await until(() => asked > resolved, 30_000, "the held resolution");
+  const moving = client.mark();
+  await move(from, to, "moved");
+  assert.deepEqual(started, [to], "one operation, at the new address");
+  assert.equal((await client.expectOk("environment.get", { repository: to })).busy, "resolving", "the registry still holds its answers");
+  assert.ok(!existsSync(join(clonePath(core.dataDir, to), "spex.lock")));
+
+  down = true;
+  answer();
+  const failed = await client.environment(to, moving, (state) => state.busy === null && state.unresolved !== undefined, 30_000);
+  assert.match(failed.unresolved?.error ?? "", /could not be reached — Spex keeps trying$/);
+  down = false;
+  const installed = await client.environment(to, moving, (state) => state.busy === null && state.packages.some((pkg) => pkg.name === "acme/slow" && pkg.installed), 30_000);
+  assert.deepEqual([installed.unresolved, installed.error], [undefined, null]);
+  assert.ok(!existsSync(clonePath(core.dataDir, from)), "nothing was made at the old address");
+});
+
 test("shared-config-roundtrip-3: a config edit whose file another writer changes while it composes is refused as a conflict, the other writer's bytes standing", { timeout: 60_000 }, async (t) => {
   let gate: Promise<void> | undefined;
   let open: (() => void) | undefined;
