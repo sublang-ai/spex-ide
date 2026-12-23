@@ -175,13 +175,6 @@ function roster(top: Record<string, unknown>): Record<string, unknown> {
   return top.players as Record<string, unknown>;
 }
 
-function configWithoutChildModels(): Record<string, unknown> {
-  const top = baseConfig();
-  const agents = [top.captain, ...Object.values(roster(top))] as Record<string, unknown>[];
-  for (const agent of agents) delete agent.subagentModel;
-  return top;
-}
-
 function reviewBlock(top: Record<string, unknown>): Record<string, unknown> {
   return (top.playbooks as Record<string, Record<string, unknown>>).review;
 }
@@ -204,7 +197,6 @@ test("bundled template composes with launcher-equivalent output", async () => {
     ...(captain.model !== undefined ? { model: captain.model } : {}),
     effort: captain.effort,
     permissions: captain.permissions,
-    ...(captain.subagentModel !== undefined ? { subagentModel: captain.subagentModel } : {}),
   });
   assert.equal(composed.captainOptions.captainAdapter, captain.adapter);
   assert.deepEqual(composed.players.map((player) => player.id), ids);
@@ -508,8 +500,8 @@ test("a subagent effort and the inherit literal compose; an effort outside the v
   // DR-095 (core-service-16): `inherit` names the agent's own model and
   // `false` sends none; a subagent effort is the adapter's effort less
   // its orchestration value, beside a subagent model — an unset one
-  // composing as `inherit`, as Playbook's launcher resolves it.
-  const top = configWithoutChildModels();
+  // projected as `inherit` (DR-272).
+  const top = baseConfig();
   const coderId = String(codeRoles(top).coder);
   const reviewerId = String(reviewRoles(top).reviewer);
   Object.assign(top.captain as Record<string, unknown>, { subagentModel: "inherit", subagentEffort: "high" });
@@ -522,22 +514,26 @@ test("a subagent effort and the inherit literal compose; an effort outside the v
   const agents = composed.captainOptions.sessionAgents;
   assert.equal(agents.captain.subagentModel, "inherit");
   assert.equal(agents.captain.subagentEffort, "high");
-  // An effort beside an unset model runs on the agent's own model.
-  assert.equal(agents.players[coderId]?.subagentModel, "inherit");
+  // An effort beside an unset model runs on the agent's own model, once
+  // the projection is built.
+  const projected = executionConfig(composed, "/work");
+  assert.equal(projected.captain.subagentModel, "inherit");
+  assert.equal(projected.players.find((player) => player.id === coderId)?.subagentModel, "inherit");
   assert.equal(agents.players[coderId]?.subagentEffort, "low");
   // `false` is Off, carried as itself so an effort beside it is refused.
   assert.equal(agents.players[reviewerId]?.subagentModel, false);
   const analystId = String(((top.playbooks as Record<string, Record<string, unknown>>).dev.roles as Record<string, unknown>).analyst);
-  assert.equal(agents.players[analystId]?.subagentModel, "inherit", "an untuned agent delegates on its own model");
-  assert.ok(!("subagentEffort" in (agents.players[analystId] ?? {})), "at efforts of its own choosing");
+  const analyst = projected.players.find((player) => player.id === analystId);
+  assert.ok(analyst && !("subagentModel" in analyst) && !("subagentEffort" in analyst), "an untuned agent sends neither");
   // A binding's effort wins over its player's; `false` leaves it to the
   // agent and keeps nothing else beside it.
   const roles = composed.captainOptions.playbooks;
   assert.deepEqual(
-    { model: roles.code.roles.coder.subagentModel, effort: roles.code.roles.coder.subagentEffort },
+    { model: projected.catalog.code.roles.coder.subagentModel, effort: projected.catalog.code.roles.coder.subagentEffort },
     { model: "inherit", effort: "max" },
   );
-  assert.ok(!("subagentEffort" in roles.review.roles.coder));
+  const released = projected.catalog.review.roles.coder;
+  assert.ok(!("subagentEffort" in released) && !("subagentModel" in released), "with the effort gone nothing requests the agent's model");
   assert.deepEqual(
     { model: roles.review.roles.reviewer.subagentModel, effort: roles.review.roles.reviewer.subagentEffort },
     { model: "claude-haiku-5", effort: "medium" },
@@ -593,28 +589,29 @@ test("a subagent effort and the inherit literal compose; an effort outside the v
   await expectError(blank, /^playbooks\.code\.roles\.coder\.subagentEffort must be a string or false/);
 });
 
-test("an untuned Claude delegates on its own model and an adapter without delegation sends no child", async () => {
-  // DR-095 (core-service-16): with or without an effort beside it, at
-  // the Captain, each player and each binding; the summary keeps the
-  // omission, and an adapter cligent serves none for composes none.
-  const top = configWithoutChildModels();
+test("an untuned agent sends no subagent model, on Claude as on an adapter without delegation", async () => {
+  // DR-272 (core-service-16): at the Captain, each player and each
+  // binding, and the summary keeps the omission.
+  const top = baseConfig();
   const coderId = String(codeRoles(top).coder);
   const reviewerId = String(reviewRoles(top).reviewer);
   roster(top)[reviewerId] = { adapter: "opencode" };
   const composed = await compose(top, stubLoader);
-  const agents = composed.captainOptions.sessionAgents;
-  assert.equal(agents.captain.subagentModel, "inherit");
-  assert.equal(agents.players[coderId]?.subagentModel, "inherit");
-  assert.ok(!("subagentEffort" in agents.players[coderId]!), "the agent chooses its subagents' efforts");
-  assert.equal(composed.captainOptions.playbooks.code.roles.coder.subagentModel, "inherit");
-  assert.ok(!("subagentModel" in agents.players[reviewerId]!), "an adapter serving none composes none");
-  assert.ok(!("subagentModel" in composed.captainOptions.playbooks.review.roles.reviewer));
+  const untuned = executionConfig(composed, "/work");
+  assert.equal(untuned.captain.adapter, "claude");
+  assert.deepEqual(untuned.players.map((player) => player.adapter).sort(), ["claude", "claude", "claude", "opencode"]);
+  const bound = Object.values(untuned.catalog as Record<string, { roles: Record<string, object> }>).flatMap((entry) => Object.values(entry.roles));
+  const blocks: object[] = [untuned.captain, ...untuned.players, ...bound];
+  for (const block of blocks) {
+    assert.ok(!("subagentModel" in block) && !("subagentEffort" in block), "nothing chosen, nothing sent");
+  }
   const summary = summarizeConfig({ path: "/cfg", raw: top, composed });
   assert.ok(!("subagentModel" in summary.captain), "the summary keeps the omission");
   assert.ok(!("subagentModel" in summary.players.find((p) => p.id === coderId)!.agent));
 
-  // The projection the shell opens on carries the default, and an Off
-  // carried through composition is dropped only there.
+  // An Off is carried through composition and dropped only from the
+  // projection the shell opens on; a chosen `inherit` stands.
+  (top.captain as Record<string, unknown>).subagentModel = "inherit";
   (roster(top)[coderId] as Record<string, unknown>).subagentModel = false;
   reviewRoles(top).coder = { player: coderId, subagentModel: "claude-haiku-5" };
   const off = await compose(top, stubLoader);

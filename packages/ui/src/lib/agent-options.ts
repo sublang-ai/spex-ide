@@ -104,9 +104,8 @@ export function providerDefaultLabel(): string {
   return i18n._({ id: "Provider default", comment: "a model or effort left to the provider's own default" });
 }
 
-/** The subagent-model field's empty choice — the configured omission,
- * every subagent on the agent's own model — and how the literal
- * `inherit` reads too (settings-38, DR-095). */
+/** How the literal `inherit` reads: a choice of its own, every subagent
+ * on the agent's own model (settings-38, DR-095). */
 export function sameAsAgentLabel(): string {
   return i18n._({ id: "Same as agent", comment: "subagent-model choice: every subagent runs on the agent's own model" });
 }
@@ -117,15 +116,17 @@ export function subagentOffLabel(): string {
   return i18n._({ id: "Off", comment: "subagent-model choice: send no subagent model, so the agent is not told to delegate" });
 }
 
-/** The subagent-effort field's empty choice: each subagent's effort is
- * left to the agent, task by task (settings-34, DR-095). */
+/** The subagent fields' empty choice: the model or the effort is left to
+ * the agent (settings-34, DR-095, DR-272). */
 export function agentChoosesLabel(): string {
-  return i18n._({ id: "Agent chooses", comment: "subagent-effort choice: the agent picks each subagent's effort per task" });
+  return i18n._({ id: "Agent chooses", comment: "subagent-model or subagent-effort choice: nothing is set, so the agent picks each subagent's model or effort" });
 }
 
-/** How a subagent-model value reads (settings-38): unset or `inherit`
+/** How an inherited subagent-model value reads (settings-38): unset as
+ * "Agent chooses", or "Same as agent" beside a subagent effort; `inherit`
  * as "Same as agent", `false` as "Off", a model by the display rule. */
-export function subagentModelText(models: readonly AgentModelOption[], value: string | false | undefined): string {
+export function subagentModelText(models: readonly AgentModelOption[], value: string | false | undefined, subagentEffort: string | false | undefined): string {
+  if (value === undefined && !subagentEffort) return agentChoosesLabel();
   if (value === undefined || value === "inherit") return sameAsAgentLabel();
   if (value === false) return subagentOffLabel();
   return modelDisplayText(modelDisplay(models, value));

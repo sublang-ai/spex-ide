@@ -535,13 +535,13 @@ test.describe("run-view-141: an agent's settings for one conversation", () => {
 
     // The coder's subagent model and subagent effort are chosen in the
     // same editor (DR-093, DR-095), each unset in the configuration and
-    // so inherited as "Same as agent" and "Agent chooses", the effort
+    // so inherited as "Agent chooses" (DR-272), the effort
     // listing no orchestration value; a reload finds the choices where
     // they were made.
     await page.getByTestId("agent-chip-dev.coder").click();
     const subagent = page.getByTestId("agent-settings-dev.coder");
     await expect(subagent.getByTestId("agent-dev.coder-subagent-model-mode").locator("option").first())
-      .toHaveText("from Settings (Same as agent)");
+      .toHaveText("from Settings (Agent chooses)");
     await expect(subagent.getByTestId("agent-dev.coder-subagent-effort-mode").locator("option").first())
       .toHaveText("from Settings (Agent chooses)");
     await subagent.getByTestId("agent-dev.coder-subagent-model-mode").selectOption("pin");

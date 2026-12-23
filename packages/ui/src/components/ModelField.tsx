@@ -108,8 +108,9 @@ export function ModelField({
   testId,
   labelId,
   allowDefault = true,
-  subagent,
+  subagent = false,
   subagentEffort,
+  sameAsAgent = false,
   off,
   recommended = false,
 }: {
@@ -124,11 +125,16 @@ export function ModelField({
    * the listbox alike. */
   labelId: string;
   allowDefault?: boolean;
-  /** A subagent-model field (settings-39, DR-095): "empty" reads its
-   * empty row as "Same as agent" with no default model beside it;
-   * "inherit" — a pin with no empty row — reads the literal `inherit`
-   * as "Same as agent", its own row while it stands. */
-  subagent?: "empty" | "inherit" | "codex";
+  /** A subagent-model field (settings-39, DR-272): its empty row names
+   * the unset choice with no default model beside it, and the literal
+   * `inherit` is a row of its own, "Same as agent". */
+  subagent?: boolean;
+  /** Whether "Same as agent" is offered: the adapter serves a subagent
+   * model, or a stored `inherit` stands; an `inherit` the field holds
+   * keeps its row regardless (settings-34, DR-272). */
+  sameAsAgent?: boolean;
+  /** The subagent effort beside it, which alone requests the agent's
+   * own model (settings-38). */
   subagentEffort?: string;
   /** A subagent model's configured `false`, offered as "Off" only while
    * it stands (settings-34); `selected` while the field holds it. */
@@ -144,7 +150,7 @@ export function ModelField({
   const baseId = useId();
   const offSelected = off?.selected === true;
   // A pinned `inherit` is the agent's own model, read as its words.
-  const inheritPin = (subagent === "inherit" || subagent === "codex") && value === "inherit";
+  const inheritPin = subagent && value === "inherit";
   const selected = findModel(models, value);
   const unlisted = Boolean(value) && !selected && !inheritPin;
   const manual = custom || unlisted || models.length === 0 || (!allowDefault && !value && !offSelected);
@@ -154,12 +160,10 @@ export function ModelField({
     if (models.length === 0) setOpen(false);
   }, [models.length]);
 
-  // A child without a named model has no catalog ID. Codex leaves the
-  // choice to the agent unless an effort alone requests the parent.
-  const providerDefault = subagent === "codex"
+  // A child without a named model has no catalog ID: the choice is the
+  // agent's unless an effort alone requests the agent's own model.
+  const providerDefault = subagent
     ? { name: subagentEffort ? i18n._("Same as agent (from subagent effort)") : agentChoosesLabel() }
-    : subagent === "empty"
-    ? { name: sameAsAgentLabel() }
     : providerDefaultDisplay(models, defaultModel);
   const choices: Choice[] = [];
   if (allowDefault) {
@@ -172,7 +176,7 @@ export function ModelField({
     });
   }
   if (off) choices.push({ key: "off", value: OFF, line: { text: subagentOffLabel() } });
-  if (inheritPin || subagent === "codex") choices.push({ key: "inherit", value: "inherit", line: { text: sameAsAgentLabel() } });
+  if (inheritPin || (subagent && sameAsAgent)) choices.push({ key: "inherit", value: "inherit", line: { text: sameAsAgentLabel() } });
   // A canonical pin recognized through an alias's resolution is its own
   // row, reading as itself: never rewritten to the alias (DR-052).
   if (value && selected && selected.id !== value) {

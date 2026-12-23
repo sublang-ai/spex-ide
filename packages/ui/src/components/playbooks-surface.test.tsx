@@ -451,11 +451,11 @@ describe("playbook-library-4/39: ✎ writes the global entry, with each role's t
     const mode = within(editor).getByTestId("binding-subagent-model-mode") as HTMLSelectElement;
     expect(mode.value).toBe("provider");
     expect([...mode.options].map((option) => option.textContent)).toEqual([
-      "inherit the player (Same as agent)", "Off", "pin a value…",
+      "inherit the player (Agent chooses)", "Off", "pin a value…",
     ]);
     fireEvent.change(mode, { target: { value: "inherit" } });
     expect([...mode.options].map((option) => option.textContent)).toEqual([
-      "inherit the player (Same as agent)", "pin a value…",
+      "inherit the player (Agent chooses)", "pin a value…",
     ]);
     const effort = within(editor).getByTestId("binding-subagent-effort-mode") as HTMLSelectElement;
     fireEvent.change(effort, { target: { value: "pin" } });

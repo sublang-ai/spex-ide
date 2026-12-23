@@ -64,7 +64,7 @@ Product names and the role names Playbook defines stay as authored; everything e
 | model / effort / fast mode | 模型 / 推理强度 / 快速模式 | |
 | subagent model | 子代理模型 | the model an agent's subagents run on |
 | subagent effort | 子代理推理强度 | the reasoning effort an agent's subagents run at |
-| Same as agent / Same as agent (from subagent effort) / Agent chooses | 与代理相同 / 与代理相同（由子代理推理强度决定） / 由代理选择 | the subagent fields' empty choices; beside 子代理 the agent reads 代理, as DR-095 words it |
+| Same as agent / Same as agent (from subagent effort) / Agent chooses | 与代理相同 / 与代理相同（由子代理推理强度决定） / 由代理选择 | the subagent fields' choices that name no model or effort: "Agent chooses" while unset, "Same as agent" for the agent's own model; beside 子代理 the agent reads 代理, as DR-095 words it |
 | GitHub, issue, PR | GitHub, Issue, PR | the interface never says "forge" |
 | repo, repository | 仓库 | |
 | remote | 远程仓库 | a Git remote |

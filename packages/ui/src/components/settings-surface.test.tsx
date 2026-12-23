@@ -82,7 +82,7 @@ const READINESS: ReadinessEntry[] = [
     ready: true,
     usedBy: ["captain", "dev.coder (code.coder)"],
     fastModeSupported: true, subagentModelSupported: true,
-    defaultModels: { model: "claude-fable-5-2", subagentModel: "claude-opus-5-5" },
+    defaultModels: { model: "claude-fable-5-2" },
   },
   {
     adapter: "codex",
@@ -410,9 +410,9 @@ describe("SET: the session-player roster", () => {
     );
   });
 
-  test("adding a Codex player submits the model pair received from its core", async () => {
+  test("adding a Codex player submits the primary model received from its core and no subagent model", async () => {
     renderSettings(READINESS.map((entry) =>
-      entry.adapter === "codex" ? { ...entry, defaultModels: { model: "gpt-6-astra", subagentModel: "gpt-6.1-sol" } } : entry));
+      entry.adapter === "codex" ? { ...entry, defaultModels: { model: "gpt-6-astra" } } : entry));
     fireEvent.click(screen.getByTestId("player-add"));
     fireEvent.change(screen.getByTestId("player-add-id"), { target: { value: "dev.docs" } });
     const form = within(screen.getByTestId("player-add-form"));
@@ -420,7 +420,7 @@ describe("SET: the session-player roster", () => {
     fireEvent.click(form.getByTestId("agent-save"));
     await vi.waitFor(() => expect(commandMock).toHaveBeenCalledWith("config.edit", {
       op: { kind: "player.set", playerId: "dev.docs", patch: {
-        adapter: "codex", model: "gpt-6-astra", subagentModel: "gpt-6.1-sol",
+        adapter: "codex", model: "gpt-6-astra",
         permissions: { mode: "auto" },
       } },
     }));
@@ -439,7 +439,8 @@ describe("SET: the session-player roster", () => {
         op: {
           kind: "player.set",
           playerId: "dev.docs",
-          patch: expect.objectContaining({ adapter: "claude", model: "claude-fable-5-2", subagentModel: "claude-opus-5-5" }),
+          // [settings-27] The primary model alone (DR-272).
+          patch: { adapter: "claude", model: "claude-fable-5-2", effort: "high", permissions: { mode: "auto" } },
         },
       }),
     );
@@ -794,7 +795,7 @@ describe("settings-1, DR-095: the Captain's subagent effort", () => {
     await vi.waitFor(() =>
       expect([...effort.options].map((option) => option.textContent)).toEqual(["Agent chooses", "low", "high"]),
     );
-    expect((within(section).getByTestId("agent-subagent-model") as HTMLInputElement).placeholder).toBe("Same as agent");
+    expect((within(section).getByTestId("agent-subagent-model") as HTMLInputElement).placeholder).toBe("Agent chooses");
     fireEvent.change(effort, { target: { value: "high" } });
     fireEvent.click(within(section).getByTestId("agent-save"));
     await vi.waitFor(() =>

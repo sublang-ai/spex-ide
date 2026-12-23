@@ -354,11 +354,14 @@ function assertAuthoringPermissions(runs: FakeAdapterStats["runs"], packageDir: 
 }
 
 for (const row of [
-  { adapter: "claude", child: undefined, effort: undefined, expected: "inherit" },
+  { adapter: "claude", child: undefined, effort: undefined, expected: undefined },
+  { adapter: "claude", child: undefined, effort: "high", expected: "inherit" },
+  { adapter: "claude", child: "inherit", effort: undefined, expected: "inherit" },
   { adapter: "codex", child: undefined, effort: undefined, expected: undefined },
   { adapter: "codex", child: undefined, effort: "high", expected: "inherit" },
   { adapter: "codex", child: "inherit", effort: undefined, expected: "inherit" },
   { adapter: "claude", child: false, effort: undefined, expected: undefined },
+  { adapter: "claude", child: "child-model", effort: "high", expected: "child-model" },
   { adapter: "codex", child: "child-model", effort: "high", expected: "child-model" },
 ] as const) {
   test(`playbook-library-64: authoring delegation ${row.adapter}/${String(row.child)}/${String(row.effort)}`, async (t) => {

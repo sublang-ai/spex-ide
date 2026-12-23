@@ -193,15 +193,14 @@ export class SettingsDriftError extends CoreError {
   }
 }
 
-/** Read only adapter-specific defaults from a validated execution.
- * Playbook strips Off, which must survive reapplying delegation defaults. */
-function originalTuning(block: SessionExecutionProjection["players"][number], adapter: string): Omit<HostRoleBinding, "playerId"> {
+/** Read only adapter-specific defaults from a validated execution. */
+function originalTuning(block: SessionExecutionProjection["players"][number]): Omit<HostRoleBinding, "playerId"> {
   const {model, effort, fastMode, ultracode, subagentModel, subagentEffort} = block;
   return {
     model, effort,
     ...(fastMode !== undefined ? {fastMode} : {}),
     ...(ultracode !== undefined ? {ultracode} : {}),
-    ...(subagentModel !== undefined ? {subagentModel} : delegatedModel(adapter, undefined) ? {subagentModel: false} : {}),
+    ...(subagentModel !== undefined ? {subagentModel} : {}),
     ...(subagentEffort !== undefined ? {subagentEffort} : {}),
   };
 }
@@ -235,7 +234,7 @@ function sessionDefaults(composed: ComposedConfig, stored: SessionStructuralProj
   const retained: Record<string, RetainedAdapter> = Object.create(null);
   for (const {id, adapter} of changed) {
     const {instruction, permissions, browser, adapter: configuredAdapter} = players[id];
-    const defaults = originalTuning(original.players.find((player) => player.id === id)!, adapter);
+    const defaults = originalTuning(original.players.find((player) => player.id === id)!);
     players[id] = {adapter, ...defaults,
       ...(instruction !== undefined ? {instruction} : {}),
       ...(permissions !== undefined ? {permissions} : {}),
@@ -249,7 +248,7 @@ function sessionDefaults(composed: ComposedConfig, stored: SessionStructuralProj
       for (const [role, binding] of Object.entries(current.roles)) {
         const prior = entry.roles[role];
         if (binding.playerId !== id || prior?.playerId !== id) continue;
-        const tuning = originalTuning(prior, adapter);
+        const tuning = originalTuning(prior);
         if (reading && !isDeepStrictEqual(defaults, tuning)) divergentRoles.push(`${playbookId}.${role}`);
         playbooks[playbookId] = {...current, roles: {...playbooks[playbookId].roles, [role]: {playerId: id, ...tuning}}};
       }
@@ -278,8 +277,7 @@ function tuned<T extends {model: unknown; effort: unknown; fastMode?: boolean; u
   // cligent's support, cligent's words (DR-093).
   if (typeof tuning?.subagentModel === "string") assertSubagentModel(tuning.subagentModel, agent.adapter, agent.path);
   // A session's `false` is Off for the model and the agent's own choice
-  // for the effort; an absent field keeps the block's, whose delegation
-  // default composition already resolved (DR-095).
+  // for the effort; an absent field keeps the block's (DR-095).
   const {subagentModel: configuredModel, subagentEffort: configuredEffort, ...rest} = block;
   const subagentEffort = tuning?.subagentEffort === undefined ? configuredEffort : tuning.subagentEffort === false ? undefined : tuning.subagentEffort;
   const subagentModel = delegatedModel(agent.adapter, tuning?.subagentModel ?? configuredModel, subagentEffort);

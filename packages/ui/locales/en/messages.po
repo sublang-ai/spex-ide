@@ -1193,7 +1193,7 @@ msgstr "now"
 msgid "age.weeks"
 msgstr "{weeks}w"
 
-#. subagent-effort choice: the agent picks each subagent's effort per task
+#. subagent-model or subagent-effort choice: nothing is set, so the agent picks each subagent's model or effort
 #: src/lib/agent-options.ts
 msgid "Agent chooses"
 msgstr "Agent chooses"

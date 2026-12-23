@@ -663,8 +663,8 @@ describe("settings-69: official names behind a third-party service", () => {
     const ops = commandMock.mock.calls[0]![1].ops;
     expect(ops).toHaveLength(7);
     expect(ops).toEqual(expect.arrayContaining([
-      { kind: "captain.set", patch: { subagentModel: null } },
-      { kind: "player.set", playerId: "dev.spare", patch: { subagentModel: null } },
+      { kind: "captain.set", patch: { subagentModel: "inherit" } },
+      { kind: "player.set", playerId: "dev.spare", patch: { subagentModel: "inherit" } },
       { kind: "playbook.role.bind", playbookId: "code", role: "reviewer", playerId: "dev.writer", subagentModel: "inherit" },
     ]));
     expect(ops.some((op: { playerId?: string }) => op.playerId === "dev.coder")).toBe(false);
@@ -677,7 +677,7 @@ describe("settings-69: official names behind a third-party service", () => {
     state.summary.players = [];
     state.summary.playbooks = [];
     const after: Valid = structuredClone(state);
-    delete after.summary.captain.subagentModel;
+    after.summary.captain.subagentModel = "inherit";
     commandMock.mockResolvedValue(after);
     show(state, thirdParty());
     const fix = screen.getByTestId("agent-official-fix") as HTMLButtonElement;
@@ -687,7 +687,7 @@ describe("settings-69: official names behind a third-party service", () => {
     fireEvent.click(fix);
     expect(screen.getByTestId("agent-official-confirm-row").textContent).toBe("Captain · Subagent model: claude-opus-5-5 → Same as agent");
     await act(async () => { fireEvent.click(screen.getByTestId("agent-official-confirm-confirm")); });
-    expect(commandMock).toHaveBeenCalledWith("config.batch", { revision: state.revision, ops: [{ kind: "captain.set", patch: { subagentModel: null } }] });
+    expect(commandMock).toHaveBeenCalledWith("config.batch", { revision: state.revision, ops: [{ kind: "captain.set", patch: { subagentModel: "inherit" } }] });
     expect(screen.getByTestId("agent-official-done").textContent).toBe("No roles still name an official Claude model.");
     expect(useAppStore.getState().configState).toMatchObject({ summary: { captain: { model: "custom-parent" } } });
   });

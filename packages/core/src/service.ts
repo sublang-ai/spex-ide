@@ -2101,6 +2101,9 @@ export class CoreService {
     const host = { platform: process.platform, ...(shell ? { shell } : {}) };
     return Promise.all(
       [...positions.entries()].map(async ([adapter, usedBy]) => {
+        // The primary model alone: a subagent model is the reader's to
+        // choose (DR-272).
+        const { model } = defaultAgentModels(adapter, this.env, this.home ?? undefined);
         const readiness = await checkAdapterReadiness(
           adapter,
           this.env,
@@ -2118,7 +2121,7 @@ export class CoreService {
           faults: readiness.faults,
           ...(readiness.unconfirmed !== undefined ? { unconfirmed: readiness.unconfirmed } : {}),
           ...(adapter === "claude" ? { baseUrl: anthropicBaseUrl(modelEnv) } : {}),
-          defaultModels: defaultAgentModels(adapter, this.env, this.home ?? undefined),
+          defaultModels: model !== undefined ? { model } : {},
           ...host,
           usedBy,
           // The embedded runtime declares which adapters take fast mode
