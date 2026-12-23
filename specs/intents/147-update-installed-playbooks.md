@@ -7,7 +7,7 @@
 
 Planned on `registry-playbook-gaps` (2026-12-22), which started at `8142a806`, the head of pull request 49, since merged.
 The decision in `130452c0` and its review fixes through `1246c193` are in scope.
-Task 1 is complete; task 2 is next.
+Tasks 1 and 2 are complete; task 3 is next.
 No issue is related, and no release follows.
 
 ## Intent
@@ -19,7 +19,7 @@ Take the simplest fix for each, delete what it makes unnecessary, and change not
 ## Deliverables
 
 - [x] Task 1: an installed release runs whole in the running app, in every conversation opened after its installation.
-- [ ] Task 2: one Update beside "Add…" brings an environment's packages to their newest allowed releases and says what moved, and the conditional Update buttons and what served them are gone.
+- [x] Task 2: one Update beside "Add…" brings an environment's packages to their newest allowed releases and says what moved, and the conditional Update buttons and what served them are gone.
 - [ ] Task 3: signing in waits for no registry, and an untouched home joins its account without a choice whenever its playbooks arrive.
 - [ ] Task 4: a project's empty Playbooks tab leads to the Playbooks surface.
 - [ ] After implementation, one independently reviewed pull request merges on green into `sublang-ai/spex-ide` → `main`.
@@ -66,6 +66,11 @@ It carries its tests, any spec correction the work proves necessary, and its res
    - Correct the comments, translator notes and both catalogs that place Update beside a chip or a failure.
    - Cover [[playbook-library-94](../packages/playbook-library.md#playbook-library-94)] and [[playbook-library-123](../packages/playbook-library.md#playbook-library-123)], with an update to a newer release in the surface's journey, and the heading at 320 px in `fit.spec.ts` in both languages.
    - Update `docs/getting-started.md` and the Unreleased changelog.
+   - Results (2026-12-22):
+     - Update asks the core to wait for its own operation, and the interface sets that command no time limit, so the reply is the act's end.
+     - A refusal the state already reports shows once; any other shows on its own line, even beside a standing failure.
+     - The journey updates `sublang/pr` from 1.0.0 to 1.0.1 against a stand-in registry, then reads "Up to date".
+     - The Packages tab's fit check waited on Update to know that "spex.yaml changed" was up; it now waits on that chip.
 3. **Let sign-in go on.**
    - After a clone moves, give its environment the new address first and start its one operation without waiting, for every caller of `afterMove` alike [[environments-60](../packages/environments.md#environments-60)] [[space-4](../packages/space.md#space-4)].
      Today the config reload starts a settle at the new address before the environment has moved there, and that settle's failure is lost.

@@ -176,7 +176,7 @@ test("environments-23, environments-101, environments-60, environments-14, core-
   // The lock now stands, and the files it names are still to come.
   mode = "cut off";
   const locked = await until(home, OWN_KEY, (state) => state.error !== null);
-  assert.deepEqual([locked.error, locked.unresolved, locked.errorUpdates, locked.packages.length], [TRIES, undefined, undefined, 7]);
+  assert.deepEqual([locked.error, locked.unresolved, locked.packages.length], [TRIES, undefined, 7]);
   const { invalid } = await home.client.expectOk("environment.playbooks", { projectId: project.id });
   assert.equal(invalid, undefined);
   // While an attempt waits for an answer, no other joins it.
@@ -303,7 +303,7 @@ test("environments-23, environments-14, environments-102: an installation says w
     await place(pair);
     assert.equal(await home.client.expectError("environment.install", { repository: project.id, wait: true }, "invalid_request"), says);
     const state = await stateOf(home, project.id);
-    assert.deepEqual([state.error, state.refused, state.errorUpdates], [says, undefined, undefined]);
+    assert.deepEqual([state.error, state.refused], [says, undefined]);
     assert.deepEqual([readFileSync(inProject("spex.yaml"), "utf8"), readFileSync(inProject("spex.lock"), "utf8")], pair);
   }
 
@@ -314,7 +314,7 @@ test("environments-23, environments-14, environments-102: an installation says w
   await peerPush(peerClone(bare), (dir) => { writeFileSync(join(dir, "spex.yaml"), old[0]); writeFileSync(join(dir, "spex.lock"), old[1]); });
   assert.equal((await home.client.settle("space.sync", { repository: OWN_KEY })).sync.phase, "done");
   const arrived = await until(home, OWN_KEY, (state) => state.error !== null);
-  assert.deepEqual([arrived.error, arrived.errorUpdates, arrived.refused, arrived.unresolved], ["sublang/playbooks 1.0.0 is not at spex.sublang.ai — Update installs the packages that replace it", true, undefined, undefined]);
+  assert.deepEqual([arrived.error, arrived.refused, arrived.unresolved], ["sublang/playbooks 1.0.0 is not at spex.sublang.ai — Update installs the packages that replace it", undefined, undefined]);
   assert.deepEqual(files(home.dataDir), old);
   await home.client.expectOk("environment.resolve", { repository: OWN_KEY, wait: true });
   assert.deepEqual([requestsOf(home.dataDir), installed(home.dataDir)], [REPLACED, SEVEN]);
@@ -330,10 +330,10 @@ test("environments-23, environments-14, environments-102: an installation says w
     const says = "acme/tool is withdrawn at spex.sublang.ai — Update picks another version";
     assert.equal(await home.client.expectError("environment.install", { repository, wait: true }, "invalid_request"), says);
     const state = await stateOf(home, repository);
-    assert.deepEqual([state.error, state.errorUpdates, state.refused], [says, true, undefined]);
+    assert.deepEqual([state.error, state.refused], [says, undefined]);
     await home.client.expectOk("environment.resolve", { repository, wait: true });
     const after = await stateOf(home, repository);
-    assert.deepEqual([after.error, after.errorUpdates, after.packages.map((pkg) => [pkg.version, pkg.installed])], [null, undefined, [["1.0.1", true]]]);
+    assert.deepEqual([after.error, after.packages.map((pkg) => [pkg.version, pkg.installed])], [null, [["1.0.1", true]]]);
   }
 });
 

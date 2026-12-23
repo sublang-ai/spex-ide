@@ -3804,10 +3804,10 @@ msgstr "Installing browser…"
 msgid "Installing…"
 msgstr "Installing…"
 
-#. the title of Update: it picks the newest versions spex.yaml allows for every package and installs them
+#. the title of Update: it picks the newest versions spex.yaml allows for every package and installs them; a session begun before cannot go on where a playbook's definition changed; keep the file name as it is
 #: src/components/EnvironmentSection.tsx
-msgid "Installs the newest versions spex.yaml allows"
-msgstr "Installs the newest versions spex.yaml allows"
+msgid "Installs the newest versions spex.yaml allows — a changed playbook may need a new session"
+msgstr "Installs the newest versions spex.yaml allows — a changed playbook may need a new session"
 
 #. the title of a package's Install: it puts the versions spex.lock names on this computer; keep the file name as it is
 #: src/components/EnvironmentSection.tsx
@@ -7865,7 +7865,12 @@ msgstr "Up next"
 msgid "Up next: <0>{title}</0>"
 msgstr "Up next: <0>{title}</0>"
 
-#. a package's act: install the newest versions spex.yaml allows
+#. what Update did: every package already stands at the newest version spex.yaml allows
+#: src/components/EnvironmentSection.tsx
+msgid "Up to date"
+msgstr "Up to date"
+
+#. a Packages tab heading's control: install the newest versions spex.yaml allows of every package
 #: src/components/EnvironmentSection.tsx
 msgid "Update"
 msgstr "Update"
@@ -7886,6 +7891,11 @@ msgstr "Updated {age} by the agent"
 #: src/components/DraftSourceTab.tsx
 msgid "Updated {age} by you"
 msgstr "Updated {age} by you"
+
+#. what Update did: {packages} lists each package that changed with its version, such as acme/lint 1.1.0 and acme/triage 2.0.0
+#: src/components/EnvironmentSection.tsx
+msgid "Updated {packages}"
+msgstr "Updated {packages}"
 
 #: src/components/SettingsSurface.tsx
 msgid "Updated the starter config at <0>{path}</0> for the current sign-ins"

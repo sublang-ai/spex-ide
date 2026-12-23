@@ -225,8 +225,6 @@ interface CloneState {
    * refusing, as for want of a grant (environments-14); null with any
    * other failure, and with none. */
   refused: string[] | null;
-  /** Whether the failure in `error` directs the reader to Update. */
-  updates: boolean;
   /** The next repeated attempt (environments-101). */
   repeat?: NodeJS.Timeout;
   /** The last publication's failure, until one or an installation
@@ -347,11 +345,11 @@ function failurePhrase(stage: "resolve" | "install" | "publish", error: unknown)
 
 /** The one stale phrase of playbook-library-92, and one per path
  * source whose manifest moved where its path resolves under
- * `pathRoot`: what the Packages tab's chip reads beside Update. */
+ * `pathRoot`: what the Packages tab's chip reads. */
 function stalePhrases(lock: Lock, requestsText: string | null, pathRoot: string | null): string[] | null {
   const phrases: string[] = [];
   if (requestsText === null || requestsDigest(requestsText) !== lock.requests) {
-    phrases.push(i18n._({ id: "spex.yaml changed", comment: "The stale report: spex.yaml no longer matches spex.lock, the last installed files staying in use until Update; the Packages tab's chip reads it beside its Update control" }));
+    phrases.push(i18n._({ id: "spex.yaml changed", comment: "The stale report: spex.yaml no longer matches spex.lock, the last installed files staying in use until Update; the Packages tab's chip reads it" }));
   }
   for (const name of Object.keys(lock.packages).sort()) {
     const resolution = lock.packages[name]!;
@@ -368,7 +366,7 @@ function stalePhrases(lock: Lock, requestsText: string | null, pathRoot: string 
     if (verdict.stale) {
       phrases.push(i18n._({
         id: "{name} changed in {path}",
-        comment: "The stale report: a package added from a folder changed its meta.yaml since spex.lock was written; {path} is that folder. Shown beside the Packages tab's Update control",
+        comment: "The stale report: a package added from a folder changed its meta.yaml since spex.lock was written; {path} is that folder. Shown as the tooltip of the Packages tab's chip spex.yaml changed",
         values: { name, path: resolution.source.path },
       }));
     }
@@ -420,13 +418,6 @@ const lacksRetired = (error: RegistryError | null): boolean =>
 function refusedBy(error: unknown): string[] | null {
   const answer = registryAnswer(error);
   return grantRefusal(answer) && answer.packageName && !lacksRetired(answer) ? [answer.packageName] : null;
-}
-
-/** Whether a failure's words direct to Update (environments-14): a
- * release its registry withdrew, or a registry address the lock lacks. */
-function directsToUpdate(error: unknown): boolean {
-  const code = registryAnswer(error)?.code;
-  return code === "suppressed" || code === "unasked";
 }
 
 /** A registry source reporting each refusal of a read, whose cause
@@ -824,7 +815,7 @@ export class EnvironmentManager {
     return own
       ? i18n._({
         id: "{release} is not at {registry} — Update installs the packages that replace it",
-        comment: "{release} is the retired package sublang/playbooks with its version; {registry} is the registry's display name. Update is the control beside this message",
+        comment: "{release} is the retired package sublang/playbooks with its version; {registry} is the registry's display name. Update is the control beside Add… in the heading above this message",
         values: { release, registry },
       })
       : i18n._({
@@ -1097,7 +1088,7 @@ export class EnvironmentManager {
   private cloneState(key: string): CloneState {
     let state = this.clones.get(key);
     if (!state) {
-      state = { key, running: new Set(), unresolved: null, error: null, refused: null, updates: false, publishError: null, unexported: null };
+      state = { key, running: new Set(), unresolved: null, error: null, refused: null, publishError: null, unexported: null };
       this.clones.set(key, state);
     }
     return state;
@@ -1546,7 +1537,7 @@ export class EnvironmentManager {
     // Records a sync brought may never have installed the old package here.
     const phrase = !installedPackages(root, locked.lock).has(BUILTIN_PACKAGE_NAME) ? cause : i18n._({
       id: "{cause}. The installed sublang/playbooks keeps running until Spex next starts or you choose Update.",
-      comment: "The retired package sublang/playbooks could not be replaced by the seven default playbooks yet; {cause} says why. Update is the control beside this message",
+      comment: "The retired package sublang/playbooks could not be replaced by the seven default playbooks yet; {cause} says why. Update is the control beside Add… in the heading above this message",
       values: { cause },
     });
     if (!this.changedSince(join(root, "spex.yaml"), read.version, join(root, "spex.lock"), locked.version)) {
@@ -1772,7 +1763,6 @@ export class EnvironmentManager {
       if (!obsolete) {
         if (!unreached) this.repeat(state, false);
         state.error = phrase;
-        state.updates = lacking ? own && requiredBy.length === 0 : directsToUpdate(unserved);
         state.refused = refusedBy(unserved);
         state.publishError = null;
       }
@@ -1788,7 +1778,6 @@ export class EnvironmentManager {
       if (changed) return this.overtaken(changed, strict);
       if (!unreached) this.repeat(state, false);
       state.error = phrase;
-      state.updates = directsToUpdate(error);
       state.refused = refusedBy(error);
       if (strict) throw new CoreError("invalid_request", state.error);
       return;
@@ -2606,7 +2595,6 @@ export class EnvironmentManager {
       // want of a grant: listed only while that failure is the one shown
       // (environments-14).
       ...(error !== null && error === clone.error && clone.refused ? { refused: [...clone.refused] } : {}),
-      ...(error !== null && error === clone.error && clone.updates ? { errorUpdates: true } : {}),
       ...(unresolved?.error != null ? { unresolved: { error: unresolved.error, ...(unresolved.refused ? { refused: [...unresolved.refused] } : {}) } } : {}),
       ...(clone.publishError !== null ? { publishError: clone.publishError } : {}),
       published: clone.published ? { ...clone.published } : null,

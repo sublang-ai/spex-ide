@@ -711,6 +711,9 @@ export interface App {
   readonly ownKey: string;
   /** Let the registry of a `registryDown` home answer. */
   answerRegistry(): void;
+  /** Publish a later version of a default playbook where the home's
+   * registry finds it. */
+  releasePlaybook(id: string, version: string): Promise<void>;
   /** The bare repository standing in for `origin` (with `remote`), or
    * the stand-in's bare repository of the project once it is there. */
   remotePath?: string;
@@ -903,13 +906,17 @@ async function arrangeApp(
   // fresh one holds the real ones, installed before its core starts
   // (DR-271).
   let registryFetch = options.independentRegistry && host ? publicRegistryAt(host.url) : undefined;
+  let playbookRegistry: StandinRegistry | undefined;
   if (!LIVE) {
     let playbooks = registryFetch;
-    if (playbooks && registry) await publishDefaultPlaybooks(registry, "real");
-    else {
+    if (playbooks && registry) {
+      await publishDefaultPlaybooks(registry, "real");
+      playbookRegistry = registry;
+    } else {
       const standin = await startDefaultPlaybookRegistry("real");
       owned.push(standin);
       playbooks = standin.registryFetch;
+      playbookRegistry = standin.registry;
     }
     if (!options.fresh) await installDefaultPlaybooks(dataDir, E2E_OWN, playbooks);
     registryFetch ??= playbooks;
@@ -1074,6 +1081,10 @@ async function arrangeApp(
     registries,
     answerRegistry() {
       registryDown = false;
+    },
+    async releasePlaybook(id, version) {
+      if (!playbookRegistry) throw new Error("the live lane publishes nothing");
+      await publishDefaultPlaybooks(playbookRegistry, "real", { ids: [id], version });
     },
     get ownKey() {
       return ownKey(dataDir);

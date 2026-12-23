@@ -263,6 +263,7 @@ describe("playbook-library-122: the global packages, each with the playbooks it 
     expect(header.getByTestId("registry-chooser").textContent).toBe("Registry: Spex Example");
     expect(header.getByTestId("registry-login").textContent).toBe("@me");
     expect(header.getAllByTestId("add-open")).toHaveLength(1);
+    expect(header.getAllByTestId("environment-update")).toHaveLength(1);
     // The global environment is read and listed, for no project.
     expect(commandMock).toHaveBeenCalledWith("environment.get", { repository: OWN_KEY });
     expect(commandMock).toHaveBeenCalledWith("environment.playbooks", {});
@@ -389,6 +390,7 @@ describe("playbook-library-92/113: a default playbook's package is one row among
     const add = within(empty).getByTestId("add-open");
     expect(empty.querySelector("p")!.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getAllByTestId("add-open")).toHaveLength(1);
+    expect(screen.queryByTestId("environment-update")).toBeNull();
   });
 });
 
@@ -553,7 +555,7 @@ describe("playbook-library-2: a global entry that fails lists with its failure a
     expect(screen.queryByTestId("environment-reset")).toBeNull();
     // The Update it points at updates the global environment.
     fireEvent.click(screen.getByTestId("environment-update"));
-    await vi.waitFor(() => expect(commandMock).toHaveBeenCalledWith("environment.resolve", { repository: OWN_KEY }));
+    await vi.waitFor(() => expect(commandMock).toHaveBeenCalledWith("environment.resolve", { repository: OWN_KEY, wait: true }));
   });
 
   test("on its row, or on a row of its own, Remove deleting it from the global config", async () => {

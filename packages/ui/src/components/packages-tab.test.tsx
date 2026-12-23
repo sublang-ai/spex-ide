@@ -7,8 +7,9 @@
 // its registry chooser, the account there and one "Add…"; each row's
 // name, version, source glyph, what it provides and its standing, the
 // required package under the one requiring it; a default
-// playbook's package an ordinary row with Remove; the chips with
-// Update and Place skills again; Remove in the overflow; a row expanding
+// playbook's package an ordinary row with Remove; one Update before
+// "Add…" with what it moved; the chips, with Place skills again; Remove
+// in the overflow; a row expanding
 // to what its release provides, a support artifact unlisted, a
 // playbook's line reading its command with no act, the spec's line
 // saying where it stands under specs/ with each waiting link's Add;
@@ -28,6 +29,7 @@ import type { CommandResults, EnvironmentPackage, EnvironmentState, RegistryStat
 
 import { EnvironmentSection } from "./EnvironmentSection.js";
 import { PackagesTab } from "./PackagesTab.js";
+import { SpexCommandError } from "../lib/client.js";
 import { instanceState } from "../fixtures/space-state.js";
 import { deliverServerMessageForTests, setClientForTests, useAppStore } from "../state/store.js";
 import {
@@ -207,6 +209,8 @@ describe("playbook-library-94: each heading and its rows", () => {
     seed({ connection: "closed", environments });
     render(<EnvironmentSection repository={OWN_KEY} />);
     const reset = globalSection().getByTestId("environment-reset") as HTMLButtonElement;
+    // [playbook-library-122] the reset is the one package action.
+    expect(globalSection().queryByTestId("environment-update")).toBeNull();
     expect(reset.disabled).toBe(true);
     expect(commandMock).not.toHaveBeenCalledWith("environment.reset", expect.anything());
     act(() => useAppStore.setState({ connection: "open" }));
@@ -446,17 +450,13 @@ describe("playbook-library-94: the chips", () => {
     expect(globalSection().queryByTestId("environment-uncommitted")).toBeNull();
   });
 
-  test("spex.yaml changed stands with Update while the lock is stale, a conflict listed beneath it", async () => {
+  test("spex.yaml changed stands while the lock is stale, a conflict listed beneath it", async () => {
     environments[PROJECT_ID] = { ...environments[PROJECT_ID]!, stale: ["acme/tidy added"] };
     await renderTab();
     const stale = projectSection().getByTestId("environment-stale");
     expect(stale.textContent).toBe("spex.yaml changed");
     expect(stale.title).toBe("acme/tidy added");
-    const updateControl = projectSection().getByTestId("environment-update");
-    expect(updateControl.textContent).toBe("Update");
-    fireEvent.click(updateControl);
-    await vi.waitFor(() => expect(commandMock).toHaveBeenCalledWith("environment.resolve", { repository: PROJECT_ID }));
-    expect(commandMock).not.toHaveBeenCalledWith("environment.install", expect.anything());
+    expect(within(stale.parentElement!).queryByRole("button")).toBeNull();
 
     // The state the core broadcasts replaces the last wholesale: the
     // lock current again, a conflict now stands.
@@ -479,10 +479,8 @@ describe("playbook-library-94: the chips", () => {
     expect(projectSection().getByTestId("environment-conflicts").textContent).toBe(
       "No version fits every package: acme/labels (^0.4.0 by acme/triage and ^1.0.0 by acme/local-tools) and acme/tidy (^2.0.0 by spex.yaml)",
     );
-    expect(projectSection().getByTestId("environment-update")).toBeTruthy();
     update(PROJECT_ID, { ...environments[PROJECT_ID]!, conflicts: null });
     expect(projectSection().queryByTestId("environment-stale")).toBeNull();
-    expect(projectSection().queryByTestId("environment-update")).toBeNull();
   });
 
   test("Not in the agents' folders names each skill and package with its reason, Place skills again installing; no chip once nothing is left out", async () => {
@@ -1359,6 +1357,7 @@ describe("playbook-library-94: nothing waits on the core's other work", () => {
       "env-more-acme/local-tools",
       "env-install-acme/local-tools",
       "environment-place-skills",
+      "environment-update",
       "add-open",
       "registry-chooser",
       "registry-signout",
@@ -1396,7 +1395,7 @@ describe("playbook-library-94: nothing waits on the core's other work", () => {
     };
     await renderTab();
     expect(projectSection().getByTestId("environment-progress").textContent).toBe("Installing…");
-    for (const id of ["add-open", "environment-place-skills", "env-more-acme/triage", "env-install-acme/labels"]) {
+    for (const id of ["add-open", "environment-update", "environment-place-skills", "env-more-acme/triage", "env-install-acme/labels"]) {
       expect((projectSection().getByTestId(id) as HTMLButtonElement).disabled, id).toBe(false);
     }
     update(PROJECT_ID, { ...environments[PROJECT_ID]!, busy: "resolving" });
@@ -1406,52 +1405,128 @@ describe("playbook-library-94: nothing waits on the core's other work", () => {
     expect(projectSection().getByTestId("environment-error").textContent).toBe("acme/labels 0.4.0: a file's digest does not match the lock");
     expect((projectSection().getByTestId("add-open") as HTMLButtonElement).disabled).toBe(false);
   });
+});
 
-  test("a failed resolution carries Update where no chip does, above the rows and beside a failed installation, which carries it alone where it directs there", async () => {
-    const reason = "acme/triage: Spex Example could not be reached — check the connection, then Retry";
-    const failure = "acme/labels 0.4.0: a file's digest does not match the lock";
+describe("playbook-library-94: one Update", () => {
+  const reason = "acme/triage: Spex Example could not be reached — check the connection, then Retry";
+  const failure = "acme/labels is withdrawn at Spex Example — Update picks another version";
+
+  /** Have `environment.resolve` answer once the test ends it. */
+  function heldUpdate(): { end(refusal?: Error): void } {
+    let resolve!: (value: unknown) => void;
+    let reject!: (cause: Error) => void;
+    const reply = new Promise((ok, no) => { resolve = ok; reject = no; });
+    const base = commandMock.getMockImplementation()!;
+    commandMock.mockImplementation(async (type: string, params?: Record<string, unknown>) => type === "environment.resolve" ? reply : base(type, params));
+    return { end: (refusal) => (refusal ? reject(refusal) : resolve({ completed: true })) };
+  }
+
+  /** The project's environment with a package at another version. */
+  const at = (name: string, over: Partial<EnvironmentPackage>): EnvironmentState => ({
+    ...environments[PROJECT_ID]!,
+    packages: environments[PROJECT_ID]!.packages.map((pkg) => (pkg.name === name ? { ...pkg, ...over } : pkg)),
+  });
+
+  test("stands before Add… in every state that requests a package or whose lock is stale, and nowhere else", async () => {
     await renderTab();
-    const current = { ...environments[PROJECT_ID]!, stale: null, conflicts: null, error: null };
-
-    // Beside a current lock, and with no lock.
-    for (const state of [current, { ...current, packages: [] }]) {
-      update(PROJECT_ID, { ...state, unresolved: { error: reason } });
-      const alert = projectSection().getByTestId("environment-unresolved");
-      expect(alert.textContent).toBe(reason);
-      expect(projectSection().queryByTestId("environment-empty")).toBeNull();
-      const button = within(alert.parentElement!).getByTestId("environment-update");
-      expect(button.compareDocumentPosition(projectSection().getByTestId("environment-packages")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      commandMock.mockClear();
-      fireEvent.click(button);
-      await vi.waitFor(() => expect(commandMock).toHaveBeenCalledWith("environment.resolve", { repository: PROJECT_ID }));
-      await vi.waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+    const clean = { ...environments[PROJECT_ID]!, stale: null, conflicts: null, error: null };
+    const nothing = environment({ repository: PROJECT_ID });
+    for (const state of [
+      clean,
+      { ...clean, unresolved: { error: reason } },
+      { ...clean, packages: [], unresolved: { error: reason } },
+      { ...clean, error: failure },
+      { ...clean, unresolved: { error: reason }, error: failure },
+      { ...clean, stale: ["spex.yaml changed"], unresolved: { error: reason }, error: failure },
+      { ...nothing, stale: ["spex.yaml changed"] },
+    ]) {
+      update(PROJECT_ID, state);
+      const [button, ...more] = projectSection().getAllByTestId("environment-update");
+      expect(more).toHaveLength(0);
+      expect(button!.textContent).toBe("Update");
+      expect(button!.title).toBe("Installs the newest versions spex.yaml allows — a changed playbook may need a new session");
+      expect(button!.nextElementSibling!.contains(projectSection().getByTestId("add-open"))).toBe(true);
+      // The failures stand above the rows, carrying no control.
+      for (const [id, text] of [["environment-unresolved", state.unresolved?.error], ["environment-error", state.error]] as const) {
+        const alert = projectSection().queryByTestId(id);
+        expect(alert?.textContent).toBe(text ?? undefined);
+        const rows = projectSection().queryByTestId("environment-packages");
+        if (alert && rows) expect(alert.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      }
     }
-
-    // Both failures stand; the chip, once there, carries the one Update.
-    update(PROJECT_ID, { ...current, unresolved: { error: reason }, error: failure });
-    expect(projectSection().getByTestId("environment-error").textContent).toBe(failure);
-    expect(projectSection().getAllByTestId("environment-update")).toHaveLength(1);
-    update(PROJECT_ID, { ...current, stale: ["spex.yaml changed"], unresolved: { error: reason } });
-    expect(projectSection().getAllByTestId("environment-update")).toHaveLength(1);
-    expect(within(projectSection().getByTestId("environment-unresolved").parentElement!).queryByTestId("environment-update")).toBeNull();
-
-    // An installation's failure alone offers none, unless it directs
-    // there; the one Update then gives way as before.
-    update(PROJECT_ID, { ...current, error: failure });
-    expect(projectSection().getByTestId("environment-error").textContent).toBe(failure);
+    update(PROJECT_ID, nothing);
     expect(projectSection().queryByTestId("environment-update")).toBeNull();
-    const withdrawn = { ...current, error: "acme/labels is withdrawn at Spex Example — Update picks another version", errorUpdates: true };
-    update(PROJECT_ID, withdrawn);
-    const button = within(projectSection().getByTestId("environment-error").parentElement!).getByTestId("environment-update");
-    commandMock.mockClear();
-    fireEvent.click(button);
-    await vi.waitFor(() => expect(commandMock).toHaveBeenCalledWith("environment.resolve", { repository: PROJECT_ID }));
-    await vi.waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
-    for (const other of [{ unresolved: { error: reason } }, { stale: ["spex.yaml changed"] }]) {
-      update(PROJECT_ID, { ...withdrawn, ...other });
-      expect(projectSection().getAllByTestId("environment-update")).toHaveLength(1);
-      expect(within(projectSection().getByTestId("environment-error").parentElement!).queryByTestId("environment-update")).toBeNull();
-    }
+    expect(projectSection().getByTestId("add-open")).toBeTruthy();
+  });
+
+  test("stays pending until its own operation ends, then names each package that moved; pressed again it reads Up to date", async () => {
+    await renderTab();
+    const before = environments[PROJECT_ID]!;
+    const button = () => projectSection().getByTestId("environment-update") as HTMLButtonElement;
+    const held = heldUpdate();
+    fireEvent.click(button());
+    expect(commandMock).toHaveBeenCalledWith("environment.resolve", { repository: PROJECT_ID, wait: true });
+    expect(commandMock).not.toHaveBeenCalledWith("environment.install", expect.anything());
+    // The state may be broadcast ahead of the reply, which alone ends it.
+    const moved = at("acme/triage", { version: "1.3.0" });
+    update(PROJECT_ID, { ...moved, busy: "installing" });
+    expect(button().textContent).toBe("Updating…");
+    expect(button().disabled).toBe(true);
+    expect(projectSection().queryByTestId("update-note")).toBeNull();
+    expect((projectSection().getByTestId("add-open") as HTMLButtonElement).disabled).toBe(false);
+    // What it did is read from the state it leaves: one package at a new
+    // version, one of the same version from another source, one new.
+    environments[PROJECT_ID] = {
+      ...moved,
+      packages: [
+        ...moved.packages.map((pkg) => (pkg.name === "acme/labels" ? { ...pkg, source: { ...pkg.source, detail: "https://other.example" } } : pkg)),
+        specPackage({ name: "acme/tidy", version: "0.3.0" }),
+      ],
+    };
+    held.end();
+    const note = await projectSection().findByTestId("update-note");
+    const labels = before.packages.find((pkg) => pkg.name === "acme/labels")!.version;
+    expect(note.textContent).toMatch(/^Updated /);
+    for (const text of ["acme/triage 1.3.0", `acme/labels ${labels}`, "acme/tidy 0.3.0"]) expect(note.textContent).toContain(text);
+    expect(note.textContent!.match(/acme\//g)).toHaveLength(3);
+    expect(projectSection().getByTestId("env-version-acme/triage").textContent).toBe("1.3.0");
+    expect(button().disabled).toBe(false);
+
+    fireEvent.click(button());
+    await vi.waitFor(() => expect(projectSection().getByTestId("update-note").textContent).toBe("Up to date"));
+    // Add… takes the note's place with its own.
+    fireEvent.click(projectSection().getByTestId("add-open"));
+    expect(projectSection().queryByTestId("update-note")).toBeNull();
+  });
+
+  test.each([
+    ["a failed resolution", { unresolved: { error: reason } }, "environment-unresolved"],
+    ["a failed installation", { error: failure }, "environment-error"],
+    ["a conflict", { conflicts: [{ name: "acme/labels", requirements: [{ by: "spex.yaml", requirement: "^2.0.0" }] }] }, "environment-conflicts"],
+    ["the failure it refuses with", { error: "Moving spex.yaml and spex.lock into the project folder did not finish" }, "environment-error", "conflict"],
+  ])("a refusal the state reports as %s shows once and changes no row", async (_, left, shown, code = "invalid_request") => {
+    await renderTab();
+    const rows = projectSection().getByTestId("environment-packages").textContent;
+    const held = heldUpdate();
+    fireEvent.click(projectSection().getByTestId("environment-update"));
+    environments[PROJECT_ID] = { ...environments[PROJECT_ID]!, ...left };
+    held.end(new SpexCommandError(code, "error" in left ? left.error : "unresolved" in left ? left.unresolved.error : "No version fits every package: acme/labels (spex.yaml: ^2.0.0) — change or remove one"));
+    await projectSection().findByTestId(shown);
+    await vi.waitFor(() => expect((projectSection().getByTestId("environment-update") as HTMLButtonElement).disabled).toBe(false));
+    expect(projectSection().queryByTestId("environment-refusal")).toBeNull();
+    expect(projectSection().queryByTestId("update-note")).toBeNull();
+    expect(projectSection().getByTestId("environment-packages").textContent).toBe(rows);
+  });
+
+  test("a refusal the state does not report shows beside a standing failure", async () => {
+    environments[PROJECT_ID] = { ...environments[PROJECT_ID]!, error: failure };
+    await renderTab();
+    const held = heldUpdate();
+    fireEvent.click(projectSection().getByTestId("environment-update"));
+    held.end(new SpexCommandError("conflict", "spex.yaml changed meanwhile"));
+    expect((await projectSection().findByTestId("environment-refusal")).textContent).toBe("spex.yaml changed meanwhile");
+    expect(projectSection().getByTestId("environment-error").textContent).toBe(failure);
+    expect(projectSection().queryByTestId("update-note")).toBeNull();
   });
 });
 

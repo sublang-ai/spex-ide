@@ -3804,10 +3804,10 @@ msgstr "正在安装浏览器…"
 msgid "Installing…"
 msgstr "安装中…"
 
-#. the title of Update: it picks the newest versions spex.yaml allows for every package and installs them
+#. the title of Update: it picks the newest versions spex.yaml allows for every package and installs them; a session begun before cannot go on where a playbook's definition changed; keep the file name as it is
 #: src/components/EnvironmentSection.tsx
-msgid "Installs the newest versions spex.yaml allows"
-msgstr "安装 spex.yaml 允许的最新版本"
+msgid "Installs the newest versions spex.yaml allows — a changed playbook may need a new session"
+msgstr "安装 spex.yaml 允许的最新版本；规程有改动时，可能需要新建会话"
 
 #. the title of a package's Install: it puts the versions spex.lock names on this computer; keep the file name as it is
 #: src/components/EnvironmentSection.tsx
@@ -7865,7 +7865,12 @@ msgstr "接下来"
 msgid "Up next: <0>{title}</0>"
 msgstr "接下来：<0>{title}</0>"
 
-#. a package's act: install the newest versions spex.yaml allows
+#. what Update did: every package already stands at the newest version spex.yaml allows
+#: src/components/EnvironmentSection.tsx
+msgid "Up to date"
+msgstr "已是最新"
+
+#. a Packages tab heading's control: install the newest versions spex.yaml allows of every package
 #: src/components/EnvironmentSection.tsx
 msgid "Update"
 msgstr "更新"
@@ -7886,6 +7891,11 @@ msgstr "{age}由智能体更新"
 #: src/components/DraftSourceTab.tsx
 msgid "Updated {age} by you"
 msgstr "{age}由你更新"
+
+#. what Update did: {packages} lists each package that changed with its version, such as acme/lint 1.1.0 and acme/triage 2.0.0
+#: src/components/EnvironmentSection.tsx
+msgid "Updated {packages}"
+msgstr "已更新 {packages}"
 
 #: src/components/SettingsSurface.tsx
 msgid "Updated the starter config at <0>{path}</0> for the current sign-ins"
