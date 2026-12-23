@@ -7,7 +7,7 @@
 
 Planned on `registry-playbook-gaps` (2026-12-22), which started at `8142a806`, the head of pull request 49, since merged.
 The decision in `130452c0` and its review fixes through `1246c193` are in scope.
-No task has started.
+Task 1 is complete; task 2 is next.
 No issue is related, and no release follows.
 
 ## Intent
@@ -18,7 +18,7 @@ Take the simplest fix for each, delete what it makes unnecessary, and change not
 
 ## Deliverables
 
-- [ ] Task 1: an installed release runs whole in the running app, in every conversation opened after its installation.
+- [x] Task 1: an installed release runs whole in the running app, in every conversation opened after its installation.
 - [ ] Task 2: one Update beside "Add…" brings an environment's packages to their newest allowed releases and says what moved, and the conditional Update buttons and what served them are gone.
 - [ ] Task 3: signing in waits for no registry, and an untouched home joins its account without a choice whenever its playbooks arrive.
 - [ ] Task 4: a project's empty Playbooks tab leads to the Playbooks surface.
@@ -44,14 +44,19 @@ Each task is one commit that builds and passes the checks it reaches.
 It carries its tests, any spec correction the work proves necessary, and its results here.
 
 1. **Run an installed release whole.**
-   - Load each registry module in the core's one loader through `importFreshArtifact` of `@sublang/playbook/artifact-environment`, with the installed package as its root, so configuration and sessions share it [[environments-9](../packages/environments.md#environments-9)].
+   - Load each registry module in the core's one loader through `importFreshArtifact` of `@sublang/playbook/artifact-environment`, so configuration and sessions share it [[environments-9](../packages/environments.md#environments-9)].
      Treat a `file:` URL as its path, since sessions name modules that way, and leave the location a session records unchanged.
    - Keep one import for each module path and time of last change, as today: every call makes new module objects.
    - Reopen a session held idle since its creation when the installation of a playbook it holds changed [[core-service-92](../packages/core-service.md#core-service-92)].
    - Cover the update case of [[environments-23](../packages/environments.md#environments-23)] and the idle session of [[core-service-77](../packages/core-service.md#core-service-77)] through a real core.
      The fixture package needs a registry module that imports files beside it, in two releases whose files all differ; the present fixtures hold one file.
-   - Known limit: `importFreshArtifact` failed on `.cjs` siblings under Node 22.19.0.
-     The seven are ES modules; confirm that what slc packages also is, or keep today's import for a release holding such a file.
+   - Results (2026-12-22):
+     - The importer's root is the file system's root, not the package: it already leaves bare imports and `node_modules` to the app's one engine, and no search for a package folder is needed.
+     - Every installation writes the whole tree anew, so a release that changes only an imported file is noticed by the registry module's time of last change, and so is an unrelated package's update, which costs a fresh import and a reopened unused session.
+     - The case in `playbook-replacement.integration.test.ts` runs the real `inspect` in four releases, one keeping the registry module's bytes and one changing the intent.
+       It failed on a new session with the former import and on the unused session without the comparison of installed modules.
+     - `importFreshArtifact` fails on `.cjs` siblings under Node 22.19.0 and loads them under 22.24, 24.24 and 25.8.
+       The failure reaches no known package: the seven are ES modules, and the app packages what slc compiles as one ES module.
 2. **Offer one Update.**
    - Put Update before "Add…" in the heading the Packages tab and the Playbooks surface share, with its condition, tooltip, wait and result line [[playbook-library-92](../packages/playbook-library.md#playbook-library-92)] [[playbook-library-122](../packages/playbook-library.md#playbook-library-122)].
      "Add…" keeps the right edge, where its popover opens.

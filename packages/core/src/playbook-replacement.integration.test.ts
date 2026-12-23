@@ -10,15 +10,16 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parse as parseYaml } from "yaml";
 
 import { installedPackages, parseLock, publishRelease, PUBLIC_REGISTRY_ORIGIN } from "@sublang/spex/environment";
 import { fileCredentialStore } from "@sublang/spex/git-host";
 import { makeRelease, startStandinRegistry, type StandinRegistry } from "@sublang/spex/testing";
-import { installGlobal, publicRegistryAt, publishDefaultPlaybooks, publishRetiredPlaybooks } from "./testing/default-playbooks.js";
+import { installedPlaybookModule, installGlobal, publicRegistryAt, publishDefaultPlaybooks, publishRetiredPlaybooks } from "./testing/default-playbooks.js";
 import { environmentsSettled } from "./testing/environments-settled.js";
+import { fakeAdapterImports } from "./testing/fake-adapter.js";
 import { holdingFetch } from "./testing/holding-fetch.js";
 import { createSpaceHarness, OWN, OWN_KEY, ownClone } from "./testing/space-harness.js";
 
@@ -54,6 +55,31 @@ async function publish(registry: StandinRegistry, name: string, version: string,
   await publishRelease(registry.publisher(org), await makeRelease(join(mkdtempSync(join(scratch, "release-")), pkg), {
     format: 3, org, name: pkg, version, description: pkg, license: "Apache-2.0", dependencies, main: [`skills/${pkg}-skill`],
   }, { [`skills/${pkg}-skill/SKILL.md`]: `---\nname: ${pkg}-skill\ndescription: ${pkg}\n---\n\n${pkg} ${version}.\n` }));
+}
+
+const INSPECT = join(dirname(installedPlaybookModule("inspect")), "inspect");
+
+/** Publish the real `sublang/inspect`, each file its registry module
+ * imports naming the release it belongs to where a run shows it: the
+ * machine and the linked runtime in Inspector's prompt, the registry
+ * module in the closing summary. */
+async function publishInspect(registry: StandinRegistry, version: string, { registryModule = version, intent = "inspect" } = {}): Promise<void> {
+  const name = (part: string): string => `playbooks/inspect/inspect.playbook/inspect.${part}`;
+  const marked = (part: string, ...edits: [from: string, to: string][]): Record<string, string> => ({
+    [name(part)]: edits.reduce((text, [from, to]) => {
+      assert.ok(text.includes(from), `${part} holds ${from}`);
+      return text.replace(from, () => to);
+    }, readFileSync(`${INSPECT}.${part}`, "utf8")),
+  });
+  await publishRelease(registry.publisher("sublang"), await makeRelease(join(mkdtempSync(join(scratch, "release-")), "inspect"), {
+    format: 3, org: "sublang", name: "inspect", version, description: "inspect", license: "Apache-2.0", main: ["playbooks/inspect"],
+  }, {
+    "playbooks/inspect/package.json": `${JSON.stringify({ private: true, type: "module" })}\n`,
+    "playbooks/inspect/inspect.md": `# inspect\n\nRelease ${version}.\n`,
+    ...marked("registry.js", ["'Saved you'", `'registry ${registryModule} saved you'`], ["intent: 'inspect", `intent: '${intent}`]),
+    ...marked("playbook.js", ["composePlayerContinuation(input, body, resuming)", `composePlayerContinuation(input, body + "\\nruntime ${version}", resuming)`]),
+    ...marked("fsm.js", ["prompt: INSPECT_1_PROMPT", `prompt: INSPECT_1_PROMPT + "\\nmachine ${version}"`]),
+  }));
 }
 
 /** The Git repository of the reader's own `sublang/<id>`. */
@@ -594,4 +620,71 @@ test("environments-23, environments-99, environments-102: an edit made during a 
     assert.deepEqual(files(custom), locked, source);
     await own.stop();
   }
+});
+
+test("environments-23, core-service-77, environments-60, environments-9, core-service-92: an update runs whole without a restart in a new, a reopened and a never-used session, and a turn already running ends on the release it began with", { timeout: 180_000 }, async (t) => {
+  const { registry, now } = await publicRegistry(t);
+  await publishInspect(registry, "1.1.0");
+  const { imports, stats } = fakeAdapterImports({
+    rules: [
+      { match: "Pick exactly one declared", response: { result: '{"guard":"completed","status":"complete"}' } },
+      { match: "\nruntime ", response: { result: "Seen." } },
+    ],
+    fallback: { result: "Done." },
+  });
+  // Inspector's call waits while a step holds it.
+  let hold: { reached(): void; released: Promise<void> } | undefined;
+  const claude = imports.claude!;
+  const held = { ...imports, claude: async () => {
+    const Adapter = await claude();
+    return class extends Adapter {
+      async *run(...args: Parameters<InstanceType<typeof Adapter>["run"]>) {
+        if (hold && args[0].includes("\nruntime ")) { hold.reached(); await hold.released; }
+        yield* super.run(...args);
+      }
+    };
+  } };
+  const home = await start(t, mkdtempSync(join(scratch, "update-")), now, { project: true, extra: { captainFactory: undefined, adapterImports: held } });
+  await environmentsSettled(home.service);
+  assert.deepEqual(installed(home.dataDir), SEVEN);
+  const project = await home.client.expectOk("project.register", { path: home.projectDir });
+  /** Run the playbook in a session; `ran` names the release each file
+   * of the run belonged to, as the agents' prompts carry them. */
+  const inspect = async (session?: string): Promise<{ session: string; ran: Record<string, string[]> }> => {
+    const from = stats.runs.length;
+    const id = await runTurn(home, project.id, "/inspect the page", session);
+    const prompts = stats.runs.slice(from).map((call) => call.prompt).join("\n");
+    return { session: id, ran: Object.fromEntries(["machine", "runtime", "registry"].map((part) =>
+      [part, [...new Set([...prompts.matchAll(new RegExp(`${part} (\\d+\\.\\d+\\.\\d+)`, "g"))].map((match) => match[1]!))]])) };
+  };
+  const all = (version: string) => ({ machine: [version], runtime: [version], registry: [version] });
+  const update = async (version: string, release?: Parameters<typeof publishInspect>[2]): Promise<void> => {
+    await publishInspect(registry, version, release);
+    await home.client.expectOk("environment.resolve", { repository: OWN_KEY, wait: true });
+    await environmentsSettled(home.service);
+    assert.equal((await stateOf(home)).packages.find((pkg) => pkg.name === "sublang/inspect")?.version, version);
+  };
+
+  const first = await inspect();
+  assert.deepEqual(first.ran, all("1.1.0"));
+
+  let release!: () => void;
+  const reached = new Promise<void>((resolve) => { hold = { reached: resolve, released: new Promise((open) => { release = open; }) }; });
+  t.after(() => release());
+  const running = inspect();
+  await reached;
+  await update("1.2.0");
+  release();
+  hold = undefined;
+  assert.deepEqual((await running).ran, all("1.1.0"), "the turn already running");
+  assert.deepEqual((await inspect()).ran, all("1.2.0"), "a new session");
+  assert.deepEqual((await inspect(first.session)).ran, all("1.2.0"), "a reopened session");
+
+  // The usual fix leaves the registry module's bytes as they were.
+  const unused = await home.client.expectOk("session.create", { projectId: project.id });
+  await update("1.3.0", { registryModule: "1.2.0" });
+  assert.deepEqual((await inspect(unused.id)).ran, { ...all("1.3.0"), registry: ["1.2.0"] }, "a session created before the update and first used after it");
+
+  await update("1.4.0", { intent: "study" });
+  assert.deepEqual((await inspect()).ran, all("1.4.0"), "a new session on a changed definition");
 });
