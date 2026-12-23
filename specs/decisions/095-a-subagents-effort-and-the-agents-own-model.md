@@ -1,13 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai> -->
 
-# DR-095: A Subagent's Effort, and the Agent's Own Model by Default
+# DR-095: A Subagent's Effort, and the Agent's Own Model
 
 ## Status
 
 Accepted (2026-10-01).
 Amends [DR-019](019-inline-agent-configuration.md), [DR-032](032-session-players.md), [DR-067](067-tuning-for-one-conversation.md), [DR-093](093-a-players-subagent-model.md).
-Amended by [DR-237](237-published-agent-runtime-floors.md).
+Amended by [DR-237](237-published-agent-runtime-floors.md), [DR-272](272-a-subagent-model-is-the-readers-choice.md).
 
 ## Context
 
@@ -18,22 +18,23 @@ So a player on `ultracode` delegated at `ultracode` — the loophole the owner n
 
 Cligent answers at the adapter: `subagentModel` admits `inherit`, the agent's own model; `subagentEffort` pins the effort of the delegate definitions the Agent tool lists and of the `general-purpose` definition that replaces the built-in or, omitted, leaves it to the agent per task through those definitions, with `general-purpose` — where a call names no type — at `medium`; the directive's first sentence follows the two.
 `Explore` and `Plan` are never replaced, so they keep the agent's own effort under either setting.
-Playbook carries the effort as a fifth tuning field and resolves an unset subagent model to `inherit` where the adapter serves one, so delegation is on by default for every Claude agent, with `false` as the way off.
+Playbook carries the effort as a fifth tuning field, with `false` as a subagent model switching delegation off.
 
 The editors also wasted their width: a model on one full-width row and its effort on the next, though the chip already reads them as one phrase, "model @ effort".
 
 ## Decision
 
 - Amends [DR-019](019-inline-agent-configuration.md)'s editor: the shared agent editor gains a subagent-effort field, and each model pairs with its effort on one row.
-- Amends [DR-093](093-a-players-subagent-model.md): the subagent model's choices are "Same as agent" and the adapter's models, with "Same as agent" the default, and the subagent effort joins it as a fifth tuning field.
+- Amends [DR-093](093-a-players-subagent-model.md): the subagent model's choices gain "Same as agent", and the subagent effort joins it as a fifth tuning field.
 - Amends [DR-067](067-tuning-for-one-conversation.md) and [DR-032](032-session-players.md) in their field count: five tuning fields.
 
-### "Same as agent" is the default, and reads as such
+### "Same as agent" is a choice of its own
 
-The subagent-model field offers "Same as agent" first and by default — the configured omission, which Playbook's launcher and this host's composition alike resolve to the agent's own model wherever Cligent serves a subagent model, by the launcher-parity rule of [DR-019](019-inline-agent-configuration.md) — then the adapter's models and the custom entry, as the model field offers them.
+The subagent-model field offers the configured omission first, then "Same as agent", stored as `inherit`, then the adapter's models and the custom entry, as the model field offers them.
+What the omission reads as and sends is [DR-272](272-a-subagent-model-is-the-readers-choice.md)'s.
 A configured `false` is carried as an explicit Off through composition, so a subagent effort set beside it, at any tier, is refused in Cligent's words rather than switching delegation back on.
 A configured `false`, which switches delegation off, is shown as "Off" only while it stands, so it is always clearable, and is not otherwise offered.
-In a binding and in a session the inherit choice names the player's value, "Same as agent" where the player leaves it unset.
+In a binding and in a session the inherit choice names the player's value, an unset one by the same words as the field ([DR-272](272-a-subagent-model-is-the-readers-choice.md)).
 
 ### The subagent effort is a fifth tuning field
 
@@ -55,4 +56,4 @@ The chip is unchanged.
 
 - The core's agent block, patch, resolved agent, binding, summary, session agent settings, projection application and `agent.options` each gain the effort field; `subagentModel` admits `inherit`; the protocol version rises and the shells move together.
 - The three editors gain one field and the paired-row layout; both catalogs gain the strings.
-- Every Claude player of an existing configuration now delegates by default, on its own model at efforts of the agent's choosing; the changelog says so, and the subagent-model field's "Off" is the way back.
+- A subagent effort set alone requests delegation on the agent's own model, and the subagent-model field's "Off" switches delegation off.

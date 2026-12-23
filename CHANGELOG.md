@@ -21,7 +21,7 @@ source; run source with `npm ci` and `npm start` (desktop) or
 
 - The spec view shows which rules are guarded: a shield chip on a guarded rule and its guard item, each guard's approval and last check, its cases with their steps, and its model, proofs, binding and kept faults, which open in a read-only reader. A `Guarded only` lens narrows the outline to them. The check status shows when kept faults have changed or were never checked.
 
-- Fresh agent configs and new players use Claude Fable 5.2 with Opus 5.5 subagents or GPT-6 Astra with GPT-6.1 Sol subagents on their direct providers. Custom routes keep provider-selected models. The bundled compiler receives the selected subagent and independent Claude Ultracode setting.
+- Fresh agent configs and new players use Claude Fable 5.2 or GPT-6 Astra on their direct providers, with no subagent model until you choose one. Custom routes keep provider-selected models. The bundled compiler receives the selected subagent and independent Claude Ultracode setting.
 
 - Claude Ultracode can be set independently of reasoning effort. Existing Claude shorthand and Codex effort settings remain compatible.
 
@@ -270,11 +270,11 @@ source; run source with `npm ci` and `npm start` (desktop) or
   chip still reads adapter, model and effort: its editor shows the
   subagent model, and a conversation's own choice marks the chip
   changed. The compile does not carry it.
-- A subagent's effort, and the agent's own model by default ([DR-095](specs/decisions/095-a-subagents-effort-and-the-agents-own-model.md)).
-  The subagent-model field now offers "Same as agent" first — the
-  configured omission, every subagent on the agent's own model — then
-  the runtime's models, in place of the provider's default; a configured
-  `false` reads "Off" while it stands, so it can always be cleared.
+- A subagent's effort, and the agent's own model as a choice ([DR-095](specs/decisions/095-a-subagents-effort-and-the-agents-own-model.md)).
+  The subagent-model field now offers "Agent chooses" first, which sets
+  nothing, then "Same as agent", every subagent on the agent's own
+  model, then the runtime's models; a configured `false` reads "Off"
+  while it stands, so it can always be cleared.
   Beside it, a fifth tuning field, the subagent effort, offers "Agent
   chooses" first — each delegated task's effort left to the agent —
   then the adapter's efforts without `ultracode`. Pinned or chosen, it
@@ -288,14 +288,10 @@ source; run source with `npm ci` and `npm start` (desktop) or
   agent's settings for one conversation, the model and its effort now
   share a row, and the subagent model and its effort the next; the
   pairs stack at the 320-pixel floor. The chip is unchanged.
-  Delegation is now the default, in Spex's sessions and draft
-  conversations as in the `playbook` CLI: every Claude agent whose
-  subagent model is unset runs its subagents on its own model and is
-  told to delegate, so existing configurations change behavior. "Off"
-  (`subagentModel: false`) is the way back, and a subagent effort set
-  beside an Off — in the agent's block, a role's binding or one
-  conversation's settings — is refused rather than switching delegation
-  back on.
+  A subagent effort set alone runs subagents on the agent's own model,
+  and one set beside an "Off" (`subagentModel: false`) — in the agent's
+  block, a role's binding or one conversation's settings — is refused
+  rather than switching delegation back on.
 - Each agent's pane header reads its completed active time this session,
   as `active · 3m 12s` ([DR-070](specs/decisions/070-agent-active-time.md),
   [DR-071](specs/decisions/071-active-time-follows-held-calls.md)): the
@@ -328,6 +324,8 @@ source; run source with `npm ci` and `npm start` (desktop) or
   shows every band.
 
 ### Changed
+
+- Spex asks an agent to delegate only when you choose a subagent model or a subagent effort ([DR-272](specs/decisions/272-a-subagent-model-is-the-readers-choice.md)). After this upgrade, a Claude agent with neither a subagent model nor a subagent effort set is no longer told to delegate, and its subagents run at the agent's own effort. To restore the earlier behavior, set its **Subagent model** to **Same as agent**, or choose a model. The unset field now reads **Agent chooses** on Claude, as on Codex. A subagent model already in a config you have edited stays, and a starter config you never changed loses its preset subagent models. The `playbook` CLI (Playbook 21) still tells a Claude agent with nothing chosen on the shared config to delegate until Playbook is upgraded.
 
 - **Breaking** — The default playbooks are now seven ordinary packages from the registry: `sublang/branch`, `code`, `decide`, `dev`, `inspect`, `pr` and `review`. A new home requests them once, and you can remove and add them like any other package. If it first starts without a network, the app still opens, says what is missing on **Playbooks**, where a project's empty tab leads, and installs them once the registry answers. Signing in to a Space does not wait for them, and a home you have not changed joins your account without a choice. An existing home moves from `sublang/playbooks` at its next start or at **Update** on **Playbooks**, keeping your role assignments. The start leaves every other package at its version, while **Update** may also bring those up to date. Until the new packages arrive, the home keeps running the old one. Conversations begun on the old package stay readable, and a new conversation continues the work. An earlier Spex refuses the new packages, so upgrade every device that syncs your global records together. If a project's `spex.yaml` requests `sublang/playbooks`, remove that request ([DR-271](specs/decisions/271-playbooks-come-from-the-registry.md)).
 
@@ -566,9 +564,8 @@ source; run source with `npm ci` and `npm start` (desktop) or
   sharing the home, or another device syncing it through Space — may
   not open it. Playbook 16 or older opens none of this build's
   sessions. Playbook 17.1 or earlier cannot open a session whose record
-  carries a subagent model, as every Claude agent's now does by
-  default, and Playbook 17.2 or earlier cannot open one whose record
-  carries a subagent effort. Stop older writers and update every host to
+  carries a subagent model, and Playbook 17.2 or earlier cannot open
+  one whose record carries a subagent effort. Stop older writers and update every host to
   compatible Playbook 17.4-based releases before saving attachment-bearing
   history; older writers do not preserve the new asset-bearing records.
 - From Playbook 17.5.0 ([DR-105](specs/decisions/105-playbook-17-5-0-adoption.md)), the launcher takes each playbook's module at launch, so a `playbook` CLI sharing the home continues a session Spex created from a configuration naming no `from`, with no launcher config rewritten, and a fresh CLI launch on Spex's configuration names each module with `--module <id>=<specifier>`.
