@@ -1109,8 +1109,8 @@ test("CORE-23: readiness is adapter-keyed with positions and requirements", asyn
     readiness.map((entry: ReadinessEntry) => [entry.adapter, entry]),
   );
   assert.equal(byAdapter.get("claude")?.ready, true);
-  assert.deepEqual(byAdapter.get("claude")?.defaultModels, { model: "claude-fable-5-2", subagentModel: "claude-opus-5-5" });
-  assert.deepEqual(byAdapter.get("codex")?.defaultModels, { model: "gpt-6-astra", subagentModel: "gpt-6.1-sol" });
+  assert.deepEqual(byAdapter.get("claude")?.defaultModels, { model: "claude-fable-5-2" });
+  assert.deepEqual(byAdapter.get("codex")?.defaultModels, { model: "gpt-6-astra" });
   // A position is a player lane and the roles it serves — the written
   // entries' first, then each playbook no entry binds, on its default
   // `dev.<role>` (core-service-2).
@@ -5599,13 +5599,13 @@ test("core-service-136: the first-run config takes the agents Playbook seeds for
     const settings = (agent: Record<string, unknown>) => ({
       adapter: agent.adapter,
       model: agent.model,
-      subagentModel: agent.subagentModel,
       effort: agent.effort,
       writablePaths: (agent.permissions as { writablePaths?: unknown } | undefined)?.writablePaths,
     });
     return {
       captain: settings(top.captain),
       players: Object.fromEntries(Object.entries(top.players).map(([id, agent]) => [id, settings(agent)])),
+      subagentModels: [top.captain, ...Object.values(top.players)].filter((agent) => Object.hasOwn(agent, "subagentModel")).length,
       froms: Object.values(top.playbooks).filter((block) => Object.hasOwn(block, "from")).length,
     };
   };
@@ -5641,6 +5641,7 @@ test("core-service-136: the first-run config takes the agents Playbook seeds for
     mkdirSync(cliHome);
     const cli = agents(seedConfigText({ env: cliEnv ? { HOME: cliHome, ...cliEnv } : env, homeDir: cliEnv ? cliHome : home }).text);
     assert.deepEqual({ captain: got.captain, players: got.players }, { captain: cli.captain, players: cli.players }, `${row}: the CLI's agent settings`);
+    assert.equal(got.subagentModels, 0, `${row}: no subagent model`);
     assert.equal(got.froms, 0, `${row}: no playbooks.<id>.from`);
     assert.equal(got.captain.adapter, expected.captain, `${row}: the Captain`);
     assert.equal(got.players["dev.reviewer"].adapter, expected["dev.reviewer"], `${row}: the reviewer`);
@@ -5671,19 +5672,18 @@ test("core-service-136, core-service-138: behind a third-party service the seed'
   const { seedConfigText } = await import("@sublang/playbook/seed-config");
   const upstream = parseYaml(seedConfigText({ env: official, homeDir: home }).text);
   assert.equal(first.top.captain.model, upstream.captain.model);
-  assert.equal(first.top.captain.subagentModel, upstream.captain.subagentModel);
   // The base URL changed: the untouched seed is written again, its
   // Claude agents on the provider default, Codex's model and the
   // template's comments kept.
   const second = await start(deepseek);
   assert.equal(second.reseeded, true);
   assert.equal(Object.hasOwn(second.top.captain, "model"), false, "the Captain on the provider default");
-  assert.equal(Object.hasOwn(second.top.captain, "subagentModel"), false);
   for (const [id, player] of Object.entries(second.top.players)) {
-    for (const field of ["model", "subagentModel"]) {
-      if (player.adapter === "claude") assert.equal(Object.hasOwn(player, field), false, `${id} on the provider default`);
-      else assert.equal(player[field], first.top.players[id]?.[field], `${id} keeps its ${field}`);
-    }
+    if (player.adapter === "claude") assert.equal(Object.hasOwn(player, "model"), false, `${id} on the provider default`);
+    else assert.equal(player.model, first.top.players[id]?.model, `${id} keeps its model`);
+  }
+  for (const { top } of [first, second]) {
+    assert.ok([top.captain, ...Object.values(top.players)].every((agent) => !Object.hasOwn(agent, "subagentModel")), "no subagent model, seeded or reseeded");
   }
   assert.ok(Object.values(second.top.players).some((player) => player.adapter === "codex"), "a Codex agent stands");
   assert.match(second.text, /# The Captain\/Judge agent\./, "comments kept");
@@ -6856,17 +6856,17 @@ test("core-service-101: a session's own tuning reaches its runtime, its config f
     };
   }).lastAppliedExecutionProjection;
   assert.equal(other.captain.model.value, "claude-test", "an untuned session keeps the config's Captain");
-  // An unset subagent model delegates on the agent's own model by
-  // default, with no effort beside it (core-service-16).
-  assert.equal(other.captain.subagentModel, "inherit", "and its own model for its subagents where the config sets none");
+  // An unset subagent model with no effort beside it sends neither, on
+  // Claude as elsewhere (core-service-16, DR-272).
+  assert.equal(other.captain.subagentModel, undefined, "and no subagent model where the config sets none");
   assert.equal(other.players[0]?.subagentEffort, undefined, "and no subagent effort where the config sets none");
   const untunedReviewer = other.players.find((player) => player.id === "dev.reviewer");
   assert.deepEqual(
     { model: untunedReviewer?.subagentModel, effort: untunedReviewer?.subagentEffort },
-    { model: "inherit", effort: undefined },
-    "the unset player delegates on its own model at efforts of its choosing",
+    { model: undefined, effort: undefined },
+    "the unset player sends neither",
   );
-  assert.equal(other.catalog.review?.roles.reviewer?.subagentModel, "inherit", "and so does the binding naming it");
+  assert.equal(other.catalog.review?.roles.reviewer?.subagentModel, undefined, "and neither does the binding naming it");
   assert.equal(other.players[0]?.subagentModel, "claude-sub-config", "the config's subagent model at the player");
   assert.equal(other.catalog.code?.roles.coder?.subagentModel, "claude-sub-config", "and at the binding inheriting it");
   // Playbook builds the call from the binding alone, so a binding setting
@@ -6980,9 +6980,6 @@ test("core-service-101: a session's own tuning reaches its runtime, its config f
   await service.reloadConfig();
   await client.expectOk("session.dispose", { sessionId: mixed.id });
   const off = await client.expectOk("session.create", { projectId: project.id });
-  // The retained binding must preserve Off even though the provider
-  // projection omits the subagent model in this case.
-  await client.expectOk("config.edit", { op: { kind: "player.set", playerId: "dev.reviewer", patch: { adapter: "codex", model: "codex-test" } } });
   for (const [agentId, words] of [
     ["captain", /^captain\.subagentEffort for adapter "claude" requires subagentModel/],
     ["dev.reviewer", /^playbooks\.review\.roles\.reviewer\.subagentEffort for adapter "claude" requires subagentModel/],
@@ -6993,6 +6990,22 @@ test("core-service-101: a session's own tuning reaches its runtime, its config f
   }
   const stillOff = (await client.expectOk("session.list", {})).find((s: SessionInfo) => s.id === off.id);
   assert.equal(stillOff?.agentSettings, undefined, "the Off refusals wrote nothing");
+  // A retained adapter's defaults come from the recorded projection,
+  // which holds an Off as an omission, and an omission is no choice: an
+  // effort set alone then requests the agent's own model (DR-272).
+  await client.expectOk("config.edit", { op: { kind: "player.set", playerId: "dev.reviewer", patch: { adapter: "codex", model: "codex-test" } } });
+  const kept = await client.expectOk("session.agent.set", { sessionId: off.id, agentId: "dev.reviewer", subagentEffort: "low" });
+  assert.equal(kept.retainedAdapters?.["dev.reviewer"]?.adapter, "claude");
+  assert.ok(!Object.hasOwn(kept.retainedAdapters?.["dev.reviewer"]?.defaults ?? {}, "subagentModel"));
+  await client.expectOk("turn.submit", { sessionId: off.id, text: "delegate at low" });
+  await client.waitFor((m) => m.type === "session.state" && m.session.id === off.id && m.session.turns === 1 && !m.session.live);
+  const delegating: SessionExecutionProjection = (await readSessionManifest(join(projectSessions(join(dir, "state"), project.id), `${off.id}.json`))).lastAppliedExecutionProjection;
+  const retainedReviewer = delegating.players.find(({ id }) => id === "dev.reviewer");
+  assert.deepEqual(
+    { adapter: retainedReviewer?.adapter, model: retainedReviewer?.subagentModel, effort: retainedReviewer?.subagentEffort },
+    { adapter: "claude", model: "inherit", effort: "low" },
+    "the retained player's next projection requests its own model at the tuned effort",
+  );
 });
 
 test("core-service-170: old and new sessions resolve adapters, distinct role defaults and conversation tuning", { timeout: 180_000 }, async (t) => {
@@ -7147,6 +7160,7 @@ for (const broken of [false, true]) {
     const state = await job.client.waitFor((m) => m.type === "session.state" && m.session.id === id && !!m.session.retainedAdapters);
     assert.ok(state.type === "session.state" && state.session.continuable);
     assert.equal(state.session.parked?.reason, "question");
+    assert.ok(!Object.hasOwn(state.session.retainedAdapters!["dev.coder"]!.defaults, "subagentModel"), "an unset subagent model stays unset, never Off (DR-272)");
     job.client.close();
     await job.service.stop();
     job.runs.length = 0;

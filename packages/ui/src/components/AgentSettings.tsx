@@ -262,8 +262,8 @@ export function AgentSettingsPopover({
                 inheritLabel={inheritLabel}
                 value={draft.subagentModel}
                 playerDefault={agent.configured.subagentModel}
-                codexSubagent={agent.adapter === "codex"}
                 subagentEffort={draft.subagentEffort ?? agent.configured.subagentEffort}
+                sameAsAgent={discovery.options?.subagentModelSupported === true}
                 models={models}
                 onChange={(next) => setDraft((current) => ({ ...current, ...(next === null ? { subagentModel: undefined } : { subagentModel: next }) }))}
               />

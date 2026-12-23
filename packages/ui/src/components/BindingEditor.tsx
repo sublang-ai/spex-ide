@@ -212,8 +212,8 @@ export function BindingEditorPopover({
               label="subagent model"
               value={draft.subagentModel === null ? undefined : draft.subagentModel}
               playerDefault={lane?.agent.subagentModel}
-              codexSubagent={lane?.agent.adapter === "codex"}
               subagentEffort={draft.subagentEffort ?? lane?.agent.subagentEffort}
+              sameAsAgent={discovery.options?.subagentModelSupported === true}
               models={models}
               onChange={(next) => setDraft((current) => ({ ...current, subagentModel: next }))}
             />

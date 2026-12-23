@@ -179,9 +179,10 @@ export function officialRoles(state: ConfigState | undefined, projects: Record<s
   return rows;
 }
 
-/** The batch setting each official name to Provider default where it
- * stands (settings-62): remove Captain/player fields, set binding primary
- * pins to `false` and child pins to `inherit` (Same as agent). */
+/** The batch clearing each official name where it stands (settings-62):
+ * a child pin becomes `inherit` (Same as agent) everywhere; a primary pin
+ * takes Provider default, removed from the Captain or a player and
+ * `false` on a binding. */
 export function fixPlan(rows: readonly OfficialRole[]): ConfigBatchOpInput[] {
   const ops: ConfigBatchOpInput[] = [];
   const done = new Set<string>();
@@ -189,8 +190,8 @@ export function fixPlan(rows: readonly OfficialRole[]): ConfigBatchOpInput[] {
     const key = `${field}:${JSON.stringify(source)}`;
     if (done.has(key)) continue;
     done.add(key);
-    if (source.kind === "captain") ops.push({ kind: "captain.set", patch: { [field]: null } });
-    else if (source.kind === "player") ops.push({ kind: "player.set", playerId: source.playerId, patch: { [field]: null } });
+    if (source.kind === "captain") ops.push({ kind: "captain.set", patch: { [field]: field === "model" ? null : "inherit" } });
+    else if (source.kind === "player") ops.push({ kind: "player.set", playerId: source.playerId, patch: { [field]: field === "model" ? null : "inherit" } });
     else ops.push({ kind: "playbook.role.bind", playbookId: source.playbookId, role: source.role, playerId: source.playerId, [field]: field === "model" ? false : "inherit" });
   }
   return ops;

@@ -172,8 +172,8 @@ export interface AgentSummary {
   fastMode?: boolean;
   ultracode?: boolean;
   /** The model the agent's subagents run on — a model, `inherit` for
-   * the agent's own, or `false` for none; absent, the delegation default
-   * (DR-093, DR-095). The chip never reads it. */
+   * the agent's own, or `false` for none; absent, no choice, which
+   * sends none (DR-093, DR-095, DR-272). The chip never reads it. */
   subagentModel?: string | false;
   /** The effort every subagent runs at; absent, the agent chooses
    * (DR-095). The chip never reads it. */
@@ -830,8 +830,9 @@ export interface ReadinessEntry {
   /** On `claude` alone: where its requests go, by
    * `ANTHROPIC_BASE_URL`'s host name and nothing more (core-service-9). */
   baseUrl?: BaseUrlState;
-  /** New roster player defaults for this core and service. Earlier cores omit them. */
-  defaultModels?: { model?: string; subagentModel?: string };
+  /** New roster player's primary model for this core and service, never a
+   * subagent model (DR-272). Earlier cores omit it. */
+  defaultModels?: { model?: string };
   /** The core's `process.platform` and the file name of its
    * environment's `SHELL`, so manual steps are written for the
    * computer that follows them. */

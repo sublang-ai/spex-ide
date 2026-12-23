@@ -17,8 +17,9 @@ import { useAppStore } from "../state/store.js";
 export type AgentPatch = {
   adapter?: string;
   model?: string | null;
-  /** The model the agent's subagents run on (DR-093): a model, or
-   * `false` for "Off" (DR-095); null unsets it — "Same as agent". */
+  /** The model the agent's subagents run on (DR-093): a model, `inherit`
+   * for "Same as agent", or `false` for "Off" (DR-095); null unsets it —
+   * "Agent chooses" (DR-272). */
   subagentModel?: string | false | null;
   /** The effort its subagents run at (DR-095); null unsets it —
    * "Agent chooses". */

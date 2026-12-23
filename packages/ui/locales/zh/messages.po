@@ -1193,7 +1193,7 @@ msgstr "刚刚"
 msgid "age.weeks"
 msgstr "{weeks} 周"
 
-#. subagent-effort choice: the agent picks each subagent's effort per task
+#. subagent-model or subagent-effort choice: nothing is set, so the agent picks each subagent's model or effort
 #: src/lib/agent-options.ts
 msgid "Agent chooses"
 msgstr "由代理选择"

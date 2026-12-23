@@ -138,10 +138,10 @@ test.describe("runtime binding options", () => {
     await expect(editor.getByTestId("binding-save")).toBeDisabled();
     await editor.getByTestId("binding-fast-mode").selectOption("off");
     // The role's own subagent model and subagent effort (DR-093,
-    // DR-095): the player sets neither, so inheriting them reads as
-    // "Same as agent" and "Agent chooses", and the pinned effort is one
-    // of the adapter's without its orchestration value.
-    await expect(editor.getByTestId("binding-subagent-model-mode").locator("option").first()).toHaveText("inherit the player (Same as agent)");
+    // DR-095): the player sets neither, so inheriting either
+    // reads as "Agent chooses" (DR-272), and the pinned effort is one of
+    // the adapter's without its orchestration value.
+    await expect(editor.getByTestId("binding-subagent-model-mode").locator("option").first()).toHaveText("inherit the player (Agent chooses)");
     await editor.getByTestId("binding-subagent-model-mode").selectOption("pin");
     await editor.getByTestId("binding-subagent-model-value").fill("claude-haiku-5");
     await expect(editor.getByTestId("binding-subagent-effort-mode").locator("option").first()).toHaveText("inherit the player (Agent chooses)");

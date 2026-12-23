@@ -37,20 +37,20 @@ function chooseModel(testId: string, value: string) {
 
 const CUSTOM_ROW = "__spex_custom__";
 
-test("Codex discovery exposes subagent inheritance, model pins and native efforts through the shared editor", async () => {
+test.each(["claude", "codex"] as const)("settings-34, settings-38: %s discovery exposes subagent inheritance, model pins and native efforts through the shared editor", async (adapter) => {
   useAppStore.setState({ loadAgentOptions: vi.fn(async (): Promise<AgentOptions> => ({
-    adapter: "codex", effortValues: ["minimal", "low", "medium", "high", "xhigh", "max", "ultra"],
+    adapter, effortValues: ["minimal", "low", "medium", "high", "xhigh", "max", "ultra"],
     fastModeSupported: true, subagentModelSupported: true,
     subagentEffortValues: ["minimal", "low", "medium", "high", "xhigh", "max"],
-    discovery: { status: "available", defaultModel: "codex-parent", models: [{ id: "codex-child", name: "Child" }] },
+    discovery: { status: "available", defaultModel: "parent-model", models: [{ id: "child-model", name: "Child" }] },
   })) });
   const save = vi.fn();
-  render(<AgentEditor initial={{ adapter: "codex" }} onSave={save} />);
+  render(<AgentEditor initial={{ adapter }} onSave={save} />);
   await ready();
   expect(screen.getByTestId("agent-subagent-model-trigger").textContent).toBe("Agent chooses");
   chooseModel("agent-subagent-model", "inherit");
   fireEvent.click(screen.getByTestId("agent-save"));
-  await waitFor(() => expect(save).toHaveBeenLastCalledWith({ adapter: "codex", subagentModel: "inherit" }));
+  await waitFor(() => expect(save).toHaveBeenLastCalledWith({ adapter, subagentModel: "inherit" }));
   chooseModel("agent-subagent-model", "");
   const efforts = screen.getByTestId("agent-subagent-effort") as HTMLSelectElement;
   expect(Array.from(efforts.options).map((option) => option.value)).toEqual(["", "minimal", "low", "medium", "high", "xhigh", "max"]);
@@ -64,18 +64,35 @@ test("Codex discovery exposes subagent inheritance, model pins and native effort
   expect(choices.find(row => row.dataset.value === "inherit")?.textContent).toBe("Same as agent");
   fireEvent.click(child);
   fireEvent.click(screen.getByTestId("agent-save"));
-  await waitFor(() => expect(save).toHaveBeenCalledWith({ adapter: "codex", subagentEffort: "high" }));
-  chooseModel("agent-subagent-model", "codex-child");
+  await waitFor(() => expect(save).toHaveBeenCalledWith({ adapter, subagentEffort: "high" }));
+  chooseModel("agent-subagent-model", "child-model");
   fireEvent.click(screen.getByTestId("agent-save"));
-  await waitFor(() => expect(save).toHaveBeenLastCalledWith({ adapter: "codex", subagentModel: "codex-child", subagentEffort: "high" }));
+  await waitFor(() => expect(save).toHaveBeenLastCalledWith({ adapter, subagentModel: "child-model", subagentEffort: "high" }));
   cleanup();
 
-  render(<AgentEditor initial={{ adapter: "codex", subagentModel: false }} onSave={save} />);
+  render(<AgentEditor initial={{ adapter, subagentModel: false }} onSave={save} />);
   await ready();
   expect(screen.getByTestId("agent-subagent-model-trigger").textContent).toBe("Off");
   chooseModel("agent-subagent-model", "");
   fireEvent.click(screen.getByTestId("agent-save"));
-  await waitFor(() => expect(save).toHaveBeenLastCalledWith({ adapter: "codex", subagentModel: null }));
+  await waitFor(() => expect(save).toHaveBeenLastCalledWith({ adapter, subagentModel: null }));
+  cleanup();
+
+  // [settings-38] A stored `inherit` opens on its own row, never the
+  // unset one, and stays as written until the reader changes it.
+  render(<AgentEditor initial={{ adapter, subagentModel: "inherit" }} onSave={save} />);
+  await ready();
+  expect(screen.getByTestId("agent-subagent-model-trigger").textContent).toBe("Same as agent");
+  fireEvent.click(screen.getByTestId("agent-subagent-model-trigger"));
+  expect(rows("agent-subagent-model").slice(0, 2)).toEqual([
+    { name: "Agent chooses", detail: undefined, selected: false },
+    { name: "Same as agent", detail: undefined, selected: true },
+  ]);
+  fireEvent.keyDown(screen.getByTestId("agent-subagent-model-listbox"), { key: "Escape" });
+  expect((screen.getByTestId("agent-save") as HTMLButtonElement).disabled).toBe(true);
+  chooseModel("agent-subagent-model", "");
+  fireEvent.click(screen.getByTestId("agent-save"));
+  await waitFor(() => expect(save).toHaveBeenLastCalledWith({ adapter, subagentModel: null }));
 });
 
 test("runtime model selection narrows tuning and preserves a draft needing correction", async () => {
@@ -542,20 +559,24 @@ test("settings-41: the agent editor stands each model beside its effort", async 
   expect(within(rows).getByTestId("agent-model-trigger")).toBeTruthy();
 });
 
-test("settings-41: the subagent fields read Same as agent and Agent chooses, and Off only while it stands", async () => {
+test("settings-41: the unset subagent fields read Agent chooses, Same as agent is a choice of its own, and Off stands only while configured", async () => {
   // A catalog reporting a default model, which the subagent field's
-  // empty choice never names: it runs on the agent's own (settings-38).
+  // empty choice never names: nothing is chosen (settings-38).
   useAppStore.setState({ loadAgentOptions: vi.fn(async () => ({ ...claudeCatalog("opus"), subagentEffortValues: ["low", "medium", "high", "max"] })) });
   const save = vi.fn();
   render(<AgentEditor initial={{ adapter: "claude" }} onSave={save} />);
   await ready();
   const trigger = screen.getByTestId("agent-subagent-model-trigger");
-  expect(trigger.textContent).toBe("Same as agent");
-  expect(trigger.getAttribute("title")).toBe("Same as agent");
+  expect(trigger.textContent).toBe("Agent chooses");
+  expect(trigger.getAttribute("title")).toBe("Agent chooses");
   fireEvent.click(trigger);
   const listed = rows("agent-subagent-model");
-  // [settings-39] "Same as agent" first with no second line, no "Off".
-  expect(listed[0]).toEqual({ name: "Same as agent", detail: undefined, selected: true });
+  // [settings-39] The unset choice, then "Same as agent", neither with
+  // a second line, and no "Off".
+  expect(listed.slice(0, 2)).toEqual([
+    { name: "Agent chooses", detail: undefined, selected: true },
+    { name: "Same as agent", detail: undefined, selected: false },
+  ]);
   expect(listed.map((row) => row.name)).not.toContain("Off");
   fireEvent.keyDown(screen.getByTestId("agent-subagent-model-listbox"), { key: "Escape" });
   // [settings-34] "Agent chooses" first, then the adapter's subagent
@@ -570,12 +591,59 @@ test("settings-41: the subagent fields read Same as agent and Agent chooses, and
   await ready();
   expect(screen.getByTestId("agent-subagent-model-trigger").textContent).toBe("Off");
   chooseModel("agent-subagent-model", "");
-  expect(screen.getByTestId("agent-subagent-model-trigger").textContent).toBe("Same as agent");
+  expect(screen.getByTestId("agent-subagent-model-trigger").textContent).toBe("Agent chooses");
   fireEvent.click(screen.getByTestId("agent-subagent-model-trigger"));
-  expect(rows("agent-subagent-model").slice(0, 2).map((row) => row.name)).toEqual(["Same as agent", "Off"]);
+  expect(rows("agent-subagent-model").slice(0, 3).map((row) => row.name)).toEqual(["Agent chooses", "Off", "Same as agent"]);
   fireEvent.keyDown(screen.getByTestId("agent-subagent-model-listbox"), { key: "Escape" });
   fireEvent.click(screen.getByTestId("agent-save"));
   await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ subagentModel: null })));
+});
+
+test("settings-41: an adapter serving no subagent model offers Same as agent only while an inherit stands", async () => {
+  // [settings-34] The field shows for a stale value to be cleared, and
+  // lists no choice the core would refuse.
+  const names = (testId: string) => {
+    fireEvent.click(screen.getByTestId(`${testId}-trigger`));
+    const listed = rows(testId).map((row) => row.name);
+    fireEvent.keyDown(screen.getByTestId(`${testId}-listbox`), { key: "Escape" });
+    return listed;
+  };
+  const save = vi.fn();
+  for (const subagentModel of [false, "plain-model"] as const) {
+    render(<AgentEditor initial={{ adapter: "opencode", subagentModel }} onSave={save} />);
+    await ready();
+    expect(names("agent-subagent-model")).toContain("Agent chooses");
+    expect(names("agent-subagent-model")).not.toContain("Same as agent");
+    cleanup();
+  }
+
+  // A standing `inherit` reads as itself, selected, and can be cleared.
+  render(<AgentEditor initial={{ adapter: "opencode", subagentModel: "inherit" }} onSave={save} />);
+  await ready();
+  const trigger = screen.getByTestId("agent-subagent-model-trigger");
+  expect(trigger.textContent).toBe("Same as agent");
+  fireEvent.click(trigger);
+  expect(rows("agent-subagent-model").find((row) => row.selected)?.name).toBe("Same as agent");
+  fireEvent.click(trigger);
+  chooseModel("agent-subagent-model", "");
+  fireEvent.click(screen.getByTestId("agent-save"));
+  await waitFor(() => expect(save).toHaveBeenLastCalledWith({ adapter: "opencode", subagentModel: null }));
+  cleanup();
+
+  // The binding and the conversation editors keep the same rule.
+  for (const [subagentModel, offered] of [["plain-model", false], ["inherit", true]] as const) {
+    render(<BindingEditorPopover role="coder" position="code.coder" binding={{ playerId: "coder", display: "Player", subagentModel }}
+      players={[{ id: "coder", agent: { adapter: "opencode" }, display: "Player", boundBy: [] }]}
+      anchorRef={createRef<HTMLButtonElement>()} onSave={vi.fn(async () => {})} onClose={vi.fn()} />);
+    await ready();
+    expect(names("binding-subagent-model-value").includes("Same as agent")).toBe(offered);
+    cleanup();
+    render(<AgentSettingsPopover anchorRef={createRef<HTMLButtonElement>()} onSave={vi.fn(async () => {})} onClose={vi.fn()} readOnly={false}
+      agent={{ id: "coder", name: "Coder", adapter: "opencode", configured: {}, settings: { subagentModel }, divergentRoles: [] }} />);
+    await screen.findByTestId("agent-coder-subagent-model-value-trigger");
+    expect(names("agent-coder-subagent-model-value").includes("Same as agent")).toBe(offered);
+    cleanup();
+  }
 });
 
 test.each([
@@ -695,28 +763,34 @@ test("a Claude conversation's unpinned model does not promise the fresh catalog 
   expect(mode.textContent).not.toContain("new-default");
 });
 
-test.each([
-  { subagentEffort: undefined, expected: "Agent chooses" },
-  { subagentEffort: "high", expected: "Same as agent" },
-])("role and conversation inherit the Codex subagent selection as $expected", async ({ subagentEffort, expected }) => {
+test.each((["claude", "codex"] as const).flatMap((adapter) => [
+  { adapter, subagentModel: undefined, subagentEffort: undefined, expected: "(Agent chooses)" },
+  { adapter, subagentModel: undefined, subagentEffort: "high", expected: "(Same as agent)" },
+  { adapter, subagentModel: "inherit", subagentEffort: undefined, expected: "(Same as agent)" },
+]))("role and conversation inherit the $adapter subagent model $subagentModel at effort $subagentEffort as $expected", async ({ adapter, subagentModel, subagentEffort, expected }) => {
   useAppStore.setState({ loadAgentOptions: async () => ({
-    ...options("codex"), subagentModelSupported: true, subagentEffortValues: ["high"],
+    ...options(adapter), subagentModelSupported: true, subagentEffortValues: ["high"],
   }) });
-  const player = { adapter: "codex" as const, subagentEffort };
+  const player = { adapter, subagentModel, subagentEffort };
   const anchorRef = createRef<HTMLButtonElement>();
   const props = { anchorRef, onSave: vi.fn(async () => {}), onClose: vi.fn() };
   const binding = render(<BindingEditorPopover {...props} role="coder" position="code.coder"
-    binding={{ playerId: "coder", display: "Codex" }}
-    players={[{ id: "coder", agent: player, display: "Codex", boundBy: [] }]} />);
+    binding={{ playerId: "coder", display: "Player" }}
+    players={[{ id: "coder", agent: player, display: "Player", boundBy: [] }]} />);
   await ready();
   const field = (id: string) => (screen.getByTestId(id) as HTMLSelectElement).selectedOptions[0]!.textContent;
   expect(field("binding-subagent-model-mode")).toContain(expected);
   binding.unmount();
   render(<AgentSettingsPopover {...props} readOnly={false} agent={{
-    id: "coder", name: "Coder", adapter: "codex", configured: player, divergentRoles: [],
+    id: "coder", name: "Coder", adapter, configured: player, divergentRoles: [],
   }} />);
   await screen.findByTestId("agent-coder-subagent-model-mode");
   expect(field("agent-coder-subagent-model-mode")).toContain(expected);
+  // Pinning offers "Same as agent" as a row of its own [settings-39].
+  await waitFor(() => expect(screen.queryByText("Loading model options…")).toBeNull());
+  fireEvent.change(screen.getByTestId("agent-coder-subagent-model-mode"), { target: { value: "pin" } });
+  chooseModel("agent-coder-subagent-model-value", "inherit");
+  expect(screen.getByTestId("agent-coder-subagent-model-value-trigger").textContent).toBe("Same as agent");
 });
 
 test("role and conversation overrides preserve explicit off and can return to inheritance", async () => {

@@ -630,7 +630,9 @@ function PlayerRoster({
             adapter: "claude",
             effort: NEUTRAL_BLOCK.effort,
             permissions: NEUTRAL_BLOCK.permissions,
-            ...readinessByAdapter.get("claude")?.defaultModels,
+            // The primary model alone: a subagent model is the reader's
+            // choice, whatever the core sends (DR-272).
+            model: readinessByAdapter.get("claude")?.defaultModels?.model,
           })}
           className="inline-flex items-center gap-1 self-start rounded-md border border-neutral-300 px-2 py-1 text-xs text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
         >

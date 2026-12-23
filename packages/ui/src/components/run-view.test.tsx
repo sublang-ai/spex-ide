@@ -4724,9 +4724,9 @@ describe("run-view-138/139/140: an agent's settings for one conversation", () =>
     fireEvent.click(screen.getByTestId("agent-chip-dev.coder"));
     const editor = await screen.findByTestId("agent-settings-dev.coder");
     const mode = await within(editor).findByTestId("agent-dev.coder-subagent-model-mode") as HTMLSelectElement;
-    // [run-view-138] the configured value named — unset, "Same as agent"
+    // [run-view-138] the configured value named — unset, "Agent chooses"
     // — and "Off" offered only while it stands (DR-095).
-    expect([...mode.options].map((option) => option.textContent)).toEqual(["from Settings (Same as agent)", "pin a value…"]);
+    expect([...mode.options].map((option) => option.textContent)).toEqual(["from Settings (Agent chooses)", "pin a value…"]);
     fireEvent.change(mode, { target: { value: "pin" } });
     fireEvent.change(within(editor).getByTestId("agent-dev.coder-subagent-model-value"), { target: { value: "claude-opus" } });
     fireEvent.click(screen.getByTestId("agent-save-dev.coder"));

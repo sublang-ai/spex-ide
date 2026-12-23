@@ -57,11 +57,10 @@ function knownAdapter(adapter: string | undefined): AdapterName {
     : "claude";
 }
 
-/** Codex distinguishes an omitted child from an explicit request for the
- * parent model. On Claude both use the empty row (DR-237). */
+/** An omitted child is the empty row; an explicit `inherit` is a choice
+ * of its own on every adapter (DR-272). */
 function subagentModelOf(agent: ChipAgent | undefined): string | false {
-  const value = agent?.subagentModel;
-  return value === undefined || (agent?.adapter !== "codex" && value === "inherit") ? "" : value;
+  return agent?.subagentModel ?? "";
 }
 
 function initialMode(agent: ChipAgent | undefined): Mode {
@@ -180,14 +179,14 @@ export function AgentEditor(props: AgentEditorProps) {
     setAdapter(next);
     const defaults = props.newPlayerDefaults ? readinessByAdapter.get(next)?.defaultModels : undefined;
     setModel(defaults?.model ?? "");
-    setSubagentModel(defaults?.subagentModel ?? "");
+    setSubagentModel("");
     setSubagentEffort("");
     setEffort("");
     setUltracode(undefined);
     setFastMode(false);
   }
 
-  const savedChild = adapter === knownAdapter(initial?.adapter) ? subagentModelOf(initial) : (initial?.subagentModel ?? "");
+  const savedChild = subagentModelOf(initial);
   const dirty =
     adapter !== knownAdapter(initial?.adapter) ||
     model !== (initial?.model ?? "") ||
@@ -361,10 +360,12 @@ export function AgentEditor(props: AgentEditorProps) {
             <>
               <div data-testid="agent-subagent-model-cell" className="flex min-w-0 flex-col gap-0.5">
                 <span id={subagentLabelId} className="text-xs text-neutral-500">{i18n._({ id: "Subagent model", comment: "the field choosing the model an agent's subagents run on" })}</span>
-                {/* The same list as the model, under "Same as agent" —
-                    the agent's own model, so no default model beside it —
-                    and "Off" only while a `false` stands, in the block or
-                    in the draft, as a copied Captain's may. */}
+                {/* The same list as the model, under the unset choice and
+                    "Same as agent" — neither with a default model beside
+                    it, the second only where the adapter serves one or
+                    an `inherit` stands — and "Off" only while a `false`
+                    stands, in the block or in the draft, as a copied
+                    Captain's may. */}
                 <ModelField
                   key={adapter}
                   value={subagentModel === false ? "" : subagentModel}
@@ -372,8 +373,9 @@ export function AgentEditor(props: AgentEditorProps) {
                   onChange={setSubagentModel}
                   labelId={subagentLabelId}
                   testId="agent-subagent-model"
-                  subagent={adapter === "codex" ? "codex" : "empty"}
+                  subagent
                   subagentEffort={subagentEffort}
+                  sameAsAgent={supportsSubagentModel || initial?.subagentModel === "inherit"}
                   {...(initial?.subagentModel === false || subagentModel === false
                     ? { off: { selected: subagentModel === false, onSelect: () => setSubagentModel(false) } }
                     : {})}

@@ -1411,8 +1411,8 @@ export class AuthorManager {
     }
     this.append(id, instance, { type: "player_prompt", turnId, timestamp: this.now(), playerId: AUTHOR_PLAYER, prompt } as TmuxPlayRecord);
     // The block's model, effort and fast mode, and its subagent model
-    // and effort as the launcher resolves them, including native Codex
-    // defaults for an untuned block (DR-237); `{ mode: "auto" }` with the package as cwd and no extra
+    // and effort where the reader chose one, nothing for an untuned block
+    // (DR-272); `{ mode: "auto" }` with the package as cwd and no extra
     // writable paths (DR-112); no tool lists, no maxTurns, no role — the
     // records name the player, not the events (playbook-library-64).
     const options: CligentOptions<string, boolean, string> = {

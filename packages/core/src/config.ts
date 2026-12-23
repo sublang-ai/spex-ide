@@ -242,9 +242,10 @@ export interface ResolvedAgent {
   /** Managed browser tools; omission remains off. */
   browser?: boolean;
   /** Adapter-scoped subagent model (DR-093) as the file says it: a
-   * model, `inherit` for the agent's own, or `false` — Off; absent, the
-   * delegation default, which composition resolves to `inherit` where
-   * cligent serves a subagent model (DR-095). */
+   * model, `inherit` for the agent's own, or `false` — Off. Absent, the
+   * reader chose nothing and composition sends no subagent model, or
+   * `inherit` where a subagent effort stands alone on an adapter
+   * serving one (DR-272). */
   subagentModel?: string | false;
   /** The effort every subagent runs at; absent, the agent chooses per
    * task (DR-095). */
@@ -281,7 +282,9 @@ export interface SessionAgentBlock {
    * or `false` — Off — carried through composition and the session's
    * tuning so an effort set beside it is refused, and dropped only as
    * the projection is built: the shell takes no sentinel for it
-   * (playbook 17.3, DR-095). Absent where cligent serves none. */
+   * (playbook 17.3, DR-095). Absent, the reader chose nothing and no
+   * subagent model is sent; a subagent effort standing alone on an
+   * adapter serving one composes as `inherit` (DR-272). */
   subagentModel?: string | false;
   /** The effort every subagent runs at; absent, the agent chooses. */
   subagentEffort?: string;
@@ -907,20 +910,25 @@ export function reseedConfig(
  * The starter as Spex seeds it: the playbook CLI's own template, its
  * comments kept, with every `playbooks.<id>.from` dropped — a playbook's
  * module comes from the environment that installs it and never from a
- * path in a shared file (core-service-2, environments-9).
+ * path in a shared file (core-service-2, environments-9) — and every
+ * agent's `subagentModel`, which only the reader chooses (DR-272).
  */
 export function starterText(template: string): string {
   const document = parseDocument(template);
   if (document.errors.length > 0) return template;
-  const playbooks = document.get("playbooks", true);
-  if (!isMap(playbooks)) return template;
+  const idsOf = (key: string): string[] => {
+    const map = document.get(key, true);
+    return isMap(map) ? map.items.map((item) => (isScalar(item.key) ? String(item.key.value) : String(item.key))) : [];
+  };
   let dropped = false;
-  for (const item of playbooks.items) {
-    const id = isScalar(item.key) ? String(item.key.value) : String(item.key);
-    if (document.hasIn(["playbooks", id, "from"])) {
-      document.deleteIn(["playbooks", id, "from"]);
-      dropped = true;
-    }
+  for (const path of [
+    ["captain", "subagentModel"],
+    ...idsOf("players").map((id) => ["players", id, "subagentModel"]),
+    ...idsOf("playbooks").map((id) => ["playbooks", id, "from"]),
+  ]) {
+    if (!document.hasIn(path)) continue;
+    document.deleteIn(path);
+    dropped = true;
   }
   return dropped ? document.toString() : template;
 }
@@ -1175,27 +1183,19 @@ function toResolvedAgent(
   return rest as unknown as ResolvedAgent;
 }
 
-/** Keep an untuned Codex call on its native defaults. A child effort on
- * its own explicitly requests delegation using the parent's model. */
-function delegationOf(
-  adapter: string,
-  subagentModel: string | false | undefined,
-  subagentEffort?: unknown,
-): string | false | undefined {
-  if (subagentModel !== undefined) return subagentModel;
-  if (adapter === "codex" && subagentEffort === undefined) return undefined;
-  return isSubagentModelSupported(adapter as never) ? "inherit" : undefined;
-}
-
-/** The subagent model an agent's call carries: its delegation with Off
- * sent as none, as the launcher strips it (DR-095). */
+/** The subagent model an agent's call carries: the reader's choice, Off
+ * sent as none (DR-095). With no choice it carries none, except that a
+ * subagent effort alone requests the agent's own model where the adapter
+ * serves one (DR-272). */
 export function delegatedModel(
   adapter: string,
   subagentModel: string | false | undefined,
-  subagentEffort?: unknown,
+  subagentEffort: unknown,
 ): string | undefined {
-  const delegation = delegationOf(adapter, subagentModel, subagentEffort);
-  return delegation === false ? undefined : delegation;
+  if (subagentModel === false) return undefined;
+  if (subagentModel !== undefined) return subagentModel;
+  if (subagentEffort === undefined) return undefined;
+  return isSubagentModelSupported(adapter as never) ? "inherit" : undefined;
 }
 
 /** The efforts a subagent may run at: the adapter's effort values less
@@ -1430,9 +1430,9 @@ function resolveBinding(value: unknown, path: string): ResolvedBinding {
   };
 }
 
-/** An agent's subagent tuning as its call carries it: the delegation
- * default resolved, Off sent as none, and the effort beside the model it
- * was validated with (DR-095). */
+/** An agent's subagent tuning as its call carries it: the model by
+ * `delegatedModel` and the effort beside the model it was validated with
+ * (DR-095, DR-272). */
 export function subagentTuningOf(
   agent: Pick<ResolvedAgent, "adapter" | "subagentModel" | "subagentEffort">,
 ): { subagentModel?: string; subagentEffort?: string } {
@@ -1444,9 +1444,6 @@ export function subagentTuningOf(
 }
 
 function sessionAgentOf(agent: ResolvedAgent): SessionAgentBlock {
-  // The delegation default resolved, Off carried until the projection is
-  // built (DR-095).
-  const subagentModel = delegationOf(agent.adapter, agent.subagentModel);
   return {
     adapter: agent.adapter,
     // Both selections travel on every call: an omitted pin means the
@@ -1456,7 +1453,8 @@ function sessionAgentOf(agent: ResolvedAgent): SessionAgentBlock {
     ...(agent.fastMode !== undefined ? { fastMode: agent.fastMode } : {}),
     ...(agent.ultracode !== undefined ? { ultracode: agent.ultracode } : {}),
     ...(agent.browser !== undefined ? { browser: agent.browser } : {}),
-    ...(subagentModel !== undefined ? { subagentModel } : {}),
+    // As configured, Off included, until the projection is built (DR-095).
+    ...(agent.subagentModel !== undefined ? { subagentModel: agent.subagentModel } : {}),
     ...(agent.subagentEffort !== undefined
       ? { subagentEffort: agent.subagentEffort }
       : {}),
@@ -2023,8 +2021,7 @@ function composeEntry(
         ? providerDefault
         : tuningOf(override ?? fallback);
     // An omitted subagent tuning takes the player's as the file says
-    // it — its `false` an Off still — and the delegation default then
-    // resolves as the launcher's does; a binding's `false` is Off for
+    // it — its `false` an Off still; a binding's `false` is Off for
     // the model and the agent's own choice for the effort, so an
     // effort beside an Off, at either tier, is refused (DR-093,
     // DR-095).
@@ -2035,10 +2032,7 @@ function composeEntry(
       binding.subagentEffort === false
         ? undefined
         : (binding.subagentEffort ?? player.subagentEffort);
-    const subagentModel = delegationOf(
-      player.adapter,
-      binding.subagentModel ?? player.subagentModel,
-    );
+    const subagentModel = binding.subagentModel ?? player.subagentModel;
     if (subagentEffort !== undefined) {
       assertSubagentEffort(
         subagentEffort,
