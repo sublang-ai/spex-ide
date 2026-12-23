@@ -2238,16 +2238,18 @@ export async function captureCompiled(
     version: string;
   };
   const engine = await engineFrom(compiler.packageDir);
-  const entry = readFileSync(join(draft, `${id}.ts`), "utf8");
+  // The registry entry, under the name slc gives it (DR-014).
+  const entryName = `${id}.mjs`;
+  const entry = readFileSync(join(draft, entryName), "utf8");
   const schema = /artifactSchema:\s*(\d+)/.exec(entry)?.[1];
-  if (!schema) throw new Error(`the compiled entry ${id}.ts declares no artifactSchema`);
+  if (!schema) throw new Error(`the compiled entry ${entryName} declares no artifactSchema`);
   rmSync(dest, { recursive: true, force: true });
   mkdirSync(dest, { recursive: true });
   cpSync(join(draft, `${id}.playbook`), join(dest, `${id}.playbook`), {
     recursive: true,
     filter: (path) => !path.split(sep).includes("node_modules"),
   });
-  cpSync(join(draft, `${id}.ts`), join(dest, `${id}.ts`));
+  cpSync(join(draft, entryName), join(dest, entryName));
   cpSync(join(draft, `${id}.md`), join(dest, `${id}.md`));
   const capture: CompiledCapture = {
     playbookId: id,

@@ -9,7 +9,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -161,8 +161,16 @@ test("compile pipeline: stub slc to a runnable bundled registry", async () => {
 test("a compiled registry module imports the app's engine rather than carrying one (playbook-library-47)", async () => {
   const dir = scratchDir("spex-compile-linked-");
   // A stub slc placing an artifact as slc links it: Playbook's own
-  // review, its machine importing xstate and its runtime the engine.
+  // review, its machine importing xstate and its runtime the engine,
+  // with the entry the installed compiler's own emission wrote.
   const fixture = writeLinkedFixture(join(dir, "fixture"));
+  // [playbook-library-14] the installed compiler names its entry
+  // <id>.mjs, the file the compile runner reads.
+  assert.deepEqual(
+    readdirSync(fixture).filter((name) => ![`${LINKED_ID}.md`, `${LINKED_ID}.playbook`, "capture.json", "node_modules"].includes(name)),
+    [`${LINKED_ID}.mjs`],
+    "[playbook-library-14] the installed compiler emits its entry as <id>.mjs",
+  );
   const stubPath = join(dir, "stub-slc.cjs");
   writeFileSync(stubPath, stubSlcScriptedSource(["ok"], "['coder', 'reviewer']", { fixtureDir: fixture }));
   const libraryDir = join(dir, "library");
@@ -196,6 +204,20 @@ test("a compiled registry module imports the app's engine rather than carrying o
   const imports = importsOf(resolutions, module);
   assert.equal(imports.get("@sublang/playbook/xstate-runtime"), APP_ENGINE_URL);
   assert.equal(imports.get("xstate"), APP_XSTATE_URL);
+
+  // [playbook-library-14] an entry standing only under another name —
+  // the `<id>.ts` an earlier compiler emitted — is not read: the
+  // repackaging is refused naming <id>.mjs, the module as it was.
+  const entry = join(libraryDir, LINKED_ID, `${LINKED_ID}.mjs`);
+  renameSync(entry, join(libraryDir, LINKED_ID, `${LINKED_ID}.ts`));
+  await assert.rejects(
+    compilePlaybook({
+      playbookId: LINKED_ID, source: {}, roles: ["coder", "reviewer"], command: LINKED_ID, intent: "Review a change",
+      libraryDir, skipSlc: true,
+    }),
+    (error: Error) => error.message.includes(`expected registry entry missing: ${entry}`) && error.message.includes("recompile the playbook"),
+  );
+  assert.equal(readFileSync(module, "utf8"), text, "[playbook-library-14] the registry module is unchanged");
 });
 
 test("required runtime options survive compilation and repackaging without a configuration (playbook-library-112)", async (t) => {
@@ -206,25 +228,28 @@ test("required runtime options survive compilation and repackaging without a con
   const events: string[] = [];
   globals[eventsKey] = events;
   t.after(() => { delete globals[eventsKey]; });
-  const entryPath = join(fixture, `${LINKED_ID}.ts`);
+  // The entry as the installed compiler emits it, its validator and
+  // runtime construction instrumented in place.
+  const entryPath = join(fixture, `${LINKED_ID}.mjs`);
   const originalEntry = readFileSync(entryPath, "utf8");
-  const validatorSentinel = "const validateOptions: (value: unknown) => RuntimeOptions = linkedValidateOptions;";
-  const runtimeSentinel = "const validated = validateOptions(configuredOptions);";
+  const validatorSentinel = `import createPlaybookRuntime, { validateOptions } from "./${LINKED_ID}.playbook/${LINKED_ID}.playbook.ts";`;
+  const runtimeSentinel = "    return createPlaybookRuntime({ configuredOptions: validateOptions(configuredOptions), hostCapabilities });";
   assert.equal(originalEntry.split(validatorSentinel).length - 1, 1, "exactly one validator fixture sentinel");
   assert.equal(originalEntry.split(runtimeSentinel).length - 1, 1, "exactly one runtime fixture sentinel");
   writeFileSync(entryPath, originalEntry
-    .replace("const validateOptions: (value: unknown) => RuntimeOptions = linkedValidateOptions;", `const validateOptions: (value: unknown) => RuntimeOptions = (value) => {
-  (globalThis as unknown as Record<string, string[]>)[${JSON.stringify(eventsKey)}]!.push('validate');
+    .replace(validatorSentinel, `import createPlaybookRuntime, { validateOptions as linkedValidateOptions } from "./${LINKED_ID}.playbook/${LINKED_ID}.playbook.ts";
+const validateOptions = (value) => {
+  globalThis[${JSON.stringify(eventsKey)}].push('validate');
   if (!value || typeof value !== 'object') {
     throw new TypeError('catalog is required');
   }
-  const { catalog, ...options } = value as Record<string, unknown>;
+  const { catalog, ...options } = value;
   if (!Array.isArray(catalog)) throw new TypeError('catalog is required');
   if (catalog.length !== 1 || catalog[0] !== 'review') throw new TypeError('catalog must name review');
   return linkedValidateOptions(options);
 };`)
-    .replace("const validated = validateOptions(configuredOptions);", `(globalThis as unknown as Record<string, string[]>)[${JSON.stringify(eventsKey)}]!.push('runtime');
-    const validated = validateOptions(configuredOptions);`));
+    .replace(runtimeSentinel, `    globalThis[${JSON.stringify(eventsKey)}].push('runtime');
+${runtimeSentinel}`));
   const stubPath = join(dir, "stub-slc.cjs");
   writeFileSync(stubPath, stubSlcScriptedSource(["ok"], "['coder', 'reviewer']", { fixtureDir: fixture }));
   const options = {

@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted (2026-09-24), revised (2026-12-13).
+Accepted (2026-09-24), revised (2026-12-23).
 Amends [DR-024](024-app-supplied-agent-runtimes.md).
 Amended by [DR-084](084-the-block-is-the-whole-compiler-agent.md), [DR-096](096-the-app-supplies-the-scaffold.md), [DR-104](104-spec-package-format-and-client-environments.md), [DR-167](167-the-compiler-shares-the-apps-engine.md).
 
@@ -17,7 +17,7 @@ Amended by [DR-084](084-the-block-is-the-whole-compiler-agent.md), [DR-096](096-
 - An external `slc` drives a coding agent through the Cligent and SDK installation it resolves, which can differ from the app's supplied installation ([DR-024](024-app-supplied-agent-runtimes.md)) and leave a compile unable to start its agent.
 - The compiler once needed a system Node >= 23.6 because Electron's Node then lacked type stripping; Node strips types by default since 22.18 and 23.6 [[1]], Electron 44 bundles Node 24.18 [[2]], and `ELECTRON_RUN_AS_NODE=1` runs the app's own binary as that Node — cligent already spawns Node helpers this way under Electron.
   The variable is inherited by every descendant, so an Electron-based tool an agent launched would start as bare Node unless it is dropped again.
-- Spex parses the compiler's contract — its progress lines, exit code 2 with the clarification report, the `<id>.playbook/` layout, the `<id>.ts` entry, `SLC_STALL_TIMEOUT` — so unlike an SDK, whose usable versions cligent enforces at load, the compiler's version is Spex's to track; [DR-023](023-runtime-compatibility-from-cligent.md) recorded that a caret on a 0.x version pins the minor.
+- Spex parses the compiler's contract — its progress lines, exit code 2 with the clarification report, the `<id>.playbook/` layout, the `<id>.mjs` entry, `SLC_STALL_TIMEOUT` — so unlike an SDK, whose usable versions cligent enforces at load, the compiler's version is Spex's to track; [DR-023](023-runtime-compatibility-from-cligent.md) recorded that a caret on a 0.x version pins the minor.
 - `slc` links artifacts against the playbook engine beside it and Spex bundles the artifact against the app's; both engines declare a runtime ABI and the artifact schemas they support (Playbook DR-022).
 - `slc` chooses its agent from `SLC_AGENT`, `SLC_MODEL`, `SLC_EFFORT` and `SLC_FAST_MODE`, else from a config it seeds with `claude-code` on first run, so a Codex-only home compiled with Claude unless the person configured slc by hand; the draft's authoring agent already follows the draft's block, the Captain's by default ([DR-058](058-chat-assisted-playbook-authoring.md)).
 

@@ -3,7 +3,7 @@
 
 // A stub `slc` for compile coverage (playbook-library-17): a CommonJS
 // script that emits the `<id>.playbook/` layout and the registry
-// entry module beside it, the way slc >= 0.2 does, with the role ids
+// entry module `<id>.mjs` beside it, the way slc does, with the role ids
 // verbatim from the gears — capitalized on purpose, which the entry
 // preserves and the compile flow re-keys onto case-insensitively.
 // Its progress lines follow slc's own format, and scripted variants
@@ -37,6 +37,8 @@ const argv = process.argv.slice(2).filter((_, index, all) => all[index] !== "--c
 const src = argv[1];
 const base = path.basename(src, ".md");
 const srcDir = path.dirname(src);
+// The registry entry's file, named as slc names it (DR-014).
+const ENTRY = base + ".mjs";
 function progress(line) { process.stderr.write(line + "\\n"); }
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // A held run stays in its first phase until the release token lands,
@@ -77,7 +79,7 @@ function emitArtifacts() {
     for (const file of fs.readdirSync(sourceArtifact)) {
       fs.copyFileSync(path.join(sourceArtifact, file), path.join(targetArtifact, file));
     }
-    fs.copyFileSync(path.join(FIXTURE_DIR, base + ".ts"), path.join(srcDir, base + ".ts"));
+    fs.copyFileSync(path.join(FIXTURE_DIR, ENTRY), path.join(srcDir, ENTRY));
     return;
   }
   const dir = path.join(srcDir, base + ".playbook");
@@ -129,12 +131,12 @@ function emitArtifacts() {
       "}",
     ].join("\\n"),
   );
-  // The slc entry module: emitted beside the artifact dir, role ids
-  // verbatim from the gears (capitalized here on purpose, which schema 2
-  // preserves), an options allowlist with cwd, and the schema the shared
-  // runtime factory checks.
+  // The slc entry module: plain JavaScript emitted beside the artifact
+  // dir, role ids verbatim from the gears (capitalized here on purpose,
+  // which schema 2 preserves), an options allowlist with cwd, and the
+  // schema the shared runtime factory checks.
   fs.writeFileSync(
-    path.join(srcDir, base + ".ts"),
+    path.join(srcDir, ENTRY),
     [
       "import createPlaybookRuntime from './" + base + ".playbook/" + base + ".playbook.ts';",
       "const REQUIRED_ROLE_IDS = " + JSON.stringify(REQUIRED_ROLE_IDS) + ";",
@@ -238,7 +240,7 @@ export function stubSlcSource(rolesLiteral = "['Helper']"): string {
  * the running state stands however slow the machine, and the journey
  * releases each run when it has seen enough (playbook-library-77).
  * A `fixtureDir` makes a passing run place that compiled fixture —
- * its `<id>.playbook/` layout and `<id>.ts` entry, beside a
+ * its `<id>.playbook/` layout and `<id>.mjs` entry, beside a
  * `capture.json` naming its id and the `<id>.md` it was compiled
  * from — in place of the stub's own artifacts (playbook-library-87).
  */

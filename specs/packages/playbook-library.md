@@ -494,6 +494,7 @@ When `slc` completes successfully, the registry generator shall derive `idleStat
 
 When the compile flow packages a compiled playbook, the registry generator shall emit a registry manifest module into the playbook artifact's folder as a thin wrapper over the `slc`-emitted registry entry ([DR-014](../decisions/014-released-toolchain.md)), returning the module's path for the environment's placement [[environments-9](environments.md#environments-9)] and the derived role ids:
 
+- the entry is the `<id>.mjs` the compiler emits beside `<id>.playbook/`; a folder without it fails the packaging, naming the file and asking for a recompile, before any module is written;
 - the user's command and intent override the entry's;
 - every other member of the entry passes through unchanged, including the role ids in their authored casing and the artifact schema the entry advertises — under artifact schema 2 a role is a playbook-local slot a user binds to a player, not a host player id ([DR-032](../decisions/032-session-players.md));
 - packaging validates the registry’s structure without calling its runtime-option validator or constructing a runtime, so an entry may require options with no default;
@@ -684,7 +685,7 @@ Where a stub `slc` executable that emits a valid compiled playbook output is nam
 
 #### playbook-library-47
 
-Where a stub `slc` named as the configured compiler places an artifact as `slc` links one — Playbook's own `review`, its machine importing `xstate` and its runtime the engine, with the entry `slc` emits beside them — when the test suite compiles it through the compile runner, the test suite shall assert that the registry module imports `xstate` and `@sublang/playbook/xstate-runtime`, declares no `RUNTIME_ABI` and inlines no engine source while it inlines the linked artifact, and that its imports, as the compile's fail-closed import loaded it, resolved to the very engine and machine library modules the app runs [[playbook-library-14](#playbook-library-14)].
+Where a stub `slc` named as the configured compiler places an artifact as `slc` links one — Playbook's own `review`, its machine importing `xstate` and its runtime the engine, with the entry the installed compiler's own emission wrote beside them — when the test suite compiles it through the compile runner, the test suite shall assert that the installed compiler named its entry `<id>.mjs` [[playbook-library-14](#playbook-library-14)], that the registry module imports `xstate` and `@sublang/playbook/xstate-runtime`, declares no `RUNTIME_ABI` and inlines no engine source while it inlines the linked artifact, that its imports, as the compile's fail-closed import loaded it, resolved to the very engine and machine library modules the app runs [[playbook-library-14](#playbook-library-14)], and that a repackaging of the folder holding that entry only under another name is refused naming `<id>.mjs`, the registry module unchanged [[playbook-library-14](#playbook-library-14)].
 
 #### playbook-library-112
 

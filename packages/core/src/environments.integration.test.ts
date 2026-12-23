@@ -919,7 +919,7 @@ test("environments-24: a playbook authored in a project compiles, is requested b
   }
   const ownedByCompiler = (path: string): boolean => compilerOwn.some((file) => path === `playbooks/triage/${file}`);
   const retained = [
-    "triage.md", "triage.ts", "triage.registry.ts", "triage.registry.mjs",
+    "triage.md", "triage.mjs", "triage.registry.ts", "triage.registry.mjs",
     "triage.playbook/triage.fsm.ts", "triage.playbook/triage.playbook.ts", "triage.playbook/triage.gears.md",
     "triage.playbook/triage.gears.raw.md", "triage.playbook/triage.gears.opt1.md",
   ];
