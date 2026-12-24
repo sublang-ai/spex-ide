@@ -53,6 +53,7 @@ import { dirname, join, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { WebSocket } from "ws";
+import { droppedOptionals } from "./dropped-optionals.mjs";
 
 const root = dirname(fileURLToPath(new URL(".", import.meta.url)));
 const keep = process.argv.includes("--keep");
@@ -446,13 +447,10 @@ try {
   // bundler's binding, an agent SDK's executable — would leave a tree
   // that later stages may not touch: the install is incomplete.
   const logs = join(scratch, "npm-cache", "_logs");
-  const dropped = (existsSync(logs) ? readdirSync(logs) : [])
-    .flatMap((log) => [
-      ...readFileSync(join(logs, log), "utf-8").matchAll(
-        /reify failed optional dependency \S*node_modules\/(\S+)/g,
-      ),
-    ])
-    .map(([, name]) => name);
+  const lock = JSON.parse(readFileSync(join(clone, "package-lock.json"), "utf-8"));
+  const dropped = (existsSync(logs) ? readdirSync(logs) : []).flatMap((log) =>
+    droppedOptionals(readFileSync(join(logs, log), "utf-8"), lock),
+  );
   assert(
     dropped.length === 0,
     `npm ci exited 0 but dropped optional dependencies it failed to install: ` +
