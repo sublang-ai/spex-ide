@@ -2,15 +2,15 @@
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
 import AxeBuilder from "@axe-core/playwright";
-import { appendFileSync, copyFileSync, existsSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, renameSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  SESSION_TITLE, arrangeRecordsPeer, clonePath, expect, git, open, runTurn,
-  surfaceEntry, test, type App,
+  LOCAL_PROJECT_CONFIG, PEER_PROJECT_CONFIG, SESSION_TITLE, arrangeRecordsPeer, clonePath, expect, git,
+  open, openTranslated, ownKey, repositoryOf, runTurn, surfaceEntry, test, type App,
 } from "../src/harness";
-import { openRepository, showRecords } from "../src/records";
+import { BRANCH, actOf, branchesOf, openRepository, phraseOf, showRecords } from "../src/records";
 import {
-  HEIGHTS, OPEN_RAIL_MIN_WIDTH, TALL, WIDTHS, compareNames,
+  HEIGHTS, OPEN_RAIL_MIN_WIDTH, SHORT, TALL, WIDTHS, compareNames,
   expectSurfaceGuttersToScroll, measure, record, setRail,
 } from "../src/fit";
 
@@ -280,6 +280,157 @@ test.describe("fit", () => {
     }, "the preview header is reachable again").toBe(0);
   });
 });
+
+/** The narrowest pane: a 320px window beside the collapsed sidebar
+ * leaves the surface no more than its 280px floor (DR-041). */
+const PANE_FLOOR = 280;
+
+for (const locale of ["en-US", "zh-CN"]) {
+  test.describe(`fit of what waits for the reader (${locale})`, () => {
+    test.use({ locale, appOptions: { records: "bare", project: true } });
+
+    test(`DR-275: every form, question and stop fits the narrowest pane and a wide one (${locale})`, async ({ page, app }, testInfo) => {
+      test.setTimeout(180_000);
+      const key = app.projectId!;
+      const bare = app.recordsUrl!;
+      const zh = locale === "zh-CN";
+      const session = await app.core.command("session.create", { projectId: key });
+      await runTurn(app, session.id, "Fix the login redirect that loses its return address when a session expires");
+      const containers = [
+        '[data-testid="records-connect"] > div',
+        '[data-testid="records-confirm"] > span',
+        '[data-testid="records-connected"] > div',
+        '[data-testid^="records-row-"] > div',
+        '[data-testid^="records-elsewhere-"] > div',
+        '[data-testid^="records-first-"] > div',
+        '[data-testid="records-sync-tab"] > div',
+      ];
+      const defects: string[] = [];
+      const look = async (state: string): Promise<void> => {
+        for (const [width, height] of [[320, TALL], [320, SHORT], [1280, TALL]] as const) {
+          await page.setViewportSize({ width, height });
+          if (width === 320) {
+            const box = (await page.getByTestId("records-surface").boundingBox())!;
+            expect(box.width, "the pane is at its floor").toBeLessThanOrEqual(PANE_FLOOR);
+          }
+          record(`${state} · ${width}×${height}`, await measure(page, containers), defects);
+        }
+        await page.setViewportSize({ width: 320, height: TALL });
+        await page.screenshot({ path: testInfo.outputPath(`${state.replaceAll(" ", "-")}-${locale}.png`) });
+        await page.setViewportSize({ width: 1280, height: TALL });
+      };
+
+      await openTranslated(page, app);
+      await setRail(page, false);
+      await surfaceEntry(page, "Records").click();
+      await expect(page.getByTestId("records-surface")).toHaveAttribute("aria-label", zh ? "记录" : "Records");
+      await expect(page.getByTestId("records-not-connected")).toContainText(zh
+        ? "能访问此仓库的人都能读到每一段会话。" : "Everyone with access to this repository can read every conversation.");
+      await look("not connected");
+
+      const address = page.getByTestId("records-address");
+      await address.fill(join(app.home, "a-long-folder-name-that-goes-on", "nowhere.git"));
+      await page.keyboard.press("Enter");
+      await expect(page.getByTestId("records-connect-refused-command")).toBeVisible({ timeout: 30_000 });
+      await look("refused");
+
+      // Branches of someone else's, long names and other scripts.
+      git(app.projectDir, "push", "-q", bare, ...["main", "feature/a-branch-whose-name-goes-on-and-on-20261224", "发布", "work"].map((name) => `HEAD:refs/heads/${name}`));
+      await address.fill(bare);
+      await page.keyboard.press("Enter");
+      await expect(page.getByTestId("records-confirm")).toBeVisible({ timeout: 30_000 });
+      await look("asked first");
+      await page.getByTestId("records-connect-confirm").click();
+      await expect(page.getByTestId("records-url")).toHaveText(bare, { timeout: 30_000 });
+      await expect(phraseOf(page, ownKey(app.dataDir))).toHaveAttribute("data-tone", "idle", { timeout: 30_000 });
+      await expect(page.getByTestId("records-sync-all")).toBeEnabled({ timeout: 30_000 });
+      await page.getByTestId("records-change").click();
+      await look("change");
+      await page.getByTestId("records-connect-cancel").click();
+      await page.getByTestId("records-disconnect").click();
+      await look("disconnect");
+      await page.getByTestId("records-disconnect-keep").click();
+
+      // A first sync beside projects this computer lacks.
+      for (const name of ["project/a-project-named-at-some-length-by-its-author", "project/演示项目"]) {
+        git(app.projectDir, "push", "-q", bare, `HEAD:refs/heads/${name}`);
+      }
+      await page.getByTestId("records-refresh").click();
+      const elsewhere = page.getByTestId("records-elsewhere-project/演示项目");
+      await expect(elsewhere).toBeVisible({ timeout: 30_000 });
+      await elsewhere.getByRole("button").click();
+      await expect(page.getByTestId("records-open-project/演示项目-path")).toBeFocused();
+      await actOf(page, key).click();
+      const form = page.getByTestId(`records-first-${key}`);
+      await expect(form.getByRole("radiogroup")).toBeVisible();
+      await look("first sync");
+      await form.getByTestId("records-branch-existing").check();
+      await look("first sync with a branch there");
+      await form.getByTestId("records-branch-new").check();
+      await form.getByTestId("records-first-sync").click();
+      await expect(form).toHaveCount(0, { timeout: 30_000 });
+      await expect.poll(() => branchesOf(bare), { timeout: 30_000 }).toContain(BRANCH);
+      await openRepository(page, key);
+
+      /** Sync from the opened row until its state is the one named. */
+      const settle = async (phase: string): Promise<void> => {
+        const state = await app.settleSync();
+        expect(state.sync.phase, JSON.stringify(state.sync)).toBe(phase);
+      };
+      await expect.poll(async () => repositoryOf(await app.core.command("records.get", {}), key).sync.phase, { timeout: 30_000 }).toBe("done");
+
+      // Both sides changed the settings.
+      await app.peerPush(BRANCH, (dir) => {
+        mkdirSync(join(dir, "config"), { recursive: true });
+        writeFileSync(join(dir, "config", "playbook.config.yaml"), PEER_PROJECT_CONFIG);
+      });
+      app.writeProjectConfig(LOCAL_PROJECT_CONFIG);
+      await settle("choices");
+      const picker = page.getByTestId("records-picker");
+      await expect(picker).toBeVisible();
+      await picker.getByTestId("records-all-remote").click();
+      await picker.getByTestId("records-apply").click();
+      await look("choice");
+      await page.getByTestId("records-apply-confirm").click();
+      await expect(picker).toHaveCount(0, { timeout: 30_000 });
+      await expect.poll(async () => repositoryOf(await app.core.command("records.get", {}), key).sync.phase, { timeout: 30_000 }).toBe("done");
+
+      // Too large to send.
+      const large = join(clonePath(app.dataDir, key), "a-recording-with-a-long-name-of-the-whole-talk.bin");
+      writeFileSync(large, "");
+      truncateSync(large, 60 * 1024 * 1024);
+      await settle("done");
+      await expect(page.getByTestId("records-too-large")).toBeVisible();
+      await look("too large");
+      rmSync(large);
+
+      // The branch replaced by records begun apart.
+      const tip = git(bare, "rev-parse", BRANCH);
+      git(bare, "update-ref", `refs/heads/${BRANCH}`, git(bare, "commit-tree", `${tip}^{tree}`, "-m", "Begun apart"));
+      await settle("unrelated");
+      await page.getByTestId("records-combine").click();
+      await look("started separately");
+
+      // The branch gone.
+      git(bare, "update-ref", "-d", `refs/heads/${BRANCH}`);
+      await settle("removed");
+      await expect(page.getByTestId("records-removed")).toBeVisible();
+      await look("removed");
+      await page.getByTestId("records-push-again").click();
+      await expect(page.getByTestId("records-removed")).toHaveCount(0, { timeout: 30_000 });
+      await expect.poll(async () => repositoryOf(await app.core.command("records.get", {}), key).sync.phase, { timeout: 30_000 }).toBe("done");
+
+      // The repository out of reach: the stop, and the last Refresh's.
+      renameSync(bare, `${bare}.away`);
+      await settle("stopped");
+      await expect(page.getByTestId("records-stopped-command")).toBeVisible();
+      await page.getByTestId("records-refresh").click();
+      await expect(page.getByTestId("records-check-failed")).toBeVisible({ timeout: 30_000 });
+      await look("stopped");
+      expect(defects, defects.join("\n")).toEqual([]);
+    });
+  });
+}
 
 test.describe("accessibility", () => {
   test.use({ appOptions: { records: "bare", project: true } });
