@@ -78,7 +78,7 @@ describe("RECORDS: re-reads on events, never on a timer (space-2)", () => {
     { command: "records.disconnect", invoke: () => useAppStore.getState().recordsDisconnect() },
     { command: "records.stop", invoke: () => useAppStore.getState().recordsStop(KEY) },
     { command: "records.repair.decline", invoke: () => useAppStore.getState().recordsRepairDecline("repair", true) },
-  ])("space-106: $command keeps a newer broadcast over its delayed reply and applies a current reply", async ({ command, invoke }) => {
+  ])("space-106, space-107: $command keeps a newer broadcast over its delayed reply and applies a current reply", async ({ command, invoke }) => {
     const old = repoState({ sync: RUNNING });
     const done = repoState({ sync: { phase: "done", at: NOW, sent: 1, received: 0, pushed: true } });
     await renderRecords(old);

@@ -78,7 +78,7 @@ test("one repository has one identity, and one address for strangers, however it
   ]);
 });
 
-test("what Git prints never carries a password its own settings put in an address", async () => {
+test("space-52: what Git prints never carries a password its own settings put in an address", async () => {
   const dir = scratchDir("records-git-password");
   const run = await new RecordsGit(dir, {
     ...process.env, GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "url.http://alice:secret@127.0.0.1:1/.insteadOf", GIT_CONFIG_VALUE_0: "http://records.test/",

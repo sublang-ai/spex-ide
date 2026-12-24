@@ -12,15 +12,16 @@ import assert from "node:assert/strict";
 import type { Store } from "./store.js";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createSessionStore } from "@sublang/playbook/session-store";
 import { FIRST_SEGMENT, readSessionReplay } from "./testing/session-storage.js";
+import { startGitHttpHost } from "./testing/git-http-host.js";
 import { appendHistorySession, seedHistorySession } from "./testing/demo.js";
 import { clonePath, createRecordsHarness, OWN_KEY, ownClone, prefsOf, projectBranch, RECORDS_REF } from "./testing/records-harness.js";
 
 const fixture = createRecordsHarness();
-const { scratch, git, bareRepo, otherDevice, sameNameFolder, addFolder, sleepingSsh, sleep, connect, pointAt, firstSync, joinRemote, startHome, runTurn, peerClone, peerPush, turnRecords } = fixture;
+const { scratch, git, bareRepo, otherDevice, gitFolder, sameNameFolder, addFolder, sleepingSsh, sleep, connect, pointAt, firstSync, joinRemote, startHome, runTurn, peerClone, peerPush, turnRecords } = fixture;
 test.after(() => fixture.dispose());
 
 /** Land a session's replay from `from` over the one in `to`, as an apply
@@ -700,6 +701,56 @@ test("space-38: a missing repository, an unreachable host and a sleeping transpo
     assert.match(refused.sync.message, /Could not reach 127\.0\.0\.1/);
     assert.ok(!/SSH key|gh auth|[Ss]ign this computer in/.test(refused.sync.guidance), JSON.stringify(refused.sync));
   }
+});
+
+test("space-38, space-52: refused access and a repository not seen name the act each address gives access by, and a rule's refusal the repository's words alone", async (t) => {
+  // A host that asks for a sign-in this computer cannot give, one that
+  // shows everyone no repository, and an SSH that no key opens.
+  const root = mkdtempSync(join(scratch, "refusing-"));
+  const [asks, empty] = [
+    await startGitHttpHost({ root, username: "ada", password: "unknown here" }),
+    await startGitHttpHost({ root, username: "ada", password: "unused", anonymous: true }),
+  ];
+  t.after(() => Promise.all([asks.close(), empty.close()]));
+  const ssh = join(scratch, "refusing-ssh.sh");
+  writeFileSync(ssh, "#!/bin/sh\necho 'git@git.example.test: Permission denied (publickey).' >&2\nexit 255\n", { mode: 0o755 });
+  const home = await startHome("refused-access", {
+    env: { GIT_SSH_COMMAND: ssh, GIT_CONFIG_COUNT: "3", GIT_CONFIG_KEY_1: `url.${asks.url}/.insteadOf`, GIT_CONFIG_VALUE_1: "https://github.com/ada/", GIT_CONFIG_KEY_2: `url.${empty.url}/.insteadOf`, GIT_CONFIG_VALUE_2: "https://github.com/bob/" },
+  });
+  t.after(() => home.stop());
+  const { key } = await addFolder(home, home.projectDir);
+  const branch = { name: projectBranch(key), existing: false };
+  for (const [url, cause, message, guidance] of [
+    [`${asks.url}/records.git`, "reauth", "127.0.0.1 refused this computer's access", "Sign this computer in at 127.0.0.1 with an account that can see it, then Retry"],
+    ["https://github.com/ada/records.git", "reauth", "github.com refused this computer's access", "Check your GitHub account with gh auth status, switch with gh auth login, then Retry"],
+    ["git@git.example.test:ada/records.git", "refused", "git.example.test refused this computer's access", "Add this computer's SSH key to your account, accept a new host key in a terminal, then Retry"],
+    [`${empty.url}/records.git`, "gone", `No repository this computer can see at ${empty.url}/records.git`, "Check the URL, create the repository, or sign this computer in at 127.0.0.1, then Retry"],
+    ["https://github.com/bob/records.git", "gone", "No repository this computer can see at https://github.com/bob/records.git", "Check the URL, create the repository, or check your GitHub account with gh auth status, then Retry"],
+  ] as const) {
+    pointAt(home, url);
+    const { sync } = await home.client.sync(key, { branch });
+    assert.ok(sync.phase === "stopped", JSON.stringify(sync));
+    assert.deepEqual([sync.step, sync.cause, sync.message, sync.guidance, sync.retry], ["check", cause, message, guidance, true], url);
+  }
+  assert.ok(asks.refused > 0 && empty.credentialed === 0);
+  // The repository's own rule says why in its words, and no act of
+  // access follows them.
+  const bare = bareRepo();
+  pointAt(home, bare);
+  writeFileSync(join(bare, "hooks", "pre-receive"), "#!/bin/sh\necho 'Nothing is taken today' >&2\nexit 1\n", { mode: 0o755 });
+  const { sync } = await home.client.sync(key, { branch });
+  assert.ok(sync.phase === "stopped", JSON.stringify(sync));
+  assert.deepEqual([sync.step, sync.cause], ["push", "refused"], JSON.stringify(sync));
+  assert.match(sync.message, / refused: Nothing is taken today$/);
+  assert.doesNotMatch(sync.guidance, /SSH key|gh auth|[Ss]ign this computer in|let this user/);
+  // A working folder whose origin carries a credential is refused before
+  // its project.json is written.
+  const leaky = gitFolder("leaky");
+  git(leaky, "remote", "add", "origin", "https://ada:s3cret-token@git.example.test/leaky.git");
+  await home.client.expectError("project.register", { path: leaky }, "invalid_request", /^No credential in the URL/);
+  assert.ok(!(await home.client.expectOk("project.list", {})).some((project) => project.path === leaky));
+  assert.ok(!existsSync(clonePath(home.dataDir, `${OWN_KEY.split("/")[0]}/leaky-spex`)));
+  assert.ok(!JSON.stringify(home.client.messages).includes("s3cret-token"));
 });
 
 test("space-38: Save refuses an orphan replay or blob folder before committing or pushing", async (t) => {
