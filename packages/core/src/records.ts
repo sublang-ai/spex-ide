@@ -15,8 +15,8 @@ import { projectNameOf } from "./home.js";
 import { i18n } from "./i18n.js";
 import type { RecordsChoice, RecordsConnectReason, RecordsConnectResult, RecordsEntry, RecordsReadResult, RecordsState } from "./protocol.js";
 import { classifyTransportFailure, displayRemote, failureSummary, gitCommand, publicAddress, readsAnonymously, RecordsGit, repositoryIdentity, validateRemoteUrl, type GitFailure } from "./records-git.js";
-import { discardStages, ProjectOpening } from "./records-open.js";
-import { codeInRecords, connectFirst, PROJECT_BRANCHES, RepositorySync, type RecordsHost, type RecordsOwner } from "./records-sync.js";
+import { discardStages, ProjectOpening, recordsIn } from "./records-open.js";
+import { codeInRecords, connectFirst, PROJECT_BRANCHES, RecordsStopped, RepositorySync, type RecordsHost, type RecordsOwner } from "./records-sync.js";
 import { CoreError } from "./session.js";
 import { SPEX_BRANCH } from "./storage-git.js";
 
@@ -314,10 +314,12 @@ export class RecordsManager implements RecordsOwner {
     this.host.broadcast(await this.state());
   }
 
-  /** Projects the records repository holds and no clone here syncs with. */
+  /** Projects the records repository holds and no clone here syncs with,
+   * one whose opening stopped among them. */
   private elsewhere(): RecordsState["elsewhere"] {
     if (!this.branches) return [];
-    const here = new Set([...this.all().map((machine) => machine.branch()), ...this.openings.keys()]);
+    const opening = [...this.openings.values()].filter((entry) => entry.running()).map((entry) => entry.branch);
+    const here = new Set([...this.all().map((machine) => machine.branch()), ...opening]);
     return [...this.branches.keys()]
       .filter((branch) => branch.startsWith(PROJECT_BRANCHES) && !here.has(branch))
       .map((branch) => ({ branch, name: branch.slice(PROJECT_BRANCHES.length) }));
@@ -411,7 +413,11 @@ export class RecordsManager implements RecordsOwner {
     }
     // One opened while the rows were read has its own now.
     if (store.listRepositories().some(({ key }) => !repositories.some((row) => row.key === key))) return this.assemble(recompute);
-    for (const opening of this.openings.values()) repositories.push(opening.row());
+    for (const [branch, opening] of this.openings) {
+      // A project here syncs with the branch since: its opening is over.
+      if (!opening.running() && this.syncedBy(branch, "") !== undefined) this.openings.delete(branch);
+      else repositories.push(opening.row());
+    }
     for (const key of [...this.machines.keys()]) if (!store.repository(key)) this.machines.delete(key);
     const checkedDiagnostics = await this.host.checkRepairs(this.diagnostics());
     // A later dismissal, Show again or source-file change must not be
@@ -578,6 +584,7 @@ export class RecordsManager implements RecordsOwner {
     // The place is chosen as the clone moves there: one taken meanwhile
     // keeps what it holds.
     const received = await opening.run(url, (dir) => {
+      this.refuseRecordsHere(dir, opening.branch);
       opening.key = freeKey();
       renameSync(dir, store.home.clonePath(opening.key));
       store.adoptRepositories();
@@ -594,11 +601,51 @@ export class RecordsManager implements RecordsOwner {
     await this.publish();
   }
 
+  /** Records stand in one project on this computer: a branch whose
+   * records one here holds is synced with that project, never opened
+   * beside it (space-63). */
+  private refuseRecordsHere(dir: string, branch: string): void {
+    const arriving = recordsIn(dir);
+    for (const machine of this.all()) {
+      if (machine.own || ![...recordsIn(machine.dir)].some((record) => arriving.has(record))) continue;
+      const name = projectNameOf(machine.key);
+      const other = machine.branch();
+      throw new RecordsStopped("check", {
+        cause: "validation",
+        message: i18n._({
+          id: "{name} holds these records on this computer already",
+          values: { name },
+          comment: "Opening a project of the records repository stopped: a project here holds the same conversations or intents; {name} is that project",
+        }),
+        guidance: other === null
+          ? i18n._({
+              id: "Choose Sync… on {name}, then One already there and {branch}",
+              values: { name, branch },
+              comment: "Guidance where the project being opened is on this computer already; Sync… is that project's control, One already there the choice of a branch the repository holds; {branch} is the Git branch",
+            })
+          : i18n._({
+              id: "{name} syncs with {other}. Choose Stop syncing on it, then Sync…, One already there and {branch}",
+              values: { name, other, branch },
+              comment: "Guidance where the project being opened is on this computer already and syncs with another branch; Stop syncing and Sync… are that project's controls, One already there the choice of a branch the repository holds; {other} and {branch} are Git branches",
+            }),
+        retry: false,
+      });
+    }
+  }
+
   /** A folder the project's code may take: its Git folder, or a place
    * where nothing stands. */
   private async requireFolder(folder: string, branch: string): Promise<void> {
     const paired = this.host.store.home.keyForFolder(folder);
-    if (paired !== undefined && this.all().find((machine) => machine.key === paired)?.branch() !== branch) {
+    const synced = paired === undefined ? undefined : this.all().find((machine) => machine.key === paired)?.branch();
+    if (paired !== undefined && synced === null) {
+      throw new CoreError("invalid_request", i18n._({
+        id: "“{path}” is the folder of {name} already — if these are its records, choose Sync… on it, then One already there",
+        values: { path: folder, name: projectNameOf(paired) },
+        comment: "Refusal: the folder chosen for an opened project belongs to a project here that syncs with no branch; {path} is the folder, {name} that project; Sync… is its control, One already there the choice of a branch the repository holds",
+      }));
+    }
+    if (paired !== undefined && synced !== branch) {
       throw new CoreError("invalid_request", i18n._({
         id: "“{path}” is the folder of {name} already",
         values: { path: folder, name: projectNameOf(paired) },

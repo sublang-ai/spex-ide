@@ -334,6 +334,24 @@ describe("RECORDS: projects not on this computer (space-163)", () => {
     await waitFor(() => expect(calls("records.open")).toHaveLength(2));
   });
 
+  test("one whose records are here already says how to sync them, and its branch is still there to choose", async () => {
+    const guidance = "Choose Sync… on academy, then One already there and project/infra";
+    await renderRecords(base({ elsewhere: [{ branch: "project/infra", name: "infra" }] }, [localRepo(), repo({
+      key: "infra-spex", name: "infra", branch: "project/infra", code: null, folder: null,
+      sync: { phase: "stopped", op: "open", step: "check", cause: "validation", message: "academy holds these records on this computer already", guidance, retry: false },
+    })]), { open: false });
+    expect(screen.queryByTestId("records-elsewhere")).toBeNull();
+    expect(button("records-row-act-infra-spex").textContent).toBe("Details");
+    fireEvent.click(button("records-row-act-infra-spex"));
+    expect(screen.getByTestId("records-stopped").textContent).toContain(guidance);
+    expect(screen.queryByTestId("records-retry")).toBeNull();
+    fireEvent.click(button(`records-row-act-${KEY}`));
+    fireEvent.click(screen.getByTestId("records-branch-existing"));
+    fireEvent.change(screen.getByTestId("records-branch-pick"), { target: { value: "project/infra" } });
+    fireEvent.click(button("records-first-sync"));
+    await waitFor(() => expect(calls("records.sync")).toEqual([{ repository: KEY, branch: { name: "project/infra", existing: true } }]));
+  });
+
   test("records here without their files pair with a chosen folder", async () => {
     (window as { spexNative?: unknown }).spexNative = { pickDirectory: vi.fn(async () => "/code/academy") };
     commandMock.mockImplementation(async (type: string, fields: Record<string, unknown> = {}) => {

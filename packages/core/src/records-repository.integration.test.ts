@@ -15,6 +15,7 @@ import { basename, dirname, join } from "node:path";
 import { startGitHttpHost } from "./testing/git-http-host.js";
 import { clonePath, createRecordsHarness, OWN_KEY, ownClone, prefsOf, projectBranch, RECORDS_REF, repositoryOf, stringsOf } from "./testing/records-harness.js";
 import type { RepositoryState } from "./protocol.js";
+import { recordsIn } from "./records-open.js";
 
 const fixture = createRecordsHarness();
 const { scratch, git, bareRepo, otherDevice, gitFolder, addFolder, holdingGit, sleep, connect, firstSync, startHome, runTurn, snapshot, peerClone, peerPush } = fixture;
@@ -357,7 +358,7 @@ test("space-158: opening refuses what is no project's branch, a folder in use, a
   await connect(home, bare);
   for (const name of ["spex", "main", "project/", "project/a..b", "refs/heads/project/x"]) await home.client.expectError("records.open", { branch: name }, "invalid_request", /is not a branch name Spex can use/);
   const other = await addFolder(home, home.projectDir);
-  await home.client.expectError("records.open", { branch, folder: home.projectDir }, "invalid_request", /is the folder of .* already$/);
+  await home.client.expectError("records.open", { branch, folder: home.projectDir }, "invalid_request", /is the folder of .* already — if these are its records, choose Sync… on it, then One already there$/);
   const full = fresh("full");
   mkdirSync(full);
   writeFileSync(join(full, "keep.txt"), "mine\n");
@@ -386,6 +387,65 @@ test("space-158: opening refuses what is no project's branch, a folder in use, a
   await home.client.expectError("records.open", { branch, folder }, "invalid_request", /is on this computer already$/);
   assert.equal((await home.client.repository(other.key)).folder, home.projectDir);
   assert.deepEqual(stagesOf(home), []);
+});
+
+test("space-158: a project already here is not opened beside itself, but told to sync with the branch; no other project is taken for it", async (t) => {
+  const bare = bareRepo();
+  const home = await startHome("open-twice");
+  t.after(() => home.stop());
+  await connect(home, bare);
+  const { key } = await addFolder(home, home.projectDir);
+  const name = basename(home.projectDir);
+  const branch = projectBranch(key);
+  const sessionId = await runTurn(home, key, "Plan the menu");
+  assert.equal((await firstSync(home, key)).sync.phase, "done");
+  await home.client.expectOk("records.stop", { repository: key });
+  assert.deepEqual((await home.client.refresh()).elsewhere.map((entry) => entry.branch), [branch]);
+  // Its own folder is refused at once; another, once the records came.
+  await home.client.expectError("records.open", { branch, folder: home.projectDir }, "invalid_request", new RegExp(`is the folder of ${name} already — if these are its records, choose Sync… on it, then One already there$`));
+  const folder = fresh("menu-again");
+  const refused = await open(home, branch, folder);
+  assert.ok(refused.sync.phase === "stopped" && refused.sync.op === "open" && refused.sync.step === "check" && !refused.sync.retry, JSON.stringify(refused.sync));
+  assert.deepEqual([refused.sync.message, refused.sync.guidance], [`${name} holds these records on this computer already`, `Choose Sync… on ${name}, then One already there and ${branch}`]);
+  assert.ok(!existsSync(folder) && !existsSync(clonePath(home.dataDir, refused.key)));
+  assert.deepEqual(stagesOf(home), []);
+  assert.deepEqual((await home.client.expectOk("project.list", {})).map((project) => project.id), [key]);
+  await runTurn(home, key, "And the wine", sessionId);
+  // The way named is open: the branch is offered, and once the project
+  // syncs with it the opening has no row left.
+  assert.deepEqual((await home.client.expectOk("records.get", {})).elsewhere.map((entry) => entry.branch), [branch]);
+  const back = await firstSync(home, key, { existing: true });
+  assert.ok(back.sync.phase === "done" && back.sync.pushed, JSON.stringify(back.sync));
+  const state = await home.client.expectOk("records.get", {});
+  assert.deepEqual([state.repositories.map((row) => row.key), state.elsewhere], [[OWN_KEY, key], []]);
+  // Synced with a branch of another name, it is told apart from there too.
+  git(bare, "update-ref", "refs/heads/project/copy", `refs/heads/${branch}`);
+  const copy = await open(home, "project/copy");
+  assert.ok(copy.sync.phase === "stopped", JSON.stringify(copy.sync));
+  assert.equal(copy.sync.guidance, `${name} syncs with ${branch}. Choose Stop syncing on it, then Sync…, One already there and project/copy`);
+  // A project of the same name with records of its own opens beside it.
+  const other = await startHome("open-twice-other", { env: otherDevice("open-twice-other") });
+  t.after(() => other.stop());
+  await connect(other, bare);
+  const theirs = await addFolder(other, other.projectDir);
+  await runTurn(other, theirs.key, "Another menu");
+  assert.equal((await firstSync(other, theirs.key)).sync.phase, "done");
+  assert.equal((await open(home, projectBranch(theirs.key))).sync.phase, "done");
+});
+
+test("space-63: records are told apart by the identity they keep, an authoring session by its instance", () => {
+  const session = "11111111-1111-4111-8111-111111111111";
+  const folder = (instance: string): string => {
+    const dir = mkdtempSync(join(scratch, "records-in-"));
+    for (const name of ["sessions", "intents", "authoring"]) mkdirSync(join(dir, name));
+    for (const name of [`sessions/${session}.json`, "sessions/notes.txt", `intents/${session}.json`, "authoring/broken.json"]) writeFileSync(join(dir, name), "{");
+    writeFileSync(join(dir, "authoring", "triage.json"), JSON.stringify({ format: 1, id: "triage", instance, createdAt: 1, touchedAt: 1, package: "spex-packages/ada/triage", queued: [], failures: 0 }));
+    return dir;
+  };
+  const [one, two] = ["22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333"];
+  assert.deepEqual([...recordsIn(folder(one))].sort(), [one, `intents/${session}`, `sessions/${session}`]);
+  assert.ok(!recordsIn(folder(two)).has(one), "two projects may each have an authoring session of one name");
+  assert.equal(recordsIn(join(scratch, "nowhere")).size, 0);
 });
 
 test("space-158: a project that names no code, or code out of reach, keeps its records and says so on its row until a folder is chosen", async (t) => {

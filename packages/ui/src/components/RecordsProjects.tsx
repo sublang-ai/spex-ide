@@ -46,18 +46,20 @@ interface ListProps {
 
 export function RecordsProjects(props: ListProps) {
   const { records, connected, onNote } = props;
+  // One whose opening stopped has its row above, saying why.
+  const elsewhere = records.elsewhere.filter((entry) => !records.repositories.some((repo) => repo.branch === entry.branch));
   return (
     <div data-testid="records-projects" className="flex min-w-0 flex-col gap-4">
       <ul className="flex min-w-0 flex-col gap-1" aria-label={i18n._({ id: "Records on this computer", comment: "accessible name of the list of the global records and every project here" })}>
         {records.repositories.map((repo) => <ProjectRow key={repo.key} {...props} repo={repo} />)}
       </ul>
-      {records.elsewhere.length > 0 ? (
+      {elsewhere.length > 0 ? (
         <section aria-labelledby="records-elsewhere-heading" className="flex min-w-0 flex-col gap-1">
           <h2 id="records-elsewhere-heading" className="px-2 text-sm font-medium">
             {i18n._({ id: "Not on this computer", comment: "heading over the projects the records repository holds that this computer lacks" })}
           </h2>
           <ul data-testid="records-elsewhere" className="flex min-w-0 flex-col gap-1">
-            {records.elsewhere.map((entry) => <ElsewhereRow key={entry.branch} records={records} entry={entry} connected={connected} onNote={onNote} />)}
+            {elsewhere.map((entry) => <ElsewhereRow key={entry.branch} records={records} entry={entry} connected={connected} onNote={onNote} />)}
           </ul>
         </section>
       ) : null}

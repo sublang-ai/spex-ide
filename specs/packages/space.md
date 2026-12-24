@@ -135,7 +135,7 @@ The Records surface shall show each project in exactly one of these places, neve
 | --- | --- | --- |
 | on this computer only | its clone names no branch, or no records repository is connected | under "Records on this computer" |
 | synced | a repository is connected and its clone names a branch | under "Records on this computer" with its phrase [[space-120](#space-120)] |
-| not on this computer | the repository, as last listed, holds a `project/…` branch no clone here names and none is being opened from | under "Not on this computer" by the branch's name after `project/` |
+| not on this computer | the repository, as last listed, holds a `project/…` branch no clone here names and no opening's row shows | under "Not on this computer" by the branch's name after `project/` |
 
 - the global records sync on branch `spex` while a repository is connected, asking for no branch.
 
@@ -169,6 +169,8 @@ When the reader activates a project's opening action [[space-1](#space-1)], the 
 When the reader opens a project from the records repository [[space-111](#space-111)], the core shall bring its records into a new clone under `workspace/`, then its code into the chosen folder, and pair the two [[storage-6](storage.md#storage-6)] ([DR-275](../decisions/275-records-in-the-readers-git-repository.md)):
 
 - the folder must be absent, empty or a Git work-tree root, and no other project's; one that holds other files is refused before anything is fetched, as is a branch outside `project/` and a project already here with its folder;
+- records stand in one project on this computer: where a session, intent or authoring session of the fetched branch, the last by its instance, already stands in a project's clone here, the opening keeps nothing and stops at Check with "<project> holds these records on this computer already", without Retry, its guidance naming that project's "Sync…", "One already there" and the branch, after "Stop syncing" where the project syncs with another branch [[space-145](#space-145)] [[space-147](#space-147)]; the branch stays among those a first sync offers, and the row goes once a project here syncs with it;
+- a folder of a project here that syncs with no branch is refused naming that project and the same way forward, in case the records are its own;
 - the records are fetched into a private folder beside their place, checked as a sync's are [[storage-12](storage.md#storage-12)], and moved in one step to a place where nothing stands, the next free name where another clone took it meanwhile;
 - the row's step reads "Opening…" while the records come and "Downloading code…" while the code clones, with Stop once the Git child runs;
 - the code is cloned from the address `project.json` names, public GitHub code over HTTPS [[projects-44](projects.md#projects-44)], beside the folder and moved there complete, a chosen folder that already holds the project being paired as it is;
@@ -661,7 +663,7 @@ The core shall expose the Records surface through these commands and messages, e
 - `repository`, absent while none is connected: its address, `check` as idle, running or failed with its message and command, and `checkedAt`;
 - `repositories`, the global records first, each with its key, name, code address, paired folder, `branch`, `suggestedBranch`, `mergePending`, `ahead`, `behind`, `checkedAt`, its `local`, `incoming`, `conflicts` and `tooLarge` units, `lastSync` as `{ at, sent, received }` and `sync`;
 - `sync` as one of `idle`; `running` with its operation, step, start, `cancelable` and `quiet`; `choices`; `unrelated`; `removed`; `deletions`; `stopped` with its operation, step, cause, message, guidance, `command` and `retry`; `done` with its time and counts;
-- `elsewhere`, each `project/…` branch no clone here names and no opening holds, with its name after `project/`;
+- `elsewhere`, each `project/…` branch no clone here names and no running opening holds, with its name after `project/`;
 - `diagnostics` folded to repairs [[space-46](#space-46)], and `issues`, those that no repair holds;
 - a unit's `paths`, kind, label, detail, change and, for a session or an intent, its identity.
 
@@ -904,6 +906,7 @@ When an integration suite runs a second computer's core over a repository the fi
 - connecting takes the first's global records with no choice asked where the second holds nothing of its own [[space-59](#space-59)] [[space-144](#space-144)];
 - the project is listed as not on this computer, and Open brings its records and its code and pairs them, its conversation read there and assigned to the first [[space-61](#space-61)] [[space-63](#space-63)];
 - a branch outside `project/`, a folder in use and a project already here are refused; without a folder the records come alone [[space-63](#space-63)];
+- a project that stopped syncing is not opened beside itself, in its own folder or another, nor from a second branch holding its records, with nothing kept and its conversation continuing; the branch chosen at its first sync, its row alone remains; another computer's project with records of its own opens [[space-63](#space-63)] [[space-61](#space-61)];
 - records that name no code address, or one out of reach, stay with the cause on the row until a folder is chosen [[space-63](#space-63)] [[space-15](#space-15)];
 - an opening stopped by the reader keeps nothing and is retried, and one cut short by a crash at any step is cleared at the next start [[space-63](#space-63)] [[space-16](#space-16)];
 - the clone is written for its owner alone while the core's umask stays as it was [[space-32](#space-32)].
@@ -951,6 +954,7 @@ Where the Records surface renders over a controlled command connection, the inte
 - a stop shows its step, cause, guidance and command [[space-15](#space-15)], and a too-large unit its size [[space-151](#space-151)];
 - a quiet sync marks its row and moves neither the live region, the focus nor the panel [[space-149](#space-149)];
 - a project elsewhere asks for its folder, the native picker where there is one, and one here without a folder offers "Choose folder…" [[space-111](#space-111)];
+- a project whose opening stopped because its records are here stands once, on its row, whose Details carries the way forward without Retry, its branch still offered to a first sync [[space-63](#space-63)] [[space-120](#space-120)];
 - the panel opens beneath its row with its tabs, and Escape and Close return the focus, stopping no sync [[space-125](#space-125)];
 - Show in folder reveals through the native bridge, and Copy path falls back to a selectable field [[space-26](#space-26)];
 - no visible text uses the words [[space-27](#space-27)] excludes.

@@ -89,6 +89,11 @@ msgstr "“{path}” is outside a Git work tree. Use Create to start a repositor
 msgid "“{path}” is the folder of {name} already"
 msgstr "“{path}” is the folder of {name} already"
 
+#. Refusal: the folder chosen for an opened project belongs to a project here that syncs with no branch; {path} is the folder, {name} that project; Sync… is its control, One already there the choice of a branch the repository holds
+#: src/records.ts
+msgid "“{path}” is the folder of {name} already — if these are its records, choose Sync… on it, then One already there"
+msgstr "“{path}” is the folder of {name} already — if these are its records, choose Sync… on it, then One already there"
+
 #. A session's own title, quoted
 #: src/session.ts
 msgid "“{title}”"
@@ -295,6 +300,11 @@ msgstr "{name} has no folder on this computer"
 msgid "{name} has no project folder on this computer — choose its folder first"
 msgstr "{name} has no project folder on this computer — choose its folder first"
 
+#. Opening a project of the records repository stopped: a project here holds the same conversations or intents; {name} is that project
+#: src/records.ts
+msgid "{name} holds these records on this computer already"
+msgstr "{name} holds these records on this computer already"
+
 #. Refusal: another host holds this project's conversation
 #: src/session.ts
 msgid "{name} is in use elsewhere in {project}"
@@ -369,6 +379,11 @@ msgstr "{name} syncs with {branch} already — choose another branch"
 #: src/records-sync.ts
 msgid "{name} syncs with {branch} already — stop syncing it first"
 msgstr "{name} syncs with {branch} already — stop syncing it first"
+
+#. Guidance where the project being opened is on this computer already and syncs with another branch; Stop syncing and Sync… are that project's controls, One already there the choice of a branch the repository holds; {other} and {branch} are Git branches
+#: src/records.ts
+msgid "{name} syncs with {other}. Choose Stop syncing on it, then Sync…, One already there and {branch}"
+msgstr "{name} syncs with {other}. Choose Stop syncing on it, then Sync…, One already there and {branch}"
 
 #. A package added from a folder that holds no meta.yaml; {path} is that folder in the project. Remove is the package row's control
 #: src/environments.ts
@@ -1076,6 +1091,11 @@ msgstr "Check your GitHub account with gh auth status, switch with gh auth login
 #: src/records-sync.ts
 msgid "Choose a branch for {name} first"
 msgstr "Choose a branch for {name} first"
+
+#. Guidance where the project being opened is on this computer already; Sync… is that project's control, One already there the choice of a branch the repository holds; {branch} is the Git branch
+#: src/records.ts
+msgid "Choose Sync… on {name}, then One already there and {branch}"
+msgstr "Choose Sync… on {name}, then One already there and {branch}"
 
 #. Guidance where the side chosen for a change failed validation
 #: src/records-sync.ts

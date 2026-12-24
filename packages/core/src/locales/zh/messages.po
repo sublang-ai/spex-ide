@@ -89,6 +89,11 @@ msgstr "“{path}”不在 Git 工作树内。要在此创建仓库，请使用�
 msgid "“{path}” is the folder of {name} already"
 msgstr "“{path}”已是 {name} 的文件夹"
 
+#. Refusal: the folder chosen for an opened project belongs to a project here that syncs with no branch; {path} is the folder, {name} that project; Sync… is its control, One already there the choice of a branch the repository holds
+#: src/records.ts
+msgid "“{path}” is the folder of {name} already — if these are its records, choose Sync… on it, then One already there"
+msgstr "“{path}”已是 {name} 的文件夹 — 如果这些就是它的记录，请在该项目上选择“同步…”，再选“已有分支”"
+
 #. A session's own title, quoted
 #: src/session.ts
 msgid "“{title}”"
@@ -295,6 +300,11 @@ msgstr "{name} 在本机没有文件夹"
 msgid "{name} has no project folder on this computer — choose its folder first"
 msgstr "{name} 在本机没有项目文件夹 — 请先选择其文件夹"
 
+#. Opening a project of the records repository stopped: a project here holds the same conversations or intents; {name} is that project
+#: src/records.ts
+msgid "{name} holds these records on this computer already"
+msgstr "这些记录已在本机的 {name} 中"
+
 #. Refusal: another host holds this project's conversation
 #: src/session.ts
 msgid "{name} is in use elsewhere in {project}"
@@ -369,6 +379,11 @@ msgstr "{name} 已在同步到 {branch} — 请选择其他分支"
 #: src/records-sync.ts
 msgid "{name} syncs with {branch} already — stop syncing it first"
 msgstr "{name} 已在同步到 {branch} — 请先停止同步它"
+
+#. Guidance where the project being opened is on this computer already and syncs with another branch; Stop syncing and Sync… are that project's controls, One already there the choice of a branch the repository holds; {other} and {branch} are Git branches
+#: src/records.ts
+msgid "{name} syncs with {other}. Choose Stop syncing on it, then Sync…, One already there and {branch}"
+msgstr "{name} 正与 {other} 同步。请先在该项目上选择“停止同步”，再选“同步…”、“已有分支”和 {branch}"
 
 #. A package added from a folder that holds no meta.yaml; {path} is that folder in the project. Remove is the package row's control
 #: src/environments.ts
@@ -1076,6 +1091,11 @@ msgstr "用 gh auth status 检查你的 GitHub 账户，用 gh auth login 切换
 #: src/records-sync.ts
 msgid "Choose a branch for {name} first"
 msgstr "请先为 {name} 选择分支"
+
+#. Guidance where the project being opened is on this computer already; Sync… is that project's control, One already there the choice of a branch the repository holds; {branch} is the Git branch
+#: src/records.ts
+msgid "Choose Sync… on {name}, then One already there and {branch}"
+msgstr "请在 {name} 上选择“同步…”，再选“已有分支”和 {branch}"
 
 #. Guidance where the side chosen for a change failed validation
 #: src/records-sync.ts
