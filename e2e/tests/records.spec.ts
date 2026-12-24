@@ -12,44 +12,14 @@ import { join } from "node:path";
 import {
   LOCAL_PROJECT_CONFIG, LOCAL_TURN, PEER_PROJECT_CONFIG, PEER_TURN, SESSION_TITLE,
   arrangeRecordsPeer, clonePath, expect, git, nav, open, ownKey,
-  repositoryOf, runTurn, startApp, surfaceEntry, test, type App,
+  repositoryOf, runTurn, startApp, surfaceEntry, test,
 } from "../src/harness";
+import {
+  BRANCH, actOf, branchesOf, connectThroughPage, filesOn, firstSyncThroughPage, openRepository,
+  phraseOf, rowAct, rowSync, showRecords,
+} from "../src/records";
 
-const BRANCH = "project/demo-project";
 const SETTINGS = "config/playbook.config.yaml";
-
-async function showRecords(page: Page): Promise<void> {
-  await nav(page, "Records").click();
-  await expect(page.getByTestId("records-surface")).toBeVisible();
-}
-
-async function openRepository(page: Page, key: string): Promise<void> {
-  const name = page.getByTestId(`records-repo-${key}`);
-  if ((await name.getAttribute("aria-expanded")) !== "true") await name.click();
-  await expect(page.getByTestId("records-repository")).toBeVisible();
-}
-
-const phraseOf = (page: Page, key: string) => page.getByTestId(`records-row-state-${key}`);
-const actOf = (page: Page, key: string) => page.getByTestId(`records-row-act-${key}`);
-
-async function rowAct(page: Page, key: string, action: "sync" | "explore" | "stop"): Promise<void> {
-  await page.getByTestId(`records-row-more-${key}`).click();
-  await page.getByTestId(`records-row-${action}-${key}`).click();
-}
-
-/** Sync from the row, whichever control offers it. */
-async function rowSync(page: Page, key: string): Promise<void> {
-  const act = actOf(page, key);
-  if ((await act.count()) > 0) await act.click();
-  else await rowAct(page, key, "sync");
-}
-
-/** Enter the repository's address in the page. */
-async function connectThroughPage(page: Page, app: App): Promise<void> {
-  await page.getByTestId("records-address").fill(app.recordsUrl!);
-  await page.getByTestId("records-connect-submit").click();
-  await expect(page.getByTestId("records-url")).toHaveText(app.recordsUrl!, { timeout: 30_000 });
-}
 
 const GIT_WORDS = /\b(ours|theirs|HEAD|MERGE_HEAD|rebase|refs)\b|origin\/|records\/spex/;
 const SERVICE_WORDS = /\b(Space|instance|placement|namespace|seat)s?\b/i;
@@ -364,7 +334,7 @@ test.describe("two computers", () => {
     await shot(page, "03-first-sync");
     await page.getByTestId("records-first-sync").click();
     await expect(phraseOf(page, key)).toHaveText("Synced just now", { timeout: 30_000 });
-    expect(git(app.recordsUrl!, "for-each-ref", "--format=%(refname:short)", "refs/heads").split("\n")).toEqual([BRANCH, "spex"]);
+    expect(branchesOf(app.recordsUrl!)).toEqual([BRANCH, "spex"]);
 
     const second = await startApp({ records: { share: app.recordsUrl! }, recordsQuietMs: 400 });
     const context = await browser.newContext({ locale: "en-US" });
@@ -415,7 +385,7 @@ test.describe("two computers", () => {
       const reply = await second.core.command("session.create", { projectId: key });
       await runTurn(second, reply.id, "Review the redirect");
       await expect(there.getByTestId(`sidebar-session-${later.id}`)).toBeVisible({ timeout: 30_000 });
-      await expect.poll(() => git(app.recordsUrl!, "ls-tree", "-r", "--name-only", BRANCH).split("\n"), { timeout: 30_000 })
+      await expect.poll(() => filesOn(app.recordsUrl!), { timeout: 30_000 })
         .toEqual(expect.arrayContaining([`sessions/${work.id}.json`, `sessions/${later.id}.json`, `sessions/${reply.id}.json`]));
       await expect(phraseOf(there, key)).toHaveText("Synced just now");
 
@@ -425,7 +395,7 @@ test.describe("two computers", () => {
       second.projectId = key;
       app.writeProjectConfig(PEER_PROJECT_CONFIG);
       await rowSync(page, key);
-      await expect.poll(() => git(app.recordsUrl!, "ls-tree", "-r", "--name-only", BRANCH)).toContain(SETTINGS);
+      await expect.poll(() => filesOn(app.recordsUrl!)).toContain(SETTINGS);
       second.writeProjectConfig(LOCAL_PROJECT_CONFIG);
       await runTurn(second, reply.id, "Look once more");
       await expect(phraseOf(there, key)).toHaveText("Changed here and in the repository", { timeout: 30_000 });
@@ -497,9 +467,7 @@ test.describe("saved conversations", () => {
 
     await showRecords(page);
     await connectThroughPage(page, app);
-    await actOf(page, key).click();
-    await page.getByTestId("records-first-sync").click();
-    await expect(phraseOf(page, key)).toHaveText("Synced just now", { timeout: 30_000 });
+    await firstSyncThroughPage(page, key);
     // Syncing one project syncs no other.
     await expect(phraseOf(page, created)).toHaveText("On this computer only");
 

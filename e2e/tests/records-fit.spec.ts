@@ -2,29 +2,17 @@
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
 import AxeBuilder from "@axe-core/playwright";
-import type { Page } from "@playwright/test";
 import { appendFileSync, copyFileSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  SESSION_TITLE, arrangeRecordsPeer, clonePath, expect, git, nav, open, runTurn,
+  SESSION_TITLE, arrangeRecordsPeer, clonePath, expect, git, open, runTurn,
   surfaceEntry, test, type App,
 } from "../src/harness";
+import { openRepository, showRecords } from "../src/records";
 import {
   HEIGHTS, OPEN_RAIL_MIN_WIDTH, TALL, WIDTHS, compareNames,
   expectSurfaceGuttersToScroll, measure, record, setRail,
 } from "../src/fit";
-
-async function showRecords(page: Page): Promise<void> {
-  await nav(page, "Records").click();
-  await expect(page.getByTestId("records-projects")).toBeVisible();
-}
-
-async function openRepository(page: Page, key: string): Promise<void> {
-  const row = page.getByTestId(`records-repo-${key}`);
-  await expect(row).toBeVisible();
-  if (await row.getAttribute("aria-expanded") !== "true") await row.click();
-  await expect(page.getByTestId("records-repository")).toBeVisible();
-}
 
 /**
  * Changes to send of every kind on top of the two-computer arrangement,
