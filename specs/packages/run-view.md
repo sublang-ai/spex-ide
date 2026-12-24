@@ -975,6 +975,7 @@ While a selected project's opening from the records repository has stopped [[spa
 The project palette shall be fully keyboard-operable ([DR-011](../decisions/011-project-workspace.md)):
 
 - its searchable switcher opens from Cmd/Ctrl+P or submitting a composer with no project chosen, while the sidebar's Projects plus — in the expanded tree and the collapsed rail alike [[run-view-71](#run-view-71)] — and the welcome page's local-project action [[run-view-172](#run-view-172)] open its add form [[projects-42](projects.md#projects-42)];
+- while the palette is open no field behind it takes focus, one mounted as the page still loads included;
 - the switcher's filter input holds focus — or, where no project is registered, the folder choice when a native picker exists and the path field otherwise [[projects-22](projects.md#projects-22)] — while the add form focuses the folder choice or its existing-path fallback [[projects-42](projects.md#projects-42)];
 - arrow keys move the highlight over the Academy row where it leads the list, the project rows, and "Open folder…";
 - Enter picks, in an empty path field too, while a typed path adds;
@@ -1394,7 +1395,8 @@ Where no session is live, when the Projects surface renders with a fixture confi
 - in English and Chinese, the Captain home names the current project, presents one task composer, invites a goal, explains how AI helps write specs for system behavior, and describes playbooks as workflows written in plain language [[run-view-25](#run-view-25)];
 - with no project current but projects registered, the greeting offers picking one [[run-view-25](#run-view-25)]; with no local project registered, the local welcome page explains specs and playbooks in English and Chinese and offers the Academy example and own-project paths without a composer, and beside them, in English and Chinese, "Open from another computer", which opens Records [[run-view-172](#run-view-172)];
 - when text is submitted with a current project, a session is created for that project and the text is dispatched as its first Boss turn [[run-view-26](#run-view-26)];
-- when text is submitted with no project chosen, the palette opens and the draft survives [[run-view-26](#run-view-26)].
+- when text is submitted with no project chosen, the palette opens and the draft survives [[run-view-26](#run-view-26)];
+- a field mounted behind the open palette takes no focus from it and has the focus once it closes [[run-view-42](#run-view-42)].
 
 #### run-view-31
 
