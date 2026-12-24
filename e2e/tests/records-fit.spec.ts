@@ -294,6 +294,7 @@ for (const locale of ["en-US", "zh-CN"]) {
       const key = app.projectId!;
       const bare = app.recordsUrl!;
       const zh = locale === "zh-CN";
+      if (zh) await app.core.command("language.set", { language: "zh" });
       const session = await app.core.command("session.create", { projectId: key });
       await runTurn(app, session.id, "Fix the login redirect that loses its return address when a session expires");
       const containers = [
@@ -314,6 +315,21 @@ for (const locale of ["en-US", "zh-CN"]) {
             expect(box.width, "the pane is at its floor").toBeLessThanOrEqual(PANE_FLOOR);
           }
           record(`${state} · ${width}×${height}`, await measure(page, containers), defects);
+          // A field holds a readable part of a path or a branch, and a
+          // row's menu stays beside its act.
+          defects.push(...await page.getByTestId("records-surface").evaluate((surface, at) => {
+            const found: string[] = [];
+            for (const field of surface.querySelectorAll<HTMLElement>("input:not([type=radio]), select")) {
+              const { width } = field.getBoundingClientRect();
+              if (width < 120) found.push(`${at}: ${field.dataset.testid} is ${Math.round(width)}px wide`);
+            }
+            for (const act of surface.querySelectorAll<HTMLElement>('[data-testid^="records-row-act-"]')) {
+              const more = act.parentElement!.querySelector<HTMLElement>('[data-testid^="records-row-more-"]')!;
+              const [one, two] = [act.getBoundingClientRect(), more.getBoundingClientRect()];
+              if (two.top >= one.bottom) found.push(`${at}: ${more.dataset.testid} stands below ${act.textContent}`);
+            }
+            return found;
+          }, `${state} · ${width}×${height}`));
         }
         await page.setViewportSize({ width: 320, height: TALL });
         await page.screenshot({ path: testInfo.outputPath(`${state.replaceAll(" ", "-")}-${locale}.png`) });

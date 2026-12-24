@@ -194,7 +194,7 @@ function ProjectRow({ records, repo, now, connected, selected, panel, onOpen, on
   return (
     <li className={`min-w-0 rounded px-2 py-1 ${isSelected ? ATTACHED_OWNER : ""}`} data-testid={`records-row-${repo.key}`}>
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <div className="flex min-w-0 flex-1 basis-20 items-center gap-2">
+        <div className="flex min-w-0 flex-1 basis-16 items-center gap-2">
           <button ref={nameRef} type="button" data-testid={`records-repo-${repo.key}`} aria-expanded={isSelected}
             aria-controls={isSelected ? "records-repository" : undefined} title={name}
             className="h-7 min-w-0 truncate text-left text-sm font-medium hover:underline"
@@ -469,7 +469,7 @@ function ProjectFolderEditor({
           }}
           spellCheck={false}
           disabled={busy}
-          className="min-w-0 flex-1 rounded border border-neutral-300 bg-white px-1.5 py-0.5 font-mono text-xs dark:border-neutral-700 dark:bg-neutral-900"
+          className="min-w-0 flex-1 basis-40 rounded border border-neutral-300 bg-white px-1.5 py-0.5 font-mono text-xs dark:border-neutral-700 dark:bg-neutral-900"
         />
       </label>
       <div className="flex flex-wrap items-center gap-2">
