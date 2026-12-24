@@ -937,8 +937,9 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
   /** The newest playbook-list read's number: an older reply that a newer
    * read overtook is discarded (playbook-library-1). */
   let playbookListReads = 0;
-  /** What the newest playbook-list read still unanswered was asked for:
-   * a refresh asks for the same, never for the list it replaces. */
+  /** What the newest playbook-list read was asked for while it is
+   * unanswered, or once it failed: a refresh asks for the same, never
+   * for the list that read was to replace. */
   let playbookListAsked: { projectId: string | null } | undefined;
 
   /** Markers already sent, by session: the standing condition
