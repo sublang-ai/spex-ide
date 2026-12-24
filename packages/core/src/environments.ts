@@ -1331,12 +1331,15 @@ export class EnvironmentManager {
   /** Bring a project's environment to format 2 where it requests
    * nothing (environments-107); the global one waits for its reset. A
    * file that cannot be read or written keeps its refusal, which the
-   * state reports. */
-  private reformat(key: string): void {
+   * state reports. Whether it wrote. */
+  private reformat(key: string): boolean {
     const root = this.rootOf(key);
-    if (root === null || this.isOwn(key) || this.migrationBlocked.has(key)) return;
-    try { reformatEmpty(root); }
-    catch (error) { console.error(`spex: the empty environment of ${key} stays in its earlier format: ${error instanceof Error ? error.message : String(error)}`); }
+    if (root === null || this.isOwn(key) || this.migrationBlocked.has(key)) return false;
+    try { return reformatEmpty(root); }
+    catch (error) {
+      console.error(`spex: the empty environment of ${key} stays in its earlier format: ${error instanceof Error ? error.message : String(error)}`);
+      return false;
+    }
   }
 
   /** The replacement a start makes (environments-102), waited for ten
@@ -2222,9 +2225,9 @@ export class EnvironmentManager {
     if (this.migrationBlocked.has(key)) return Promise.resolve();
     const dir = this.rootOf(key);
     if (!this.store.repository(key) || dir === null || this.stopped) return Promise.resolve();
-    this.reformat(key);
+    const reformatted = this.reformat(key);
     try {
-      if (!editOrigin(dir, "space", canonicalOrigin(origin))) return Promise.resolve();
+      if (!editOrigin(dir, "space", canonicalOrigin(origin)) && !reformatted) return Promise.resolve();
     } catch (error) {
       if (!(error instanceof VersionConflictError)) console.error(`spex: ${key} could not finish updating its Space binding: ${error instanceof Error ? error.message : String(error)}`);
     }

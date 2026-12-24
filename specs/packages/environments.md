@@ -239,7 +239,7 @@ When a real-core integration suite starts on projects holding earlier environmen
 
 - a `spex.yaml` that requests nothing in format 1 with an empty format 1 lock or none, and one in format 2 with an empty format 1 lock, each read as a format 2 pair whose lock answers its requests, every other byte of `spex.yaml` kept, a byte-order mark and CRLF line ends included, and a session starts in the project [[environments-9](#environments-9)];
 - a request in `spex.yaml`, a package in the lock, a lock of a newer format and a `spex.yaml` that does not parse each leave both files byte for byte, and the session is refused [[environments-9](#environments-9)]; a `spex.yaml` that is a link stays one, its target unchanged;
-- a folder holding such an empty pair, paired while the core runs, is brought to format 2 by the pairing, and a pair put back in a paired folder by the next read of its environment or the next session's start.
+- a folder holding such an empty pair, paired while the core runs, is brought to format 2 by the pairing, and a pair put back in a paired folder by the next read of its environment, the next session's start or the next registry choice, which it then names with a lock that answers it.
 
 #### environments-62
 

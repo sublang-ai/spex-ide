@@ -257,6 +257,16 @@ test("core-service-144/environments-26: project registry selection edits its wor
   assert.equal(state.stale, null);
   for (const file of ["spex.yaml", "spex.lock"]) assert.equal(existsSync(join(project.clone, file)), false, `${file} is absent from the records clone`);
 
+  // The empty pair an earlier app wrote, the choice being the first to come to it.
+  for (const file of ["spex.yaml", "spex.lock"]) writeFileSync(join(root, file), readFileSync(join(root, file), "utf8").replace(/^format: 2$/m, "format: 1"));
+  const other = "https://other-packages.example";
+  const moved = await home.client.expectOk("environment.registry.set", { repository: project.key, origin: other });
+  assert.deepEqual(moved.registry, { origin: other, legacy: false });
+  assert.equal(moved.error, null);
+  const upgraded = readFileSync(join(root, "spex.yaml"), "utf8");
+  assert.equal(upgraded, saved.replace(chosen, other), "[environments-107] in format 2, naming the choice");
+  assert.equal(parseLock(readFileSync(join(root, "spex.lock"), "utf8")).requests, requestsDigest(upgraded));
+
   const bare = host.script.addRepository({ group: "ada", name: "unpaired-registry-spex" });
   const key = hostKey(host, "ada/unpaired-registry-spex");
   let mark = home.client.mark();
