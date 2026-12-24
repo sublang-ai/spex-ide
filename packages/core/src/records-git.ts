@@ -64,6 +64,8 @@ export interface GitFailure {
   retry: boolean;
 }
 
+/** The records repository's branch as a clone last fetched or pushed it. */
+export const RECORDS_REF = "refs/remotes/records/spex";
 export const DEFAULT_TRANSPORT_TIMEOUT_MS = 120_000;
 const KILL_GRACE_MS = 5_000;
 

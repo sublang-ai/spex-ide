@@ -11,7 +11,7 @@ import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { UUID } from "@sublang/spex/files";
 import { i18n } from "./i18n.js";
 import type { RecordsEntry, RecordsReadResult } from "./protocol.js";
-import type { RecordsGit } from "./records-git.js";
+import { RECORDS_REF, type RecordsGit } from "./records-git.js";
 import { capText, LOCAL_FAMILIES, recordsFamily } from "./records-units.js";
 import { CoreError } from "./session.js";
 import { NOT_PACKAGES } from "./storage-git.js";
@@ -96,11 +96,20 @@ export class RecordsExplorer {
     return { rel: parts.join("/"), abs: current };
   }
 
-  private async sharingMarks(rel: string, names: { name: string; directory: boolean }[]): Promise<{ repo: boolean; tracked: Set<string>; status: Set<string>; ignored: Set<string> }> {
-    if (!(await this.isRepository())) return { repo: false, tracked: new Set(), status: new Set(), ignored: new Set() };
+  private async sharingMarks(rel: string, names: { name: string; directory: boolean }[]): Promise<{ repo: boolean; shared: Set<string>; status: Set<string>; ignored: Set<string> }> {
+    if (!(await this.isRepository())) return { repo: false, shared: new Set(), status: new Set(), ignored: new Set() };
     const spec = rel === "" ? "." : rel;
-    const tracked = new Set((await this.git.ok(["ls-files", "-z", "--", spec])).split("\0").filter(Boolean));
+    // What the records repository holds as it is here: every tracked path
+    // whose mode and blob its branch, as last read, holds alike (space-23).
+    const shared = new Set<string>();
     const status = new Set<string>();
+    const tree = await this.git.run(["ls-tree", "-rz", "--full-tree", RECORDS_REF, ...(rel === "" ? [] : ["--", rel])]);
+    const held = new Set(tree.code === 0 ? tree.stdout.toString("utf8").split("\0").filter(Boolean).map((item) => item.replace(/^(\d+) \w+ /, "$1 ")) : []);
+    for (const item of (await this.git.ok(["ls-files", "-s", "-z", "--", spec])).split("\0").filter(Boolean)) {
+      const path = item.slice(item.indexOf("\t") + 1);
+      if (held.has(item.replace(/ \d\t/, "\t"))) shared.add(path);
+      else status.add(path);
+    }
     for (const item of (await this.git.ok(["status", "--porcelain=v1", "-z", "-uall", "--", spec])).split("\0")) {
       if (item.length > 3) status.add(item.slice(3).replace(/\/$/, ""));
     }
@@ -110,7 +119,7 @@ export class RecordsExplorer {
       const run = await this.git.run(["check-ignore", "-z", "--stdin"], { input: candidates.join("\0") });
       if (run.code === 0 || run.code === 1) for (const item of run.stdout.toString("utf8").split("\0")) if (item) ignored.add(item.replace(/\/$/, ""));
     }
-    return { repo: true, tracked, status, ignored };
+    return { repo: true, shared, status, ignored };
   }
 
   async tree(path?: string): Promise<{ path: string; entries: RecordsEntry[] }> {
@@ -160,11 +169,11 @@ export class RecordsExplorer {
     if (LOCAL_FAMILIES.has(family)) sync = "local";
     else if (!marks.repo) sync = "pending";
     else if (marks.ignored.has(rel)) sync = "local";
-    // A directory of a tracked kind holding nothing committed — an empty
+    // A directory of a tracked kind holding nothing sent — an empty
     // sessions/ or intents/ — is not yet shared; "Stays here" is for the
     // ignored families alone (space-23).
-    else if (directory) sync = under(marks.tracked) && !under(marks.status) ? "shared" : "pending";
-    else sync = marks.status.has(rel) ? "pending" : marks.tracked.has(rel) ? "shared" : "pending";
+    else if (directory) sync = under(marks.shared) && !under(marks.status) ? "shared" : "pending";
+    else sync = marks.shared.has(rel) && !marks.status.has(rel) ? "shared" : "pending";
     const owner = this.ownerOf(rel);
     if (directory) {
       let count: number | undefined;

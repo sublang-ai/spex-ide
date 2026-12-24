@@ -25,7 +25,7 @@ import { projectNameOf } from "./home.js";
 import { i18n } from "./i18n.js";
 import type { RecordsChoice, RecordsOp, RecordsPhase, RecordsState, RecordsUnit, RepositoryState, SyncStep } from "./protocol.js";
 import { RecordsExplorer } from "./records-explorer.js";
-import { classifyTransportFailure, displayRemote, failureSummary, gitCommand, RecordsGit, remoteHost, validateRemoteUrl, type GitFailure, type GitRunOptions } from "./records-git.js";
+import { classifyTransportFailure, displayRemote, failureSummary, gitCommand, RECORDS_REF, RecordsGit, remoteHost, validateRemoteUrl, type GitFailure, type GitRunOptions } from "./records-git.js";
 import { PlanReader, type Lists, type PlanRevisions } from "./records-plan.js";
 import { authoringTitle, capText, intentFileTitle, recordsUnitKind, unitsHeldByNone } from "./records-units.js";
 import { CoreError } from "./session.js";
@@ -53,8 +53,6 @@ import {
 } from "./storage-git.js";
 import { prefsFileOf, type SpexRepository, type Store } from "./store.js";
 
-/** The records repository's branch as a clone last fetched or pushed it. */
-export const RECORDS_REF = "refs/remotes/records/spex";
 /** The Git config key naming a project clone's branch there; a clone
  * without it is on this computer only. */
 export const BRANCH_KEY = "spex.recordsBranch";

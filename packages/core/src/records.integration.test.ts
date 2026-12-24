@@ -86,6 +86,9 @@ test("space-37: a working folder added pairs with a spex repository on this comp
   assert.deepEqual(JSON.parse(readFileSync(join(clone, "project.json"), "utf8")), { format: 1, name: basename(home.projectDir), remote: null });
   assert.match(readFileSync(join(clone, ".gitignore"), "utf8"), /# BEGIN Spex managed storage rules/);
   assert.equal(git(clone, "log", "-1", "--format=%cn <%ce>"), `Spex <spex@${hostname()}>`);
+  // Committed here is not shared: no records repository holds it (space-23).
+  const mark = async (path: string) => (await home.client.expectOk("records.tree", { repository: key })).entries.find((entry) => entry.path === path)?.sync;
+  assert.deepEqual([await mark("project.json"), await mark(".gitignore")], ["pending", "pending"]);
   // A turn, provider hints and a viewed marker: the sync commits the
   // session and nothing that stays on this device (space-12).
   const sessionId = await runTurn(home, key, "First work");
@@ -95,6 +98,7 @@ test("space-37: a working folder added pairs with a spex repository on this comp
   await connect(home, bareRepo());
   const done = await firstSync(home, key);
   assert.equal(done.sync.phase, "done", JSON.stringify(done.sync));
+  assert.deepEqual([await mark("project.json"), await mark("sessions"), await mark(".gitignore")], ["shared", "shared", "shared"], "what the first sync sent reads shared");
   assert.equal(done.code, null, "records sync succeeds while the project's code remote remains unconfigured");
   assert.ok((await home.client.expectOk("session.list", {})).some((session) => session.id === sessionId), "saved sessions remain listed with no code remote");
   assert.ok((await home.client.expectOk("history.get", { sessionId })).records.length > 0, "saved session history remains readable with no code remote");

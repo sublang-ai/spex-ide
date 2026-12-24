@@ -14,8 +14,8 @@ import { discardTree, readJsonFile, StorageFormatError } from "@sublang/spex/fil
 import { parseProjectFile } from "./app-storage.js";
 import { i18n } from "./i18n.js";
 import type { RecordsPhase, RepositoryState } from "./protocol.js";
-import { failureSummary, RecordsGit } from "./records-git.js";
-import { BRANCH_KEY, fetchBranch, namedRemote, PROJECT_BRANCHES, RECORDS_REF, RecordsStopped, retryGuidance, type RecordsHost } from "./records-sync.js";
+import { failureSummary, RECORDS_REF, RecordsGit } from "./records-git.js";
+import { BRANCH_KEY, fetchBranch, namedRemote, PROJECT_BRANCHES, RecordsStopped, retryGuidance, type RecordsHost } from "./records-sync.js";
 import { EMPTY_TREE, planStorageUnits, readStorageTree, SPEX_BRANCH, validateStorageSnapshot } from "./storage-git.js";
 
 const STAGE = ".open-";
