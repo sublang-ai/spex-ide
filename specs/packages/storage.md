@@ -32,9 +32,10 @@ The store shall persist core-owned data in Spex home using these locations:
 | `<clone>/sessions/<id>.hints.json`, session leases, staging and atomic-write temporary files | provider hints and writer coordination [[1]] | Ignored |
 | `<clone>/local/`, `<clone>/.spex-uploads/`, `<clone>/.spex-apply.json` | Playbook's own migration receipts, which may hold provider tokens; upload staging; the sync repair marker | Ignored |
 | `<clone>/.legacy-sessions/` | the earlier-format files of sessions Playbook's conversion command converted [[1]] ([DR-254](../decisions/254-sessions-are-a-manifest-and-a-replay-log.md)) | Ignored |
-| `home.yaml` | this device, the personal records folder's name, each working folder with its spex repository, and the registry accounts the library keeps there [[4]] | — |
+| `home.yaml` | this device, the personal records folder's name and each working folder with its spex repository, beside what the library alone keeps there [[4]] | — |
 | `local/prefs.json` | core preferences and viewed markers [[storage-5](#storage-5)] | — |
 | `local/credentials.yaml` | each registry's app token [[10]] | — |
+| `local/registry-accounts.json` | each registry's display name and signed-in account as last read, without credentials [[core-service-143](core-service.md#core-service-143)] | — |
 | `local/migrations/` | migration receipts and retained inputs [[storage-9](#storage-9)] | — |
 | `local/environment-reset/<time>/` | the global `spex.yaml` and `spex.lock` a reset replaced [[playbook-library-129](playbook-library.md#playbook-library-129)] | — |
 | `local/former-home.git`, `local/forge-cache.json` | the former home's Git history kept aside [[storage-9](#storage-9)]; the rebuildable forge cache | — |

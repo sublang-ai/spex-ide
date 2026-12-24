@@ -366,7 +366,7 @@ test("environments-38, environments-5, environments-12, environments-3, environm
   assert.equal((await other.client.expectOk("registry.get", { origin: third.url })).account?.login, GRACE.login);
 });
 
-test("environments-38, environments-12, git-host-31: registry revocation and a stale refusal isolate the current registry pair while the other registry stays signed in", { timeout: 300_000 }, async (t) => {
+test("environments-38, environments-12, git-host-4: registry revocation and a stale refusal isolate the current registry pair while the other registry stays signed in", { timeout: 300_000 }, async (t) => {
   const holds = holdingFetch();
   const { R1, R2, first, second, home, south, local } = await twoRegistries(t, "refused", holds.fetch);
   await publishTo(R1, await release("acme/open"));
