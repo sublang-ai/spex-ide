@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// Optional recovery stays in Space, including when every reminder has
+// Optional recovery stays in Records, including when every reminder has
 // been dismissed and no project is open (DR-214). Exercise the real
 // home, persisted dismissal and saved transcript through the served UI.
 
@@ -26,26 +26,26 @@ for (const locale of ["en-US", "zh-CN"]) {
       await openTranslated(page, app);
       await expect(page.getByTestId(`sidebar-project-${app.projectId}`)).toHaveCount(0);
       await expect(page.getByTestId("sidebar-locate-files")).toHaveCount(0);
-      await surfaceEntry(page, "Space").click();
-      const control = page.getByTestId("space-issues");
+      await surfaceEntry(page, "Records").click();
+      const control = page.getByTestId("records-issues");
       await expect(control).toContainText(label);
       await expect(control).toHaveAttribute("aria-expanded", "false");
       await control.click();
       await expect(page.getByRole("button", { name: prompt, exact: true })).toBeVisible();
-      await page.getByTestId("space-repair-decline").click();
+      await page.getByTestId("records-repair-decline").click();
       await expect(control).toHaveText(label);
-      await expect(page.getByTestId("space-deferred-notice")).toContainText(label);
+      await expect(page.getByTestId("records-deferred-notice")).toContainText(label);
 
       // The dismissal persists in the real home. A fresh page recovers
-      // it through the named Space destination, without a project row.
+      // it through the named Records destination, without a project row.
       await surfaceEntry(page, "Dashboard").click();
       await page.reload();
       await page.getByTestId("sidebar-collapse").click();
       await page.setViewportSize({ width: 320, height: 640 });
-      await surfaceEntry(page, "Space").click();
+      await surfaceEntry(page, "Records").click();
       await expect(control).toHaveText(label);
       await control.click();
-      const dismissed = page.getByTestId("space-dismissed");
+      const dismissed = page.getByTestId("records-dismissed");
       await expect(dismissed).not.toHaveAttribute("open");
       await dismissed.locator(":scope > summary").click();
       await expect(page.getByRole("button", { name: prompt, exact: true })).toBeVisible();
@@ -63,7 +63,7 @@ for (const locale of ["en-US", "zh-CN"]) {
       await expect(page.getByTestId("saved-conversation-reader")).toBeVisible();
       await expect(page.getByTestId("saved-conversation-reader")).toContainText("Done from the terminal.");
       await expect(page.getByTestId("boss-composer")).toHaveCount(0);
-      await page.getByRole("button", { name: chinese ? "返回 Space" : "Back to Space", exact: true }).click();
+      await page.getByRole("button", { name: chinese ? "返回记录" : "Back to Records", exact: true }).click();
       await expect(control).toBeFocused();
       await expect(dismissed).toHaveAttribute("open", "");
       await expect(page.getByRole("button", { name: prompt, exact: true })).toBeVisible();

@@ -9,7 +9,7 @@ import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { seedDemoProject } from "@sublang/spex-core/testing";
 
-import { test, expect, open, openTranslated, nav, git, clonePath, spaceAddress, spaceChooser, surfaceEntry } from "../src/harness";
+import { test, expect, open, openTranslated, nav, git, clonePath, surfaceEntry } from "../src/harness";
 import { expectOnboardingFit } from "../src/fit";
 
 test.use({ appOptions: { config: "none" } });
@@ -28,7 +28,7 @@ const ONBOARDING = [
     lang: "en",
     headline: "Write clear specs. Build with playbooks.",
     addProject: "Add a local project",
-    signIn: "Sign in to your Space",
+    openRecords: "Open from another computer",
     chooseFolder: "Choose a project folder…",
     newFolder: "New folder path",
     guidance: "Describe your goal. AI helps write specs for how the system should work and how to check it, then follows playbooks to build and review changes.",
@@ -42,8 +42,7 @@ const ONBOARDING = [
     lang: "zh",
     headline: "写清规约，按规程开发。",
     addProject: "添加本地项目",
-    // Space stays as authored in Chinese (localization-6).
-    signIn: "登录你的 Space",
+    openRecords: "从另一台电脑打开",
     chooseFolder: "选择项目文件夹…",
     newFolder: "新文件夹路径",
     guidance: "说说你的目标。AI 帮你把系统该做什么、怎样检查结果写成规约，再按规程开发和审阅。",
@@ -75,10 +74,9 @@ for (const copy of ONBOARDING) {
       await expect(welcome.getByRole("heading", { level: 1 })).toHaveText(copy.headline);
       await expect(welcome.getByTestId("home-add-project")).toHaveText(copy.addProject);
       await expect(welcome.getByTestId("home-academy")).toBeVisible();
-      // [run-view-172] signed in nowhere, the welcome page leads to the
-      // sign-in beside its two ways in.
-      await expect(welcome.getByTestId("home-sign-in")).toHaveText(copy.signIn);
-      await expect(welcome.getByTestId("home-open-from-space")).toHaveCount(0);
+      // [run-view-172] the third way in: the records of another
+      // computer.
+      await expect(welcome.getByTestId("home-open-records")).toHaveText(copy.openRecords);
       await expect(page.getByTestId("start-composer")).toHaveCount(0);
       await expect(page.getByTestId("captain-settings")).toHaveCount(0);
       if (copy.lang === "zh") await shoot(page, "welcome");
@@ -149,22 +147,18 @@ for (const copy of ONBOARDING) {
   });
 }
 
-test("run-view-97: signed in nowhere, the welcome page's Sign in to your Space shows the Space surface's sign-in", async ({
+test("run-view-97: the welcome page's Open from another computer leads to Records and its repository form", async ({
   page,
   app,
 }) => {
   await open(page, app);
-  const welcome = page.getByTestId("welcome-home");
-  // [run-view-172] the sign-in card of the Space surface, titled "Sign
-  // in to a Space", with its chooser of Spaces — or, where the directory
-  // cannot be read, the field "Space address" alone — and Sign in
-  // (space-3, space-115).
-  await welcome.getByTestId("home-sign-in").click();
-  await expect(surfaceEntry(page, "Space")).toHaveAttribute("aria-current", "page");
-  const card = page.getByTestId("space-signin-card");
-  await expect(card.getByRole("heading", { name: "Sign in to a Space", exact: true })).toBeVisible();
-  await expect(spaceChooser(card).or(spaceAddress(card)).first()).toBeVisible();
-  await expect(card.getByTestId("space-signin")).toHaveText("Sign in");
+  // [run-view-172] Records, not connected, asks for the repository's
+  // address (space-3).
+  await page.getByTestId("welcome-home").getByTestId("home-open-records").click();
+  await expect(surfaceEntry(page, "Records")).toHaveAttribute("aria-current", "page");
+  const form = page.getByTestId("records-not-connected");
+  await expect(form.getByTestId("records-address")).toBeVisible();
+  await expect(form.getByTestId("records-connect-submit")).toHaveText("Connect");
 });
 
 test("run-view-42, projects-42, space-40: the browser add form keeps paths distinct and creates a local project", async ({
@@ -216,12 +210,12 @@ test("run-view-42, projects-42, space-40: the browser add form keeps paths disti
   const newFolder = `${app.home}/new-project`;
   await newPath.fill(newFolder);
   await palette.getByTestId("palette-create").click();
-  // Create returns to the project task with no Space destination chooser.
+  // Create returns to the project task with no destination to choose.
   await expect(palette).toBeHidden();
   await expect(page.getByTestId("captain-home")).toContainText("new-project");
   expect(existsSync(`${newFolder}/.git`)).toBe(true);
-  await nav(page, "Space").click();
-  const local = page.getByRole("group", { name: "This computer" });
+  await nav(page, "Records").click();
+  const local = page.getByRole("list", { name: "Records on this computer" });
   await expect(local.getByRole("button", { name: "new-project", exact: true })).toBeVisible();
 });
 
@@ -267,11 +261,10 @@ test("projects-28: the palette adds, refuses, switches, and the Overview removes
   await expect(overview.getByText(/no github remote/i).first()).toBeVisible();
   await expect(page.getByText(/\bforge\b/i)).toHaveCount(0);
 
-  // Removal confirms with Remove and Keep; the clone holds records that
-  // never reached a Space — an intent queued here, its environment
+  // Removal confirms with Remove and Keep; the clone holds records of
+  // this computer alone — an intent queued here, its environment
   // standing in the working folder (environments-26) — so a second
-  // confirm reads "<count> records never reached a Space. Remove
-  // anyway?"; then the project leaves the sidebar, its clone is deleted,
+  // confirm counts them; then the project leaves the sidebar, its clone is deleted,
   // and the working folder stays (projects-9).
   await app.core.command("intent.queue", { projectId: key, text: "Keep the demo tidy" });
   await overview.getByRole("button", { name: "Remove project" }).click();
@@ -279,7 +272,7 @@ test("projects-28: the palette adds, refuses, switches, and the Overview removes
   await expect(overview.getByRole("button", { name: "Keep", exact: true })).toBeVisible();
   await overview.getByRole("button", { name: "Remove", exact: true }).click();
   const unsent = overview.getByTestId("remove-project-unsent");
-  await expect(unsent).toContainText(/[1-9]\d* records? never reached a Space\. Remove anyway\?/);
+  await expect(unsent).toContainText(/[1-9]\d* records? (is|are) only on this computer\. Remove anyway\?/);
   await expect(tree).toContainText("demo-project");
   await unsent.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(tree).not.toContainText("demo-project");
@@ -293,17 +286,14 @@ test("projects-28: the Overview's records line reads Records with their standing
   page,
   app,
 }) => {
-  // The Overview's records line reads "Records", followed by the Space's
-  // display name and the current standing when available (projects-4,
-  // space-61).
+  // The Overview's records line reads "Records" and the current standing
+  // (projects-4, space-61).
   seedDemoProject(app.projectDir);
   await app.core.command("project.register", { path: app.projectDir });
   await open(page, app);
   await page.getByRole("tab", { name: "Overview" }).click();
   const overview = page.getByTestId("overview-tab");
   const records = overview.getByTestId("overview-records");
-  await expect(records).toHaveText(/^Records\b/, { timeout: 5_000 });
+  await expect(records).toHaveText("Records: On this computer only", { timeout: 5_000 });
   await expect(overview).not.toContainText("-spex");
-  await expect(records).not.toContainText("On this computer only");
-  await expect(records).not.toContainText("Personal");
 });

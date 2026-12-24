@@ -103,7 +103,7 @@ for (const locale of ["en-US", "zh-CN"]) {
       expect(sourceBefore).toEqual({ kind: "path", path: "spex-packages/local/code-fast" });
 
       // Publication is a separate, deliberate step. A registry account
-      // is arranged without signing in to a Space or changing its state.
+      // is arranged without a records repository.
       await selectRegistryCore(app, app.host!.url);
       await signInRegistryCore(app);
       app.registry!.script.setOrgs(app.host!.url, [{ name: "acme", path: "acme", role: "Owner" }]);

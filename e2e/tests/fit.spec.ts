@@ -9,7 +9,7 @@
 // content, no two siblings in a row overlap, every child stays inside
 // its parent, and every control keeps its accessible name; a window
 // made short and tall again re-fits without a reload. Simulated
-// documents cannot measure layout, so this journey and the Space fit
+// documents cannot measure layout, so this journey and the Records fit
 // journey (space-43) are the home of that evidence; the measurement
 // itself lives in ../src/fit.
 

@@ -8,18 +8,17 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeRelease } from "@sublang/spex-core/testing";
-import { HOST_LOGIN, SECOND_HOST_NAME, addPackages, expect, open, packageRow, packageSource, packagesSection, pickPersonalSpace, playbooksSurface, projectTab, signInCore, signInRegistryCore, selectRegistryCore, test } from "../src/harness";
+import { HOST_LOGIN, SECOND_HOST_NAME, addPackages, expect, open, packageRow, packageSource, packagesSection, playbooksSurface, projectTab, signInRegistryCore, selectRegistryCore, test } from "../src/harness";
 
-test.use({ appOptions: { project: true, signedIn: true, host: { registry: true, second: { registry: true } } } });
+test.use({ appOptions: { project: true, host: { registry: true, second: { registry: true } } } });
 
 test("playbook-library-117: install a private known package with explicit requirements and normal access", async ({ page, app }) => {
   test.setTimeout(180_000);
   const [, instance] = app.hosts;
   const [firstRegistry, registry] = app.registries;
-  if (!instance || !firstRegistry || !registry) throw new Error("two instances and registries required");
-  await signInCore(app, instance);
-  const project = await pickPersonalSpace(app, { host: instance });
-  await selectRegistryCore(app, instance.url, project.key);
+  if (!instance || !firstRegistry || !registry) throw new Error("two registries required");
+  const key = app.projectId!;
+  await selectRegistryCore(app, instance.url, key);
   await signInRegistryCore(app, instance);
   const org = "private-notes";
   const name = `${org}/notes`;
@@ -34,9 +33,9 @@ test("playbook-library-117: install a private known package with explicit requir
       format: 3, org: namespace, name: pkg, version, description: "Notes package", license: "MIT",
       main: [`skills/${artifact}`],
     }, { [`skills/${artifact}/SKILL.md`]: skill.replaceAll("note-reader", artifact) });
-    await app.core.command("environment.publish", { repository: project.key, name: `${namespace}/${pkg}` });
+    await app.core.command("environment.publish", { repository: key, name: `${namespace}/${pkg}` });
     await expect.poll(async () => {
-      const state = await app.core.command("environment.get", { repository: project.key });
+      const state = await app.core.command("environment.get", { repository: key });
       return state.busy === null ? `${state.published?.name}@${state.published?.version}` : "busy";
     }).toBe(`${namespace}/${pkg}@${version}`);
   }
@@ -48,8 +47,8 @@ test("playbook-library-117: install a private known package with explicit requir
     format: 3, org: "public", name: "notes", version: "1.0.0", description: "Public notes", license: "MIT",
     main: ["skills/public-reader"],
   }, { "skills/public-reader/SKILL.md": skill.replaceAll("note-reader", "public-reader") });
-  await app.core.command("environment.publish", { repository: project.key, name: "public/notes" });
-  await expect.poll(async () => (await app.core.command("environment.get", { repository: project.key })).published?.name).toBe("public/notes");
+  await app.core.command("environment.publish", { repository: key, name: "public/notes" });
+  await expect.poll(async () => (await app.core.command("environment.get", { repository: key })).published?.name).toBe("public/notes");
   registry.script.setPrivate(org, [instance.url]);
   registry.script.setPrivate(refusedOrg, []);
   registry.script.clearRequests();
@@ -80,14 +79,14 @@ test("playbook-library-117: install a private known package with explicit requir
   const versionField = unlisted.getByTestId("known-package-version");
   await expect(versionField).toHaveValue("");
   await expect(submit).toBeDisabled();
-  const beforeInvalid = (await app.core.command("environment.get", { repository: project.key })).requests;
+  const beforeInvalid = (await app.core.command("environment.get", { repository: key })).requests;
   for (const version of ["*", ">=1.2.3", "1.2"]) {
     await versionField.fill(version);
     await submit.click();
     await expect(submit).toBeEnabled();
     await expect(unlisted.getByTestId("known-package-request-error")).toContainText(/version/i);
   }
-  expect((await app.core.command("environment.get", { repository: project.key })).requests).toEqual(beforeInvalid);
+  expect((await app.core.command("environment.get", { repository: key })).requests).toEqual(beforeInvalid);
   // Each requirement keeps its meaning, the source glyph's tooltip
   // reading it (playbook-library-92).
   for (const [requirement, selected, range] of [["1.2.3", "1.2.3", "1.2.3 exactly"], ["^1.2.3", "1.3.0", "any 1.x"], ["~1.2.3", "1.2.4", "any 1.2.x"]]) {
@@ -104,7 +103,7 @@ test("playbook-library-117: install a private known package with explicit requir
     await expect(packageSource(row, name)).toHaveAttribute("title", `From the registry · ${range}`);
     await expect(row.getByTestId(`env-installed-${name}`)).toHaveText("Installed");
     expect(registry.script.received.filter(({ path }) => path === "/api/v1/search")).toHaveLength(searches);
-    const state = await app.core.command("environment.get", { repository: project.key });
+    const state = await app.core.command("environment.get", { repository: key });
     expect(state.requests[name]).toEqual({ kind: "registry", version: requirement });
   }
   expect(readFileSync(join(app.projectDir, ".agents/skills/note-reader/SKILL.md"), "utf8")).toBe(skill);
@@ -139,7 +138,7 @@ test("playbook-library-117: install a private known package with explicit requir
   await expect(versions).toContainText("1.0.0 and newer 1.x");
   await publicResult.getByTestId("registry-add-public/notes").click();
   await expect(packages.getByTestId("env-installed-public/notes")).toHaveText("Installed");
-  const state = await app.core.command("environment.get", { repository: project.key });
+  const state = await app.core.command("environment.get", { repository: key });
   expect(state.requests["public/notes"]).toEqual({ kind: "registry", version: "^1.0.0" });
 
   // The Playbooks surface holds an Add… of its own for the global
