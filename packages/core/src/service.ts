@@ -579,6 +579,9 @@ export class CoreService {
   /** Every spex repository's environment (DR-104). */
   private readonly environments: EnvironmentManager;
   private readonly skillFolders = new SkillFolderReads();
+  /** The replies to `skills.get` still to be sent: a stop waits for
+   * them before it closes their connections (core-service-172). */
+  private readonly skillReplies = new Set<Promise<void>>();
   /** Set once start finished: environment changes then reload. */
   private started = false;
   private readonly media: ApplicationMedia;
@@ -1597,6 +1600,7 @@ export class CoreService {
       }
       await bound.within(this.authors.stopAll());
       await this.media.close();
+      await bound.within(Promise.all(this.skillReplies));
       for (const client of this.clients) client.socket.close();
       if (this.endpoint && this.upgradeListener) this.endpoint.removeListener("upgrade", this.upgradeListener);
       await bound.within(new Promise<void>((resolveClose) =>
@@ -2298,6 +2302,12 @@ export class CoreService {
     let releaseReply: (() => void) | undefined;
     const replySent = command.type === "space.signin.start" && command.reportCompletion
       ? new Promise<void>((resolve) => { releaseReply = resolve; }) : undefined;
+    let answered: (() => void) | undefined;
+    if (command.type === "skills.get") {
+      const reply = new Promise<void>((resolve) => { answered = resolve; });
+      this.skillReplies.add(reply);
+      void reply.then(() => this.skillReplies.delete(reply));
+    }
     try {
       const result = await this.execute(client, command, replySent);
       this.send(client.socket, {
@@ -2320,6 +2330,7 @@ export class CoreService {
       });
     } finally {
       releaseReply?.();
+      answered?.();
     }
   }
 
@@ -3172,18 +3183,35 @@ export class CoreService {
         return { path: read.path, text: read.text };
       }
       case "skills.get": {
-        const own = this.store.home.own();
         if (command.projectId === undefined) {
-          return { folders: await this.skillFolders.read("user", this.home, () => this.environments.skillPackages(own)) };
+          return { folders: await this.skillFolders.read({ scope: "user", base: this.home }) };
         }
+        // A project whose records are here and whose folder is not has no
+        // skill folders on this device; any other is unknown
+        // (core-service-172).
+        const known = (id: string): boolean => id !== this.store.home.own() && this.store.repository(id) !== undefined;
         const project = this.store.getProject(command.projectId);
         if (!project) {
-          // A project whose records are here and whose folder is not has
-          // no skill folders on this device (core-service-172).
-          if (command.projectId !== own && this.store.repository(command.projectId)) return { folders: [] };
+          if (known(command.projectId)) return { folders: [] };
           throw noProject(command.projectId);
         }
-        return { folders: await this.skillFolders.read("project", project.path, () => this.environments.skillPackages(project.id)) };
+        // The answer is of the pairing it was asked for: looked at again
+        // as the read starts, which may be after another's, and before
+        // the reply, so nothing of a folder let go is given. A project
+        // removed since is unknown, and asking again would not help.
+        const { id: projectId, path } = project;
+        const stillPaired = (): void => {
+          const now = this.store.getProject(projectId);
+          if (now?.path === path) return;
+          if (!now && !known(projectId)) throw noProject(projectId);
+          throw new CoreError("conflict", i18n._({
+            id: "the project's folder changed while its skills were being read; retry",
+            comment: "Refusal: the project was paired with another folder before the list of the skills in its agent folders was done",
+          }));
+        };
+        const folders = await this.skillFolders.read({ scope: "project", base: path, projectId }, stillPaired);
+        stillPaired();
+        return { folders };
       }
       case "specs.read": {
         const project = this.store.getProject(command.projectId);

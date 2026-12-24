@@ -118,7 +118,6 @@ import { i18n } from "./i18n.js";
 import { CredentialChanged, HostError } from "@sublang/spex/git-host";
 import { relayHostError } from "./space-catalog.js";
 import { migrateEnvironments, type MigratedRepository } from "./migrate-environment.js";
-import { leadsWithin } from "./skills.js";
 import { gitEnvironment } from "./storage-git.js";
 import { splitKey } from "./home.js";
 import { canonicalOrigin } from "@sublang/spex/instance";
@@ -2456,34 +2455,6 @@ export class EnvironmentManager {
       return { package: name, version, dir: folder, present };
     }
     return undefined;
-  }
-
-  /** The package providing each skill an environment places, by the
-   * name it is placed under (core-service-172): the entries
-   * `environment.get` names (environments-14), a spec's in the global
-   * environment alone, where it is placed as a skill (environments-8).
-   * Read from `spex.yaml` and `spex.lock` with no use of the
-   * environment, so nothing is resolved or installed, and in a project
-   * only where neither leads out of its working folder. Inputs that are
-   * refused name none. */
-  skillPackages(key: string): ReadonlyMap<string, string> {
-    const packages = new Map<string, string>();
-    const root = this.store.repository(key) ? this.rootOf(key) : null;
-    if (root === null) return packages;
-    const own = this.isOwn(key);
-    const requestsFile = join(root, "spex.yaml");
-    const lockFile = join(root, "spex.lock");
-    if (!own && [requestsFile, lockFile].some((file) => existsSync(file) && !leadsWithin(root, file))) return packages;
-    try {
-      const requests = readRequestsAt(requestsFile)?.requests;
-      const lock = readLockSync(lockFile);
-      for (const [name, { main }] of Object.entries(lock?.packages ?? {})) {
-        for (const { path, exportedName } of publicEntries(name, main, requests?.packages[name]?.alias)) {
-          if (own || path !== "spec") packages.set(exportedName, name);
-        }
-      }
-    } catch { /* environment.get names no package over them either */ }
-    return packages;
   }
 
   /** Settings and inventories can skip an unavailable environment. A

@@ -1,26 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// Skill folder coverage (core-service-173, DR-274): `skills.get` over
-// the protocol from a real core, over a scratch device home and
-// projects whose agent folders hold skills Spex placed beside the
-// person's own, links and files that cannot be read.
+// Skill folder coverage (core-service-173 to core-service-176, DR-274):
+// `skills.get` over the protocol from a real core, over a scratch device
+// home and projects whose agent folders hold skills Spex placed beside
+// the person's own, links and files that cannot be read. What arrives
+// during a read is settled by holding it between two entries.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { makeRelease } from "@sublang/spex/testing";
 import { WebSocket } from "ws";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
-import type { EnvironmentManager } from "./environments.js";
 import type { Command, CommandResults, SkillFolderInfo, SkillInfo } from "./protocol.js";
 import { CoreService } from "./service.js";
+import type { SkillFolderReads } from "./skills.js";
 import { environmentsSettled } from "./testing/environments-settled.js";
 import { scratchDir } from "./testing/scratch.js";
-import { countSkillFiles } from "./testing/skill-files.js";
+import { countSkillFiles, holdSkillReads, openedDuring, type HeldReads } from "./testing/skill-files.js";
 
 const posixTest = process.platform === "win32" ? test.skip : test;
 const OWN = "tester";
@@ -33,6 +34,8 @@ interface Core {
   service: CoreService;
   call<T extends Command["type"]>(type: T, fields: Fields<T>): Promise<{ ok: true; result: CommandResults[T] } | { ok: false; error: { code: string; message: string } }>;
   ok<T extends Command["type"]>(type: T, fields: Fields<T>): Promise<CommandResults[T]>;
+  /** Hold the core's reads of the skill folders between two entries. */
+  hold(): HeldReads;
   stop(): Promise<void>;
 }
 
@@ -59,7 +62,9 @@ async function startCore(dir: string): Promise<Core> {
   const call: Core["call"] = (type, fields) => new Promise((resolve, reject) => {
     const id = `s${(sequence += 1)}`;
     const timer = setTimeout(() => reject(new Error(`timeout on ${type}`)), 60_000);
-    waiting.set(id, (reply) => { clearTimeout(timer); resolve(reply as never); });
+    const ended = (): void => { clearTimeout(timer); reject(new Error(`the connection closed before the reply to ${type}`)); };
+    socket.once("close", ended);
+    waiting.set(id, (reply) => { clearTimeout(timer); socket.off("close", ended); resolve(reply as never); });
     socket.send(JSON.stringify({ type, id, ...fields }));
   });
   return {
@@ -69,6 +74,7 @@ async function startCore(dir: string): Promise<Core> {
       if (!reply.ok) throw new Error(`${type} failed: ${reply.error.code} ${reply.error.message}`);
       return reply.result;
     },
+    hold: () => holdSkillReads((service as unknown as { skillFolders: SkillFolderReads }).skillFolders),
     stop: async () => { socket.close(); await service.stop(); },
   };
 }
@@ -150,11 +156,11 @@ posixTest("core-service-173: skills.get gives the skills in the agents' folders,
     for (const entry of many) write(join(third, ".agents", "skills", entry, "SKILL.md"), skillText(entry, "One of many."));
     await environmentsSettled(core.service);
     // A record of what Spex placed, past the size it is taken at.
-    write(join(third, ".claude", "skills", "claimed", "SKILL.md"), skillText("claimed", "Claimed as placed."));
+    write(join(third, ".claude", "skills", "claimed", "SKILL.md"), skillText("claimed", "Named by the record."));
     write(join(third, ".claude", "skills", "claimed", ".spex-placed"), "Placed by Spex\n");
     write(join(third, ".claude", "skills", ".spex-exports.json"), JSON.stringify({ format: 2, skills: ["claimed"] }).padEnd(65_537));
 
-    const before = [home, first, second, outside].map((path) => entriesOf(path));
+    const before = [home, first, second, third, outside].map((path) => entriesOf(path));
 
     const { folders: user } = await core.ok("skills.get", {});
     assert.deepEqual(user.map(({ scope, path, agents }) => ({ scope, path, agents })), [
@@ -167,19 +173,19 @@ posixTest("core-service-173: skills.get gives the skills in the agents' folders,
     assert.equal(claude.unread, undefined);
     assert.deepEqual(claude.skills.map((skill) => skill.entry), ["broken", "linked", "mine", "twice", "unparsed", "wordy"],
       "[core-service-172] in name order, the entry with no SKILL.md left out");
-    assert.deepEqual(skillAt(claude, "mine"), { entry: "mine", name: "My skill", description: "What I do.", placed: false },
+    assert.deepEqual(skillAt(claude, "mine"), { entry: "mine", name: "My skill", description: "What I do.", standing: "own" },
       "[core-service-172] the person's own skill with its stated name and description");
-    assert.deepEqual(skillAt(claude, "linked"), { entry: "linked", name: "界😀".repeat(128), description: "界😀".repeat(512), placed: false },
+    assert.deepEqual(skillAt(claude, "linked"), { entry: "linked", name: "界😀".repeat(128), description: "界😀".repeat(512), standing: "own" },
       "[core-service-172] the linked skill, its name cut to 256 characters and its description to 1024");
     const { name: twice, unread: twiceUnread } = skillAt(claude, "twice");
     assert.ok(twice?.startsWith("Stated") && twiceUnread === undefined, "[core-service-172] a repeated key is no cause");
-    assert.deepEqual(skillAt(claude, "wordy"), { entry: "wordy", placed: false, unread: "the front matter of SKILL.md is over 16 KiB" },
+    assert.deepEqual(skillAt(claude, "wordy"), { entry: "wordy", standing: "own", unread: "the front matter of SKILL.md is over 16 KiB" },
       "[core-service-172] front matter over its bound by name with the cause");
     const { unread: unparsed, ...unparsedRest } = skillAt(claude, "unparsed");
-    assert.deepEqual(unparsedRest, { entry: "unparsed", placed: false });
+    assert.deepEqual(unparsedRest, { entry: "unparsed", standing: "own" });
     assert.match(unparsed ?? "", /^the front matter of SKILL\.md could not be read: .* at line 2, column \d+$/,
       "[core-service-172] front matter that does not parse is the cause, with its place");
-    assert.deepEqual(skillAt(claude, "broken"), { entry: "broken", placed: false, unread: "the link leads to nothing" },
+    assert.deepEqual(skillAt(claude, "broken"), { entry: "broken", standing: "own", unread: "the link leads to nothing" },
       "[core-service-172] a link to nothing by its name with the cause");
 
     const firstReply = await core.ok("skills.get", { projectId: firstId });
@@ -189,11 +195,11 @@ posixTest("core-service-173: skills.get gives the skills in the agents' folders,
     ], "[core-service-172] each project-level folder once");
     for (const path of PROJECT_FOLDERS) {
       assert.deepEqual(folderAt(firstReply.folders, path).skills, [
-        { entry: "away", placed: false, unread: LEADS_OUT },
-        { entry: "huge", placed: false, unread: "SKILL.md is over 256 KiB" },
-        { entry: "ours", name: "ours", description: `Ours in ${path}.`, placed: false },
-        { entry: "tidy", name: "tidy", description: "Tidy up.", placed: true, package: "acme/tidy" },
-      ], `[core-service-172] ${path}: the placed skill with its package, the person's own as theirs, the link out and the oversized one with their causes`);
+        { entry: "away", standing: "own", unread: LEADS_OUT },
+        { entry: "huge", standing: "own", unread: "SKILL.md is over 256 KiB" },
+        { entry: "ours", name: "ours", description: `Ours in ${path}.`, standing: "own" },
+        { entry: "tidy", name: "tidy", description: "Tidy up.", standing: "managed" },
+      ], `[core-service-172] ${path}: the managed skill, the person's own as theirs, the link out and the oversized one with their causes`);
     }
     assert.doesNotMatch(JSON.stringify(firstReply), /Outside/, "[core-service-172] none of the outside file's words");
 
@@ -203,63 +209,133 @@ posixTest("core-service-173: skills.get gives the skills in the agents' folders,
       { scope: "project", path: ".agents/skills", agents: ["codex", "gemini", "kimi", "opencode"], skills: [] },
     ], "[core-service-172] a folder that a link leads out is not read, and nothing of it is carried");
 
-    // Requests one after another, each sent once the last is answered,
-    // are all answered before a read of many entries is, which a read
-    // that kept the core to itself would not let through. A read asks
-    // for the packages as it starts and lists its first folder at once,
-    // so a skill added there afterwards is in no reply but a later
-    // read's.
-    const environments = (core.service as unknown as { environments: EnvironmentManager }).environments;
-    const skillPackages = environments.skillPackages.bind(environments);
-    let reads = 0;
-    let begun = (): void => {};
-    const reading = new Promise<void>((resolve) => { begun = resolve; });
-    environments.skillPackages = (key) => { reads += 1; begun(); return skillPackages(key); };
+    // A read held between two entries has listed the first folder, so a
+    // skill added there now is in no reply but a later read's. What is
+    // sent on one connection arrives in order, so once the three other
+    // requests are answered both requests before them have arrived.
+    const held = core.hold();
     const answered: string[] = [];
     const heard = <T>(name: string, reply: Promise<T>): Promise<T> => reply.then((result) => { answered.push(name); return result; });
     const asked = heard("skills", core.ok("skills.get", { projectId: thirdId }));
-    await reading;
+    await held.reached();
     write(join(third, ".claude", "skills", "late", "SKILL.md"), skillText("late", "Added during the read."));
-    const [one, later, latest] = await Promise.all([
-      asked,
-      heard("skills", core.ok("skills.get", { projectId: thirdId })),
-      heard("skills", core.ok("skills.get", { projectId: thirdId })),
-      (async () => { for (const name of ["first", "second", "third"]) await heard(name, core.ok("project.list", {})); })(),
-    ]);
-    assert.deepEqual(answered, ["first", "second", "third", "skills", "skills", "skills"], "[core-service-172] other requests are answered while the entries are read");
-    assert.equal(reads, 2, "[core-service-172] requests that arrive during a read share one further read");
+    const further = [1, 2].map(() => heard("skills", core.ok("skills.get", { projectId: thirdId })));
+    for (const name of ["first", "second", "third"]) await heard(name, core.ok("project.list", {}));
+    assert.deepEqual(answered, ["first", "second", "third"], "[core-service-172] other requests are answered between two entries of a read");
+    held.release();
+    const one = await asked;
+    const [later, latest] = await Promise.all(further);
     assert.deepEqual(folderAt(one.folders, ".agents/skills").skills.map((skill) => skill.entry), many);
-    const claimed = { entry: "claimed", name: "claimed", description: "Claimed as placed.", placed: false };
+    const claimed = {
+      entry: "claimed", name: "claimed", description: "Named by the record.", standing: "unestablished",
+      unestablished: "the record of what Spex placed in this folder: .spex-exports.json is over 64 KiB",
+    };
     assert.deepEqual(folderAt(one.folders, ".claude/skills").skills, [claimed],
-      "[core-service-172] a record of what Spex placed over its bound establishes no placement");
-    assert.deepEqual(folderAt(later.folders, ".claude/skills").skills, [claimed, { entry: "late", name: "late", description: "Added during the read.", placed: false }],
-      "[core-service-172] no reply is older than its request");
+      "[core-service-172] under a record over its bound, whose the skill is is not established");
+    const late = { entry: "late", name: "late", description: "Added during the read.", standing: claimed.standing, unestablished: claimed.unestablished };
+    assert.deepEqual(folderAt(later!.folders, ".claude/skills").skills, [claimed, late], "[core-service-172] no reply is older than its request");
     assert.deepEqual(latest, later);
 
     const unknown = await core.call("skills.get", { projectId: `${OWN}/nowhere-spex` });
     assert.ok(!unknown.ok && unknown.error.code === "not_found", `[core-service-172] an unknown project is refused: ${JSON.stringify(unknown)}`);
 
-    assert.deepEqual([home, first, second, outside].map((path) => entriesOf(path)), before,
-      "[core-service-172] every file stands byte for byte");
-
     // The working folder gone from this device, the project still known.
     renameSync(second, join(dir, "second-gone"));
     assert.deepEqual(await core.ok("skills.get", { projectId: secondId }), { folders: [] },
       "[core-service-172] a project whose working folder is gone has no folder here");
-    assert.deepEqual([home, first, join(dir, "second-gone"), outside].map((path) => entriesOf(path)), before,
-      "[core-service-172] nor does that request write");
-
     // Its records still here, and no working folder paired with them.
     const pairs = join(dir, "state", "home.yaml");
     write(pairs, stringifyYaml({ ...parseYaml(readFileSync(pairs, "utf8")), folders: [] }));
     assert.deepEqual(await core.ok("skills.get", { projectId: secondId }), { folders: [] },
       "[core-service-172] a project that this device pairs with no working folder has no folder here");
+
+    // What the test itself added, and nothing else.
+    rmSync(join(third, ".claude", "skills", "late"), { recursive: true });
+    assert.deepEqual([home, first, join(dir, "second-gone"), third, outside].map((path) => entriesOf(path)), before,
+      "[core-service-172] every file stands byte for byte after the last request");
   } finally {
     await core.stop();
   }
 });
 
-test("core-service-172: a user-level skill the global environment placed carries its package under the name it was placed by, a spec's included", { timeout: 120_000 }, async () => {
+test("core-service-174: a read under way and one waiting are refused once their project is paired with another folder or removed", { timeout: 120_000 }, async (t) => {
+  const dir = scratchDir("spex-skills-pairing-");
+  const core = await startCore(dir);
+  try {
+    const [a, b] = ["a", "b"].map((name) => {
+      const folder = gitFolder(join(dir, name));
+      write(join(folder, ".claude", "skills", `in-${name}`, "SKILL.md"), skillText(name, `Of ${name}.`));
+      return folder;
+    }) as [string, string];
+    const { id: projectId } = await core.ok("project.register", { path: a });
+    const entries = async (): Promise<string[]> => folderAt((await core.ok("skills.get", { projectId })).folders, ".claude/skills").skills.map((skill) => skill.entry);
+    const opened = countSkillFiles(t);
+    /** What a read held between two entries and one waiting on it bring,
+     * once the pairing has changed under both. */
+    const across = async (change: () => Promise<unknown>): Promise<unknown[]> => {
+      const held = core.hold();
+      const active = core.call("skills.get", { projectId });
+      await held.reached();
+      const queued = core.call("skills.get", { projectId });
+      await change();
+      held.release();
+      return Promise.all([active, queued]);
+    };
+    const conflict = { code: "conflict", message: "the project's folder changed while its skills were being read; retry" };
+    const unknown = { code: "not_found", message: `no project ${projectId}` };
+    const isRefused = (replies: unknown[], error: object, what: string): void => {
+      for (const reply of replies as { ok: boolean; error?: object }[]) assert.deepEqual([reply.ok, reply.error], [false, error], `[core-service-172] ${what}`);
+    };
+
+    const before = opened();
+    isRefused(await across(() => core.ok("project.rebind", { projectId, path: b })), conflict, "paired with another folder");
+    assert.equal(opened() - before, 1, "[core-service-172] the waiting read of the earlier folder never started");
+    assert.deepEqual(await entries(), ["in-b"], "[core-service-172] a request after it reads the folder now paired");
+
+    // Asked as the earlier pairing stood, and in between for the new one.
+    let meanwhile: Promise<string[]> | undefined;
+    isRefused(await across(async () => {
+      await core.ok("project.rebind", { projectId, path: a });
+      meanwhile = entries();
+      await core.ok("project.list", {});
+    }), conflict, "paired back");
+    assert.deepEqual(await meanwhile, ["in-a"]);
+
+    const last = opened();
+    isRefused(await across(() => core.ok("project.remove", { projectId, confirm: true })), unknown, "removed");
+    assert.equal(opened() - last, 1, "[core-service-172] nor does the waiting read of a project removed");
+    const gone = await core.call("skills.get", { projectId });
+    assert.deepEqual(gone.ok ? gone : gone.error, unknown);
+  } finally {
+    await core.stop();
+  }
+});
+
+test("core-service-175: a core that stops ends a read of the skill folders under way, its refusals sent before the connection closes", { timeout: 120_000 }, async (t) => {
+  const dir = scratchDir("spex-skills-stop-");
+  for (let index = 0; index < 5; index += 1) write(join(dir, "home", ".agents", "skills", `s${index}`, "SKILL.md"), skillText("s", "One of many."));
+  const core = await startCore(dir);
+  const opened = countSkillFiles(t);
+  const held = core.hold();
+  const active = core.call("skills.get", {});
+  await held.reached();
+  const queued = core.call("skills.get", {});
+  await core.ok("project.list", {});
+  // The reads go on only once the stop has nothing else to wait for
+  // before it closes the connections.
+  const { media } = core.service as unknown as { media: { close(): Promise<void> } };
+  const close = media.close.bind(media);
+  media.close = async () => { await close(); setImmediate(() => held.release()); };
+  const stopped = core.service.stop();
+  // A reply the connection closed before would reject here.
+  for (const reply of await Promise.all([active, queued])) {
+    assert.deepEqual(reply.ok ? reply : reply.error, { code: "busy", message: "The core is stopping." }, "[core-service-172]");
+  }
+  await stopped;
+  assert.equal(opened(), 0, "[core-service-172] no entry is read once the core stops");
+});
+
+test("core-service-176: the skills the global environment placed are managed by Spex, and a project's read opens nothing outside its working folder, the global records repository's own included", { timeout: 120_000 }, async () => {
   const dir = scratchDir("spex-skills-global-");
   // Claude has been used here, so global skills are placed for it.
   mkdirSync(join(dir, "home", ".claude"), { recursive: true });
@@ -269,35 +345,44 @@ test("core-service-172: a user-level skill the global environment placed carries
       "skills/lint/SKILL.md": skillText("lint", "Lint the code.") });
   const core = await startCore(dir);
   try {
-    await core.ok("environment.request", { repository: `${OWN}/${OWN}-spex`, name: "acme/kit", request: { kind: "path", path: "tools/kit" }, wait: true });
-    const claude = folderAt((await core.ok("skills.get", {})).folders, "~/.claude/skills");
-    assert.deepEqual(claude.skills.map(({ entry, placed, package: from }) => ({ entry, placed, from })), [
-      { entry: "acme-kit", placed: true, from: "acme/kit" },
-      { entry: "lint", placed: true, from: "acme/kit" },
-    ]);
+    const own = `${OWN}/${OWN}-spex`;
+    await core.ok("environment.request", { repository: own, name: "acme/kit", request: { kind: "path", path: "tools/kit" }, wait: true });
+    assert.deepEqual(folderAt((await core.ok("skills.get", {})).folders, "~/.claude/skills").skills.map(({ entry, standing }) => [entry, standing]),
+      [["acme-kit", "managed"], ["lint", "managed"]], "[core-service-172] a skill generated for a spec included");
+
+    // Its environment lies in the clone, outside this working folder. A
+    // second project has one of its own, in its working folder.
+    const working = gitFolder(join(dir, "working"));
+    await core.ok("project.rebind", { projectId: own, path: working });
+    const project = gitFolder(join(dir, "project"));
+    const { id: projectId } = await core.ok("project.register", { path: project });
+    await makeRelease(join(project, "tools", "tidy"), { format: 3, org: "acme", name: "tidy", version: "0.1.0", main: ["skills/tidy"] },
+      { "skills/tidy/SKILL.md": skillText("tidy", "Tidy up.") });
+    await core.ok("environment.request", { repository: projectId, name: "acme/tidy", request: { kind: "path", path: "tools/tidy" }, wait: true });
+    await environmentsSettled(core.service);
+    // What the core opens to learn its projects and their folders.
+    const known = await openedDuring(() => core.ok("project.list", {}));
+    for (const [asked, folder, placed] of [[own, working, ["acme-kit", "lint"]], [projectId, project, ["tidy"]]] as const) {
+      const within = realpathSync.native(folder);
+      let folders: SkillFolderInfo[] = [];
+      const opened = await openedDuring(async () => { folders = (await core.ok("skills.get", { projectId: asked })).folders; });
+      assert.deepEqual(folderAt(folders, ".claude/skills").skills.map(({ entry, standing }) => [entry, standing]), placed.map((entry) => [entry, "managed"]));
+      for (const entry of placed) assert.ok(opened.includes(join(within, ".claude", "skills", entry, "SKILL.md")), JSON.stringify(opened));
+      assert.deepEqual(opened.filter((path) => !path.startsWith(within) && !known.includes(path)), [],
+        "[core-service-172] nothing outside the working folder is opened");
+      assert.deepEqual(opened.filter((path) => /spex\.(?:yaml|lock)$/.test(path)), [], "[core-service-172] nor what the environment asks for or locks");
+    }
+
+    // The global records repository let go of its folder during a read is
+    // no project any more, its records standing.
+    const held = core.hold();
+    const active = core.call("skills.get", { projectId: own });
+    await held.reached();
+    await core.ok("project.remove", { projectId: own, confirm: true });
+    held.release();
+    const reply = await active;
+    assert.deepEqual(reply.ok ? reply : reply.error, { code: "not_found", message: `no project ${own}` }, "[core-service-172]");
   } finally {
     await core.stop();
   }
-});
-
-test("a core that stops ends a read of the skill folders under way, refusing its request", { timeout: 120_000 }, async (t) => {
-  const dir = scratchDir("spex-skills-stop-");
-  const entries = 400;
-  for (let index = 0; index < entries; index += 1) write(join(dir, "home", ".agents", "skills", `s${index}`, "SKILL.md"), skillText("s", "One of many."));
-  const core = await startCore(dir);
-  const environments = (core.service as unknown as { environments: EnvironmentManager }).environments;
-  const skillPackages = environments.skillPackages.bind(environments);
-  const reading = new Promise<void>((resolve) => {
-    environments.skillPackages = (key) => { resolve(); return skillPackages(key); };
-  });
-  const opened = countSkillFiles(t);
-  const asked = core.call("skills.get", {});
-  await reading;
-  await new Promise((resolve) => setImmediate(resolve));
-  const stopped = core.service.stop();
-  // A read that went on would hold its reply past the end of the stop.
-  const reply = await Promise.race([asked, stopped.then(() => new Promise((resolve) => setImmediate(resolve))).then(() => undefined)]);
-  await stopped;
-  assert.ok(opened() <= 2, `${opened()} of ${entries} entries read`);
-  assert.deepEqual(reply && !reply.ok ? reply.error : reply, { code: "busy", message: "The core is stopping." });
 });

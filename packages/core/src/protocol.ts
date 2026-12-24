@@ -1747,8 +1747,9 @@ export interface CommandResults {
   /** A guard's file, read-only, as written, with its path from the
    * project's root (spec-view-75, DR-261). */
   "guards.read": { path: string; text: string };
-  /** The skills in the agents' folders, read on the request or by the
-   * read of them already under way (core-service-172, DR-274). */
+  /** The skills in the agents' folders, by a read begun no earlier than
+   * the request: its own, or the one that follows the read under way as
+   * it arrived (core-service-172, DR-274). */
   "skills.get": SkillInventory;
   "intent.queue": IntentInfo;
   "intent.edit": IntentInfo;
@@ -2207,6 +2208,11 @@ export interface SkillFolderInfo {
   unread?: string;
 }
 
+/** Whose a skill is: managed by Spex, which may replace or remove it;
+ * the person's own; or not established, the folder's record of what Spex
+ * placed not telling. */
+export type SkillStanding = "managed" | "own" | "unestablished";
+
 export interface SkillInfo {
   /** The entry's name in the folder. */
   entry: string;
@@ -2215,11 +2221,10 @@ export interface SkillInfo {
    * description to 1024. */
   name?: string;
   description?: string;
-  /** Whether Spex placed it there; the person's own otherwise. */
-  placed: boolean;
-  /** The package that provides a placed skill, `<org>/<pkg>`, where the
-   * environment names it. */
-  package?: string;
+  standing: SkillStanding;
+  /** Why the standing is not established, phrased for the reader; with
+   * that standing alone. */
+  unestablished?: string;
   /** Why the entry was not read, phrased for the reader; it then states
    * no name or description. */
   unread?: string;

@@ -163,12 +163,12 @@ msgstr "{file} changed meanwhile; retry"
 msgid "{file} changed on disk since it was read"
 msgstr "{file} changed on disk since it was read"
 
-#. Why a skill was not read: a folder, a pipe or a device stands where its file belongs; {file} is SKILL.md
+#. Why a skill was not read: a folder, a pipe or a device stands where its file belongs; {file} is a file's name, as SKILL.md
 #: src/skills.ts
 msgid "{file} is not a regular file"
 msgstr "{file} is not a regular file"
 
-#. Why a skill was not read: its file is too large; {file} is SKILL.md, KiB the binary kilobyte
+#. Why a skill was not read: its file is too large; {file} is a file's name, as SKILL.md, KiB the binary kilobyte
 #: src/skills.ts
 msgid "{file} is over {limit} KiB"
 msgstr "{file} is over {limit} KiB"
@@ -1733,6 +1733,16 @@ msgstr "Issues and PRs come from GitHub · Code: {host}"
 msgid "Issues and PRs come from GitHub · Code: {space}"
 msgstr "Issues and PRs come from GitHub · Code: {space}"
 
+#. Follows 'the record of what Spex placed in this folder:': the record was written meanwhile, as by an installation
+#: src/skills.ts
+msgid "it changed while it was read"
+msgstr "it changed while it was read"
+
+#. Follows 'the record of what Spex placed in this folder:': the record is damaged, or names something outside the skill folder
+#: src/skills.ts
+msgid "it is damaged, or names something outside this folder"
+msgstr "it is damaged, or names something outside this folder"
+
 #. Guidance for a records step waiting at a Space. The core tries the step again at the next sync.
 #: src/space.ts
 msgid "It is asked again at the next sync."
@@ -2907,10 +2917,20 @@ msgstr "the path must be relative to these records"
 msgid "The playbooks this conversation started with were replaced: {playbooks}. Start a new conversation; this one stays readable."
 msgstr "The playbooks this conversation started with were replaced: {playbooks}. Start a new conversation; this one stays readable."
 
+#. Refusal: the project was paired with another folder before the list of the skills in its agent folders was done
+#: src/service.ts
+msgid "the project's folder changed while its skills were being read; retry"
+msgstr "the project's folder changed while its skills were being read; retry"
+
 #. Refusal: an older record has no run identity for a safe ending
 #: src/service.ts
 msgid "The record does not identify the waiting run, so this intent stays open."
 msgstr "The record does not identify the waiting run, so this intent stays open."
+
+#. Why it is not established whether Spex manages a skill: the file in which Spex notes what it placed in that skill folder could not be taken; {cause} says why, as .spex-exports.json is over 64 KiB
+#: src/skills.ts
+msgid "the record of what Spex placed in this folder: {cause}"
+msgstr "the record of what Spex placed in this folder: {cause}"
 
 #. Guidance after Open here downloaded a project's records but not its code; Choose folder… is the row's control that pairs the records with a folder holding the code
 #: src/space.ts
