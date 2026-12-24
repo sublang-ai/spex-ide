@@ -126,7 +126,7 @@ test("space-37: connecting names one records repository, its address kept once, 
   assert.deepEqual([state.repository?.url, state.repository?.check.phase, typeof state.repository?.checkedAt], [bare, "idle", "number"]);
   assert.equal(repositoryOf(state, key).branch, null, "the project stays on this computer");
   await home.client.expectError("records.sync", { repository: key }, "invalid_request");
-  for (const [url, pattern] of [["  ", /malformed/], ["git@example.com:a b.git", /malformed/], ["--upload-pack=x@example.com:x.git", /malformed/], ["https://user:secret@example.com/x.git", /credential/], ["http://example.com/x.git", /^http:\/\/ sends your records unprotected/]] as const) {
+  for (const [url, pattern] of [["  ", /malformed/], ["git@example.com:a b.git", /malformed/], ["--upload-pack=x@example.com:x.git", /malformed/], ["records.git", /^The address is malformed: use https:\/\/, ssh:\/\/, git@host:path or an absolute local path$/], ["https://user:secret@example.com/x.git", /credential/], ["http://example.com/x.git", /^http:\/\/ sends your records unprotected/]] as const) {
     await home.client.expectError("records.connect", { url }, "invalid_request", pattern);
     assert.deepEqual(named(global), [`remote.records.url=${bare}`], `unchanged after ${JSON.stringify(url)}`);
   }

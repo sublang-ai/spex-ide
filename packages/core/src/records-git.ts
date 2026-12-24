@@ -198,8 +198,9 @@ export function displayRemote(url: string): string {
 }
 
 /** Validate a remote URL per space-5: the accepted forms, no
- * whitespace or control characters, and never an embedded credential. */
-export function validateRemoteUrl(url: string): { ok: true } | { ok: false; reason: string } {
+ * whitespace or control characters, and never an embedded credential.
+ * `records` words the forms a records repository may take (DR-275). */
+export function validateRemoteUrl(url: string, records = false): { ok: true } | { ok: false; reason: string } {
   if (url.length === 0 || /\s/.test(url) || /[\x00-\x1f\x7f]/.test(url)) {
     return { ok: false, reason: i18n._({
       id: "The remote URL is malformed: it must be one word with no spaces or control characters.",
@@ -219,6 +220,12 @@ export function validateRemoteUrl(url: string): { ok: true } | { ok: false; reas
     }) };
   }
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(url) && !/^[^-@/:\s][^@/:\s]*@[^/:\s]+:/.test(url) && !url.startsWith("/")) {
+    if (records) {
+      return { ok: false, reason: i18n._({
+        id: "The address is malformed: use https://, ssh://, git@host:path or an absolute local path",
+        comment: "Refusal of a records repository's address of no accepted form; the forms themselves stay as they are",
+      }) };
+    }
     return { ok: false, reason: i18n._({
       id: "The remote URL is malformed: use ssh://, git@host:path, https://, http:// or an absolute local path.",
       comment: "Refusal of a remote URL of no accepted form; the forms themselves stay as they are",

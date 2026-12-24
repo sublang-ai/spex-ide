@@ -45,7 +45,7 @@ const REPAIR_PREF = "space:repair:";
 /** A records repository's URL the core accepts (space-5): any form Git
  * reaches with the computer's own access, but plain HTTP. */
 function requireRecordsUrl(url: string): void {
-  const checked = validateRemoteUrl(url);
+  const checked = validateRemoteUrl(url, true);
   if (!checked.ok) throw new CoreError("invalid_request", checked.reason);
   if (/^http:\/\//i.test(url)) {
     throw new CoreError("invalid_request", i18n._({
