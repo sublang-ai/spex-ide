@@ -124,6 +124,8 @@ export interface RecordsOwner {
   storageDiagnostics(): StorageDiagnostic[];
   /** The other project here that syncs with `branch`, by its name. */
   syncedBy(branch: string, except: string): string | undefined;
+  /** Whether the records repository is where this project's code is. */
+  holdsCodeOf(project: string): boolean;
   /** A clone just saw or put the branch at `tip`, or saw it held no more. */
   branchSeen(branch: string, tip: string | null): void;
   publish(): Promise<void>;
@@ -143,6 +145,14 @@ function branchFor(name: string): string | null {
 const initializeFirst = (): string => i18n._({
   id: "These records are not a Git repository — Refresh, then Retry",
   comment: "Refusal: the folder holding the project's records holds no Git repository of its own, or it was removed meanwhile; Refresh is the Records surface's control",
+});
+
+/** The refusal of a project whose code the connected records repository
+ * holds (space-144). */
+export const codeInRecords = (name: string): string => i18n._({
+  id: "Your records repository holds the code of {name} — connect another one for your records alone",
+  values: { name },
+  comment: "Refusal of a project whose code is in the repository connected for records; {name} is the project",
 });
 
 export const retryGuidance = (): string => i18n._({
@@ -1318,6 +1328,12 @@ export class RepositorySync {
       comment: "Guidance where the sync rules file could not be refreshed",
     })); }
     await this.refreshCodeRemote();
+    if (this.owner.holdsCodeOf(this.key)) {
+      throw stop(codeInRecords(projectNameOf(this.key)), i18n._({
+        id: "Nothing was sent. Choose Change… and name another repository, then Sync",
+        comment: "Guidance where a project's code turned out to be in the records repository; Change… and Sync are controls of the Records surface",
+      }));
+    }
     this.tooLarge = await this.stage();
     // A session in an earlier storage format leaves Git, its files where
     // they are: ignored as if absent (storage-17, DR-254).

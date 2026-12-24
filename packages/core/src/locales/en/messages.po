@@ -1838,6 +1838,11 @@ msgstr "Nothing was saved. Fix or remove the file, then sync again."
 msgid "Nothing was saved. Fix the sync rules file, then sync again."
 msgstr "Nothing was saved. Fix the sync rules file, then sync again."
 
+#. Guidance where a project's code turned out to be in the records repository; Change… and Sync are controls of the Records surface
+#: src/records-sync.ts
+msgid "Nothing was sent. Choose Change… and name another repository, then Sync"
+msgstr "Nothing was sent. Choose Change… and name another repository, then Sync"
+
 #. Refusal: the project's records sit on another Git branch; spex is the branch's own name
 #: src/records-sync.ts
 msgid "On {branch}; check out spex in a terminal"
@@ -3033,6 +3038,11 @@ msgstr "Your merge is saved on this computer — Retry to send it"
 #: src/environments.ts
 msgid "Your orgs at {registry} could not be read — check the connection, then Retry"
 msgstr "Your orgs at {registry} could not be read — check the connection, then Retry"
+
+#. Refusal of a project whose code is in the repository connected for records; {name} is the project
+#: src/records-sync.ts
+msgid "Your records repository holds the code of {name} — connect another one for your records alone"
+msgstr "Your records repository holds the code of {name} — connect another one for your records alone"
 
 #. Guidance under a send refused for a file's size: nothing here is lost
 #: src/records-git.ts

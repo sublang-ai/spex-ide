@@ -2419,6 +2419,7 @@ export class CoreService {
         // The folder pairs with a spex repository of its own under the
         // personal records folder (storage-6).
         const pairedAlready = this.store.home.keyForFolder(resolve(path)) !== undefined;
+        if (!pairedAlready) this.records.refuseCodeFolder(path, basename(path));
         const registered = this.store.registerProject(path, basename(path), Date.now());
         // A folder newly paired: its environment — the one it holds, or
         // the one the store just wrote at its root — installs and exports
@@ -2445,6 +2446,7 @@ export class CoreService {
             comment: "Refusal: a turn is running in the project being rebound",
           }));
         }
+        this.records.refuseCodeFolder(path, projectNameOf(command.projectId));
         const project = this.store.rebindProject({ id: command.projectId, path,
           ...(command.aliases ? { aliases: command.aliases } : {}) });
         // The folder now paired is exported into, its state broadcast

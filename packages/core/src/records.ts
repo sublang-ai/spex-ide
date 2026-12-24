@@ -8,7 +8,7 @@
 // Git access reaches it, and nothing here stores a credential.
 
 import { existsSync, readdirSync, renameSync, statSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 
 import type { StorageDiagnostic } from "./app-storage.js";
 import { projectNameOf } from "./home.js";
@@ -16,7 +16,7 @@ import { i18n } from "./i18n.js";
 import type { RecordsChoice, RecordsConnectReason, RecordsConnectResult, RecordsEntry, RecordsReadResult, RecordsState } from "./protocol.js";
 import { classifyTransportFailure, displayRemote, failureSummary, gitCommand, publicAddress, readsAnonymously, RecordsGit, repositoryIdentity, validateRemoteUrl, type GitFailure } from "./records-git.js";
 import { discardStages, ProjectOpening } from "./records-open.js";
-import { connectFirst, PROJECT_BRANCHES, RepositorySync, type RecordsHost, type RecordsOwner } from "./records-sync.js";
+import { codeInRecords, connectFirst, PROJECT_BRANCHES, RepositorySync, type RecordsHost, type RecordsOwner } from "./records-sync.js";
 import { CoreError } from "./session.js";
 import { SPEX_BRANCH } from "./storage-git.js";
 
@@ -185,15 +185,31 @@ export class RecordsManager implements RecordsOwner {
     return { status: "connected" };
   }
 
-  /** Records and a project's code never share a repository: compared
-   * however each address spells it. */
-  private refuseCodeRepository(url: string): void {
+  /** Whether `url` is where a project's code is, however each address
+   * spells it: what its records name, its folder, or a remote of that. */
+  private isCodeOf(url: string, folder: string | undefined, named?: string | null): boolean {
     const asked = repositoryIdentity(url);
+    return [named, folder, ...(folder ? remotesOf(folder, this.host.env) : [])]
+      .some((address) => address && repositoryIdentity(address) === asked);
+  }
+
+  holdsCodeOf(key: string): boolean {
+    const url = this.url();
+    return url !== null && this.isCodeOf(url, this.host.store.home.folderOf(key)?.path, this.machine(key).project()?.remote);
+  }
+
+  /** Refuse to take a folder into a project while the connected records
+   * repository is where its code is (space-144). */
+  refuseCodeFolder(folder: string, name: string): void {
+    const url = this.url();
+    if (url !== null && this.isCodeOf(url, folder)) throw new CoreError("invalid_request", codeInRecords(name));
+  }
+
+  /** Records and a project's code never share a repository. */
+  private refuseCodeRepository(url: string): void {
     for (const machine of this.all().filter((entry) => !entry.own)) {
       const key = machine.key;
-      const folder = this.host.store.home.folderOf(key)?.path;
-      const addresses = [machine.project()?.remote, folder, ...(folder ? remotesOf(folder, this.host.env) : [])];
-      if (!addresses.some((address) => address && repositoryIdentity(address) === asked)) continue;
+      if (!this.isCodeOf(url, this.host.store.home.folderOf(key)?.path, machine.project()?.remote)) continue;
       throw new CoreError("invalid_request", i18n._({
         id: "This repository holds the code of {name} — create one for your records alone",
         values: { name: projectNameOf(key) },
@@ -589,6 +605,7 @@ export class RecordsManager implements RecordsOwner {
         comment: "Refusal: the folder chosen for an opened project belongs to another project; {path} is the folder, {name} that project",
       }));
     }
+    this.refuseCodeFolder(folder, basename(folder));
     if (!existsSync(folder) || await this.host.isWorkTreeRoot(folder)) return;
     if (statSync(folder).isDirectory() && readdirSync(folder).length === 0) return;
     throw new CoreError("invalid_request", i18n._({

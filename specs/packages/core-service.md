@@ -313,6 +313,7 @@ When a rescan replaces an indexed session's history, the core shall publish `ses
 When a client sends `project.rebind` with `projectId`, local `path`, optional recorded `aliases` and optional Git `revision`, the core shall apply the existing-identity binding rules [[storage-6](storage.md#storage-6)] after verifying that the path is a repository root and the project has no live session — no turn in flight ([DR-051](../decisions/051-runtime-held-for-a-turn.md)):
 
 - an invalid folder refusal names the exact candidate and explains that an existing Git project folder is required and none is created;
+- a folder whose code the connected records repository holds is refused naming the project, the pair unchanged [[space-144](space.md#space-144)];
 - after pairing, the serialized session rescan publishes that repository's sessions [[core-service-60](#core-service-60)], an earlier-format session staying ignored with its source files [[storage-12](storage.md#storage-12)] ([DR-194](../decisions/194-saved-work-is-a-choice-not-setup-debt.md), [DR-254](../decisions/254-sessions-are-a-manifest-and-a-replay-log.md)).
 
 #### core-service-86

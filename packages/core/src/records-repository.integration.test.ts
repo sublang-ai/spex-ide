@@ -183,6 +183,39 @@ test("space-156: a project's code repository is refused for records, however its
   assert.equal((await home.client.expectOk("records.get", {})).repository, null, "nothing is connected");
 });
 
+test("space-156: a project whose code is in the connected records repository is refused when it is added or given that folder, and before any sync of it", async (t) => {
+  const { bare, folder } = codeProject("app");
+  const home = await startHome("code-later", { project: false });
+  t.after(() => home.stop());
+  // Connected first: no project is here to refuse it.
+  await connect(home, bare);
+  const refusal = (name: string): RegExp => new RegExp(`^Your records repository holds the code of ${name} — connect another one for your records alone$`);
+  await home.client.expectError("project.register", { path: folder }, "invalid_request", refusal("app"));
+  assert.deepEqual(await home.client.expectOk("project.list", {}), []);
+  // A project of other code is not given this folder either.
+  const elsewhere = gitFolder("elsewhere");
+  const { key } = await addFolder(home, elsewhere);
+  await runTurn(home, key, "Kept private");
+  await home.client.expectError("project.rebind", { projectId: key, path: folder }, "invalid_request", refusal("elsewhere"));
+  assert.equal((await home.client.repository(key)).folder, elsewhere);
+  // Its code moved there since, under any name: no sync sends a word,
+  // the first or, once it synced, a later one.
+  const first = { branch: { name: projectBranch(key), existing: false } };
+  git(elsewhere, "remote", "add", "work", `file://${bare}/`);
+  const stopped = await home.client.sync(key, first);
+  assert.ok(stopped.sync.phase === "stopped" && stopped.sync.step === "save" && stopped.sync.cause === "validation" && !stopped.sync.retry, JSON.stringify(stopped.sync));
+  assert.match(stopped.sync.message, refusal("elsewhere"));
+  assert.equal(stopped.sync.guidance, "Nothing was sent. Choose Change… and name another repository, then Sync");
+  assert.deepEqual(headsOf(bare), ["spex"]);
+  git(elsewhere, "remote", "remove", "work");
+  assert.equal((await home.client.sync(key, first)).sync.phase, "done");
+  const tip = git(bare, "rev-parse", projectBranch(key));
+  git(elsewhere, "remote", "add", "origin", bare);
+  await runTurn(home, key, "Kept private too");
+  assert.equal((await home.client.sync(key)).sync.phase, "stopped");
+  assert.equal(git(bare, "rev-parse", projectBranch(key)), tip);
+});
+
 test("space-156: a repository strangers can read is refused, read with nothing of the reader's; one they cannot is connected with not a word of it", async (t) => {
   const bare = bareRepo();
   const root = dirname(bare);

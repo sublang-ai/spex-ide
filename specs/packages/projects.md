@@ -20,6 +20,7 @@ When the user confirms a directory in the project palette, the palette shall res
 - The top level of a git work tree: the palette pairs the directory with a spex repository [[storage-6](storage.md#storage-6)] locally, the environment the directory holds at its root installed, or one written there [[storage-6](storage.md#storage-6)], and makes it the workspace's current project.
 - Inside a work tree below its top level: the palette registers nothing and directs the user to add the work tree's top-level folder by its path.
 - Git reports no repository: the palette registers nothing and points at the Create action [[projects-22](#projects-22)], which initializes the repository on the same path.
+- The connected records repository holds the directory's code: the palette registers nothing and shows the core's refusal [[space-144](space.md#space-144)].
 - Git cannot inspect the directory or the directory belongs to Git metadata without a work tree: the palette registers nothing, directs the user to select a work tree's top-level folder, and shows Git's diagnostic when available, carried in the refusal's `output` detail.
 
 #### projects-2

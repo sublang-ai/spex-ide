@@ -1838,6 +1838,11 @@ msgstr "未保存任何内容。请修复或移除该文件，然后重新同步
 msgid "Nothing was saved. Fix the sync rules file, then sync again."
 msgstr "未保存任何内容。请修复同步规则文件，然后重新同步。"
 
+#. Guidance where a project's code turned out to be in the records repository; Change… and Sync are controls of the Records surface
+#: src/records-sync.ts
+msgid "Nothing was sent. Choose Change… and name another repository, then Sync"
+msgstr "没有发送任何内容。请选择“更换…”并填写另一个仓库，然后同步"
+
 #. Refusal: the project's records sit on another Git branch; spex is the branch's own name
 #: src/records-sync.ts
 msgid "On {branch}; check out spex in a terminal"
@@ -3033,6 +3038,11 @@ msgstr "你的合并已保存在本机 — 重试以发送"
 #: src/environments.ts
 msgid "Your orgs at {registry} could not be read — check the connection, then Retry"
 msgstr "无法读取你在 {registry} 上的 org — 请检查网络连接，然后重试"
+
+#. Refusal of a project whose code is in the repository connected for records; {name} is the project
+#: src/records-sync.ts
+msgid "Your records repository holds the code of {name} — connect another one for your records alone"
+msgstr "你的记录仓库存放着 {name} 的代码 — 请另连接一个只放记录的仓库"
 
 #. Guidance under a send refused for a file's size: nothing here is lost
 #: src/records-git.ts
