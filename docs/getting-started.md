@@ -22,17 +22,16 @@ describes the IDE at this source revision.
 
 ## Open the IDE and a project
 
-For desktop installers published before the split, use the
-[original app releases](https://github.com/sublang-ai/spex/releases).
-[App 0.9.0-beta.27](https://github.com/sublang-ai/spex/releases/tag/app-v0.9.0-beta.27)
-includes the macOS Apple silicon DMG, the Windows x64 installer and checksums.
-New releases publish to [Spex IDE releases](https://github.com/sublang-ai/spex-ide/releases).
+Download the macOS Apple silicon DMG or the Windows x64 installer from
+[Spex IDE releases](https://github.com/sublang-ai/spex-ide/releases).
+Releases before 2026-12-06 are in the
+[earlier release archive](https://github.com/sublang-ai/spex/releases).
 Use the guide at your download's release tag for the controls in that version.
 
 On macOS with Apple silicon, open the DMG and drag Spex.app to
 Applications. On Windows with an Intel or AMD x64 processor, run the
-per-user installer. The beta.27 macOS app and DMG are signed and
-notarized. Its Windows installer is unsigned, so Windows may ask for
+per-user installer. The macOS app and DMG are signed and notarized.
+The Windows installer is unsigned, so Windows may ask for
 approval. Each release's notes give the signing details for its
 downloads.
 
@@ -301,7 +300,9 @@ API token is needed.
 3. Select the answering agent in the conversation header, then **Compile**.
    The same agent runs the compiler, unless Spex was started with
    `SLC_AGENT`, `SLC_MODEL`, `SLC_EFFORT` or `SLC_FAST_MODE` set. Check
-   the phases, **Gears**, and **Machine**.
+   the phases, **Gears**, and **Machine**. Compiling needs Node.js 25.5
+   or later on your `PATH`, with the downloaded app too
+   ([details](running.md#what-you-need)).
 4. On **Add**, check the command, the intent and a player per role, then
    choose **Add**: the playbook runs where you created it. Try its
    command in a new task and review its work.
@@ -332,9 +333,9 @@ in it, after Specs, Playbooks, Packages and Overview. From the page,
 lists a folder as JSON, read-only, so a playbook can write a report into
 the project and the applet can show it. The page runs in a sandbox: it
 reaches neither the network nor Spex itself, and its frame stays at
-Spex's own address. Add the folder and its `{ kind: applet }` entry in
-`meta.yaml` by hand; `spex export` does not add applets, and leaves them
-as they are.
+Spex's own address. Add the folder by hand and list `applets/<id>` under
+`main` in `meta.yaml`; `spex export` does not add applets, and leaves
+them as they are.
 
 ## Optionally sync project records
 

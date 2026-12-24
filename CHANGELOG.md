@@ -52,8 +52,10 @@ source; run source with `npm ci` and `npm start` (desktop) or
 - App tags build a macOS Apple Silicon DMG and a Windows x64 per-user
   installer on native runners. Both builds must succeed before the
   release publishes both downloads and SHA-256 checksums; source
-  instructions remain available. Builds are unsigned and the macOS app
-  is not notarized ([DR-184](specs/decisions/184-native-desktop-tag-packages.md)).
+  instructions remain available. The macOS app and DMG
+  are Developer ID signed and notarized, and the Windows installer is
+  unsigned ([DR-184](specs/decisions/184-native-desktop-tag-packages.md),
+  [DR-219](specs/decisions/219-developer-id-macos-downloads.md)).
 
 - Applets in the IDE ([DR-161](specs/decisions/161-an-applet-is-a-page-the-ide-serves.md)).
   A spec package's applet is a static web page entered at
@@ -76,9 +78,9 @@ source; run source with `npm ci` and `npm start` (desktop) or
   work in an environment's folder without a running app or an IDE project
   registration. `login`, `logout` and `whoami` use separate registry and
   Space grants; publishing's dry run names the destination and files.
-- `spex new <org>/<pkg>` makes a package from existing skill folders or a
-  spec file at `spex-packages/<org>/<pkg>/`, with its manifest, README and
-  the project's license, records its path request and installs it. The
+- `spex export <org>/<pkg>` builds a package from existing skill folders or
+  a spec file at `spex-packages/<org>/<pkg>/`, with its manifest, README and
+  the project's license, and leaves `spex.yaml` alone. The
   app's authoring sessions use the same package-folder layout.
 
 - Players read by name ([DR-155](specs/decisions/155-players-named-delegated-and-recovered.md)).
@@ -369,7 +371,7 @@ source; run source with `npm ci` and `npm start` (desktop) or
   app read the same files at each use, and the app prepares installed
   playbooks for its engine. The CLI's attached `auth`, `project`
   and `package` commands, `--server`, `SPEX_SERVER_URL` and endpoint
-  discovery are removed in CLI 5.0.0; `spex new` replaces
+  discovery are removed in CLI 5.0.0; `spex export` replaces
   `spex package init` ([DR-165](specs/decisions/165-one-package-manager-hosted-by-the-cli-and-the-app.md)).
 - An environment command sent with `wait: true` replies once its own
   operation settles: a publish with its actual destination, name,
@@ -653,10 +655,11 @@ source; run source with `npm ci` and `npm start` (desktop) or
   "reconcile unresolved effects before continuation" is gone.
 - Playbook compilation runs the compiler Spex ships ([DR-081](specs/decisions/081-the-app-supplies-the-compiler.md)):
   both shells declare `@sublang/slc`, so its agent SDKs are the app's
-  own, and the desktop compiles on its bundled Electron Node — no
-  global `slc`, no `npx`, no system Node; the server shell still needs
-  Node 23.6 or later to compile. A compiler whose playbook engine the
-  app cannot run is refused with both engines named. The compile's
+  own, with no global `slc` and no `npx`. Compiling needs Node.js 25.5 or
+  later: for the desktop a `node` on `PATH`, for the server shell its own
+  Node or a `node` on `PATH`, or the one `SPEX_NODE` names. A compiler
+  whose playbook engine the app cannot run is refused with both engines
+  named. The compile's
   agent follows the draft's, or the Captain's, block — adapter, model,
   effort and fast mode, what the block leaves unset running at the
   adapter's default rather than an slc configuration file's ([DR-084](specs/decisions/084-the-block-is-the-whole-compiler-agent.md))
