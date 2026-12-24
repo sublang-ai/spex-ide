@@ -1676,6 +1676,8 @@ test("run-view-106: the field keeps one row without viewport height and refits o
 }) => {
   await page.setViewportSize({ width: 1024, height: 1 });
   await open(page, app);
+  // The project's own composer, which replaces the loading page's.
+  await expect(page.getByLabel("Describe a project task")).toBeVisible();
   const field = page.getByTestId("start-composer");
   const line = await field.evaluate((el) =>
     parseFloat(getComputedStyle(el).lineHeight),
