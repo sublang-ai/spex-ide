@@ -201,10 +201,10 @@ The Settings header shall show the configuration file’s path, with “Shared w
 
 Where the Settings surface is open, in its full form and in its broken-config form [[settings-24](#settings-24)] alike, the Settings surface shall show an Agents section holding a standing card for `claude` and one for `codex` — shown whether or not any position uses them — and beneath them one entry per other adapter the shared config references, each reflecting the core's readiness report [[settings-14](#settings-14)] ([DR-204](../decisions/204-workshop-agents-in-one-pass.md), [DR-205](../decisions/205-agent-cards-read-alike.md)):
 
-- every card has one frame: a heading with the agent's name, its tag — "Recommended" on the `claude` card until it is ready, none on the `codex` card — its badge and its positions in brief; one line saying what is missing or what runs; and what to do, a not-ready card closing with one line;
+- every card has one frame: a heading with the agent's name, its tag — "Recommended" on the `claude` card until it is ready, none on the `codex` card — its badge and its positions in brief; one line saying what is missing or what runs; and what to do, a not-ready card closing with one line; and beneath these the skills in its adapter's folder [[settings-76](#settings-76)];
 - a card states ready in green, not ready in one amber attention tone whoever uses its adapter, sign-in unconfirmed — with "Sign-in could not be confirmed just now: <reason>. Re-check to try again." and no configuration steps — or unknown for an adapter with no preflight rule; a ready badge's tooltip reads "Found a sign-in or key; whether it works is checked on your first task.";
 - its heading names the positions using its adapter — `captain`, and each session player with the `<playbook>.<role>` bindings it answers [[settings-26](#settings-26)] — naming the first and counting the rest, as using it, or not ready as needing it, a press opening the whole list beneath and the tooltip holding it; or it says no role uses it yet;
-- not ready, a card shows its configuration [[settings-63](#settings-63)] alone, without its model service, its model, its one-model control [[settings-59](#settings-59)] or its official-name list [[settings-61](#settings-61)];
+- not ready, a card shows above those skills its configuration [[settings-63](#settings-63)] alone, without its model service, its model, its one-model control [[settings-59](#settings-59)] or its official-name list [[settings-61](#settings-61)];
 - ready, unconfirmed or unknown, its line names the `claude` card's model service by the base URL's state [[settings-14](#settings-14)] — "Anthropic official" for `unset`, "Third party <host>" for `third-party`, "Unrecognized" for `unknown` — beside the model its adapter's agents run in the home's config: the one model by the display rule [[settings-38](#settings-38)], for Provider default the runtime's `defaultModel` [[settings-35](#settings-35)] or "Unavailable" where discovery failed or reported none, and "Several models" where they run different models — compared as they run, Provider default as the runtime's `defaultModel` and a catalog row's id or alias as its `resolvedModel`, so values naming one model read as that model; the model catalog is no readiness signal;
 - with a valid config that line carries "Change model", a link in the brand tone with an edit icon, opening and focusing beneath it the one-model control [[settings-59](#settings-59)], repeated activation focusing its existing draft without closing or clearing it ([DR-211](../decisions/211-a-panel-carries-its-own-way-out.md));
 - a card not ready for a local credential of `claude` or `codex`, on this computer with the Workshop switch on [[settings-58](#settings-58)], offers the Workshop's setup guide [[settings-71](#settings-71)]; any other not-ready card offers a closed "How to configure" disclosure, holding the manual steps;
@@ -298,6 +298,18 @@ Where the Workshop switch is on [[settings-58](#settings-58)], while an agent ca
 - no online service is offered;
 - the route reads, on the `claude` card, "Connect Claude with a Claude subscription, or an Anthropic-compatible API key such as DeepSeek's: the setup guide walks you through it.", and on the `codex` card "Connect Codex with a ChatGPT subscription or an official OpenAI API key: the setup guide walks you through it.", over the primary action "Open the setup guide", sized as the card's other controls, which opens the Workshop's configuration document in the browser at its section for the core's platform — Windows or macOS — on the `codex` card at that platform's Codex section, and at its top on any other platform;
 - the closing line reads "Once connected, press Re-check; if nothing changes, quit Spex completely and open it again."
+
+#### settings-76
+
+Where the Settings surface shows an agent card or an entry beneath the cards [[settings-5](#settings-5)] for an adapter that the core's skill inventory gives a user-level folder [[core-service-172](core-service.md#core-service-172)], the card or entry shall hold, beneath all else it shows, a disclosure, shut until opened, of the skills in that folder, whatever the adapter's readiness ([DR-274](../decisions/274-the-skills-in-agents-folders-are-shown.md)):
+
+- its label counts the entries it lists and names the folder's path, as "3 skills in ~/.claude/skills", and reads "No skills in ~/.claude/skills" for none;
+- opened, it lists each skill by its entry name with its description, marked "Yours" or, where Spex placed it, "From ⟨package⟩", or "Placed by Spex" where no package is known;
+- an entry that was not read shows its cause in the core's words, and a folder that was not read shows its path and its cause in the disclosure's place;
+- it ends with one line: "These are the skills in this folder. A run may load more, such as the agent's built-in skills and plugins, fewer, or another copy of the same name.";
+- the inventory is read when the surface opens, again on Re-check [[settings-5](#settings-5)] and, once read, again when the home's choice of language changes, as the core words its causes in that language [[localization-11](localization.md#localization-11)], and a failed read shows its cause in the disclosure's place;
+- it is read at most once at a time, whatever calls for it during a read leading to one more read after that one;
+- an adapter the inventory gives no folder shows no disclosure.
 
 ### Preferences
 
@@ -611,6 +623,17 @@ Where the Settings surface renders a `third-party` base URL over a config whose 
 - a `conflict` refused to the one-model control whose project read fails holds Apply, the official-name control and its open confirmation from the start of the reading again, reports nothing until your own read settles too, then says the read failed, still holding them after the surface is left and entered again until reading again succeeds, the next batch carrying the revision read [[settings-60](#settings-60)] [[settings-62](#settings-62)];
 - two readings again answered in reverse order leave the later's states shown, and a config state broadcast during one is kept over its answers [[settings-62](#settings-62)];
 - with no `defaultModel`, primary and mixed repairs are disabled with their line and a Retry, including an already-open confirmation whose primary target becomes unresolved; child-only repairs with a named custom primary still confirm Same as agent and apply, with a truthful pin-clearing control and completion notice [[settings-61](#settings-61)] [[settings-62](#settings-62)].
+
+#### settings-77
+
+When the Agents section renders over a skill inventory whose `claude` folder holds a skill of the person's own, one placed with a package, one placed with none and one not read, and whose shared folder holds none, with the `claude` card not ready and the `codex` card ready, the integration suite shall assert [[settings-76](#settings-76)]:
+
+- both cards hold the disclosure last, shut, labelled with the count and the folder's path, the `codex` card's reading that there are none [[settings-76](#settings-76)];
+- opened, the `claude` card's lists the four by entry name, with "Yours", "From ⟨package⟩", "Placed by Spex" and the cause respectively, and the closing line [[settings-76](#settings-76)];
+- Re-check sends `skills.get` again and the list follows its reply, a folder it carries as not read showing its path and cause in the disclosure's place [[settings-76](#settings-76)];
+- Re-check pressed three times during a read sends no `skills.get` until it is answered and then one, as a change of the home's choice of language during a read does, and that change once read sends one [[settings-76](#settings-76)];
+- a refused `skills.get` shows its cause in the disclosure's place, the rest of the card as it was [[settings-76](#settings-76)];
+- an entry for an adapter the inventory gives no folder shows no disclosure [[settings-76](#settings-76)].
 
 ### Browser Journeys
 

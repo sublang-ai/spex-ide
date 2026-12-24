@@ -7,7 +7,7 @@
 
 Accepted (2026-11-02) on the owner's direction.
 Amends [DR-091](091-models-named-by-the-runtime.md), [DR-154](154-the-seed-follows-playbooks-rule.md), [DR-204](204-workshop-agents-in-one-pass.md).
-Amended by [DR-206](206-the-workshop-points-to-its-guide.md), [DR-237](237-published-agent-runtime-floors.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-272](272-a-subagent-model-is-the-readers-choice.md).
+Amended by [DR-206](206-the-workshop-points-to-its-guide.md), [DR-237](237-published-agent-runtime-floors.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-272](272-a-subagent-model-is-the-readers-choice.md), [DR-274](274-the-skills-in-agents-folders-are-shown.md).
 
 ## Context
 
@@ -36,6 +36,7 @@ Amended by [DR-206](206-the-workshop-points-to-its-guide.md), [DR-237](237-publi
 - The `claude` card carries the tag "Recommended" until it is ready, when the recommendation has done its work and the tag would only crowd the badge; the `codex` card carries none, its heading saying where no role uses it.
 - What a not-ready card is missing is plain text beneath the badge, which carries the tone; the section's verdict is the one warning.
 - Every card has one frame: a heading with the agent's name, its tag, its badge and its users in brief; one line saying what is missing or what runs; then what to do; then one closing line.
+  Beneath these, on a card and on an entry for another adapter alike, stand the skills of the adapter's user-level skill folder, closed until opened, whether or not the agent is ready ([DR-274](274-the-skills-in-agents-folders-are-shown.md)).
 - A ready card's line names the model service with the model its agents run — the one model, Provider default's by name, or "Several models" where they run different models, values naming one model as the runtime resolves them counting once — and "Change model", a link in the brand tone, opens the one-model control there; the official-name list follows as one sentence naming the service and its consequence, a fix named by the model it sets, and the roles folded beneath.
 - That the connection is checked on the first task is the ready badge's tooltip, not a line: a key that fails says so on that task.
 - The one-model control's label says it changes the Captain and every player on the agent at once — the only words the Settings surface uses for who runs an agent — and that the Captain or one player is changed alone in its settings above, in the same line above the field, not split by it.

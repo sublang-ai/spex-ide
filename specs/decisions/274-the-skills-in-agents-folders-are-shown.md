@@ -5,7 +5,7 @@
 
 ## Status
 
-Proposed (2026-12-24).
+Accepted (2026-12-24).
 Amends [DR-105](105-playbook-17-5-0-adoption.md), [DR-125](125-your-own-groups-path-sources-live-in-its-clone.md), [DR-172](172-surfaces-a-fresh-user-reads.md), [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md), [DR-205](205-agent-cards-read-alike.md).
 
 ## Context
@@ -13,8 +13,8 @@ Amends [DR-105](105-playbook-17-5-0-adoption.md), [DR-125](125-your-own-groups-p
 - The `@sublang/spex` library's table names, for each agent, one user-level and one project-level skill folder, which agents may share [[1]].
 - Skills reach those folders two ways: Spex places the public skills of installed packages, and those it generates for their playbooks and specs, there ([DR-124](124-skills-reach-every-agent.md), [DR-174](174-what-a-package-provides-is-placed.md)), and a person puts others there, by a skill's own installer or by hand.
 - A working player keeps its runtime's own skill discovery ([DR-130](130-playbook-17-11-0-cligent-0-36-0-slc-0-19-0-adoption.md)), so a player's run can load both kinds.
-- The app shows only the first kind. Each list of skills it draws is of what the packages in the lock provide, with whether each was placed, and none is of what a folder holds. A person's own skill is named in one case alone: where its name keeps a package's skill out of the folder.
-- The app's own words go further: the core refuses a `skills` list in a configuration by saying that skills reach agents from the packages `spex.yaml` adds, [DR-105](105-playbook-17-5-0-adoption.md) has it that skills come from environments, and [DR-125](125-your-own-groups-path-sources-live-in-its-clone.md) that they reach agents only through environments.
+- The app showed only the first kind. Each list of skills it drew was of what the packages in the lock provide, with whether each was placed, and none was of what a folder holds. A person's own skill was named in one case alone: where its name keeps a package's skill out of the folder.
+- The app's own words went further: the core refused a `skills` list in a configuration by saying that skills reach agents from the packages `spex.yaml` adds, [DR-105](105-playbook-17-5-0-adoption.md) had it that skills come from environments, and [DR-125](125-your-own-groups-path-sources-live-in-its-clone.md) that they reach agents only through environments.
 - So the app took the skills Spex places for the skills an agent can use. A person saw their own skills in the app only in that one case, and a proposed design for guards asked for the guard skills to be published as a package although the person's agents could already have them.
 
 ## Decision
@@ -47,7 +47,7 @@ The app shows the skills that stand in the agents' skill folders, whoever put th
 
 - A list can differ from what a run loads, and says so.
 - A list is read from the folders of the computer that runs Spex, and a browser on another computer shows those.
-- On acceptance, [DR-205](205-agent-cards-read-alike.md) gains the skills on an agent's card, [DR-172](172-surfaces-a-fresh-user-reads.md) and [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md) gain that the Packages tab also lists the person's own skills in the project's agent folders, and [DR-105](105-playbook-17-5-0-adoption.md) keeps its refusal of a `skills` list, its statement that skills come from environments narrowed to the skills Spex supplies, and [DR-125](125-your-own-groups-path-sources-live-in-its-clone.md)'s context loses that skills reach agents only through environments. The core's message for that refusal and the core service's row on skills in its comparison with the launcher are reworded. The settings, playbook library, core service and localization packages gain the items.
+- [DR-205](205-agent-cards-read-alike.md) has the skills on an agent's card, and [DR-172](172-surfaces-a-fresh-user-reads.md) and [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md) have the person's own skills in the project's agent folders on the Packages tab. [DR-105](105-playbook-17-5-0-adoption.md) keeps its refusal of a `skills` list, and it and [DR-125](125-your-own-groups-path-sources-live-in-its-clone.md) say of the skills Spex supplies alone that they come from environments. The core's message for that refusal and the core service's row on skills in its comparison with the launcher say no more than that. The core service, settings and playbook library packages hold the items.
 - The app needs no CLI, Cligent or Playbook work: the folder table and the library's reading of which folders Spex placed are in the library it imports.
 
 ## References

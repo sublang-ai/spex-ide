@@ -650,6 +650,24 @@ Where the `env` of Claude Code's user settings file — `settings.json` in `CLAU
 - a variable the file no longer sets goes back as it stood before the core first wrote it;
 - a stop puts every name it wrote back as the process held it.
 
+### Skill Folders
+
+#### core-service-172
+
+When a client sends `skills.get`, the core service shall reply with an inventory of the agents' skill folders, read on request from the computer it runs on, keeping nothing of it once it has replied and writing nothing ([DR-274](../decisions/274-the-skills-in-agents-folders-are-shown.md)):
+
+- without a project, it reads the user-level skill folders that the installed `@sublang/spex` library's table of agent folders names [[12]], under the home the core takes for the device's agents; with a registered project, the project-level folders of that table under the project's working folder, and none where this device holds no working folder for it; an unknown project is refused `not_found`;
+- each folder the table names is read once, however many agents share it, and carried with its scope, its path as the table spells it, the table's agents it is given to, and its skills in name order;
+- a skill is an entry of the folder that is, or as a link leads to, a folder holding a `SKILL.md`, carried by its entry name with the `name` and `description` its `SKILL.md` front matter states, each where it is a string;
+- every entry carried, read or not, is carried as placed where the library takes it as one Spex placed there [[13]] and otherwise as the person's own, the library being asked only where the folder's record of what Spex placed is a regular file of at most 65536 bytes naming nothing but entries of that folder, and any other record establishing no placement;
+- a placed skill carries the package that provides it where the current state of the project's environment, or without a project of the global one, names that skill [[environments-14](environments.md#environments-14)], and the core starts no resolution or installation to learn it;
+- in a project, a folder that a link leads out of the working folder is carried as not read, with that cause, and so by its name is an entry that a link leads out of it, or whose `SKILL.md` one does; nothing outside the working folder is read, the files that say what Spex placed included;
+- a `SKILL.md` is read as inert text only where it is a regular file of at most 262144 bytes, and a carried name is cut to its first 256 characters and a description to its first 1024;
+- its front matter is parsed only where it is at most 16384 bytes, at a cost in proportion to its length, a key stated twice being no cause and standing for the value the parser gives it;
+- an entry that is a link leading nowhere, whose `SKILL.md` cannot be read, or whose front matter is over its bound or cannot be parsed, is carried by its name with the cause, a folder that cannot be read is carried with its cause and no skill, and a folder that does not exist is carried with no skill and no cause;
+- any other entry, holding no `SKILL.md`, is no skill and is left out;
+- between one entry and the next, the core gives its other work a turn, and a request that arrives while the same folders are being read in the same language [[core-service-111](#core-service-111)] is answered from one further read, begun once that one ends and shared by every request that arrives before it begins, so no reply is older than its request.
+
 ### Persistence
 
 #### core-service-10
@@ -850,7 +868,7 @@ The core package shall compose the session-player roster, the playbook registry,
 | Roster scope | only players some binding references reach the composed session, so an unused roster entry gates no run |
 | Legacy | a surviving `playbooks.<id>.players` block is refused in the launcher's own words |
 | Module | a `playbooks.<id>.from` is refused [[core-service-2](#core-service-2)], while the launcher accepts one and takes ahead of it each playbook's module supplied at launch [[3]], so a configuration naming no `from` composes in both — in the launcher with each module supplied at launch, or on a record-backed reopen with the module the session records [[4]] |
-| Skills | a `skills` list at the top level, on the Captain or on a player is refused [[core-service-2](#core-service-2)], while the launcher accepts one; a session's agents carry no supplied skills, and skills reach agents from the environments that place them [[11]] |
+| Skills | a `skills` list at the top level, on the Captain or on a player is refused [[core-service-2](#core-service-2)], while the launcher accepts one; a run is passed no skill list, and an agent's runtime discovers skills in its own folders, where the environment places the skills that packages provide [[11]] |
 | Custom options | composition for a paired project validates each entry's options with its actual working folder, naming the playbook and retaining the validator's reason on refusal, before reporting valid or accepting a project config write; global composition without a working folder defers this check, and authored option slices stay unchanged for the shell's validation and normalization at construction |
 
 - For an omitted `cwd`, the existing successful `cwd: "/"` capability probe requires validation with the actual project folder and its rejection cannot fall back to the raw slice; where that probe rejects, a successful actual-folder candidate establishes injection, otherwise the raw slice must validate and retains the existing non-injected behavior without inferring an opaque validator's reason for rejecting either candidate [[core-service-29](#core-service-29)].
@@ -1392,6 +1410,20 @@ When the core reports readiness over the protocol with credentials satisfied, th
 | Installation-specific command, host or manual guidance | The home's language for Spex's wording, with the supplied diagnostic, commands, paths and instructions preserved [[core-service-111](#core-service-111)] |
 | Installation-specific verdict with no install remedy | No install command |
 
+### Skill Folder Coverage
+
+#### core-service-173
+
+Where a scratch device home holds, in the `claude` user-level skill folder, a skill folder of the person's own, a link to a skill folder elsewhere in that home whose name and description are longer than their bounds, a skill folder whose front matter states a key twice, one whose front matter is longer than its bound, an entry with no `SKILL.md`, an entry whose `SKILL.md` front matter does not parse and a link to nothing, a registered project's working folder holds an install-placed skill and, in each project-level agent folder, a skill of the person's own, a link to a folder outside the working folder that holds a `SKILL.md`, and a `SKILL.md` larger than the bound, a second registered project's `.claude/skills` is a link out of its working folder, and a third's `.agents/skills` holds 200 skills and its `.claude/skills` a marked skill that a record of what Spex placed, larger than its bound, names, when a client sends `skills.get` without a project and with each, the integration suite shall assert [[core-service-172](#core-service-172)]:
+
+- the user-level reply carries one folder for `~/.claude/skills` given to `claude` and one for `~/.agents/skills` given to the table's other agents, the second with no skill and no cause where it does not exist [[core-service-172](#core-service-172)];
+- the person's own skill and the linked one are carried with their stated names and descriptions as the person's own, the longer name and description cut to their bounds, the one stating a key twice is carried with a name and no cause, the entry with no `SKILL.md` is absent, and the unparsed one, the one whose front matter is over its bound and the broken link are each carried by name with a cause [[core-service-172](#core-service-172)];
+- the first project's reply carries the placed skill as placed with its package, the person's own as the person's own, the link out of the working folder as not read with that cause and none of the outside file's words, and the oversized one by name with a cause [[core-service-172](#core-service-172)];
+- the second project's reply carries `.claude/skills` as not read with that cause and nothing of what the link leads to, and once its working folder is gone, or no working folder is paired with its records here, carries no folder [[core-service-172](#core-service-172)];
+- a request for the third project is answered without a skill added once its read has begun, two more sent after that addition and during that read are answered alike with the skill, from one further read, three other requests sent with those two, each once the last is answered, are answered before any request for that project, and the skill its oversized record names is carried as the person's own [[core-service-172](#core-service-172)];
+- an unknown project is refused `not_found` [[core-service-172](#core-service-172)];
+- every file under the scratch home and the working folders stands byte for byte after the requests [[core-service-172](#core-service-172)].
+
 ### Batch Edit Coverage
 
 #### core-service-152
@@ -1581,3 +1613,5 @@ When a protocol integration client connects to the real core, the suite shall as
 [9]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-39 "Spex environments-39"
 [10]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-38 "Spex environments-38"
 [11]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-8 "Spex environments-8"
+[12]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-16 "Spex environments-16"
+[13]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-78 "Spex environments-78"
