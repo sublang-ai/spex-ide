@@ -74,6 +74,7 @@ export interface ServerShellOptions {
     | "systemLanguages"
     | "watchConfig"
     | "own"
+    | "recordsQuietMs"
   >;
 }
 
