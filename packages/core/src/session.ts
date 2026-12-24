@@ -767,6 +767,7 @@ export class SessionManager {
     let controller: SessionHostController | undefined;
     let constructingHost = false;
     let cleanupUnconfirmed = false;
+    let endKeep: (() => Promise<void>) | undefined;
     try {
       for (const session of this.store.listSessions()) {
         if (session.projectId === project.id && session.externalWriter) await this.refreshOwnership(session.id);
@@ -812,6 +813,8 @@ export class SessionManager {
       }))) : undefined;
       const initialVisible = composed ? composed.initialVisible.filter((id) => !members || members.playerIds.includes(id)) : undefined;
       const fixture = composed && this.options.captainFactory ? await this.options.captainFactory(composed, sessionId) : undefined;
+      // Until the host stands: only its construction takes work over.
+      if (mode === "new") endKeep = await this.store.keepFromTakeover(project.id, project.path);
       // Nothing awaited between: a clone gone meanwhile is refused here,
       // as one gone before the open is.
       assertCurrent?.();
@@ -828,7 +831,9 @@ export class SessionManager {
         // A fresh session takes up the parked work of an earlier one only
         // where that one runs here: another computer's session, synced
         // into this clone, is its own to continue (DR-275). A session the
-        // store does not know stays with whoever wrote it.
+        // store does not know stays with whoever wrote it. Playbook asks
+        // from the release after 21.0.0; `keepFromTakeover` serves until
+        // its floor rises there.
         mayAdoptFrom: (id: string) => this.store.runsHere(id),
         ...(this.options.approvalHandler ? {approvalHandler: this.options.approvalHandler(sessionId)} : {}),
         ...(config ? {config} : {}), loadModule: this.loadModule,
@@ -895,6 +900,7 @@ export class SessionManager {
         },
       });
       constructingHost = false;
+      await endKeep?.();
       this.assertAdmission();
       await this.store.refreshSession(sessionId, true);
       const info = this.store.describeSession(sessionId);
@@ -941,7 +947,10 @@ export class SessionManager {
         throw cleanupError;
       }
       throw this.failure(error, mode === "new" ? "invalid_config" : "invalid_request");
-    } finally { if (!cleanupUnconfirmed) this.opening.delete(project.id); }
+    } finally {
+      await endKeep?.();
+      if (!cleanupUnconfirmed) this.opening.delete(project.id);
+    }
   }
 
   /** The stored structural projection of a schema-7 checkpoint, when it has one. */

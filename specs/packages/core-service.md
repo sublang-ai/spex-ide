@@ -133,6 +133,15 @@ Where a project is registered ([DR-006](../decisions/006-projects-and-forge.md))
 - While a session is live, a client's disposal request aborts its turn, persists the session's Captain snapshot [[core-service-72](#core-service-72)], disposes the session's runtime, and reports the session as no longer live; a Boss message continues it [[core-service-73](#core-service-73)].
 - Where disposal fails, the core reports the error and retains the session's lease and project reservation until cleanup is confirmed; stopping the owning process allows later recovery through the shared lease checks ([DR-048](../decisions/048-failed-session-cleanup.md)).
 
+#### core-service-172
+
+When a client's request creates a session, the core service shall let it take up stopped work only from a session this runtime may continue, leaving every file of a session assigned to another runtime [[storage-43](storage.md#storage-43)] as it stands ([DR-275](../decisions/275-records-in-the-readers-git-repository.md)):
+
+- only the newest settled session of the same working directory gives its work to a new one [[1]], so where another runtime made that one, the new session starts empty and an older stopped session of this runtime keeps its work for its own continuation;
+- a sync's writes to the project's sessions [[space-19](space.md#space-19)] and their deletion wait while the session starts, and a start waits for theirs, so an arriving session is another runtime's here before the core lists it;
+- meanwhile the other runtime's session reads and lists as before, and a start that fails leaves it so;
+- where the core cannot keep the other runtime's session from the new one, the request is refused and no session is created.
+
 #### core-service-91
 
 When a Boss turn settles on a live session, the core service shall release the session's runtime — the Playbook lease with it — and report the session as no longer live, so the runtime is held only for a turn and every later message opens it again with the session’s effective settings [[core-service-73](#core-service-73)] ([DR-051](../decisions/051-runtime-held-for-a-turn.md), [DR-074](../decisions/074-a-parked-run-survives.md)):
@@ -1563,6 +1572,19 @@ Where two homes pair one project at the same working-folder path and sync its re
 - an open dispatch of the first's session is not derived as released on the second [[core-service-47](#core-service-47)];
 - after a CLI writer stops mid-step in a project with a baseline commit, both homes list its unassigned session as interrupted with the saved input and no Discard [[core-service-32](#core-service-32)], and both mark the unassigned intent next [[core-service-107](#core-service-107)];
 - deleting the first's session from the second succeeds as any deletion does.
+
+#### core-service-173
+
+Where a CODE run stopped at a failing step in a project's clone, when a client creates a session there on the real core and Playbook store, the integration suite shall assert whose work the new session takes up [[core-service-172](#core-service-172)]:
+
+| Stopped session | Assertion |
+| --- | --- |
+| This runtime's, the newest | The new session holds the work and the earlier one no longer does |
+| Another runtime's, the newest | The new session starts empty; the other's files are byte-identical, no lease of it stands and Git reports none; while the start runs, its list entry equals that before and its history reads |
+| This runtime's, behind another's newer one | The new session starts empty, and both keep their files byte-identical |
+| Another runtime's, the start failing in construction | No lease stands; where a lease cannot be had, the request is refused and the files are byte-identical |
+| Another runtime's, arriving by a sync during the start | Nothing is written until the start ends; then the session arrives whole and the new one is empty |
+| Another runtime's, just arrived and not yet listed | The new session starts empty and the arrived files are byte-identical |
 
 #### core-service-141
 

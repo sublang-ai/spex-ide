@@ -1567,6 +1567,14 @@ export class RepositorySync {
     };
   }
 
+  /** Write a selection while no session starts in the clone, which could
+   * take over one just arriving (DR-275). */
+  private async writeSelection(...selection: Parameters<typeof applyStorageSelection>): ReturnType<typeof applyStorageSelection> {
+    const end = await this.host.store.sessionsTurn(this.key);
+    try { return await applyStorageSelection(...selection); }
+    finally { end(); }
+  }
+
   /** Step 4 — Apply: the validated selection written unit by unit under
    * the version Save committed, then one merge commit of the candidate's
    * tree or a fast-forward, never a Git merge (space-19). A refused write
@@ -1575,7 +1583,7 @@ export class RepositorySync {
     const marker = this.markerPath();
     let result: Awaited<ReturnType<typeof applyStorageSelection>>;
     try {
-      result = await applyStorageSelection(
+      result = await this.writeSelection(
         this.dir,
         { ours: pending.head, theirs: pending.remote, base: pending.base, unrelated: pending.base === EMPTY_TREE, units: pending.units },
         Object.fromEntries(pending.resolved),
@@ -1767,7 +1775,7 @@ export class RepositorySync {
     let applied: Awaited<ReturnType<typeof applyStorageSelection>>;
     assertStorageRefreshSafe(this.dir);
     try {
-      applied = await applyStorageSelection(this.dir, { ours: marker.ours, theirs: marker.theirs, base: marker.base, unrelated: marker.base === EMPTY_TREE, units }, choices, this.writeOptions());
+      applied = await this.writeSelection(this.dir, { ours: marker.ours, theirs: marker.theirs, base: marker.base, unrelated: marker.base === EMPTY_TREE, units }, choices, this.writeOptions());
     } catch (error) {
       if (error instanceof StorageWriteRefused && error.reason === "changed") {
         if (error.written.length > 0) assertStorageRefreshSafe(this.dir);

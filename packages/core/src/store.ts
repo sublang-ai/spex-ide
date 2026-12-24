@@ -548,6 +548,10 @@ export class Store {
   private prefsProblem?: StorageDiagnostic;
   private cacheProblem?: StorageDiagnostic;
   private readonly sessions = new Map<string, SessionMeta>();
+  /** When each clone's last turn at its sessions ends (sessionsTurn). */
+  private readonly sessionsTurns = new Map<string, Promise<void>>();
+  /** Another computer's sessions this core keeps from a new one now. */
+  private readonly keptSessions = new Set<string>();
   private readonly records = new Map<string, StoredRecord[]>();
   private readonly turns = new Map<string, Map<number, TurnRow>>();
   private readonly usage = new Map<string, UsageEntry[]>();
@@ -1067,7 +1071,7 @@ export class Store {
     if (read && read.repository === repository && read.files === files && prior && !prior.live) {
       const current = (): boolean => this.repositories.get(key) === repository &&
         (this.sessionLocations.get(id) ?? this.homeFile.own()) === key && !this.localSessions.has(id);
-      const writer = await repository.store.readLeaseState(id).catch((error: unknown) => {
+      const writer = await this.leaseState(repository.store, id).catch((error: unknown) => {
         if (!current()) return undefined;
         throw error;
       });
@@ -1224,7 +1228,7 @@ export class Store {
       initialVisible = [...ids];
     }
     const prior = this.sessions.get(id);
-    const writer = live ? "idle" : await shared.readLeaseState(id).catch((error: unknown) => {
+    const writer = live ? "idle" : await this.leaseState(shared, id).catch((error: unknown) => {
       if (!currentRead()) return undefined;
       throw error;
     });
@@ -1271,7 +1275,7 @@ export class Store {
     const repository = this.repositories.get(key);
     const currentLocation = (): boolean => this.repositories.get(key) === repository &&
       (this.sessionLocations.get(id) ?? this.homeFile.own()) === key;
-    const writer = await shared.readLeaseState(id).catch((error: unknown) => {
+    const writer = await this.leaseState(shared, id).catch((error: unknown) => {
       if (!currentLocation() || this.localSessions.has(id)) return undefined;
       throw error;
     });
@@ -1412,6 +1416,64 @@ export class Store {
   runsHere(id: string): boolean {
     const session = this.sessions.get(id);
     return session !== undefined && runsElsewhere(session.runtime, this.homeFile.device) === undefined;
+  }
+
+  /** Wait until nothing else brings sessions into a clone, takes one out
+   * or starts one there, and keep the next waiting until the function
+   * returned is called (DR-275). */
+  async sessionsTurn(key: string): Promise<() => void> {
+    const before = this.sessionsTurns.get(key);
+    let end = (): void => {};
+    const turn = new Promise<void>((done) => { end = done; });
+    this.sessionsTurns.set(key, turn);
+    await before;
+    return end;
+  }
+
+  /**
+   * Keep a new session in `cwd` off another computer's (DR-275), until
+   * the function returned is called. Playbook offers a new session the
+   * folder's newest settled one, whoever made it, and rewrites the one it
+   * takes over; one whose lease is held it passes over, trying no older
+   * one. So the lease of the newest is held where another computer made
+   * it, and no sync or deletion changes which is the newest meanwhile.
+   * One another program holds is kept as well; the next is then held
+   * too, should that one go. Any other refusal of a lease throws.
+   * Playbook releases that ask `mayAdoptFrom` need none of this.
+   */
+  async keepFromTakeover(key: string, cwd: string): Promise<() => Promise<void>> {
+    const end = await this.sessionsTurn(key);
+    let kept: { sessionId: string; release(): Promise<void> } | undefined;
+    const release = async (): Promise<void> => {
+      const lease = kept;
+      kept = undefined;
+      try { await lease?.release(); }
+      catch (error) { console.error(`spex: lease of session ${lease?.sessionId} not released: ${String(error)}`); }
+      if (lease) this.keptSessions.delete(lease.sessionId);
+      end();
+    };
+    try {
+      const store = this.sessionStore(key);
+      for (const { sessionId, state, cwd: folder } of (await store.listSummaries()).sessions) {
+        if (state !== "settled" || folder !== cwd) continue;
+        if (this.runsHere(sessionId)) break;
+        this.keptSessions.add(sessionId);
+        try { kept = await store.acquireManagement(sessionId); break; }
+        catch (error) {
+          this.keptSessions.delete(sessionId);
+          if ((error as { code?: unknown }).code !== "PLAYBOOK_SESSION_LEASE_ACTIVE") throw error;
+        }
+      }
+      return release;
+    } catch (error) { await release(); throw error; }
+  }
+
+  /** Who else holds a session's lease: nobody where this core keeps it
+   * from a new session, which is no turn of its own to show. */
+  private async leaseState(shared: SharedSessionStore, id: string): Promise<"active" | "idle" | "unknown"> {
+    if (this.keptSessions.has(id)) return "idle";
+    const state = await shared.readLeaseState(id);
+    return this.keptSessions.has(id) ? "idle" : state;
   }
 
   private foldRecord(sessionId: string, record: TmuxPlayRecord): void {
@@ -1896,7 +1958,9 @@ export class Store {
       id: "wait for the running turn to finish, or abort it, before deleting",
       comment: "Refusal: the session being deleted has a turn in flight",
     }));
-    await this.sessionStoreFor(id).delete(id);
+    const end = await this.sessionsTurn(this.sessionLocations.get(id) ?? this.homeFile.own());
+    try { await this.sessionStoreFor(id).delete(id); }
+    finally { end(); }
     this.dropSession(id);
   }
 
