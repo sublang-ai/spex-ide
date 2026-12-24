@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
 // Homes an earlier Spex left beside a service it synced with (storage-2,
-// DR-273), opened by a real core: whatever home.yaml's format, clones
+// DR-275), opened by a real core: whatever home.yaml's format, clones
 // lying under a service's folder or half moved there, and the service's
 // remotes, placement files, accounts and authors read past or shown as
 // they stand, none of them written, contacted or synced with.

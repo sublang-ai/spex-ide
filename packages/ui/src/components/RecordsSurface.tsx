@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// The Records surface (DR-273): the reader's one records repository,
+// The Records surface (DR-275): the reader's one records repository,
 // the global records and every project with what each syncs, and Files &
 // history. It reads the core's state on events alone and speaks through
 // one polite live region.

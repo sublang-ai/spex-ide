@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
 // One spex repository's sync with its branch of the reader's records
-// repository (DR-273): one operation per clone (space-31) — Save, Check,
+// repository (DR-275): one operation per clone (space-31) — Save, Check,
 // Compare, Apply, Refresh, Push (space-12) — over a three-way plan of
 // whole units (space-33), whose validated apply never runs `git merge`
 // (space-19). Each write is checked at its own instant, where a retained
@@ -131,7 +131,7 @@ export interface RecordsOwner {
   publish(): Promise<void>;
 }
 
-/** The branch a project's name gives (DR-273): letters and digits of any
+/** The branch a project's name gives (DR-275): letters and digits of any
  * script, their combining marks kept, every other run one hyphen; null
  * where the name holds none. */
 export function branchFor(name: string): string | null {
@@ -979,7 +979,7 @@ export class RepositorySync {
     return false;
   }
 
-  /** The core's own sync of this clone (DR-273), `tip` being its branch as
+  /** The core's own sync of this clone (DR-275), `tip` being its branch as
    * just listed: only where one side holds something the other lacks, and
    * never beneath a turn, over a question the reader has not answered, or
    * for a clone a terminal left unready. It applies no deletion. Ends with
@@ -1013,7 +1013,7 @@ export class RepositorySync {
     this.phase = { phase: "done", at, sent: 0, received, pushed: false };
   }
 
-  /** Pair the project with its code in `folder` (DR-273): a Git folder
+  /** Pair the project with its code in `folder` (DR-275): a Git folder
    * there already, else the code cloned from where the records name it. */
   async openCode(folder: string): Promise<void> {
     if (await this.taken()) return;

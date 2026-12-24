@@ -10,4 +10,4 @@
 
 ## Architecture invariants
 
-- Records sync only with the one Git repository the reader names, through the computer’s own Git access; Spex runs no service for them and stores no credential for it ([DR-273](specs/decisions/273-records-in-the-readers-git-repository.md)).
+- Records sync only with the one Git repository the reader names, through the computer’s own Git access; Spex runs no service for them and stores no credential for it ([DR-275](specs/decisions/275-records-in-the-readers-git-repository.md)).

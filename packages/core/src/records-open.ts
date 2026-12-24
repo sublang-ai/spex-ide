@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
 // Opening a project another computer sent to the records repository
-// (DR-273): its one branch is fetched and validated in a private folder
+// (DR-275): its one branch is fetched and validated in a private folder
 // beside its place, then moved there whole. A crash or a stop leaves
 // nothing under the name a clone would take, and nothing standing is
 // ever written over.

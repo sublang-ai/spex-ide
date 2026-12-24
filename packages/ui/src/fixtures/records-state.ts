@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// The records state as the core sends it (space-30, DR-273), for any
+// The records state as the core sends it (space-30, DR-275), for any
 // test that needs the global records, projects or the repository.
 
 import type { RecordsState, RepositoryState } from "@sublang/spex-core/protocol";

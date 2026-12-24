@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
 // The records repository on the Records surface over a mocked client
-// (DR-273): connecting it with the reasons to confirm, what a refusal
+// (DR-275): connecting it with the reasons to confirm, what a refusal
 // reads, changing and disconnecting it, Refresh and Sync all, a
 // project's first sync, the projects not on this computer, and a row's
 // panel giving focus back.

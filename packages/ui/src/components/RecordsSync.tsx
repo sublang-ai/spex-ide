@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// A project's Sync tab (DR-057, DR-273): what the last sync did, what
+// A project's Sync tab (DR-057, DR-275): what the last sync did, what
 // waits for the reader with its one way forward — a choice, records
 // started separately, a removed branch, deletions, a stop with its
 // terminal command — the running steps with Stop, the records too large

@@ -1302,7 +1302,7 @@ export class CoreService {
     // Installing waits for a registry, which no start does
     // (environments-60): each environment reports as it settles.
     service.environments.startup();
-    // Nor does the first quiet sync hold anything up (DR-273).
+    // Nor does the first quiet sync hold anything up (DR-275).
     service.records.syncQuietly();
     return service;
     } catch (error) {

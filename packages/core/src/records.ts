@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// The reader's records repository (DR-273): the one Git repository every
+// The reader's records repository (DR-275): the one Git repository every
 // spex repository on this computer syncs with, each on a branch of its
 // own. Its URL stands once, as the global records clone's remote
 // `records`; a project clone names only its branch. The computer's own
@@ -482,7 +482,7 @@ export class RecordsManager implements RecordsOwner {
     }
   }
 
-  // -- the quiet sync (DR-273) -----------------------------------------------
+  // -- the quiet sync (DR-275) -----------------------------------------------
 
   /** Begin a round: once as the core starts, and after turns. Nothing
    * waits for it; one asked while another runs follows it, once. */
@@ -534,7 +534,7 @@ export class RecordsManager implements RecordsOwner {
     await this.publish();
   }
 
-  // -- opening a project held elsewhere (DR-273) -----------------------------
+  // -- opening a project held elsewhere (DR-275) -----------------------------
 
   /** Open a project the records repository holds: its records come under
    * `workspace/`, then its code in `folder` where one is named. Asked
@@ -608,7 +608,7 @@ export class RecordsManager implements RecordsOwner {
     }));
   }
 
-  /** Stop syncing a project here (DR-273): its branch forgotten, both
+  /** Stop syncing a project here (DR-275): its branch forgotten, both
    * copies kept. */
   async stopSyncing(key: string): Promise<RecordsState> {
     const machine = this.machine(key);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// Whose stopped work a new conversation takes up (DR-273, DR-134): the
+// Whose stopped work a new conversation takes up (DR-275, DR-134): the
 // clone of a synced project holds other computers' conversations beside
 // this one's. The core, Playbook's shell, its store and the CODE playbook
 // are real; the provider alone is not.
@@ -35,7 +35,7 @@ for (const { whose, skip } of [
   { whose: "this computer's", skip: false as const },
   { whose: "another computer's", skip: asks ? false as const : "the installed Playbook takes over any session: raise its floor to the release whose session host asks mayAdoptFrom" },
 ]) {
-  test(`DR-273: a new conversation meets ${whose} stopped work`, { skip }, async (t) => {
+  test(`DR-275: a new conversation meets ${whose} stopped work`, { skip }, async (t) => {
     const first = await start("takeover");
     t.after(() => first.stop());
     git(first.projectDir, "commit", "-q", "--allow-empty", "-m", "baseline");

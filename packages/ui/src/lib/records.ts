@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// The Records surface's words and groupings (DR-273): the home's path
+// The Records surface's words and groupings (DR-275): the home's path
 // in the reader's shorthand, the one phrase and one act a row offers,
 // what needs the reader at all, the kinds' order and labels, the sync
 // steps' names, the catalog's sharing marks, each entry's family word,

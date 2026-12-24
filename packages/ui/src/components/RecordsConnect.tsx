@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// The reader's records repository (DR-273): the form that connects or
+// The reader's records repository (DR-275): the form that connects or
 // changes it, with the reasons to confirm in place, and the connected
 // repository's line with Refresh, Change, Disconnect and Sync all. The
 // computer's own Git reaches the repository, so no host is named or
@@ -49,7 +49,7 @@ function reasonText(reason: RecordsConnectReason): string {
   }
 }
 
-/** The address form (DR-273): Connect asks the core, which connects or
+/** The address form (DR-275): Connect asks the core, which connects or
  * answers with reasons the reader confirms in place. */
 function ConnectForm({ initial, connected, submitLabel, busyLabel, onConnected, onCancel, onNote }: {
   initial: string;
@@ -161,7 +161,7 @@ export function ConnectCard({ connected, onNote }: { connected: boolean; onNote:
   );
 }
 
-/** The connected repository (DR-273). */
+/** The connected repository (DR-275). */
 export function RepositoryCard({ records, now, connected, refreshing, onRefresh, onNote }: {
   records: RecordsState;
   now: number;

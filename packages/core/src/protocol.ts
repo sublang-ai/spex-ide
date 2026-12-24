@@ -1516,7 +1516,7 @@ export const commandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("registry.signout"), id, origin: registryOriginSchema }).strict(),
   z.object({ type: z.literal("registry.orgs"), id, repository: repositoryKeySchema }).strict(),
   z.object({ type: z.literal("environment.registry.set"), id, repository: repositoryKeySchema, origin: registryOriginSchema }).strict(),
-  // Records (DR-273): the core performs every Git operation, one spex
+  // Records (DR-275): the core performs every Git operation, one spex
   // repository at a time, `repository` naming its clone by key; long
   // commands reply `accepted` at once and report as `records.state`.
   z.object({ type: z.literal("records.get"), id }).strict(),
@@ -2123,7 +2123,7 @@ export interface SpecGuardInfo {
 }
 
 // ---------------------------------------------------------------------------
-// The reader's records (space-30, DR-273)
+// The reader's records (space-30, DR-275)
 // ---------------------------------------------------------------------------
 
 /** A stored-file problem, with optional facts for human guidance. */
@@ -2241,7 +2241,7 @@ export interface RecordsConflict {
   remote: RecordsSide;
 }
 
-/** What stands on a clone's row (space-30, DR-273). */
+/** What stands on a clone's row (space-30, DR-275). */
 export type RecordsPhase =
   | { phase: "idle" }
   /** `quiet`: started by the core, not the reader. */
@@ -2265,7 +2265,7 @@ export type RecordsPhase =
     }
   | { phase: "done"; at: number; sent: number; received: number; pushed: boolean };
 
-/** One spex repository on this computer (space-30, DR-273). */
+/** One spex repository on this computer (space-30, DR-275). */
 export interface RepositoryState {
   /** The clone's path relative to the workspace. */
   key: string;

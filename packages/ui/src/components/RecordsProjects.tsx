@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// The Records surface's rows (DR-273): the global records first, then
+// The Records surface's rows (DR-275): the global records first, then
 // every project here, each with its one phrase and its one next act, a
 // first sync's branch asked beneath its row; and the projects the
 // records repository holds that this computer lacks, each with Open.
@@ -259,7 +259,7 @@ const folderLabel = (): string => i18n._({ id: "Project folder on this computer"
 const openLabel = (): string => i18n._({ id: "Open", comment: "open a project from the records repository on this computer" });
 const openingLabel = (): string => i18n._({ id: "Opening…", comment: "a project's row while it is opened here: its records are downloaded" });
 
-/** A project's first sync (DR-273): the branch it will use, the
+/** A project's first sync (DR-275): the branch it will use, the
  * reader's to change, and — where the repository holds projects this
  * computer lacks — the choice between a new branch and one of those,
  * the one of its own name chosen already. */

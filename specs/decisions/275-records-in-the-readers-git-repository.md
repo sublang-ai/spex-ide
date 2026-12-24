@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai> -->
 
-# DR-273: Records in the Reader's Git Repository
+# DR-275: Records in the Reader's Git Repository
 
 ## Status
 

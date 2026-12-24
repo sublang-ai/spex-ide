@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// The Records surface over a mocked client (DR-273): what re-reads it;
+// The Records surface over a mocked client (DR-275): what re-reads it;
 // Files & history with its repairs (space-46..space-56); a project's
 // changes, its syncs and their one next act, choices, the explorer,
 // reveal and copy, the copy law (space-27) and the roles assistive
