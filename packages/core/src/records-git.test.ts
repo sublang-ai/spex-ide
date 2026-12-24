@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { writeFileSync } from "node:fs";
 import { createServer, type AddressInfo, type Socket } from "node:net";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { publicAddress, RecordsGit, repositoryIdentity } from "./records-git.js";
@@ -31,7 +32,9 @@ test("space-16, space-32: Stop releases a Git helper that holds stderr after Git
     'process.on("SIGTERM", () => {});',
     `require("node:net").connect(${(server.address() as AddressInfo).port}, "127.0.0.1").resume();`,
   ].join("\n"));
-  const git = new RecordsGit(dir, { ...process.env, HELPER_NODE: process.execPath, HELPER_SCRIPT: helper });
+  // Git runs outside the scratch directory: Windows refuses to remove a
+  // folder while a killed process that worked in it is still ending.
+  const git = new RecordsGit(tmpdir(), { ...process.env, HELPER_NODE: process.execPath, HELPER_SCRIPT: helper });
   // The foreground shell exits on TERM; its helper inherits Git's stderr
   // and holds the connection until it exits or the test releases it.
   t.mock.timers.enable({ apis: ["setTimeout"] });

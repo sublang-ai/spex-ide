@@ -96,14 +96,21 @@ function emitArtifacts() {
     // The environment prepared above is this folder's own: a capture's
     // package.json and runtime links, which name the capturing
     // machine's installation, are never placed over it.
-    fs.cpSync(sourceArtifact, targetArtifact, {
-      recursive: true,
-      filter: (source) => {
-        const relative = path.relative(sourceArtifact, source);
-        return relative !== "package.json" && relative.split(path.sep)[0] !== "node_modules";
-      },
-    });
-    fs.copyFileSync(path.join(FIXTURE_DIR, ENTRY), path.join(srcDir, ENTRY));
+    // Copied file by file: on Windows, Node 22's cpSync cannot replace a
+    // file whose path holds letters outside ASCII.
+    for (const relative of fs.readdirSync(sourceArtifact, { recursive: true })) {
+      if (relative === "package.json" || relative.split(path.sep)[0] === "node_modules") continue;
+      const source = path.join(sourceArtifact, relative);
+      const target = path.join(targetArtifact, relative);
+      if (fs.statSync(source).isDirectory()) fs.mkdirSync(target, { recursive: true });
+      else {
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.copyFileSync(source, target);
+      }
+    }
+    // Written, not copied, as slc writes it: a copy on Windows keeps the
+    // source's modified time, which reads as an entry no run wrote.
+    fs.writeFileSync(path.join(srcDir, ENTRY), fs.readFileSync(path.join(FIXTURE_DIR, ENTRY)));
     return;
   }
   const dir = path.join(srcDir, base + ".playbook");
