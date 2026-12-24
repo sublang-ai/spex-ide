@@ -122,7 +122,7 @@ test("storage-47: a later default-location bounded session respects a held sourc
   assert.equal(receipt(f.home).value.complete, true);
 });
 
-test("storage-47: bounded CLI import follows the instances migration of a one-instance home", async (t) => {
+test("storage-47: bounded CLI import follows the upgrade of a home of the first format", async (t) => {
   const f = fixture(); t.after(() => rmSync(f.root, { recursive: true, force: true }));
   const key = established(f.home, f.cwd);
   const file = join(f.home, "home.yaml"); const prior = parseYaml(readFileSync(file, "utf8"));
