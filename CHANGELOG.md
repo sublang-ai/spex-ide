@@ -42,11 +42,9 @@ source; run source with `npm ci` and `npm start` (desktop) or
   official model and sets them to Provider default. While the Workshop
   switch is on, adapter choices are Claude and Codex. Protocol 33.
 - Independent package registries ([DR-168](specs/decisions/168-independent-package-registry.md)).
-  Library offers a registry setting and separate registry sign-in; the
-  public registry lists available Spaces beside the custom Space URL.
+  Library offers a registry setting and separate registry sign-in.
   Package namespaces are chosen from every organization the registry
-  account may publish to, independently of the project's Space. Registry
-  and Space sign-out do not affect each other, including at one origin.
+  account may publish to.
   Existing manifests and lock sources remain preserved until explicitly
   changed.
 - App tags build a macOS Apple Silicon DMG and a Windows x64 per-user
@@ -136,14 +134,9 @@ source; run source with `npm ci` and `npm start` (desktop) or
   before the first new writer runs, after the home snapshot; an older
   binary reads the new lease as a foreign host's and refuses it.
 
-- Sign in to Spex Space in the browser to sync personal records
-  ([DR-103](specs/decisions/103-the-home-and-its-groups.md), [DR-246](specs/decisions/246-remove-groups-and-team-servers-from-the-clients.md)).
-  New homes default to `spex.sublang.ai`, or the address named by `SPEX_HOST_URL`.
-  The desktop opens the browser and the standalone browser shell links to sign-in.
-  A project the Space stops listing turns unreachable and its local records stay.
-  Git uses Spex's credential helper, and the device token stays in the
-  owner-only `local/credentials.yaml`. When you open Space after restarting while signed in, it loads your projects. If the Space signs this device out,
-  Space offers to sign in again as the same account.
+- Keep your records in a private Git repository of your own, at any host this computer's Git can reach ([DR-273](specs/decisions/273-records-in-the-readers-git-repository.md)). Connect it once by its address: your settings and global playbooks go to its `spex` branch, and each project you sync to a branch of its own, `project/<name>`. On another computer, connect the same repository and open a project from it with its code. Conversations made on another computer can be read there and continue only where they began. Spex stores no Git password, and refuses a repository anyone can read, a project's code repository and a plain `http://` address.
+- Once a project syncs, Spex syncs it by itself at start and 30 seconds after a turn ends. It leaves deletions, conflicts and failures for you to settle, and never makes again a branch that was deleted at the host.
+- A record holding a file over 50 MB stays on this computer and is listed, since many Git hosts refuse such a file and every sync after it. It syncs once the file is smaller.
 - Playbooks come in spec packages
   ([DR-104](specs/decisions/104-spec-package-format-and-client-environments.md)).
   Each project and the global records repository has an environment:
@@ -347,7 +340,7 @@ source; run source with `npm ci` and `npm start` (desktop) or
 
 - Installing a package copies its files into `.spex/packages/` instead of hard-linking them from the Spex home, as npm does; the home's `store/` stays a cache of verified files, checked again each time one is copied out. Installed files are ordinary writable files and share nothing between projects. The first start after this update reinstalls each project's packages once as copies, downloading nothing it already holds ([DR-251](specs/decisions/251-installs-copy-from-the-store.md)).
 
-- Space lists your own projects. Choose a Space to sync a project's records, then sign in on another device to open it there. Each IDE uses one core. [DR-246](specs/decisions/246-remove-groups-and-team-servers-from-the-clients.md)
+- **Breaking** — Records sync with your own Git repository instead of a Space ([DR-273](specs/decisions/273-records-in-the-readers-git-repository.md)). Records already on this computer need no conversion: connect a repository and choose each project's branch at its first sync. Before upgrading, sync every project held only at a Space, so that its records are on this computer. Repositories a Space made stay with their owners, and Spex neither reads nor changes them. The client protocol is now version 37.
 
 - Resuming a Claude conversation without choosing a model leaves the choice to Claude Code: it keeps the conversation's model unless `ANTHROPIC_MODEL` is set.
 
@@ -421,10 +414,6 @@ source; run source with `npm ci` and `npm start` (desktop) or
   documentation or status work without an unfinished IR task is new change
   work, with review of the exact commit still required. Finish saved CODE deliveries with their original Playbook version,
   or start a new run after upgrading.
-
-- The collaboration destination is **Space**, and the public server product is
-  **Spex Space** at `spex.sublang.ai`. New homes use that address; existing
-  accounts and personal placements keep their identities.
 
 - First-run guidance now explains specs and playbooks in plain language,
   invites a goal, and makes local project setup and task start clearer in
@@ -836,6 +825,8 @@ source; run source with `npm ci` and `npm start` (desktop) or
 ### Removed
 
 - The startup import of the former Playbook CLI session directory, `$XDG_STATE_HOME/playbook/sessions`, and of desktop session sidecars; their files stay unchanged. Open a home still holding them once with an earlier release, then convert it.
+
+- Spex Space: its sign-in, project list, repositories and stored Git credentials. Signing in to a package registry is unaffected. `space` in a `spex.yaml` is ignored.
 
 - Groups, membership, invitations, project sharing and team servers have been retired, including the hub, seats and IDE relay. The client protocol is now version 35. Development homes that relied on those features require a fresh start.
 
