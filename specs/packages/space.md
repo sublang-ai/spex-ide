@@ -912,7 +912,7 @@ When an integration suite gives records of a real core a file over 50,000,000 by
 
 #### space-162
 
-Where the installed Playbook lets its host choose the sessions a new one takes up, when an integration suite begins a conversation in a project holding a stopped session of this computer's and one of another's, it shall assert that the first is offered to it and the second never is, its files unchanged [[space-155](#space-155)].
+When an integration suite begins conversations in projects whose newest stopped session is this computer's or another's, it shall assert that the first's work is taken up and the second's never is, its files unchanged [[space-155](#space-155)].
 
 ### Surface
 

@@ -133,6 +133,16 @@ Where a project is registered ([DR-006](../decisions/006-projects-and-forge.md))
 - While a session is live, a client's disposal request aborts its turn, persists the session's Captain snapshot [[core-service-72](#core-service-72)], disposes the session's runtime, and reports the session as no longer live; a Boss message continues it [[core-service-73](#core-service-73)].
 - Where disposal fails, the core reports the error and retains the session's lease and project reservation until cleanup is confirmed; stopping the owning process allows later recovery through the shared lease checks ([DR-048](../decisions/048-failed-session-cleanup.md)).
 
+#### core-service-172
+
+When a client's request creates a session, the core service shall keep from Playbook, which would give the new session anyone's work, the stopped sessions whose work it may not take up [[space-155](space.md#space-155)] ([DR-275](../decisions/275-records-in-the-readers-git-repository.md)):
+
+- only the newest settled session of the same working directory gives its work to a new one, and none does while a session of the clone cannot be read or that newest one is held elsewhere [[13]], so where that one is another runtime's [[storage-43](storage.md#storage-43)], the new session starts empty and an older stopped session of this runtime keeps its work for its own continuation;
+- a sync's writes to the project's sessions [[space-19](space.md#space-19)] and their deletion wait until the session has started or failed to, and a start waits for theirs, so an arriving session is another runtime's here before the core lists it;
+- meanwhile the other runtime's session reads and lists as before, and a start that fails leaves it so;
+- permissions of `sessions/` that others may read are tightened and refuse no request; where the core cannot keep the other runtime's session from the new one, the request is refused and no session is created;
+- these cases hold while the core admits a Playbook release that does not ask the host's `mayAdoptFrom` whose work a new session may take up, as 21.0.0 does not.
+
 #### core-service-91
 
 When a Boss turn settles on a live session, the core service shall release the session's runtime — the Playbook lease with it — and report the session as no longer live, so the runtime is held only for a turn and every later message opens it again with the session’s effective settings [[core-service-73](#core-service-73)] ([DR-051](../decisions/051-runtime-held-for-a-turn.md), [DR-074](../decisions/074-a-parked-run-survives.md)):
@@ -1554,6 +1564,23 @@ Where two homes pair one project at the same working-folder path and sync its re
 - after a CLI writer stops mid-step in a project with a baseline commit, both homes list its unassigned session as interrupted with the saved input and no Discard [[core-service-32](#core-service-32)], and both mark the unassigned intent next [[core-service-107](#core-service-107)];
 - deleting the first's session from the second succeeds as any deletion does.
 
+#### core-service-173
+
+Where a CODE run stopped at a failing step in a project's clone, when a client creates a session there on the real core and Playbook store, the integration suite shall assert whose work the new session takes up [[core-service-172](#core-service-172)]:
+
+| Stopped session | Assertion |
+| --- | --- |
+| This runtime's, the newest | The new session holds the work and the earlier one no longer does |
+| Another runtime's, the newest | The new session starts empty; the other's files are byte-identical, no lease of it stands and Git reports none; while the start runs, its list entry equals that before and its history reads |
+| This runtime's, behind another's newer one | The new session starts empty, and both keep their files byte-identical |
+| Another runtime's, the start failing in construction | No lease stands; where a lease cannot be had, the request is refused and the files are byte-identical |
+| Another runtime's, arriving by a sync during the start | Nothing is written until the start ends; then the session arrives whole and the new one is empty |
+| Another runtime's, held by another program | The new session starts empty; the other's files are byte-identical and that program still holds it |
+| Another runtime's, `sessions/` or its file readable by others | The new session starts empty, the other's files are byte-identical and no lease of it stands |
+| Another runtime's, its lease not released at the first try | The next request's turn comes, and the next try leaves no lease |
+| This runtime's, its deletion requested during the start | Its files stand until the start ends; the new session then holds the work and the deletion succeeds |
+| Another runtime's, just arrived and not yet listed | The new session starts empty and the arrived files are byte-identical |
+
 #### core-service-141
 
 When a protocol integration client connects to the real core, the suite shall assert the hello names the current protocol version and no client before any other message [[core-service-1](#core-service-1)].
@@ -1572,3 +1599,4 @@ When a protocol integration client connects to the real core, the suite shall as
 [10]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-38 "Spex environments-38"
 [11]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-8 "Spex environments-8"
 [12]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-27 "Spex environments-27"
+[13]: https://github.com/sublang-ai/playbook/blob/v21.0.0/specs/packages/playbook-cli.md#playbook-cli-53 "Playbook 21.0.0 playbook-cli-53: whose stopped work a new session takes up"
