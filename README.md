@@ -26,9 +26,8 @@ The command line, `spex`, is in the
 
 **1. Get the app.** Download the macOS (Apple silicon) DMG or the Windows
 (x64) installer from [Releases](https://github.com/sublang-ai/spex-ide/releases).
-Releases before 2026-12-06, such as
-[App 0.9.0-beta.27](https://github.com/sublang-ai/spex/releases/tag/app-v0.9.0-beta.27),
-are in the [earlier release archive](https://github.com/sublang-ai/spex/releases).
+Releases before 2026-12-06 are in the
+[earlier release archive](https://github.com/sublang-ai/spex/releases).
 
 Or run from source, with Git and Node.js 22.19 or later:
 

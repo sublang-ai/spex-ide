@@ -5905,6 +5905,11 @@ msgstr "已从列表中移除 {space}"
 msgid "Removes {name} from spex.yaml and uninstalls it"
 msgstr "从 spex.yaml 中移除 {name} 并卸载"
 
+#. the title of Remove on the row of a package that provides playbooks: its consequence; {name} is the package
+#: src/components/EnvironmentSection.tsx
+msgid "Removes {name} from spex.yaml and uninstalls it. Conversations started with its playbooks stay readable but cannot continue without it."
+msgstr "从 spex.yaml 中移除 {name} 并卸载。用其规程开始的对话仍可阅读，但缺少它就无法继续。"
+
 #. queue row control, busy: the removal is in flight
 #. the removal is in flight
 #. the removal is in flight
@@ -6902,6 +6907,7 @@ msgstr "spex.yaml、spex.lock 未提交"
 msgid "Squash the commits into one."
 msgstr "将这些提交压缩为一个。"
 
+#. a playbook row in place of its roles: it does not run, and why
 #. a playbook row in place of its roles: it does not run, and why
 #: src/components/PlaybookCard.tsx
 msgid "Stands aside · {reason}"

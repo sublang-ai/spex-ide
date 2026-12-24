@@ -574,6 +574,9 @@ export interface InvalidPlaybookEntry {
   playbook: string;
   /** The specific failure, phrased for the reader. */
   reason: string;
+  /** Its placement or module is missing, so it stands aside and blocks
+   * nothing (DR-176); absent where the entry itself fails validation. */
+  aside?: true;
 }
 
 /** What `environment.publish` would upload (playbook-library-93). */

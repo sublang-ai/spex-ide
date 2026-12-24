@@ -37,10 +37,7 @@ launches the desktop app.
 
 To run a published version, follow **Run from source** on its release
 page, which checks out the release's tag. The commands above follow
-current `main`; release tags keep their tagged behavior. In particular,
-`app-v0.9.0-beta.16` predates the current Space address default, so
-check the Space's address before signing in. Existing homes keep their
-saved addresses.
+current `main`; release tags keep their tagged behavior.
 
 ## Coding agents
 

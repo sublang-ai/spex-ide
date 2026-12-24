@@ -165,10 +165,10 @@ When opening a session for a message [[core-service-73](#core-service-73)], the 
 | --- | --- |
 | Same structure, same tuning | the runtime opens on the stored projection |
 | Same structure, changed model, subagent model, effort, subagent effort, fast mode, Ultracode, or browser access [[media-9](media.md#media-9)] | the runtime opens on the new projection, applied from the next call |
-| A stored playbook disabled, its recorded module gone from this device, or changed in source, intent, command, options or a role’s player, a stored player gone, a changed Captain adapter or any changed agent instruction or permissions | refused `invalid_config` naming each changed field and offering a new session, the runtime never opened |
+| A stored playbook disabled, its recorded module gone from this device, or changed in source, intent, command, options or a role’s player, a stored player gone, a changed Captain adapter or any changed agent instruction or permissions | refused `invalid_config` offering a new session, the runtime never opened: naming each replaced playbook by its command where a source or an intent changed, else each changed field |
 
 - a changed player adapter alone leaves the structure intact, including for the first message and an answer to a parked question [[core-service-93](#core-service-93)];
-- a changed playbook intent calls for a new session without suggesting that reverting settings will undo a definition upgrade ([DR-262](../decisions/262-qualify-playbook-21-before-adoption.md));
+- a changed playbook source or intent calls for a new session, saying that this one stays readable, without suggesting that reverting settings will undo a definition upgrade ([DR-262](../decisions/262-qualify-playbook-21-before-adoption.md));
 - a playbook or player the session never had is left out of the projection and changes nothing;
 - a host held idle since session creation is reopened for the first message only when its effective execution projection or the installation of a playbook it holds [[environments-9](environments.md#environments-9)] changed, so compatible tuning edits and updates before that message apply to its first call;
 - a pending config reload is awaited before the projection is taken, so the comparison uses the latest configuration;
@@ -911,7 +911,7 @@ When the core suite inspects its manifest and sources against the installed libr
 
 ### core-service-144
 
-When a real-core integration suite drives registry and Space accounts at one origin, it shall verify separate sign-in, refresh and sign-out, a registry sign-in creating no Space entry, registry status discovering a CLI-created credential, public package reads before registry sign-in and private refusal until registry sign-in, cancellation during the initial device request, directory and namespace replies without backend metadata, and explicit registry selection retaining comments, format 2 requests, Space and locked provenance with only a current lock’s `requests` digest updated and its playbooks still runnable, a stale lock byte-identical and format 1 requests, requests retaining `select`, a format 1 lock, a newer lock format and an unreadable lock each refused with both files unchanged [[core-service-143](#core-service-143)].
+When a real-core integration suite drives registry and Space accounts at one origin, it shall verify separate sign-in, refresh and sign-out, a registry sign-in creating no Space entry, registry status discovering a CLI-created credential, public package reads before registry sign-in and private refusal until registry sign-in, cancellation during the initial device request, directory and namespace replies without backend metadata, and explicit registry selection retaining comments, format 2 requests, Space and locked provenance with only a current lock’s `requests` digest updated and its playbooks still runnable, a stale lock byte-identical and, in the global environment, format 1 requests, requests retaining `select`, a format 1 lock, a newer lock format and an unreadable lock each refused with both files unchanged [[core-service-143](#core-service-143)].
 
 ### Session Coverage
 

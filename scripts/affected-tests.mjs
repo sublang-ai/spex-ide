@@ -45,6 +45,7 @@ const ROOT_OWNERS = new Map([
     "scripts/smoke.mjs",
     "scripts/smoke.test.mjs",
     "scripts/install-smoke.mjs",
+    "scripts/dropped-optionals.mjs",
     "scripts/desktop-smoke.mjs",
     "scripts/desktop-runner.test.mjs",
     "scripts/source-launch.integration.test.mjs",

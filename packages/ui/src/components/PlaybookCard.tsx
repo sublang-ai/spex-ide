@@ -470,7 +470,8 @@ function RemoveEntry({
 }
 
 /** A written entry no listed row carries, marked with its failure
- * rather than hidden, with Remove (playbook-library-2). */
+ * rather than hidden, with Remove (playbook-library-2). One whose
+ * package is gone blocks nothing, so it reads as a note, not a fault. */
 export function InvalidEntryRow({
   entry,
   repository,
@@ -484,16 +485,26 @@ export function InvalidEntryRow({
   return (
     <div
       data-testid={`playbook-card-${entry.playbook}`}
-      className="flex flex-col gap-1 rounded-lg border border-red-300 bg-white px-4 py-3 dark:border-red-900 dark:bg-neutral-900"
+      className={`flex flex-col gap-1 rounded-lg border bg-white px-4 py-3 dark:bg-neutral-900 ${entry.aside ? "border-neutral-200 dark:border-neutral-800" : "border-red-300 dark:border-red-900"}`}
     >
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-mono text-sm font-semibold">{entry.playbook}</span>
         <span className="ml-auto" />
         <RemoveEntry playbook={entry.playbook} repository={repository} onChanged={onChanged} />
       </div>
-      <p data-testid={`playbook-invalid-${entry.playbook}`} className="text-xs text-red-600 [overflow-wrap:anywhere] dark:text-red-400">
-        {i18n._("Invalid: {reason}", { reason: entry.reason })}
-      </p>
+      {entry.aside ? (
+        <p data-testid={`playbook-aside-${entry.playbook}`} className="text-xs text-neutral-500 [overflow-wrap:anywhere]">
+          {i18n._({
+            id: "Stands aside · {reason}",
+            comment: "a playbook row in place of its roles: it does not run, and why",
+            values: { reason: entry.reason },
+          })}
+        </p>
+      ) : (
+        <p data-testid={`playbook-invalid-${entry.playbook}`} className="text-xs text-red-600 [overflow-wrap:anywhere] dark:text-red-400">
+          {i18n._("Invalid: {reason}", { reason: entry.reason })}
+        </p>
+      )}
     </div>
   );
 }
@@ -529,7 +540,7 @@ export function PlaybookCard({
   scope: CardScope;
   /** The failures of the written entry this card's scope holds, each
    * with Remove (playbook-library-2). */
-  invalid: readonly string[];
+  invalid: readonly Pick<InvalidPlaybookEntry, "reason" | "aside">[];
   roster: SessionPlayerSummary[];
   readiness: ReadinessEntry[];
   /** An Add just brought this card into view: it is highlighted. */
@@ -543,7 +554,10 @@ export function PlaybookCard({
   const command = entry.command ?? entry.id;
   // A default playbook's intent in the reader's language (localization-4).
   const intent = playbookIntent(entry.intent);
-  const aside = !entry.runs && entry.standsAside ? entry.standsAside : undefined;
+  const failures = invalid.filter((issue) => !issue.aside);
+  // An entry whose module is missing blocks nothing: a note, not a fault.
+  const missing = invalid.find((issue) => issue.aside);
+  const aside = !entry.runs && entry.standsAside ? entry.standsAside : missing;
   const repository = scope.kind === "global" ? scope.repository : scope.projectId;
   return (
     <div
@@ -560,10 +574,10 @@ export function PlaybookCard({
           {intent}
         </span>
       </div>
-      {invalid.length > 0 ? (
+      {failures.length > 0 ? (
         <div className="flex flex-wrap items-center gap-2">
           <p data-testid={`playbook-invalid-${entry.id}`} className="min-w-0 flex-1 text-xs text-red-600 [overflow-wrap:anywhere] dark:text-red-400">
-            {invalid.map((reason) => (
+            {failures.map(({ reason }) => (
               <span key={reason} className="block">
                 {i18n._("Invalid: {reason}", { reason })}
               </span>
@@ -579,19 +593,22 @@ export function PlaybookCard({
       ) : null}
       {addedNote}
       {aside ? (
-        <p data-testid={`playbook-aside-${entry.id}`} className="text-xs text-neutral-500 [overflow-wrap:anywhere]">
-          {aside.winner
-            ? i18n._({
-                id: "Stands aside · /{command} is {package}'s",
-                comment: "a playbook row in place of its roles: another package's playbook takes its command, so this one does not run; {package} names that package, such as acme/triage",
-                values: { command, package: aside.winner },
-              })
-            : i18n._({
-                id: "Stands aside · {reason}",
-                comment: "a playbook row in place of its roles: it does not run, and why",
-                values: { reason: aside.reason },
-              })}
-        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <p data-testid={`playbook-aside-${entry.id}`} className="min-w-0 flex-1 text-xs text-neutral-500 [overflow-wrap:anywhere]">
+            {"winner" in aside && aside.winner
+              ? i18n._({
+                  id: "Stands aside · /{command} is {package}'s",
+                  comment: "a playbook row in place of its roles: another package's playbook takes its command, so this one does not run; {package} names that package, such as acme/triage",
+                  values: { command, package: aside.winner },
+                })
+              : i18n._({
+                  id: "Stands aside · {reason}",
+                  comment: "a playbook row in place of its roles: it does not run, and why",
+                  values: { reason: aside.reason },
+                })}
+          </p>
+          {missing && failures.length === 0 ? <RemoveEntry playbook={entry.id} repository={repository} onChanged={onChanged} /> : null}
+        </div>
       ) : (
         <div className="flex flex-wrap items-center gap-3 text-xs text-neutral-600 dark:text-neutral-400">
           {roleGroups(entry).map((group) => (

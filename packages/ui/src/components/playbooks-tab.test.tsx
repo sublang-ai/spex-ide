@@ -725,7 +725,7 @@ describe("playbook-library-2: a project's written entry that fails lists with it
     await renderTab({
       invalid: [
         { config: "project", playbook: "triage", reason: "role verifier is unresolved" },
-        { config: "project", playbook: "ghost", reason: "no environment of the session places ghost" },
+        { config: "project", playbook: "ghost", reason: "no environment of the session places ghost", aside: true },
         // The global config's failures are the Playbooks surface's.
         { config: "own", playbook: "review", reason: "role host is unresolved" },
       ],
@@ -734,9 +734,12 @@ describe("playbook-library-2: a project's written entry that fails lists with it
       "Invalid: role verifier is unresolved",
     );
     const ghost = cardOf("ghost", screen.getByTestId("playbooks-project"));
-    expect(within(ghost).getByTestId("playbook-invalid-ghost").textContent).toBe(
-      "Invalid: no environment of the session places ghost",
+    // Its package is gone and it blocks nothing: a note, not a fault.
+    expect(within(ghost).getByTestId("playbook-aside-ghost").textContent).toBe(
+      "Stands aside · no environment of the session places ghost",
     );
+    expect(ghost.textContent).not.toContain("Invalid");
+    expect(ghost.className).not.toContain("red");
     expect(screen.queryByTestId("playbook-invalid-review")).toBeNull();
 
     fireEvent.click(within(ghost).getByTestId("playbook-remove-ghost"));
@@ -748,6 +751,18 @@ describe("playbook-library-2: a project's written entry that fails lists with it
       expect(edits()).toContainEqual({ repository: PROJECT_ID, op: { kind: "playbook.delete", playbookId: "triage" } }),
     );
   });
+});
+
+test("playbook-library-2: a listed playbook whose files are missing reads its entry as standing aside, with Remove and no fault", async () => {
+  const reason = "acme/triage places it, but its files are not on this computer";
+  await renderTab({ invalid: [{ config: "project", playbook: "triage", reason, aside: true }] });
+  const card = cardOf("triage");
+  expect(within(card).getAllByTestId("playbook-aside-triage").map((note) => note.textContent)).toEqual([`Stands aside · ${reason}`]);
+  expect(within(card).queryByTestId("playbook-invalid-triage")).toBeNull();
+  fireEvent.click(within(card).getByTestId("playbook-remove-triage"));
+  await vi.waitFor(() =>
+    expect(edits()).toEqual([{ repository: PROJECT_ID, op: { kind: "playbook.delete", playbookId: "triage" } }]),
+  );
 });
 
 describe("playbook-library-89/90: packaged work names its required review", () => {

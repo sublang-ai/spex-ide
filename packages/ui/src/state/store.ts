@@ -1151,6 +1151,7 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
         ...(next.attachments ? { attachments: [...next.attachments] } : {}),
         ...(next.intentId !== undefined ? { intentId: next.intentId } : {}),
       })
+      .then(() => get().clearRunError(sessionId))
       .catch((cause: Error) => {
         const current = get().composers[sessionId] ?? {queued: []};
         set({composers: {...get().composers, [sessionId]: {...current, queued:[next, ...current.queued]}}});
@@ -2539,6 +2540,7 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
           ...(actionId !== undefined ? { actionId } : {}),
           ...(expectedRunId !== undefined ? { expectedRunId } : {}),
         });
+        get().clearRunError(sessionId);
       } catch (cause) {
         const error = cause as { code?: string; message: string };
         // A control turn is never queued: the control it names may not
@@ -2585,6 +2587,8 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
           ...(attachments ? { attachments: [...attachments] } : {}),
           ...(intentId !== undefined ? { intentId } : {}),
         });
+        // The turn runs, so an earlier refusal here no longer stands.
+        get().clearRunError(sessionId);
         consumeStaged();
       } catch (cause) {
         const error = cause as { code?: string; message: string };

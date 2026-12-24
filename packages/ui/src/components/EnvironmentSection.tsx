@@ -283,11 +283,17 @@ function PackageRow({
       label: busy
         ? i18n._({ id: "Removing…", comment: "the removal is in flight" })
         : i18n._({ id: "Remove", comment: "a package's act: take it out of spex.yaml and uninstall it" }),
-      title: i18n._({
-        id: "Removes {name} from spex.yaml and uninstalls it",
-        comment: "the title of a package row's Remove: its consequence; {name} is the package",
-        values: { name },
-      }),
+      title: pkg?.artifacts.some((artifact) => artifact.kind === "playbook")
+        ? i18n._({
+            id: "Removes {name} from spex.yaml and uninstalls it. Conversations started with its playbooks stay readable but cannot continue without it.",
+            comment: "the title of Remove on the row of a package that provides playbooks: its consequence; {name} is the package",
+            values: { name },
+          })
+        : i18n._({
+            id: "Removes {name} from spex.yaml and uninstalls it",
+            comment: "the title of a package row's Remove: its consequence; {name} is the package",
+            values: { name },
+          }),
       testId: `env-remove-${name}`,
       disabled: busy,
       // A package another one requires asks first (playbook-library-92).

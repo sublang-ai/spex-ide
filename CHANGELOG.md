@@ -52,8 +52,10 @@ source; run source with `npm ci` and `npm start` (desktop) or
 - App tags build a macOS Apple Silicon DMG and a Windows x64 per-user
   installer on native runners. Both builds must succeed before the
   release publishes both downloads and SHA-256 checksums; source
-  instructions remain available. Builds are unsigned and the macOS app
-  is not notarized ([DR-184](specs/decisions/184-native-desktop-tag-packages.md)).
+  instructions remain available. The macOS app and DMG
+  are Developer ID signed and notarized, and the Windows installer is
+  unsigned ([DR-184](specs/decisions/184-native-desktop-tag-packages.md),
+  [DR-219](specs/decisions/219-developer-id-macos-downloads.md)).
 
 - Applets in the IDE ([DR-161](specs/decisions/161-an-applet-is-a-page-the-ide-serves.md)).
   A spec package's applet is a static web page entered at
@@ -76,9 +78,9 @@ source; run source with `npm ci` and `npm start` (desktop) or
   work in an environment's folder without a running app or an IDE project
   registration. `login`, `logout` and `whoami` use separate registry and
   Space grants; publishing's dry run names the destination and files.
-- `spex new <org>/<pkg>` makes a package from existing skill folders or a
-  spec file at `spex-packages/<org>/<pkg>/`, with its manifest, README and
-  the project's license, records its path request and installs it. The
+- `spex export <org>/<pkg>` builds a package from existing skill folders or
+  a spec file at `spex-packages/<org>/<pkg>/`, with its manifest, README and
+  the project's license, and leaves `spex.yaml` alone. The
   app's authoring sessions use the same package-folder layout.
 
 - Players read by name ([DR-155](specs/decisions/155-players-named-delegated-and-recovered.md)).
@@ -329,11 +331,11 @@ source; run source with `npm ci` and `npm start` (desktop) or
 
 - Spex asks an agent to delegate only when you choose a subagent model or a subagent effort ([DR-272](specs/decisions/272-a-subagent-model-is-the-readers-choice.md)). After this upgrade, a Claude agent with neither a subagent model nor a subagent effort set is no longer told to delegate, and its subagents run at the agent's own effort. To restore the earlier behavior, set its **Subagent model** to **Same as agent**, or choose a model. The unset field now reads **Agent chooses** on Claude, as on Codex. A subagent model already in a config you have edited stays, and a starter config you never changed loses its preset subagent models. The `playbook` CLI (Playbook 21) still tells a Claude agent with nothing chosen on the shared config to delegate until Playbook is upgraded.
 
-- **Breaking** — The default playbooks are now seven ordinary packages from the registry: `sublang/branch`, `code`, `decide`, `dev`, `inspect`, `pr` and `review`. A new home requests them once, and you can remove and add them like any other package. If it first starts without a network, the app still opens, says what is missing on **Playbooks**, where a project's empty tab leads, and installs them once the registry answers. Signing in to a Space does not wait for them, and a home you have not changed joins your account without a choice. An existing home moves from `sublang/playbooks` at its next start or at **Update** on **Playbooks**, keeping your role assignments. The start leaves every other package at its version, while **Update** may also bring those up to date. Until the new packages arrive, the home keeps running the old one. Conversations begun on the old package stay readable, and a new conversation continues the work. An earlier Spex refuses the new packages, so upgrade every device that syncs your global records together. If a project's `spex.yaml` requests `sublang/playbooks`, remove that request ([DR-271](specs/decisions/271-playbooks-come-from-the-registry.md)).
+- **Breaking** — The default playbooks are now seven ordinary packages from the registry: `sublang/branch`, `code`, `decide`, `dev`, `inspect`, `pr` and `review`. A new home requests them once, and you can remove and add them like any other package. If it first starts without a network, the app still opens, says what is missing on **Playbooks**, where a project's empty tab leads, and installs them once the registry answers. Signing in to a Space does not wait for them, and a home you have not changed joins your account without a choice. A home whose global playbooks were set up by a 0.9.0 beta up to beta.31 starts no conversation until you choose **Reset to default playbooks** on **Playbooks**, which needs the network and keeps your role assignments. Conversations begun on the old package stay readable but cannot continue, so finish or end parked runs before upgrading and go on in a new conversation. An earlier Spex refuses the new packages, so upgrade every device that syncs your global records together. If a project's `spex.yaml` requests `sublang/playbooks`, remove that request ([DR-271](specs/decisions/271-playbooks-come-from-the-registry.md)).
 
 - App releases start by dispatching the release workflow on `main`. The full checks and both installers pass on that commit before its tag is created, and the release carries the exact installers checked. Pull requests run the gates, script tests and affected suites on Linux with Node 22 only; the other platforms and the browser checks run in full validation ([DR-270](specs/decisions/270-release-from-a-dispatch.md)).
 
-- The app now uses Spex CLI `8.0.0` and authors playbooks in package format 3. If an earlier version of Spex set up your global playbooks, every page now says so in plain words, with **Open Playbooks** leading to **Reset to default playbooks**. The reset installs the default playbooks from the registry and replaces every other global package request. Projects show the CLI refusal and guidance for `spex migrate` or `spex update`. Older authoring packages also need `spex migrate` before editing.
+- The app now uses Spex CLI `8.0.0` and authors playbooks in package format 3. If an earlier version of Spex set up your global playbooks, every page now says so in plain words, with **Open Playbooks** leading to **Reset to default playbooks**. The reset installs the default playbooks from the registry and replaces every other global package request, keeping the replaced files in the home under `local/environment-reset/`. A project whose `spex.yaml` requests no package moves to the new format by itself, which can show as a change to `spex.yaml` and `spex.lock` in its Git folder. An earlier Spex refuses the changed files, so commit them once everyone who shares the project has upgraded. Other projects show the CLI refusal and guidance for `spex migrate` or `spex update`. Older authoring packages also need `spex migrate` before editing.
 
 - **Breaking** — The IDE now ships Playbook 21.0.0 with Cligent 0.41.0 and slc 0.25.0. Before upgrading, restore interrupted turns, answer pending questions and finish or end parked runs on Playbook 20. [Stop all writers, back up the home and upgrade together](docs/storage.md#coordinated-writer-upgrades). Start a new conversation on 21 if any enabled definition changed, even if you never ran it. Configurations using `gemini` or `kimi` need Claude Code, Codex or OpenCode. The IDE leaves those files unchanged. `/dev` now defaults to pull-request delivery when a remote exists unless you request local work. Ending the run leaves requested auto-merge in place.
 
@@ -369,7 +371,7 @@ source; run source with `npm ci` and `npm start` (desktop) or
   app read the same files at each use, and the app prepares installed
   playbooks for its engine. The CLI's attached `auth`, `project`
   and `package` commands, `--server`, `SPEX_SERVER_URL` and endpoint
-  discovery are removed in CLI 5.0.0; `spex new` replaces
+  discovery are removed in CLI 5.0.0; `spex export` replaces
   `spex package init` ([DR-165](specs/decisions/165-one-package-manager-hosted-by-the-cli-and-the-app.md)).
 - An environment command sent with `wait: true` replies once its own
   operation settles: a publish with its actual destination, name,
@@ -653,10 +655,11 @@ source; run source with `npm ci` and `npm start` (desktop) or
   "reconcile unresolved effects before continuation" is gone.
 - Playbook compilation runs the compiler Spex ships ([DR-081](specs/decisions/081-the-app-supplies-the-compiler.md)):
   both shells declare `@sublang/slc`, so its agent SDKs are the app's
-  own, and the desktop compiles on its bundled Electron Node — no
-  global `slc`, no `npx`, no system Node; the server shell still needs
-  Node 23.6 or later to compile. A compiler whose playbook engine the
-  app cannot run is refused with both engines named. The compile's
+  own, with no global `slc` and no `npx`. Compiling needs Node.js 25.5 or
+  later: for the desktop a `node` on `PATH`, for the server shell its own
+  Node or a `node` on `PATH`, or the one `SPEX_NODE` names. A compiler
+  whose playbook engine the app cannot run is refused with both engines
+  named. The compile's
   agent follows the draft's, or the Captain's, block — adapter, model,
   effort and fast mode, what the block leaves unset running at the
   adapter's default rather than an slc configuration file's ([DR-084](specs/decisions/084-the-block-is-the-whole-compiler-agent.md))
@@ -844,6 +847,9 @@ source; run source with `npm ci` and `npm start` (desktop) or
 
 ### Fixed
 
+- Sending a message, ending or retrying a run and adding a project wait for their answer instead of reporting a failure after 30 seconds while the work goes on, and a message that goes through clears an earlier failure notice.
+- Removing a package no longer marks its playbooks' settings **Invalid** in red. They read as standing aside, and **Remove** says that conversations started with those playbooks cannot continue without it.
+- A conversation whose playbooks were replaced by an upgrade says so in plain words and names them.
 - Compiling with the bundled compiler works again: Spex reads the compiler's registry entry as `<id>.mjs`, no longer writes a `package.json` into `<id>.playbook/` that the compiler refused, and removes its own earlier one, and an earlier `<id>.ts` entry, when a playbook is recompiled. A playbook compiled before and not yet added must be recompiled.
 
 - Choosing a registry keeps a current lock in sync, so installed playbooks stay available.

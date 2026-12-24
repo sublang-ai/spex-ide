@@ -119,7 +119,7 @@ test("core-service-77: a changed playbook intent requires a new session even aft
   };
   await assert.rejects(manager.continueSession(project, upgraded, info), (error) => {
     assert.ok(error instanceof CoreError && error.code === "invalid_config");
-    assert.match(error.message, /definitions changed since this session started: playbook code's intent changed.*\. Start a new session\.$/);
+    assert.match(error.message, /^The playbooks this conversation started with were replaced: \/code\. Start a new conversation; this one stays readable\.$/);
     assert.doesNotMatch(error.message, /change them back/);
     return true;
   });

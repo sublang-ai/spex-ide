@@ -174,15 +174,16 @@ const playerNamed = (playerId: string): string =>
   });
 
 /** A drift the projection itself cannot express — a stored member the
- * current config no longer holds (core-service-92). */
+ * current config no longer holds (core-service-92); `replaced` holds the
+ * commands of the playbooks whose definition changed. */
 export class SettingsDriftError extends CoreError {
-  constructor(readonly changes: string[], definitionChanged = false) {
+  constructor(readonly changes: string[], replaced: readonly string[] = []) {
     const values = { changes: changes.join(i18n._({ id: "; ", comment: "Separates reasons listed in one message" })) };
-    super("invalid_config", definitionChanged
+    super("invalid_config", replaced.length > 0
       ? i18n._({
-          id: "Playbook definitions changed since this session started: {changes}. Start a new session.",
-          comment: "Refusal to continue a session after a playbook upgrade; `changes` lists the changed definitions",
-          values,
+          id: "The playbooks this conversation started with were replaced: {playbooks}. Start a new conversation; this one stays readable.",
+          comment: "Refusal to continue a conversation after a playbook upgrade; `playbooks` lists the replaced ones as commands, such as /code, /review",
+          values: { playbooks: replaced.map((command) => `/${command}`).join(i18n._({ id: ", ", comment: "Separates names listed in one message" })) },
         })
       : i18n._({
           id: "Settings changed since this session started: {changes}. Start a new session for the new settings, or change them back.",
@@ -426,7 +427,7 @@ function keepStoredModules(config: SessionExecutionProjection, stored: SessionSt
  * incompatible with the stored one — Playbook's own refusal names none
  * (core-service-92). */
 function structuralDriftError(stored: SessionStructuralProjection, current: SessionStructuralProjection): SettingsDriftError {
-  let definitionChanged = false;
+  const replaced = new Set<string>();
   const changes: string[] = [];
   const agentDrift = (who: string, before: Record<string, unknown>, after: Record<string, unknown>): void => {
     for (const field of ["adapter", "instruction", "permissions"]) {
@@ -472,7 +473,7 @@ function structuralDriftError(stored: SessionStructuralProjection, current: Sess
     if (!after) { changes.push(playbookGone(id)); continue; }
     for (const field of ["from", "manifestCommand", "command", "intent", "artifactSchema", "requiredRoleIds", "concurrentRoleSets", "options"]) {
       if (isDeepStrictEqual(before[field], after[field])) continue;
-      if (field === "intent" || field === "from") definitionChanged = true;
+      if (field === "intent" || field === "from") replaced.add(String(before.command ?? before.manifestCommand ?? id));
       changes.push(i18n._({
         id: "playbook {playbookId}'s {field} changed",
         comment:
@@ -509,7 +510,7 @@ function structuralDriftError(stored: SessionStructuralProjection, current: Sess
   return new SettingsDriftError(changes.length ? changes : [i18n._({
     id: "the session's structure no longer matches its stored one",
     comment: "The settings drift where no single field names itself",
-  })], definitionChanged);
+  })], [...replaced]);
 }
 
 /** A project's current conversation (core-service-93, DR-051): its live

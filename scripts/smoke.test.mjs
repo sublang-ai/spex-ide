@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { droppedOptionals } from "./dropped-optionals.mjs";
 
 const smoke = fileURLToPath(new URL("./smoke.mjs", import.meta.url));
 
@@ -53,4 +54,33 @@ test("an unknown argument is refused, and --help names --live", () => {
   assert.equal(help.code, 0);
   assert.match(help.out, /^Usage: npm run smoke/);
   assert.match(help.out, /--live {11}add the live stage/);
+});
+
+test("only an optional dependency meant for this platform counts as lost", () => {
+  const lock = {
+    packages: {
+      "node_modules/fsevents": { os: ["darwin"] },
+      "node_modules/oxide-wasm32": { cpu: ["wasm32"] },
+      "node_modules/sdk-linux-x64": { os: ["linux"], cpu: ["x64"], libc: ["glibc"] },
+      "node_modules/sdk-linux-x64-musl": { os: ["linux"], cpu: ["x64"], libc: ["musl"] },
+      "node_modules/vite/node_modules/css-linux-x64": { os: ["linux"], cpu: ["x64"] },
+      "node_modules/not-windows": { os: ["!win32"] },
+    },
+  };
+  const log = [...Object.keys(lock.packages), "node_modules/unlisted"]
+    .map((path, i) => `${i} verbose reify failed optional dependency /tmp/a b/spex/${path}\n`)
+    .join("");
+  const linux = { os: "linux", cpu: "x64", libc: "glibc" };
+  assert.deepEqual(droppedOptionals(log, lock, linux), [
+    "node_modules/sdk-linux-x64",
+    "node_modules/vite/node_modules/css-linux-x64",
+    "node_modules/not-windows",
+    "node_modules/unlisted",
+  ]);
+  assert.deepEqual(droppedOptionals(log, lock, { os: "darwin", cpu: "arm64" }), [
+    "node_modules/fsevents",
+    "node_modules/not-windows",
+    "node_modules/unlisted",
+  ]);
+  assert.deepEqual(droppedOptionals("20 http fetch GET 200\n", lock, linux), []);
 });

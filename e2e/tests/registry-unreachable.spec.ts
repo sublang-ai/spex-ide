@@ -29,7 +29,7 @@ test("playbook-library-133: a new home opens without its registry and installs t
   // The new home's config names all seven already, and none reads as
   // failing (playbook-library-2).
   expect(app.readConfig()).toContain("review:");
-  await expect(surface.getByTestId(/^playbook-invalid-/)).toHaveCount(0);
+  await expect(surface.getByTestId(/^playbook-(invalid|aside)-/)).toHaveCount(0);
 
   app.answerRegistry();
   for (const id of SEVEN) {

@@ -3156,8 +3156,13 @@ test("stored mid-turn history stays idle and Discard permits a direct submission
     expect(screen.queryByTestId("working-indicator")).toBeNull();
     expect(screen.queryByTestId("abort-button")).toBeNull();
     expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(false);
+    useAppStore.setState({ runErrors: { s1: "An earlier send was refused", other: "Kept" } });
     await act(async () => useAppStore.getState().submitBossText("s1", "Next request"));
     expect(command).toHaveBeenCalledWith("turn.submit", { sessionId: "s1", text: "Next request" });
+    expect(useAppStore.getState().runErrors, "an accepted send clears its session's earlier failure").toEqual({ other: "Kept" });
+    useAppStore.setState({ runErrors: { s1: "An earlier send was refused", other: "Kept" } });
+    await act(async () => useAppStore.getState().submitSessionControl("s1", "ending"));
+    expect(useAppStore.getState().runErrors, "and so does an accepted run control").toEqual({ other: "Kept" });
     expect(useAppStore.getState().composers.s1.queued).toEqual([{ text: "Keep queued request" }]);
   } finally { setClientForTests(undefined); useAppStore.setState(previous, true); }
 });
@@ -3206,6 +3211,11 @@ test("run-view-110: a rejected queued send preserves its text and draft", async 
     await waitFor(() => expect(useAppStore.getState().runErrors.s1).toContain("Resolve uncertainty first"));
     expect(command).toHaveBeenCalledTimes(1);
     expect(useAppStore.getState().composers.s1).toEqual({draft:"My draft",queued:[{text:"Next request"}]});
+    // Accepted on the next try, it leaves no failure standing.
+    command.mockResolvedValueOnce({} as never);
+    deliverServerMessageForTests({type:"session.state",session:{...SESSION,turnActive:false}});
+    await waitFor(() => expect(useAppStore.getState().runErrors.s1).toBeUndefined());
+    expect(useAppStore.getState().composers.s1).toEqual({draft:"My draft",queued:[]});
   } finally {setClientForTests(undefined);useAppStore.setState(previous,true);}
 });
 

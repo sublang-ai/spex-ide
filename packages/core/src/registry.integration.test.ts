@@ -257,6 +257,16 @@ test("core-service-144/environments-26: project registry selection edits its wor
   assert.equal(state.stale, null);
   for (const file of ["spex.yaml", "spex.lock"]) assert.equal(existsSync(join(project.clone, file)), false, `${file} is absent from the records clone`);
 
+  // The empty pair an earlier app wrote, the choice being the first to come to it.
+  for (const file of ["spex.yaml", "spex.lock"]) writeFileSync(join(root, file), readFileSync(join(root, file), "utf8").replace(/^format: 2$/m, "format: 1"));
+  const other = "https://other-packages.example";
+  const moved = await home.client.expectOk("environment.registry.set", { repository: project.key, origin: other });
+  assert.deepEqual(moved.registry, { origin: other, legacy: false });
+  assert.equal(moved.error, null);
+  const upgraded = readFileSync(join(root, "spex.yaml"), "utf8");
+  assert.equal(upgraded, saved.replace(chosen, other), "[environments-107] in format 2, naming the choice");
+  assert.equal(parseLock(readFileSync(join(root, "spex.lock"), "utf8")).requests, requestsDigest(upgraded));
+
   const bare = host.script.addRepository({ group: "ada", name: "unpaired-registry-spex" });
   const key = hostKey(host, "ada/unpaired-registry-spex");
   let mark = home.client.mark();
@@ -294,7 +304,7 @@ test("space-118: placement changes only the Space binding and a current lock dig
   first.script.deviceInterval = 0;second.script.deviceInterval = 0;
   const home = await harness.startHome("registry-placement", { host: first, project: false });t.after(() => home.stop());
   await harness.signIn(home, first);await harness.signIn(home, second);
-  for (const condition of ["fresh", "stale", "malformed", "earlier", "newer", "earlier-requests", "newer-requests"]) {
+  for (const condition of ["fresh", "earlier-empty", "stale", "malformed", "earlier", "newer", "earlier-requests", "newer-requests"]) {
     const name = `placement-${condition}`;
     const folder = harness.gitFolder(name);
     const project = await harness.addFolder(home, folder);
@@ -307,15 +317,17 @@ test("space-118: placement changes only the Space binding and a current lock dig
     if (condition === "malformed") writeFileSync(lockPath, "format: 2\npackages: []\n");
     if (condition === "earlier") writeFileSync(lockPath, "format: 1\n");
     if (condition === "newer") writeFileSync(lockPath, "format: 99\n");
-    if (condition === "earlier-requests") writeFileSync(requestsPath, readFileSync(requestsPath, "utf8").replace(/^format: 2$/m, "format: 1"));
+    if (condition === "earlier-requests") writeFileSync(requestsPath, readFileSync(requestsPath, "utf8").replace(/^format: 2$/m, "format: 1").replace(/^packages: \{\}$/m, "packages:\n  acme/triage: { version: ^1.0.0 }"));
     if (condition === "newer-requests") writeFileSync(requestsPath, readFileSync(requestsPath, "utf8").replace(/^format: 2$/m, "format: 99"));
     const lockedText = readFileSync(lockPath, "utf8");
+    // The pair an earlier app wrote: the placement is the first to come to it.
+    if (condition === "earlier-empty") for (const path of [requestsPath, lockPath]) writeFileSync(path, readFileSync(path, "utf8").replace(/^format: 2$/m, "format: 1"));
     const requested = readFileSync(requestsPath, "utf8");
     assert.match(requested, /^registry: https:\/\/spex.sublang.ai$/m);
     const from = home.client.messages.length;
     await home.client.expectOk("space.pick", { repository: project.key, choice: { kind: "create", instance: second.url, name } });
     const key = hostKey(second, `ada/${name}-spex`);
-    if (condition.startsWith("earlier") || condition.startsWith("newer")) {
+    if (condition !== "earlier-empty" && (condition.startsWith("earlier") || condition.startsWith("newer"))) {
       await home.client.waitRepository(from, key, (row) => row.sync.phase === "done");
       assert.ok((await home.client.expectOk("environment.get", { repository: key })).error);
       assert.equal(readFileSync(join(root, "spex.yaml"), "utf8"), requested);

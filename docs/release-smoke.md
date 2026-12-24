@@ -177,7 +177,8 @@ Captain with one neutral reply, and the transcripts at the question are
 attached.
 
 Needs Claude signed in for the Captain and the players that run
-playbooks, and Codex for the compiles. It takes hours and real model
+playbooks, Codex for the compiles, and Node.js 25.5 or later on `PATH`
+or named by `SPEX_NODE`. It takes hours and real model
 calls; each journey attaches the Captain's and the players'
 transcripts, and a failed compile the compiler's output, which tells a
 provider-side cause in the compile's agent from the compiler refusing
@@ -191,12 +192,13 @@ the source. Judge each failure by its class
 | The compiler refusing the chat-authored source after the bounded relay | may be waived, the compiler's output attached and an issue filed against `slc` |
 | Any other app-side failure | blocks the release |
 
-The hermetic journeys run the example as the real `slc` compiled it
-(playbook-library-87) from a committed fixture, captured by the first
-journey: set `SPEX_E2E_CAPTURE_COMPILED` to the fixture's directory
-for the run, as `e2e/fixtures/compiled/README.md` says, whenever the
-playbook engine changes generation or the example's text changes, and
-commit what it writes.
+Once a fixture is committed, the hermetic journeys run the example as
+the real `slc` compiled it (playbook-library-87); until then that
+journey skips. The first journey above captures it: set
+`SPEX_E2E_CAPTURE_COMPILED` to the fixture's directory for the run, as
+`e2e/fixtures/compiled/README.md` says, whenever the playbook engine
+changes generation or the example's text changes, and commit what it
+writes.
 
 ## 4. The manual residue — regular app releases
 

@@ -388,8 +388,8 @@ test("environments-23, environments-102, environments-14, core-service-77, core-
   assert.deepEqual(await playbooksOf(home), running, "every role has the player it had");
 
   // The conversation's module left with the package it came from.
-  const refusal = await home.client.expectError("turn.submit", { sessionId: session, text: "Third message" }, "invalid_config", /^Playbook definitions changed since this session started: .*playbook code's from changed.* Start a new session\.$/);
-  assert.doesNotMatch(refusal, /change them back/);
+  const refusal = await home.client.expectError("turn.submit", { sessionId: session, text: "Third message" }, "invalid_config", /^The playbooks this conversation started with were replaced: .*\/code.*\. Start a new conversation; this one stays readable\.$/);
+  assert.doesNotMatch(refusal, /change them back|from changed/);
   const listed = (await home.client.expectOk("session.list", {})).find((entry) => entry.id === session)!;
   assert.deepEqual([listed.live, listed.turns, listed.continuable ?? false], [false, 2, false]);
   assert.ok((await home.client.expectOk("history.get", { sessionId: session })).records.length > 0, "it stays readable");
