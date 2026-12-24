@@ -31,8 +31,9 @@ The Space, its accounts, its instances and its placements leave the IDE.
 
 ### The reader's own Git access
 
-- The computer's own Git credentials reach the repository, and Spex stores none.
-- The IDE refuses plain HTTP, an address holding a credential, a registered project's code repository and a repository anyone can read without signing in.
+- The computer's own Git credentials and SSH command reach the repository, and Spex stores none.
+- The IDE refuses an unprotected transport, an address holding a credential, a registered project's code repository and a repository anyone can read without signing in.
+  Code and records stay apart whichever comes first: a project whose code the connected repository holds is neither added nor synced.
   A failed anonymous read is never reported as proof that a repository is private.
 - A commit Spex makes carries the reader's own Git identity, or a neutral one where Git has none. An intent carries no author; one an earlier Spex recorded stays as captured.
 - It asks before using a repository that holds someone else's branches, and says that everyone with access to the repository can read every conversation.
@@ -40,13 +41,14 @@ The Space, its accounts, its instances and its placements leave the IDE.
 ### Records elsewhere, work here
 
 - A session or intent stays for life on the computer that made it, and every other computer reads it.
+- Records stand in one project on a computer: a branch whose records are here already is synced with that project, not opened as another.
 - A fresh session never takes over, or writes to, a session another computer owns.
 
 ### What syncs, and when
 
 - A project's first sync is the reader's act and shows the branch it will use; until then the project is on this computer only.
 - Afterwards the IDE syncs quietly at start and after a turn settles.
-  A quiet sync applies no deletion, makes no choice and repeats no failure; it leaves a mark for the reader.
+  A quiet sync applies no deletion made in the repository, makes no choice and repeats no failure; it leaves a mark for the reader.
 - A branch the host no longer holds is not created again unless the reader asks.
 - Records started separately on two computers are combined only when the reader asks; a computer holding nothing of the reader's takes the repository's records without a question.
 - A file reads as shared only where the project's branch, as last read, holds it as it is here.

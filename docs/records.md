@@ -29,9 +29,9 @@ Create it without a README, a `.gitignore` or a license.
 | Your own server | `ssh you@server git init --bare records.git` | `you@server:records.git` |
 
 Any other host that serves Git over HTTPS or SSH works the same way.
-Spex refuses a plain `http://` address, an address holding a user name or
-password before an `https://` host, and a repository that anyone can read
-without signing in.
+Spex refuses an `http://` or `git://` address, which sends everything
+unprotected, a web address holding a user name, a password or a token,
+and a repository that anyone can read without signing in.
 
 ## 2. Let Git sign in
 
@@ -81,7 +81,8 @@ repository.
    `ssh -T git@github.com`, `ssh -T git@gitee.com` or `ssh you@server`.
 
 If the key has a passphrase, load it with `ssh-add` first, since Spex
-cannot ask for it.
+cannot ask for it. Spex runs the SSH command Git is set to use, from
+`core.sshCommand`, `GIT_SSH_COMMAND` or `GIT_SSH`.
 
 ## 3. Connect it
 
@@ -112,7 +113,8 @@ an empty folder to clone the code into.
   is a record to read, marked **Runs on** with that computer's name.
   Start a new conversation to go on there.
 - For a project you already work on in both places, choose **Sync…**,
-  **One already there** and its branch.
+  **One already there** and its branch. **Open** refuses a project whose
+  conversations or intents are on this computer already.
 - Where the two computers' records were never synced together, a
   project's or the global ones, the row reads **Started separately**.
   Choose **Resolve**, then **Combine…**. Records that differ then ask
@@ -122,7 +124,10 @@ an empty folder to clone the code into.
   the repository instead.
 - The Playbook command line does not know which computer a conversation
   belongs to. Do not use `--continue` or `--session` on one that was
-  synced from another computer.
+  synced from another computer. A conversation made there, or by an early
+  version of Spex, may name no computer. Spex then lets any computer
+  with the project at the same path continue it, so continue it on one
+  alone.
 
 ## What syncs, and when
 
@@ -134,13 +139,14 @@ never sent.
 | Row reads | What to do |
 | --- | --- |
 | **Changed here and in the repository** | **Resolve**: keep this computer's version or take the repository's, record by record, then **Apply** |
-| **Deletions waiting** | **Details** lists what was deleted, here or on another computer. **Sync** deletes it on both sides |
+| **Deletions waiting** | **Details** lists what another computer deleted. **Sync** deletes it here too |
 | **Removed from the repository** | The project's branch was deleted at the host. **Resolve**, then **Send again** or **Stop syncing** |
 | **… too large to sync** | See [Size limits](#size-limits) |
 | **… stopped** | **Retry**, or **Details** for the command that shows the cause in a terminal |
 
 Spex never makes these choices by itself: the row waits, and **Records**
-is marked in the sidebar. It never forces a push, and touches no branch
+is marked in the sidebar. What you delete on this computer is deleted in
+the repository by the next sync. It never forces a push, and touches no branch
 but `spex` and your projects' own.
 
 Agent and registry sign-ins, the agents' own resume tokens, installed

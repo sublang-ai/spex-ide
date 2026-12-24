@@ -398,7 +398,7 @@ When the core starts, and when 30 seconds have passed since the last turn of a p
 
 #### space-150
 
-When a quiet sync finds a unit deleted in the repository that this computer would delete, the core shall apply nothing and leave the row at "Deletions waiting", the Sync tab listing the units marked deleted and the reader's own Sync applying them ([DR-275](../decisions/275-records-in-the-readers-git-repository.md)).
+When a quiet sync finds a unit deleted in the repository since this computer last synced, so that applying it would delete it here, the core shall apply nothing and leave the row at "Deletions waiting", the Sync tab listing the units marked deleted and the reader's own Sync applying them ([DR-275](../decisions/275-records-in-the-readers-git-repository.md)).
 
 #### space-148
 
