@@ -462,8 +462,10 @@ export class RecordsManager implements RecordsOwner {
 
   private async syncEach(): Promise<void> {
     const round = this.round;
+    // One the reader first syncs meanwhile runs by that act alone.
+    const syncing = this.all().filter((machine) => machine.branch() !== null);
     await this.publish();
-    for (const machine of this.all()) {
+    for (const machine of syncing) {
       if (this.stopping || round !== this.round) return;
       if (machine.branch() === null) continue;
       try {
