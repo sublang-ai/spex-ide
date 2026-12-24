@@ -28,7 +28,7 @@ import type {
 } from "@sublang/spex-core/protocol";
 
 import { PlaybooksSurface } from "./PlaybooksSurface.js";
-import { setClientForTests, useAppStore } from "../state/store.js";
+import { deliverServerMessageForTests, setClientForTests, useAppStore } from "../state/store.js";
 import {
   CONFIG_STATE,
   OWN_ENVIRONMENT,
@@ -304,6 +304,24 @@ describe("playbook-library-122: the global packages, each with the playbooks it 
     render(<PlaybooksSurface />);
     await screen.findByTestId("env-package-sublang/code");
     expect(screen.queryByTestId("playbook-card-code")).toBeNull();
+  });
+
+  test("an environment update overtaking the surface's first read reads the global list again, not the project's shown before", async () => {
+    seed({ playbookLists: { project: [], own: [], projectId: PROJECT_ID } });
+    const answer = commandMock.getMockImplementation()!;
+    let first: ((value: CommandResults["environment.playbooks"]) => void) | undefined;
+    commandMock.mockImplementation((type: string, params?: Record<string, unknown>) =>
+      type === "environment.playbooks" && first === undefined
+        ? new Promise((resolve) => { first = resolve; })
+        : answer(type, params),
+    );
+    render(<PlaybooksSurface />);
+    await vi.waitFor(() => expect(first).toBeDefined());
+    // The packages finish installing before the first read is answered.
+    act(() => deliverServerMessageForTests({ type: "environment.state", repository: OWN_KEY, state: GLOBAL }));
+    await act(async () => first!({ project: null, own: [] }));
+    expect(within(await screen.findByTestId("surface-playbooks-sublang/code")).getByTestId("playbook-card-code")).toBeTruthy();
+    expect(commandMock).not.toHaveBeenCalledWith("environment.playbooks", { projectId: PROJECT_ID });
   });
 });
 
