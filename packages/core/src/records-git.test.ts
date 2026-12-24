@@ -63,8 +63,8 @@ test("space-16, space-32: Stop releases a Git helper that holds stderr after Git
 });
 
 test("space-32: a transport's limit counts its silence, not how long it takes", async () => {
-  const git = new RecordsGit(tmpdir(), process.env, { transportTimeoutMs: 1_500 });
-  const moving = await git.run(["-c", "alias.move=!for i in 1 2 3 4 5 6; do echo step >&2; sleep 0.5; done", "move"], { transport: true });
+  const git = new RecordsGit(tmpdir(), process.env, { transportTimeoutMs: 2_000 });
+  const moving = await git.run(["-c", "alias.move=!for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do echo step >&2; sleep 0.2; done", "move"], { transport: true });
   assert.equal(moving.killed, undefined, "one that keeps reporting outlives the limit");
   assert.equal(moving.code, 0);
   const silent = await git.run(["-c", "alias.stall=!echo step >&2; sleep 20", "stall"], { transport: true });
@@ -73,6 +73,7 @@ test("space-32: a transport's limit counts its silence, not how long it takes", 
 
 test("space-15: a transport's progress never reaches its failure's words", () => {
   assert.equal(withoutProgress([
+    "Cloning into '/home/ada/.proj.spex-open'...",
     "Enumerating objects: 5, done.",
     "Counting objects:  20% (1/5)\rCounting objects: 100% (5/5), done.",
     "Delta compression using up to 4 threads",

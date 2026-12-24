@@ -703,6 +703,27 @@ test("space-38: a missing repository, an unreachable host and a sleeping transpo
   }
 });
 
+test("space-38: a transport that keeps reporting outlives the limit, and its failure is told without the progress", async (t) => {
+  // It reports for longer than the limit, never as long in silence, then fails.
+  const ssh = join(scratch, "talking-ssh.sh");
+  // Git first asks an SSH command it does not know what it is, unheard.
+  writeFileSync(ssh, `#!/bin/sh
+[ "$1" = -G ] && exit 1
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do printf 'Receiving objects:  %s%% (%s/99)\\r' $i $i >&2; sleep 0.2; done
+echo 'fatal: the host gave up' >&2
+exit 1
+`, { mode: 0o755 });
+  const home = await startHome("talking", { env: { GIT_SSH_COMMAND: ssh }, extra: { recordsTransportTimeoutMs: 2_000 } });
+  t.after(() => home.stop());
+  const { key } = await addFolder(home, home.projectDir);
+  pointAt(home, "ssh://git@git.example.test/ada/records.git");
+  const stopped = await home.client.sync(key, { branch: { name: projectBranch(key), existing: false } });
+  assert.ok(stopped.sync.phase === "stopped" && stopped.sync.step === "check", JSON.stringify(stopped.sync));
+  assert.equal(stopped.sync.cause, "git", JSON.stringify(stopped.sync));
+  assert.match(stopped.sync.message, /^fatal: the host gave up/);
+  assert.doesNotMatch(stopped.sync.message, /Receiving/);
+});
+
 test("space-38, space-52: refused access and a repository not seen name the act each address gives access by, and a rule's refusal the repository's words alone", async (t) => {
   // A host that asks for a sign-in this computer cannot give, one that
   // shows everyone no repository, and an SSH that no key opens.

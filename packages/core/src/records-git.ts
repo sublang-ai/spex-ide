@@ -82,8 +82,9 @@ const withoutCredentials = (text: string): string => text
   .replace(/([a-z][a-z0-9+.-]*:\/\/[^\s/:@'"]*):[^\s/'"]*@/gi, "$1@");
 
 /** What Git printed, without the progress a transport is asked for so
- * that its limit counts silence alone (space-32). */
-const PROGRESS = /^(?:remote: )?(?:[A-Z][A-Za-z ]+: +\d+% \(\d+\/\d+\).*|[A-Z][a-z]+ objects: +\d+(?:, .*)?|Delta compression using .*|Total \d+ \(delta .*)$/;
+ * that its limit counts silence alone, and without the folder a clone
+ * names first (space-32). */
+const PROGRESS = /^(?:remote: )?(?:[A-Z][A-Za-z ]+: +\d+% \(\d+\/\d+\).*|[A-Z][a-z]+ objects: +\d+(?:, .*)?|Cloning into (?:bare repository )?'.*'\.\.\.|Delta compression using .*|Total \d+ \(delta .*)$/;
 export const withoutProgress = (text: string): string => text.split("\n").flatMap((line) => {
   const parts = line.split("\r").filter((part) => part.length > 0);
   const kept = parts.filter((part) => !PROGRESS.test(part.trimEnd()));
@@ -338,6 +339,8 @@ export async function readsAnonymously(address: string, captured: NodeJS.Process
     GIT_ASKPASS: "",
   }, { transportTimeoutMs: ANONYMOUS_LIMIT_MS });
   const cancel = (): void => { git.cancel(); };
+  // Ten seconds in all, whatever it says meanwhile.
+  const limit = setTimeout(cancel, ANONYMOUS_LIMIT_MS);
   signal.addEventListener("abort", cancel, { once: true });
   try {
     if (signal.aborted) return false;
@@ -348,6 +351,7 @@ export async function readsAnonymously(address: string, captured: NodeJS.Process
     return run.code === 0;
   } catch { return false; }
   finally {
+    clearTimeout(limit);
     signal.removeEventListener("abort", cancel);
     try { rmSync(empty, { recursive: true, force: true }); } catch { /* the system clears its own temporary folder */ }
   }

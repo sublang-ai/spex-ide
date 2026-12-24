@@ -726,7 +726,7 @@ The core shall invoke Git as a child process per step, never through a shell, fr
 - apply: under a temporary index, `read-tree HEAD`, `update-index -z --index-info` setting or removing each path of a unit taken from the branch and `write-tree`, then that tree checked out into a private copy as at Save; `cat-file blob <oid>` per file of a unit written; `read-tree <tree>` and `update-index -q --refresh` on the clone's index; `commit-tree <tree> -p <head> -p <remote>`, or none on a fast-forward, and `update-ref refs/heads/spex <commit> <head>`;
 - push: `push --progress --no-follow-tags records refs/heads/spex:refs/heads/<branch>`, the remote `records` named for that command alone in a project's clone;
 - opening: `init -q`, `symbolic-ref HEAD refs/heads/spex`, the check's fetch, `update-ref`, the branch's configuration and `reset -q --hard` in the private folder; `clone --progress -- <code address> <partial folder>` for the code;
-- a failure is classified under `LC_ALL=C` in this order, the first rule its output matches giving the cause of [[space-15](#space-15)], and nothing Git prints is shown with a credential or with its progress lines:
+- a failure is classified under `LC_ALL=C` in this order, the first rule its output matches giving the cause of [[space-15](#space-15)], and nothing Git prints is shown with a credential, its progress or the folder a clone names first:
 
 | Output | Cause |
 | --- | --- |
@@ -826,6 +826,7 @@ When an integration suite runs two real cores on two scratch homes sharing one b
 - two Syncs sent together over a marker a released lease left are both accepted as one operation, with one merge of the recorded sides on the Save commit, the marker gone, and no state broadcast from the first send to that sync's end naming the marker as an issue [[space-67](#space-67)] [[space-21](#space-21)];
 - a session an earlier release saved and synced in schema 7, with its attachment, is neither listed nor reported, and the next sync's Save takes it out of Git and the pushed tree while every one of its files stays in place [[space-12](#space-12)];
 - a missing repository, an unreachable host and a sleeping transport stop `gone`, `unreachable` and, within a test-shortened limit, `timeout`, each with its guidance [[space-15](#space-15)] [[space-50](#space-50)] [[space-32](#space-32)];
+- a transport that reports progress for longer than that limit is not ended by it, and its failure is told in Git's words without the progress [[space-15](#space-15)] [[space-32](#space-32)];
 - a refused sign-in and a repository not seen each stop with the guidance of the address's form — another host over HTTPS, GitHub over HTTPS and, for a refused key, SSH — and a push the repository's own rule refuses carries the repository's words and no access guidance [[space-15](#space-15)] [[space-50](#space-50)];
 - an unsafe parent introduced while a later session lease is awaited leaves the first session written, stops with the repair marker and deferred-refresh diagnostic, reads no linked intent body during the stop broadcast, and finishes repair and refresh on Retry after the parent is restored [[space-19](#space-19)] [[space-20](#space-20)] [[space-67](#space-67)].
 
