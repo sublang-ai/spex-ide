@@ -105,6 +105,33 @@ test("space-158: a second computer takes up the first's global records, opens it
   await runTurn(a, key, "And the wine", sessionId);
 });
 
+test("space-39: two computers that reach a project's code by different addresses leave the one its records name", async (t) => {
+  const bare = bareRepo();
+  const code = (address: string): string => { const folder = gitFolder("shared-code"); git(folder, "remote", "add", "origin", address); return folder; };
+  const a = await startHome("spelled-ssh", { project: false });
+  t.after(() => a.stop());
+  await connect(a, bare);
+  const { key, clone } = await addFolder(a, code("git@git.example.test:Team/site.git"));
+  const branch = projectBranch(key);
+  assert.equal((await firstSync(a, key)).sync.phase, "done");
+  const b = await startHome("spelled-https", { starter: true, project: false, env: otherDevice("spelled-https") });
+  t.after(() => b.stop());
+  await connect(b, bare);
+  const folder = code("https://git.example.test/team/site");
+  const opened = await open(b, branch, folder);
+  const tip = git(bare, "rev-parse", branch);
+  const same = await b.client.sync(opened.key);
+  assert.ok(same.sync.phase === "done" && !same.sync.pushed, JSON.stringify(same.sync));
+  assert.equal((await a.client.sync(key)).sync.phase, "done");
+  assert.equal(git(bare, "rev-parse", branch), tip, "neither writes its own over the other's");
+  assert.equal(JSON.parse(readFileSync(join(clone, "project.json"), "utf8")).remote, "git@git.example.test:Team/site.git");
+  // Another repository is another address.
+  git(folder, "remote", "set-url", "origin", "https://git.example.test/team/site-two");
+  const moved = await b.client.sync(opened.key);
+  assert.ok(moved.sync.phase === "done" && moved.sync.sent === 1, JSON.stringify(moved.sync));
+  assert.equal(JSON.parse(git(bare, "show", `${branch}:project.json`)).remote, "https://git.example.test/team/site-two");
+});
+
 test("space-159: two projects sent from two computers at once push to branches of their own, with neither checked again", async (t) => {
   const bare = bareRepo();
   const a = await startHome("east");

@@ -25,7 +25,7 @@ import { projectNameOf } from "./home.js";
 import { i18n } from "./i18n.js";
 import type { RecordsChoice, RecordsOp, RecordsPhase, RecordsState, RecordsUnit, RepositoryState, SyncStep } from "./protocol.js";
 import { RecordsExplorer } from "./records-explorer.js";
-import { classifyTransportFailure, displayRemote, failureSummary, gitCommand, RECORDS_REF, RecordsGit, remoteHost, validateRemoteUrl, type GitFailure, type GitRunOptions } from "./records-git.js";
+import { classifyTransportFailure, displayRemote, failureSummary, gitCommand, RECORDS_REF, RecordsGit, remoteHost, repositoryIdentity, validateRemoteUrl, type GitFailure, type GitRunOptions } from "./records-git.js";
 import { PlanReader, type Lists, type PlanRevisions } from "./records-plan.js";
 import { authoringTitle, capText, intentFileTitle, recordsUnitKind, unitsHeldByNone } from "./records-units.js";
 import { CoreError } from "./session.js";
@@ -1312,6 +1312,10 @@ export class RepositorySync {
     if (this.host.store.home.folderOf(this.key)?.path !== paired.path) return;
     const file = this.repository.projectFile;
     const project = parseProjectFile(readJsonFile(file), file);
+    // Another computer may reach the same code by another address: the
+    // one recorded stands, or each would write its own at every sync.
+    const recorded = project.remote;
+    if (remote !== null && recorded !== null && canonicalCodeRemote(recorded) === recorded && repositoryIdentity(recorded) === repositoryIdentity(remote)) return;
     if (project.remote !== remote) writeApplicationFile(file, { ...project, remote });
   }
 
