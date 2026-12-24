@@ -61,7 +61,7 @@ import { AgentEditor } from "./AgentEditor.js";
 import { SettingsSurface } from "./SettingsSurface.js";
 import { deliverServerMessageForTests, setClientForTests, useAppStore } from "../state/store.js";
 import { SpexCommandError } from "../lib/client.js";
-import type { BaseUrlState, ConfigState, ReadinessEntry } from "@sublang/spex-core/protocol";
+import type { BaseUrlState, ConfigState, ReadinessEntry, SkillFolderInfo } from "@sublang/spex-core/protocol";
 
 type Valid = Extract<ConfigState, { status: "valid" }>;
 
@@ -881,5 +881,129 @@ describe("settings-69: official names behind a third-party service", () => {
     expect(blind.textContent).toContain("The default model can't be read right now.");
     fireEvent.click(within(blind).getByRole("button", { name: "Retry" }));
     expect(catalogs.refresh).toHaveBeenCalled();
+  });
+});
+
+describe("settings-77: the skills in each adapter's folder close its card", () => {
+  const RUNS = "These are the skills in this folder. A run may load more, such as the agent's built-in skills and plugins, fewer, or another copy of the same name.";
+  const claudeFolder = (over: Partial<SkillFolderInfo> = {}): SkillFolderInfo => ({
+    scope: "user",
+    path: "~/.claude/skills",
+    agents: ["claude"],
+    skills: [
+      { entry: "broken", placed: false, unread: "the link leads to nothing" },
+      { entry: "lint", description: "Check the specs", placed: true, package: "acme/lint" },
+      { entry: "notes", name: "my-notes", description: "Keep notes", placed: false },
+      { entry: "old-lint", description: "Left behind", placed: true },
+    ],
+    ...over,
+  });
+  const sharedFolder: SkillFolderInfo = { scope: "user", path: "~/.agents/skills", agents: ["codex", "gemini", "kimi"], skills: [] };
+  let folders: SkillFolderInfo[];
+  const reads = () => commandMock.mock.calls.filter(([type]) => type === "skills.get");
+
+  beforeEach(() => {
+    folders = [claudeFolder(), sharedFolder];
+    commandMock.mockImplementation(async (type: string) => {
+      if (type === "skills.get") return { folders };
+      throw new Error(`unexpected ${type}`);
+    });
+    useAppStore.setState({ connection: "open", userSkills: undefined });
+  });
+  afterEach(() => useAppStore.setState({ connection: "closed", userSkills: undefined }));
+
+  async function open(others: ReadinessEntry[] = []) {
+    show(UNIFY, [notReady("claude", [CLAUDE_CREDENTIAL], { baseUrl: { state: "unset" } }), entry("codex"), ...others]);
+    await act(async () => {});
+  }
+
+  test("both cards hold it last and shut, by count and path, whatever their readiness", async () => {
+    await open();
+    // settings-76: read as the surface opens, for no project.
+    expect(reads()).toEqual([["skills.get", {}]]);
+    for (const [adapter, label] of [["claude", "4 skills in ~/.claude/skills"], ["codex", "No skills in ~/.agents/skills"]] as const) {
+      const disclosure = screen.getByTestId(`agent-skills-${adapter}`) as HTMLDetailsElement;
+      expect(screen.getByTestId(`agent-card-${adapter}`).lastElementChild).toBe(disclosure);
+      expect(disclosure.open).toBe(false);
+      expect(disclosure.querySelector("summary")!.textContent).toBe(label);
+      // settings-76: what the list is, its last line, with skills or none.
+      expect(disclosure.querySelector("p:last-child")!.textContent).toBe(RUNS);
+    }
+    // settings-5: the not-ready card's configuration stands above it.
+    expect(within(screen.getByTestId("agent-card-claude")).getByTestId("agent-guide")).toBeTruthy();
+  });
+
+  test("the list names each entry with whose it is, its description or its cause", async () => {
+    await open();
+    const rows = within(screen.getByTestId("agent-skills-claude")).getAllByRole("listitem", { hidden: true });
+    // settings-76: by entry name, never the name the file states.
+    expect(rows.map((row) => Array.from(row.querySelectorAll("span:not(:has(span))"), (part) => part.textContent))).toEqual([
+      ["broken", "Yours", "the link leads to nothing"],
+      ["lint", "From acme/lint", "Check the specs"],
+      ["notes", "Yours", "Keep notes"],
+      ["old-lint", "Placed by Spex", "Left behind"],
+    ]);
+  });
+
+  test("one skill reads in the singular, and a description is inert text", async () => {
+    folders = [claudeFolder({ skills: [{ entry: "notes", description: "<b>Keep</b> <0>notes</0>\nand [more](https://x.example)", placed: false }] })];
+    await open();
+    const disclosure = screen.getByTestId("agent-skills-claude");
+    expect(disclosure.querySelector("summary")!.textContent).toBe("1 skill in ~/.claude/skills");
+    expect(disclosure.textContent).toContain("<b>Keep</b> <0>notes</0>\nand [more](https://x.example)");
+    expect(disclosure.querySelector("b, a")).toBeNull();
+  });
+
+  test("Re-check reads again and the list follows, open as it was; a folder not read stands by its path and cause", async () => {
+    await open();
+    const disclosure = screen.getByTestId("agent-skills-claude") as HTMLDetailsElement;
+    disclosure.open = true;
+    folders = [claudeFolder({ skills: [{ entry: "fresh", placed: false }] }), { ...sharedFolder, unread: "could not be read: EACCES: permission denied" }];
+    await act(async () => { fireEvent.click(screen.getByTestId("agents-recheck")); });
+    expect(reads()).toHaveLength(2);
+    expect(screen.getByTestId("agent-skills-claude")).toBe(disclosure);
+    expect(disclosure.open).toBe(true);
+    expect(disclosure.querySelector("summary")!.textContent).toBe("1 skill in ~/.claude/skills");
+    expect(within(disclosure).getAllByRole("listitem").map((row) => row.textContent)).toEqual(["freshYours"]);
+    // settings-76: in the disclosure's place.
+    expect(screen.queryByTestId("agent-skills-codex")).toBeNull();
+    expect(screen.getByTestId("agent-card-codex").lastElementChild!.textContent).toBe("~/.agents/skills: could not be read: EACCES: permission denied");
+  });
+
+  test("a refused read shows its cause in the disclosure's place, the rest of the card as it was", async () => {
+    await open();
+    const above = () => Array.from(screen.getByTestId("agent-card-codex").children).slice(0, -1).map((child) => child.outerHTML);
+    const before = above();
+    commandMock.mockImplementation(async () => { throw new SpexCommandError("internal", "the core is stopping"); });
+    await act(async () => { fireEvent.click(screen.getByTestId("agents-recheck")); });
+    for (const adapter of ["claude", "codex"]) {
+      expect(screen.queryByTestId(`agent-skills-${adapter}`)).toBeNull();
+      expect(screen.getByTestId(`agent-card-${adapter}`).lastElementChild!.textContent).toBe("Skills not read: the core is stopping");
+    }
+    expect(above()).toEqual(before);
+  });
+
+  test("an entry beneath the cards holds its folder's list, and none where the inventory gives its adapter no folder", async () => {
+    const opencode = { ...entry("codex"), adapter: "opencode" } as ReadinessEntry;
+    await open([opencode]);
+    expect(within(screen.getByTestId("agent-row-opencode")).queryByText(/skills/)).toBeNull();
+    folders = [claudeFolder(), { ...sharedFolder, agents: ["codex", "opencode"] }];
+    await act(async () => { fireEvent.click(screen.getByTestId("agents-recheck")); });
+    expect(screen.getByTestId("agent-row-opencode").lastElementChild!.firstElementChild).toBe(screen.getByTestId("agent-skills-opencode"));
+  });
+
+  test("Re-check during a read leads to one more read after it, however often pressed", async () => {
+    const answers: ((folders: SkillFolderInfo[]) => void)[] = [];
+    commandMock.mockImplementation(() => new Promise((resolve) => answers.push((next) => resolve({ folders: next }))));
+    await open();
+    for (let index = 0; index < 3; index += 1) {
+      await act(async () => { fireEvent.click(screen.getByTestId("agents-recheck")); });
+    }
+    expect(reads()).toHaveLength(1);
+    await act(async () => answers[0]!([claudeFolder()]));
+    expect(reads()).toHaveLength(2);
+    await act(async () => answers[1]!([claudeFolder({ skills: [] })]));
+    expect(reads()).toHaveLength(2);
+    expect(screen.getByTestId("agent-skills-claude").querySelector("summary")!.textContent).toBe("No skills in ~/.claude/skills");
   });
 });

@@ -21,11 +21,13 @@
 // playbook-library-119, DR-176). The global environment's packages are
 // rendered as the Playbooks surface heads them, beside the tab where a
 // case compares the two pages: each sends its own commands and holds its
-// own Add…, registry and receipt (playbook-library-122).
+// own Add…, registry and receipt (playbook-library-122). Beneath the
+// packages, the person's own skills in the project's agent folders
+// (playbook-library-136).
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import type { CommandResults, EnvironmentPackage, EnvironmentState, RegistryState } from "@sublang/spex-core/protocol";
+import type { CommandResults, EnvironmentPackage, EnvironmentState, RegistryState, SkillFolderInfo } from "@sublang/spex-core/protocol";
 
 import { EnvironmentSection } from "./EnvironmentSection.js";
 import { PackagesTab } from "./PackagesTab.js";
@@ -68,6 +70,8 @@ function account(signedIn: boolean, over: Partial<RegistryState> = {}): Registry
 }
 
 let environments: Record<string, EnvironmentState>;
+/** The project's agent folders, as `skills.get` replies them. */
+let skillFolders: SkillFolderInfo[];
 
 function seed(over: Partial<ReturnType<typeof useAppStore.getState>> = {}) {
   useAppStore.setState({
@@ -81,6 +85,7 @@ function seed(over: Partial<ReturnType<typeof useAppStore.getState>> = {}) {
     playbookLists: undefined,
     environments: {},
     environmentErrors: {},
+    projectSkills: {},
     workspaceTabs: {},
     drafts: {},
     draftsLoaded: true,
@@ -143,6 +148,7 @@ beforeEach(() => {
     [PROJECT_ID]: { ...PROJECT_ENVIRONMENT, registry: { origin: REGISTRY, legacy: false } },
     [OWN_KEY]: { ...OWN_ENVIRONMENT, registry: { origin: REGISTRY, legacy: false } },
   };
+  skillFolders = [];
   commandMock.mockReset();
   commandMock.mockImplementation(async (type: string, params?: Record<string, unknown>) => {
     switch (type) {
@@ -150,6 +156,8 @@ beforeEach(() => {
         return LISTS;
       case "environment.get":
         return environments[String(params?.repository)];
+      case "skills.get":
+        return { folders: skillFolders };
       case "environment.search":
         return {
           packages: [
@@ -1965,5 +1973,147 @@ describe("playbook-library-113: Publish a folder package from its row", () => {
     act(() => deliverServerMessageForTests({ type: "registry.state", state: account(true) }));
     expect(row().getByTestId("publish-button").textContent).toBe("Publish");
     expect(commandMock.mock.calls.some(([type]) => type === "environment.publish")).toBe(false);
+  });
+});
+
+describe("playbook-library-136: your own skills beneath the packages", () => {
+  const claudeFolder: SkillFolderInfo = {
+    scope: "project",
+    path: ".claude/skills",
+    agents: ["claude"],
+    skills: [
+      { entry: "lint", description: "Check the specs", placed: true, package: "acme/lint" },
+      { entry: "notes", name: "my-notes", description: "Keep notes", placed: false },
+    ],
+  };
+  const sharedFolder: SkillFolderInfo = {
+    scope: "project",
+    path: ".agents/skills",
+    agents: ["codex", "gemini", "kimi", "opencode"],
+    skills: [{ entry: "outside", placed: false, unread: "not read — a link leads out of the project folder" }],
+  };
+  const OWN = "These are skills you put in this project's agent folders. Spex did not place them and does not change them.";
+  const reads = () => commandMock.mock.calls.filter(([type]) => type === "skills.get");
+
+  test("the disclosure stands shut beneath the packages with its count, adding no heading", async () => {
+    skillFolders = [claudeFolder, sharedFolder];
+    await renderTab();
+    const own = (await screen.findByTestId("own-skills")) as HTMLDetailsElement;
+    // [playbook-library-92] still the one heading.
+    expect(within(screen.getByTestId("packages-tab")).getAllByRole("heading").map((heading) => heading.textContent)).toEqual(["Packages"]);
+    expect(own.querySelector("summary")!.textContent).toBe("Your own skills (2)");
+    expect(own.open).toBe(false);
+    expect(screen.getByTestId("environment-packages").compareDocumentPosition(own)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    // [playbook-library-135] this project's folders and no others.
+    expect(reads().every(([, params]) => (params as { projectId?: string }).projectId === PROJECT_ID)).toBe(true);
+  });
+
+  test("opened, it names both folders, your skill and the entry not read, no placed skill, and what the list is", async () => {
+    skillFolders = [claudeFolder, sharedFolder];
+    await renderTab();
+    const own = await screen.findByTestId("own-skills");
+    const parts = (path: string) =>
+      Array.from(within(own).getByTestId(`own-skills-${path}`).querySelectorAll("span:not(:has(span))"), (part) => part.textContent);
+    expect(parts(".claude/skills")).toEqual([".claude/skills", "notes", "Keep notes"]);
+    expect(parts(".agents/skills")).toEqual([".agents/skills", "outside", "not read — a link leads out of the project folder"]);
+    expect(own.textContent).not.toContain("lint");
+    expect(own.querySelector("p:last-child")!.textContent).toBe(OWN);
+  });
+
+  test("the folders are read again with the project's environment state, and the list follows", async () => {
+    skillFolders = [claudeFolder, sharedFolder];
+    await renderTab();
+    await screen.findByTestId("own-skills");
+    const summary = () => screen.getByTestId("own-skills").querySelector("summary")!.textContent;
+    let before = reads().length;
+    // A broadcast state…
+    skillFolders = [claudeFolder];
+    update(PROJECT_ID, { ...environments[PROJECT_ID]! });
+    await vi.waitFor(() => expect(summary()).toBe("Your own skills (1)"));
+    expect(reads()).toHaveLength(before + 1);
+    // …and a state read on request.
+    before = reads().length;
+    skillFolders = [claudeFolder, sharedFolder];
+    // Each reply off the wire is an object of its own.
+    environments[PROJECT_ID] = { ...environments[PROJECT_ID]! };
+    await act(async () => useAppStore.getState().loadEnvironment(PROJECT_ID));
+    await vi.waitFor(() => expect(summary()).toBe("Your own skills (2)"));
+    expect(reads()).toHaveLength(before + 1);
+    // Another environment's state reads nothing here.
+    update(OWN_KEY, { ...environments[OWN_KEY]! });
+    await act(async () => {});
+    expect(reads()).toHaveLength(before + 1);
+  });
+
+  test("states arriving during a read lead to one more read after it", async () => {
+    const answers: ((folders: SkillFolderInfo[]) => void)[] = [];
+    const reply = commandMock.getMockImplementation()!;
+    commandMock.mockImplementation(async (type: string, params?: Record<string, unknown>) =>
+      type === "skills.get" ? new Promise((resolve) => answers.push((folders) => resolve({ folders }))) : reply(type, params));
+    await renderTab();
+    for (let index = 0; index < 3; index += 1) update(PROJECT_ID, { ...environments[PROJECT_ID]! });
+    await act(async () => {});
+    expect(answers).toHaveLength(1);
+    await act(async () => answers[0]!([claudeFolder]));
+    // [playbook-library-135] what the first read brought stands meanwhile.
+    expect(screen.getByTestId("own-skills").querySelector("summary")!.textContent).toBe("Your own skills (1)");
+    expect(answers).toHaveLength(2);
+    await act(async () => answers[1]!([claudeFolder, sharedFolder]));
+    expect(screen.getByTestId("own-skills").querySelector("summary")!.textContent).toBe("Your own skills (2)");
+    expect(answers).toHaveLength(2);
+  });
+
+  test("a folder not read stands by its name with its cause and counts for none", async () => {
+    skillFolders = [
+      { ...claudeFolder, skills: claudeFolder.skills.filter((skill) => skill.placed) },
+      { ...sharedFolder, skills: [], unread: "not read — a link leads out of the project folder" },
+    ];
+    await renderTab();
+    const own = await screen.findByTestId("own-skills");
+    expect(within(own).getByTestId("skills-unread-.agents/skills").textContent).toBe(
+      ".agents/skills: not read — a link leads out of the project folder",
+    );
+    // A folder holding none of your own is not named.
+    expect(own.textContent).not.toContain(".claude/skills");
+    // [playbook-library-135] the count is of skills.
+    expect(own.querySelector("summary")!.textContent).toBe("Your own skills (0)");
+  });
+
+  test("with none of your own and nothing unread, no disclosure stands", async () => {
+    skillFolders = [
+      { ...claudeFolder, skills: claudeFolder.skills.filter((skill) => skill.placed) },
+      { ...sharedFolder, skills: [] },
+    ];
+    await renderTab();
+    await vi.waitFor(() => expect(useAppStore.getState().projectSkills[PROJECT_ID]).toBeDefined());
+    await act(async () => {});
+    expect(screen.queryByTestId("own-skills")).toBeNull();
+    expect(screen.queryByTestId("own-skills-error")).toBeNull();
+  });
+
+  test("a refused read shows its cause beneath the packages, the rest of the tab as it was", async () => {
+    await renderTab();
+    await act(async () => {});
+    const packages = screen.getByTestId("environment-section").outerHTML;
+    const reply = commandMock.getMockImplementation()!;
+    commandMock.mockImplementation(async (type: string, params?: Record<string, unknown>) => {
+      if (type === "skills.get") throw new SpexCommandError("internal", "the core is stopping");
+      return reply(type, params);
+    });
+    update(PROJECT_ID, { ...environments[PROJECT_ID]! });
+    const cause = await screen.findByTestId("own-skills-error");
+    expect(cause.textContent).toBe("Skills not read: the core is stopping");
+    expect(screen.queryByTestId("own-skills")).toBeNull();
+    expect(screen.getByTestId("environment-section").outerHTML).toBe(packages);
+    expect(screen.getByTestId("environment-section").nextElementSibling).toBe(cause);
+  });
+
+  test("the global packages on the Playbooks surface carry no such list", async () => {
+    skillFolders = [claudeFolder, sharedFolder];
+    seed();
+    render(<EnvironmentSection repository={OWN_KEY} />);
+    await vi.waitFor(() => globalSection().getByTestId("env-package-sublang/code"));
+    expect(screen.queryByTestId("own-skills")).toBeNull();
+    expect(reads()).toEqual([]);
   });
 });

@@ -113,6 +113,13 @@ and version; once you edit it, it is yours: Spex leaves it, and a newer
 version waits. The spec's line in the package row says where it stands.
 A global package's spec reaches your agents as a skill instead.
 
+Your agents may have skills Spex did not place. **Settings → Agents**
+lists every skill in each agent's own folder, such as
+`~/.claude/skills/`, and a project's **Packages** tab lists, under
+**Your own skills**, those you put in the project's agent folders. These
+lists show what the folders hold, which is not exactly what a run loads:
+an agent may add its built-in skills or leave some out.
+
 Private packages never appear in search. Choose **Sign in** beside the
 registry and approve in your browser, or run `spex login`, which signs
 you in with a code in your browser. Then type the package's `org/name`

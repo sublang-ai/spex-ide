@@ -41,9 +41,11 @@ function defaultReply(type: string): object {
           ? spaceState()
           : type === "draft.list"
             ? []
-            : type === "draft.defaults"
-              ? { org: "me", license: "Apache-2.0" }
-              : {};
+            : type === "skills.get"
+              ? { folders: [] }
+              : type === "draft.defaults"
+                ? { org: "me", license: "Apache-2.0" }
+                : {};
 }
 
 import { App } from "./App.js";

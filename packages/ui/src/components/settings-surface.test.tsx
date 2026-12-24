@@ -104,7 +104,8 @@ function renderSettings(readiness = READINESS) {
 
 beforeEach(() => {
   commandMock.mockReset();
-  commandMock.mockResolvedValue(CONFIG);
+  // The Agents section reads the skill folders as it opens (settings-76).
+  commandMock.mockImplementation(async (type) => type === "skills.get" ? { folders: [] } : CONFIG);
   setClientForTests({ command: commandMock } as never);
 });
 
@@ -165,7 +166,7 @@ describe("SET: the Captain's row and its agent editor", () => {
     });
     fireEvent.click(within(section).getByTestId("agent-cancel"));
     expect(within(section).queryByTestId("agent-editor")).toBeNull();
-    expect(commandMock.mock.calls.filter(([type]) => type !== "agent.capabilities")).toEqual([]);
+    expect(commandMock.mock.calls.filter(([type]) => type !== "agent.capabilities" && type !== "skills.get")).toEqual([]);
     expect(document.activeElement).toBe(
       within(section).getByTestId("captain-edit"),
     );
@@ -178,7 +179,7 @@ describe("SET: the Captain's row and its agent editor", () => {
       key: "Escape",
     });
     expect(within(section).queryByTestId("agent-editor")).toBeNull();
-    expect(commandMock.mock.calls.filter(([type]) => type !== "agent.capabilities")).toEqual([]);
+    expect(commandMock.mock.calls.filter(([type]) => type !== "agent.capabilities" && type !== "skills.get")).toEqual([]);
   });
 
   test("one row's editor stands open at a time, the Captain's and the players' alike", () => {
@@ -321,6 +322,7 @@ describe("SET: the session-player roster", () => {
     const summary = CONFIG.summary!;
     const catalog = { status: "available", models: [{ id: "opus", name: "Opus", resolvedModel: "claude-opus-5-5" }] };
     commandMock.mockImplementation(async (type, payload) => {
+      if (type === "skills.get") return { folders: [] };
       if (type === "agent.options") return {
         adapter: payload.adapter, effortValues: ["high"], subagentEffortValues: [],
         discovery: payload.adapter === "claude" ? catalog : { status: "available", models: [] },

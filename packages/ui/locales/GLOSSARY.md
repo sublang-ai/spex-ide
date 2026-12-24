@@ -48,6 +48,7 @@ Product names and the role names Playbook defines stay as authored; everything e
 | Specs / Playbooks / Packages / Overview | 规约 / 规程 / 规约包 / 概览 | the project's pinned tabs |
 | spec, specs | 规约 | as the Chinese scaffold writes it |
 | package / spec package | 规约包 | an installable bundle; "spec package" where its nature is explained; never 软件包 |
+| skill | 技能 | a folder with a `SKILL.md` that an agent loads; never 技巧 or 能力 |
 | spec item | 规约条目 | |
 | decision record (DR) / intent record (IR) | 决策记录 / 意图记录 | always in full; 记录 alone is a project's records |
 | registry | 注册中心 | where packages come from and go, named by its display name; never 注册表 |

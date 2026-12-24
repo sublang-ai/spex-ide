@@ -286,6 +286,7 @@ function serveLedger(ledger: unknown): void {
         return { records: servedHistory[fields.sessionId as string] ?? [] };
       }
       if (type === "draft.list") return [];
+      if (type === "skills.get") return { folders: [] };
       if (type === "specs.get") return SPEC_TREE;
       // The agent editor a form under edit opens asks what it offers.
       if (type === "agent.options") {
@@ -701,7 +702,8 @@ describe("localization-11: a change of choice re-reads the core's prose", () => 
 
   test("a different resolution re-issues the live reads", async () => {
     speak("en", null);
-    useAppStore.setState({ space: SPACE });
+    // The skill folders' causes are the core's words too (settings-76).
+    useAppStore.setState({ space: SPACE, userSkills: { folders: [] } });
     render(<Root />);
     await quiet();
     await broadcast("zh");
@@ -712,6 +714,7 @@ describe("localization-11: a change of choice re-reads the core's prose", () => 
       "project.list",
       "session.list",
       "space.get",
+      "skills.get",
     ]) {
       expect(asked, `${command} re-read`).toContain(command);
     }

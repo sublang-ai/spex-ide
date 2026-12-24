@@ -44,6 +44,7 @@ import type {
   RepoStatusInfo,
   ServerMessage,
   SessionInfo,
+  SkillInventory,
   SpaceChoice,
   SpaceEntry,
   SpaceReadResult,
@@ -123,6 +124,10 @@ export interface DraftRegisterForm {
 export type PlaybookLists = CommandResults["environment.playbooks"] & {
   projectId: string | null;
 };
+
+/** An inventory of the agents' skill folders as last read, or why that
+ * read failed (core-service-172). */
+export type SkillsRead = SkillInventory | { error: string };
 
 /** One spec package the registry's search found (playbook-library-92). */
 export type RegistryResult = CommandResults["environment.search"]["packages"][number];
@@ -427,6 +432,12 @@ export interface AppState extends AttachmentState {
   environments: Record<string, EnvironmentState>;
   /** A failed environment read, by repository. */
   environmentErrors: Record<string, string>;
+  /** The skills in the agents' user-level folders as last read, or why
+   * the last read failed (settings-76); undefined until read. */
+  userSkills?: SkillsRead;
+  /** The same of each project's agent folders, by project
+   * (playbook-library-135). */
+  projectSkills: Record<string, SkillsRead>;
   /** The playbooks the chosen project's and the global environments
    * place, read for that project — or, with no project, for the
    * Playbooks surface (playbook-library-1, playbook-library-122);
@@ -435,6 +446,11 @@ export interface AppState extends AttachmentState {
   /** Read the project and global playbooks. The newest read wins. */
   loadPlaybookLists(projectId: string | undefined): Promise<void>;
   loadEnvironment(repository: string): Promise<void>;
+  /** Read the skills in the user-level folders, or in a project's: at
+   * once, or where a read of them is under way once more after it,
+   * however many ask meanwhile. It settles with the last of them, a
+   * failure held with its cause. */
+  loadSkills(projectId?: string): Promise<void>;
   /** Write a request into a spex repository's `spex.yaml`; resolving
    * and installing report through `environment.state`. */
   requestSpecPackage(repository: string, name: string, request: EnvironmentRequest): Promise<void>;
@@ -937,6 +953,10 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
   /** The newest playbook-list read's number: an older reply that a newer
    * read overtook is discarded (playbook-library-1). */
   let playbookListReads = 0;
+  /** The reads of the skill folders under way, by project, the
+   * user-level ones under none: whether to read once more after, and
+   * when that is done (settings-76, playbook-library-135). */
+  const skillReads = new Map<string | undefined, { again: boolean; settled: Promise<void> }>();
   /** What the newest playbook-list read was asked for while it is
    * unanswered, or once it failed: a refresh asks for the same, never
    * for the list that read was to replace. */
@@ -1833,6 +1853,7 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
     newPlaybookRequested: false,
     environments: {},
     environmentErrors: {},
+    projectSkills: {},
     spaceChangeSeq: 0,
     spaceSplit: readPercent(
       SPACE_SPLIT_KEY,
@@ -2023,6 +2044,12 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
     },
 
     async rereadProse(): Promise<void> {
+      // The causes in the skill folders' inventories, those held and
+      // those a read begun before the change is still to bring: first,
+      // since they wait on none of the reads below, which may fail or be
+      // overtaken.
+      const inventories = new Set([...skillReads.keys(), ...(get().userSkills ? [undefined] : []), ...Object.keys(get().projectSkills)]);
+      for (const projectId of inventories) void get().loadSkills(projectId);
       const [[readiness, configState], projects, sessionsCurrent] = await Promise.all([
         readReadinessThenConfig(),
         getClient().command("project.list", {}),
@@ -3157,6 +3184,34 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
         });
         throw cause;
       }
+    },
+
+    loadSkills(projectId?: string): Promise<void> {
+      const underWay = skillReads.get(projectId);
+      if (underWay) {
+        underWay.again = true;
+        return underWay.settled;
+      }
+      const reading = { again: false, settled: Promise.resolve() };
+      skillReads.set(projectId, reading);
+      reading.settled = (async () => {
+        do {
+          reading.again = false;
+          let result: SkillsRead;
+          try {
+            result = await getClient().command("skills.get", projectId === undefined ? {} : { projectId });
+          } catch (cause) {
+            result = { error: (cause as Error).message };
+          }
+          set(
+            projectId === undefined
+              ? { userSkills: result }
+              : { projectSkills: { ...get().projectSkills, [projectId]: result } },
+          );
+        } while (reading.again);
+        skillReads.delete(projectId);
+      })();
+      return reading.settled;
     },
 
     // Each change but an Update, which waits for its end, is accepted at

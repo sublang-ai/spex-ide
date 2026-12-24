@@ -31,6 +31,7 @@ import {
 import { WORKSHOP, workshopGuideUrl } from "../lib/workshop.js";
 import type { SpexCommandError } from "../lib/client.js";
 import { noCheckNote, readinessWord, unconfirmedNote, unconfirmedWord } from "./AgentChip.js";
+import { AgentSkills, useUserSkills } from "./AgentSkills.js";
 import { Icon } from "./Icon.js";
 import { ModelField } from "./ModelField.js";
 import { Rich } from "./Rich.js";
@@ -506,7 +507,8 @@ function AgentCard({ entry, state, optionsEpoch }: { entry: ReadinessEntry; stat
     </span>
   );
   // One frame in every state (settings-5): the heading with who uses
-  // it, a line saying what is missing or what runs, then what to do.
+  // it, a line saying what is missing or what runs, what to do, then
+  // the skills in its folder (settings-76).
   return (
     <div data-testid={`agent-card-${entry.adapter}`} className={`${cardClass} gap-3 py-3`}>
       <div className="flex flex-wrap items-center gap-2">
@@ -585,6 +587,7 @@ function AgentCard({ entry, state, optionsEpoch }: { entry: ReadinessEntry; stat
           ) : null}
         </>
       )}
+      <AgentSkills adapter={entry.adapter} />
     </div>
   );
 }
@@ -643,7 +646,7 @@ function Verdict({ readiness }: { readiness: readonly ReadinessEntry[] }) {
   );
 }
 
-/** Another adapter the config names: its readiness, as before. */
+/** Another adapter the config names: its readiness, and its skills. */
 function OtherEntry({ entry }: { entry: ReadinessEntry }) {
   return (
     <div data-testid={`agent-row-${entry.adapter}`} className="flex flex-wrap items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm dark:border-neutral-800 dark:bg-neutral-900">
@@ -655,6 +658,7 @@ function OtherEntry({ entry }: { entry: ReadinessEntry }) {
           <span key={position} title={position} className="rounded bg-neutral-100 px-1.5 py-0.5 text-xs text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">{positionLabel(position)}</span>
         ))}
       </span>
+      <div className="w-full empty:hidden"><AgentSkills adapter={entry.adapter} /></div>
     </div>
   );
 }
@@ -663,6 +667,8 @@ export function AgentCards() {
   const store = useAppStore;
   const readiness = store((state) => state.readiness);
   const refreshReadiness = store((state) => state.refreshReadiness);
+  const loadSkills = store((state) => state.loadSkills);
+  useUserSkills();
   const configState = store((state) => state.configState);
   const byAdapter = new Map(readiness.map((entry) => [entry.adapter, entry]));
   // A card stands before the core's first answer too, unknown until it
@@ -676,6 +682,7 @@ export function AgentCards() {
   const [optionsEpoch, setOptionsEpoch] = useState(0);
   function recheck(): void {
     setChecking(true);
+    void loadSkills();
     void refreshReadiness().finally(() => {
       setChecking(false);
       setOptionsEpoch((epoch) => epoch + 1);

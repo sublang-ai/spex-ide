@@ -7,12 +7,14 @@
 // one "Add…"; every command it sends names the project's spex
 // repository. The global packages are managed on the Playbooks surface.
 // The tab reads the playbook lists for this project, naming each
-// package's playbook lines.
+// package's playbook lines. Beneath the packages stand the person's own
+// skills in the project's agent folders (playbook-library-135).
 
 import { useEffect } from "react";
 import type { ProjectInfo } from "@sublang/spex-core/protocol";
 
 import { useAppStore } from "../state/store.js";
+import { OwnSkills } from "./AgentSkills.js";
 import { EnvironmentSection } from "./EnvironmentSection.js";
 
 export function PackagesTab({
@@ -46,6 +48,7 @@ export function PackagesTab({
     >
       <div data-testid="packages-project" className="flex flex-col gap-3">
         <EnvironmentSection repository={projectId} projectId={projectId} onNavigate={onNavigate} />
+        <OwnSkills projectId={projectId} />
       </div>
     </div>
   );
