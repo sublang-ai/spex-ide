@@ -2395,6 +2395,8 @@ msgid "Connection to the Spex core lost — reconnecting."
 msgstr "与 Spex 核心的连接已断开 — 正在重连。"
 
 #. a sign-in in flight: it continues on the Space's page in the browser
+#. a sign-in in flight: it continues on the registry's page in the browser
+#: src/components/RegistrySignIn.tsx
 #: src/components/SpaceSignIn.tsx
 msgid "Continue in your browser"
 msgstr "在浏览器中继续"
@@ -4277,6 +4279,8 @@ msgid "Models reported by the installed runtime."
 msgstr "由已安装的运行时报告的模型。"
 
 #. the overflow control for a Space or project row
+#. the overflow control for a row
+#: src/components/MoreMenu.tsx
 #: src/components/SpaceMenu.tsx
 msgid "More"
 msgstr "更多"
@@ -4287,6 +4291,8 @@ msgid "More details"
 msgstr "更多详情"
 
 #. the accessible name of the overflow control "More" on a Space or project row; {name} identifies the row
+#. the accessible name of the overflow control "More" on a row; {name} identifies the row
+#: src/components/MoreMenu.tsx
 #: src/components/SpaceMenu.tsx
 msgid "More for {name}"
 msgstr "{name} 的更多操作"
@@ -4921,6 +4927,11 @@ msgstr "打开 {id}：{title}"
 msgid "Open {name}"
 msgstr "打开 {name}"
 
+#. a sign-in in flight: the link to the registry's page where the sign-in continues; {registry} is its display name
+#: src/components/RegistrySignIn.tsx
+msgid "Open {registry}"
+msgstr "打开 {registry}"
+
 #. a sign-in in flight: the link to the Space's page where the sign-in continues; {space} is the Space's display name
 #: src/components/SpaceSignIn.tsx
 msgid "Open {space}"
@@ -5465,7 +5476,7 @@ msgstr "PR"
 msgid "Publish"
 msgstr "发布"
 
-#. Publish's preview: the spec package, its version and the registry it goes to by its display name, such as Publish acme/triage 0.1.0 to Spex Space
+#. Publish's preview: the spec package, its version and the registry it goes to by its display name, such as Publish acme/triage 0.1.0 to Example Registry
 #: src/components/PublishControl.tsx
 msgid "Publish {name} {version} to {registry}"
 msgstr "将 {name} {version} 发布到 {registry}"
@@ -6631,9 +6642,11 @@ msgstr "筛选外仍显示"
 msgid "shown despite search"
 msgstr "搜索外仍显示"
 
-#. sign in to a Space or a registry
+#. sign in to a registry
+#. sign in to a registry
 #. sign in to the Space chosen, or to a registry
 #: src/components/EnvironmentSection.tsx
+#: src/components/RegistrySignIn.tsx
 #: src/components/SpaceSignIn.tsx
 msgid "Sign in"
 msgstr "登录"
@@ -6677,7 +6690,7 @@ msgstr "登录以发布"
 msgid "Sign in to your Space"
 msgstr "登录你的 Space"
 
-#. sign out of a Space or a registry
+#. sign out of a registry
 #. sign this computer out of the Space whose heading carries it
 #: src/components/RegistryAccount.tsx
 #: src/components/SpaceInstance.tsx
@@ -6712,6 +6725,8 @@ msgid "Signed out of {name}"
 msgstr "已退出 {name} 的登录"
 
 #. the Sign in control, while the sign-in runs
+#. the Sign in control, while the sign-in runs
+#: src/components/RegistrySignIn.tsx
 #: src/components/SpaceSignIn.tsx
 msgid "Signing in…"
 msgstr "登录中…"

@@ -20,7 +20,7 @@ import type {
 } from "@sublang/spex-core/protocol";
 
 import { currentLocale, i18n } from "../i18n.js";
-import { hostNameOf } from "./instances.js";
+import { hostNameOf } from "./registry.js";
 
 /** A spec package's name, `<org>/<pkg>` in lowercase kebab-case
  * (DR-104), as `environment.request` takes it. */
@@ -63,7 +63,7 @@ export function publishTargetAt(origin: string, account: RegistryState | undefin
 }
 
 /** Package authorization is read only from its selected registry account.
- * A missing registry state never borrows a Space grant. */
+ */
 export function publishTargetOf(environment: EnvironmentState | undefined, accounts?: Record<string, RegistryState>): PublishTarget | undefined {
   if (!environment?.registry) return undefined;
   return publishTargetAt(environment.registry.origin, accounts?.[environment.registry.origin]);

@@ -31,7 +31,7 @@ const ERROR =
 export function PlaybooksSurface({
   onNavigate,
 }: {
-  onNavigate?: (surface: "Settings" | "Space") => void;
+  onNavigate?: (surface: "Settings") => void;
 }) {
   const store = useAppStore;
   const configState = store((state) => state.configState);
@@ -90,7 +90,7 @@ export function PlaybooksSurface({
     return (
       <>
         {live.region}
-        <AuthoringWorkspace draftId={openDraftId} onBack={closeDraft} onNavigate={onNavigate} />
+        <AuthoringWorkspace draftId={openDraftId} onBack={closeDraft} />
       </>
     );
   }
@@ -105,7 +105,7 @@ export function PlaybooksSurface({
         <p className="text-xs text-neutral-500">{i18n._({ id: "loading…", comment: "a request for this pane's content is in flight" })}</p>
       );
     }
-    if (resetAvailable) return <EnvironmentSection repository={ownKey} onNavigate={onNavigate} />;
+    if (resetAvailable) return <EnvironmentSection repository={ownKey} />;
     // The global entries failing validation, each on its row or, where
     // none lists it, on a row of its own (playbook-library-2).
     const invalid = (lists?.invalid ?? []).filter((entry) => entry.config === "own");
@@ -133,7 +133,6 @@ export function PlaybooksSurface({
       <>
         <EnvironmentSection
           repository={ownKey}
-          onNavigate={onNavigate}
           beneath={(name) => {
             const placed = rows.filter((entry) => entry.package === name);
             return placed.length > 0 ? (

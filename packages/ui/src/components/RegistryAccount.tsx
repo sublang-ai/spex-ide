@@ -10,20 +10,17 @@
 // heading's spex.yaml — it reads no directory for registries; beside it
 // "@<login>" with Sign out, or "Sign in" titled "For publishing and
 // private packages", its flow cancellable and continuing in the browser,
-// a refusal in place. The registry account is its own grant: signing in
-// or out here changes no Space sign-in, and a Space sign-in grants
-// nothing here.
+// a refusal in place.
 
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import type { RegistryState } from "@sublang/spex-core/protocol";
 
 import { useAppStore } from "../state/store.js";
-import { openExternalBridge } from "../lib/space.js";
-import { hostNameOf } from "../lib/instances.js";
+import { hostNameOf, openExternalBridge } from "../lib/registry.js";
 import { usePopover } from "../lib/usePopover.js";
 import { i18n } from "../i18n.js";
 import { Icon } from "./Icon.js";
-import { ContinueInBrowser, causePhrase, signInLabel, signingInLabel } from "./SpaceSignIn.js";
+import { ContinueInBrowser, causePhrase, signInLabel, signingInLabel } from "./RegistrySignIn.js";
 
 const BUTTON =
   "min-h-6 shrink-0 whitespace-nowrap rounded border border-neutral-300 px-1.5 py-0.5 text-xs hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800";
@@ -199,7 +196,7 @@ export function RegistryFlowLine({ running, name, testId }: { running: RegistryF
       <ContinueInBrowser
         testId={testId}
         link={running.flow === "browser" ? running.url : running.verificationUri}
-        space={name}
+        registry={name}
       />
     </div>
   );
@@ -292,7 +289,7 @@ function RegistryHeading({ repository, origin, legacy }: { repository: string; o
             onClick={() => void account.signOut()}
             className={QUIET}
           >
-            {i18n._({ id: "Sign out", comment: "sign out of a Space or a registry" })}
+            {i18n._({ id: "Sign out", comment: "sign out of a registry" })}
           </button>
         </span>
       ) : (

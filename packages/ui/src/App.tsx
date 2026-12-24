@@ -1151,7 +1151,7 @@ function WorkspaceSurface({
       ) : tab === "playbooks" ? (
         <PlaybooksTab key={project.id} project={project} onNavigate={(surface) => onNavigate(surface)} />
       ) : tab === "packages" ? (
-        <PackagesTab key={project.id} project={project} onNavigate={(surface) => onNavigate(surface)} />
+        <PackagesTab key={project.id} project={project} />
       ) : appletShown ? (
         <AppletTab
           key={appletShown.tab}
