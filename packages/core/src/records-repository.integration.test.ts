@@ -8,7 +8,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import type { AddressInfo } from "node:net";
 import { basename, dirname, join } from "node:path";
@@ -431,6 +431,24 @@ test("space-158: a project already here is not opened beside itself, but told to
   await runTurn(other, theirs.key, "Another menu");
   assert.equal((await firstSync(other, theirs.key)).sync.phase, "done");
   assert.equal((await open(home, projectBranch(theirs.key))).sync.phase, "done");
+});
+
+test("projects-10: a conversation another project's clone holds too is listed there once the first is removed", async (t) => {
+  const home = await startHome("remove-twin");
+  t.after(() => home.stop());
+  const { key, clone } = await addFolder(home, home.projectDir);
+  const sessionId = await runTurn(home, key, "Plan the menu");
+  const other = await addFolder(home, gitFolder("twin-of-it"));
+  await home.stop();
+  // As an earlier build's sync could leave them.
+  for (const file of readdirSync(join(clone, "sessions")).filter((name) => name.startsWith(sessionId))) cpSync(join(clone, "sessions", file), join(other.clone, "sessions", file), { recursive: true });
+  const again = await startHome("remove-twin-again", { dataDir: home.dataDir, project: false });
+  t.after(() => again.stop());
+  const listed = async (): Promise<string[]> => (await again.client.expectOk("session.list", {})).map((session) => `${session.id} ${session.projectId}`);
+  assert.deepEqual(await listed(), [`${sessionId} ${other.key}`]);
+  await again.client.expectOk("project.remove", { projectId: other.key, confirm: true });
+  assert.deepEqual(await listed(), [`${sessionId} ${key}`]);
+  await runTurn(again, key, "And the wine", sessionId);
 });
 
 test("space-63: records are told apart by the identity they keep, an authoring session by its instance", () => {

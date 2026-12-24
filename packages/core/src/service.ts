@@ -2639,6 +2639,8 @@ export class CoreService {
           await Promise.allSettled(leases.map((lease) => lease.release()));
         }
         for (const sessionId of removed) this.broadcast({ type: "session.removed", sessionId, projectId: key });
+        // One another clone holds too is that project's from here on.
+        await this.syncForeignSessions();
         this.afterRepositoriesChanged();
         this.queueLedgerChange([key]);
         this.announceRecords();
