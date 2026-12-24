@@ -163,6 +163,16 @@ msgstr "{file} 在此期间已更改；请重试"
 msgid "{file} changed on disk since it was read"
 msgstr "{file} 在读取之后已在磁盘上更改"
 
+#. Why a skill was not read: a folder, a pipe or a device stands where its file belongs; {file} is SKILL.md
+#: src/skills.ts
+msgid "{file} is not a regular file"
+msgstr "{file} 不是普通文件"
+
+#. Why a skill was not read: its file is too large; {file} is SKILL.md, KiB the binary kilobyte
+#: src/skills.ts
+msgid "{file} is over {limit} KiB"
+msgstr "{file} 超过 {limit} KiB"
+
 #. A storage fault as one line: the file, then the reason — itself a message
 #. A storage fault as one line: the file, then the reason — itself a message
 #. A storage fault as one line: the file, then the reason — itself a message
@@ -562,10 +572,10 @@ msgstr "{path} 不是你的个人记录内的文件夹 — 请选择其中的文
 msgid "{path} is not a package Spex can publish: {issues} — fix them, then Retry"
 msgstr "{path} 不是 Spex 可以发布的规约包：{issues} — 请修正后重试"
 
-#. Config error; `skills` is the config file's own field name, refused because skills come from the packages a project adds in its spex.yaml
+#. Config error; {path} is the config file's own field, ending in `skills`, refused because each agent finds the skills in its own folders by itself
 #: src/config.ts
-msgid "{path} is not allowed: skills reach agents from the packages spex.yaml adds"
-msgstr "不允许使用 {path}：技能来自 spex.yaml 添加的规约包"
+msgid "{path} is not allowed: Spex passes no skill list to a run; agents load skills from their own folders"
+msgstr "不允许使用 {path}：Spex 不会向运行传递技能列表；智能体从各自的文件夹加载技能"
 
 #. Refusal: the diff names a path the change does not hold; {name} is the change's file or folder
 #: src/space.ts
@@ -1266,6 +1276,11 @@ msgstr "配置必须是 YAML 映射"
 #: src/space.ts
 msgid "Confirm to remove it anyway."
 msgstr "仍要移除请再次确认。"
+
+#. Why a skill folder, or a skill in it, was not read; it follows its name, and the system's own words follow
+#: src/skills.ts
+msgid "could not be read: {reason}"
+msgstr "无法读取：{reason}"
 
 #. A stopped transfer's message; {host} is the Space's display name, or the remote's host
 #. A stopped transfer's message; {host} is the remote's host
@@ -1993,6 +2008,11 @@ msgstr "不是文件夹，因此不读取其中的任何文件"
 #: src/space.ts
 msgid "Not on a branch; check out spex in a terminal"
 msgstr "当前不在任何分支上；请在终端中切换到 spex"
+
+#. Why a project's skill folder, or a skill in it, was not read: Spex reads a project's skills inside its folder alone
+#: src/skills.ts
+msgid "not read — a link leads out of the project folder"
+msgstr "未读取 — 链接指向项目文件夹之外"
 
 #. The browser page's title once a sign-in failed
 #: src/space-catalog.ts
@@ -2780,6 +2800,21 @@ msgstr "小应用 {applet} 的文件不在本机上 — 请在“规约包”中
 msgid "The folder of {name} is missing at {path} — choose its folder, then Retry"
 msgstr "{name} 的文件夹不在 {path} — 请选择它的文件夹，然后重试"
 
+#. Why a skill was not read; front matter is the block of fields a SKILL.md opens with, and the parser's own words follow
+#: src/skills.ts
+msgid "the front matter of SKILL.md could not be read: {reason}"
+msgstr "无法读取 SKILL.md 开头的元数据：{reason}"
+
+#. Why a skill was not read; front matter is the block of fields a SKILL.md opens with, between two lines of ---
+#: src/skills.ts
+msgid "the front matter of SKILL.md has no closing ---"
+msgstr "SKILL.md 开头的元数据缺少结尾的 ---"
+
+#. Why a skill was not read; front matter is the block of fields a SKILL.md opens with, KiB the binary kilobyte
+#: src/skills.ts
+msgid "the front matter of SKILL.md is over {limit} KiB"
+msgstr "SKILL.md 开头的元数据超过 {limit} KiB"
+
 #. Refusal of a new session: no playbook runs, because the packages of the Playbooks page could not be installed; {cause} is that failure, itself a message
 #: src/environments.ts
 msgid "The global packages are not installed: {cause}"
@@ -2799,6 +2834,11 @@ msgstr "该意图已结束"
 #: src/service.ts
 msgid "the intent is already dispatched"
 msgstr "该意图已派发"
+
+#. Why a skill folder, or a skill in it, was not read: a link standing there points at nothing
+#: src/skills.ts
+msgid "the link leads to nothing"
+msgstr "链接指向的位置什么都没有"
 
 #. Why a state-root lock cannot be verified; the error code stays as it is
 #: src/root-lease.ts

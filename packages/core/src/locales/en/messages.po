@@ -163,6 +163,16 @@ msgstr "{file} changed meanwhile; retry"
 msgid "{file} changed on disk since it was read"
 msgstr "{file} changed on disk since it was read"
 
+#. Why a skill was not read: a folder, a pipe or a device stands where its file belongs; {file} is SKILL.md
+#: src/skills.ts
+msgid "{file} is not a regular file"
+msgstr "{file} is not a regular file"
+
+#. Why a skill was not read: its file is too large; {file} is SKILL.md, KiB the binary kilobyte
+#: src/skills.ts
+msgid "{file} is over {limit} KiB"
+msgstr "{file} is over {limit} KiB"
+
 #. A storage fault as one line: the file, then the reason — itself a message
 #. A storage fault as one line: the file, then the reason — itself a message
 #. A storage fault as one line: the file, then the reason — itself a message
@@ -562,10 +572,10 @@ msgstr "{path} is not a folder inside your Personal records — pick a folder in
 msgid "{path} is not a package Spex can publish: {issues} — fix them, then Retry"
 msgstr "{path} is not a package Spex can publish: {issues} — fix them, then Retry"
 
-#. Config error; `skills` is the config file's own field name, refused because skills come from the packages a project adds in its spex.yaml
+#. Config error; {path} is the config file's own field, ending in `skills`, refused because each agent finds the skills in its own folders by itself
 #: src/config.ts
-msgid "{path} is not allowed: skills reach agents from the packages spex.yaml adds"
-msgstr "{path} is not allowed: skills reach agents from the packages spex.yaml adds"
+msgid "{path} is not allowed: Spex passes no skill list to a run; agents load skills from their own folders"
+msgstr "{path} is not allowed: Spex passes no skill list to a run; agents load skills from their own folders"
 
 #. Refusal: the diff names a path the change does not hold; {name} is the change's file or folder
 #: src/space.ts
@@ -1266,6 +1276,11 @@ msgstr "config must be a YAML mapping"
 #: src/space.ts
 msgid "Confirm to remove it anyway."
 msgstr "Confirm to remove it anyway."
+
+#. Why a skill folder, or a skill in it, was not read; it follows its name, and the system's own words follow
+#: src/skills.ts
+msgid "could not be read: {reason}"
+msgstr "could not be read: {reason}"
 
 #. A stopped transfer's message; {host} is the Space's display name, or the remote's host
 #. A stopped transfer's message; {host} is the remote's host
@@ -1993,6 +2008,11 @@ msgstr "not a folder, so no file in it is read"
 #: src/space.ts
 msgid "Not on a branch; check out spex in a terminal"
 msgstr "Not on a branch; check out spex in a terminal"
+
+#. Why a project's skill folder, or a skill in it, was not read: Spex reads a project's skills inside its folder alone
+#: src/skills.ts
+msgid "not read — a link leads out of the project folder"
+msgstr "not read — a link leads out of the project folder"
 
 #. The browser page's title once a sign-in failed
 #: src/space-catalog.ts
@@ -2780,6 +2800,21 @@ msgstr "The files of the applet {applet} are not on this computer — Install in
 msgid "The folder of {name} is missing at {path} — choose its folder, then Retry"
 msgstr "The folder of {name} is missing at {path} — choose its folder, then Retry"
 
+#. Why a skill was not read; front matter is the block of fields a SKILL.md opens with, and the parser's own words follow
+#: src/skills.ts
+msgid "the front matter of SKILL.md could not be read: {reason}"
+msgstr "the front matter of SKILL.md could not be read: {reason}"
+
+#. Why a skill was not read; front matter is the block of fields a SKILL.md opens with, between two lines of ---
+#: src/skills.ts
+msgid "the front matter of SKILL.md has no closing ---"
+msgstr "the front matter of SKILL.md has no closing ---"
+
+#. Why a skill was not read; front matter is the block of fields a SKILL.md opens with, KiB the binary kilobyte
+#: src/skills.ts
+msgid "the front matter of SKILL.md is over {limit} KiB"
+msgstr "the front matter of SKILL.md is over {limit} KiB"
+
 #. Refusal of a new session: no playbook runs, because the packages of the Playbooks page could not be installed; {cause} is that failure, itself a message
 #: src/environments.ts
 msgid "The global packages are not installed: {cause}"
@@ -2799,6 +2834,11 @@ msgstr "the intent is already closed"
 #: src/service.ts
 msgid "the intent is already dispatched"
 msgstr "the intent is already dispatched"
+
+#. Why a skill folder, or a skill in it, was not read: a link standing there points at nothing
+#: src/skills.ts
+msgid "the link leads to nothing"
+msgstr "the link leads to nothing"
 
 #. Why a state-root lock cannot be verified; the error code stays as it is
 #: src/root-lease.ts

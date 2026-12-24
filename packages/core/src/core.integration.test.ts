@@ -696,21 +696,21 @@ const DEFECT_CONFIGS: { name: string; pattern: RegExp; config: string }[] = [
     pattern: /playbooks\.code\.from is not allowed: a playbook's module comes from the environment/,
     config: VALID_CONFIG.replace("  code:\n", '  code:\n    from: "@sublang/playbook/code/registry"\n'),
   },
-  // Skills reach agents from the packages spex.yaml adds, never from a
-  // path in a shared file (core-service-2, DR-105).
+  // A run is passed no skill list: agents load skills from their own
+  // folders (core-service-2, DR-105, DR-274).
   {
     name: "a skills list at the top of your own file",
-    pattern: /(?:^|; )skills is not allowed: skills reach agents from the packages spex\.yaml adds/,
+    pattern: /(?:^|; )skills is not allowed: Spex passes no skill list to a run; agents load skills from their own folders/,
     config: `skills: [./team-guide]\n${VALID_CONFIG}`,
   },
   {
     name: "a skills list on the Captain",
-    pattern: /captain\.skills is not allowed: skills reach agents from the packages spex\.yaml adds/,
+    pattern: /captain\.skills is not allowed: Spex passes no skill list to a run; agents load skills from their own folders/,
     config: VALID_CONFIG.replace("  model: claude-test\nplayers:", "  model: claude-test\n  skills: [./team-guide]\nplayers:"),
   },
   {
     name: "a skills list on a player",
-    pattern: /players\.dev\.coder\.skills is not allowed: skills reach agents from the packages spex\.yaml adds/,
+    pattern: /players\.dev\.coder\.skills is not allowed: Spex passes no skill list to a run; agents load skills from their own folders/,
     config: VALID_CONFIG.replace("    model: claude-test\nplaybooks:", "    model: claude-test\n    skills: [./team-guide]\nplaybooks:"),
   },
   {
@@ -853,9 +853,9 @@ test("core-service-2: a written entry no environment places stands aside, and a 
 });
 
 test("core-service-122: a session from a valid file records its agents with no supplied skills", async () => {
-  // Skills reach agents from environments, so the core composes none and
-  // no session record carries a key an earlier Playbook refuses
-  // (core-service-16, DR-105).
+  // A run is passed no skill list, so the core composes none and no
+  // session record carries a key an earlier Playbook refuses
+  // (core-service-16, DR-105, DR-274).
   const harness = await startHarness(VALID_CONFIG);
   const client = new Client(harness.service.port());
   await client.open();

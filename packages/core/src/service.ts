@@ -145,6 +145,7 @@ import {
   writeSpecFile,
 } from "./specs.js";
 import { readGuardFile, readProjectGuards } from "./guards.js";
+import { SkillFolderReads } from "./skills.js";
 import { ArtifactFolderBusy, canonicalFolder, checkToolchain, compilePlaybook, compilerAgentOf, ENGINE_LINKS_EXCLUDE, type CompileResult, type LineSpawner, type ToolchainRuntime } from "./compile.js";
 import { browserAgent } from "./browser.js";
 import { ApplicationMedia } from "./media.js";
@@ -393,6 +394,9 @@ const invalidPlaybookId = (id: string): CoreError =>
     values: { id },
   }));
 
+const coreStopping = (): CoreError =>
+  new CoreError("busy", i18n._({id: "The core is stopping.", comment: "Refusal during core shutdown"}));
+
 /** A handshake request's path, its query and fragment left out. */
 function requestPath(url: string | undefined): string {
   const raw = url ?? "/";
@@ -574,6 +578,7 @@ export class CoreService {
   private readonly registry: RegistryManager;
   /** Every spex repository's environment (DR-104). */
   private readonly environments: EnvironmentManager;
+  private readonly skillFolders = new SkillFolderReads();
   /** Set once start finished: environment changes then reload. */
   private started = false;
   private readonly media: ApplicationMedia;
@@ -1544,6 +1549,7 @@ export class CoreService {
   async stop(): Promise<void> {
     this.stopping = true;
     this.sessions.beginShutdown();
+    this.skillFolders.stop(coreStopping());
     // The stop is bounded (core-service-39, DR-134): every active turn
     // is aborted as admission closes; once those turns have settled, or
     // ten seconds after the stop began, the agent processes still alive
@@ -2342,7 +2348,7 @@ export class CoreService {
     replySent?: Promise<void>,
   ): Promise<unknown> {
     if (this.stopping && ["session.create", "turn.submit", "session.restore", "session.control"].includes(command.type)) {
-      throw new CoreError("busy", i18n._({id: "The core is stopping.", comment: "Refusal during core shutdown"}));
+      throw coreStopping();
     }
     // No operation refuses a command (space-21): each write is checked
 
@@ -3164,6 +3170,20 @@ export class CoreService {
         const read = readGuardFile(project.path, command.path);
         if (!read.ok) throw new CoreError(read.code, read.message);
         return { path: read.path, text: read.text };
+      }
+      case "skills.get": {
+        const own = this.store.home.own();
+        if (command.projectId === undefined) {
+          return { folders: await this.skillFolders.read("user", this.home, () => this.environments.skillPackages(own)) };
+        }
+        const project = this.store.getProject(command.projectId);
+        if (!project) {
+          // A project whose records are here and whose folder is not has
+          // no skill folders on this device (core-service-172).
+          if (command.projectId !== own && this.store.repository(command.projectId)) return { folders: [] };
+          throw noProject(command.projectId);
+        }
+        return { folders: await this.skillFolders.read("project", project.path, () => this.environments.skillPackages(project.id)) };
       }
       case "specs.read": {
         const project = this.store.getProject(command.projectId);

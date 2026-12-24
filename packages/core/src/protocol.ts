@@ -1429,6 +1429,9 @@ export const commandSchema = z.discriminatedUnion("type", [
      * directory, as a guard's entry names it (spec-view-75). */
     path: z.string().min(1),
   }),
+  /** Without a project, the device's user-level skill folders; with
+   * one, the skill folders of its working folder (core-service-172). */
+  z.object({ type: z.literal("skills.get"), id, projectId: z.string().min(1).optional() }),
   z.object({
     type: z.literal("intent.queue"),
     id,
@@ -1744,6 +1747,9 @@ export interface CommandResults {
   /** A guard's file, read-only, as written, with its path from the
    * project's root (spec-view-75, DR-261). */
   "guards.read": { path: string; text: string };
+  /** The skills in the agents' folders, read on the request or by the
+   * read of them already under way (core-service-172, DR-274). */
+  "skills.get": SkillInventory;
   "intent.queue": IntentInfo;
   "intent.edit": IntentInfo;
   "intent.close": IntentInfo;
@@ -2174,6 +2180,49 @@ export interface SpecGuardInfo {
   checked: SpecGuardChecked;
   /** Each error that kept a part from being read, in the library's words. */
   problems: string[];
+}
+
+// ---------------------------------------------------------------------------
+// The skills in the agents' folders (core-service-172, DR-274)
+// ---------------------------------------------------------------------------
+
+export interface SkillInventory {
+  /** Each folder the library's table of agent folders names for the
+   * scope asked for, once; empty where this device holds no working
+   * folder for the project. */
+  folders: SkillFolderInfo[];
+}
+
+export interface SkillFolderInfo {
+  scope: "user" | "project";
+  /** As the table spells it: `~/.claude/skills`, `.agents/skills`. */
+  path: string;
+  /** The table's agents that read the folder. Some, as `gemini`, are no
+   * adapter of the app. */
+  agents: string[];
+  /** In name order; empty where the folder is absent or was not read. */
+  skills: SkillInfo[];
+  /** Why the folder was not read, phrased for the reader; absent where
+   * it was read or does not exist. */
+  unread?: string;
+}
+
+export interface SkillInfo {
+  /** The entry's name in the folder. */
+  entry: string;
+  /** What the front matter of its `SKILL.md` states, each where it is a
+   * string: inert text, the name cut to 256 characters and the
+   * description to 1024. */
+  name?: string;
+  description?: string;
+  /** Whether Spex placed it there; the person's own otherwise. */
+  placed: boolean;
+  /** The package that provides a placed skill, `<org>/<pkg>`, where the
+   * environment names it. */
+  package?: string;
+  /** Why the entry was not read, phrased for the reader; it then states
+   * no name or description. */
+  unread?: string;
 }
 
 // ---------------------------------------------------------------------------

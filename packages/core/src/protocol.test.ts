@@ -398,3 +398,10 @@ test("parseCommand accepts guards.read with a project and a path (spec-view-75)"
   assert.ok(!parseCommand({ type: "guards.read", id: "g2", projectId: "p1" }).ok);
   assert.ok(!parseCommand({ type: "guards.read", id: "g3", projectId: "p1", path: "" }).ok);
 });
+
+test("parseCommand accepts skills.get with a project and without one (core-service-172)", () => {
+  assert.ok(parseCommand({ type: "skills.get", id: "s1" }).ok);
+  const parsed = parseCommand({ type: "skills.get", id: "s2", projectId: "p1" });
+  assert.ok(parsed.ok && parsed.command.type === "skills.get" && parsed.command.projectId === "p1");
+  assert.ok(!parseCommand({ type: "skills.get", id: "s3", projectId: "" }).ok);
+});
