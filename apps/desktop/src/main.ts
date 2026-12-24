@@ -191,9 +191,9 @@ async function main(): Promise<void> {
   const dataDir = isolatedUserData
     ? join(isolatedUserData, "spex-home")
     : process.env.SPEX_HOME?.trim() ? process.env.SPEX_HOME : join(homedir(), ".spex");
-  // This Electron run as Node is the runtime of the compiler, the
-  // scaffold CLI and the Git credential helper alike, and sign-in runs
-  // the browser flow (app-shell-15, app-shell-33).
+  // This Electron run as Node is the runtime of the compiler and the
+  // scaffold CLI alike, and sign-in runs the browser flow
+  // (app-shell-15, app-shell-33).
   service = await CoreService.start(
     desktopCoreOptions({
       dataDir,

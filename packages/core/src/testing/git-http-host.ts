@@ -4,9 +4,9 @@
 // A stand-in Git host for the core's tests: Git's own smart-HTTP
 // backend behind an in-process server that asks for Basic credentials,
 // so a Git source fetched through a credential (environments-13) is
-// fetched for real. `testCredentialArgs` hands Git a credential the way
-// the core does — a credential helper reading an owner-only temporary
-// file, every other helper cleared.
+// fetched for real. `testCredentialArgs` hands Git a credential through
+// a helper reading an owner-only temporary file, every other helper
+// cleared.
 
 import { randomUUID } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";

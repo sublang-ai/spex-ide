@@ -454,9 +454,9 @@ function serveBundle(
 /**
  * What the shell boots its core with (server-shell-1, server-shell-7,
  * server-shell-20): attached to the shell's own HTTP server, this
- * shell's Node as the runtime of the compiler, the scaffold CLI and the
- * Git credential helper, and the device sign-in flow, since the browser
- * reading the page may sit on another machine than the core's loopback.
+ * shell's Node as the runtime of the compiler and the scaffold CLI, and
+ * the device sign-in flow, since the browser reading the page may sit on
+ * another machine than the core's loopback.
  */
 export function serverCoreOptions(
   options: ServerShellOptions,

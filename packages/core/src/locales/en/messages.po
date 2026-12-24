@@ -1057,7 +1057,7 @@ msgstr "Check the URL, create the repository, or check your GitHub account with 
 msgid "Check the URL, create the repository, or give this computer access, then Retry"
 msgstr "Check the URL, create the repository, or give this computer access, then Retry"
 
-#. Guidance where an http(s) remote holds no repository this computer can see: it may be absent or private; {host} is the remote's host name, such as gitlab.example.com
+#. Guidance where an http(s) remote holds no repository this computer can see: it may be absent or private; {host} is the remote's host name, such as git.example.com
 #: src/records-git.ts
 msgid "Check the URL, create the repository, or sign this computer in at {host}, then Retry"
 msgstr "Check the URL, create the repository, or sign this computer in at {host}, then Retry"
@@ -2264,7 +2264,7 @@ msgstr "Sign in to {registry} to see private versions"
 msgid "Sign in to {registry} to see your orgs"
 msgstr "Sign in to {registry} to see your orgs"
 
-#. Guidance where an http(s) remote refused access; {host} is the remote's host name, such as gitlab.example.com
+#. Guidance where an http(s) remote refused access; {host} is the remote's host name, such as git.example.com
 #: src/records-git.ts
 msgid "Sign this computer in at {host} with an account that can see it, then Retry"
 msgstr "Sign this computer in at {host} with an account that can see it, then Retry"

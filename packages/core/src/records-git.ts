@@ -142,7 +142,7 @@ function refusedGuidance(remote: string | null): string {
       return i18n._({
         id: "Sign this computer in at {host} with an account that can see it, then Retry",
         values: { host: remoteHost(remote) },
-        comment: "Guidance where an http(s) remote refused access; {host} is the remote's host name, such as gitlab.example.com",
+        comment: "Guidance where an http(s) remote refused access; {host} is the remote's host name, such as git.example.com",
       });
     case "ssh":
       return i18n._({
@@ -177,7 +177,7 @@ function goneGuidance(remote: string | null): string {
       return i18n._({
         id: "Check the URL, create the repository, or sign this computer in at {host}, then Retry",
         values: { host: remoteHost(remote) },
-        comment: "Guidance where an http(s) remote holds no repository this computer can see: it may be absent or private; {host} is the remote's host name, such as gitlab.example.com",
+        comment: "Guidance where an http(s) remote holds no repository this computer can see: it may be absent or private; {host} is the remote's host name, such as git.example.com",
       });
     case "ssh":
       return i18n._({
