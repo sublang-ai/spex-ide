@@ -331,7 +331,6 @@ interface Counts { sent: number; received: number }
 /** What an admitted sync runs with (space-12). */
 interface SyncInput {
   choices: Record<string, StorageChoice>;
-  join: boolean;
   pushAgain: boolean;
   /** A project's first sync: the branch it names. */
   first?: { name: string; existing: boolean };
@@ -376,6 +375,9 @@ export class RepositorySync {
    * branch, and whether it held none then (space-8). */
   private checkedAt: number | null = null;
   private absent = false;
+  /** The reader asked to combine two histories: every sync and list
+   * compares them as one until a sync completes (space-13). */
+  private combining = false;
   /** The operation running on this clone, which act it is, whether the
    * core began it, and whether it was asked to give way. */
   private current?: Promise<void>;
@@ -467,6 +469,7 @@ export class RepositorySync {
     this.host.store.deletePref(this.lastSyncKey());
     this.checkedAt = null;
     this.absent = false;
+    this.combining = false;
     this.lists = { local: [], incoming: [], conflicts: [] };
     this.plan = undefined;
     this.listsRevision += 1;
@@ -623,7 +626,6 @@ export class RepositorySync {
         name,
         own: this.own,
         code,
-        codeKind: code === null ? "none" : "remote",
         folder,
         branch,
         suggestedBranch: this.own || branch !== null ? null : (repo.root ? repo.branch : null) ?? this.freeBranch(name),
@@ -861,7 +863,7 @@ export class RepositorySync {
   /** The plan of the working tree `mine` against the branch as last
    * fetched, `remote`; against nothing where the records repository was
    * last seen without it; against `HEAD` where nothing is known of it, or
-   * where the two share no history (space-33). */
+   * where the two share no history and are not being combined (space-33). */
   private async computeWorkingLists(head: string, mine: string, remote: string | null): Promise<{ plan: LastPlan; lists: Lists }> {
     let theirs = head;
     let base = head;
@@ -869,6 +871,7 @@ export class RepositorySync {
     else if (remote !== null) {
       const merged = await this.git.run(["merge-base", head, remote]);
       if (merged.code === 0) { theirs = remote; base = merged.stdout.toString("utf8").trim(); }
+      else if (this.combining) { theirs = remote; base = EMPTY_TREE; }
     }
     const trees: StorageTrees = { ours: readStorageTree(this.dir, mine), theirs: readStorageTree(this.dir, theirs), base: readStorageTree(this.dir, base) };
     const units = planStorageUnits(trees);
@@ -995,7 +998,7 @@ export class RepositorySync {
     this.learnt(tip === null);
     if (tip === repo.remote && repo.head === repo.remote && !(await this.changes()).others) return;
     if (waits() || this.blocking(false)) return;
-    this.runOperation("sync", () => this.syncNow({ choices: {}, join: false, pushAgain: false, quiet: { tip } }), true);
+    this.runOperation("sync", () => this.syncNow({ choices: {}, pushAgain: false, quiet: { tip } }), true);
     await this.current;
   }
 
@@ -1076,7 +1079,8 @@ export class RepositorySync {
     // A sync begun while this one was admitted is the one it joins.
     if (await this.taken()) return { accepted: true };
     const choices = this.chosen(input.choices ?? {});
-    this.runOperation("sync", () => this.syncNow({ choices, join: input.join === true, pushAgain: input.pushAgain === true, ...(first ? { first } : {}) }));
+    if (input.join) this.combining = true;
+    this.runOperation("sync", () => this.syncNow({ choices, pushAgain: input.pushAgain === true, ...(first ? { first } : {}) }));
     return { accepted: true };
   }
 
@@ -1202,7 +1206,6 @@ export class RepositorySync {
     let next: "save" | "check" | "compare" | "apply" | "push" = "save";
     let restarts = 0;
     let rechecks = 0;
-    let savedCommit: string | null = null;
     let pending: Pending | undefined;
     let sent = 0;
     let received = 0;
@@ -1214,7 +1217,7 @@ export class RepositorySync {
       switch (next) {
         case "save": {
           await this.enter("save", false);
-          savedCommit = (await this.save()) ?? savedCommit;
+          await this.save();
           next = "check";
           break;
         }
@@ -1237,10 +1240,10 @@ export class RepositorySync {
         }
         case "compare": {
           await this.enter("compare", false);
-          const result = await this.compare(input.choices, input.join);
+          const result = await this.compare(input.choices);
           if (result.outcome === "unrelated") { this.ended = { phase: "unrelated" }; return; }
           if (result.outcome === "deletions") { this.ended = { phase: "deletions" }; return; }
-          if (result.outcome === "choices") { this.ended = { phase: "choices", savedCommit }; return; }
+          if (result.outcome === "choices") { this.ended = { phase: "choices" }; return; }
           if (result.outcome === "nothing") { sent = result.counts.sent; next = "push"; break; }
           pending = result.pending;
           sent = pending.counts.sent;
@@ -1272,6 +1275,7 @@ export class RepositorySync {
           }
           const at = Date.now();
           this.host.store.setPref(this.lastSyncKey(), { at, sent, received });
+          this.combining = false;
           this.ended = { phase: "done", at, sent, received, pushed: pushed === "ok" };
           return;
         }
@@ -1302,7 +1306,7 @@ export class RepositorySync {
     if (project.remote !== remote) writeApplicationFile(file, { ...project, remote });
   }
 
-  private async save(): Promise<string | null> {
+  private async save(): Promise<void> {
     const stop = (message: string, guidance: string): RecordsStopped => new RecordsStopped("save", { cause: "validation", message, guidance, retry: false });
     // The HEAD this Save stages against, read before anything is staged:
     // the commit's parent and the version its ref update names.
@@ -1356,7 +1360,7 @@ export class RepositorySync {
     }
     await this.host.beforeStep?.({ op: "sync", step: "save", repository: this.key, at: "commit" });
     this.giveWay(true);
-    if (tree === await this.git.ok(["rev-parse", `${head}^{tree}`])) return null;
+    if (tree === await this.git.ok(["rev-parse", `${head}^{tree}`])) return;
     const packages = specPackageFolders(readStorageTree(this.dir, tree).keys());
     const units = [...new Set(staged.map((file) => storageUnitName(file, packages)))].sort();
     const commit = await this.git.run([...(await this.git.committerArgs()), "commit-tree", tree, "-p", head, "-m", `Sync from ${hostname()}\n\n${units.join("\n")}`]);
@@ -1377,7 +1381,6 @@ export class RepositorySync {
     const saved = commit.stdout.toString("utf8").trim();
     const moved = await this.git.run(["update-ref", `refs/heads/${SPEX_BRANCH}`, saved, head]);
     if (moved.code !== 0) throw new RecordsStopped("save", { cause: "git", message: failureSummary(moved.stderr), guidance: retryGuidance(), retry: true });
-    return saved;
   }
 
   private validation(): { own: boolean; libraryDir: string } {
@@ -1455,17 +1458,17 @@ export class RepositorySync {
   }
 
   /** Step 3 — Compare: the plan of HEAD against the branch as fetched,
-   * over their ancestor, or the empty tree for a join (space-13,
-   * space-14, space-33). A clone holding nothing of its own joins an
-   * unrelated history by itself, taking its side of every unit both hold
-   * (space-59). */
-  private async compare(choices: Record<string, StorageChoice>, join: boolean): Promise<CompareResult> {
+   * over their ancestor, or the empty tree where the reader combines two
+   * histories (space-13, space-14, space-33). A clone holding nothing of
+   * its own joins an unrelated history by itself, taking its side of every
+   * unit both hold (space-59). */
+  private async compare(choices: Record<string, StorageChoice>): Promise<CompareResult> {
     const head = await this.git.ok(["rev-parse", "HEAD"]);
     const remote = await this.git.ok(["rev-parse", RECORDS_REF]);
     const merged = await this.git.run(["merge-base", head, remote]);
     const unrelated = merged.code !== 0;
     const adopts = unrelated && await this.holdsNothingOfItsOwn(head, remote);
-    if (unrelated && !join && !adopts) return { outcome: "unrelated" };
+    if (unrelated && !this.combining && !adopts) return { outcome: "unrelated" };
     const base = unrelated ? EMPTY_TREE : merged.stdout.toString("utf8").trim();
     const trees: StorageTrees = { ours: readStorageTree(this.dir, head), theirs: readStorageTree(this.dir, remote), base: readStorageTree(this.dir, base) };
     const units = planStorageUnits(trees);

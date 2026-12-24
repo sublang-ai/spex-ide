@@ -259,11 +259,6 @@ msgstr "{id} is already an authoring session of another project; pick another id
 msgid "{label} needs no choice — Sync again"
 msgstr "{label} needs no choice — Sync again"
 
-#. Refusal where the records repository could not be read; {message} is a short phrase such as 'Could not reach example.com', {command} a Git command to type as it stands
-#: src/records.ts
-msgid "{message}. To see why, run in a terminal: {command}"
-msgstr "{message}. To see why, run in a terminal: {command}"
-
 #. Refusal of Publish: the registry holds this version already and never takes it twice; {registry} is the registry's display name
 #: src/environments.ts
 msgid "{name} {version} is already at {registry} — raise its version in meta.yaml, then Retry"

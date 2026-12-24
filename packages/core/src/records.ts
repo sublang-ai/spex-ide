@@ -14,7 +14,7 @@ import type { StorageDiagnostic } from "./app-storage.js";
 import { projectNameOf } from "./home.js";
 import { i18n } from "./i18n.js";
 import type { RecordsChoice, RecordsConnectReason, RecordsConnectResult, RecordsEntry, RecordsReadResult, RecordsState } from "./protocol.js";
-import { classifyTransportFailure, displayRemote, failureSummary, gitCommand, publicAddress, readsAnonymously, RecordsGit, remoteHost, repositoryIdentity, validateRemoteUrl, type GitFailure } from "./records-git.js";
+import { classifyTransportFailure, displayRemote, failureSummary, gitCommand, publicAddress, readsAnonymously, RecordsGit, repositoryIdentity, validateRemoteUrl, type GitFailure } from "./records-git.js";
 import { discardStages, ProjectOpening } from "./records-open.js";
 import { connectFirst, PROJECT_BRANCHES, RepositorySync, type RecordsHost, type RecordsOwner } from "./records-sync.js";
 import { CoreError } from "./session.js";
@@ -55,14 +55,10 @@ function requireRecordsUrl(url: string): void {
   }
 }
 
-/** A transport's failure as one refusal, naming the terminal command that
- * shows its cause. */
+/** A transport's failure as one refusal, its details carrying the terminal
+ * command that shows the cause (core-service-111). */
 function transportRefusal(failure: GitFailure): CoreError {
-  return new CoreError("invalid_request", failure.command === undefined ? failure.message : i18n._({
-    id: "{message}. To see why, run in a terminal: {command}",
-    values: { message: failure.message, command: failure.command },
-    comment: "Refusal where the records repository could not be read; {message} is a short phrase such as 'Could not reach example.com', {command} a Git command to type as it stands",
-  }));
+  return new CoreError("invalid_request", failure.message, failure.command === undefined ? undefined : { command: failure.command });
 }
 
 /** The addresses a working folder's Git remotes name. */
@@ -417,7 +413,7 @@ export class RecordsManager implements RecordsOwner {
     return {
       home: resolve(this.host.home),
       git,
-      repository: url === null ? null : { url: displayRemote(url), host: remoteHost(url), check: this.check, checkedAt: this.checkedAt },
+      repository: url === null ? null : { url: displayRemote(url), check: this.check, checkedAt: this.checkedAt },
       repositories,
       elsewhere: url === null ? [] : this.elsewhere(),
       diagnostics,

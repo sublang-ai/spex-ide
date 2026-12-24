@@ -22,11 +22,11 @@ test("storage-3, space-1, projects-44: canonical and earlier uppercase GitHub co
   const { key, clone } = await addFolder(home, work);
   const file = join(clone, "project.json");
   assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), { format: 1, name: "public", remote: HTTPS });
-  const shown = async () => { const row = await home.client.repository(key); return [row.code, row.codeKind]; };
-  assert.deepEqual(await shown(), [HTTPS, "remote"]);
+  const shown = async () => (await home.client.repository(key)).code;
+  assert.equal(await shown(), HTTPS);
   assert.equal(git(work, "config", "--local", "--get", "remote.origin.url"), SSH);
 
   // An earlier Spex wrote the address as the folder spelled it.
   writeFileSync(file, JSON.stringify({ format: 1, name: "public", remote: "git@GITHUB.COM:ACME/PUBLIC.git" }));
-  assert.deepEqual(await shown(), [HTTPS, "remote"]);
+  assert.equal(await shown(), HTTPS);
 });

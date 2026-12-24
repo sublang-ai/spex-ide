@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// Projects as working folders paired with spex repositories (projects-9,
+// Projects as working folders paired with their records (projects-9,
 // projects-10, projects-21, projects-40): removal forgets the pair and
 // deletes the clone, asking a second confirmation while the clone holds
-// a unit no placement's `spex` holds, as last fetched or pushed or at
-// their last shared commit — every unit of a local-only one — and leaves
-// the working folder exactly as it was and every instance unchanged.
+// a unit its branch of the records repository does not, as last fetched
+// or pushed — every unit of a local-only one — and leaves the working
+// folder exactly as it was and that branch unchanged.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

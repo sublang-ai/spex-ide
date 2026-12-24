@@ -2246,7 +2246,7 @@ export type RecordsPhase =
   | { phase: "idle" }
   /** `quiet`: started by the core, not the reader. */
   | { phase: "running"; op: RecordsOp; step: SyncStep; since: number; cancelable: boolean; quiet: boolean }
-  | { phase: "choices"; savedCommit: string | null }
+  | { phase: "choices" }
   | { phase: "unrelated" }
   /** The host no longer has the branch this clone synced with. */
   | { phase: "removed" }
@@ -2275,7 +2275,6 @@ export interface RepositoryState {
   own: boolean;
   /** The code's remote as shown, or null where `project.json` names none. */
   code: string | null;
-  codeKind: "remote" | "none";
   /** The working folder paired with it on this device, or null. */
   folder: string | null;
   /** The branch it syncs with; null while it is on this computer only. */
@@ -2304,7 +2303,6 @@ export interface RecordsState {
   /** The reader's records repository; null while none is connected. */
   repository: {
     url: string;
-    host: string;
     check: { phase: "idle" } | { phase: "running" } | { phase: "failed"; message: string; command?: string };
     checkedAt: number | null;
   } | null;

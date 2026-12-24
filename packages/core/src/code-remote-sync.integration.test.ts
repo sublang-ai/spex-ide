@@ -25,7 +25,7 @@ test("space-129: Sync publishes a code remote added after registration, and refu
   const project = () => JSON.parse(readFileSync(file(), "utf8"));
   assert.equal(project().remote, null);
   assert.equal(git(folder, "rev-parse", "--is-inside-work-tree"), "true");
-  assert.deepEqual([row.code, row.codeKind], [null, "none"], "a Git folder without origin reads as missing a code remote");
+  assert.equal(row.code, null, "a Git folder without origin reads as missing a code remote");
 
   const remote = join(scratch, "published-code.git");
   mkdirSync(remote);
@@ -40,7 +40,7 @@ test("space-129: Sync publishes a code remote added after registration, and refu
   assert.equal(row.sync.phase, "done", JSON.stringify(row.sync));
   assert.deepEqual(project(), { format: 1, name: "published-later", remote });
   assert.equal(JSON.parse(git(bare, "show", `${projectBranch(key)}:project.json`)).remote, remote);
-  assert.deepEqual([row.code, row.codeKind], [remote, "remote"]);
+  assert.equal(row.code, remote);
 
   const second = join(scratch, "changed-code.git");
   mkdirSync(second);
@@ -68,7 +68,7 @@ test("space-129: Sync publishes a code remote added after registration, and refu
   assert.equal(project().remote, null);
   assert.equal(JSON.parse(git(bare, "show", `${projectBranch(key)}:project.json`)).remote, null);
   const afterRemoval = repositoryOf(await home.client.expectOk("records.get", {}), key);
-  assert.deepEqual([afterRemoval.code, afterRemoval.codeKind], [null, "none"], "removing origin restores the informational status without claiming the folder stopped being a Git repository");
+  assert.equal(afterRemoval.code, null, "removing origin restores the informational status without claiming the folder stopped being a Git repository");
   git(folder, "remote", "add", "origin", second);
   const moved = `${folder}-away`;
   renameSync(folder, moved);

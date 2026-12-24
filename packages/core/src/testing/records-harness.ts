@@ -64,7 +64,7 @@ class Client {
   }
   close(): void { this.socket.close(); }
   sendRaw(text: string): void { this.socket.send(text); }
-  async command<T extends Command["type"]>(type: T, fields: Omit<Extract<Command, { type: T }>, "type" | "id">): Promise<{ ok: true; result: CommandResults[T] } | { ok: false; error: { code: string; message: string } }> {
+  async command<T extends Command["type"]>(type: T, fields: Omit<Extract<Command, { type: T }>, "type" | "id">): Promise<{ ok: true; result: CommandResults[T] } | { ok: false; error: { code: string; message: string; details?: Record<string, unknown> } }> {
     const id = `c${(this.nextId += 1)}`;
     this.socket.send(JSON.stringify({ type, id, ...fields }));
     const reply = await this.waitFor((m) => m.type === "reply" && m.id === id, 30_000);
@@ -174,14 +174,14 @@ function sleep(ms: number): Promise<void> { return new Promise((resolveSleep) =>
 const STATE_KEYS = ["diagnostics", "elsewhere", "git", "home", "issues", "repositories", "repository"];
 
 /** A row's fields (space-30). */
-const ROW_KEYS = ["ahead", "behind", "branch", "checkedAt", "code", "codeKind", "conflicts", "folder", "incoming", "key", "lastSync", "local", "mergePending", "name", "own", "suggestedBranch", "sync", "tooLarge"];
+const ROW_KEYS = ["ahead", "behind", "branch", "checkedAt", "code", "conflicts", "folder", "incoming", "key", "lastSync", "local", "mergePending", "name", "own", "suggestedBranch", "sync", "tooLarge"];
 
 /** Each phase's fields (space-30): those it always carries, and those
  * it may. */
 const PHASE_KEYS: Record<RepositoryState["sync"]["phase"], { required: string[]; optional: string[] }> = {
   idle: { required: ["phase"], optional: [] },
   running: { required: ["cancelable", "op", "phase", "quiet", "since", "step"], optional: [] },
-  choices: { required: ["phase", "savedCommit"], optional: [] },
+  choices: { required: ["phase"], optional: [] },
   unrelated: { required: ["phase"], optional: [] },
   removed: { required: ["phase"], optional: [] },
   deletions: { required: ["phase"], optional: [] },
@@ -213,7 +213,7 @@ export function assertRecordsState(state: RecordsState): void {
   assert.ok(typeof state.home === "string" && Array.isArray(state.diagnostics));
   if (state.repository === null) assert.deepEqual(state.elsewhere, [], "nothing is read where no records repository is connected");
   else {
-    assert.deepEqual(Object.keys(state.repository).sort(), ["check", "checkedAt", "host", "url"]);
+    assert.deepEqual(Object.keys(state.repository).sort(), ["check", "checkedAt", "url"]);
     assert.doesNotMatch(state.repository.url, /^https?:\/\/[^/]*@/, "the address carries no user");
   }
   const keys = state.repositories.map((row) => row.key);
@@ -225,7 +225,6 @@ export function assertRecordsState(state: RecordsState): void {
     assert.deepEqual(Object.keys(row).sort(), ROW_KEYS);
     assertPhase(row.sync);
     assert.equal(typeof row.mergePending, "boolean");
-    assert.equal(row.code === null, row.codeKind === "none", `${row.key}: code ${JSON.stringify(row.code)} as ${row.codeKind}`);
     if (row.branch !== null) assert.equal(row.suggestedBranch, null, `${row.key}: a branch is offered only before a first sync`);
     if (row.own) assert.ok(row.branch === (state.repository === null ? null : SPEX_BRANCH), `the global records sync with ${row.branch}`);
     if (row.lastSync !== null) assert.deepEqual(Object.keys(row.lastSync).sort(), ["at", "received", "sent"]);

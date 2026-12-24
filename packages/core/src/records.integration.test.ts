@@ -72,7 +72,7 @@ test("space-37: a working folder added pairs with a spex repository on this comp
   assert.equal(row.own, false);
   assert.equal(row.folder, home.projectDir);
   assert.equal(git(home.projectDir, "rev-parse", "--is-inside-work-tree"), "true", "the project is already a Git repository");
-  assert.deepEqual([row.code, row.codeKind], [null, "none"], "the missing remote does not mean the folder is not a Git repository or has no other copies");
+  assert.equal(row.code, null, "the missing remote does not mean the folder is not a Git repository or has no other copies");
   assert.equal(row.sync.phase, "idle");
   // Its clone begins on `spex` with one commit of the managed rules and
   // project.json, under the fallback identity, its environment
@@ -95,7 +95,7 @@ test("space-37: a working folder added pairs with a spex repository on this comp
   await connect(home, bareRepo());
   const done = await firstSync(home, key);
   assert.equal(done.sync.phase, "done", JSON.stringify(done.sync));
-  assert.deepEqual([done.code, done.codeKind], [null, "none"], "records sync succeeds while the project's code remote remains unconfigured");
+  assert.equal(done.code, null, "records sync succeeds while the project's code remote remains unconfigured");
   assert.ok((await home.client.expectOk("session.list", {})).some((session) => session.id === sessionId), "saved sessions remain listed with no code remote");
   assert.ok((await home.client.expectOk("history.get", { sessionId })).records.length > 0, "saved session history remains readable with no code remote");
   const tracked = git(clone, "ls-files").split("\n");
@@ -133,7 +133,9 @@ test("space-37: connecting names one records repository, its address kept once, 
   // One that does not answer is refused with a command to run, and
   // changes nothing.
   const missing = join(scratch, "no-such-repository.git");
-  await home.client.expectError("records.connect", { url: missing, confirmed: true }, "invalid_request", /To see why, run in a terminal: git ls-remote /);
+  const unread = await home.client.command("records.connect", { url: missing, confirmed: true });
+  assert.ok(!unread.ok && unread.error.code === "invalid_request", JSON.stringify(unread));
+  assert.deepEqual(unread.error.details, { command: `git ls-remote ${missing}` });
   assert.deepEqual(named(global), [`remote.records.url=${bare}`]);
   // The project's clone names its branch alone, and no address.
   const synced = await firstSync(home, key);
@@ -607,7 +609,7 @@ test("space-39: local changes of every unit kind list in order, incoming units a
   writeFileSync(join(clone, "mine", "notes", "meta.yaml"), "format: 3\norg: tester\nname: notes\nversion: 0.1.0\nmain: [skills/notes]\n");
   writeFileSync(join(clone, "mine", "notes", "skills", "notes", "SKILL.md"), "---\nname: notes\ndescription: Notes.\n---\n");
   const listed = await home.client.repository(key);
-  assert.deepEqual([listed.code, listed.codeKind], ["git@example.com:acme/app.git", "remote"], "the row shows the code remote the records name");
+  assert.equal(listed.code, "git@example.com:acme/app.git", "the row shows the code remote the records name");
   const local = listed.local;
   assert.deepEqual(local.map((u) => u.kind), ["session", "intent", "authoring", "environment", "settings", "code", "rules", "other", "other"], JSON.stringify(local));
   const [session, queued, authoring, environment, settings, code, rules, folder, other] = local;

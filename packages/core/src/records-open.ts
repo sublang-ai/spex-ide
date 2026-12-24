@@ -52,7 +52,7 @@ export class ProjectOpening {
 
   row(): RepositoryState {
     return {
-      key: this.key, name: this.name, own: false, code: null, codeKind: "none", folder: null,
+      key: this.key, name: this.name, own: false, code: null, folder: null,
       branch: this.branch, suggestedBranch: null, mergePending: false, ahead: null, behind: null, checkedAt: null,
       local: [], incoming: [], conflicts: [], tooLarge: [], lastSync: null, sync: this.progress,
     };

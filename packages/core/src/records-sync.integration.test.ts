@@ -81,8 +81,10 @@ test("space-38: the global records repository joins with one Settings choice, an
   assert.ok(typeof conflict.mine.at === "number" && typeof conflict.remote.at === "number");
   await b.client.expectError("records.sync", { repository: OWN_KEY, choices: { "sessions/nope": "mine" }, join: true }, "invalid_request", /^sessions\/nope is not among the changes — Sync again$/);
   await b.client.expectError("records.sync", { repository: OWN_KEY, choices: { ".gitignore": "mine" }, join: true }, "invalid_request", /needs no choice — Sync again$/);
+  // The histories stay combined until a sync completes: the choices alone
+  // finish it.
   const mineBytes = readFileSync(b.configPath);
-  const joined = await b.client.sync(OWN_KEY, { choices: { "config/playbook.config.yaml": "mine" }, join: true });
+  const joined = await b.client.sync(OWN_KEY, { choices: { "config/playbook.config.yaml": "mine" } });
   assert.equal(joined.sync.phase, "done", JSON.stringify(joined.sync));
   assert.ok(joined.sync.phase === "done" && joined.sync.pushed);
   assert.deepEqual(readFileSync(b.configPath), mineBytes, "Keep mine leaves this home's file");

@@ -259,11 +259,6 @@ msgstr "{id} 已是另一个项目的编写会话；请换一个 id"
 msgid "{label} needs no choice — Sync again"
 msgstr "{label} 无需选择 — 请重新同步"
 
-#. Refusal where the records repository could not be read; {message} is a short phrase such as 'Could not reach example.com', {command} a Git command to type as it stands
-#: src/records.ts
-msgid "{message}. To see why, run in a terminal: {command}"
-msgstr "{message}。要查看原因，请在终端中运行：{command}"
-
 #. Refusal of Publish: the registry holds this version already and never takes it twice; {registry} is the registry's display name
 #: src/environments.ts
 msgid "{name} {version} is already at {registry} — raise its version in meta.yaml, then Retry"
