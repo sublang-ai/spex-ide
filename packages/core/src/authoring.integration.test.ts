@@ -2496,21 +2496,26 @@ test("playbook-library-96: the authoring store reads its files at use and writes
   await restarted.service.stop();
 });
 
+/** Sync the project's records and wait for how its sync ends. A state read
+ * before the sync began can still arrive after it did, so only one after
+ * the sync's own running state counts. */
+async function syncRecords(client: Client, repository: string, input: { branch?: { name: string; existing: boolean }; choices?: Record<string, "remote"> } = {}) {
+  const phaseOf = (message: ServerMessage) => message.type === "records.state" ? repositoryOf(message.state, repository).sync : undefined;
+  const next = (from: number, phases: string[]) =>
+    client.waitFor((message) => client.messages.indexOf(message) >= from && phases.includes(phaseOf(message)?.phase ?? ""), 60_000);
+  const after = client.messages.length;
+  assert.deepEqual(await client.expectOk("records.sync", { repository, ...input }), { accepted: true });
+  const began = client.messages.indexOf(await next(after, ["running"]));
+  return phaseOf(await next(began, ["done", "stopped", "choices"]))!;
+}
+const newBranch = (repository: string) => ({ branch: { name: projectBranch(repository), existing: false } });
+
 test("core-service-97: a sync receiving a session's replaced transcript announces it with its instance", {timeout: 120_000}, async () => {
   const harness = await startHarness({ script: { fallback: { deltas: ["Noted."], result: "Noted." } }, slc: stubSlcSource("['Helper']") });
   const { dir, projectId, clone } = harness;
   const client = new Client(harness.service.port());
   const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8",
     env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } }).trim();
-  const synced = async (first = false) => {
-    const after = client.messages.length;
-    assert.deepEqual(await client.expectOk("records.sync", { repository: projectId, ...(first ? { branch: { name: projectBranch(projectId), existing: false } } : {}) }), { accepted: true });
-    const phaseOf = (message: ServerMessage) => message.type === "records.state"
-      ? repositoryOf(message.state, projectId).sync
-      : undefined;
-    const settled = await client.waitFor((message) => client.messages.indexOf(message) >= after && ["done", "stopped"].includes(phaseOf(message)?.phase ?? ""), 60_000);
-    assert.equal(phaseOf(settled)?.phase, "done", JSON.stringify(phaseOf(settled)));
-  };
   try {
     await client.open();
     await client.expectOk("draft.create", { projectId, draftId: "synced", ...NEW_PACKAGE });
@@ -2519,7 +2524,7 @@ test("core-service-97: a sync receiving a session's replaced transcript announce
     const remote = join(dir, "remote.git");
     git(dir, "init", "--quiet", "--bare", "--initial-branch=spex", remote);
     await client.expectOk("records.connect", { url: remote });
-    await synced(true);
+    assert.equal((await syncRecords(client, projectId, newBranch(projectId))).phase, "done");
     // Another device rewrites the history, the same records in number.
     const other = join(dir, "other");
     git(dir, "clone", "--quiet", "--branch", projectBranch(projectId), remote, other);
@@ -2529,7 +2534,7 @@ test("core-service-97: a sync receiving a session's replaced transcript announce
     git(other, "-c", "user.name=Other", "-c", "user.email=other@example.test", "commit", "--quiet", "-am", "rewrite elsewhere");
     git(other, "push", "--quiet", "origin", projectBranch(projectId));
     const heard = client.messages.length;
-    await synced();
+    assert.equal((await syncRecords(client, projectId)).phase, "done");
     const announced = client.messages.slice(heard).find((m) => m.type === "draft.history-replaced" && m.draftId === "synced");
     assert.ok(announced && announced.type === "draft.history-replaced");
     assert.equal(announced.instance, client.instance("synced"));
@@ -2553,15 +2558,6 @@ test("space-37: a sync taking the other side of a transcript stops while this co
   const client = new Client(harness.service.port());
   const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8",
     env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } }).trim();
-  const sync = async (choices?: Record<string, "remote">, first = false) => {
-    const after = client.messages.length;
-    assert.deepEqual(await client.expectOk("records.sync", { repository: projectId, ...(choices ? { choices } : {}), ...(first ? { branch: { name: projectBranch(projectId), existing: false } } : {}) }), { accepted: true });
-    const phaseOf = (message: ServerMessage) => message.type === "records.state"
-      ? repositoryOf(message.state, projectId).sync
-      : undefined;
-    const settled = await client.waitFor((message) => client.messages.indexOf(message) >= after && ["done", "stopped", "choices"].includes(phaseOf(message)?.phase ?? ""), 60_000);
-    return phaseOf(settled)!;
-  };
   try {
     await client.open();
     await client.expectOk("draft.create", { projectId, draftId: "held", ...NEW_PACKAGE });
@@ -2571,7 +2567,7 @@ test("space-37: a sync taking the other side of a transcript stops while this co
     const remote = join(dir, "remote.git");
     git(dir, "init", "--quiet", "--bare", "--initial-branch=spex", remote);
     await client.expectOk("records.connect", { url: remote });
-    assert.equal((await sync(undefined, true)).phase, "done");
+    assert.equal((await syncRecords(client, projectId, newBranch(projectId))).phase, "done");
     // Another device rewrites the history and pushes it.
     const elsewhere = join(dir, "elsewhere");
     git(dir, "clone", "--quiet", "--branch", projectBranch(projectId), remote, elsewhere);
@@ -2585,8 +2581,8 @@ test("space-37: a sync taking the other side of a transcript stops while this co
     await until(() => client.records("held").some((m) => m.record.type === "player_event" && JSON.stringify(m.record).includes("holding")), 10_000, "the turn under way");
     const records = authoringFiles(clone, "held").records;
     // Both sides changed the unit: the reader takes the other side.
-    assert.equal((await sync()).phase, "choices");
-    const stopped = await sync({ "authoring/held": "remote" });
+    assert.equal((await syncRecords(client, projectId)).phase, "choices");
+    const stopped = await syncRecords(client, projectId, { choices: { "authoring/held": "remote" } });
     assert.equal(stopped.phase, "stopped", JSON.stringify(stopped));
     assert.match(JSON.stringify(stopped), /held/, "the stop names the session");
     const kept = readFileSync(records, "utf8");
@@ -2594,7 +2590,7 @@ test("space-37: a sync taking the other side of a transcript stops while this co
     const marker = join(clone, ".spex-apply.json");
     assert.ok(existsSync(marker), "the repair marker stands");
     // Its Retry while the turn still runs: the repair stops the same way.
-    const retried = await sync();
+    const retried = await syncRecords(client, projectId);
     assert.equal(retried.phase, "stopped", JSON.stringify(retried));
     assert.match(JSON.stringify(retried), /held/, "the retry's stop names the session");
     assert.ok(existsSync(marker), "the repair marker still stands");
@@ -2613,9 +2609,9 @@ test("space-37: a sync taking the other side of a transcript stops while this co
     appendFileSync(records, `${JSON.stringify({ seq: open, record: { type: "turn_started", turnId: 99, timestamp: 1, device, turn: { id: 99, prompt: "unfinished", timestamp: 1 } } })}\n`);
     // The local tail changed since the stopped selection was saved: a
     // fresh comparison asks again, and the other side chosen applies.
-    const asked = await sync();
+    const asked = await syncRecords(client, projectId);
     assert.equal(asked.phase, "choices", JSON.stringify(asked));
-    const applied = await sync({ "authoring/held": "remote" });
+    const applied = await syncRecords(client, projectId, { choices: { "authoring/held": "remote" } });
     assert.equal(applied.phase, "done", JSON.stringify(applied));
     const replaced = readFileSync(records, "utf8");
     assert.ok(replaced.includes('"prompt":"rewritten"') && !replaced.includes('"prompt":"unfinished"'), "the other history, whole");

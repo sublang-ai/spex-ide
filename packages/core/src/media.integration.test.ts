@@ -176,8 +176,12 @@ test("space-21: a sync is admitted while attachment validation for a queue or an
       const phaseOf = (message: ServerMessage) => message.type === "records.state"
         ? repositoryOf(message.state, project.id).sync
         : undefined;
-      const beside = await client.waitFor((message) => client.messages.indexOf(message) >= during
-        && ["done", "stopped"].includes(phaseOf(message)?.phase ?? ""), 30_000);
+      // A state read before a sync began can still arrive after it did, so
+      // only one after the sync's own running state counts.
+      const next = (from: number, phases: string[]) =>
+        client.waitFor((message) => client.messages.indexOf(message) >= from && phases.includes(phaseOf(message)?.phase ?? ""), 30_000);
+      const ends = async (from: number) => next(client.messages.indexOf(await next(from, ["running"])), ["done", "stopped"]);
+      const beside = await ends(during);
       assert.equal(phaseOf(beside)?.phase, "done", JSON.stringify(phaseOf(beside)));
       release();
       const intent = await submitted;
@@ -188,8 +192,7 @@ test("space-21: a sync is admitted while attachment validation for a queue or an
       assert.deepEqual(await readAll(client, {kind: "intent", projectId: project.id, intentId}, asset), Buffer.from("kept"));
       const after = client.messages.length;
       assert.deepEqual(await client.command("records.sync", {repository: project.id}), {accepted: true});
-      const settled = await client.waitFor((message) => client.messages.indexOf(message) >= after
-        && ["done", "stopped"].includes(phaseOf(message)?.phase ?? ""), 30_000);
+      const settled = await ends(after);
       assert.equal(phaseOf(settled)?.phase, "done", JSON.stringify(phaseOf(settled)));
       assert.equal(git(remote, "rev-parse", projectBranch(project.id)), git(clone, "rev-parse", "HEAD"));
       assert.equal(f.stats.runs.length, 0);
