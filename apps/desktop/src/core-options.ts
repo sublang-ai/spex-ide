@@ -5,8 +5,8 @@
 // app-shell-29, app-shell-33): the shared state root with the legacy
 // userData store beside it for the one-time import, the operating
 // system's languages, this Electron run as Node as the runtime of the
-// compiler, the scaffold CLI and the Git credential helper, and the
-// browser sign-in flow — this device's browser is the reader's.
+// compiler and the scaffold CLI, and the browser sign-in flow for
+// registries — this device's browser is the reader's.
 
 import { join } from "node:path";
 import {

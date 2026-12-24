@@ -4,9 +4,9 @@
 // What the desktop starts its core with (app-shell-15, app-shell-29,
 // app-shell-33): the shared state root and the legacy store beside
 // userData, the system's languages, this Electron as the runtime of
-// the compiler, the scaffold CLI and the Git credential helper, and
-// the browser sign-in flow; and main.ts starts the core with exactly
-// these, its smoke redirect (app-shell-24) unchanged.
+// the compiler and the scaffold CLI, and the browser sign-in flow; and
+// main.ts starts the core with exactly these, its smoke redirect
+// (app-shell-24) unchanged.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
