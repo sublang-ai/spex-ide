@@ -122,7 +122,7 @@ test("core-service-117: commands, turns and compiles read the config files as th
   // Compiler runs only: a toolchain probe is no compiler.
   let spawns = 0;
   const compileSpawner: LineSpawner = async (_command, args, _cwd, onLine, _signal, env) => {
-    if (args.length === 1 && args[0] === "--version") { onLine("v24.1.0"); return 0; }
+    if (args.length === 1 && args[0] === "--version") { onLine("v26.1.0"); return 0; }
     spawns += 1;
     compilerModels.push(env?.SLC_MODEL);
     return 1;

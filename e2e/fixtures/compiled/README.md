@@ -15,7 +15,7 @@ It holds the compiler's output and nothing of the app's:
 | File | What it is |
 | --- | --- |
 | `workflow.playbook/` | slc's artifact layout, as emitted |
-| `workflow.ts` | the registry entry slc emits beside it |
+| `workflow.mjs` | the registry entry slc emits beside it |
 | `workflow.md` | the source it compiled |
 | `capture.json` | the compiler, the compile's agent, and the engine generation — runtime ABI and artifact schema — the fixture belongs to |
 

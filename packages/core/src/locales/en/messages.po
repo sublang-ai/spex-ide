@@ -1510,8 +1510,8 @@ msgstr "H1 identifier \"{identifier}\" disagrees with basename \"{basename}\""
 
 #. The toolchain's guidance when Node itself is missing; `slc` is the compiler's command
 #: src/compile.ts
-msgid "Install Node >= 23.6 first; slc runs on it."
-msgstr "Install Node >= 23.6 first; slc runs on it."
+msgid "Install Node >= {major}.{minor} first; slc runs on it."
+msgstr "Install Node >= {major}.{minor} first; slc runs on it."
 
 #. Installing a project's packages failed and kept the files installed before; {cause} is the library's or the registry's own words. Retry is the control that runs it again
 #: src/environments.ts

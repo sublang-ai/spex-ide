@@ -9,7 +9,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -24,6 +24,9 @@ import {
   prepareArtifactEngine,
   provisionEngineLinks,
   suppliedCompiler,
+  emptyCompilerConfig,
+  MIN_NODE_MAJOR,
+  MIN_NODE_MINOR,
 } from "./compile.js";
 import { RUNTIME_ABI } from "@sublang/playbook/xstate-runtime";
 import { adapterNameSchema } from "./protocol.js";
@@ -47,7 +50,7 @@ interface SlcCall {
 }
 
 function testSpawner(
-  nodeVersion = "v24.1.0",
+  nodeVersion = "v26.1.0",
   slcCalls?: SlcCall[],
 ): LineSpawner {
   return async (command, args, cwd, onLine, signal, env) => {
@@ -75,7 +78,7 @@ test("compile pipeline: stub slc to a runnable bundled registry", async () => {
     intent: "demo workflow for tests",
     libraryDir: join(dir, "library"),
     env: { SPEX_SLC: `${process.execPath} ${stubPath}` },
-    spawner: testSpawner("v24.1.0", slcCalls),
+    spawner: testSpawner("v26.1.0", slcCalls),
     onProgress: (line) => progress.push(line),
   });
 
@@ -161,8 +164,16 @@ test("compile pipeline: stub slc to a runnable bundled registry", async () => {
 test("a compiled registry module imports the app's engine rather than carrying one (playbook-library-47)", async () => {
   const dir = scratchDir("spex-compile-linked-");
   // A stub slc placing an artifact as slc links it: Playbook's own
-  // review, its machine importing xstate and its runtime the engine.
+  // review, its machine importing xstate and its runtime the engine,
+  // with the entry the installed compiler's own emission wrote.
   const fixture = writeLinkedFixture(join(dir, "fixture"));
+  // [playbook-library-14] the installed compiler names its entry
+  // <id>.mjs, the file the compile runner reads.
+  assert.deepEqual(
+    readdirSync(fixture).filter((name) => ![`${LINKED_ID}.md`, `${LINKED_ID}.playbook`, "capture.json", "node_modules"].includes(name)),
+    [`${LINKED_ID}.mjs`],
+    "[playbook-library-14] the installed compiler emits its entry as <id>.mjs",
+  );
   const stubPath = join(dir, "stub-slc.cjs");
   writeFileSync(stubPath, stubSlcScriptedSource(["ok"], "['coder', 'reviewer']", { fixtureDir: fixture }));
   const libraryDir = join(dir, "library");
@@ -196,6 +207,29 @@ test("a compiled registry module imports the app's engine rather than carrying o
   const imports = importsOf(resolutions, module);
   assert.equal(imports.get("@sublang/playbook/xstate-runtime"), APP_ENGINE_URL);
   assert.equal(imports.get("xstate"), APP_XSTATE_URL);
+
+  // [playbook-library-14] an entry standing only under another name —
+  // the `<id>.ts` an earlier compiler emitted — is not read: the
+  // repackaging is refused naming <id>.mjs, the module as it was.
+  const entry = join(libraryDir, LINKED_ID, `${LINKED_ID}.mjs`);
+  renameSync(entry, join(libraryDir, LINKED_ID, `${LINKED_ID}.ts`));
+  // A refusal after any write would show: the intent differs, so a
+  // rewritten wrapper or module would differ, and the introspection
+  // bundle, the packaging's first write, is gone beforehand.
+  const wrapper = join(libraryDir, LINKED_ID, `${LINKED_ID}.registry.ts`);
+  const wrapperText = readFileSync(wrapper, "utf8");
+  const fsmBundle = join(libraryDir, LINKED_ID, `${LINKED_ID}.fsm.bundle.mjs`);
+  rmSync(fsmBundle, { force: true });
+  await assert.rejects(
+    compilePlaybook({
+      playbookId: LINKED_ID, source: {}, roles: ["coder", "reviewer"], command: LINKED_ID, intent: "Review another change",
+      libraryDir, skipSlc: true,
+    }),
+    (error: Error) => error.message.includes(`expected registry entry missing: ${entry}`) && error.message.includes("recompile the playbook"),
+  );
+  assert.equal(readFileSync(module, "utf8"), text, "[playbook-library-14] the registry module is unchanged");
+  assert.equal(readFileSync(wrapper, "utf8"), wrapperText, "[playbook-library-14] the wrapper is unchanged");
+  assert.equal(existsSync(fsmBundle), false, "[playbook-library-14] the refusal precedes the packaging's first write");
 });
 
 test("required runtime options survive compilation and repackaging without a configuration (playbook-library-112)", async (t) => {
@@ -206,25 +240,28 @@ test("required runtime options survive compilation and repackaging without a con
   const events: string[] = [];
   globals[eventsKey] = events;
   t.after(() => { delete globals[eventsKey]; });
-  const entryPath = join(fixture, `${LINKED_ID}.ts`);
+  // The entry as the installed compiler emits it, its validator and
+  // runtime construction instrumented in place.
+  const entryPath = join(fixture, `${LINKED_ID}.mjs`);
   const originalEntry = readFileSync(entryPath, "utf8");
-  const validatorSentinel = "const validateOptions: (value: unknown) => RuntimeOptions = linkedValidateOptions;";
-  const runtimeSentinel = "const validated = validateOptions(configuredOptions);";
+  const validatorSentinel = `import createPlaybookRuntime, { validateOptions } from "./${LINKED_ID}.playbook/${LINKED_ID}.playbook.ts";`;
+  const runtimeSentinel = "    return createPlaybookRuntime({ configuredOptions: validateOptions(configuredOptions), hostCapabilities });";
   assert.equal(originalEntry.split(validatorSentinel).length - 1, 1, "exactly one validator fixture sentinel");
   assert.equal(originalEntry.split(runtimeSentinel).length - 1, 1, "exactly one runtime fixture sentinel");
   writeFileSync(entryPath, originalEntry
-    .replace("const validateOptions: (value: unknown) => RuntimeOptions = linkedValidateOptions;", `const validateOptions: (value: unknown) => RuntimeOptions = (value) => {
-  (globalThis as unknown as Record<string, string[]>)[${JSON.stringify(eventsKey)}]!.push('validate');
+    .replace(validatorSentinel, `import createPlaybookRuntime, { validateOptions as linkedValidateOptions } from "./${LINKED_ID}.playbook/${LINKED_ID}.playbook.ts";
+const validateOptions = (value) => {
+  globalThis[${JSON.stringify(eventsKey)}].push('validate');
   if (!value || typeof value !== 'object') {
     throw new TypeError('catalog is required');
   }
-  const { catalog, ...options } = value as Record<string, unknown>;
+  const { catalog, ...options } = value;
   if (!Array.isArray(catalog)) throw new TypeError('catalog is required');
   if (catalog.length !== 1 || catalog[0] !== 'review') throw new TypeError('catalog must name review');
   return linkedValidateOptions(options);
 };`)
-    .replace("const validated = validateOptions(configuredOptions);", `(globalThis as unknown as Record<string, string[]>)[${JSON.stringify(eventsKey)}]!.push('runtime');
-    const validated = validateOptions(configuredOptions);`));
+    .replace(runtimeSentinel, `    globalThis[${JSON.stringify(eventsKey)}].push('runtime');
+${runtimeSentinel}`));
   const stubPath = join(dir, "stub-slc.cjs");
   writeFileSync(stubPath, stubSlcScriptedSource(["ok"], "['coder', 'reviewer']", { fixtureDir: fixture }));
   const options = {
@@ -333,7 +370,7 @@ test("an environment-set stall budget is left alone", async () => {
       SPEX_SLC: `${process.execPath} ${stubPath}`,
       SLC_STALL_TIMEOUT: "900",
     },
-    spawner: testSpawner("v24.1.0", slcCalls),
+    spawner: testSpawner("v26.1.0", slcCalls),
   });
 
   assert.equal(slcCalls.length, 1);
@@ -367,7 +404,7 @@ test("an entry with no derived roles compiles with an empty role list", async ()
 test("toolchain guidance: old node refuses with instructions", async () => {
   const status = await checkToolchain({}, testSpawner("v20.11.0"));
   assert.equal(status.node.ok, false);
-  assert.match(status.node.guidance ?? "", /Node >= 23\.6/);
+  assert.match(status.node.guidance ?? "", /Node >= 25\.5/);
 
   await assert.rejects(
     compilePlaybook({
@@ -380,7 +417,7 @@ test("toolchain guidance: old node refuses with instructions", async () => {
       env: {},
       spawner: testSpawner("v20.11.0"),
     }),
-    /Node >= 23\.6/,
+    /Node >= 25\.5/,
   );
 });
 
@@ -467,11 +504,11 @@ test("the desktop runs the supplied compiler on its Electron as Node (playbook-l
   const probes: { command: string; env?: NodeJS.ProcessEnv }[] = [];
   const status = await checkToolchain(
     { HOME: "/home/reader" },
-    versionSpawner({ "/apps/Spex/Electron": "v24.18.1" }, probes),
+    versionSpawner({ "/apps/Spex/Electron": "v26.2.0" }, probes),
     { execPath: "/apps/Spex/Electron", electron: true, modulePaths: [modulePath] },
   );
   assert.equal(status.node.ok, true);
-  assert.equal(status.node.version, "v24.18.1");
+  assert.equal(status.node.version, "v26.2.0");
   assert.equal(status.node.command, "/apps/Spex/Electron");
   assert.deepEqual(status.node.env, { ELECTRON_RUN_AS_NODE: "1" });
   // The probe ran the binary as Node in the caller's environment.
@@ -492,7 +529,7 @@ test("an own runtime below the floor yields to a PATH node that meets it (playbo
   const probes: { command: string; env?: NodeJS.ProcessEnv }[] = [];
   const status = await checkToolchain(
     {},
-    versionSpawner({ "/usr/local/bin/node": "v22.19.0", node: "v24.1.0" }, probes),
+    versionSpawner({ "/usr/local/bin/node": "v22.19.0", node: "v26.1.0" }, probes),
     { execPath: "/usr/local/bin/node", electron: false, modulePaths: [modulePath] },
   );
   assert.deepEqual(
@@ -503,6 +540,21 @@ test("an own runtime below the floor yields to a PATH node that meets it (playbo
   assert.equal(status.node.command, "node");
   assert.equal(status.node.env, undefined);
   assert.deepEqual(status.slc.command, ["node", cli]);
+  // An Electron whose Node is below the floor, as Electron 44's 24.18
+  // is, yields the same way: probed as Node first, then the PATH Node
+  // runs the app's copy, with no preload and no variable.
+  const desktopProbes: { command: string; env?: NodeJS.ProcessEnv }[] = [];
+  const desktop = await checkToolchain(
+    { HOME: "/home/reader" },
+    versionSpawner({ "/apps/Spex/Electron": "v24.18.1", node: "v25.5.0" }, desktopProbes),
+    { execPath: "/apps/Spex/Electron", electron: true, modulePaths: [modulePath] },
+  );
+  assert.deepEqual(desktopProbes, [
+    { command: "/apps/Spex/Electron", env: { HOME: "/home/reader", ELECTRON_RUN_AS_NODE: "1" } },
+    { command: "node" },
+  ]);
+  assert.deepEqual(desktop.node, { ok: true, version: "v25.5.0", command: "node" });
+  assert.deepEqual(desktop.slc, { ok: true, command: ["node", cli] });
 });
 
 test("a configured SPEX_NODE is the only Node probed (playbook-library-82)", async () => {
@@ -510,7 +562,7 @@ test("a configured SPEX_NODE is the only Node probed (playbook-library-82)", asy
   const probes: { command: string; env?: NodeJS.ProcessEnv }[] = [];
   const status = await checkToolchain(
     { SPEX_NODE: "/opt/node/bin/node" },
-    versionSpawner({ "/opt/node/bin/node": "v24.0.0", "/apps/Spex/Electron": "v24.18.1" }, probes),
+    versionSpawner({ "/opt/node/bin/node": "v26.0.0", "/apps/Spex/Electron": "v26.2.0" }, probes),
     { execPath: "/apps/Spex/Electron", electron: true, modulePaths: [modulePath] },
   );
   assert.deepEqual(probes, [{ command: "/opt/node/bin/node" }]);
@@ -527,9 +579,9 @@ test("no Node at the floor names the version found and starts nothing (playbook-
     modulePaths: [modulePath],
   });
   assert.equal(status.node.ok, false);
-  assert.match(status.node.guidance ?? "", /Node >= 23\.6 .*found v22\.19\.0/);
+  assert.match(status.node.guidance ?? "", /Node >= 25\.5 .*found v22\.19\.0/);
   assert.equal(status.slc.ok, false);
-  assert.match(status.slc.guidance ?? "", /Install Node >= 23\.6 first/);
+  assert.match(status.slc.guidance ?? "", /Install Node >= 25\.5 first/);
   await assert.rejects(
     compilePlaybook({
       playbookId: "demo",
@@ -542,14 +594,14 @@ test("no Node at the floor names the version found and starts nothing (playbook-
       spawner,
       runtime: { execPath: "/usr/local/bin/node", electron: false, modulePaths: [modulePath] },
     }),
-    /Node >= 23\.6 .*found v22\.19\.0/,
+    /Node >= 25\.5 .*found v22\.19\.0/,
   );
 });
 
 test("a tree without the supplied compiler is unavailable with restore guidance (playbook-library-18)", async () => {
   const empty = scratchDir("spex-modules-");
   const probes: { command: string; env?: NodeJS.ProcessEnv }[] = [];
-  const spawner = versionSpawner({ "/usr/local/bin/node": "v24.1.0" }, probes);
+  const spawner = versionSpawner({ "/usr/local/bin/node": "v26.1.0" }, probes);
   const status = await checkToolchain({}, spawner, {
     execPath: "/usr/local/bin/node",
     electron: false,
@@ -580,7 +632,7 @@ test("a tree without the supplied compiler is unavailable with restore guidance 
 
 test("a compiler whose engine the app cannot run is unavailable with update guidance (playbook-library-18)", async () => {
   const probes: { command: string; env?: NodeJS.ProcessEnv }[] = [];
-  const spawner = versionSpawner({ "/usr/local/bin/node": "v24.1.0" }, probes);
+  const spawner = versionSpawner({ "/usr/local/bin/node": "v26.1.0" }, probes);
   const runtime = { execPath: "/usr/local/bin/node", electron: false };
   // A nested engine on another ABI, and one on the same ABI: only the
   // latter compiles.
@@ -631,8 +683,12 @@ test("the checkout's own compiler loads the app's agent SDK (playbook-library-79
     cli.includes(join("node_modules", "@sublang", "slc")),
     `the app's copy: ${cli}`,
   );
+  // [playbook-library-11] the floor the resolver enforces is the one
+  // that copy declares: a compiler bump that moves it fails here.
+  const { engines } = JSON.parse(readFileSync(join(supplied.packageDir, "package.json"), "utf8")) as { engines: { node: string } };
+  assert.equal(engines.node, `>=${MIN_NODE_MAJOR}.${MIN_NODE_MINOR}.0`);
   // A probe answering a modern Node keeps the assertion on every lane.
-  const status = await checkToolchain({}, testSpawner("v24.1.0"));
+  const status = await checkToolchain({}, testSpawner("v26.1.0"));
   assert.deepEqual(status.slc, { ok: true, command: [process.execPath, cli] });
   const loaded = spawnSync(
     process.execPath,
@@ -652,7 +708,7 @@ test("a compile on Electron spawns the copy behind the preload with the variable
   const calls: SlcCall[] = [];
   const recorder: LineSpawner = async (command, args, _cwd, onLine, _signal, env) => {
     if (args[0] === "--version") {
-      onLine("v24.18.1");
+      onLine("v26.2.0");
       return 0;
     }
     calls.push({ argv: [command, ...args], ...(env ? { env } : {}) });
@@ -710,6 +766,19 @@ test("a compile on Electron spawns the copy behind the preload with the variable
 
 // --- The compile's agent (playbook-library-42, -81; DR-081) ----------------
 
+test("the empty configuration is named where a compiler on any Node reads it (playbook-library-81)", () => {
+  // In a checkout the core's own copy is the file.
+  assert.ok(existsSync(emptyCompilerConfig()), emptyCompilerConfig());
+  // [playbook-library-42] a packaged core lies in the archive, which a
+  // PATH Node cannot read: the asar-unpacked copy is the one named.
+  const app = scratchDir("spex-packaged-");
+  const unpacked = join(app, "app.asar.unpacked", "node_modules", "@sublang", "spex-core");
+  mkdirSync(join(unpacked, "assets", "slc"), { recursive: true });
+  writeFileSync(join(unpacked, "assets", "slc", "empty.config.yaml"), "");
+  const archived = pathToFileURL(join(app, "app.asar", "node_modules", "@sublang", "spex-core", "dist", "compile.js")).href;
+  assert.equal(emptyCompilerConfig(archived), join(unpacked, "assets", "slc", "empty.config.yaml"));
+});
+
 test("the compile's agent reaches slc unless the environment configures it (playbook-library-81)", async () => {
   const captain = { adapter: "claude", model: "claude-opus-5", effort: "high", fastMode: false };
   assert.deepEqual(compilerAgentEnv({}, captain), {
@@ -766,7 +835,7 @@ test("the compile's agent reaches slc unless the environment configures it (play
       libraryDir: join(dir, "library"),
       env: { SPEX_SLC: stub, ...env },
       agent,
-      spawner: testSpawner("v24.1.0", slcCalls),
+      spawner: testSpawner("v26.1.0", slcCalls),
       onProgress: (line) => lines.push(line),
     });
     assert.equal(slcCalls.length, 1);
@@ -841,7 +910,7 @@ test("the compile's agent reaches slc unless the environment configures it (play
         libraryDir: join(dir, "library"),
         env: { SPEX_SLC: stub },
         agent: { adapter, model: "unused" },
-        spawner: testSpawner("v24.1.0", refusedCalls),
+        spawner: testSpawner("v26.1.0", refusedCalls),
         onProgress: (line) => refusedLines.push(line),
       }),
       (error: unknown) => {

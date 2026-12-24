@@ -598,7 +598,7 @@ playbooks:
   /** Compile spawner whose slc run hangs until its signal aborts. */
   function hangingCompileSpawner(): LineSpawner {
     return (_command, args, _cwd, onLine, signal) => {
-      if (args[0] === "--version") { onLine("v24.0.0"); return Promise.resolve(0); }
+      if (args[0] === "--version") { onLine("v26.0.0"); return Promise.resolve(0); }
       onLine("slc: working");
       return new Promise((_resolveRun, reject) => {
         const abort = (): void => reject(new Error("The operation was aborted"));

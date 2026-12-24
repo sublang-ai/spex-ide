@@ -325,6 +325,8 @@ source; run source with `npm ci` and `npm start` (desktop) or
 
 ### Changed
 
+- Compiling a playbook needs Node.js 25.5 or later, the floor of the bundled compiler. The desktop app compiles on a `node` on `PATH` (or the one `SPEX_NODE` names) while the Node inside its Electron is older, and says which version it found when none qualifies.
+
 - Spex asks an agent to delegate only when you choose a subagent model or a subagent effort ([DR-272](specs/decisions/272-a-subagent-model-is-the-readers-choice.md)). After this upgrade, a Claude agent with neither a subagent model nor a subagent effort set is no longer told to delegate, and its subagents run at the agent's own effort. To restore the earlier behavior, set its **Subagent model** to **Same as agent**, or choose a model. The unset field now reads **Agent chooses** on Claude, as on Codex. A subagent model already in a config you have edited stays, and a starter config you never changed loses its preset subagent models. The `playbook` CLI (Playbook 21) still tells a Claude agent with nothing chosen on the shared config to delegate until Playbook is upgraded.
 
 - **Breaking** — The default playbooks are now seven ordinary packages from the registry: `sublang/branch`, `code`, `decide`, `dev`, `inspect`, `pr` and `review`. A new home requests them once, and you can remove and add them like any other package. If it first starts without a network, the app still opens, says what is missing on **Playbooks**, where a project's empty tab leads, and installs them once the registry answers. Signing in to a Space does not wait for them, and a home you have not changed joins your account without a choice. An existing home moves from `sublang/playbooks` at its next start or at **Update** on **Playbooks**, keeping your role assignments. The start leaves every other package at its version, while **Update** may also bring those up to date. Until the new packages arrive, the home keeps running the old one. Conversations begun on the old package stay readable, and a new conversation continues the work. An earlier Spex refuses the new packages, so upgrade every device that syncs your global records together. If a project's `spex.yaml` requests `sublang/playbooks`, remove that request ([DR-271](specs/decisions/271-playbooks-come-from-the-registry.md)).
@@ -841,6 +843,8 @@ source; run source with `npm ci` and `npm start` (desktop) or
   4.1 and 4.2 no longer connect to this app.
 
 ### Fixed
+
+- Compiling with the bundled compiler works again: Spex reads the compiler's registry entry as `<id>.mjs`, no longer writes a `package.json` into `<id>.playbook/` that the compiler refused, and removes its own earlier one, and an earlier `<id>.ts` entry, when a playbook is recompiled. A playbook compiled before and not yet added must be recompiled.
 
 - Choosing a registry keeps a current lock in sync, so installed playbooks stay available.
 

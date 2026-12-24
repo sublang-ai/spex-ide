@@ -17,9 +17,9 @@ launch behavior is specified in
   rebuild.
 - A filesystem with private POSIX permissions or supported private
   Windows ACLs, for the Spex home.
-- To compile playbooks from the server shell, Node.js 23.6 or later as
-  its own Node or as a `node` on `PATH`. The desktop compiles on the Node
-  inside its Electron.
+- To compile playbooks, Node.js 25.5 or later: the server shell's own
+  Node or a `node` on `PATH`; for the desktop, a `node` on `PATH`, since
+  the Node inside its Electron is older. `SPEX_NODE` names another.
 
 ## Desktop
 

@@ -182,7 +182,7 @@ function userHome(path: string): string {
 function probeSpawner(): LineSpawner {
   return (command, args, cwd, onLine, signal, env) => {
     if (args.length === 1 && args[0] === "--version" && command !== process.execPath) {
-      onLine("v24.1.0");
+      onLine("v26.1.0");
       return Promise.resolve(0);
     }
     return defaultSpawner(command, args, cwd, onLine, signal, env);
@@ -919,7 +919,7 @@ test("environments-24: a playbook authored in a project compiles, is requested b
   }
   const ownedByCompiler = (path: string): boolean => compilerOwn.some((file) => path === `playbooks/triage/${file}`);
   const retained = [
-    "triage.md", "triage.ts", "triage.registry.ts", "triage.registry.mjs",
+    "triage.md", "triage.mjs", "triage.registry.ts", "triage.registry.mjs",
     "triage.playbook/triage.fsm.ts", "triage.playbook/triage.playbook.ts", "triage.playbook/triage.gears.md",
     "triage.playbook/triage.gears.raw.md", "triage.playbook/triage.gears.opt1.md",
   ];

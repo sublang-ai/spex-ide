@@ -3,7 +3,7 @@
 
 // A stub `slc` for compile coverage (playbook-library-17): a CommonJS
 // script that emits the `<id>.playbook/` layout and the registry
-// entry module beside it, the way slc >= 0.2 does, with the role ids
+// entry module `<id>.mjs` beside it, the way slc does, with the role ids
 // verbatim from the gears — capitalized on purpose, which the entry
 // preserves and the compile flow re-keys onto case-insensitively.
 // Its progress lines follow slc's own format, and scripted variants
@@ -12,7 +12,10 @@
 // compiled fixture — a real `slc`'s output, captured with the source
 // it compiled (playbook-library-87) — a passing run places that output
 // instead of its own, refusing a draft whose id or source is not the
-// fixture's.
+// fixture's. Every run first prepares `<id>.playbook/` through the
+// engine's own artifact environment, as slc does before its first
+// phase, so a directory the real compiler would refuse the stub
+// refuses in the engine's words (playbook-library-12).
 
 import { ARTIFACT_SCHEMAS } from "../config.js";
 
@@ -22,6 +25,10 @@ export const SLC_PHASES = ["normalize", "text2gears", "optimize", "prefix", "gea
 /** One scripted run's behavior: pass, fail at a phase, ask for
  * clarification, or stay in flight until killed. */
 export type StubSlcStep = "ok" | `fail:${string}` | "clarify" | "block";
+
+/** The engine module slc prepares an artifact directory through: the
+ * app's own, as the compiler shares the app's engine (DR-167). */
+const ARTIFACT_ENVIRONMENT = import.meta.resolve("@sublang/playbook/artifact-environment");
 
 /** The release token a held stub waits for, beside the source: a
  * journey writes it to let the run past its first phase, and the stub
@@ -37,6 +44,8 @@ const argv = process.argv.slice(2).filter((_, index, all) => all[index] !== "--c
 const src = argv[1];
 const base = path.basename(src, ".md");
 const srcDir = path.dirname(src);
+// The registry entry's file, named as slc names it (DR-014).
+const ENTRY = base + ".mjs";
 function progress(line) { process.stderr.write(line + "\\n"); }
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // A held run stays in its first phase until the release token lands,
@@ -57,6 +66,19 @@ async function phaseLines(upTo) {
     progress("✓ " + phase + " wrote " + base + ".playbook/" + base + "." + phase + " (1s)");
   }
 }
+// slc's managed compilation prepares the artifact directory before any
+// phase: the engine writes its package.json and runtime links there and
+// refuses a directory holding another's, which ends the run as slc's
+// environment error does.
+async function prepareEnvironment() {
+  const { prepareArtifactEnvironment } = await import(ARTIFACT_ENVIRONMENT);
+  try {
+    await prepareArtifactEnvironment({ artifactDir: path.join(srcDir, base + ".playbook"), authority: "compiler" });
+  } catch (error) {
+    progress("environment: " + (error instanceof Error ? error.message : String(error)));
+    process.exit(1);
+  }
+}
 // A compiled fixture stands only for the source it was compiled from.
 function checkFixture() {
   if (!FIXTURE_DIR) return;
@@ -71,13 +93,17 @@ function emitArtifacts() {
   if (FIXTURE_DIR) {
     const sourceArtifact = path.join(FIXTURE_DIR, base + ".playbook");
     const targetArtifact = path.join(srcDir, base + ".playbook");
-    fs.mkdirSync(targetArtifact, { recursive: true });
-    // Captured compiler fixtures are flat source artifacts; preserve the
-    // boundary already prepared by the app and copy each file explicitly.
-    for (const file of fs.readdirSync(sourceArtifact)) {
-      fs.copyFileSync(path.join(sourceArtifact, file), path.join(targetArtifact, file));
-    }
-    fs.copyFileSync(path.join(FIXTURE_DIR, base + ".ts"), path.join(srcDir, base + ".ts"));
+    // The environment prepared above is this folder's own: a capture's
+    // package.json and runtime links, which name the capturing
+    // machine's installation, are never placed over it.
+    fs.cpSync(sourceArtifact, targetArtifact, {
+      recursive: true,
+      filter: (source) => {
+        const relative = path.relative(sourceArtifact, source);
+        return relative !== "package.json" && relative.split(path.sep)[0] !== "node_modules";
+      },
+    });
+    fs.copyFileSync(path.join(FIXTURE_DIR, ENTRY), path.join(srcDir, ENTRY));
     return;
   }
   const dir = path.join(srcDir, base + ".playbook");
@@ -129,12 +155,12 @@ function emitArtifacts() {
       "}",
     ].join("\\n"),
   );
-  // The slc entry module: emitted beside the artifact dir, role ids
-  // verbatim from the gears (capitalized here on purpose, which schema 2
-  // preserves), an options allowlist with cwd, and the schema the shared
-  // runtime factory checks.
+  // The slc entry module: plain JavaScript emitted beside the artifact
+  // dir, role ids verbatim from the gears (capitalized here on purpose,
+  // which schema 2 preserves), an options allowlist with cwd, and the
+  // schema the shared runtime factory checks.
   fs.writeFileSync(
-    path.join(srcDir, base + ".ts"),
+    path.join(srcDir, ENTRY),
     [
       "import createPlaybookRuntime from './" + base + ".playbook/" + base + ".playbook.ts';",
       "const REQUIRED_ROLE_IDS = " + JSON.stringify(REQUIRED_ROLE_IDS) + ";",
@@ -168,6 +194,7 @@ function emitArtifacts() {
   );
 }
 async function runStep(step) {
+  await prepareEnvironment();
   if (step === "ok") {
     checkFixture();
     await phaseLines(undefined);
@@ -238,7 +265,7 @@ export function stubSlcSource(rolesLiteral = "['Helper']"): string {
  * the running state stands however slow the machine, and the journey
  * releases each run when it has seen enough (playbook-library-77).
  * A `fixtureDir` makes a passing run place that compiled fixture —
- * its `<id>.playbook/` layout and `<id>.ts` entry, beside a
+ * its `<id>.playbook/` layout and `<id>.mjs` entry, beside a
  * `capture.json` naming its id and the `<id>.md` it was compiled
  * from — in place of the stub's own artifacts (playbook-library-87).
  */
@@ -249,6 +276,7 @@ export function stubSlcScriptedSource(
 ): string {
   return `
 const FIXTURE_DIR = ${JSON.stringify(options.fixtureDir ?? null)};
+const ARTIFACT_ENVIRONMENT = ${JSON.stringify(ARTIFACT_ENVIRONMENT)};
 const PHASES = ${JSON.stringify(SLC_PHASES)};
 const REQUIRED_ROLE_IDS = ${rolesLiteral};
 const ARTIFACT_SCHEMA = ${ARTIFACT_SCHEMAS[0]};

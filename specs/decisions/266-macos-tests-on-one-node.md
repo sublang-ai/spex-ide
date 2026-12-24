@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted (2026-12-18).
+Accepted (2026-12-18); revised (2026-12-23).
 Amends [DR-199](199-release-gated-full-validation.md), [DR-229](229-the-cores-suite-in-four-parts.md).
 
 ## Context
@@ -38,7 +38,7 @@ With journeys, desktop browser acceptance and packaging unchanged, App Release r
 These can still queue, and a cancelled validation job still blocks publication ([DR-199](199-release-gated-full-validation.md)).
 
 The shipped Mac app runs its core on Electron’s Node 24 ([DR-081](081-the-app-supplies-the-compiler.md)).
-On macOS, full validation exercises the core on that Node major only through browser journeys in the server shell and desktop browser acceptance in Electron.
+On macOS, full validation exercises the core on that Node major only through desktop browser acceptance in Electron: the browser journeys run the server shell on Node 26, which meets the compiler's floor ([DR-081](081-the-app-supplies-the-compiler.md)).
 We accept that a regression specific to the combination of macOS and Node 24 can escape the workspace suites.
 
 ## References
