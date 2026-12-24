@@ -171,13 +171,12 @@ test("the server scaffolds with the installed CLI on its own Node (SERVER-SHELL-
   }
 });
 
-test("the core signs in by the device flow and runs Git's helper on the shell's own Node (SERVER-SHELL-1)", async () => {
+test("the core signs in to a registry by the device flow and runs the compiler on the shell's own Node (SERVER-SHELL-1)", async () => {
   const options = tempOptions({ core: { systemLanguages: ["en"] } });
   const server = createHttpServer();
   const core = serverCoreOptions(options, server);
   assert.equal(core.httpServer, server);
   assert.equal(core.signIn, "device");
-  assert.deepEqual(core.hostRuntime, { execPath: process.execPath, electron: false });
   // The same Node runs the compiler (server-shell-7), and a harness's
   // overrides come through unchanged (server-shell-20).
   assert.deepEqual(core.compileRuntime, {
@@ -187,10 +186,10 @@ test("the core signs in by the device flow and runs Git's helper on the shell's 
   });
   assert.deepEqual(core.systemLanguages, ["en"]);
 
-  // Booted, the shell's core starts the device flow at its host.
-  const host = await startStandinHost({ dir: scratchDir("spex-server-host-") });
+  // Booted, the shell's core starts the device flow at a registry.
+  const host = await startStandinHost();
   const running = await startServer(
-    tempOptions({ core: { systemLanguages: ["en"], env: { SPEX_HOST_URL: host.url } } }),
+    tempOptions({ core: { systemLanguages: ["en"] } }),
   );
   try {
     const base = `http://127.0.0.1:${running.port}`;
@@ -210,12 +209,12 @@ test("the core signs in by the device flow and runs Git's helper on the shell's 
         replies.set(id, resolveReply);
         socket.send(JSON.stringify({ type, id, ...fields }));
       });
-    const started = await command("space.signin.start", "s1", { url: host.url });
+    const started = await command("registry.signin.start", "s1", { origin: host.url });
     assert.ok(started.ok, JSON.stringify(started));
     const flow = started.result as { flow: string; userCode?: string; verificationUri?: string };
     assert.equal(flow.flow, "device");
     assert.deepEqual(host.script.pendingDevices(), [flow.userCode]);
-    assert.ok((await command("space.signin.cancel", "s2")).ok);
+    assert.ok((await command("registry.signin.cancel", "s2", { origin: host.url })).ok);
     socket.close();
   } finally {
     await running.close();

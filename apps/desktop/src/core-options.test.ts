@@ -20,7 +20,7 @@ import { installedSpexBin } from "@sublang/spex-core/testing";
 
 import { desktopCoreOptions } from "./core-options.js";
 
-test("the desktop's core signs in through the browser and runs Git's helper on the app's Electron", () => {
+test("the desktop's core signs in to a registry through the browser and shares the state root", () => {
   const electron = "/Applications/Spex.app/Contents/MacOS/Spex";
   const options = desktopCoreOptions({
     dataDir: "/home/ada/.spex",
@@ -29,9 +29,8 @@ test("the desktop's core signs in through the browser and runs Git's helper on t
     execPath: electron,
     moduleUrl: import.meta.url,
   });
-  // app-shell-15: the browser flow and this Electron as the helper's runtime.
+  // app-shell-15: the browser flow.
   assert.equal(options.signIn, "browser");
-  assert.deepEqual(options.hostRuntime, { execPath: electron, electron: true });
   // The shared state root, the legacy store handed over, an OS port.
   assert.equal(options.dataDir, "/home/ada/.spex");
   assert.equal(options.legacyDbPath, join("/home/ada/Library/Application Support/Spex", "spex.db"));

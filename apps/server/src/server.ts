@@ -478,10 +478,8 @@ export function serverCoreOptions(
     compileRuntime: runtime,
     // The shell runs its installed @sublang/spex executable on that runtime.
     ...(suppliedScaffold(runtime) ?? {}),
-    // The device flow, and Git's credential helper on this Node
-    // (server-shell-1, git-host-3, git-host-9).
+    // The device flow (server-shell-1, git-host-3).
     signIn: "device",
-    hostRuntime: { execPath: process.execPath, electron: false },
     ...(options.core ?? {}),
   };
 }

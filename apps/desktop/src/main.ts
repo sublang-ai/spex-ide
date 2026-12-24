@@ -28,7 +28,7 @@ import { desktopCoreOptions } from "./core-options.js";
 import { speak } from "./i18n.js";
 import { notificationFor } from "./notifications.js";
 import { frameNavigationAllowed } from "./frame-navigation.js";
-import { openInstanceUrl } from "./open-external.js";
+import { openSignInUrl } from "./open-external.js";
 import { resolveRevealTarget } from "./reveal-path.js";
 
 let service: CoreService | undefined;
@@ -244,8 +244,8 @@ async function main(): Promise<void> {
   };
 
   // Native bridge (DR-008): OS affordances only, one invoke channel
-  // each — the directory picker, the path reveal (DR-057), and Space
-  // or registry sign-in opened in the system browser (DR-188).
+  // each — the directory picker, the path reveal (DR-057), and a
+  // registry sign-in opened in the system browser (DR-188).
   ipcMain.handle("spex:pick-directory", async () => {
     if (!window) return null;
     const result = await dialog.showOpenDialog(window, {
@@ -262,12 +262,12 @@ async function main(): Promise<void> {
     shell.showItemInFolder(target);
     return true;
   });
-  // Read the permitted origins at the ask: listed Spaces and running
-  // Space or registry sign-ins (app-shell-37, app-shell-20). A refused
+  // Read the permitted origins at the ask: those of the running
+  // registry sign-ins (app-shell-37, app-shell-20). A refused
   // URL or an OS failure returns false. The page's ordinary continuation
   // link remains usable independently of this automatic opener.
   ipcMain.handle("spex:open-external", (_event, requested: unknown) =>
-    openInstanceUrl(service?.externalSignInOrigins() ?? [], requested, (url) => shell.openExternal(url)),
+    openSignInUrl(service?.externalSignInOrigins() ?? [], requested, (url) => shell.openExternal(url)),
   );
 
   window = new BrowserWindow({
