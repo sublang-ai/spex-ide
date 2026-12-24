@@ -907,6 +907,11 @@ msgstr "只读步骤更改了仓库"
 msgid "A reply is needed. Answer or ask Captain to explain."
 msgstr "需要回复。请回答，或请 Captain 解释。"
 
+#. the last line of a list of the skills in an agent's folders: the list is what the folders hold, not what a run loads
+#: src/components/AgentSkills.tsx
+msgid "A run may load more or fewer skills, or a different copy with the same name."
+msgstr "运行时加载的技能可能更多或更少，也可能加载同名技能的另一份副本。"
+
 #: src/state/dashboard.ts
 msgid "A session failed"
 msgstr "有会话失败"
@@ -3461,11 +3466,6 @@ msgstr "来自 {name} {version} · 由 Spex 放入"
 msgid "from {package}"
 msgstr "来自 {package}"
 
-#. marks a skill in an agent's folder that Spex put there; {package} is the spec package providing it, such as acme/triage
-#: src/components/AgentSkills.tsx
-msgid "From {package}"
-msgstr "来自 {package}"
-
 #. on a settled run's card: the state that called it
 #: src/components/MachineCard.tsx
 msgid "from {state}"
@@ -4191,6 +4191,11 @@ msgstr "状态机"
 msgid "Manage packages"
 msgstr "管理规约包"
 
+#. marks a skill in an agent's folder that Spex placed there, and may replace or remove
+#: src/components/AgentSkills.tsx
+msgid "Managed by Spex"
+msgstr "由 Spex 管理"
+
 #. spec view footer link: the tree's index file
 #: src/components/SpecView.tsx
 msgid "map.md index"
@@ -4323,6 +4328,11 @@ msgstr "已移至 Space → 文件与历史记录 → 已忽略。对话仍会�
 #: src/components/SpaceProjects.tsx
 msgid "Name a folder"
 msgstr "请填写文件夹"
+
+#. after a skill's folder name, the name its SKILL.md states where that is another; name is the field's own word
+#: src/components/AgentSkills.tsx
+msgid "name: {name}"
+msgstr "name：{name}"
 
 #. the positions a not-ready agent card's adapter is set for follow
 #: src/components/AgentCards.tsx
@@ -4696,6 +4706,11 @@ msgstr "未连接"
 #: src/components/NavRail.tsx
 msgid "not deleted"
 msgstr "未删除"
+
+#. marks a skill in an agent's folder of which Spex cannot tell whether it manages it or it is the person's own; the cause stands beneath
+#: src/components/AgentSkills.tsx
+msgid "Not established"
+msgstr "无法确定"
 
 #. the cited item is not in this tree
 #. the cited item is not in this tree
@@ -5259,11 +5274,6 @@ msgstr "指定一个值…"
 #: src/components/EnvironmentSection.tsx
 msgid "Place skills again"
 msgstr "重新放入技能"
-
-#. marks a skill in an agent's folder that Spex put there, where its package is not known
-#: src/components/AgentSkills.tsx
-msgid "Placed by Spex"
-msgstr "由 Spex 放入"
 
 #: src/components/DraftConversation.tsx
 msgid "Places the six-line example as your first message"
@@ -6885,6 +6895,11 @@ msgstr "Spex {spex} · TLC {tlc} · 证明 {proofs}"
 msgid "Spex {version} · protocol {protocol}"
 msgstr "Spex {version} · 协议 {protocol}"
 
+#. beneath a project's packages, near the end of the list of the skills there that are the person's own or of which Spex cannot tell
+#: src/components/AgentSkills.tsx
+msgid "Spex changes only the skills it manages."
+msgstr "Spex 只更改由它管理的技能。"
+
 #: src/components/SettingsSurface.tsx
 msgid "Spex could not create a starter config at <0>{path}</0> — check the folder is writable, then retry."
 msgstr "Spex 无法在 <0>{path}</0> 创建初始配置 — 请确认该文件夹可写后重试。"
@@ -7513,16 +7528,6 @@ msgstr "然后彻底退出并重新打开 Spex，详见「如何配置」。"
 #: src/components/AgentCards.tsx
 msgid "These agents change:"
 msgstr "将要修改的智能体："
-
-#. the last line of the list of the person's own skills beneath a project's packages
-#: src/components/AgentSkills.tsx
-msgid "These are skills you put in this project's agent folders. Spex did not place them and does not change them."
-msgstr "这些是你放入此项目智能体文件夹的技能。它们不是 Spex 放入的，Spex 也不会更改它们。"
-
-#. the last line of an agent card's list of the skills in its folder: the list is what the folder holds, not what a run loads
-#: src/components/AgentSkills.tsx
-msgid "These are the skills in this folder. A run may load more, such as the agent's built-in skills and plugins, fewer, or another copy of the same name."
-msgstr "这些是此文件夹中的技能。运行时加载的技能可能更多（如智能体内置的技能和插件）、更少，或是同名技能的另一份副本。"
 
 #: src/components/AgentCards.tsx
 msgid "These roles name a model of their own and are left as they are:"
@@ -8292,10 +8297,10 @@ msgstr "配置文件有错误 — 规程不可用。"
 msgid "Your orgs could not be read"
 msgstr "无法读取你的组织"
 
-#. beneath a project's packages, the closed list of the skills the person, not Spex, put in the project's agent folders
+#. beneath a project's packages, the closed list of the skills in the project's agent folders that are the person's own; {others} counts those listed with them of which Spex cannot tell
 #: src/components/AgentSkills.tsx
-msgid "Your own skills ({count})"
-msgstr "你自己的技能（{count}）"
+msgid "Your own skills ({count}){others, plural, =0 {} other { · # not established}}"
+msgstr "你自己的技能（{count}）{others, plural, =0 {} other { · # 个无法确定}}"
 
 #: src/components/CaptainHome.tsx
 msgid "your project"
@@ -8305,7 +8310,7 @@ msgstr "你的项目"
 msgid "Your sessions"
 msgstr "你的会话"
 
-#. marks a skill in an agent's folder that the person put there, not Spex
+#. marks a skill in an agent's folder that is the person's own, not managed by Spex
 #: src/components/AgentSkills.tsx
 msgid "Yours"
 msgstr "你的"

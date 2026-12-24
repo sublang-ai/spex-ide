@@ -1212,6 +1212,21 @@ describe("space-59, space-60, space-63: the page follows a project a move re-key
     expect(commandMock).not.toHaveBeenCalledWith("project.list", {});
   });
 
+  test("a Space state pairing a project with another folder lists the projects again, its skills' list dropped", async () => {
+    const [first, ...others] = useAppStore.getState().projects;
+    commandMock.mockImplementation(async (type: string) =>
+      type === "project.list" ? [{ ...first!, path: "/tmp/elsewhere" }, ...others] : type === "session.list" ? SESSIONS : type === "ledger.get" ? LEDGER : defaultReply(type));
+    render(<App />);
+    act(() => useAppStore.setState({ projectSkills: { p1: { folders: [] } } }));
+    act(() => {
+      deliverServerMessageForTests({ type: "space.state", state: groups(repo("p1", "/tmp/elsewhere"), repo("p2", "/tmp/beta")) });
+    });
+    // [playbook-library-135]
+    await vi.waitFor(() => expect(useAppStore.getState().projects[0]!.path).toBe("/tmp/elsewhere"));
+    expect(useAppStore.getState().projectSkills).toEqual({});
+    expect(useAppStore.getState().currentProjectId).toBe("p1");
+  });
+
   test("a moved project is followed to its new key, current and open; a joined one lists", async () => {
     let listed = [ALPHA, BETA];
     commandMock.mockImplementation(async (type: string) =>

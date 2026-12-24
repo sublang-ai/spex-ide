@@ -1982,18 +1982,35 @@ describe("playbook-library-136: your own skills beneath the packages", () => {
     path: ".claude/skills",
     agents: ["claude"],
     skills: [
-      { entry: "lint", description: "Check the specs", placed: true, package: "acme/lint" },
-      { entry: "notes", name: "my-notes", description: "Keep notes", placed: false },
+      { entry: "lint", description: "Check the specs", standing: "managed" },
+      { entry: "notes", name: "my-notes", description: "Keep notes", standing: "own" },
     ],
   };
   const sharedFolder: SkillFolderInfo = {
     scope: "project",
     path: ".agents/skills",
     agents: ["codex", "gemini", "kimi", "opencode"],
-    skills: [{ entry: "outside", placed: false, unread: "not read — a link leads out of the project folder" }],
+    skills: [{ entry: "outside", standing: "own", unread: "not read — a link leads out of the project folder" }],
   };
-  const OWN = "These are skills you put in this project's agent folders. Spex did not place them and does not change them.";
+  const RECORD = "the record of what Spex placed in this folder: it is damaged, or names something outside this folder";
+  const CLOSING = ["Spex changes only the skills it manages.", "A run may load more or fewer skills, or a different copy with the same name."];
   const reads = () => commandMock.mock.calls.filter(([type]) => type === "skills.get");
+
+  /** Open the list by its line, as the reader does; what it then shows
+   * of each folder it names. */
+  function shown(own: HTMLElement): Record<string, (string | null)[]> {
+    expect((own as HTMLDetailsElement).open).toBe(false);
+    fireEvent.click(own.querySelector("summary")!);
+    expect((own as HTMLDetailsElement).open).toBe(true);
+    // [playbook-library-135] its last two lines, whatever it holds.
+    expect(within(own).getAllByRole("paragraph").map((line) => line.textContent)).toEqual(CLOSING);
+    expect(Array.from(own.querySelector(":scope > div")!.children).slice(-2).map((line) => line.textContent)).toEqual(CLOSING);
+    const rows = within(own).queryAllByRole("listitem");
+    return Object.fromEntries(within(own).queryAllByTestId(/^own-skills-/).map((folder) => [
+      folder.dataset["testid"]!.slice("own-skills-".length),
+      rows.filter((row) => folder.contains(row)).flatMap((row) => Array.from(row.querySelectorAll("span:not(:has(span))"), (part) => part.textContent)),
+    ]));
+  }
 
   test("the disclosure stands shut beneath the packages with its count, adding no heading", async () => {
     skillFolders = [claudeFolder, sharedFolder];
@@ -2008,16 +2025,39 @@ describe("playbook-library-136: your own skills beneath the packages", () => {
     expect(reads().every(([, params]) => (params as { projectId?: string }).projectId === PROJECT_ID)).toBe(true);
   });
 
-  test("opened, it names both folders, your skill and the entry not read, no placed skill, and what the list is", async () => {
+  test("opened, it names both folders, your skill and the entry not read, no managed skill, and what the list is", async () => {
     skillFolders = [claudeFolder, sharedFolder];
     await renderTab();
     const own = await screen.findByTestId("own-skills");
-    const parts = (path: string) =>
-      Array.from(within(own).getByTestId(`own-skills-${path}`).querySelectorAll("span:not(:has(span))"), (part) => part.textContent);
-    expect(parts(".claude/skills")).toEqual([".claude/skills", "notes", "Keep notes"]);
-    expect(parts(".agents/skills")).toEqual([".agents/skills", "outside", "not read — a link leads out of the project folder"]);
+    expect(shown(own)).toEqual({
+      ".claude/skills": ["notes", "name: my-notes", "Yours", "Keep notes"],
+      ".agents/skills": ["outside", "Yours", "not read — a link leads out of the project folder"],
+    });
     expect(own.textContent).not.toContain("lint");
-    expect(own.querySelector("p:last-child")!.textContent).toBe(OWN);
+  });
+
+  test("a skill whose standing is not established is listed with its cause and counted apart from your own", async () => {
+    const unsure = { ...sharedFolder, skills: ["kept", "other"].map((entry) => ({ entry, standing: "unestablished" as const, unestablished: RECORD })) };
+    skillFolders = [claudeFolder, unsure];
+    await renderTab();
+    const own = await screen.findByTestId("own-skills");
+    expect(own.querySelector("summary")!.textContent).toBe("Your own skills (1) · 2 not established");
+    expect(shown(own)[".agents/skills"]).toEqual(["kept", "Not established", RECORD, "other", "Not established", RECORD]);
+  });
+
+  test("a project paired with another folder has its list dropped and read again", async () => {
+    const answers: ((folders: SkillFolderInfo[]) => void)[] = [];
+    skillFolders = [claudeFolder, sharedFolder];
+    await renderTab();
+    await screen.findByTestId("own-skills");
+    const reply = commandMock.getMockImplementation()!;
+    commandMock.mockImplementation(async (type: string, params?: Record<string, unknown>) =>
+      type === "skills.get" ? new Promise((resolve) => answers.push((folders) => resolve({ folders }))) : reply(type, params));
+    act(() => useAppStore.setState({ projects: [{ ...PROJECT, path: `${PROJECT.path}-moved` }] }));
+    expect(screen.queryByTestId("own-skills")).toBeNull();
+    expect(answers).toHaveLength(1);
+    await act(async () => answers[0]!([claudeFolder]));
+    expect(screen.getByTestId("own-skills").querySelector("summary")!.textContent).toBe("Your own skills (1)");
   });
 
   test("the folders are read again with the project's environment state, and the list follows", async () => {
@@ -2065,7 +2105,7 @@ describe("playbook-library-136: your own skills beneath the packages", () => {
 
   test("a folder not read stands by its name with its cause and counts for none", async () => {
     skillFolders = [
-      { ...claudeFolder, skills: claudeFolder.skills.filter((skill) => skill.placed) },
+      { ...claudeFolder, skills: claudeFolder.skills.filter((skill) => skill.standing === "managed") },
       { ...sharedFolder, skills: [], unread: "not read — a link leads out of the project folder" },
     ];
     await renderTab();
@@ -2073,6 +2113,7 @@ describe("playbook-library-136: your own skills beneath the packages", () => {
     expect(within(own).getByTestId("skills-unread-.agents/skills").textContent).toBe(
       ".agents/skills: not read — a link leads out of the project folder",
     );
+    expect(shown(own)).toEqual({});
     // A folder holding none of your own is not named.
     expect(own.textContent).not.toContain(".claude/skills");
     // [playbook-library-135] the count is of skills.
@@ -2081,7 +2122,7 @@ describe("playbook-library-136: your own skills beneath the packages", () => {
 
   test("with none of your own and nothing unread, no disclosure stands", async () => {
     skillFolders = [
-      { ...claudeFolder, skills: claudeFolder.skills.filter((skill) => skill.placed) },
+      { ...claudeFolder, skills: claudeFolder.skills.filter((skill) => skill.standing === "managed") },
       { ...sharedFolder, skills: [] },
     ];
     await renderTab();

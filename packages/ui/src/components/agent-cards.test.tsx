@@ -885,16 +885,16 @@ describe("settings-69: official names behind a third-party service", () => {
 });
 
 describe("settings-77: the skills in each adapter's folder close its card", () => {
-  const RUNS = "These are the skills in this folder. A run may load more, such as the agent's built-in skills and plugins, fewer, or another copy of the same name.";
+  const RUNS = "A run may load more or fewer skills, or a different copy with the same name.";
+  const RECORD = "the record of what Spex placed in this folder: .spex-exports.json is over 64 KiB";
   const claudeFolder = (over: Partial<SkillFolderInfo> = {}): SkillFolderInfo => ({
     scope: "user",
     path: "~/.claude/skills",
     agents: ["claude"],
     skills: [
-      { entry: "broken", placed: false, unread: "the link leads to nothing" },
-      { entry: "lint", description: "Check the specs", placed: true, package: "acme/lint" },
-      { entry: "notes", name: "my-notes", description: "Keep notes", placed: false },
-      { entry: "old-lint", description: "Left behind", placed: true },
+      { entry: "broken", standing: "own", unread: "the link leads to nothing" },
+      { entry: "lint", name: "lint", description: "Check the specs", standing: "managed" },
+      { entry: "notes", name: "my-notes", description: "Keep notes", standing: "own" },
     ],
     ...over,
   });
@@ -917,48 +917,72 @@ describe("settings-77: the skills in each adapter's folder close its card", () =
     await act(async () => {});
   }
 
+  /** Open an adapter's list by its line, as the reader does; what it
+   * then shows, by row. */
+  function shown(adapter: string): (string | null)[][] {
+    const disclosure = screen.getByTestId(`agent-skills-${adapter}`) as HTMLDetailsElement;
+    expect(disclosure.open).toBe(false);
+    fireEvent.click(disclosure.querySelector("summary")!);
+    expect(disclosure.open).toBe(true);
+    // settings-76: what the list is, its last line, with skills or none.
+    expect(within(disclosure).getAllByRole("paragraph").at(-1)!.textContent).toBe(RUNS);
+    expect(disclosure.querySelector(":scope > div")!.lastElementChild!.textContent).toBe(RUNS);
+    return within(disclosure).queryAllByRole("listitem")
+      .map((row) => Array.from(row.querySelectorAll("span:not(:has(span))"), (part) => part.textContent));
+  }
+
   test("both cards hold it last and shut, by count and path, whatever their readiness", async () => {
     await open();
     // settings-76: read as the surface opens, for no project.
     expect(reads()).toEqual([["skills.get", {}]]);
-    for (const [adapter, label] of [["claude", "4 skills in ~/.claude/skills"], ["codex", "No skills in ~/.agents/skills"]] as const) {
+    for (const [adapter, label] of [["claude", "3 skills in ~/.claude/skills"], ["codex", "No skills in ~/.agents/skills"]] as const) {
       const disclosure = screen.getByTestId(`agent-skills-${adapter}`) as HTMLDetailsElement;
       expect(screen.getByTestId(`agent-card-${adapter}`).lastElementChild).toBe(disclosure);
       expect(disclosure.open).toBe(false);
       expect(disclosure.querySelector("summary")!.textContent).toBe(label);
-      // settings-76: what the list is, its last line, with skills or none.
-      expect(disclosure.querySelector("p:last-child")!.textContent).toBe(RUNS);
     }
+    expect(shown("claude")).toHaveLength(3);
+    expect(shown("codex")).toEqual([]);
     // settings-5: the not-ready card's configuration stands above it.
     expect(within(screen.getByTestId("agent-card-claude")).getByTestId("agent-guide")).toBeTruthy();
   });
 
-  test("the list names each entry with whose it is, its description or its cause", async () => {
+  test("the list names each entry with whose it is, its description or its cause, and the declared name where it is another", async () => {
     await open();
-    const rows = within(screen.getByTestId("agent-skills-claude")).getAllByRole("listitem", { hidden: true });
-    // settings-76: by entry name, never the name the file states.
-    expect(rows.map((row) => Array.from(row.querySelectorAll("span:not(:has(span))"), (part) => part.textContent))).toEqual([
+    expect(shown("claude")).toEqual([
       ["broken", "Yours", "the link leads to nothing"],
-      ["lint", "From acme/lint", "Check the specs"],
-      ["notes", "Yours", "Keep notes"],
-      ["old-lint", "Placed by Spex", "Left behind"],
+      ["lint", "Managed by Spex", "Check the specs"],
+      ["notes", "name: my-notes", "Yours", "Keep notes"],
+    ]);
+  });
+
+  test("a skill whose standing is not established says so with its cause, promising nothing of it", async () => {
+    folders = [claudeFolder({ skills: [
+      { entry: "broken", standing: "unestablished", unestablished: RECORD, unread: "the link leads to nothing" },
+      { entry: "notes", description: "Keep notes", standing: "unestablished", unestablished: RECORD },
+    ] })];
+    await open();
+    expect(shown("claude")).toEqual([
+      ["broken", "Not established", "the link leads to nothing", RECORD],
+      ["notes", "Not established", "Keep notes", RECORD],
     ]);
   });
 
   test("one skill reads in the singular, and a description is inert text", async () => {
-    folders = [claudeFolder({ skills: [{ entry: "notes", description: "<b>Keep</b> <0>notes</0>\nand [more](https://x.example)", placed: false }] })];
+    folders = [claudeFolder({ skills: [{ entry: "notes", description: "<b>Keep</b> <0>notes</0>\nand [more](https://x.example)", standing: "own" }] })];
     await open();
     const disclosure = screen.getByTestId("agent-skills-claude");
     expect(disclosure.querySelector("summary")!.textContent).toBe("1 skill in ~/.claude/skills");
-    expect(disclosure.textContent).toContain("<b>Keep</b> <0>notes</0>\nand [more](https://x.example)");
+    shown("claude");
+    expect(within(disclosure).getByRole("listitem").textContent).toContain("<b>Keep</b> <0>notes</0>\nand [more](https://x.example)");
     expect(disclosure.querySelector("b, a")).toBeNull();
   });
 
   test("Re-check reads again and the list follows, open as it was; a folder not read stands by its path and cause", async () => {
     await open();
     const disclosure = screen.getByTestId("agent-skills-claude") as HTMLDetailsElement;
-    disclosure.open = true;
-    folders = [claudeFolder({ skills: [{ entry: "fresh", placed: false }] }), { ...sharedFolder, unread: "could not be read: EACCES: permission denied" }];
+    shown("claude");
+    folders = [claudeFolder({ skills: [{ entry: "fresh", standing: "own" }] }), { ...sharedFolder, unread: "could not be read: EACCES: permission denied" }];
     await act(async () => { fireEvent.click(screen.getByTestId("agents-recheck")); });
     expect(reads()).toHaveLength(2);
     expect(screen.getByTestId("agent-skills-claude")).toBe(disclosure);

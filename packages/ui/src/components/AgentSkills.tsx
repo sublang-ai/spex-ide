@@ -6,10 +6,11 @@
 // its Settings card (settings-76), and the person's own skills in a
 // project's agent folders beneath its packages (playbook-library-135).
 // Each is an inventory of folders, never a statement of what a run
-// loads, and carries no act.
+// loads, and carries no act; whose a skill is stands on its row as far
+// as the core established it.
 
 import { useEffect } from "react";
-import type { AdapterName, SkillFolderInfo, SkillInfo } from "@sublang/spex-core/protocol";
+import type { AdapterName, SkillFolderInfo, SkillInfo, SkillStanding } from "@sublang/spex-core/protocol";
 
 import { useAppStore } from "../state/store.js";
 import { i18n } from "../i18n.js";
@@ -44,31 +45,52 @@ function UnreadFolder({ folder }: { folder: SkillFolderInfo }) {
   );
 }
 
-/** One entry by its name in the folder, whose it is where the list
- * mixes them, and its description or why it was not read: both inert
- * text. */
-function SkillRow({ skill, mark }: { skill: SkillInfo; mark?: string }) {
+/** One entry by its name in the folder, the name its file states where
+ * that differs, whose it is and its description, with why it was not
+ * read or whose it is was not established: all inert text. */
+function SkillRow({ skill }: { skill: SkillInfo }) {
   return (
     <li data-testid={`skill-${skill.entry}`} className="flex min-w-0 flex-col">
       <span className="flex flex-wrap items-center gap-x-2">
         <span className="min-w-0 font-mono text-neutral-700 dark:text-neutral-300">{skill.entry}</span>
-        {mark ? <span className="rounded bg-neutral-100 px-1.5 py-0.5 dark:bg-neutral-800">{mark}</span> : null}
+        {skill.name !== undefined && skill.name !== skill.entry ? (
+          <span className="min-w-0">
+            {i18n._({ id: "name: {name}", comment: "after a skill's folder name, the name its SKILL.md states where that is another; name is the field's own word", values: { name: skill.name } })}
+          </span>
+        ) : null}
+        <span className="rounded bg-neutral-100 px-1.5 py-0.5 dark:bg-neutral-800">{standingWord(skill.standing)}</span>
       </span>
       {skill.unread !== undefined ? (
         <span className={unreadClass}>{skill.unread}</span>
       ) : skill.description ? (
         <span className="whitespace-pre-line">{skill.description}</span>
       ) : null}
+      {skill.unestablished !== undefined ? <span className={unreadClass}>{skill.unestablished}</span> : null}
     </li>
   );
 }
 
-/** Whose a skill is: the person's, or Spex's with the package that
- * provides it where the core knows one. */
-function skillMark(skill: SkillInfo): string {
-  if (!skill.placed) return i18n._({ id: "Yours", comment: "marks a skill in an agent's folder that the person put there, not Spex" });
-  if (skill.package === undefined) return i18n._({ id: "Placed by Spex", comment: "marks a skill in an agent's folder that Spex put there, where its package is not known" });
-  return i18n._({ id: "From {package}", comment: "marks a skill in an agent's folder that Spex put there; {package} is the spec package providing it, such as acme/triage", values: { package: skill.package } });
+function standingWord(standing: SkillStanding): string {
+  switch (standing) {
+    case "managed":
+      return i18n._({ id: "Managed by Spex", comment: "marks a skill in an agent's folder that Spex placed there, and may replace or remove" });
+    case "own":
+      return i18n._({ id: "Yours", comment: "marks a skill in an agent's folder that is the person's own, not managed by Spex" });
+    case "unestablished":
+      return i18n._({ id: "Not established", comment: "marks a skill in an agent's folder of which Spex cannot tell whether it manages it or it is the person's own; the cause stands beneath" });
+  }
+}
+
+/** What either list is, its last line. */
+function RunsMayDiffer() {
+  return (
+    <p>
+      {i18n._({
+        id: "A run may load more or fewer skills, or a different copy with the same name.",
+        comment: "the last line of a list of the skills in an agent's folders: the list is what the folders hold, not what a run loads",
+      })}
+    </p>
+  );
 }
 
 /** Read the user-level folders when Settings opens (settings-76). */
@@ -101,23 +123,19 @@ export function AgentSkills({ adapter }: { adapter: AdapterName }) {
       <div className="mt-1 flex flex-col gap-1.5">
         {folder.skills.length > 0 ? (
           <ul className="flex flex-col gap-1.5">
-            {folder.skills.map((skill) => <SkillRow key={skill.entry} skill={skill} mark={skillMark(skill)} />)}
+            {folder.skills.map((skill) => <SkillRow key={skill.entry} skill={skill} />)}
           </ul>
         ) : null}
-        <p>
-          {i18n._({
-            id: "These are the skills in this folder. A run may load more, such as the agent's built-in skills and plugins, fewer, or another copy of the same name.",
-            comment: "the last line of an agent card's list of the skills in its folder: the list is what the folder holds, not what a run loads",
-          })}
-        </p>
+        <RunsMayDiffer />
       </div>
     </details>
   );
 }
 
-/** The person's own skills in a project's agent folders, beneath its
- * packages and under no heading of its own; what Spex placed is the
- * package rows' to say (playbook-library-135). */
+/** The person's own skills in a project's agent folders, and those not
+ * established to be, beneath its packages and under no heading of its
+ * own; what Spex manages is the package rows' to say
+ * (playbook-library-135). */
 export function OwnSkills({ projectId }: { projectId: string }) {
   const connected = useAppStore((state) => state.connection === "open");
   const loadSkills = useAppStore((state) => state.loadSkills);
@@ -125,26 +143,28 @@ export function OwnSkills({ projectId }: { projectId: string }) {
   // Each read or broadcast of the environment's state is a new object:
   // the folders are read again with it.
   const environment = useAppStore((state) => state.environments[projectId]);
+  // And with the folder the project is paired with.
+  const path = useAppStore((state) => state.projects.find((project) => project.id === projectId)?.path);
   useEffect(() => {
     if (connected) void loadSkills(projectId);
-  }, [connected, projectId, environment, loadSkills]);
+  }, [connected, projectId, path, environment, loadSkills]);
 
   if (!read) return null;
   if ("error" in read) return <div role="alert" data-testid="own-skills-error" className={errorClass}>{failureText(read.error)}</div>;
   const folders = read.folders
-    .map((folder) => ({ ...folder, skills: folder.skills.filter((skill) => !skill.placed) }))
+    .map((folder) => ({ ...folder, skills: folder.skills.filter((skill) => skill.standing !== "managed") }))
     .filter((folder) => folder.unread !== undefined || folder.skills.length > 0);
   if (folders.length === 0) return null;
-  // The skills listed, those not read among them; a folder not read is
-  // none.
-  const count = folders.reduce((sum, folder) => sum + folder.skills.length, 0);
+  // Entries not read among them; a folder not read is none.
+  const listed = folders.flatMap((folder) => folder.skills);
+  const own = listed.filter((skill) => skill.standing === "own").length;
   return (
     <details data-testid="own-skills" className={listClass}>
       <summary className="cursor-pointer">
         {i18n._({
-          id: "Your own skills ({count})",
-          comment: "beneath a project's packages, the closed list of the skills the person, not Spex, put in the project's agent folders",
-          values: { count },
+          id: "Your own skills ({count}){others, plural, =0 {} other { · # not established}}",
+          comment: "beneath a project's packages, the closed list of the skills in the project's agent folders that are the person's own; {others} counts those listed with them of which Spex cannot tell",
+          values: { count: own, others: listed.length - own },
         })}
       </summary>
       <div className="mt-1 flex flex-col gap-2">
@@ -160,10 +180,11 @@ export function OwnSkills({ projectId }: { projectId: string }) {
         ))}
         <p>
           {i18n._({
-            id: "These are skills you put in this project's agent folders. Spex did not place them and does not change them.",
-            comment: "the last line of the list of the person's own skills beneath a project's packages",
+            id: "Spex changes only the skills it manages.",
+            comment: "beneath a project's packages, near the end of the list of the skills there that are the person's own or of which Spex cannot tell",
           })}
         </p>
+        <RunsMayDiffer />
       </div>
     </details>
   );

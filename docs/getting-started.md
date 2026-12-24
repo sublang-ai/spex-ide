@@ -114,11 +114,16 @@ version waits. The spec's line in the package row says where it stands.
 A global package's spec reaches your agents as a skill instead.
 
 Your agents may have skills Spex did not place. **Settings → Agents**
-lists every skill in each agent's own folder, such as
+lists every skill in the agents' user-level folders, such as
 `~/.claude/skills/`, and a project's **Packages** tab lists, under
-**Your own skills**, those you put in the project's agent folders. These
-lists show what the folders hold, which is not exactly what a run loads:
-an agent may add its built-in skills or leave some out.
+**Your own skills**, those in the project's agent folders other than the
+ones marked **Managed by Spex**. That mark is for a skill Spex placed and
+may replace or remove. **Yours** is your own, and Spex does not change
+it. **Not established** means Spex could not tell, and the row says why.
+The lists name no package: the **Packages** tab and **Playbooks** say
+what each package provides. The lists show what the folders hold, which
+may differ from what a run loads: a run may load more or fewer skills, or
+a different copy with the same name.
 
 Private packages never appear in search. Choose **Sign in** beside the
 registry and approve in your browser, or run `spex login`, which signs

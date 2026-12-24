@@ -13,7 +13,7 @@ export interface PublicationOptions {
 // Reconnects re-subscribe every live session and backfill missed
 // records via history afterSeq, so panes never silently freeze.
 
-import { create, type StateCreator } from "zustand";
+import { create, type StateCreator, type StoreApi } from "zustand";
 import { hasPresentationHeader } from "@sublang/spex-core/protocol";
 import { isLanguage, resolveLanguage, type Language } from "@sublang/spex-core/language";
 import type {
@@ -449,7 +449,9 @@ export interface AppState extends AttachmentState {
   /** Read the skills in the user-level folders, or in a project's: at
    * once, or where a read of them is under way once more after it,
    * however many ask meanwhile. It settles with the last of them, a
-   * failure held with its cause. */
+   * failure held with its cause. A project that is not listed is asked
+   * for nothing, and what was held or being read of one goes with its
+   * pairing or the connection. */
   loadSkills(projectId?: string): Promise<void>;
   /** Write a request into a spex repository's `spex.yaml`; resolving
    * and installing report through `environment.state`. */
@@ -870,14 +872,15 @@ function readFlags(key: string): Record<string, boolean> {
 
 /** Whether a Space state pairs other spex repositories with working
  * folders than the page lists as projects (space-59, space-60,
- * space-63): a move re-keyed one, or a join added one. */
+ * space-63), or pairs one with another folder: a move re-keyed one, a
+ * join added one, or another page paired one anew. */
 export function projectsMoved(state: SpaceState, projects: readonly ProjectInfo[]): boolean {
-  const paired = new Set(
+  const paired = new Map(
     allRepositories(state)
       .filter((repository) => repository.folder !== null && repository.state !== "absent")
-      .map((repository) => repository.key),
+      .map((repository) => [repository.key, repository.folder]),
   );
-  return paired.size !== projects.length || projects.some((project) => !paired.has(project.id));
+  return paired.size !== projects.length || projects.some((project) => paired.get(project.id) !== project.path);
 }
 
 /** Whether the page still shows the session `instance` names under
@@ -902,7 +905,7 @@ interface StoreClientAccess {
   deliver(message: ServerMessage): void;
 }
 
-function createAppState(clientAccess: StoreClientAccess, set: SetState, get: GetState): AppState {
+function createAppState(clientAccess: StoreClientAccess, set: SetState, get: GetState, api: StoreApi<AppState>): AppState {
   const framePrefix = "spex.frame:";
   let client: SpexClient | undefined;
   const modelReads = new Map<AdapterName, Promise<AgentOptions>>();
@@ -957,6 +960,18 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
    * user-level ones under none: whether to read once more after, and
    * when that is done (settings-76, playbook-library-135). */
   const skillReads = new Map<string | undefined, { again: boolean; settled: Promise<void> }>();
+  /** A project's inventory is of the folder it was paired with: however
+   * the page learns that the project is gone or paired with another,
+   * what it holds goes, and a reply still to come is dropped
+   * (playbook-library-135). */
+  api.subscribe((state, previous) => {
+    if (state.projects === previous.projects) return;
+    const paths = new Map(state.projects.map((project) => [project.id, project.path]));
+    const gone = previous.projects.filter((project) => paths.get(project.id) !== project.path).map((project) => project.id);
+    if (gone.length === 0) return;
+    for (const id of gone) skillReads.delete(id);
+    set({ projectSkills: Object.fromEntries(Object.entries(state.projectSkills).filter(([id]) => !gone.includes(id))) });
+  });
   /** What the newest playbook-list read was asked for while it is
    * unanswered, or once it failed: a refresh asks for the same, never
    * for the list that read was to replace. */
@@ -2020,7 +2035,10 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
             sessionReads += 1;
             sessionReadPending = false;
             sessionHeard.clear();
-          }
+            // What the lost connection was still to answer of the skill
+            // folders; the next one's inventories replace the rest.
+            skillReads.clear();
+          } else set({ userSkills: undefined, projectSkills: {} });
           set({ connection });
           if (connection === "open") {
             set({ everConnected: true });
@@ -3187,6 +3205,7 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
     },
 
     loadSkills(projectId?: string): Promise<void> {
+      if (projectId !== undefined && !get().projects.some((project) => project.id === projectId)) return Promise.resolve();
       const underWay = skillReads.get(projectId);
       if (underWay) {
         underWay.again = true;
@@ -3203,6 +3222,8 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
           } catch (cause) {
             result = { error: (cause as Error).message };
           }
+          // Dropped meanwhile, whatever it brought.
+          if (skillReads.get(projectId) !== reading) return;
           set(
             projectId === undefined
               ? { userSkills: result }
@@ -3309,7 +3330,7 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
 }
 
 const clientAccess = {} as StoreClientAccess;
-const store = create<AppState>((set, get) => createAppState(clientAccess, set, get));
+const store = create<AppState>((set, get, api) => createAppState(clientAccess, set, get, api));
 export const useAppStore = Object.assign(store, { getClient: clientAccess.getClient });
 
 /** Test seam: store actions resolve the local store's client, which

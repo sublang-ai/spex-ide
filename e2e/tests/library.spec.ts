@@ -10,13 +10,16 @@
 // dot and writes the project's config, and "Same as global" takes the
 // entry out again; the
 // card's stage row opens, swaps and closes; "Manage packages" opens the
-// Packages tab, whose one heading, "Packages", carries one "Add…"; the
+// Packages tab, whose one heading, "Packages", carries one "Add…" and
+// whose packages stand above the person's own skill, as the Settings card
+// shows the user-level one (settings-78); the
 // rail's Playbooks entry opens the global page, whose ✎ writes the
 // global config, a row's Remove carrying its consequence as its tooltip;
 // a role's tuning saved in the global entry from that page
 // (playbook-library-39); and a project's playbook taking /inspect, the
 // global one standing aside until its package goes (playbook-library-94).
 
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { AUTHORING_SOURCE, makeRelease } from "@sublang/spex-core/testing";
@@ -24,6 +27,7 @@ import { AUTHORING_SOURCE, makeRelease } from "@sublang/spex-core/testing";
 import {
   test,
   expect,
+  nav,
   open,
   newTaskTab,
   packageRow,
@@ -184,7 +188,7 @@ test.describe("runtime binding options", () => {
   });
 });
 
-test("playbook-library-41: the tabs' and the surface's words, an override under Global, the stage row, and Remove's consequence", async ({
+test("playbook-library-41, settings-78: the tabs' and the surface's words, an override under Global, the stage row, and Remove's consequence", async ({
   page,
   app,
 }) => {
@@ -198,6 +202,12 @@ test("playbook-library-41: the tabs' and the surface's words, an override under 
     main: ["skills/notes-reader"],
   }, { "skills/notes-reader/SKILL.md": "---\nname: notes-reader\ndescription: Read a note\n---\nRead the note without changes.\n" });
   await app.core.command("environment.request", { repository: app.projectId!, name: NOTES, request: { kind: "path", path: NOTES_PATH } });
+  // A skill of the person's own in each of Claude Code's folders.
+  for (const [root, description] of [[app.home, "Kept for every project"], [app.projectDir, "Kept with this project"]] as const) {
+    const folder = join(root, ".claude", "skills", "my-notes");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "SKILL.md"), `---\nname: my-notes\ndescription: ${description}\n---\n`);
+  }
   // The project's config holds a comment and an entry of its own.
   app.writeProjectConfig(PROJECT_CONFIG);
   await open(page, app);
@@ -227,6 +237,18 @@ test("playbook-library-41: the tabs' and the surface's words, an override under 
   await expect(packages).not.toContainText(app.projectId!);
   await expect(packageRow(packages, NOTES)).toBeVisible();
   await expect(packageRow(packages, CODE)).toBeVisible();
+  // Beneath them the person's own skill, and none that Spex manages
+  // (playbook-library-135); the user-level one on its agent's card
+  // (settings-76).
+  const own = page.getByTestId("own-skills");
+  await own.getByText("Your own skills (1)", { exact: true }).click();
+  await expect(own.getByRole("listitem")).toHaveText(["my-notesYoursKept with this project"]);
+  await expect(own.getByRole("listitem")).toBeVisible();
+  await nav(page, "Settings").click();
+  const card = page.getByTestId("agent-skills-claude");
+  await card.getByText(" in ~/.claude/skills").click();
+  await expect(card.getByTestId("skill-my-notes")).toBeVisible();
+  await expect(card.getByTestId("skill-my-notes")).toHaveText("my-notesYoursKept for every project");
 
   // Every playbook that runs, once: the default ones under Global, /code
   // too though both environments place it, each with its command, intent,
