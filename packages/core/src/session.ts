@@ -825,6 +825,11 @@ export class SessionManager {
       constructingHost = true;
       controller = await openSessionHost({
         store: this.store.sessionStore(project.id), sessionId, mode, cwd: project.path,
+        // A fresh session takes up the parked work of an earlier one only
+        // where that one runs here: another computer's session, synced
+        // into this clone, is its own to continue (DR-273). A session the
+        // store does not know stays with whoever wrote it.
+        mayAdoptFrom: (id: string) => this.store.runsHere(id),
         ...(this.options.approvalHandler ? {approvalHandler: this.options.approvalHandler(sessionId)} : {}),
         ...(config ? {config} : {}), loadModule: this.loadModule,
         ...(graphs ? {graphs} : {}),
