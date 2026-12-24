@@ -847,6 +847,7 @@ source; run source with `npm ci` and `npm start` (desktop) or
 
 ### Fixed
 
+- **Playbooks** no longer shows its packages without their playbooks when it is opened from a project while packages are installing or an unreachable registry is being tried again.
 - Sending a message, ending or retrying a run and adding a project wait for their answer instead of reporting a failure after 30 seconds while the work goes on, and a message that goes through clears an earlier failure notice.
 - Removing a package no longer marks its playbooks' settings **Invalid** in red. They read as standing aside, and **Remove** says that conversations started with those playbooks cannot continue without it.
 - A conversation whose playbooks were replaced by an upgrade says so in plain words and names them.

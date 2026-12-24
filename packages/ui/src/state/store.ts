@@ -937,6 +937,10 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
   /** The newest playbook-list read's number: an older reply that a newer
    * read overtook is discarded (playbook-library-1). */
   let playbookListReads = 0;
+  /** What the newest playbook-list read was asked for while it is
+   * unanswered, or once it failed: a refresh asks for the same, never
+   * for the list that read was to replace. */
+  let playbookListAsked: { projectId: string | null } | undefined;
 
   /** Markers already sent, by session: the standing condition
    * (run-view-134) re-asserts on every fold push, and this keeps that
@@ -1443,10 +1447,10 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
     return projectId;
   }
 
-  /** Read the playbook lists again where they were read before. */
+  /** Read the playbook lists again where they were last read. */
   function reloadPlaybookLists(): void {
-    const lists = get().playbookLists;
-    if (lists) void get().loadPlaybookLists(lists.projectId ?? undefined).catch(() => {});
+    const last = playbookListAsked ?? get().playbookLists;
+    if (last) void get().loadPlaybookLists(last.projectId ?? undefined).catch(() => {});
   }
 
   function setDraftError(draftId: string, message: string): void {
@@ -3126,11 +3130,13 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
 
     async loadPlaybookLists(projectId: string | undefined): Promise<void> {
       const read = (playbookListReads += 1);
+      playbookListAsked = { projectId: projectId ?? null };
       const lists = await getClient().command(
         "environment.playbooks",
         projectId ? { projectId } : {},
       );
       if (read !== playbookListReads) return;
+      playbookListAsked = undefined;
       set({ playbookLists: { ...lists, projectId: projectId ?? null } });
     },
 
