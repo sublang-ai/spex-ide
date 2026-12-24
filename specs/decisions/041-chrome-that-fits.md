@@ -37,7 +37,7 @@ Amended by [DR-078](078-the-interface-speaks-the-readers-language.md), [DR-085](
   Overlap and clipping are never on the ladder, and the page body never scrolls sideways.
 - The shell fills the window at every size and every surface scrolls inside its own box: a surface root is height-constrained, so no surface can grow the shell, and every box that scrolls is a positioned box, so the content it holds — a screen-reader-only span, a popover, a badge — is contained by the box it belongs to rather than carried by the page.
   The page itself never scrolls, vertically any more than sideways, and a window made shorter or taller re-fits with no reload.
-  Global Playbooks and Space center their content in a 48rem column inside a full-width scrolling surface ([DR-225](225-bounded-surfaces-and-attached-records.md)).
+  Global Playbooks and Records center their content in a 48rem column inside a full-width scrolling surface ([DR-225](225-bounded-surfaces-and-attached-records.md)).
 - Floors: every pane fits at 280px with nothing overlapping; the whole interface at a 320px viewport paints nothing over anything and nothing outside the viewport except inside a scrolling canvas.
   The open rail is 224px, so the 320px floor holds with the rail collapsed; the rail still moves only by the user's hand.
 - Native chrome stays out of custom controls: no resize grips, no native scrollbars in a composer box; a text field grows to a stated maximum, then scrolls.

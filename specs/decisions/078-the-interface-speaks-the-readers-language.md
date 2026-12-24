@@ -43,7 +43,7 @@ This adds §11 to [DR-010](010-interface-craft.md)'s principles, makes [DR-041](
 Considered and declined:
 
 - A per-page preference in browser storage: simplest, but the desktop shell's own notifications could not follow it, and a reader with two pages would choose twice.
-- The shared playbook config as the store: it belongs to the project and the CLI and travels through the Space; the language is the reader's.
+- The shared playbook config as the store: it belongs to the project and the CLI and travels with the records; the language is the reader's.
 - Compile-time macros: the renderer has no Babel stage, and the plain runtime API with English keys needs none.
 - Traditional Chinese: not offered; nothing is guessed from a script the catalog does not hold.
 

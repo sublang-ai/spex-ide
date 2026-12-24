@@ -30,12 +30,12 @@ The app’s global Playbooks surface owns the global environment. Placed playboo
 ### A page's acts match its scope
 
 - Settings holds what exists: the agents with their credentials, and your players with their default agent and model.
-- Playbooks returns to the rail as the global page: the playbooks of your global packages, which run in every project of yours, on every device you sign in on.
+- Playbooks returns to the rail as the global page: the playbooks of your global packages, which run in every project of yours, on every device your records reach.
   It adds and removes a package, creates a playbook, and maps roles to players.
 - A project's Playbooks tab lists what runs in the project under two headings: ⟨project⟩, its packages' playbooks with their role → player mapping, and Global, the global playbooks as they come, each role overridable for this project.
   Every act on the tab is the project's; every act on the global page is global.
 - The project's Packages tab holds the project's packages alone; the global packages are managed on the global page.
-- The rail reads Dashboard, Projects, Playbooks, Space, Settings; a remembered Playbooks surface opens the global page.
+- The rail reads Dashboard, Projects, Playbooks, Records, Settings; a remembered Playbooks surface opens the global page.
 
 ### "Global" is the word
 

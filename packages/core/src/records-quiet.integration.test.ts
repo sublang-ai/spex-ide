@@ -49,7 +49,7 @@ function gate(home: Home, matches: (event: RecordsStepEvent) => boolean): { reac
   return { reached, release };
 }
 
-test("DR-275: a start lists the records repository once and syncs only the clones one side of which moved", async (t) => {
+test("space-160: a start lists the records repository once and syncs only the clones one side of which moved", async (t) => {
   const first = await sent("quiet-start");
   // Nothing moved: one listing, and no clone goes further.
   const log = join(mkdtempSync(join(scratch, "quiet-calls-")), "calls");
@@ -81,7 +81,7 @@ test("DR-275: a start lists the records repository once and syncs only the clone
   assert.equal(readFileSync(join(first.clone, "theirs.txt"), "utf8"), "from there\n");
 });
 
-test("DR-275: a turn's work is sent once its project has rested, and a project the reader never sent stays here", async (t) => {
+test("space-160: a turn's work is sent once its project has rested, and a project the reader never sent stays here", async (t) => {
   const bare = bareRepo();
   const home = await quietly("quiet-turn", 1_500);
   t.after(() => home.stop());
@@ -106,7 +106,7 @@ test("DR-275: a turn's work is sent once its project has rested, and a project t
   assert.deepEqual(git(bare, "for-each-ref", "--format=%(refname:short)").split("\n"), [projectBranch(key), "spex"]);
 });
 
-test("DR-275: a turn running, or begun while the quiet sync runs, keeps its project's records from it", async (t) => {
+test("space-160: a turn running, or begun while the quiet sync runs, keeps its project's records from it", async (t) => {
   const first = await sent("quiet-during");
   writeFileSync(join(first.clone, "notes.txt"), "waiting\n");
   const home = await quietly("quiet-during-again", 800, { dataDir: first.dataDir, project: false });
@@ -130,7 +130,7 @@ test("DR-275: a turn running, or begun while the quiet sync runs, keeps its proj
   assert.equal((await home.client.expectOk("session.list", {})).find((entry) => entry.id === id)?.turnActive, false);
 });
 
-test("DR-275: a deletion, a choice and a removed branch wait for the reader, and stay as they are over the next rounds", async (t) => {
+test("space-160: a deletion, a choice and a removed branch wait for the reader, and stay as they are over the next rounds", async (t) => {
   const first = await sent("quiet-asks");
   const peer = peerClone(first.bare, first.branch);
   writeFileSync(join(first.clone, "notes.txt"), "kept\n");
@@ -175,7 +175,7 @@ test("DR-275: a deletion, a choice and a removed branch wait for the reader, and
   assert.equal(git(first.bare, "for-each-ref", "--format=%(refname:short)"), "spex");
 });
 
-test("DR-275: a failure shows once and is not tried again before the next turn or start", async (t) => {
+test("space-160: a failure shows once and is not tried again before the next turn or start", async (t) => {
   const first = await sent("quiet-fails");
   writeFileSync(join(first.clone, "notes.txt"), "to send\n");
   const hook = join(first.bare, "hooks", "pre-receive");
@@ -208,7 +208,7 @@ test("DR-275: a failure shows once and is not tried again before the next turn o
   await home.client.waitRepository(later, first.key, (row) => row.sync.phase === "done");
 });
 
-test("DR-275: the reader's own Sync, a change of repository and quitting take over from a quiet sync that hangs, which never says it was stopped", async (t) => {
+test("space-160: the reader's own Sync, a change of repository and quitting take over from a quiet sync that hangs, which never says it was stopped", async (t) => {
   const first = await sent("quiet-yields");
   writeFileSync(join(first.clone, "notes.txt"), "to send\n");
   const shim = holdingGit("push -q", {});
@@ -245,7 +245,7 @@ test("DR-275: the reader's own Sync, a change of repository and quitting take ov
   assert.ok(Date.now() - asked < 5_000, `it quit in ${Date.now() - asked} ms`);
 });
 
-test("DR-275: a records repository that never answers holds up neither the start nor a client nor quitting, and nothing is sent at quit", async (t) => {
+test("space-160: a records repository that never answers holds up neither the start nor a client nor quitting, and nothing is sent at quit", async (t) => {
   const first = await sent("quiet-silent");
   const sockets = new Set<Socket>();
   const silent = createServer((socket) => { sockets.add(socket); socket.on("error", () => {}); });
@@ -266,7 +266,7 @@ test("DR-275: a records repository that never answers holds up neither the start
   assert.ok(!git(first.bare, "ls-tree", "-r", "--name-only", first.branch).includes("sessions/"));
 });
 
-test("DR-275: projects that settle together each sync once at a time, whatever rounds they begin", async (t) => {
+test("space-160: projects that settle together each sync once at a time, whatever rounds they begin", async (t) => {
   const bare = bareRepo();
   const home = await quietly("quiet-many", 100);
   t.after(() => home.stop());

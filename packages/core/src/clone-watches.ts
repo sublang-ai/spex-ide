@@ -10,7 +10,7 @@
 // or removal of a folder holding a watched one is admitted there. A step
 // removing a clone lets go of what is watched within it first and takes
 // it up again after (`release`), on every platform alike, so nothing
-// above asks which one it runs on (projects-10, storage-35).
+// above asks which one it runs on (projects-10).
 
 import { existsSync, realpathSync, watch, type FSWatcher } from "node:fs";
 import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";

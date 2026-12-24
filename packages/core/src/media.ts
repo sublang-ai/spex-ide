@@ -116,9 +116,9 @@ export class ApplicationMedia {
    * own, private, emptied at start under the home lease. */
   private readonly assetStaging: string;
   private readonly readers = new Map<string, ReaderEntry>();
-  /** The clones a step moving or removing them holds let go of, by
+  /** The clones a step removing them holds let go of, by
    * spex repository: how many steps hold each, and the end the reads
-   * arriving meanwhile wait for (media-20, media-22). */
+   * arriving meanwhile wait for (media-20). */
   private readonly held = new Map<string, { steps: number; ended: Promise<void>; end: () => void }>();
   private readonly timer: ReturnType<typeof setInterval>;
   private readonly prepared = new Map<string, Promise<void>>();
@@ -294,13 +294,13 @@ export class ApplicationMedia {
 
   /**
    * Let go of the clones of the spex repositories `keys` for a step
-   * moving or removing them, until the function returned is called
-   * (media-20, media-22): the cached readers of every owner within them
-   * closed now, and none opened there meanwhile — on Windows an open
-   * reader holds its clone where it lies, refusing its move or removal,
-   * so one opened between the step's tries would refuse every later one.
-   * A read in flight ends its chunk first; one arriving meanwhile waits
-   * for that call, then opens its file wherever its clone then lies.
+   * removing them, until the function returned is called (media-20):
+   * the cached readers of every owner within them closed now, and none
+   * opened there meanwhile — on Windows an open reader holds its clone
+   * where it lies, refusing its removal, so one opened between the
+   * step's tries would refuse every later one. A read in flight ends its
+   * chunk first; one arriving meanwhile waits for that call, then opens
+   * its file where its owner still stands.
    */
   releaseRepositories(keys: readonly string[]): () => void {
     for (const key of keys) {
@@ -406,7 +406,7 @@ export class ApplicationMedia {
     let entry = this.readers.get(key);
     if (!entry) {
       // No reader opens within a clone a step holds let go of until the
-      // step ends (media-22), and no more than 32 verified file handles
+      // step ends (media-20), and no more than 32 verified file handles
       // remain open between chunks.
       for (;;) {
         const repository = this.repositoryOf(owner);

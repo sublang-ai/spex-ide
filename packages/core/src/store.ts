@@ -1110,8 +1110,8 @@ export class Store {
     let incompleteAfterSeq: number | undefined;
     let problem: StorageDiagnostic | undefined;
     let excludeFromSync: boolean | undefined;
-    // Publish one observation only while it still describes this location
-    // (storage-48), including failures whose fallback could not be read.
+    // Publish one observation only while it still describes this
+    // location, including failures whose fallback could not be read.
     let earlier = false;
     const publishReadStatus = (): boolean => {
       if (!currentRead()) return false;

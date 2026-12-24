@@ -3,7 +3,7 @@
 # Run a workspace's tests on the CI runners' platform (release-32, DR-145):
 #   npm run test:linux                                   # packages/core, whole suite
 #   npm run test:linux -- packages/ui                    # another workspace
-#   npm run test:linux -- packages/core --test-name-pattern=space-60
+#   npm run test:linux -- packages/core --test-name-pattern=space-15
 # The working tree is copied into the container (node_modules, dist and
 # .git excluded) and installed there, so the host's install stays as it is.
 set -euo pipefail

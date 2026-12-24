@@ -2431,6 +2431,11 @@ msgstr "That turn has not ended, so it cannot be marked as read."
 msgid "the active lock is empty"
 msgstr "the active lock is empty"
 
+#. Refusal of a records repository's address of no accepted form; the forms themselves stay as they are
+#: src/records-git.ts
+msgid "The address is malformed: use https://, ssh://, git@host:path or an absolute local path"
+msgstr "The address is malformed: use https://, ssh://, git@host:path or an absolute local path"
+
 #. A failed authoring turn that carried no message; {status} is the runtime's own status word and stays as it is
 #: src/authoring.ts
 msgid "the agent ended with status {status}"

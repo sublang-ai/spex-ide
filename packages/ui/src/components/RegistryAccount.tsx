@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
 // The registry a heading of the Packages tab uses, and the person's
-// sign-in there (playbook-library-119, DR-168, DR-172, DR-173):
+// sign-in there (playbook-library-119, DR-168, DR-172):
 // "Registry: <display name> ▾", a chooser offering the public registry
 // by its display name, the registry that heading's spex.yaml names where
 // that is another, and a last entry "Other…" revealing a field for a

@@ -2431,6 +2431,11 @@ msgstr "该轮次尚未结束，无法标记为已读。"
 msgid "the active lock is empty"
 msgstr "活动锁为空目录"
 
+#. Refusal of a records repository's address of no accepted form; the forms themselves stay as they are
+#: src/records-git.ts
+msgid "The address is malformed: use https://, ssh://, git@host:path or an absolute local path"
+msgstr "地址格式有误：请使用 https://、ssh://、git@host:path 或本地绝对路径"
+
 #. A failed authoring turn that carried no message; {status} is the runtime's own status word and stays as it is
 #: src/authoring.ts
 msgid "the agent ended with status {status}"

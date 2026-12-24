@@ -228,8 +228,7 @@ test("storage-6, environments-11, environments-26: a folder holding a stray spex
   assert.ok(existsSync(join(folder, "spex.yaml")), "[storage-6] spex.yaml written at the folder's root, a stray lock notwithstanding");
   // The default playbooks are global: a pairing requests nothing, the
   // file naming the public registry as every new one does and no space
-  // for a project placed nowhere (environments-11, environments-38,
-  // DR-170, DR-176).
+  // (environments-11, environments-38, DR-275).
   const manifest = parseYaml(readFileSync(join(folder, "spex.yaml"), "utf8")) as Record<string, unknown>;
   assert.deepEqual(manifest, { format: 2, registry: "https://spex.sublang.ai", packages: {} }, "[storage-6] spex.yaml requesting nothing");
   assert.ok(!existsSync(join(dataDir, "workspace", "tester", "fixture-spex", "spex.yaml")), "[environments-26] nothing of the environment in the clone");

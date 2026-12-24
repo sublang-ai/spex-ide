@@ -5,9 +5,9 @@
 
 ## Status
 
-Accepted (2026-11-03) on the owner's direction to make public repositories open without setup, with no new credential or private-repository flow.
+Accepted (2026-11-03) on the owner's direction to make public repositories open without setup, with no new credential or private-repository flow; revised (2026-12-24).
 Amends [DR-103](103-the-home-and-its-groups.md).
-Amended by [DR-246](246-remove-groups-and-team-servers-from-the-clients.md).
+Amended by [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-275](275-records-in-the-readers-git-repository.md).
 
 ## Context
 
@@ -21,11 +21,11 @@ Amended by [DR-246](246-remove-groups-and-team-servers-from-the-clients.md).
   Recognition covers the ordinary `github.com` SSH and HTTPS forms at their default ports; aliases, custom ports and other hosts keep their given URLs.
   Identity normalization is syntactic and probes no repository's visibility.
 - Existing working folders keep their Git remotes; a public GitHub project's code clones over HTTPS with no credential setup.
-  Existing credential behavior remains; no private-access, push or submodule flow is added.
+  This computer's own Git access serves every other code clone; no private-access, push or submodule flow is added.
 - A failed code clone keeps its actual cause and requests no credential.
 
 ## Consequences
 
 - Working folders using SSH and HTTPS share stable project metadata and match the same project.
 - New clones use the canonical URL while existing working folders stay as they are.
-- Storage, code-clone and Space contracts cover normalization, compatibility and the public opening path through real-core integration tests.
+- Storage, code-clone and records contracts cover normalization, compatibility and the public opening path through real-core integration tests.

@@ -12,7 +12,7 @@ Amended by [DR-270](270-release-from-a-dispatch.md).
 ## Context
 
 The owner asked to divide the one repository in two: `spex`, holding every function of Spex that works from the command line, guards included, and `spex-ide`, holding the graphical interface.
-The owner also decided that both repositories hold the history up to the division, that reaching a home's records and the Space sync from the command line is not a goal, and that `@sublang/spex` may depend on Cligent, or on Playbook, where a function needs it.
+The owner also decided that both repositories hold the history up to the division, that reaching a home's records and their sync from the command line is not a goal, and that `@sublang/spex` may depend on Cligent, or on Playbook, where a function needs it.
 
 Measured on the tree of 2026-12-05:
 
@@ -43,7 +43,7 @@ The division is the package line: `spex` keeps the published `@sublang/spex` pac
 | `spex-ide` | `packages/core`, `packages/ui`, `apps/desktop`, `apps/server`, `e2e`, `demo/` |
 
 - No module moved across that line for the division.
-  The home's records, the Space sync and the spec view's reader of the spec tree stay in the core.
+  The home's records, their sync and the spec view's reader of the spec tree stay in the core.
 - A later function belongs in `spex` where it works on specs, guards, packages or accounts with files and Git, and in `spex-ide` where it reads or writes a home's records or serves a connected interface.
 - `@sublang/spex` never depends on the core.
 - The verbs it has today need no agent runtime and no provider set up, and stay so.

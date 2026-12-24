@@ -1957,7 +1957,7 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
       }
       // Drafts opened this launch re-subscribe and read their whole
       // transcript again (playbook-library-62), once the list has said
-      // where each stands now — a move while away re-keys its project.
+      // where each stands now.
       await get()
         .listDrafts()
         .catch(() => {});

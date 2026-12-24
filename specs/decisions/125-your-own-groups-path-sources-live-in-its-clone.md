@@ -5,20 +5,20 @@
 
 ## Status
 
-Accepted (2026-10-19) on the owner's choice.
+Accepted (2026-10-19) on the owner's choice; revised (2026-12-24).
 Amends [DR-103](103-the-home-and-its-groups.md), [DR-104](104-spec-package-format-and-client-environments.md).
-Amended by [DR-128](128-a-spex-repository-placed-at-several-instances.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md).
+Amended by [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-275](275-records-in-the-readers-git-repository.md).
 
 ## Context
 
 - The owner chose a path inside the global records clone over publishing each edit as a private prerelease.
 - Skills reach agents only through environments: Spex refuses a `skills` list in its configuration ([DR-105](105-playbook-17-5-0-adoption.md)) and exports each environment's skills into the agents' folders ([DR-124](124-skills-reach-every-agent.md)).
-- The global environment is the one that reaches your own agents on every device, and the global records repository is the one place that follows you there ([DR-103](103-the-home-and-its-groups.md)).
+- The global environment is the one that reaches your own agents on every device, and the global records are what follows you there ([DR-275](275-records-in-the-readers-git-repository.md)).
 - A request there comes from the registry, from Git at a commit, or by a path.
 - The global records repository has no working folder on a device, so a path relative to one names nothing, or a folder only one device has, while the request syncs to every device.
 - An unpublished skill of your own would therefore cost a published prerelease, or a pushed commit, per edit.
 - A Cargo path dependency is relative to the manifest naming it [[1]], as a project's path source is relative to the working folder root holding its `spex.yaml` ([DR-113](113-a-projects-environment-lives-in-its-working-folder.md)).
-- Spex keeps its own paths in a clone: `config/`, `sessions/`, `intents/`, `authoring/`, `placements/` and its root files, synced; `.spex/`, `packages/`, `skills/`, `local/` and what its managed Git rules drop, never synced.
+- Spex keeps its own paths in a clone: `config/`, `sessions/`, `intents/`, `authoring/`, `placements/`, which an earlier Spex wrote, and its root files, synced; `.spex/`, `packages/`, `skills/`, `local/` and what its managed Git rules drop, never synced.
 - The sync takes each record unit whole from one side and every other tracked file alone, so two devices' edits to different files of one folder combine.
 - An install links each path source's playbook folders to the app's engine, and the sync refuses a tracked link or a nested Git repository, which Git carries as a link to a commit.
 - Git reads a file it tracks as never ignored, so one device's own excludes do not keep another device's committed file out of the sync.

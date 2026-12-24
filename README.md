@@ -54,13 +54,14 @@ Describe your goal to the Captain, or type `/` to pick a playbook such
 as `/decide`, `/code` or `/review`.
 
 [Start using Spex](docs/getting-started.md) continues with packages,
-publishing and syncing between your computers.
+publishing and reading your work on your other computers.
 
 ## Documentation
 
 | For | Read |
 | --- | --- |
-| A first project, spec packages, publishing, sync | [Start using Spex](docs/getting-started.md) |
+| A first project, spec packages, publishing | [Start using Spex](docs/getting-started.md) |
+| Keeping conversations and settings in a private Git repository, across computers | [Keep your records in a Git repository](docs/records.md) |
 | Build tools, agent sign-in and compile prerequisites, the server shell and its options | [Run Spex IDE from source](docs/running.md) |
 | Attachments, browser setup and `/inspect` | [Files and browser tools](docs/files-and-browser-tools.md) |
 | Tool permissions and workflow questions | [Approvals and human decisions](docs/approvals.md) |

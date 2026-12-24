@@ -75,7 +75,7 @@ async function stopOn(t: { after(fn: () => unknown): void }, device: string): Pr
   return { home, key, clone, stopped };
 }
 
-test("DR-275: a new conversation takes up this computer's stopped work", async (t) => {
+test("space-162, core-service-173: a new conversation takes up this computer's stopped work", async (t) => {
   const { home, key, clone, stopped } = await stopOn(t, THIS);
   const again = await start("takeover-own", { dataDir: home.dataDir });
   t.after(() => again.stop());
@@ -83,7 +83,7 @@ test("DR-275: a new conversation takes up this computer's stopped work", async (
   assert.deepEqual([await stoppedWork(clone, stopped), await stoppedWork(clone, id)], [[], ["code"]]);
 });
 
-test("DR-275: a new conversation leaves another computer's stopped work as it stands", async (t) => {
+test("space-162, core-service-173: a new conversation leaves another computer's stopped work as it stands", async (t) => {
   const { home, key, clone, stopped } = await stopOn(t, OTHER);
   runOn(home, THIS);
   const before = filesOf(clone, stopped);
@@ -116,7 +116,7 @@ test("DR-275: a new conversation leaves another computer's stopped work as it st
   assert.deepEqual(filesOf(clone, stopped), before);
 });
 
-test("DR-275: this computer's stopped work behind another computer's newer one stays with its conversation", async (t) => {
+test("core-service-173: this computer's stopped work behind another computer's newer one stays with its conversation", async (t) => {
   const { home, key, clone, stopped: own } = await stopOn(t, THIS);
   runOn(home, OTHER);
   const there = await start("takeover-there", { dataDir: home.dataDir });
@@ -136,7 +136,7 @@ test("DR-275: this computer's stopped work behind another computer's newer one s
   assertNoLease(clone, theirs);
 });
 
-test("DR-275: a conversation that fails to start lets go of another computer's", async (t) => {
+test("core-service-173: a conversation that fails to start lets go of another computer's", async (t) => {
   const { home, key, clone, stopped } = await stopOn(t, OTHER);
   runOn(home, THIS);
   const before = filesOf(clone, stopped);
@@ -156,7 +156,7 @@ for (const { loosened, at, mode } of [
   { loosened: "a sessions folder others may read", at: () => "", mode: 0o755 },
   { loosened: "another computer's session others may read", at: (id: string) => `${id}.json`, mode: 0o644 },
 ]) {
-  test(`DR-275: ${loosened} refuses no new conversation, and its work stays`, async (t) => {
+  test(`core-service-173: ${loosened} refuses no new conversation, and its work stays`, async (t) => {
     const { home, key, clone, stopped } = await stopOn(t, OTHER);
     runOn(home, THIS);
     const before = filesOf(clone, stopped);
@@ -170,7 +170,7 @@ for (const { loosened, at, mode } of [
   });
 }
 
-test("DR-275: a new conversation starts empty beside another computer's that a program holds", async (t) => {
+test("core-service-173: a new conversation starts empty beside another computer's that a program holds", async (t) => {
   const { home, key, clone, stopped } = await stopOn(t, OTHER);
   runOn(home, THIS);
   const before = filesOf(clone, stopped);
@@ -185,7 +185,7 @@ test("DR-275: a new conversation starts empty beside another computer's that a p
   assertNoLease(clone, stopped);
 });
 
-test("DR-275: a lease that could not be released is released at the next try", async (t) => {
+test("core-service-173: a lease that could not be released is released at the next try", async (t) => {
   const { home, key, clone, stopped } = await stopOn(t, OTHER);
   runOn(home, THIS);
   const again = await start("takeover-release", { dataDir: home.dataDir });
@@ -204,7 +204,7 @@ test("DR-275: a lease that could not be released is released at the next try", a
   assertNoLease(clone, stopped);
 });
 
-test("DR-275: a deletion waits for the start that takes up the conversation's work", async (t) => {
+test("core-service-173: a deletion waits for the start that takes up the conversation's work", async (t) => {
   const { home, key, clone, stopped } = await stopOn(t, THIS);
   const before = filesOf(clone, stopped);
   let deletion: Promise<{ ok: boolean }> | undefined;
@@ -222,7 +222,7 @@ test("DR-275: a deletion waits for the start that takes up the conversation's wo
 });
 
 for (const when of ["while a conversation starts", "just before one starts"] as const) {
-  test(`DR-275: work a sync brings ${when} stays the other computer's`, async (t) => {
+  test(`core-service-173: work a sync brings ${when} stays the other computer's`, async (t) => {
     const { home, key, clone, stopped } = await stopOn(t, OTHER);
     // Playbook takes work over only between homes of the same paths, so
     // this home plays both: the other computer's session leaves it here,

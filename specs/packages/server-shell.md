@@ -29,7 +29,7 @@ Where the host platform is supported [[core-service-89](core-service.md#core-ser
 - An empty token is refused at startup, naming the mistake: a blank secret would disable the handshake.
 - An IPv6 bind host appears bracketed in the URL.
 - A store an earlier release left at the retired `--db` default is handed to the core for its one-time import [[core-service-64](core-service.md#core-service-64)].
-- The core runs with the device sign-in flow [[git-host-3](git-host.md#git-host-3)], since the browser may be on another machine, and the shell's own Node is the runtime of the Git credential helper [[git-host-9](git-host.md#git-host-9)].
+- The core signs in to registries by the device flow [[git-host-3](git-host.md#git-host-3)], since the browser may be on another machine.
 
 #### server-shell-2
 
@@ -127,7 +127,7 @@ The server shell build shall stage the built UI bundle into the shell package, s
 
 Where the server shell is started from code with core service overrides — the agent seams of the core: adapter imports, the adapter runtime check, the Captain factory, environment, and home ([DR-039](../decisions/039-browser-acceptance-journeys.md)) — the server shell shall pass them to the core service it boots [[server-shell-1](#server-shell-1)] unchanged:
 
-- the stop's bounds and the agent-process walk are among the seams [[core-service-39](core-service.md#core-service-39)];
+- the stop's bounds, the agent-process walk [[core-service-39](core-service.md#core-service-39)] and the wait before a quiet sync are among the seams;
 - the overrides have no command-line form, so a served deployment never carries them;
 - absent overrides leave the boot exactly as the command line configures it.
 
@@ -197,7 +197,7 @@ Where the fresh-install smoke ([DR-086](../decisions/086-tests-in-tiers.md)) has
 
 #### server-shell-24
 
-When the server's test suite reads the shell's own core options and starts a served core against a stand-in Git host, the test suite shall assert that the core runs with the device sign-in flow and the shell's Node as the helper's runtime, and that `space.signin.start` over the served socket answers a device code [[server-shell-1](#server-shell-1)].
+When the server's test suite reads the shell's own core options and starts a served core against a stand-in registry, the test suite shall assert that the core runs with the device sign-in flow and that `registry.signin.start` over the served socket answers a device code [[server-shell-1](#server-shell-1)].
 
 ### Compression Coverage
 

@@ -26,7 +26,7 @@ import type { Command, CommandResults, RecordsState, RecordsStateMessage, Reposi
 import { startCoreWithPlaybooks, startFreshCore, type DefaultPlaybooks } from "./default-playbooks.js";
 
 /** The records repository's branch as a clone last saw it. */
-export { RECORDS_REF } from "../records-sync.js";
+export { RECORDS_REF } from "../records-git.js";
 
 /** The global records folder of each scratch home: a name no device user collides with. */
 export const OWN = "tester";

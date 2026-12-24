@@ -22,7 +22,7 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join, sep } from "node:path";
+import { basename, dirname, join, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import WebSocket from "ws";
 import { parseDocument } from "yaml";
@@ -63,6 +63,7 @@ import {
   DEVELOP_CONFIG,
   type DevelopRunOptions,
   STUB_SLC_RELEASE_FILE,
+  startGitHttpHost,
   startStandinHost,
   startStandinRegistry,
   stubSlcScriptedSource,
@@ -118,8 +119,8 @@ export interface AppOptions {
    * With `project`: a bare clone of the demo project in the scratch
    * root, `code/demo-project.git`, set as its `origin` before it is
    * registered, so its `project.json` names the code by a path this
-   * machine serves (space-36, space-83) — one a second home's Open
-   * clones, reading as the reader set it on the row (space-1).
+   * machine serves — one a second home's Open clones, reading as the
+   * reader set it on the row (DR-275).
    */
   codeRemote?: boolean;
   /**
@@ -191,6 +192,10 @@ export interface AppOptions {
    * environment: an isolated configuration with no identity.
    */
   records?: "bare" | { share: string };
+  /** With `records`: serve that repository to anyone over HTTP as its
+   * public address, as a host serves a public repository, so what a
+   * stranger may read is read for real. */
+  publicRecords?: boolean;
   /** The wait before the core syncs by itself (space-31): none unless
    * named, so a journey's own acts are the only syncs. */
   recordsQuietMs?: number;
@@ -894,6 +899,13 @@ async function arrangeApp(
     recordsUrl = join(scratch, "records.git");
     git(scratch, "init", "-q", "--bare", recordsUrl);
   } else if (options.records) recordsUrl = options.records.share;
+  let recordsPublicAddress: ((url: string) => string | null) | undefined;
+  if (options.publicRecords) {
+    if (!recordsUrl) throw new Error("publicRecords needs records");
+    const strangers = await startGitHttpHost({ root: dirname(recordsUrl), username: "reader", password: "unused", anonymous: true });
+    owned.push(strangers);
+    recordsPublicAddress = (url) => (url === recordsUrl ? `${strangers.url}/${basename(url)}` : null);
+  }
   const baseEnv = options.env ?? {
     ANTHROPIC_API_KEY: "e2e-fake",
     OPENAI_API_KEY: "e2e-fake",
@@ -977,6 +989,7 @@ async function arrangeApp(
           home,
           own: E2E_OWN,
           recordsQuietMs: options.recordsQuietMs ?? null,
+          ...(recordsPublicAddress ? { recordsPublicAddress } : {}),
           // New projects must have a real baseline, independent of the
           // test host's identity and signing policy.
           runCommand: async (command, args, cwd, commandEnv) => {

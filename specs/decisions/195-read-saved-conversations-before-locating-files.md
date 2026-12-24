@@ -5,14 +5,14 @@
 
 ## Status
 
-Accepted (2026-11-02) on the owner's request to explain where conversations are saved, distinguish them visually, group them by project and explain why a folder is needed.
+Accepted (2026-11-02) on the owner's request to explain where conversations are saved, distinguish them visually, group them by project and explain why a folder is needed; revised (2026-12-24).
 Amends [DR-194](194-saved-work-is-a-choice-not-setup-debt.md).
-Amended by [DR-214](214-project-navigation-and-contextual-recovery.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md).
+Amended by [DR-214](214-project-navigation-and-contextual-recovery.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-275](275-records-in-the-readers-git-repository.md).
 
 ## Context
 
 Conversation records are held by Spex on this computer, separately from project files.
-The repair does not establish whether those records were synced with a Space, and sign-in does not establish their source.
+The repair does not establish whether those records were synced.
 Saved history is already readable without a paired project folder; requiring a folder choice before offering it obscures that useful action.
 A known project owns its conversations, but imported personal history can have no project name and several recorded working directories.
 Locating files restores the project relationship; choosing a different folder does not make a relocated checkpoint continuable.

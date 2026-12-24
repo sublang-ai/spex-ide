@@ -13,8 +13,10 @@ versioned bundle. Packages come from a registry, and
 packages there, and add them from a project's **Packages** tab, from
 **Playbooks** for every project of yours, or with the `spex` command
 line. Public packages need no account to browse or install. Publishing
-and private packages need a registry sign-in, separate from any Space
-sign-in. Syncing a project's records is optional.
+and private packages need a registry sign-in. Your conversations and
+settings stay on this computer unless you
+[sync them](#optionally-sync-your-records) with a Git repository of
+yours.
 
 The command-line workflows use the Spex CLI, installed with
 `npm install -g @sublang/spex` and Node.js 22.15 or later. This guide
@@ -60,8 +62,8 @@ Sign in a coding agent first: run `claude` or `codex` once in a
 terminal, or set `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`.
 Open **Settings → Agents**. Choose the Captain's adapter and model, save,
 and follow its readiness instructions. Check the players your playbooks
-use too. Coding-agent sign-in is separate from Space sign-in. Captain
-coordinates; players inspect files, implement, and review through playbooks.
+use too. Captain coordinates; players inspect files, implement, and
+review through playbooks.
 The IDE supports Claude Code, Codex and OpenCode.
 
 `/dev` defaults to pull-request delivery when the repository has a remote,
@@ -75,9 +77,9 @@ project's is Spex Space. The project's **Packages** tab shows it at the
 top as **Registry: Spex Space**, with your sign-in there beside it.
 To use another registry, open that chooser and select **Other…**, then
 enter its website address. The choice updates `registry` in this
-project's `spex.yaml`; it does not change your Space sign-in. If the file
-names no `registry`, packages still use the public registry; its `space`
-field never selects a package registry or account.
+project's `spex.yaml`. If the file names no `registry`, packages use the
+public registry. A `space` field an earlier version wrote there is
+ignored.
 
 1. **Find a package.** On the project's **Packages** tab, choose
    **Add…** and search on **Registry**. On the command line, run
@@ -133,7 +135,7 @@ as `spex install` does after a clone. **Remove** stands in a package
 row's overflow; once you commit `spex.yaml`, its playbooks leave the
 project for everyone.
 
-**Playbooks**, beside **Space** and **Settings**, holds your global
+**Playbooks**, beside **Records** and **Settings**, holds your global
 packages: their playbooks run in every project of yours. Its **Update**
 and **Add…** work as the **Packages** tab's, **New playbook** starts a
 global playbook, and ✎ on a role chooses its player everywhere. The
@@ -184,10 +186,7 @@ then sign in there. `spex login --registry <url>` signs in at that
 address without changing the project's registry. `search` and `add` use
 the file's choice. `publish --registry <url>` can select a different
 destination for one invocation.
-`spex whoami` reports only that registry account.
-`spex login --space <url>` signs in to a Space instead, and
-`spex whoami --space <url>` reports that Space account. The two sign-ins
-are separate, and signing out of one keeps the other. See the
+`spex whoami` reports that account. See the
 [CLI guide](https://www.npmjs.com/package/@sublang/spex) for commands, sign-in and exit
 codes.
 
@@ -229,11 +228,11 @@ For another registry, check its account page and
 publishing rules.
 
 Older locks keep their exact source, version and checksums. Installing
-one may require a separate registry sign-in at its recorded source; a
-Space sign-in cannot supply it. To keep using a different registry for
-new resolution or publication, select it explicitly in `registry`.
-For a one-time CLI publication, use `spex publish --registry <url>`.
-Changing the project registry preserves existing locked source provenance.
+one may require a separate registry sign-in at its recorded source. To
+keep using a different registry for new resolution or publication,
+select it explicitly in `registry`. For a one-time CLI publication, use
+`spex publish --registry <url>`. Changing the project registry preserves
+existing locked source provenance.
 
 ### Publish a spec or skill package
 
@@ -337,8 +336,15 @@ Spex's own address. Add the folder by hand and list `applets/<id>` under
 `main` in `meta.yaml`; `spex export` does not add applets, and leaves
 them as they are.
 
-## Optionally sync project records
+## Optionally sync your records
 
-Sign in under **Space**. On the local project’s row, choose the Space where you want to sync its records. Spex uses your personal account there.
+Create an empty private repository at GitHub, Gitee, CNB or a server of
+your own, open **Records** and connect it by its address. Your settings
+sync at once, and each project once you choose its **Sync…**. Everyone
+with access to the repository can read every conversation in it.
 
-On another computer, sign in to the same Space, select the project, and open it with its working folder. The folder holds your code. The Space supplies your project’s records. See [storage and sync](storage.md).
+On another computer, connect the same repository and open a project from
+it with its working folder. Conversations made elsewhere can be read
+there and continue only on the computer that made them.
+[Keep your records in a Git repository](records.md) covers signing Git
+in, what syncs and when, size limits and moving from the Space.

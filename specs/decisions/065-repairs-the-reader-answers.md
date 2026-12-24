@@ -30,12 +30,12 @@ Asking him to type a path the app could verify is work the app should have done.
 
 ### A folder repaired in place
 
-- Amends [DR-057](057-space-surface.md): Space repairs a project's folder in place, pointing a project whose records are on this computer at its folder here, never creating an identity and never editing one.
+- Amends [DR-057](057-space-surface.md): the Records surface repairs a project's folder in place, pointing a project whose records are on this computer at its folder here, never creating an identity and never editing one.
 - The repair preserves the project's identity, so its synced sessions, queue and history resolve to the project the records carry rather than to a new one.
 - Every diagnostic a folder would repair folds into one task per project's records, and the task that resolves a project resolves every session recorded under it; a fault no folder repairs is not folded.
 - A pairing is never silent: it is shown in the repair and can be changed before it is saved.
 - Amends [DR-011](011-project-workspace.md): the palette remains where projects are browsed, chosen and created, and a repair also pairs the project it names with the folder it has checked.
-- Resolving a repair leaves the reader in Space with the outcome shown in place, holding its place until his own re-read; opening the repaired project is offered, never performed ([DR-009](009-at-hand-interaction.md)).
+- Resolving a repair leaves the reader in Records with the outcome shown in place, holding its place until his own re-read; opening the repaired project is offered, never performed ([DR-009](009-at-hand-interaction.md)).
 - An outcome reports what was saved: a folder saved while some older conversation still cannot be opened keeps that conversation's own report.
 
 ### An answer, not a form

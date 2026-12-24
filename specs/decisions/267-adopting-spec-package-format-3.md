@@ -28,7 +28,7 @@ The refusal is written for the terminal, and outside Playbooks a refused home lo
   Other project files stay under the project’s control, with the library’s explanation and CLI guidance in Packages [[playbook-library-92](../packages/playbook-library.md#playbook-library-92)].
 - If a locked release is left out of an install, the IDE reports the failed install by release and keeps the other packages available [[environments-60](../packages/environments.md#environments-60)].
 - Refused lookup in either environment blocks the session even if the other environment has a runnable playbook [[environments-9](../packages/environments.md#environments-9)].
-  Registry selection therefore keeps a current lock current without moving any package pin [[core-service-143](../packages/core-service.md#core-service-143)], as Space placement does [[space-117](../packages/space.md#space-117)].
+  Registry selection therefore keeps a current lock current without moving any package pin [[core-service-143](../packages/core-service.md#core-service-143)].
 
 ## Consequences
 

@@ -58,7 +58,7 @@ afterEach(() => {
   activateLanguage("en");
 });
 
-describe("RECORDS: connecting a records repository", () => {
+describe("RECORDS: connecting a records repository (space-163)", () => {
   test("not connected, the surface says what connecting does, what to create and who can read it, and names no host", async () => {
     await renderRecords(notConnected(), { open: false });
     const card = screen.getByTestId("records-not-connected");
@@ -135,7 +135,7 @@ describe("RECORDS: connecting a records repository", () => {
   });
 });
 
-describe("RECORDS: the connected repository", () => {
+describe("RECORDS: the connected repository (space-163)", () => {
   test("it reads its address and who can read it; Refresh reads it again and its failure stands with its command", async () => {
     await renderRecords(base(), { open: false });
     const card = screen.getByTestId("records-connected");
@@ -218,7 +218,7 @@ describe("RECORDS: the connected repository", () => {
   });
 });
 
-describe("RECORDS: a project's first sync", () => {
+describe("RECORDS: a project's first sync (space-163)", () => {
   const elsewhere = [{ branch: "project/academy", name: "academy" }, { branch: "project/infra", name: "infra" }];
 
   test("Sync… shows the branch to use, the reader's to change, and starts with it", async () => {
@@ -297,7 +297,7 @@ describe("RECORDS: a project's first sync", () => {
   });
 });
 
-describe("RECORDS: projects not on this computer", () => {
+describe("RECORDS: projects not on this computer (space-163)", () => {
   const state = () => base({ elsewhere: [{ branch: "project/infra", name: "infra" }] });
   const row = () => screen.getByTestId("records-elsewhere-project/infra");
 

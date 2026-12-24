@@ -14,7 +14,7 @@ Its core owns live operations, session integration and the playbooks a new home 
 
 #### environments-32
 
-When the core reads a request by path in the global environment — before writing it [[environments-15](#environments-15)], at each resolution [[6]] and at each install [[7]] — it shall accept only a folder below its clone's root that lies outside Spex's own paths, is reached through no link, lies in no Git repository of its own, and holds nothing the clone's sync drops or refuses, refusing any other with the path and its reason, so the folder syncs with the clone ([DR-125](../decisions/125-your-own-groups-path-sources-live-in-its-clone.md), [DR-128](../decisions/128-a-spex-repository-placed-at-several-instances.md)):
+When the core reads a request by path in the global environment — before writing it [[environments-15](#environments-15)], at each resolution [[6]] and at each install [[7]] — it shall accept only a folder below its clone's root that lies outside Spex's own paths, is reached through no link, lies in no Git repository of its own, and holds nothing the clone's sync drops or refuses, refusing any other with the path and its reason, so the folder syncs with the clone ([DR-125](../decisions/125-your-own-groups-path-sources-live-in-its-clone.md)):
 
 | Refused | Reason |
 | --- | --- |
@@ -35,7 +35,7 @@ When the core reads a request by path in the global environment — before writi
 
 While a project's `spex.yaml` holds an empty `packages` mapping and its `spex.lock` is absent or holds one too, when the core comes to read that pair with one of the two in format 1 and neither in a later format than 2, the core shall first bring both to format 2 together under the versions read ([DR-267](../decisions/267-adopting-spec-package-format-3.md)):
 
-- the core comes to read it at its start, before it admits clients, when the working folder holding it is paired [[storage-6](storage.md#storage-6)], when a client reads the project's environment [[environments-14](#environments-14)], when a chosen Space placement [[space-97](space.md#space-97)] or registry [[core-service-143](core-service.md#core-service-143)] is written into it and when a session reads the project's configuration [[environments-9](#environments-9)];
+- the core comes to read it at its start, before it admits clients, when the working folder holding it is paired [[storage-6](storage.md#storage-6)], when a client reads the project's environment [[environments-14](#environments-14)], when a chosen registry [[core-service-143](core-service.md#core-service-143)] is written into it and when a session reads the project's configuration [[environments-9](#environments-9)];
 - in `spex.yaml` only the format's value changes, and `spex.lock` becomes the empty lock those requests resolve to;
 - an environment that requests or locks a package, a file that does not parse and a file that is a link stay as written, refused as such inputs are [[environments-60](#environments-60)].
 
@@ -65,7 +65,6 @@ When the core starts or pairs a folder, starts a session, places an environment 
 - for compatible inputs, `environment.resolve`, an absent lock and the replacement of a global request at start [[environments-102](#environments-102)] invoke the resolver [[6]]; `environment.install`, a resolve or a global sync that changed the lock, and a use that reads a different lock invoke the installer [[7]];
 - a locked release the installer leaves out [[7]] is reported as an install failure [[environments-14](#environments-14)], naming the package with its locked version where the registry does not hold it, with the other packages installed and configuration reloaded from the resulting tree;
 - each app install and each use that hands the launcher playbook module locations prepares the locked artifacts, including path sources and already installed packages, on the app's engine [[environments-9](#environments-9)]; the former clone-level `packages/` and `skills/` are removed after the installed tree stands;
-- a clone's move starts one operation at the new address, which resolves the environment where it has no lock, installs what its lock names and is missing [[7]] and places its entries again [[10]], since the move can end an earlier operation between installing and placing; it reports its outcome there, and neither the move nor the command behind it waits for it ([DR-271](../decisions/271-playbooks-come-from-the-registry.md));
 - the state records an operation's success, stale report or failure only while its input manifest and lock still hold the bytes it read or wrote; a newer operation keeps its outcome, and an overtaken caller receives a conflict identifying the changed input;
 - the Playbooks tab lists both project and global placements with their origins [[playbook-library-1](playbook-library.md#playbook-library-1)].
 
@@ -103,9 +102,8 @@ When an authoring session [[storage-23](storage.md#storage-23)] writes a spec pa
 While the global environment holds neither `spex.yaml` nor `spex.lock`, when the core starts, it shall write a format 2 `spex.yaml` there that requests the default playbooks `sublang/branch`, `sublang/code`, `sublang/decide`, `sublang/dev`, `sublang/inspect`, `sublang/pr` and `sublang/review`, each at `^1.0.0`, from the public registry [[14]] ([DR-176](../decisions/176-global-playbooks-and-a-placed-playbook-runs.md), [DR-271](../decisions/271-playbooks-come-from-the-registry.md)):
 
 - It writes no lock, so the packages resolve and install as any others do [[environments-60](#environments-60)].
-- `space` names the Space of the global records remote where present [[11]].
 - An environment holding either file gains these requests only in place of one for `sublang/playbooks` [[environments-99](#environments-99)] [[environments-102](#environments-102)], so a removal stands, and pairing a project adds none [[storage-6](storage.md#storage-6)].
-- A pick recording a local-only clone's first placement at an instance [[storage-35](storage.md#storage-35)] writes `space` naming that instance without changing its registry selection or locked package provenance ([DR-216](../decisions/216-registry-and-space-accounts-stay-apart.md)).
+- It names no `space`; a `space` an earlier Spex wrote in any environment is ignored and stays as written ([DR-275](../decisions/275-records-in-the-readers-git-repository.md)).
 
 #### environments-99
 
@@ -143,14 +141,14 @@ While an environment has no lock or lacks files its current lock names, and its 
 When a client sends `environment.get` for a spex repository, the core shall report the environment from the package manager’s current inspection [[17]] of its inputs and installed files ([DR-104](../decisions/104-spec-package-format-and-client-environments.md), [DR-111](../decisions/111-the-core-coordinates-as-git-does.md)):
 
 - For incompatible inputs [[environments-60](#environments-60)] or an unreadable file, infer no installation or placement from the old tree and report the library’s refusal [[28]] with `spex.yaml` taking precedence over `spex.lock`; while the global reset is available [[playbook-library-129](playbook-library.md#playbook-library-129)], say so and report the reset explanation instead of the refusal [[environments-9](#environments-9)].
-- Report the Space for collaboration and Git brokerage [[11]] and the independent registry as `{origin, legacy: false}` (defaulting to the public registry without a Space fallback [[14]]), omitting both if the library refuses `spex.yaml`.
+- Report the registry as `{origin, legacy: false}` (defaulting to the public registry [[14]]), omitting it if the library refuses `spex.yaml`.
 - List each request with its source and each resolved package with its version, source, dependents, entries provided by `main` and their placements [[15]].
 - A registry or Git package reads installed only with a matching record of its source, `main` and files and every locked file present [[7]].
 - Report missing path sources and the path root on this device, if any [[11]].
 - For a provided spec report its path under `specs/`, a local edit with any newer version waiting under `.spex/`, a blocking file or missing `specs/`, and the number of links waiting for each package [[18]], and no placement while its copy awaits an install.
 - Report omissions from the last placement for the current root [[10]], including placement without a working folder where this device has none.
 - Name each skill kept out by the reader’s folder with its agent folder [[19]], and each package with a missing entry.
-- Report lock staleness and the latest operation still running, following a moved clone to its new address through completion.
+- Report lock staleness and the latest operation still running.
 - Show the last resolution failure until a later resolution succeeds or, one of the two files having changed since, `spex.lock` answers the current requests, as one another computer resolved does once synced, and the last installation failure until a later installation succeeds, ignoring overtaken operations [[6]] [[7]].
 - Report the last publication failure apart from both, until a later publication or installation succeeds [[environments-10](#environments-10)].
 - For each resolution or installation failure, identify registry packages refused as not found, unauthenticated or forbidden [[20]].
@@ -161,12 +159,12 @@ When a client sends `environment.get` for a spex repository, the core shall repo
 
 #### environments-29
 
-The core shall present generated environment source labels, conflict requirements and operation failures using the instance's naming boundary ([DR-120](../decisions/120-the-instance-is-the-space.md)):
+The core shall present the sources, conflict requirements and operation failures of Git requests without the credentials an address carries ([DR-275](../decisions/275-records-in-the-readers-git-repository.md)):
 
-- a Git request is a display summary, distinct from the command that authors its transport locator; a local path or file URL stays as given, while a network repository reads as the display name of an instance under whose reported Git origin its remote lies — the environment's own where it is one, else the earliest in the home's list —, as the external remote with any embedded HTTP(S) user removed when under none, and as an unnamed remote while the home's default instance or a listed instance lacks a current or saved report of its Git origin [[git-host-5](git-host.md#git-host-5)] ([DR-127](../decisions/127-a-home-signed-in-to-several-instances.md)); the same rule governs a locked package's source detail;
-- generated failures and conflict requirements follow that source rule, including failures returned by an awaited operation and those reported through state; a transport failure for an instance source, or one whose origin is not known, carries no raw transport output;
-- source labels and conflict requirements use the latest known origin without requesting another host read; a recorded failure keeps the safe explanation generated from its operation's source and the origin known when it failed, independent of later request edits;
-- presentation changes no request, lock or installed file, and never substitutes a displayed label for the locator Git fetches [[21]].
+- a Git request reads as a display summary, distinct from the command that authors its address: an `http(s)` URL without its user and password, "the remote" for one that does not parse, and any other form as given; the same rule governs a locked package's source detail;
+- failures and conflict requirements follow that rule, including failures returned by an awaited operation and those reported through state;
+- a recorded failure keeps the explanation made from its operation's source, whatever later edits change in the request;
+- presentation changes no request, lock or installed file, and never replaces the address Git fetches [[21]].
 
 #### environments-15
 
@@ -204,7 +202,7 @@ The core shall expose environments through these commands and one message, each 
 | `environment.remove` | `{ repository, name, wait? }` | `{ accepted: true }`, or terminal reply with `wait: true` [[environments-35](#environments-35)] | `invalid_request`, `not_found`, `conflict`; terminal wait also `aborted` |
 | `environment.resolve` | `{ repository, wait? }` | `{ accepted: true }`, or terminal reply with `wait: true` [[environments-35](#environments-35)] | `not_found`; terminal wait also `invalid_request`, `conflict`, `aborted` |
 | `environment.install` | `{ repository, wait? }` | `{ accepted: true }`, or terminal reply with `wait: true` [[environments-35](#environments-35)] | `not_found`; terminal wait also `invalid_request`, `conflict`, `aborted` |
-| `environment.search` | `{ repository, query }`, searching the registry of `repository`'s environment ([DR-127](../decisions/127-a-home-signed-in-to-several-instances.md)) | `{ packages: [{ name, description, versions }] }` | `invalid_request` (signed out of that registry's instance and the registry refusing), `not_found` |
+| `environment.search` | `{ repository, query }`, searching the registry of `repository`'s environment ([DR-168](../decisions/168-independent-package-registry.md)) | `{ packages: [{ name, description, versions }] }` | `invalid_request` (signed out of that registry and the registry refusing), `not_found` |
 | `environment.publish` | `{ repository, name, publication?: { org, license }, draft?: { id, instance }, expectedChecksum?, dryRun?, wait? }`, `name` naming the local spec package under development and optional publication fields naming its release snapshot, whose folder [[environments-10](#environments-10)] lies inside the environment's path root [[11]] | `{ accepted: true }`, a dry run uploading nothing and adding `preview: { instance: { origin, name }, name, version, license?, checksum, files, orgVerified }`, where `instance` is the server-resolved publication destination; `wait: true` returns its terminal receipt [[environments-35](#environments-35)] | `invalid_request` (no path root on this device; no folder for the name; its manifest naming another spec package; not a release; no `description` or `license`; not signed in for an upload; unauthorized org or unreadable authorization [[23]]), `conflict` (stale authoring instance or reviewed checksum differs from the current snapshot), `not_found`, `aborted` |
 
 - `environment.state { repository, state: EnvironmentState }` is broadcast after every resolve, install, publish, sync-applied lock and pairing's placement [[environments-31](#environments-31)]; a long command without `wait: true` replies `accepted` at once and reports through state ([DR-010](../decisions/010-interface-craft.md) §5).
@@ -259,7 +257,7 @@ When the core integration suite applies package placements to a working folder a
 
 #### environments-33
 
-When an integration suite, through real cores on two scratch homes whose personal global records sync through the stand-in host, requests by path in the global environment a spec package kept in its clone, it shall assert:
+When an integration suite, through real cores on two scratch homes whose global records sync through one records repository, requests by path in the global environment a spec package kept in its clone, it shall assert:
 
 - `environment.request` with a path below the clone's root resolves the folder's manifest, the lock holding the path and no files, and `environment.get` names the clone as the path root and the package installed [[11]] [[6]] [[environments-14](#environments-14)];
 - the package's skill stands in the first home's user `.claude/skills/` and `.agents/skills/`, and an edit to its `SKILL.md` in the clone stands there after `environment.install` [[7]] [[10]]; a dry run of `environment.publish` with the same path previews that folder's release [[environments-17](#environments-17)];
@@ -268,13 +266,13 @@ When an integration suite, through real cores on two scratch homes whose persona
 - the clone's root, a path leading out of it, a path under each first segment Spex keeps, `placements` among them [[environments-32](#environments-32)], a first segment `Sessions`, a folder named `*.tmp`, a folder reached through a link, a folder that is a Git repository of its own, a folder holding a file named `*.tmp`, one holding a `*.tmp` file Git was forced to track, one holding a Git repository of its own and one holding a link under `node_modules/` are each refused naming its reason, `spex.yaml` keeping its bytes [[environments-32](#environments-32)] [[environments-15](#environments-15)]; a folder holding a file Git tracks that this device's excludes match is accepted [[environments-32](#environments-32)];
 - a path requested before its folder exists is accepted, and once the folder stands holding a file named `*.tmp`, `environment.resolve` fails, the state naming the path, the file and its reason, `spex.lock` keeping its bytes [[environments-32](#environments-32)] [[6]];
 - an otherwise valid folder holding a nonignored `node_modules/` that is a Git repository is refused while readable and while unreadable, the unreadable path named by `environment.request`, resolution and install, with the request, lock and previous placements unchanged; ignoring that subtree permits the same folder, while a genuinely absent source retains its missing-folder behavior [[environments-32](#environments-32)] [[environments-15](#environments-15)] [[6]] [[7]];
-- once the second home’s global clone syncs from the host, the folder, `spex.yaml` and `spex.lock` stand there, `environment.get` there names the package installed, and the skill stands in that home's user `.claude/skills/` and `.agents/skills/` with the bytes of the first home's edit [[7]] [[10]].
+- once the second home’s global clone syncs from that repository, the folder, `spex.yaml` and `spex.lock` stand there, `environment.get` there names the package installed, and the skill stands in that home's user `.claude/skills/` and `.agents/skills/` with the bytes of the first home's edit [[7]] [[10]].
 
 #### environments-23
 
 When an integration suite starts real cores on scratch homes against the stand-in registry serving fixture packages, it shall verify how a home gets the default playbooks in this case matrix:
 
-- a fresh home requests the seven default playbooks at `^1.0.0` in the global environment, its `spex.yaml` naming `space` after the own repository's remote where signed in, while a new project's environment requests nothing, and every default playbook launches once installed [[environments-11](#environments-11)] [[environments-60](#environments-60)];
+- a fresh home requests the seven default playbooks at `^1.0.0` in the global environment, its `spex.yaml` naming no `space`, while a new project's environment requests nothing, and every default playbook launches once installed [[environments-11](#environments-11)] [[environments-60](#environments-60)];
 - a removed default playbook and an edited requirement stand across a restart [[environments-11](#environments-11)];
 - with the seven installed and a newer release of one in its range, whose module and the files it imports all differ, `environment.resolve` on the current lock installs that release, and in the same process a new session and a reopened one run it whole, while a turn already running ends on the release it began with [[environments-60](#environments-60)] [[environments-9](#environments-9)];
 - on a fresh home whose registry refuses connections, and on one whose registry accepts them and holds its answers, the core starts and admits clients, its state listing the seven requests with none installed [[environments-60](#environments-60)] [[environments-14](#environments-14)];
@@ -302,31 +300,15 @@ When an integration suite drives the environment commands over the protocol, it 
 - a resolution held at the registry while `spex.yaml` changes, and failing there once released after a later resolution succeeded, records no failure, the later outcome standing; and one finding no solution once released after a later request's resolution failed leaves that later failure standing [[6]];
 - with the registry unavailable, an `environment.resolve` failing beside a current lock and an `environment.install` failing after it stand as two failures, a later installation ending its own alone and a later resolution the first, while a failed resolution of changed requests ends once `spex.lock` is replaced by one answering them, with no operation run [[environments-14](#environments-14)];
 - an environment whose lock and installed files are removed, sent `environment.resolve`, resolves from its current files and installs again [[6]];
-- an operation held while its clone is renamed and the store and environment follow the move reads busy at the new address, and its end is announced there with busy cleared and no failure recorded, nothing written at the old [[environments-14](#environments-14)] [[6]];
-- a clone whose environment has no lock moves while the registry holds its answers without waiting for them, the move starting one operation at the new address, its failure reported there and the packages installed once the registry answers [[environments-60](#environments-60)] [[environments-14](#environments-14)];
-- a project whose environment has no lock moves likewise, once alone and once as a pick writes its `space` [[environments-11](#environments-11)], its skill placed in its working folder in the first and its package installed in the second once the registry answers [[environments-60](#environments-60)];
-- a clone whose environment is installed, one of its skills gone from an agent folder, moves and has that skill placed there again with nothing fetched [[environments-60](#environments-60)];
 - once the core stops, a request and an install awaited by the Add path are refused `aborted` with `spex.yaml` unchanged [[environments-15](#environments-15)];
 - a conflict report reads while `spex.yaml` holds the bytes its resolution read and no longer after the file changes, listing no package as refused [[environments-14](#environments-14)];
 - a path request naming no package takes the name its folder's `meta.yaml` gives, a dry run of it, and of one naming a package, replying the name taken and that version with `spex.yaml` unchanged, and a folder whose `meta.yaml` names none previewing nulls and refused as naming no package [[environments-15](#environments-15)];
 - a request of a private spec package the stand-in registry hides from a signed-out home lists that package as refused while its failure stands, and no longer once it is removed [[environments-14](#environments-14)];
-- with Git sources inside and outside the stand-in instance, replies and broadcasts carry display summaries with an origin unknown, known from the current run, or saved before restart, with no backing storage locator and no embedded HTTP(S) user, and no extra host read for presentation [[environments-29](#environments-29)]; an actual instance-source install fetches the locked commit while the authored request, lock and installed bytes retain their transport and content [[21]] [[environments-29](#environments-29)]; missing revisions, invalid releases, conflicting requirements and refused transports read safely both in state and through an awaited operation [[environments-29](#environments-29)].
+- with a Git source whose address carries a user and password, replies and broadcasts carry its display summary, both before and after the request is edited [[environments-29](#environments-29)]; its install fetches the locked commit while the authored request, lock and installed bytes keep their address and content [[21]] [[environments-29](#environments-29)]; missing revisions, a missing package, conflicting requirements, refused credentials and an unexpected answer read without the user or password both in state and through an awaited operation [[environments-29](#environments-29)].
 
 #### environments-34
 
-When an integration suite, through a real core on a scratch home signed in to two stand-in instances over one stand-in Git backend, each answered by a stand-in registry of its own [[25]], the first the home's default instance, and on a second scratch home signed in only to a third stand-in instance that the first's registry also answers, drives the environments of a project at the second instance and of a local-only project, it shall assert:
-
-- the second's project, its `spex.yaml` naming the second as `space`, resolves at the second's registry with the second's token, its lock recording the second's origin, and installs from it, the local-only project resolves at the first's, and a `space` or `registry` that is no canonical service origin is refused naming it [[6]] [[20]] [[11]] [[26]] [[7]];
-- a lock recording the first's origin for a release the second's registry also holds at that version and checksum, resolved again in the second's project, keeps the first's origin [[6]];
-- a new project paired at the second instance has `space` naming the second in its `spex.yaml`, requesting nothing, and a local-only project requesting a registry package, picked there, has `space` naming the second and its locked package's origin unchanged; one paired at the first, the default, or such a local-only project picked there, has `space` naming the first, and a local-only project has none [[environments-11](#environments-11)] [[11]] [[26]];
-- the second's project installs a public release its lock records at the first's origin, which the second's registry lacks, from the first's [[7]]; and on the second home, a local-only project whose lock records a private release at the first's origin installs it through the third instance with its token, the first's registry refusing it without one, and with the third signed out fails naming the spec package [[7]] [[20]];
-- `environment.search` for the second's project lists the second's registry's spec packages and not the first's [[environments-17](#environments-17)];
-- a Git source at the shared Git backend's origin, requested in the second's project, is fetched with the credential the second instance brokers, and its source reads as the second's display name [[21]] [[environments-29](#environments-29)];
-- the orgs asked of the second's registry are read with the second's token [[24]];
-- a publish from the second's project lands at the second's registry and one from the local-only project at the first's, and once the second is signed out, a publish from its project is refused as not signed in there [[environments-10](#environments-10)] [[environments-17](#environments-17)];
-- with the first's registry answering `token_revoked` to the first's tokens, a resolution in the local-only project signs the first instance alone out, the second staying signed in and its project's resolution and install succeeding [[20]];
-- with the first signed out and the global records repository following the second by its remote, a start finding the global environment's `spex.yaml` and `spex.lock` gone requests the default playbooks again at the public registry, `space` naming the second [[environments-11](#environments-11)];
-- the first then forgotten, the global environment, whose own repository was created at the first and now syncs with the second, resolves at the second's registry, its lock recording the second's origin, and a publish from it lands there [[6]] [[environments-10](#environments-10)].
+When an integration suite, through a real core on a scratch home signed in to two stand-in registries, asks for the authoring defaults of a project whose environment names the one and of a project whose environment names the other, it shall assert that each project's registry alone is asked for its orgs, once and with that registry's token, and that the org suggested is the one it lists [[24]] [[environments-17](#environments-17)].
 
 #### environments-66
 
@@ -356,7 +338,7 @@ When a real core previews and publishes a local package against a stand-in regis
 
 #### environments-51
 
-When a real core's environment migration moves a project's environment into its working folder and rewrites the project and global manifests and locks on POSIX, the integration suite shall assert that each rewritten `spex.yaml` and `spex.lock` keeps the mode a reader set, `0664` or `0600`, and each moved file is new at `0644` [[environments-60](#environments-60)] [[27]].
+When a real core's environment migration moves a project's environment into its working folder on POSIX, the integration suite shall assert that each `spex.yaml` and `spex.lock` it leaves in place keeps the mode a reader set, `0664` or `0600`, and each moved file is new at `0644` [[environments-60](#environments-60)] [[27]].
 
 ## References
 
@@ -377,8 +359,6 @@ When a real core's environment migration moves a project's environment into its 
 [22]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-65 "Spex environments-65"
 [23]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-47 "Spex environments-47"
 [24]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-27 "Spex environments-27"
-[25]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-18 "Spex environments-18"
-[26]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-3 "Spex environments-3"
 [27]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-49 "Spex environments-49"
 [28]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-80 "Spex environments-80"
 [29]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-84 "Spex environments-84"

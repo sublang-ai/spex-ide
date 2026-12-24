@@ -21,11 +21,11 @@ Some panels contain a pending change or a duty that closing the view must not si
 ### One attached presentation
 
 - Extends [DR-010](010-interface-craft.md)'s visual and keyboard rules to temporary panels and their dismissal.
-- A panel opened from a row stands as one quiet attached expansion of that row, with a thin interaction-colour left rule, compact spacing, normal 14-pixel text, medium-weight titles and 12-pixel secondary text; it names its affected project, with the Space where that informs the action.
+- A panel opened from a row stands as one quiet attached expansion of that row, with a thin interaction-colour left rule, compact spacing, normal 14-pixel text, medium-weight titles and 12-pixel secondary text; it names its affected project.
   No independent raised card or coloured warning slab encloses these tasks; a final destructive action remains red.
 - Activating an already-open task brings its existing panel or editor into focus without collapsing it, clearing a draft, changing a destination or repeating a read; opening again after closing starts the ordinary fresh read or editor.
   Menus and explicitly indicated disclosures remain toggles, and committing controls perform their named actions.
-- A trailing ellipsis marks a command requiring information to define its action, following the information-required convention [[1]], as "Sync to a Space…" and "Locate folder…" require a destination or a folder; a command that only opens a view or confirms an already-named action takes none, nor does a final action label.
+- A trailing ellipsis marks a command requiring information to define its action, following the information-required convention [[1]], as "Sync…" and "Locate folder…" require a branch or a folder; a command that only opens a view or confirms an already-named action takes none, nor does a final action label.
   Progress labels such as Syncing… and the More menu's ellipsis icon retain their separate meanings.
 
 ### A visible way out
@@ -34,9 +34,9 @@ Some panels contain a pending change or a duty that closing the view must not si
   Controls retain the surrounding typography, spacing, theme and button styles.
 - Escape dismisses the nearest eligible panel; an open menu, model list or nested editor handles its own Escape first.
   Dismissal returns focus to the actual opener, or to an appropriate surviving control if the opener no longer exists.
-- The project palette, the Space records panel, first-destination panel and review, authoring browser setup, the package-add form, the adapter-wide model editor, the approval inbox and the pinned graph selection card expose this explicit way out.
+- The project palette, the records panel, a first sync's form and the review, authoring browser setup, the package-add form, the adapter-wide model editor, the approval inbox and the pinned graph selection card expose this explicit way out.
   Ordinary local chevron disclosures, native details, menus, listboxes and passive hover previews keep their established behavior.
-- A pending repair, notice, destination, package-add or model mutation prevents duplicate submission and local dismissal or replacement until its response, its progress visible.
+- A pending repair, notice, first-sync, package-add or model mutation prevents duplicate submission and local dismissal or replacement until its response, its progress visible.
   Browser preparation remains cancellable: closing its setup view cancels the work it owns, as its existing preparation contract requires.
   Closing records does not stop synchronization.
 - Amends [DR-194](194-saved-work-is-a-choice-not-setup-debt.md): closing a diagnostic review preserves its warning and unresolved count, and a newly appearing blocker opens review again.

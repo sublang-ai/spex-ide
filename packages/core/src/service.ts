@@ -1382,7 +1382,7 @@ export class CoreService {
    * reads there — for a step that removes them, across its every try,
    * until the function returned takes up again what still stands: on
    * Windows each one holds its clone where it lies (projects-10,
-   * media-22). */
+   * media-20). */
   private letGoOfClones(keys: readonly string[]): () => void {
     const watches = this.watches.release(keys);
     const media = this.media.releaseRepositories(keys);

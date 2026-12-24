@@ -86,6 +86,9 @@ test("space-37: a working folder added pairs with a spex repository on this comp
   assert.deepEqual(JSON.parse(readFileSync(join(clone, "project.json"), "utf8")), { format: 1, name: basename(home.projectDir), remote: null });
   assert.match(readFileSync(join(clone, ".gitignore"), "utf8"), /# BEGIN Spex managed storage rules/);
   assert.equal(git(clone, "log", "-1", "--format=%cn <%ce>"), `Spex <spex@${hostname()}>`);
+  // Committed here is not shared: no records repository holds it (space-23).
+  const mark = async (path: string) => (await home.client.expectOk("records.tree", { repository: key })).entries.find((entry) => entry.path === path)?.sync;
+  assert.deepEqual([await mark("project.json"), await mark(".gitignore")], ["pending", "pending"]);
   // A turn, provider hints and a viewed marker: the sync commits the
   // session and nothing that stays on this device (space-12).
   const sessionId = await runTurn(home, key, "First work");
@@ -95,6 +98,7 @@ test("space-37: a working folder added pairs with a spex repository on this comp
   await connect(home, bareRepo());
   const done = await firstSync(home, key);
   assert.equal(done.sync.phase, "done", JSON.stringify(done.sync));
+  assert.deepEqual([await mark("project.json"), await mark("sessions"), await mark(".gitignore")], ["shared", "shared", "shared"], "what the first sync sent reads shared");
   assert.equal(done.code, null, "records sync succeeds while the project's code remote remains unconfigured");
   assert.ok((await home.client.expectOk("session.list", {})).some((session) => session.id === sessionId), "saved sessions remain listed with no code remote");
   assert.ok((await home.client.expectOk("history.get", { sessionId })).records.length > 0, "saved session history remains readable with no code remote");
@@ -107,7 +111,7 @@ test("space-37: a working folder added pairs with a spex repository on this comp
   assert.equal(git(clone, "log", "-1", "--format=%cn <%ce>"), `Spex <spex@${hostname()}>`);
 });
 
-test("space-37: connecting names one records repository, its address kept once, and refuses malformed, credentialed and unprotected ones", async (t) => {
+test("space-37, space-156: connecting names one records repository, its address kept once, and refuses malformed, credentialed and unprotected ones", async (t) => {
   const home = await startHome("connect");
   t.after(() => home.stop());
   const { key, clone } = await addFolder(home, home.projectDir);
@@ -126,7 +130,7 @@ test("space-37: connecting names one records repository, its address kept once, 
   assert.deepEqual([state.repository?.url, state.repository?.check.phase, typeof state.repository?.checkedAt], [bare, "idle", "number"]);
   assert.equal(repositoryOf(state, key).branch, null, "the project stays on this computer");
   await home.client.expectError("records.sync", { repository: key }, "invalid_request");
-  for (const [url, pattern] of [["  ", /malformed/], ["git@example.com:a b.git", /malformed/], ["--upload-pack=x@example.com:x.git", /malformed/], ["https://user:secret@example.com/x.git", /credential/], ["http://example.com/x.git", /^http:\/\/ sends your records unprotected/]] as const) {
+  for (const [url, pattern] of [["  ", /malformed/], ["git@example.com:a b.git", /malformed/], ["--upload-pack=x@example.com:x.git", /malformed/], ["records.git", /^The address is malformed: use https:\/\/, ssh:\/\/, git@host:path or an absolute local path$/], ["https://user:secret@example.com/x.git", /credential/], ["http://example.com/x.git", /^http:\/\/ sends your records unprotected/]] as const) {
     await home.client.expectError("records.connect", { url }, "invalid_request", pattern);
     assert.deepEqual(named(global), [`remote.records.url=${bare}`], `unchanged after ${JSON.stringify(url)}`);
   }
@@ -158,7 +162,7 @@ test("space-37: connecting names one records repository, its address kept once, 
   assert.equal((await home.client.sync(key)).sync.phase, "done");
 });
 
-test("space-5: connecting asks before a repository of other content and before uploading projects to another one, which starts each from nothing held", async (t) => {
+test("space-5, space-156: connecting asks before a repository of other content and before uploading projects to another one, which starts each from nothing held", async (t) => {
   const home = await startHome("connect-confirm");
   t.after(() => home.stop());
   const { key, clone } = await addFolder(home, home.projectDir);
@@ -232,7 +236,7 @@ test("space-37, space-22, storage-5: a project's first sync pushes its branch an
   release();
 });
 
-test("space-37: a project's branch is named once by the reader, is one project's alone, and follows its name's letters and digits", async (t) => {
+test("space-157: a project's branch is named once by the reader, is one project's alone, and follows its name's letters and digits", async (t) => {
   const home = await startHome("branches", { project: false });
   t.after(() => home.stop());
   const bare = bareRepo();
@@ -252,7 +256,7 @@ test("space-37: a project's branch is named once by the reader, is one project's
   await home.client.expectError("records.sync", { repository: second.key, branch: { name: "project/ünïcode-项目-no-7", existing: true } }, "invalid_request", /No\.7|no-7/i);
 });
 
-test("space-37: a branch deleted at the records repository is never made again quietly: the reader stops syncing or pushes it again", async (t) => {
+test("space-157: a branch deleted at the records repository is never made again quietly: the reader stops syncing or pushes it again", async (t) => {
   const home = await startHome("removed");
   t.after(() => home.stop());
   const { key, clone } = await addFolder(home, home.projectDir);
