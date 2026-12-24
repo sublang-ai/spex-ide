@@ -483,6 +483,10 @@ try {
       SPEX_HOME: serverHome,
       ...xdg,
       npm_config_registry: "http://127.0.0.1:9/",
+      // npm runs a script under sh, and a Linux sh that is dash dies of
+      // the group's SIGTERM itself, hiding the server's own exit code;
+      // bash execs the command in its place, as sh does on macOS.
+      ...(process.platform === "linux" ? { npm_config_script_shell: "bash" } : {}),
     }),
   });
   const url = await waitFor(
