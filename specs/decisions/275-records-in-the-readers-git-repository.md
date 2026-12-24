@@ -6,6 +6,7 @@
 ## Status
 
 Accepted (2026-12-24).
+Amends [DR-008](008-native-shell-bridge.md), [DR-057](057-space-surface.md), [DR-064](064-honest-remote-failure.md), [DR-103](103-the-home-and-its-groups.md), [DR-125](125-your-own-groups-path-sources-live-in-its-clone.md), [DR-135](135-a-welcome-page-before-the-first-project.md), [DR-168](168-independent-package-registry.md), [DR-172](172-surfaces-a-fresh-user-reads.md), [DR-188](188-registry-sign-in-opens-the-browser.md), [DR-194](194-saved-work-is-a-choice-not-setup-debt.md), [DR-195](195-read-saved-conversations-before-locating-files.md), [DR-209](209-a-project-row-with-one-menu.md), [DR-213](213-public-github-code-opens-over-https.md), [DR-214](214-project-navigation-and-contextual-recovery.md), [DR-225](225-bounded-surfaces-and-attached-records.md), [DR-226](226-project-names-align-with-their-actions.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-271](271-playbooks-come-from-the-registry.md).
 
 ## Context
 
@@ -33,6 +34,7 @@ The Space, its accounts, its instances and its placements leave the IDE.
 - The computer's own Git credentials reach the repository, and Spex stores none.
 - The IDE refuses plain HTTP, an address holding a credential, a registered project's code repository and a repository anyone can read without signing in.
   A failed anonymous read is never reported as proof that a repository is private.
+- A commit Spex makes carries the reader's own Git identity, or a neutral one where Git has none. An intent carries no author; one an earlier Spex recorded stays as captured.
 - It asks before using a repository that holds someone else's branches, and says that everyone with access to the repository can read every conversation.
 
 ### Records elsewhere, work here
@@ -46,6 +48,8 @@ The Space, its accounts, its instances and its placements leave the IDE.
 - Afterwards the IDE syncs quietly at start and after a turn settles.
   A quiet sync applies no deletion, makes no choice and repeats no failure; it leaves a mark for the reader.
 - A branch the host no longer holds is not created again unless the reader asks.
+- Records started separately on two computers are combined only when the reader asks; a computer holding nothing of the reader's takes the repository's records without a question.
+- A file reads as shared only where the project's branch, as last read, holds it as it is here.
 - A unit holding a file over 50 MB stays on this computer and is listed, since one such commit would block every later push at a host with that limit.
 
 ### Considered and declined

@@ -6,8 +6,8 @@
 ## Status
 
 Accepted (2026-10-29).
-Amends [DR-104](104-spec-package-format-and-client-environments.md), [DR-113](113-a-projects-environment-lives-in-its-working-folder.md), [DR-124](124-skills-reach-every-agent.md), [DR-127](127-a-home-signed-in-to-several-instances.md), [DR-130](130-playbook-17-11-0-cligent-0-36-0-slc-0-19-0-adoption.md), [DR-151](151-publish-local-spec-packages.md), [DR-161](161-an-applet-is-a-page-the-ide-serves.md).
-Amended by [DR-168](168-independent-package-registry.md), [DR-170](170-space-is-written-at-every-pairing.md), [DR-172](172-surfaces-a-fresh-user-reads.md), [DR-174](174-what-a-package-provides-is-placed.md), [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-251](251-installs-copy-from-the-store.md), [DR-255](255-two-repositories-spex-and-spex-ide.md), [DR-271](271-playbooks-come-from-the-registry.md).
+Amends [DR-104](104-spec-package-format-and-client-environments.md), [DR-113](113-a-projects-environment-lives-in-its-working-folder.md), [DR-124](124-skills-reach-every-agent.md), [DR-130](130-playbook-17-11-0-cligent-0-36-0-slc-0-19-0-adoption.md), [DR-151](151-publish-local-spec-packages.md), [DR-161](161-an-applet-is-a-page-the-ide-serves.md).
+Amended by [DR-168](168-independent-package-registry.md), [DR-172](172-surfaces-a-fresh-user-reads.md), [DR-174](174-what-a-package-provides-is-placed.md), [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-251](251-installs-copy-from-the-store.md), [DR-255](255-two-repositories-spex-and-spex-ide.md), [DR-271](271-playbooks-come-from-the-registry.md).
 
 ## Context
 
@@ -17,7 +17,7 @@ So `spex package add` and `spex package publish` needed the IDE open, a project 
 A project's environment had moved to its working folder (DR-113, proposed), but its installed files still lay under the project's records clone in the home, found through the pairing the IDE records, so the environment was not usable without that registration.
 The folder a package is developed in was keyed by its name alone, `spex-packages/<name>/`, although a package is named `<org>/<pkg>` everywhere else.
 The owner's direction is the one npm and cargo follow: the command line is the package manager, complete on its own, and the app uses the same code; a dependency is named with `add` and the manifest is materialized with `install`; commands are top-level verbs; the folder a package is made in is the folder it is published from.
-What the core needs for packages — files, versions, an HTTP client, a sign-in — fits a library; what needs a running core is sessions and the Space sync, which packages do not touch.
+What the core needs for packages — files, versions, an HTTP client, a sign-in — fits a library; what needs a running core is sessions and the records sync, which packages do not touch.
 Cligent, which publishes the agents' skill folders, carries the agent SDKs as peer dependencies, so a command line that depended on it would pull every agent SDK into a fresh `npx`.
 The app's engine, which installed playbook artifacts link to, is the app's alone.
 

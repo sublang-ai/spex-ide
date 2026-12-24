@@ -5,9 +5,9 @@
 
 ## Status
 
-Accepted (2026-10-22).
+Accepted (2026-10-22); revised (2026-12-24).
 Amends [DR-010](010-interface-craft.md), [DR-141](141-project-start-explains-the-task-and-slash-discovery.md).
-Amended by [DR-136](136-the-first-project-picker-leads-with-a-folder.md), [DR-137](137-specs-first-welcome-and-distinct-project-paths.md), [DR-172](172-surfaces-a-fresh-user-reads.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md).
+Amended by [DR-136](136-the-first-project-picker-leads-with-a-folder.md), [DR-137](137-specs-first-welcome-and-distinct-project-paths.md), [DR-172](172-surfaces-a-fresh-user-reads.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-275](275-records-in-the-readers-git-repository.md).
 
 ## Context
 
@@ -20,7 +20,7 @@ Amended by [DR-136](136-the-first-project-picker-leads-with-a-folder.md), [DR-13
 
 - Amends [DR-141](141-project-start-explains-the-task-and-slash-discovery.md) and [DR-010](010-interface-craft.md) only while no project is registered.
 - With no registered project, the workspace shows a welcome page explaining Spex's specs-to-delivery workflow ([DR-137](137-specs-first-welcome-and-distinct-project-paths.md), [DR-139](139-quieter-welcome-flow-and-academy-choice.md)).
-- The page offers a primary local-project action, a secondary Academy action naming the specs example it actually creates ([DR-137](137-specs-first-welcome-and-distinct-project-paths.md)), and an action opening Space to sign in or to discover and open personal projects ([DR-172](172-surfaces-a-fresh-user-reads.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md)).
+- The page offers a primary local-project action, a secondary Academy action naming the specs example it actually creates ([DR-137](137-specs-first-welcome-and-distinct-project-paths.md)), and an action opening Records, where a project another computer synced is opened ([DR-172](172-surfaces-a-fresh-user-reads.md), [DR-275](275-records-in-the-readers-git-repository.md)).
 - The local-project action opens the local-project add form ([DR-136](136-the-first-project-picker-leads-with-a-folder.md)), without a duplicate Academy row.
 - The zero-project page hides the Captain persona, composer, agent settings, quick-start commands, and adapter-readiness list; the sidebar retains its compact palette control without a second prominent add button.
 - After registration, the workspace resumes its ordinary Captain home; an unready selected Captain is explained beside its composer and prevents dispatch while preserving the draft, with Settings, re-check, and a switch to another ready agent when one exists.

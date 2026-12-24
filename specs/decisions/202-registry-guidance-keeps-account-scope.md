@@ -11,9 +11,8 @@ Amended by [DR-218](218-write-a-playbook-before-publishing.md), [DR-246](246-rem
 
 ## Context
 
-The owner asked that package and Space accounts be kept apart and their visitor guidance corrected.
-A registry and a Space can share an origin while keeping separate accounts.
-The unscoped `/account/orgs` destination can open the Space account or a package-management handoff, even when the author is already signed in to the registry.
+The owner asked that the registry account's visitor guidance be corrected.
+The unscoped `/account/orgs` destination can open another account at the same origin, or a package-management handoff, even when the author is already signed in to the registry.
 That detour obscures which account grants publishing rights.
 
 ## Decision
@@ -24,5 +23,5 @@ This decision amends [DR-200](200-publishing-names-need-registry-authority.md) i
 
 ## Consequences
 
-An author reaches the relevant account directly even when the origin also provides a Space.
+An author reaches the relevant account directly even when the origin also provides another service.
 Existing integration coverage checks the complete URL in export guidance, publication refusals and the IDE's ordinary external claim link.

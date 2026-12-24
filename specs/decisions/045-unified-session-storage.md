@@ -76,7 +76,7 @@ Amended by [DR-047](047-explicit-session-recovery.md), [DR-057](057-space-surfac
 
 ### Git synchronization
 
-- Each spex repository's records sync on its `spex` branch ([DR-103](103-the-home-and-its-groups.md)); the app syncs with each placement, the core performing every Git operation ([DR-057](057-space-surface.md)), and the command line keeps per-device branches merged to or from shared ancestry.
+- Each spex repository's records sync on its `spex` branch ([DR-103](103-the-home-and-its-groups.md)); the app syncs that branch with its branch of the records repository ([DR-275](275-records-in-the-readers-git-repository.md)), the core performing every Git operation ([DR-057](057-space-surface.md)).
 - The command line stops local writers during commit, checkout and merge; the app replaces a unit only where its pre-write check finds it as Save committed it ([DR-111](111-the-core-coordinates-as-git-does.md)). Both preserve exact file bytes. Reopening tightens session permissions before strict validation and rejects unsafe paths. Execute each session on one device at a time; leases are local.
 - Ignore `local/`, provider hints, lease directories, caches and migration inputs/receipts. Files stored outside the Git repository do not participate.
 - Compare complete session bundles at both pre-merge revisions with their common ancestor; absence means deletion:

@@ -5,14 +5,14 @@
 
 ## Status
 
-Accepted (2026-11-02).
+Accepted (2026-11-02); revised (2026-12-24).
 Amends [DR-065](065-repairs-the-reader-answers.md), [DR-069](069-key-phrases-not-sentences.md), [DR-172](172-surfaces-a-fresh-user-reads.md), [DR-189](189-repairs-explain-the-next-step.md).
-Amended by [DR-195](195-read-saved-conversations-before-locating-files.md), [DR-197](197-dismiss-reminders-without-losing-history.md), [DR-211](211-a-panel-carries-its-own-way-out.md), [DR-214](214-project-navigation-and-contextual-recovery.md), [DR-254](254-sessions-are-a-manifest-and-a-replay-log.md).
+Amended by [DR-195](195-read-saved-conversations-before-locating-files.md), [DR-197](197-dismiss-reminders-without-losing-history.md), [DR-211](211-a-panel-carries-its-own-way-out.md), [DR-214](214-project-navigation-and-contextual-recovery.md), [DR-254](254-sessions-are-a-manifest-and-a-replay-log.md), [DR-275](275-records-in-the-readers-git-repository.md).
 
 ## Context
 
 The owner rejected the repair screen's unexplained names, connection language and ambiguous folder action.
-The previous repair screen made storage diagnostics into mandatory setup work after sign-in.
+The previous repair screen made storage diagnostics into mandatory setup work.
 A personal history container's derived name stood as a project name, a folder's relationship to it was described as a connection, and selecting an existing folder looked like an invitation to create or convert one.
 Personal conversations may have used a general folder: a missing project relationship does not prove that project files were lost.
 Error styling should be reserved for problems that need to interrupt work [[1]], and validation should identify the specific input and how to correct it [[2]].
@@ -22,7 +22,7 @@ Error styling should be reserved for problems that need to interrupt work [[1]],
 - Amends [DR-189](189-repairs-explain-the-next-step.md) in its repair presentation, next steps and issue count; structured causes and preservation remain.
 - Amends [DR-065](065-repairs-the-reader-answers.md) in acknowledgement meaning and presentation: setting a folder task aside postpones optional recovery, without asserting where a project belongs.
 - Amends [DR-172](172-surfaces-a-fresh-user-reads.md) in the repairs' heading, attention styling, naming and actions, and [DR-069](069-key-phrases-not-sentences.md) to make an action's purpose and scope visible before asking for it.
-- Nonblocking recovery is an optional review in Space → Files & history ([DR-214](214-project-navigation-and-contextual-recovery.md)), quiet and initially closed; a blocking problem alone calls for attention and opens the review.
+- Nonblocking recovery is an optional review in Records → Files & history ([DR-214](214-project-navigation-and-contextual-recovery.md)), quiet and initially closed; a blocking problem alone calls for attention and opens the review.
 - The task is to continue recognizable saved conversations: show up to three recent conversation titles, with saved-date or untitled fallbacks, and a project name only when project metadata supplies it.
 - Storage-derived names never identify a recovery task.
 - Previously used folders are labelled as such; their checks and technical failures live in collapsed Technical details, not as errors before the person has made a choice.
@@ -35,7 +35,7 @@ Error styling should be reserved for problems that need to interrupt work [[1]],
 
 ## Consequences
 
-The normal Space page remains usable while optional recovery waits.
+The Records page remains usable while optional recovery waits.
 Folder choice still requires a valid project root and preserves the existing identity, aliases, leases and environment setup.
 The protocol carries recognizable conversation previews and explicit relationships between diagnostics; it derives neither from diagnostic prose.
 English and Chinese follow the same flow, with keyboard, narrow-width and real-browser acceptance coverage.

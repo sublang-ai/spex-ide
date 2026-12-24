@@ -5,27 +5,29 @@
 
 ## Status
 
-Accepted (2026-11-08) under the owner's delegation to resolve Playbooks scrolling, Space width and the distance between a row and its records.
+Accepted (2026-11-08) under the owner's delegation to resolve Playbooks scrolling, the records page's width and the distance between a row and its records; revised (2026-12-24).
 Amends [DR-041](041-chrome-that-fits.md), [DR-172](172-surfaces-a-fresh-user-reads.md), [DR-211](211-a-panel-carries-its-own-way-out.md).
-Amended by [DR-246](246-remove-groups-and-team-servers-from-the-clients.md).
+Amended by [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-275](275-records-in-the-readers-git-repository.md).
 
 ## Context
 
 Playbooks bounded its content and its scrolling to the same narrow box, so scrolling over the surrounding empty space did nothing.
-Space stretched project names and their controls across the available width, and opened records after the entire project list, separating an action from its context.
+The records page stretched project names and their controls across the available width, and opened records after the entire project list, separating an action from its context.
 Bounded responsive content is an established layout pattern [[1]], and expanded rows keep supplementary information beside the item it describes [[2]].
 
 ## Decision
 
-- Extends [DR-041](041-chrome-that-fits.md) with the content and scroll bounds of global Playbooks and Space, [DR-172](172-surfaces-a-fresh-user-reads.md) with records expanded beneath their row, and [DR-211](211-a-panel-carries-its-own-way-out.md)'s attached presentation to those records.
-- Global Playbooks and Space use a centered content column capped at 48rem inside a positioned, height-constrained surface that spans the available width.
+- Extends [DR-041](041-chrome-that-fits.md) with the content and scroll bounds of global Playbooks and Records, [DR-172](172-surfaces-a-fresh-user-reads.md) with records expanded beneath their row, and [DR-211](211-a-panel-carries-its-own-way-out.md)'s attached presentation to those records.
+- Global Playbooks and Records use a centered content column capped at 48rem inside a positioned, height-constrained surface that spans the available width.
   The surface owns vertical scrolling across the content and both side gutters.
-- Space opens one project's Sync and Explore tabs immediately beneath its owning row, before the next row.
+- Records opens one project's Sync and Explore tabs immediately beneath its owning row, before the next row.
   The row and records use the same continuous quiet expansion, left rule, type scale and spacing as every attached panel.
 - The row's name remains a disclosure, with its expanded state and controlled panel exposed to assistive technology [[3]].
   Sync and Explore retain their tabs, contextual trailing Close, nearest Escape, opener focus restoration and pending-mutation guards.
 - Explore stays in the surface flow with a viewing area for its tree and preview of 60vh bounded between 24rem and 36rem.
   Its tree and preview retain their own scrolling and existing 42rem side-by-side threshold, stacking beneath it.
+- Records ends with its lists: it shows no footer naming Spex's storage folder, which offers no action for what stands above it.
+  Records inspection and repair present their own path context.
 
 ## Consequences
 

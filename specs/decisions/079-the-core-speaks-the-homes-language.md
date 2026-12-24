@@ -12,7 +12,7 @@ Amended by [DR-083](083-a-finished-operations-words-keep-their-language.md).
 ## Context
 
 - The owner's rule: text a reader sees in normal operation, and any message that informs or instructs the reader, is translated; an exceptional internal error keeps English.
-- After [DR-078](078-the-interface-speaks-the-readers-language.md), about a hundred and forty messages the core authors still reach a Chinese page in English, across some thirty protocol fields: a refusal's message, a config error, a readiness requirement, a diagnostic's reason, the Space's messages and guidance, a unit's label and detail, a compile step's line and the toolchain's guidance, a draft's diagnostic, an authoring thread's status line, a specs notice.
+- After [DR-078](078-the-interface-speaks-the-readers-language.md), about a hundred and forty messages the core authors still reach a Chinese page in English, across some thirty protocol fields: a refusal's message, a config error, a readiness requirement, a diagnostic's reason, a sync's messages and guidance, a unit's label and detail, a compile step's line and the toolchain's guidance, a draft's diagnostic, an authoring thread's status line, a specs notice.
 - DR-078 left two ways open. Codes the page phrases, the failure catalogue's way ([DR-075](075-a-failure-says-what-and-what-now.md)), would make the protocol carry every fact each of those phrases needs and rewrite every test that pins a message; the core phrasing in the home's language reuses the catalog tooling as it stands, in a package built like the desktop shell.
 - The core already holds the home's choice; for the reader's system it has what its host passes: the desktop shell's OS is the reader's device, while a served page may sit elsewhere.
 - The scaffold CLI still declares Node 20, which reached end of life in April 2026, while the app requires 22.
@@ -20,7 +20,7 @@ Amended by [DR-083](083-a-finished-operations-words-keep-their-language.md).
 ## Decision
 
 - **The core is a speaking package.** Text the core composes for the reader passes through its own catalog beside its source, in the same form as the UI bundle's and the desktop shell's, and the same check gates its build.
-- **What speaks and what stays.** A refusal's message, a config error, a readiness requirement, a diagnostic's reason, the Space's messages and guidance, a unit's label and detail, a compile step's line and the toolchain's guidance, a draft's diagnostic, an authoring thread's status line and a specs notice are the reader's and translate.
+- **What speaks and what stays.** A refusal's message, a config error, a readiness requirement, a diagnostic's reason, a sync's messages and guidance, a unit's label and detail, a compile step's line and the toolchain's guidance, a draft's diagnostic, an authoring thread's status line and a specs notice are the reader's and translate.
   A message that names an internal failure for a developer, text relayed from a runtime, a tool, a file or a library, and a wire text the page matches to phrase itself stay as they are.
 - **The language the core speaks** is the home's choice; with none stored, the reader's system as the embedding shell passes it at start — the desktop shell passes the OS's preferred languages — and the process's own locale where a shell passes none.
   The core changes language the moment the choice is set, and a start reads the stored choice before its store loads ([DR-083](083-a-finished-operations-words-keep-their-language.md)).
@@ -37,6 +37,6 @@ Considered and declined:
 ## Consequences
 
 - The `localization` package names the core a speaking package and states the re-read on change; core-service gains the item and its test; the desktop shell passes the OS's languages to the core it embeds.
-- The page phrases pipeline stage names itself, recognizes a withheld read by its kind rather than its reason's words, and re-reads the config, readiness, the Space and diagnostics when the choice changes.
+- The page phrases pipeline stage names itself, recognizes a withheld read by its kind rather than its reason's words, and re-reads the config, readiness, the records state and diagnostics when the choice changes.
 - A served page whose browser language is Chinese, on a host whose system is not, reads Chinese chrome and English core prose until the reader chooses 简体中文.
 - [DR-040](040-source-only-app-releases.md)'s run-from-source line and the release notes say Node 22.

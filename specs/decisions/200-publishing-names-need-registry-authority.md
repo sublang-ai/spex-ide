@@ -7,7 +7,7 @@
 
 Accepted (2026-11-02).
 Amends [DR-151](151-publish-local-spec-packages.md), [DR-168](168-independent-package-registry.md), [DR-174](174-what-a-package-provides-is-placed.md).
-Amended by [DR-202](202-registry-guidance-keeps-account-scope.md), [DR-216](216-registry-and-space-accounts-stay-apart.md), [DR-218](218-write-a-playbook-before-publishing.md).
+Amended by [DR-202](202-registry-guidance-keeps-account-scope.md), [DR-218](218-write-a-playbook-before-publishing.md).
 
 ## Context
 
@@ -24,7 +24,7 @@ Before offering or confirming publication, verify the selected registry account 
   A typed name grants no publishing authority: the publishing Org field, asked at Publish ([DR-218](218-write-a-playbook-before-publishing.md)), explains unchecked rights and links the selected registry's namespace page ([DR-202](202-registry-guidance-keeps-account-scope.md)) whenever the typed name has no successful authorization result.
   Export always explains that it has not checked publishing rights and names that page.
 
-- Successful namespace answers from the selected registry account alone establish suggested publishing destinations ([DR-216](216-registry-and-space-accounts-stay-apart.md)); personal and organization namespaces use the same client contract.
+- Successful namespace answers from the selected registry account alone establish suggested publishing destinations ([DR-168](168-independent-package-registry.md)); personal and organization namespaces use the same client contract.
   A change of selected registry or account refreshes suggestions and untouched defaults, preserving manual names and ignoring former-account replies.
 
 - A signed-in preview and each actual publication check the package's org against a fresh authorized-namespace answer from the selected registry before uploading.

@@ -23,7 +23,7 @@ Amended by [DR-015](015-reference-content.md), [DR-019](019-inline-agent-configu
 | Dashboard | all projects | attention queue and per-project ledger groups ([DR-035](035-intent-ledger.md)) |
 | Projects (internal `Workspace`) | current project | session tabs + "+", then the tabs Specs, Playbooks, Packages and Overview, then one per installed applet ([DR-038](038-history-is-done-work.md), [DR-161](161-an-applet-is-a-page-the-ide-serves.md), [DR-172](172-surfaces-a-fresh-user-reads.md)) |
 | Playbooks | global | the global playbooks and their authoring |
-| Space | global | sign-in, the person's projects and their records ([DR-057](057-space-surface.md)) |
+| Records | global | the records repository, the person's projects and their records ([DR-057](057-space-surface.md)) |
 | Settings | global | agents, language, config |
 
 - The sidebar carries project identity ([DR-029](029-session-history-home.md)); Dashboard is deliberately the one cross-project surface.
@@ -32,7 +32,7 @@ Amended by [DR-015](015-reference-content.md), [DR-019](019-inline-agent-configu
 ### Project palette (the switcher)
 
 - The sidebar's palette control — or Cmd/Ctrl+P, or Enter in a composer with no project chosen — opens a centered command-palette popover: filter-as-you-type list of the local projects, "Open folder…" (native picker when present), add-by-path, and "Create a project…"; the welcome page's own-project action opens it in a first-project layout ([DR-136](136-the-first-project-picker-leads-with-a-folder.md)).
-- The palette is where projects are browsed, chosen and created; a Space repair also adds the project it names ([DR-065](065-repairs-the-reader-answers.md)), and personal projects at a Space are discovered and opened through Space ([DR-246](246-remove-groups-and-team-servers-from-the-clients.md)).
+- The palette is where projects are browsed, chosen and created; a folder repair also adds the project it names ([DR-065](065-repairs-the-reader-answers.md)), and projects the records repository holds beyond this computer are opened from Records ([DR-275](275-records-in-the-readers-git-repository.md)).
 - Palette rows carry each project's live state: running-session count (emerald dot) and attention (amber/red dot + count), so quiet runs in other projects stay one keystroke away. Each sidebar project row carries the same attention dot in its most severe color.
 - Keyboard contract: the palette owns focus while open; arrows/Enter pick, Escape closes; when opened from a composer, focus returns to that composer with the draft intact and never auto-sends. Cmd/Ctrl+P is preventDefault'ed in browsers.
 
