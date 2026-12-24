@@ -137,10 +137,11 @@ Where a project is registered ([DR-006](../decisions/006-projects-and-forge.md))
 
 When a client's request creates a session, the core service shall let it take up stopped work only from a session this runtime may continue, leaving every file of a session assigned to another runtime [[storage-43](storage.md#storage-43)] as it stands ([DR-275](../decisions/275-records-in-the-readers-git-repository.md)):
 
-- only the newest settled session of the same working directory gives its work to a new one [[1]], so where another runtime made that one, the new session starts empty and an older stopped session of this runtime keeps its work for its own continuation;
-- a sync's writes to the project's sessions [[space-19](space.md#space-19)] and their deletion wait while the session starts, and a start waits for theirs, so an arriving session is another runtime's here before the core lists it;
+- only the newest settled session of the same working directory gives its work to a new one, and none does while a session of the clone cannot be read or that newest one is held elsewhere [[12]], so where another runtime made that one, the new session starts empty and an older stopped session of this runtime keeps its work for its own continuation;
+- a sync's writes to the project's sessions [[space-19](space.md#space-19)] and their deletion wait until the session has started or failed to, and a start waits for theirs, so an arriving session is another runtime's here before the core lists it;
 - meanwhile the other runtime's session reads and lists as before, and a start that fails leaves it so;
-- where the core cannot keep the other runtime's session from the new one, the request is refused and no session is created.
+- permissions of `sessions/` that others may read are tightened and refuse no request; where the core cannot keep the other runtime's session from the new one, the request is refused and no session is created;
+- these cases hold while the core admits a Playbook release that does not ask the host's `mayAdoptFrom` whose work a new session may take up, as 21.0.0 does not.
 
 #### core-service-91
 
@@ -1584,6 +1585,10 @@ Where a CODE run stopped at a failing step in a project's clone, when a client c
 | This runtime's, behind another's newer one | The new session starts empty, and both keep their files byte-identical |
 | Another runtime's, the start failing in construction | No lease stands; where a lease cannot be had, the request is refused and the files are byte-identical |
 | Another runtime's, arriving by a sync during the start | Nothing is written until the start ends; then the session arrives whole and the new one is empty |
+| Another runtime's, held by another program | The new session starts empty; the other's files are byte-identical and that program still holds it |
+| Another runtime's, `sessions/` or its file readable by others | The new session starts empty, the other's files are byte-identical and no lease of it stands |
+| Another runtime's, its lease not released at the first try | The next request's turn comes, and the next try leaves no lease |
+| This runtime's, its deletion requested during the start | Its files stand until the start ends; the new session then holds the work and the deletion succeeds |
 | Another runtime's, just arrived and not yet listed | The new session starts empty and the arrived files are byte-identical |
 
 #### core-service-141
@@ -1603,3 +1608,4 @@ When a protocol integration client connects to the real core, the suite shall as
 [9]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-39 "Spex environments-39"
 [10]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-38 "Spex environments-38"
 [11]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-8 "Spex environments-8"
+[12]: https://github.com/sublang-ai/playbook/blob/v21.0.0/specs/packages/playbook-cli.md#playbook-cli-53 "Playbook 21.0.0 playbook-cli-53: whose stopped work a new session takes up"

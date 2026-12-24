@@ -1420,7 +1420,8 @@ export class Store {
 
   /** Wait until nothing else brings sessions into a clone, takes one out
    * or starts one there, and keep the next waiting until the function
-   * returned is called (DR-275). */
+   * returned is called (DR-275). A start keeps its turn until Playbook
+   * stands or fails, so a sync's writes or a deletion may wait that long. */
   async sessionsTurn(key: string): Promise<() => void> {
     const before = this.sessionsTurns.get(key);
     let end = (): void => {};
@@ -1438,23 +1439,33 @@ export class Store {
    * one. So the lease of the newest is held where another computer made
    * it, and no sync or deletion changes which is the newest meanwhile.
    * One another program holds is kept as well; the next is then held
-   * too, should that one go. Any other refusal of a lease throws.
+   * too, should that one go. Any other refusal of a lease throws. One
+   * that cannot be read is left alone: while one stands, Playbook gives
+   * a new session no work at all, and a damaged one may refuse a lease,
+   * which would refuse every start.
+   * Calling again releases a lease that could not be before.
    * Playbook releases that ask `mayAdoptFrom` need none of this.
    */
   async keepFromTakeover(key: string, cwd: string): Promise<() => Promise<void>> {
     const end = await this.sessionsTurn(key);
     let kept: { sessionId: string; release(): Promise<void> } | undefined;
     const release = async (): Promise<void> => {
-      const lease = kept;
-      kept = undefined;
-      try { await lease?.release(); }
-      catch (error) { console.error(`spex: lease of session ${lease?.sessionId} not released: ${String(error)}`); }
-      if (lease) this.keptSessions.delete(lease.sessionId);
+      try {
+        await kept?.release();
+        if (kept) this.keptSessions.delete(kept.sessionId);
+        kept = undefined;
+      } catch (error) { console.error(`spex: lease of session ${kept?.sessionId} not released: ${String(error)}`); }
       end();
     };
     try {
       const store = this.sessionStore(key);
-      for (const { sessionId, state, cwd: folder } of (await store.listSummaries()).sessions) {
+      // A folder others may read is not listed until tightened, as
+      // Playbook does itself where it opens a session.
+      const { sessions } = await store.listSummaries().catch(async () => {
+        await store.prepare();
+        return store.listSummaries();
+      });
+      for (const { sessionId, state, cwd: folder } of sessions) {
         if (state !== "settled" || folder !== cwd) continue;
         if (this.runsHere(sessionId)) break;
         this.keptSessions.add(sessionId);

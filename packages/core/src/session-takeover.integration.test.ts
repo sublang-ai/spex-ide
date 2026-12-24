@@ -8,7 +8,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cpSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createSessionStore } from "@sublang/playbook/session-store";
 import { createRecordsHarness, projectBranch } from "./testing/records-harness.js";
@@ -152,6 +152,75 @@ test("DR-275: a conversation that fails to start lets go of another computer's",
   assert.deepEqual(filesOf(clone, stopped), before);
 });
 
+for (const { loosened, at, mode } of [
+  { loosened: "a sessions folder others may read", at: () => "", mode: 0o755 },
+  { loosened: "another computer's session others may read", at: (id: string) => `${id}.json`, mode: 0o644 },
+]) {
+  test(`DR-275: ${loosened} refuses no new conversation, and its work stays`, async (t) => {
+    const { home, key, clone, stopped } = await stopOn(t, OTHER);
+    runOn(home, THIS);
+    const before = filesOf(clone, stopped);
+    const again = await start("takeover-loosened", { dataDir: home.dataDir });
+    t.after(() => again.stop());
+    chmodSync(join(clone, "sessions", at(stopped)), mode);
+    const { id } = await again.client.expectOk("session.create", { projectId: key });
+    assert.deepEqual(await stoppedWork(clone, id), []);
+    assert.deepEqual(filesOf(clone, stopped), before);
+    assertNoLease(clone, stopped);
+  });
+}
+
+test("DR-275: a new conversation starts empty beside another computer's that a program holds", async (t) => {
+  const { home, key, clone, stopped } = await stopOn(t, OTHER);
+  runOn(home, THIS);
+  const before = filesOf(clone, stopped);
+  const again = await start("takeover-held", { dataDir: home.dataDir });
+  t.after(() => again.stop());
+  const holder = await createSessionStore({ sessionsDir: join(clone, "sessions") }).acquireManagement(stopped);
+  const { id } = await again.client.expectOk("session.create", { projectId: key });
+  await holder.assertOwner();
+  assert.deepEqual(await stoppedWork(clone, id), []);
+  assert.deepEqual(filesOf(clone, stopped), before);
+  await holder.release();
+  assertNoLease(clone, stopped);
+});
+
+test("DR-275: a lease that could not be released is released at the next try", async (t) => {
+  const { home, key, clone, stopped } = await stopOn(t, OTHER);
+  runOn(home, THIS);
+  const again = await start("takeover-release", { dataDir: home.dataDir });
+  t.after(() => again.stop());
+  const store = again.service["store"];
+  const release = await store.keepFromTakeover(key, home.projectDir);
+  // A folder where Playbook puts the released lease stands in its way.
+  const lock = join(clone, "sessions", `.${stopped}.lock`);
+  const { ownerToken } = JSON.parse(readFileSync(join(lock, "owner.json"), "utf8")) as { ownerToken: string };
+  mkdirSync(`${lock}.retired.${ownerToken}`, { mode: 0o700 });
+  await release();
+  assert.throws(() => assertNoLease(clone, stopped), "the lease still stands");
+  (await store.sessionsTurn(key))();
+  rmSync(`${lock}.retired.${ownerToken}`, { recursive: true });
+  await release();
+  assertNoLease(clone, stopped);
+});
+
+test("DR-275: a deletion waits for the start that takes up the conversation's work", async (t) => {
+  const { home, key, clone, stopped } = await stopOn(t, THIS);
+  const before = filesOf(clone, stopped);
+  let deletion: Promise<{ ok: boolean }> | undefined;
+  const again = await start("takeover-delete", { dataDir: home.dataDir, starting: async () => {
+    if (deletion) return;
+    deletion = again.client.command("session.delete", { sessionId: stopped });
+    await sleep(500);
+    assert.deepEqual(filesOf(clone, stopped), before);
+  } });
+  t.after(() => again.stop());
+  const { id } = await again.client.expectOk("session.create", { projectId: key });
+  assert.equal((await deletion)?.ok, true);
+  assert.deepEqual(await stoppedWork(clone, id), ["code"]);
+  assert.deepEqual(filesOf(clone, stopped), []);
+});
+
 for (const when of ["while a conversation starts", "just before one starts"] as const) {
   test(`DR-275: work a sync brings ${when} stays the other computer's`, async (t) => {
     const { home, key, clone, stopped } = await stopOn(t, OTHER);
@@ -182,7 +251,11 @@ for (const when of ["while a conversation starts", "just before one starts"] as 
       starting = async () => {
         if (sync) return;
         sync = here.client.sync(key);
-        while (!applying) await sleep(10);
+        const deadline = Date.now() + 20_000;
+        while (!applying) {
+          assert.ok(Date.now() < deadline, "the sync did not reach its apply step within 20 seconds");
+          await sleep(10);
+        }
         await sleep(500);
         assert.deepEqual(filesOf(clone, stopped), []);
       };
