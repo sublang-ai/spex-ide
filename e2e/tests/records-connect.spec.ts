@@ -37,7 +37,7 @@ async function refusedWith(page: Page, url: string, message: string | RegExp): P
 test.describe("refusals", () => {
   test.use({ appOptions: { records: "bare", project: true, codeRemote: true } });
 
-  test("DR-275: an unsafe address, a project's code and a repository out of reach are refused in place, nothing connected", async ({ page, app, context }) => {
+  test("space-164: an unsafe address, a project's code and a repository out of reach are refused in place, nothing connected", async ({ page, app, context }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: app.origin });
     await open(page, app);
     await showRecords(page);
@@ -74,7 +74,7 @@ test.describe("refusals", () => {
 test.describe("a public repository", () => {
   test.use({ appOptions: { records: "bare", publicRecords: true } });
 
-  test("DR-275: a repository anyone can read is refused, and nothing is sent to it", async ({ page, app }) => {
+  test("space-164: a repository anyone can read is refused, and nothing is sent to it", async ({ page, app }) => {
     await open(page, app);
     await showRecords(page);
     await refusedWith(page, app.recordsUrl!, "Anyone can read this repository — make it private, then Connect");
@@ -85,7 +85,7 @@ test.describe("a public repository", () => {
 test.describe("what is asked first", () => {
   test.use({ appOptions: { records: "bare", project: true } });
 
-  test("DR-275: another's branches and a change of repository are confirmed first; disconnecting deletes nothing", async ({ page, app }) => {
+  test("space-164: another's branches and a change of repository are confirmed first; disconnecting deletes nothing", async ({ page, app }) => {
     test.setTimeout(120_000);
     const key = app.projectId!;
     const session = await app.core.command("session.create", { projectId: key });
@@ -174,7 +174,7 @@ test.describe("what is asked first", () => {
 test.describe("keyboard", () => {
   test.use({ appOptions: { records: "bare", project: true } });
 
-  test("DR-275: connect, a first sync, its panel and Stop syncing by keyboard alone, the focus never lost", async ({ page, app }) => {
+  test("space-165: connect, a first sync, its panel and Stop syncing by keyboard alone, the focus never lost", async ({ page, app }) => {
     test.setTimeout(90_000);
     const key = app.projectId!;
     const session = await app.core.command("session.create", { projectId: key });

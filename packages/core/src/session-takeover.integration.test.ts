@@ -35,7 +35,7 @@ for (const { whose, skip } of [
   { whose: "this computer's", skip: false as const },
   { whose: "another computer's", skip: asks ? false as const : "the installed Playbook takes over any session: raise its floor to the release whose session host asks mayAdoptFrom" },
 ]) {
-  test(`DR-275: a new conversation meets ${whose} stopped work`, { skip }, async (t) => {
+  test(`space-162: a new conversation meets ${whose} stopped work`, { skip }, async (t) => {
     const first = await start("takeover");
     t.after(() => first.stop());
     git(first.projectDir, "commit", "-q", "--allow-empty", "-m", "baseline");

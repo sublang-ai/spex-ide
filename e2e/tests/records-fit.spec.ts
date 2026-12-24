@@ -289,7 +289,7 @@ for (const locale of ["en-US", "zh-CN"]) {
   test.describe(`fit of what waits for the reader (${locale})`, () => {
     test.use({ locale, appOptions: { records: "bare", project: true } });
 
-    test(`DR-275: every form, question and stop fits the narrowest pane and a wide one (${locale})`, async ({ page, app }, testInfo) => {
+    test(`space-43: every form, question and stop fits the narrowest pane and a wide one (${locale})`, async ({ page, app }, testInfo) => {
       test.setTimeout(180_000);
       const key = app.projectId!;
       const bare = app.recordsUrl!;

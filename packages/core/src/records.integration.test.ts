@@ -111,7 +111,7 @@ test("space-37: a working folder added pairs with a spex repository on this comp
   assert.equal(git(clone, "log", "-1", "--format=%cn <%ce>"), `Spex <spex@${hostname()}>`);
 });
 
-test("space-37: connecting names one records repository, its address kept once, and refuses malformed, credentialed and unprotected ones", async (t) => {
+test("space-37, space-156: connecting names one records repository, its address kept once, and refuses malformed, credentialed and unprotected ones", async (t) => {
   const home = await startHome("connect");
   t.after(() => home.stop());
   const { key, clone } = await addFolder(home, home.projectDir);
@@ -162,7 +162,7 @@ test("space-37: connecting names one records repository, its address kept once, 
   assert.equal((await home.client.sync(key)).sync.phase, "done");
 });
 
-test("space-5: connecting asks before a repository of other content and before uploading projects to another one, which starts each from nothing held", async (t) => {
+test("space-5, space-156: connecting asks before a repository of other content and before uploading projects to another one, which starts each from nothing held", async (t) => {
   const home = await startHome("connect-confirm");
   t.after(() => home.stop());
   const { key, clone } = await addFolder(home, home.projectDir);
@@ -236,7 +236,7 @@ test("space-37, space-22, storage-5: a project's first sync pushes its branch an
   release();
 });
 
-test("space-37: a project's branch is named once by the reader, is one project's alone, and follows its name's letters and digits", async (t) => {
+test("space-157: a project's branch is named once by the reader, is one project's alone, and follows its name's letters and digits", async (t) => {
   const home = await startHome("branches", { project: false });
   t.after(() => home.stop());
   const bare = bareRepo();
@@ -256,7 +256,7 @@ test("space-37: a project's branch is named once by the reader, is one project's
   await home.client.expectError("records.sync", { repository: second.key, branch: { name: "project/ünïcode-项目-no-7", existing: true } }, "invalid_request", /No\.7|no-7/i);
 });
 
-test("space-37: a branch deleted at the records repository is never made again quietly: the reader stops syncing or pushes it again", async (t) => {
+test("space-157: a branch deleted at the records repository is never made again quietly: the reader stops syncing or pushes it again", async (t) => {
   const home = await startHome("removed");
   t.after(() => home.stop());
   const { key, clone } = await addFolder(home, home.projectDir);

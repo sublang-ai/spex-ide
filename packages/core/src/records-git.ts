@@ -462,7 +462,7 @@ function hostWords(stderr: string): string {
 }
 
 /** Read the host's complete size-rejection sentence, not a size-
- * looking filename, URL or quoted commit subject (space-15, DR-129).
+ * looking filename, URL or quoted commit subject (space-15, DR-064).
  * The numeric capture belongs to "the ... limit", never a blob's size.
  * Raw transport words remain in GitRun, not in the public failure. */
 function contentSizeFailure(stderr: string, host: string): GitFailure | null {
@@ -660,7 +660,7 @@ export class RecordsGit {
     }
   }
 
-  /** Whether Git has no committer identity of its own (space-4). */
+  /** Whether Git has no committer identity of its own (space-32). */
   async identityFallback(): Promise<boolean> {
     return !(await this.succeeds(["var", "GIT_COMMITTER_IDENT"]));
   }

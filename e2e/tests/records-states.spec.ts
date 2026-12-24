@@ -20,7 +20,7 @@ const RETIRED = "Retire the legacy sessions";
 test.describe("deletions", () => {
   test.use({ appOptions: { records: "bare", project: true, recordsQuietMs: 300 } });
 
-  test("DR-275: a deletion made elsewhere waits for the reader's own Sync; one made here goes with it", async ({ page, app }) => {
+  test("space-166: a deletion made elsewhere waits for the reader's own Sync; one made here goes with it", async ({ page, app }) => {
     test.setTimeout(120_000);
     const key = app.projectId!;
     const kept = await app.core.command("session.create", { projectId: key });
@@ -99,7 +99,7 @@ test.describe("deletions", () => {
 test.describe("size", () => {
   test.use({ appOptions: { records: "bare", project: true } });
 
-  test("DR-275: a record too large stays here and is named, the rest synced; a repository's own size refusal is told with Retry", async ({ page, app }) => {
+  test("space-166: a record too large stays here and is named, the rest synced; a repository's own size refusal is told with Retry", async ({ page, app }) => {
     test.setTimeout(120_000);
     const key = app.projectId!;
     const bare = app.recordsUrl!;
@@ -156,7 +156,7 @@ test.describe("size", () => {
 test.describe("begun apart", () => {
   test.use({ appOptions: { records: "bare", project: true } });
 
-  test("DR-275: a project both computers already had syncs with the branch already there, combined once the reader says so", async ({ page, app }) => {
+  test("space-166: a project both computers already had syncs with the branch already there, combined once the reader says so", async ({ page, app }) => {
     test.setTimeout(180_000);
     const key = app.projectId!;
     const mine = await app.core.command("session.create", { projectId: key });

@@ -54,7 +54,7 @@ async function settled(home: Home, from: number, branch: string, code: boolean):
 // Two computers, one repository
 // ---------------------------------------------------------------------------
 
-test("DR-275: a second computer takes up the first's global records, opens its project with its code, reads its conversation and leaves that conversation to the first", async (t) => {
+test("space-158: a second computer takes up the first's global records, opens its project with its code, reads its conversation and leaves that conversation to the first", async (t) => {
   const bare = bareRepo();
   const { bare: codeBare, folder: codeFolder } = codeProject("Café 项目");
   const a = await startHome("one", { model: "claude-one", project: false });
@@ -105,7 +105,7 @@ test("DR-275: a second computer takes up the first's global records, opens its p
   await runTurn(a, key, "And the wine", sessionId);
 });
 
-test("DR-275: two projects sent from two computers at once push to branches of their own, with neither checked again", async (t) => {
+test("space-159: two projects sent from two computers at once push to branches of their own, with neither checked again", async (t) => {
   const bare = bareRepo();
   const a = await startHome("east");
   t.after(() => a.stop());
@@ -126,7 +126,7 @@ test("DR-275: two projects sent from two computers at once push to branches of t
   assert.deepEqual(checks.sort(), [one.key, two.key].sort(), "one check each");
 });
 
-test("DR-275: Sync all takes the global records, then each project with a branch in turn, past one that asks", async (t) => {
+test("space-159: Sync all takes the global records, then each project with a branch in turn, past one that asks", async (t) => {
   const home = await startHome("all");
   t.after(() => home.stop());
   const bare = bareRepo();
@@ -165,7 +165,7 @@ test("DR-275: Sync all takes the global records, then each project with a branch
 // Connecting: what it refuses, and a change of repository cut short
 // ---------------------------------------------------------------------------
 
-test("DR-275: a project's code repository is refused for records, however its address is spelled", async (t) => {
+test("space-156: a project's code repository is refused for records, however its address is spelled", async (t) => {
   const home = await startHome("code-refused", { project: false });
   t.after(() => home.stop());
   const { bare, folder } = codeProject("shop");
@@ -183,7 +183,7 @@ test("DR-275: a project's code repository is refused for records, however its ad
   assert.equal((await home.client.expectOk("records.get", {})).repository, null, "nothing is connected");
 });
 
-test("DR-275: a repository strangers can read is refused, read with nothing of the reader's; one they cannot is connected with not a word of it", async (t) => {
+test("space-156: a repository strangers can read is refused, read with nothing of the reader's; one they cannot is connected with not a word of it", async (t) => {
   const bare = bareRepo();
   const root = dirname(bare);
   const secret = "s3cret-token";
@@ -222,7 +222,7 @@ test("DR-275: a repository strangers can read is refused, read with nothing of t
   assert.ok(!said.some((text) => text.includes(secret) || text.includes(closed.url)), "neither the read nor a credential is told");
 });
 
-test("DR-275: a stranger's read that never answers holds connecting up for its bound alone, and not at all where the reader's own fails", async (t) => {
+test("space-156: a stranger's read that never answers holds connecting up for its bound alone, and not at all where the reader's own fails", async (t) => {
   const silent = createServer((socket) => { socket.on("error", () => {}); });
   await new Promise<void>((resolveListen) => silent.listen(0, "127.0.0.1", resolveListen));
   t.after(() => silent.close());
@@ -239,7 +239,7 @@ test("DR-275: a stranger's read that never answers holds connecting up for its b
   assert.ok(Date.now() - asked < 25_000);
 });
 
-test("DR-275: a change of repository cut short at either write is finished by connecting again, with no project's records taken for deleted", async (t) => {
+test("space-156: a change of repository cut short at either write is finished by connecting again, with no project's records taken for deleted", async (t) => {
   const [first, second] = [bareRepo(), bareRepo()];
   const home = await startHome("switch");
   t.after(() => home.stop());
@@ -289,7 +289,7 @@ async function sentProject(name: string, code = true): Promise<{ bare: string; b
 }
 const stagesOf = (home: Home): string[] => readdirSync(dirname(ownClone(home.dataDir))).filter((name) => name.startsWith("."));
 
-test("DR-275: opening refuses what is no project's branch, a folder in use, and a project here already; without a folder it brings the records alone", async (t) => {
+test("space-158: opening refuses what is no project's branch, a folder in use, and a project here already; without a folder it brings the records alone", async (t) => {
   const { bare, branch } = await sentProject("refuse");
   const home = await startHome("open-refuse", { starter: true });
   t.after(() => home.stop());
@@ -328,7 +328,7 @@ test("DR-275: opening refuses what is no project's branch, a folder in use, and 
   assert.deepEqual(stagesOf(home), []);
 });
 
-test("DR-275: a project that names no code, or code out of reach, keeps its records and says so on its row until a folder is chosen", async (t) => {
+test("space-158: a project that names no code, or code out of reach, keeps its records and says so on its row until a folder is chosen", async (t) => {
   const local = await sentProject("nocode", false);
   const home = await startHome("open-nocode", { starter: true, project: false });
   t.after(() => home.stop());
@@ -390,7 +390,7 @@ test("space-63: an opening whose place is taken meanwhile takes the next free on
   assert.deepEqual(stagesOf(home), []);
 });
 
-test("DR-275: an opening stopped by the reader keeps nothing and is retried; one cut short by a crash is cleared at the next start, at whichever step it fell", async (t) => {
+test("space-158: an opening stopped by the reader keeps nothing and is retried; one cut short by a crash is cleared at the next start, at whichever step it fell", async (t) => {
   const { bare, branch } = await sentProject("crash");
   const shim = holdingGit("fetch -q --no-tags --no-write-fetch-head");
   const home = await startHome("open-crash", { starter: true, project: false, env: { PATH: shim.path } });
@@ -489,7 +489,7 @@ test("projects-45, projects-44: public GitHub code the records name by SSH is cl
 // What is too large to send
 // ---------------------------------------------------------------------------
 
-test("DR-275: a record holding a file over 50,000,000 bytes stays out of the commit, is listed, and is sent once it is smaller; one sent before is never taken for deleted", async (t) => {
+test("space-161: a record holding a file over 50,000,000 bytes stays out of the commit, is listed, and is sent once it is smaller; one sent before is never taken for deleted", async (t) => {
   const bare = bareRepo();
   const home = await startHome("large");
   t.after(() => home.stop());
@@ -538,7 +538,7 @@ test("DR-275: a record holding a file over 50,000,000 bytes stays out of the com
   assert.equal(readFileSync(join(clone, "small.txt"), "utf8"), "two\n");
 });
 
-test("DR-275: a conversation is held back whole, by its title, and counts among what removing its project would lose", async (t) => {
+test("space-161: a conversation is held back whole, by its title, and counts among what removing its project would lose", async (t) => {
   const bare = bareRepo();
   const home = await startHome("large-session");
   t.after(() => home.stop());

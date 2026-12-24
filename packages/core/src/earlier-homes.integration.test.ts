@@ -27,7 +27,7 @@ const PLACEMENT = `format: 1\ninstance: "${ORIGIN}"\nid: "17"\n`;
 type HomeFile = { format: number; device: string; folders: { path: string; repository: string }[] };
 
 for (const format of [1, 2, 3] as const) {
-  test(`storage-2, space-37: a home of format ${format} an earlier Spex synced with its service opens with every project, session and intent, its remotes and placements left alone, and syncs with the one records repository named now`, async (t) => {
+  test(`storage-75, space-37: a home of format ${format} an earlier Spex synced with its service opens with every project, session and intent, its remotes and placements left alone, and syncs with the one records repository named now`, async (t) => {
     let home = await startHome(`earlier-${format}`, { project: false });
     t.after(() => home.stop());
     const { dataDir } = home;
