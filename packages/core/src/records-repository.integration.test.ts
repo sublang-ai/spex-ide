@@ -583,7 +583,7 @@ test("space-63: an opening whose place is taken meanwhile takes the next free on
 
 test("space-158: an opening stopped by the reader keeps nothing and is retried; one cut short by a crash is cleared at the next start, at whichever step it fell", async (t) => {
   const { bare, branch } = await sentProject("crash");
-  const shim = holdingGit("fetch -q --no-tags --no-write-fetch-head");
+  const shim = holdingGit("fetch --progress --no-tags --no-write-fetch-head");
   const home = await startHome("open-crash", { starter: true, project: false, env: { PATH: shim.path } });
   t.after(() => { shim.release(); return home.stop(); });
   await connect(home, bare);
@@ -624,7 +624,7 @@ test("space-158: an opening stopped by the reader keeps nothing and is retried; 
 
 test("space-32: an opening's clone is written for its owner alone while the core's own umask stays as it was", { skip: process.platform === "win32" }, async (t) => {
   const { bare, branch } = await sentProject("private");
-  const shim = holdingGit("fetch -q --no-tags --no-write-fetch-head");
+  const shim = holdingGit("fetch --progress --no-tags --no-write-fetch-head");
   // The ordinary umask a desktop starts under; read back by setting it
   // again, synchronously.
   const readUmask = (): number => { const mask = process.umask(0o022); process.umask(mask); return mask; };

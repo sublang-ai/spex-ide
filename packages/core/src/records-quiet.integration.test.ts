@@ -235,7 +235,7 @@ test("space-160: a failure shows once and is not tried again before the next tur
 test("space-160: the reader's own Sync, a change of repository and quitting take over from a quiet sync that hangs, which never says it was stopped", async (t) => {
   const first = await sent("quiet-yields");
   writeFileSync(join(first.clone, "notes.txt"), "to send\n");
-  const shim = holdingGit("push -q", {});
+  const shim = holdingGit("push --progress", {});
   shim.hold();
   const home = await quietly("quiet-yields-again", 60_000, { dataDir: first.dataDir, project: false, env: { PATH: shim.path } });
   t.after(() => { shim.release(); return home.stop(); });
@@ -246,7 +246,7 @@ test("space-160: the reader's own Sync, a change of repository and quitting take
   await home.stop();
 
   writeFileSync(join(first.clone, "notes.txt"), "again\n");
-  const again = holdingGit("push -q", {});
+  const again = holdingGit("push --progress", {});
   again.hold();
   const other = await quietly("quiet-switch", 60_000, { dataDir: first.dataDir, project: false, env: { PATH: again.path } });
   t.after(() => { again.release(); return other.stop(); });
@@ -259,7 +259,7 @@ test("space-160: the reader's own Sync, a change of repository and quitting take
   await other.stop();
 
   writeFileSync(join(first.clone, "notes.txt"), "last\n");
-  const last = holdingGit("push -q", {});
+  const last = holdingGit("push --progress", {});
   last.hold();
   const quitting = await quietly("quiet-quit", 60_000, { dataDir: first.dataDir, project: false, env: { PATH: last.path } });
   t.after(() => { last.release(); return quitting.stop(); });

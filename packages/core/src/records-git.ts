@@ -27,7 +27,7 @@ export interface GitRun {
 
 export interface GitRunOptions {
   /** `ls-remote`, `fetch` and `push`: bounded by the transport limit
-   * and cancelable (space-16). */
+   * — silence, not duration — and cancelable (space-16). */
   transport?: boolean;
   /** Bytes written to the child's stdin, then closed. */
   input?: string;
@@ -70,6 +70,7 @@ export interface GitFailure {
 
 /** The records repository's branch as a clone last fetched or pushed it. */
 export const RECORDS_REF = "refs/remotes/records/spex";
+/** How long a transport may go without a word before it is ended. */
 const DEFAULT_TRANSPORT_TIMEOUT_MS = 120_000;
 const KILL_GRACE_MS = 5_000;
 
@@ -79,6 +80,15 @@ const KILL_GRACE_MS = 5_000;
 const withoutCredentials = (text: string): string => text
   .replace(/(https?:\/\/)[^\s/'"]*@/gi, "$1")
   .replace(/([a-z][a-z0-9+.-]*:\/\/[^\s/:@'"]*):[^\s/'"]*@/gi, "$1@");
+
+/** What Git printed, without the progress a transport is asked for so
+ * that its limit counts silence alone (space-32). */
+const PROGRESS = /^(?:remote: )?(?:[A-Z][A-Za-z ]+: +\d+% \(\d+\/\d+\).*|[A-Z][a-z]+ objects: +\d+(?:, .*)?|Delta compression using .*|Total \d+ \(delta .*)$/;
+export const withoutProgress = (text: string): string => text.split("\n").flatMap((line) => {
+  const parts = line.split("\r").filter((part) => part.length > 0);
+  const kept = parts.filter((part) => !PROGRESS.test(part.trimEnd()));
+  return parts.length > 0 && kept.length === 0 ? [] : [kept.join("\n")];
+}).join("\n");
 
 /** Keep the cause before the final advice, also when another Git
  * wrapper summarizes this message again (space-15). */
@@ -605,7 +615,8 @@ export class RecordsGit {
     return new Promise<GitRun>((resolveRun, rejectRun) => {
       const env = {
         ...this.environment(),
-        ...(options.transport ? this.sshCommand() : {}),
+        // Git LFS reports progress to a terminal alone, unless told to.
+        ...(options.transport ? { GIT_LFS_FORCE_PROGRESS: "1", ...this.sshCommand() } : {}),
         // Empty, GIT_ASKPASS sets aside core.askPass and SSH_ASKPASS too.
         ...(options.quiet || this.quiet?.() ? { GCM_INTERACTIVE: "never", GIT_ASKPASS: "", SSH_ASKPASS: "", SSH_ASKPASS_REQUIRE: "never" } : {}),
         ...(options.env ?? {}),
@@ -638,7 +649,7 @@ export class RecordsGit {
         resolveRun({
           code: exit?.code ?? null,
           stdout: Buffer.concat(stdout),
-          stderr: withoutCredentials(Buffer.concat(stderr).toString("utf8")),
+          stderr: withoutCredentials(options.transport ? withoutProgress(Buffer.concat(stderr).toString("utf8")) : Buffer.concat(stderr).toString("utf8")),
           ...(killed ? { killed } : {}),
         });
       };
@@ -657,13 +668,20 @@ export class RecordsGit {
         }, KILL_GRACE_MS);
         if (exit) finish();
       };
+      // The limit counts from the child's last word, so a long transfer
+      // that moves is never cut off (space-32).
+      const heard = (): void => {
+        if (!options.transport || killed || settled) return;
+        if (limit) clearTimeout(limit);
+        limit = setTimeout(() => kill("timeout"), this.transportTimeoutMs);
+      };
       if (options.transport) {
         this.transports.add(kill);
-        limit = setTimeout(() => kill("timeout"), this.transportTimeoutMs);
+        heard();
         this.onTransport?.();
       }
-      child.stdout?.on("data", (chunk: Buffer) => stdout.push(chunk));
-      child.stderr?.on("data", (chunk: Buffer) => stderr.push(chunk));
+      child.stdout?.on("data", (chunk: Buffer) => { stdout.push(chunk); heard(); });
+      child.stderr?.on("data", (chunk: Buffer) => { stderr.push(chunk); heard(); });
       child.on("error", (error: NodeJS.ErrnoException) => {
         if (settled) return;
         settled = true;

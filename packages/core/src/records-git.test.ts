@@ -9,7 +9,7 @@ import { createServer, type AddressInfo, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { classifyTransportFailure, publicAddress, RecordsGit, repositoryIdentity, validateRemoteUrl } from "./records-git.js";
+import { classifyTransportFailure, publicAddress, RecordsGit, repositoryIdentity, validateRemoteUrl, withoutProgress } from "./records-git.js";
 import { scratchDir } from "./testing/scratch.js";
 
 test("a large input to a Git command that exits early returns its failure", async () => {
@@ -60,6 +60,36 @@ test("space-16, space-32: Stop releases a Git helper that holds stderr after Git
     once(AbortSignal.timeout(10_000), "abort").then(() => assert.fail("the Git helper still holds its connection")),
   ]);
   if (socketError) throw socketError;
+});
+
+test("space-32: a transport's limit counts its silence, not how long it takes", async () => {
+  const git = new RecordsGit(tmpdir(), process.env, { transportTimeoutMs: 1_500 });
+  const moving = await git.run(["-c", "alias.move=!for i in 1 2 3 4 5 6; do echo step >&2; sleep 0.5; done", "move"], { transport: true });
+  assert.equal(moving.killed, undefined, "one that keeps reporting outlives the limit");
+  assert.equal(moving.code, 0);
+  const silent = await git.run(["-c", "alias.stall=!echo step >&2; sleep 20", "stall"], { transport: true });
+  assert.equal(silent.killed, "timeout", "one that goes quiet is ended");
+});
+
+test("space-15: a transport's progress never reaches its failure's words", () => {
+  assert.equal(withoutProgress([
+    "Enumerating objects: 5, done.",
+    "Counting objects:  20% (1/5)\rCounting objects: 100% (5/5), done.",
+    "Delta compression using up to 4 threads",
+    "Writing objects:  50% (2/4), 1.20 MiB | 40.00 KiB/s\rWriting objects: 100% (4/4), 2.40 MiB | 41.00 KiB/s, done.",
+    "Total 4 (delta 0), reused 0 (delta 0), pack-reused 0",
+    "remote: Resolving deltas:  50% (1/2)\rremote: Resolving deltas: 100% (2/2), done.        ",
+    "Uploading LFS objects:  50% (1/2), 1.0 MB | 40 KB/s",
+    "remote: Largest file: 104857600",
+    "remote: error: File big.bin is 60.00 MB; the limit is 50 MB        ",
+    "Writing objects:  25% (1/4)\rfatal: the remote end hung up unexpectedly",
+    "",
+  ].join("\n")), [
+    "remote: Largest file: 104857600",
+    "remote: error: File big.bin is 60.00 MB; the limit is 50 MB        ",
+    "fatal: the remote end hung up unexpectedly",
+    "",
+  ].join("\n"));
 });
 
 test("one repository has one identity, and one address for strangers, however its address is spelled", () => {
