@@ -10,4 +10,4 @@
 
 ## Architecture invariants
 
-- The IDE shows one person's projects and records ([DR-246](specs/decisions/246-remove-groups-and-team-servers-from-the-clients.md)). They sync only with the one Git repository the reader names, through the computer’s own Git access ([DR-275](specs/decisions/275-records-in-the-readers-git-repository.md)).
+- Records sync only with the one Git repository the reader names, through the computer’s own Git access; Spex runs no service for them and stores no credential for it ([DR-275](specs/decisions/275-records-in-the-readers-git-repository.md)).
