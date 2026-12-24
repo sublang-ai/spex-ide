@@ -13,7 +13,7 @@ import type { AgentCapabilities, ApprovalDecision, ApprovalRequest, BrowserSetup
 import type { SessionRecord as RuntimeRecord } from "@sublang/playbook/session-assets";
 import { LANGUAGES, type Language } from "./language.js";
 
-export const PROTOCOL_VERSION = 36;
+export const PROTOCOL_VERSION = 37;
 
 /** The compile pipeline's phases and their human names, shared so the
  * core's thread lines and the UI's band name a phase alike. */
@@ -70,15 +70,9 @@ export const INSTANCE_FOLDER_PATTERN = new RegExp(`^${INSTANCE_SEGMENT}$`);
  * key. */
 export const REPOSITORY_KEY_PATTERN = new RegExp(`^(?:${INSTANCE_SEGMENT}/${KEY_SEGMENT}/)?(?:${KEY_SEGMENT}/)*${KEY_SEGMENT}-spex$`);
 export const repositoryKeySchema = z.string().regex(REPOSITORY_KEY_PATTERN);
-/** An instance a command names, by its origin as the Space state
- * carries it (space-29, DR-127): the core reads it in any spelling and
+/** A registry a command names, by its origin (DR-216): the core reads it in any spelling and
  * refuses one the home does not list. */
 const instanceOriginSchema = z.string().min(1);
-const placementChoiceSchema = z.union([
-  z.object({ kind: z.literal("join"), instance: instanceOriginSchema, hostId: z.string().min(1) }).strict(),
-  z.object({ kind: z.literal("create"), instance: instanceOriginSchema, name: z.string().min(1) }).strict(),
-]);
-
 /** A request in `spex.yaml` (environments-2): exactly one source. */
 export const environmentRequestSchema = z.union([
   z.object({ kind: z.literal("registry"), version: z.string().min(1) }),
@@ -1233,8 +1227,8 @@ export type Channel = z.infer<typeof channelSchema>;
 
 /** A sync's two sides in the reader's words (space-27): this device
  * or the remote. */
-const spaceChoiceSchema = z.enum(["mine", "remote"]);
-export type SpaceChoice = z.infer<typeof spaceChoiceSchema>;
+const recordsChoiceSchema = z.enum(["mine", "remote"]);
+export type RecordsChoice = z.infer<typeof recordsChoiceSchema>;
 
 /** The home's interface language, or null for the reader's system
  * (core-service-109): a code no catalog holds is a validation error,
@@ -1524,10 +1518,7 @@ export const commandSchema = z.discriminatedUnion("type", [
   // whose environment installs it, `applet` its id, `project` the spex
   // repository of the project whose tab shows it.
   z.object({ type: z.literal("applet.open"), id, repository: repositoryKeySchema, applet: z.string().min(1), project: repositoryKeySchema }).strict(),
-  // Space records (space-29, DR-246): the core performs every Git operation,
-  // one spex repository at a time, `repository` naming it by its key
-  // and `instance` an instance by its origin (DR-127); long commands
-  // reply `accepted` at once and report their outcome as `space.state`.
+  // Registry accounts, each named by its registry's origin (DR-216).
   z.object({ type: z.literal("registry.get"), id, origin: instanceOriginSchema.optional(), repository: repositoryKeySchema.optional() }).strict(),
   z.object({ type: z.literal("registry.signin.start"), id, origin: instanceOriginSchema }).strict(),
   z.object({ type: z.literal("registry.signin.cancel"), id, origin: instanceOriginSchema }).strict(),
@@ -1535,73 +1526,50 @@ export const commandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("registry.orgs"), id, repository: repositoryKeySchema }).strict(),
   z.object({ type: z.literal("registry.directory"), id, origin: instanceOriginSchema.optional() }).strict(),
   z.object({ type: z.literal("environment.registry.set"), id, repository: repositoryKeySchema, origin: instanceOriginSchema }).strict(),
-  z.object({ type: z.literal("space.get"), id }).strict(),
-  z.object({ type: z.literal("space.refresh"), id }).strict(),
-  z.object({ type: z.literal("space.signin.start"), id, url: z.string().min(1), reportCompletion: z.boolean().optional() }).strict(),
-  z.object({ type: z.literal("space.signin.cancel"), id, startId: z.string().min(1).optional() }).strict(),
-  z.object({ type: z.literal("space.signout"), id, instance: instanceOriginSchema }).strict(),
-  /** `instance`: the signed-out instance to remove from the home (space-82). */
-  z.object({ type: z.literal("space.forget"), id, instance: instanceOriginSchema }).strict(),
-  z.object({
-    type: z.literal("space.pick"),
-    id,
-    repository: repositoryKeySchema,
-    /** `instance`: the one the choice is at. */
-    choice: placementChoiceSchema,
-  }).strict(),
-  /** A placement added at an instance the clone holds none at
-   * (space-97, DR-128), its choice as a pick's. */
-  z.object({
-    type: z.literal("space.place"),
-    id,
-    repository: repositoryKeySchema,
-    /** `instance`: the one the choice is at. */
-    choice: placementChoiceSchema,
-  }).strict(),
-  /** A placement left (space-98, DR-128): `instance` the placement's;
-   * `confirmed` the reader's second Remove, after a leave stopped for
-   * records no remaining placement received or for a placement it could
-   * not read. */
-  z.object({ type: z.literal("space.leave"), id, repository: repositoryKeySchema, instance: instanceOriginSchema, confirmed: z.boolean().optional() }).strict(),
-  /** A placement a placement file of the clone names, attached
-   * (space-99, DR-128): `instance` the one the file names; selecting it
-   * attaches this account’s copy. */
-  z.object({ type: z.literal("space.attach"), id, repository: repositoryKeySchema, instance: instanceOriginSchema }).strict(),
-  /** `instance`: the one the row stands under (space-1). */
-  z.object({ type: z.literal("space.join"), id, instance: instanceOriginSchema, hostId: z.string().min(1), folder: z.string().min(1).optional() }).strict(),
-  /** Configure or remove an explicit records remote. */
-  z.object({ type: z.literal("space.remote.set"), id, repository: repositoryKeySchema, url: z.string().nullable() }).strict(),
-  z.object({ type: z.literal("space.fetch"), id, repository: repositoryKeySchema }).strict(),
+  // Records (DR-273): the core performs every Git operation, one spex
+  // repository at a time, `repository` naming its clone by key; long
+  // commands reply `accepted` at once and report as `records.state`.
+  z.object({ type: z.literal("records.get"), id }).strict(),
+  /** Name the reader's records repository. `confirmed` answers a reply
+   * that asked for confirmation. */
+  z.object({ type: z.literal("records.connect"), id, url: z.string().min(1), confirmed: z.boolean().optional() }).strict(),
+  /** Forget the records repository on this computer alone. */
+  z.object({ type: z.literal("records.disconnect"), id }).strict(),
+  z.object({ type: z.literal("records.refresh"), id }).strict(),
   z
     .object({
-      type: z.literal("space.sync"),
+      type: z.literal("records.sync"),
       id,
       repository: repositoryKeySchema,
-      /** The placement `choices` and `join` are for — its
-       * instance's origin, or null for the path placement — required
-       * with any of them (space-29, DR-128; parseCommand). */
-      placement: instanceOriginSchema.nullable().optional(),
-      choices: z.record(z.string().min(1), spaceChoiceSchema).optional(),
+      /** A project's first sync names its branch: a new one, or one
+       * the records repository already holds. */
+      branch: z.object({ name: z.string().min(1), existing: z.boolean() }).strict().optional(),
+      choices: z.record(z.string().min(1), recordsChoiceSchema).optional(),
+      /** Join an unrelated history. */
       join: z.boolean().optional(),
+      /** Push a branch the host no longer has. */
+      pushAgain: z.boolean().optional(),
     })
     .strict(),
-  z.object({ type: z.literal("space.cancel"), id, repository: repositoryKeySchema }).strict(),
+  z.object({ type: z.literal("records.syncAll"), id }).strict(),
+  /** Stop syncing a project here; both copies stay. */
+  z.object({ type: z.literal("records.stop"), id, repository: repositoryKeySchema }).strict(),
+  /** Open a project the records repository holds and this computer lacks. */
+  z.object({ type: z.literal("records.open"), id, branch: z.string().min(1), folder: z.string().min(1).optional() }).strict(),
+  z.object({ type: z.literal("records.cancel"), id, repository: repositoryKeySchema }).strict(),
   z
     .object({
-      type: z.literal("space.diff"),
+      type: z.literal("records.diff"),
       id,
       repository: repositoryKeySchema,
       unit: z.string().min(1),
       path: z.string().min(1),
-      side: spaceChoiceSchema,
-      /** The placement the `remote` side is of, its first where omitted
-       * (space-29, DR-128). */
-      placement: instanceOriginSchema.nullable().optional(),
+      side: recordsChoiceSchema,
     })
     .strict(),
-  z.object({ type: z.literal("space.tree"), id, repository: repositoryKeySchema, path: z.string().optional() }).strict(),
-  z.object({ type: z.literal("space.read"), id, repository: repositoryKeySchema, path: z.string().min(1) }).strict(),
-  z.object({ type: z.literal("space.repair.decline"), id, repair: z.string().min(1), declined: z.boolean() }).strict(),
+  z.object({ type: z.literal("records.tree"), id, repository: repositoryKeySchema, path: z.string().optional() }).strict(),
+  z.object({ type: z.literal("records.read"), id, repository: repositoryKeySchema, path: z.string().min(1) }).strict(),
+  z.object({ type: z.literal("records.repair.decline"), id, repair: z.string().min(1), declined: z.boolean() }).strict(),
   // Authoring sessions (DR-058, core-service-96): each in the spex
   // repository of the project `projectId` names; one activity per
   // session, Boss messages queue while a turn or compile runs.
@@ -1782,38 +1750,27 @@ export interface CommandResults {
     refused?: { config: "project" | "own"; playbook: string; reason: string }[];
   };
   "registry.get": RegistryState;
-  "registry.signin.start": CommandResults["space.signin.start"];
+  "registry.signin.start":
+    | { flow: "browser"; url: string }
+    | { flow: "device"; userCode: string; verificationUri: string; expiresAt: number; interval: number };
   "registry.signin.cancel": { stopped: boolean };
   "registry.signout": RegistryState;
   "registry.orgs": { orgs: { name: string; path: string; provider?: string }[] };
   "registry.directory": { spaces: { origin: string; displayName: string; signIn: string[] }[] };
   "environment.registry.set": EnvironmentState;
-  "space.get": SpaceState;
-  "space.refresh": { accepted: true };
-  "space.signin.start":
-    | { flow: "browser"; url: string }
-    | { flow: "device"; userCode: string; verificationUri: string; expiresAt: number; interval: number };
-  "space.signin.cancel": { stopped: boolean };
-  "space.signout": SpaceState;
-  "space.forget": SpaceState;
-  "space.pick": { accepted: true };
-  /** Once the creation or the join is accepted at the host, the sync
-   * following as state (space-29). */
-  "space.place": { accepted: true };
-  /** At once, its outcome as state (space-29). */
-  "space.leave": { accepted: true };
-  /** Once its remote is added, the sync following as state (space-29). */
-  "space.attach": { accepted: true };
-  "space.join": { accepted: true };
-  "space.remote.set": SpaceState;
-  "space.fetch": { accepted: true };
-  "space.sync": { accepted: true };
-  /** `false` when no transport child was running. */
-  "space.cancel": { stopped: boolean };
-  "space.diff": { patch: string; truncated: boolean };
-  "space.tree": { path: string; entries: SpaceEntry[] };
-  "space.read": SpaceReadResult;
-  "space.repair.decline": SpaceState;
+  "records.get": RecordsState;
+  "records.connect": RecordsConnectResult;
+  "records.disconnect": RecordsState;
+  "records.refresh": { accepted: true };
+  "records.sync": { accepted: true };
+  "records.syncAll": { accepted: true };
+  "records.stop": RecordsState;
+  "records.open": { accepted: true };
+  "records.cancel": { stopped: boolean };
+  "records.diff": { patch: string; truncated: boolean };
+  "records.tree": { path: string; entries: RecordsEntry[] };
+  "records.read": RecordsReadResult;
+  "records.repair.decline": RecordsState;
   "draft.list": DraftInfo[];
   /** The org and license a new playbook of the project starts from,
    * null where no license is derived (playbook-library-103). */
@@ -2177,7 +2134,7 @@ export interface SpecGuardInfo {
 }
 
 // ---------------------------------------------------------------------------
-// Personal records and projects (space-30, DR-246)
+// Personal records and projects (space-30, DR-273)
 // ---------------------------------------------------------------------------
 
 /** A stored-file problem, with optional facts for human guidance. */
@@ -2249,15 +2206,13 @@ export type SyncCause =
   | "lease"
   | "writer"
   | "unrelated"
-  | "git"
-  /** A leave's units no remaining placement received (space-98). */
-  | "unreceived";
+  | "git";
 
-export type SpaceOp = "sync" | "check" | "join" | "place" | "leave" | "attach";
+export type RecordsOp = "sync" | "open";
 
-export type SpaceChange = "new" | "updated" | "deleted";
+export type RecordsChange = "new" | "updated" | "deleted";
 
-export type SpaceUnitKind =
+export type RecordsUnitKind =
   | "session"
   | "intent"
   | "authoring"
@@ -2268,220 +2223,124 @@ export type SpaceUnitKind =
   | "other";
 
 /** One whole-unit selection subject of a spex repository (storage-11). */
-export interface SpaceUnit {
+export interface RecordsUnit {
   /** "sessions/<id>" | "intents/<id>" | "authoring/<id>" |
    * "environment" | "config/playbook.config.yaml" | "project.json" |
    * ".gitignore" | path. */
   unit: string;
-  kind: SpaceUnitKind;
+  kind: RecordsUnitKind;
   label: string;
   detail?: string;
-  change: SpaceChange;
+  change: RecordsChange;
   sessionId?: string;
   intentId?: string;
   paths: string[];
-  /** Whether `space.diff` can show this unit. */
+  /** Whether `records.diff` can show this unit. */
   diff: boolean;
 }
 
-export interface SpaceSide {
-  change: SpaceChange;
+export interface RecordsSide {
+  change: RecordsChange;
   at?: number;
   detail?: string;
   diff: boolean;
 }
 
-export interface SpaceConflict {
-  unit: SpaceUnit;
-  mine: SpaceSide;
-  remote: SpaceSide;
+export interface RecordsConflict {
+  unit: RecordsUnit;
+  mine: RecordsSide;
+  remote: RecordsSide;
 }
 
-export type SpaceSyncPhase =
+/** What stands on a clone's row (space-30, DR-273). */
+export type RecordsPhase =
   | { phase: "idle" }
-  | {
-      phase: "running";
-      op: SpaceOp;
-      /** The placement in flight: its instance's origin, or null for the
-       * path placement (space-30, DR-128). */
-      placement?: string | null;
-      step: SyncStep;
-      since: number;
-      cancelable: boolean;
-    }
-  /** `placement`: the one in choices or with an unrelated history, its
-   * instance's origin or null for the path placement (space-30). */
-  | { phase: "choices"; placement: string | null; savedCommit: string | null }
-  | { phase: "unrelated"; placement: string | null }
+  /** `quiet`: started by the core, not the reader. */
+  | { phase: "running"; op: RecordsOp; step: SyncStep; since: number; cancelable: boolean; quiet: boolean }
+  | { phase: "choices"; savedCommit: string | null }
+  | { phase: "unrelated" }
+  /** The host no longer has the branch this clone synced with. */
+  | { phase: "removed" }
+  /** A quiet sync met incoming deletions and left them to the reader. */
+  | { phase: "deletions" }
   | {
       phase: "stopped";
-      op: SpaceOp;
+      op: RecordsOp;
       step: SyncStep;
       cause: SyncCause;
       message: string;
       guidance: string;
+      /** The one terminal command that shows the cause, where there is one. */
+      command?: string;
       retry: boolean;
-      /** A leave's units no remaining placement received (space-98). */
-      count?: number;
     }
   | { phase: "done"; at: number; sent: number; received: number; pushed: boolean };
 
-/** One spex repository as the Space surface reads it (space-30,
- * space-61, DR-128): one row per clone, with a line per placement. */
-/** What a project row's code phrase says (space-1, core-service-145). */
-export type CodeKind = "space" | "elsewhere" | "none" | "unknown";
-
+/** One spex repository on this computer (space-30, DR-273). */
 export interface RepositoryState {
-  /** The clone’s path relative to the workspace, or the listed personal repository’s key. */
+  /** The clone's path relative to the workspace. */
   key: string;
-  /** Its instance's origin (storage-31, DR-127): the one its key's
-   * folder names, the one a migration deferred it to, else the one its
-   * remote's name names; for a row an instance lists and this device
-   * lacks, that instance's; null for a clone with none. */
-  instance: string | null;
-  /** The origin of the instance governing it (git-host-5, space-61): its
-   * instance while signed in there, else the earliest signed-in instance
-   * in the home's list that lists it — for a clone at the host whose key
-   * and remote name no instance, the default instance while signed in
-   * there, as its row reads; for a row an instance lists and this device
-   * lacks, that instance's; null while none does — local only, a remote
-   * the reader named, or its instance signed out with no signed-in
-   * instance listing it. */
-  governing: string | null;
-  /** `<name>-spex`, the clone's folder name. */
+  /** The project's name, or the clone's folder name. */
   name: string;
-  /** Its first placement's host id, or the listed repository's with no
-   * clone here; null where none is known. */
-  id: string | null;
-  /** True for the personal settings, sessions and playbooks repository. */
+  /** True for the global records. */
   own: boolean;
-  /** Where a project's code is, as its row's code glyph is titled
-   * (space-1, core-service-145): "Code: <where>", <where> the display
-   * name of the listed instance under whose reported Git origin the
-   * remote its `project.json` names lies, else that remote's host as the
-   * reader set it, or the remote itself where it names no host; "Code:
-   * no remote" where `project.json` names none; null while the default
-   * instance or an instance the home lists has not reported its Git
-   * origin, and for personal settings, which have no `project.json`. */
+  /** The code's remote as shown, or null where `project.json` names none. */
   code: string | null;
-  /** What `code` says, for the glyph a client draws (space-1):
-   * "space" under a listed instance's reported Git origin, "elsewhere"
-   * outside all of them, "none" where `project.json` names no remote —
-   * a warning — and "unknown" where `code` is null, which draws nothing. */
-  codeKind: CodeKind;
+  codeKind: "remote" | "none";
   /** The working folder paired with it on this device, or null. */
   folder: string | null;
-  /** The row's state (space-61). */
-  state: "local-only" | "reachable" | "read-only" | "unreachable" | "absent";
-  /** The host's words for read-only or unreachable. */
-  reason: string | null;
-  /** A Git merge pending from a terminal in the clone (space-11); false
-   * where no clone is here. */
+  /** The branch it syncs with; null while it is on this computer only. */
+  branch: string | null;
+  /** The name a first sync offers; null where the project's name holds
+   * no letter or digit, and once it syncs. */
+  suggestedBranch: string | null;
+  /** A Git merge pending from a terminal in the clone. */
   mergePending: boolean;
-  /** In the order added, the path placement last, then each a placement
-   * file names that a signed-in instance lists and no remote here holds,
-   * then each instance a creation waits at (space-87); empty while local
-   * only but for a creation waiting; for a row with no clone, its one
-   * listed placement, `attached` false. */
-  placements: PlacementState[];
-  /** The origin of each instance a placement file of the clone names,
-   * held here or not (space-87). */
-  placedAt: string[];
-  local: SpaceUnit[];
-  /** Every placement's, in the placements' order. */
-  conflicts: SpaceConflict[];
-  sync: SpaceSyncPhase;
-}
-
-/** A clone's `spex` against one placement's (space-30, space-61). */
-export interface PlacementBranch {
+  /** Against the branch as last fetched; null where never fetched. */
   ahead: number | null;
   behind: number | null;
   checkedAt: number | null;
-  hostEmpty: boolean;
-  unrelated: boolean;
-  /** The last sync the clone holds with this placement (space-61): the
-   * commit `spex` last shared with its `spex` as the clone last fetched
-   * or pushed it — its commit time, and whether `spex` is that commit;
-   * null where the clone holds none. */
-  agreed: { at: number; current: boolean } | null;
-}
-
-/** One placement of a spex repository, as its row's line reads it
- * (space-30, space-87, DR-128). */
-export interface PlacementState {
-  /** Its instance's origin; null for the path placement. */
-  instance: string | null;
-  /** Its path in the instance, or the path placement's remote as a
-   * report reads it (space-15). */
-  path: string;
-  /** The host's id there. */
-  id: string | null;
-  /** False for one a placement file names, or a creation waits at, and
-   * no remote here holds (space-87). */
-  attached: boolean;
-  state: "reachable" | "read-only" | "unreachable" | "absent";
-  /** The host's words for read-only or unreachable. */
-  reason: string | null;
-  /** A creation or branch preparation waiting at the host (space-64). */
-  waiting: { step: "create" | "branch"; message: string } | null;
-  /** Against this placement's `spex`; null where no clone holds it. */
-  branch: PlacementBranch | null;
-  incoming: SpaceUnit[];
-  /** Its incoming units this device changed too, each a choice to make
-   * (space-8). */
-  conflicts: SpaceConflict[];
+  local: RecordsUnit[];
+  incoming: RecordsUnit[];
+  conflicts: RecordsConflict[];
+  /** Units held back because a file is over the size limit. */
+  tooLarge: { unit: string; label: string; size: number }[];
   lastSync: { at: number; sent: number; received: number } | null;
-  /** What the last sync left on its line (space-87). */
-  outcome:
-    | null
-    | { kind: "synced" | "behind" | "choices" | "unrelated" | "waiting"; sent: number; received: number }
-    | { kind: "stopped"; step: SyncStep; cause: SyncCause; message: string; guidance: string; retry: boolean };
+  sync: RecordsPhase;
 }
 
-export interface SpaceState {
+export interface RecordsState {
   home: string;
   git: { ok: true; version: string } | { ok: false; guidance: string };
-  /** The default instance's origin, which the sign-in card holds (space-3). */
-  defaultInstance: string;
-  signIn:
-    | { phase: "idle" }
-    /** `instance`: the origin being signed in to. */
-    | { phase: "running"; instance: string; flow: "browser" | "device"; userCode?: string; verificationUri?: string; since: number }
-    | { phase: "failed"; instance: string; cause: "denied" | "expired" | "refused" | "unreachable"; message: string };
+  /** The reader's records repository; null while none is connected. */
+  repository: {
+    url: string;
+    host: string;
+    check: { phase: "idle" } | { phase: "running" } | { phase: "failed"; message: string; command?: string };
+    checkedAt: number | null;
+  } | null;
+  /** The global records first, then each project. */
   repositories: RepositoryState[];
-  /** Every instance the home lists, in its order (space-1). */
-  instances: InstanceState[];
+  /** Projects the records repository holds and no clone here syncs with. */
+  elsewhere: { branch: string; name: string }[];
   diagnostics: StorageDiagnostic[];
-  /** What the header counts (space-1): the repairs this device's
-   * reader has not answered, plus every diagnostic no repair folds.
-   * Carried as one number so header and list cannot disagree. */
+  /** The repairs this device's reader has not answered, plus every
+   * diagnostic no repair folds. */
   issues: number;
 }
 
-/** An instance the home lists, as the Space surface heads it (space-30,
- * DR-127). */
-export interface InstanceState {
-  /** The instance's origin, naming it in every command. */
-  origin: string;
-  /** Its host name. */
-  host: string;
-  /** As last read, null until one is. */
-  displayName: string | null;
-  account: { id: string; login: string; displayName: string | null };
-  signedIn: boolean;
-  /** It signed this device out (git-host-4), held for the core's run
-   * (space-3). */
-  hostSignedOut: boolean;
-  /** Its full read and accepted Refresh setup; idle while signed out. */
-  read: { phase: "idle" } | { phase: "running" } | { phase: "failed"; message: string };
-  /** Its last complete view, retained while reading or after failure. */
-  readAt: number | null;
-}
+/** Why connecting asks first: branches that are not Spex's, or the
+ * projects a change of repository uploads. */
+export type RecordsConnectReason =
+  | { kind: "other_content"; branches: string[] }
+  | { kind: "uploads"; projects: number };
+export type RecordsConnectResult =
+  | { status: "connected" }
+  | { status: "confirm"; reasons: RecordsConnectReason[] };
 
-/** One entry of a `space.tree` level of a clone, annotated from the
+/** One entry of a `records.tree` level of a clone, annotated from the
  * catalog (space-23, space-35). */
-export interface SpaceEntry {
+export interface RecordsEntry {
   name: string;
   path: string;
   kind: "file" | "dir" | "git";
@@ -2494,7 +2353,7 @@ export interface SpaceEntry {
   preview: "text" | "withheld" | "binary" | "none";
 }
 
-export type SpaceReadResult =
+export type RecordsReadResult =
   | { kind: "text"; text: string; lines: number; truncated: boolean }
   | { kind: "withheld"; reason: string }
   | { kind: "binary"; size: number };
@@ -2599,7 +2458,7 @@ export interface LanguageStateMessage {
   language: Language | null;
 }
 
-/** A repository's machine moved, or `space.remote.set` or a sync's
+/** A repository's machine moved, or the records repository changed, or a sync's
  * Refresh step landed (space-29): broadcast to every client, the
  * state replacing the last one wholesale. */
 /** An environment changed: after a resolve, an install, a publish or a
@@ -2614,18 +2473,9 @@ export type SignInCompletion =
   | { account: { id: string; login: string; displayName: string | null } }
   | { error: unknown };
 
-export type SpaceSignInCompletedMessage = {
-  type: "space.signin.completed";
-  id: string;
-  instance: string;
-} & (
-  | { ok: true; account: { id: string; login: string; displayName: string | null } }
-  | { ok: false; error: { code: ErrorCode; message: string; details?: Record<string, unknown> } }
-);
-
-export interface SpaceStateMessage {
-  type: "space.state";
-  state: SpaceState;
+export interface RecordsStateMessage {
+  type: "records.state";
+  state: RecordsState;
 }
 
 
@@ -2690,9 +2540,8 @@ export type ServerMessage =
   | CompileProgressMessage
   | IntentsChangedMessage
   | LanguageStateMessage
-  | SpaceSignInCompletedMessage
   | { type: "registry.state"; state: RegistryState }
-  | SpaceStateMessage
+  | RecordsStateMessage
   | EnvironmentStateMessage
   | DraftRecordMessage
   | DraftStateMessage
@@ -2727,12 +2576,6 @@ export function parseCommand(raw: unknown): ParseCommandResult {
       (command.type === "turn.submit" && command.intentId === undefined)) &&
       command.text.length === 0 && !command.attachments?.length) {
       return { ok: false, error: "text or an attachment is required", id: command.id };
-    }
-    // Choices and a join are each for one placement, which the
-    // sync names (space-29, DR-128).
-    if (command.type === "space.sync" && command.placement === undefined &&
-      (command.choices !== undefined || command.join !== undefined)) {
-      return { ok: false, error: "placement: required with choices or join", id: command.id };
     }
     return { ok: true, command };
   }
