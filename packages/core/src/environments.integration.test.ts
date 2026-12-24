@@ -489,6 +489,9 @@ test("playbook-library-130, environments-62: reset accepts only earlier global i
       assert.ok(outcome.type === "environment.state" && outcome.state.error === null && !outcome.state.resetAvailable && outcome.state.packages.some((pkg) => pkg.installed));
       assert.equal(await globalReset(core), undefined, "the explanation goes once the reset succeeds");
       assert.equal(readFileSync(requestsPath, "utf8"), current, "the reset writes a new home's requests");
+      const replaced = join(core.dataDir, "local", "environment-reset");
+      const copy = readdirSync(replaced).sort((a, b) => Number(a) - Number(b)).at(-1)!;
+      assert.deepEqual(pair(join(replaced, copy)), before, "the replaced files are kept in the home");
       assert.deepEqual(Object.keys(parseLock(readFileSync(lockPath, "utf8")).packages).sort(), DEFAULT_IDS.map((id) => `sublang/${id}`));
     } else {
       await refusedLaunch(remedy);
@@ -499,9 +502,9 @@ test("playbook-library-130, environments-62: reset accepts only earlier global i
 
   const projectInputs = pair(project.path);
   for (const [requests, lock, cause, migrate] of [
-    ["format: 1\npackages: {}\n", projectInputs[1]!, /spex.yaml: format 1 requires review/, true],
+    ["format: 1\npackages:\n  sublang/code: { version: ^1.0.0 }\n", projectInputs[1]!, /spex.yaml: format 1 requires review/, true],
     [selected, projectInputs[1]!, /spex.yaml: select requires review/, true],
-    [projectInputs[0]!, olderLock, /spex.lock.*format 1/, false],
+    [projectInputs[0]!, "format: 1\npackages:\n  sublang/code: {}\n", /spex.lock.*format 1/, false],
   ] as const) {
     writeFileSync(join(project.path, "spex.yaml"), requests);
     writeFileSync(join(project.path, "spex.lock"), lock);
@@ -525,6 +528,63 @@ test("playbook-library-130, environments-62: reset accepts only earlier global i
   await registry.close();
   await core.client.expectError("environment.reset", { repository: own }, "invalid_request", /could not be reached/);
   assert.deepEqual(pair(root), before, "an unreachable registry replaces neither file");
+});
+
+test("environments-108: an earlier Spex's empty project environment moves to format 2 at a start or a pairing and its project starts sessions, while one that requests or locks a package stays as written", { timeout: 180_000 }, async (t) => {
+  const dir = scratchDir("spex-env-empty-earlier-");
+  const registry = await startStandinRegistry({ dir: scratchDir("spex-env-empty-registry-") });
+  t.after(() => registry.close());
+  await publishDefaultPlaybooks(registry);
+  const start = () => startCore(dir, { playbooks: "fresh", hostUrl: UNREACHABLE, extra: { registryFetch: publicRegistryAt(registry.url) } });
+  let core = await start();
+  t.after(() => core.stop());
+  const pair = (folder: string): (string | null)[] => ["spex.yaml", "spex.lock"].map((file) => existsSync(join(folder, file)) ? readFileSync(join(folder, file), "utf8") : null);
+  const write = (folder: string, requests: string, lock: string | null): void => {
+    writeFileSync(join(folder, "spex.yaml"), requests);
+    if (lock === null) rmSync(join(folder, "spex.lock"), { force: true });
+    else writeFileSync(join(folder, "spex.lock"), lock);
+  };
+  // The bytes app 0.9.0-beta.31 wrote, with a reader's comment.
+  const earlier = "# ours\nformat: 1\nregistry: https://spex.sublang.ai\npackages: {}\n";
+  const earlierLock = `format: 1\nrequests: ${"a".repeat(64)}\npackages: {}\n`;
+  const later = earlier.replace("format: 1", "format: 2");
+  const laterLock = serializeLock({ format: 2, requests: requestsDigest(later), packages: {} });
+  const locked = `format: 1\nrequests: ${"a".repeat(64)}\npackages:\n  acme/triage: {}\n`;
+  const cases = [
+    ["both", earlier, earlierLock, [later, laterLock]],
+    ["unlocked", earlier, null, [later, laterLock]],
+    ["lock", later, earlierLock, [later, laterLock]],
+    ["requests", earlier.replace("packages: {}", "packages:\n  acme/triage:\n    version: ^1.0.0"), earlierLock, null],
+    ["locked", earlier, locked, null],
+    ["newer", earlier, "format: 3\npackages: {}\n", null],
+    ["damaged", "format: 1\npackages: {\n", earlierLock, null],
+  ] as const;
+  const projects = new Map<string, string>();
+  for (const [name] of cases) {
+    projects.set(name, (await core.client.expectOk("project.register", { path: gitFolder(join(dir, name)) })).id);
+  }
+  await core.stop();
+  for (const [name, requests, lock] of cases) write(join(dir, name), requests, lock);
+
+  core = await start();
+  for (const [name, requests, lock, expected] of cases) {
+    assert.deepEqual(pair(join(dir, name)), expected ?? [requests, lock], `[environments-107] ${name}`);
+    const started = core.client.command("session.create", { projectId: projects.get(name)! });
+    if (expected) assert.ok((await started).ok, `${name} starts a session`);
+    else assert.ok(!(await started).ok, `${name} keeps its refusal`);
+  }
+
+  // A checkout bringing the earlier pair back while the core runs.
+  write(join(dir, "damaged"), earlier, earlierLock);
+  await core.client.expectOk("session.create", { projectId: projects.get("damaged")! });
+  assert.deepEqual(pair(join(dir, "damaged")), [later, laterLock], "[environments-107] at a session's start");
+
+  // A folder a teammate's earlier Spex left so, paired here for the first time.
+  const cloned = gitFolder(join(dir, "cloned"));
+  write(cloned, earlier, earlierLock);
+  const project = await core.client.expectOk("project.register", { path: cloned });
+  assert.deepEqual(pair(cloned), [later, laterLock], "[environments-107] at the pairing");
+  await core.client.expectOk("session.create", { projectId: project.id });
 });
 
 test("environments-23, environments-11: a removed default playbook and an edited requirement stand across a restart, the entries of removed ones standing aside", { timeout: 180_000 }, async (t) => {
@@ -559,7 +619,7 @@ test("environments-23, environments-11: a removed default playbook and an edited
   }
   const listed = await core.client.expectOk("environment.playbooks", {});
   assert.deepEqual(listed.own, []);
-  assert.ok(listed.invalid?.some((entry) => entry.config === "own" && entry.playbook === "code"), "[playbook-library-2] the entry listed with its failure");
+  assert.ok(listed.invalid?.some((entry) => entry.config === "own" && entry.playbook === "code" && entry.aside), "[playbook-library-2] the entry listed with its failure");
   // With no playbook composing, a new session is refused in the
   // reader's words (core-service-2).
   const project = await core.client.expectOk("project.register", { path: gitFolder(join(dir, "project")) });

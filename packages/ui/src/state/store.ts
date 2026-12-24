@@ -2585,6 +2585,8 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
           ...(attachments ? { attachments: [...attachments] } : {}),
           ...(intentId !== undefined ? { intentId } : {}),
         });
+        // The turn runs, so an earlier refusal here no longer stands.
+        get().clearRunError(sessionId);
         consumeStaged();
       } catch (cause) {
         const error = cause as { code?: string; message: string };

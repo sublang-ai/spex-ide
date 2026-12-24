@@ -304,7 +304,7 @@ describe("playbook-library-94: each heading and its rows", () => {
     expect(within(code).getByTestId("env-source-sublang/code").title).toBe("From the registry · any 1.x");
     fireEvent.click(globalSection().getByTestId("env-more-sublang/code"));
     expect(globalSection().getByTestId("env-remove-sublang/code").title).toBe(
-      "Removes sublang/code from spex.yaml and uninstalls it",
+      "Removes sublang/code from spex.yaml and uninstalls it. Conversations started with its playbooks stay readable but cannot continue without it.",
     );
     expect(globalSection().queryByTestId("env-publish-sublang/code")).toBeNull();
     fireEvent.keyDown(window, { key: "Escape" });
@@ -512,7 +512,7 @@ describe("playbook-library-94: Remove", () => {
     fireEvent.click(projectSection().getByTestId("env-more-acme/triage"));
     const remove = projectSection().getByTestId("env-remove-acme/triage");
     expect(remove.textContent).toBe("Remove");
-    expect(remove.title).toBe("Removes acme/triage from spex.yaml and uninstalls it");
+    expect(remove.title).toBe("Removes acme/triage from spex.yaml and uninstalls it. Conversations started with its playbooks stay readable but cannot continue without it.");
     fireEvent.click(remove);
     await vi.waitFor(() =>
       expect(commandMock).toHaveBeenCalledWith("environment.remove", { repository: PROJECT_ID, name: "acme/triage" }),

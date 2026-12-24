@@ -43,6 +43,7 @@ Ignored files can contain durable local state.
 | `local/credentials.yaml` | The app token each instance issued to this device, by the instance's origin, owner-only; removed at sign-out. | Never leaves the device |
 | `local/forge-cache.json` | Rebuildable issue and pull-request cache. | Never leaves the device |
 | `local/migrations/<id>/` | Migration receipts and original inputs. | Never leaves the device |
+| `local/environment-reset/<time>/` | The global `spex.yaml` and `spex.lock` that **Reset to default playbooks** replaced. Add your own packages again from what they name. | Never leaves the device |
 | `local/former-home.git` | The former home's Git history, kept aside unchanged. | Never leaves the device |
 | `.lease/`, `<clone>/sessions/.<id>.lock/`, staging and retired lease directories | Exclusive writer ownership and safe stale-lock recovery. | Ignored |
 | Atomic-write temporary files | Pending file replacements. | Ignored |
@@ -172,7 +173,10 @@ Record what remains and check which changes already landed. After upgrading, use
 If Restore refuses the old catalog, leave the saved session intact. Opening a new conversation can put the interrupted request back in **Up next**, where finishing another intent can send it automatically.
 Before starting any other intent, check that queue. Edit the request to cover only remaining work, or save what you need and remove the duplicate.
 
-At start, which waits ten seconds at most for this, or when you choose **Update** on **Playbooks**, the IDE replaces a global `sublang/playbooks` with the seven packages of the default playbooks, `sublang/branch`, `code`, `decide`, `dev`, `inspect`, `pr` and `review`, from the registry ([DR-271](../specs/decisions/271-playbooks-come-from-the-registry.md)).
+**Coming from app 0.9.0-beta.31 or earlier,** open **Playbooks** while online and choose **Reset to default playbooks**. No playbook runs until you do. The reset keeps your role assignments and replaces every other global package request, keeping the replaced files under `local/environment-reset/`. Projects that request no package need nothing. A project that requests packages shows what to do on its **Packages** tab.
+**Coming from app 0.8.0,** first finish or drop your work there, then follow the steps below and [convert your earlier sessions](#converting-earlier-sessions) to see them.
+
+Where the global `spex.yaml` is already in format 2, the IDE replaces a request for `sublang/playbooks` at start, which waits ten seconds at most for this, or when you choose **Update** on **Playbooks**, with the seven packages of the default playbooks, `sublang/branch`, `code`, `decide`, `dev`, `inspect`, `pr` and `review`, from the registry ([DR-271](../specs/decisions/271-playbooks-come-from-the-registry.md)).
 Role bindings stay, and the old package keeps running until the new ones are on the device.
 A start leaves every other package at its version, while **Update** may also bring those up to date.
 An earlier Spex refuses the new packages, so upgrade every device that syncs your global records together.

@@ -17,9 +17,11 @@ msgstr ""
 #. Separates names listed in one message
 #. Separates names listed in one message
 #. Separates names listed in one message
+#. Separates names listed in one message
 #: src/config.ts
 #: src/i18n.ts
 #: src/service.ts
+#: src/session.ts
 msgid ", "
 msgstr ", "
 
@@ -2147,11 +2149,6 @@ msgstr "playbook {playbookId}'s {field} changed"
 msgid "playbook {playbookId}'s {role} role now binds {player} instead of {before}"
 msgstr "playbook {playbookId}'s {role} role now binds {player} instead of {before}"
 
-#. Refusal to continue a session after a playbook upgrade; `changes` lists the changed definitions
-#: src/session.ts
-msgid "Playbook definitions changed since this session started: {changes}. Start a new session."
-msgstr "Playbook definitions changed since this session started: {changes}. Start a new session."
-
 #. Config error; `playbooks` is the config file's own field name
 #. Config error; `playbooks` is the config file's own field name
 #: src/config.ts
@@ -2864,6 +2861,11 @@ msgstr "the path leads outside these records"
 #: src/space.ts
 msgid "the path must be relative to these records"
 msgstr "the path must be relative to these records"
+
+#. Refusal to continue a conversation after a playbook upgrade; `playbooks` lists the replaced ones as commands, such as /code, /review
+#: src/session.ts
+msgid "The playbooks this conversation started with were replaced: {playbooks}. Start a new conversation; this one stays readable."
+msgstr "The playbooks this conversation started with were replaced: {playbooks}. Start a new conversation; this one stays readable."
 
 #. Refusal: an older record has no run identity for a safe ending
 #: src/service.ts

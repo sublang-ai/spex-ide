@@ -413,6 +413,7 @@ While the Captain home is shown, when the user submits composer text, the run vi
 
 - a current project — the run view creates a session for that project, dispatches the text as the session's first Boss turn, and switches to the new session's tab;
 - session creation keeps its original request in flight until the core answers, without a UI reply deadline or automatic resend; a connection closing or a core refusal still rejects the pending start ([DR-181](../decisions/181-owned-session-start-wait.md));
+- a submitted turn and a project registration wait for the core's answer in the same way, since the core goes on with either, and a turn the core accepts clears the session's earlier send failure;
 - no project chosen while projects exist — the workspace opens the project palette instead of dispatching, keeping the draft intact;
 - the send control's tooltip says how to send — Enter, with Shift+Enter for a new line — and, with no project, what to do first, naming the palette's binding the platform's way [[run-view-49](#run-view-49)].
 
@@ -1846,4 +1847,4 @@ Where the live journey lane runs with the machine's signed-in agents ([DR-089](.
 
 #### run-view-196
 
-Where the protocol client talks to a real loopback WebSocket peer with a controlled clock, integration verification shall hold one session-creation reply beyond two minutes, answer it and assert one request and the returned session identity, while an ordinary reply times out at its existing bound; it shall also assert an explicitly selected observation deadline, continued default waiting beyond ten minutes, and a connection closing reject without automatic resends [[run-view-26](#run-view-26)] [session-start-timeout.integration.test.ts](../../packages/ui/src/lib/session-start-timeout.integration.test.ts).
+Where the protocol client talks to a real loopback WebSocket peer with a controlled clock, integration verification shall hold one session-creation reply beyond two minutes, answer it and assert one request and the returned session identity, hold a turn's and a project registration's replies as long with one request each, while an ordinary reply times out at its existing bound; it shall also assert an explicitly selected observation deadline, continued default waiting beyond ten minutes, and a connection closing reject without automatic resends [[run-view-26](#run-view-26)] [session-start-timeout.integration.test.ts](../../packages/ui/src/lib/session-start-timeout.integration.test.ts).

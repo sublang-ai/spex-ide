@@ -69,6 +69,25 @@ test("a delayed real-wire session creation is sent once and can finish after the
   } finally { await w.close(); }
 });
 
+test("a turn and a project registration are each sent once and wait past the ordinary reply bound", async () => {
+  const w = await wire();
+  try {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const turn = observe(w.client.command("turn.submit", { sessionId: "00000000-0000-4000-8000-000000000001", text: "Go on" }));
+    const register = observe(w.client.command("project.register", { path: "/work/project" }));
+    await w.flush();
+    await vi.advanceTimersByTimeAsync(180_000);
+    for (const [type, held] of [["turn.submit", turn], ["project.register", register]] as const) {
+      expect(held.state).toBe("pending");
+      const calls = w.requests.filter(r => r.type === type);
+      expect(calls).toHaveLength(1);
+      w.peer.send(JSON.stringify({ type: "reply", id: calls[0]!.id, ok: true, result: null }));
+      await w.flush();
+      expect(held.state).toBe("answered");
+    }
+  } finally { await w.close(); }
+});
+
 test("playbook-library-94: an Update waits for its reply past the ordinary reply bound", async () => {
   const w = await wire();
   try {

@@ -725,7 +725,7 @@ describe("playbook-library-2: a project's written entry that fails lists with it
     await renderTab({
       invalid: [
         { config: "project", playbook: "triage", reason: "role verifier is unresolved" },
-        { config: "project", playbook: "ghost", reason: "no environment of the session places ghost" },
+        { config: "project", playbook: "ghost", reason: "no environment of the session places ghost", aside: true },
         // The global config's failures are the Playbooks surface's.
         { config: "own", playbook: "review", reason: "role host is unresolved" },
       ],
@@ -734,9 +734,12 @@ describe("playbook-library-2: a project's written entry that fails lists with it
       "Invalid: role verifier is unresolved",
     );
     const ghost = cardOf("ghost", screen.getByTestId("playbooks-project"));
-    expect(within(ghost).getByTestId("playbook-invalid-ghost").textContent).toBe(
-      "Invalid: no environment of the session places ghost",
+    // Its package is gone and it blocks nothing: a note, not a fault.
+    expect(within(ghost).getByTestId("playbook-aside-ghost").textContent).toBe(
+      "Stands aside · no environment of the session places ghost",
     );
+    expect(ghost.textContent).not.toContain("Invalid");
+    expect(ghost.className).not.toContain("red");
     expect(screen.queryByTestId("playbook-invalid-review")).toBeNull();
 
     fireEvent.click(within(ghost).getByTestId("playbook-remove-ghost"));

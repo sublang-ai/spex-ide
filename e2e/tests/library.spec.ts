@@ -403,7 +403,7 @@ test("playbook-library-41: the tabs' and the surface's words, an override under 
   // tooltip (playbook-library-92, playbook-library-26); Escape leaves
   // the package where it is.
   const remove = await rowAct(codeRow, "Remove");
-  await expect(remove).toHaveAttribute("title", `Removes ${CODE} from spex.yaml and uninstalls it`);
+  await expect(remove).toHaveAttribute("title", `Removes ${CODE} from spex.yaml and uninstalls it. Conversations started with its playbooks stay readable but cannot continue without it.`);
   await page.keyboard.press("Escape");
   await expect(codeRow.getByRole("menu")).toHaveCount(0);
   await expect(codeRow).toBeVisible();
@@ -478,7 +478,7 @@ test.describe("a project's playbook taking a global playbook's command", () => {
     for (const words of ["Enabled", "Available", "Personal", `in ${PROJECT}`, "built in"]) await expect(playbooks).not.toContainText(words);
 
     // Its package removed from the Packages tab, the written entry stands
-    // marked with its failure and Remove under the project's name
+    // aside with the reason and Remove under the project's name
     // (playbook-library-2); Remove deletes that entry alone, and the tab
     // reads the Global heading alone, /inspect listing with its roles.
     await projectTab(page, "Packages");
@@ -486,7 +486,7 @@ test.describe("a project's playbook taking a global playbook's command", () => {
     await (await rowAct(row, "Remove")).click();
     await expect(row).toHaveCount(0);
     await projectTab(page, "Playbooks");
-    await expect(own.getByTestId(`playbook-invalid-${id}`)).toBeVisible();
+    await expect(own.getByTestId(`playbook-aside-${id}`)).toBeVisible();
     await own.getByTestId(`playbook-remove-${id}`).click();
     await expect.poll(() => parse(app.readProjectConfig() || "{}")?.playbooks?.[id]).toBeUndefined();
     await expect(own).toHaveCount(0);

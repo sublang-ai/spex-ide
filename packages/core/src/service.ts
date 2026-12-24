@@ -3948,7 +3948,7 @@ export class CoreService {
         const awaited = (): boolean => [this.store.home.own(), ...(config === "project" && project ? [project.key] : [])].some((key) => this.environments.awaits(key, id));
         if (refusal && aside.package === undefined) refused.push({ config, playbook: id, reason: refusal });
         // One an installation still to come may place is neither.
-        else if (aside.package !== undefined || !awaited()) invalid.push({ config, playbook: id, reason: aside.reason });
+        else if (aside.package !== undefined || !awaited()) invalid.push({ config, playbook: id, reason: aside.reason, aside: true });
       } catch (error) {
         invalid.push({ config, playbook: id, reason: reason(error) });
       }

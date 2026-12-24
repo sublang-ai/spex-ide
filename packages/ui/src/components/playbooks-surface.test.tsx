@@ -312,7 +312,7 @@ describe("playbook-library-92/113: a default playbook's package is one row among
     await renderSurface();
     fireEvent.click(screen.getByTestId("env-more-sublang/code"));
     expect(screen.getByTestId("env-remove-sublang/code").title).toBe(
-      "Removes sublang/code from spex.yaml and uninstalls it",
+      "Removes sublang/code from spex.yaml and uninstalls it. Conversations started with its playbooks stay readable but cannot continue without it.",
     );
     expect(screen.queryByTestId("env-publish-sublang/code")).toBeNull();
     fireEvent.click(screen.getByTestId("env-remove-sublang/code"));

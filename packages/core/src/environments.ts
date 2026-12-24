@@ -29,7 +29,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve as resolvePath, sep } from "node:path";
 
-import { fileVersion, readVersioned, removeTree, writeVersionedBytes, sha256, VersionConflictError, type FileVersion } from "@sublang/spex/files";
+import { fileVersion, isObject, makePrivateDirectory, readVersioned, removeTree, writeVersionedBytes, sha256, VersionConflictError, type FileVersion } from "@sublang/spex/files";
 import {
   AGENT_FOLDERS,
   BUILTIN_PACKAGE_NAME,
@@ -584,6 +584,34 @@ function writePair(root: string,
     }
     throw error;
   }
+}
+
+/** Bring a project's environment that asks for nothing to format 2 (environments-107):
+ * an earlier Spex wrote one into every project it paired, and with no
+ * request there is nothing for the reader to review. Anything else that
+ * an earlier format holds stays as it is. */
+function reformatEmpty(root: string): boolean {
+  const requests = readVersioned(join(root, "spex.yaml"));
+  const lock = readVersioned(join(root, "spex.lock"));
+  if (requests.bytes === null) return false;
+  const text = requests.bytes.toString("utf8");
+  const held = lock.bytes?.toString("utf8") ?? null;
+  const formatOf = (doc: Document): unknown => {
+    const value = doc.errors.length === 0 ? doc.toJS() as unknown : null;
+    if (!isObject(value) || !isObject(value.packages) || Object.keys(value.packages).length > 0) return null;
+    return value.format;
+  };
+  const doc = parseDocument(text);
+  const format = formatOf(doc);
+  const lockFormat = held === null ? undefined : formatOf(parseDocument(held));
+  if (format !== 1 && !(format === 2 && lockFormat === 1)) return false;
+  if (lockFormat !== undefined && lockFormat !== 1 && lockFormat !== 2) return false;
+  doc.set("format", 2);
+  const next = format === 2 ? text : doc.toString({ lineWidth: 0 });
+  parseRequests(next);
+  writePair(root, { text, version: requests.version }, next, held === null ? null : { text: held, version: lock.version },
+    serializeLock({ format: 2, requests: requestsDigest(next), packages: {} }));
+  return true;
 }
 
 /** Neither origin changes package requests. Advance only a lock that
@@ -1237,6 +1265,7 @@ export class EnvironmentManager {
         const result = await resolve({ requests, requestsText: text, registry: this.registryAt(PUBLIC_REGISTRY_ORIGIN).remote, pathRoot: root, confined: true, git: this.git });
         if (!result.ok) throw new Error(this.conflictPhrase(result.conflicts));
         if (this.stopped) throw stoppingError();
+        this.keepReplaced(versions);
         writePair(root, versions.requests, text, versions.lock, serializeLock(result.lock));
       } catch (error) {
         if (this.stopped) throw stoppingError();
@@ -1252,6 +1281,15 @@ export class EnvironmentManager {
     void this.settle(key, "install", false).catch(() => {});
   }
 
+  /** Keep the inputs a reset replaces, which may name the reader's own
+   * packages and stand nowhere else (playbook-library-129). */
+  private keepReplaced(files: { requests: { text: string } | null; lock: { text: string } | null }): void {
+    const dir = join(this.store.dir, "local", "environment-reset", String(Date.now()));
+    makePrivateDirectory(dir);
+    if (files.requests) writeVersionedBytes(join(dir, "spex.yaml"), files.requests.text, null);
+    if (files.lock) writeVersionedBytes(join(dir, "spex.lock"), files.lock.text, null);
+  }
+
   /** At start, before the core admits clients: move every project's
    * environment its clone still holds into its working folder
    * (storage-24), make the global environment where the home holds none,
@@ -1264,6 +1302,7 @@ export class EnvironmentManager {
    * until its pairing writes one (environments-11, storage-6). */
   async prepare(): Promise<void> {
     this.migrate(null);
+    for (const { key } of this.store.listRepositories()) this.reformat(key);
     const own = this.store.home.own();
     const root = this.rootOf(own);
     if (root !== null && !this.migrationBlocked.has(own)) {
@@ -1280,6 +1319,16 @@ export class EnvironmentManager {
     try { this.collect(); }
     catch (error) { console.error(`spex: the store was not collected: ${error instanceof Error ? error.message : String(error)}`); }
     if (root !== null && !this.migrationBlocked.has(own)) await this.replaceAtStart(own, root);
+  }
+
+  /** Bring a project's environment to format 2 where it requests
+   * nothing (environments-107); the global one waits for its reset. A file that cannot be read or written keeps
+   * its refusal, which the state reports. */
+  private reformat(key: string): void {
+    const root = this.rootOf(key);
+    if (root === null || this.isOwn(key) || this.migrationBlocked.has(key)) return;
+    try { reformatEmpty(root); }
+    catch (error) { console.error(`spex: the empty environment of ${key} stays in its earlier format: ${error instanceof Error ? error.message : String(error)}`); }
   }
 
   /** The replacement a start makes (environments-102), waited for ten
@@ -2148,6 +2197,7 @@ export class EnvironmentManager {
     if (this.migrationBlocked.has(key)) return Promise.resolve();
     const root = this.rootOf(key);
     if (root === null) return Promise.resolve();
+    this.reformat(key);
     let wrote = false;
     if (!existsSync(join(root, "spex.yaml"))) {
       try { wrote = this.prepareProject(root, key); }
@@ -2434,6 +2484,8 @@ export class EnvironmentManager {
   modulesFor(projectKey: string | null, forSession = false): PlaybookModules {
     const own = this.store.home.own();
     const ownLocations = this.locations(own, forSession);
+    // A checkout or pull may have brought the empty pair back.
+    if (forSession && projectKey !== null && projectKey !== own) this.reformat(projectKey);
     const project = projectKey !== null && projectKey !== own
       ? { key: projectKey, locations: this.locations(projectKey, forSession) } : undefined;
     return this.modulesFromLocations(ownLocations, project);

@@ -53,7 +53,7 @@ When the core starts or pairs a folder, starts a session, places an environment 
 
 - at start, it reads the installed environments before it admits clients and resolves or installs the others afterwards, so a registry that fails or does not answer delays a start only while the core replaces a global request, for ten seconds at most [[environments-102](#environments-102)] ([DR-271](../decisions/271-playbooks-come-from-the-registry.md));
 - it supplies the project's working folder on this device, or the global records clone; global path requests are confined under that clone [[environments-32](#environments-32)];
-- for incompatible inputs [[28]] — earlier inputs (format 1 requests, requests retaining `select` or a format 1 lock) or another unsupported format of either file — the core reports the refusal in environment state [[environments-14](#environments-14)] and skips automatic resolution, installation and placement without changing the files or blocking startup;
+- for incompatible inputs [[28]] — earlier inputs (format 1 requests, requests retaining `select` or a format 1 lock) other than an empty project environment's [[environments-107](#environments-107)], or another unsupported format of either file — the core reports the refusal in environment state [[environments-14](#environments-14)] and skips automatic resolution, installation and placement without changing the files or blocking startup;
 - for compatible inputs, `environment.resolve`, an absent lock and the replacement of a global request at start [[environments-102](#environments-102)] invoke the resolver [[6]]; `environment.install`, a resolve or a global sync that changed the lock, and a use that reads a different lock invoke the installer [[7]];
 - a locked release the installer leaves out [[7]] is reported as an install failure [[environments-14](#environments-14)], naming the package with its locked version where the registry does not hold it, with the other packages installed and configuration reloaded from the resulting tree;
 - each app install and each use that hands the launcher playbook module locations prepares the locked artifacts, including path sources and already installed packages, on the app's engine [[environments-9](#environments-9)]; the former clone-level `packages/` and `skills/` are removed after the installed tree stands;
@@ -89,6 +89,13 @@ When an authoring session [[storage-23](storage.md#storage-23)] writes a spec pa
 - to share before publishing, the folder is requested by `git` at a commit, or published as a prerelease to a private namespace at the registry; to use it yourself on every device, it is kept in the global records repository and requested by path there [[11]];
 
 ### The Default Playbooks
+
+#### environments-107
+
+While a project's `spex.yaml` requests nothing, its `spex.lock` is absent or holds no package, and one of the two is in format 1 and neither in a format above 2, when the core starts, before it admits clients, the working folder holding them is paired [[storage-6](storage.md#storage-6)] or a session reads the project's configuration [[environments-9](#environments-9)], the core shall bring both files to format 2 together under the versions read, writing the empty lock those requests resolve to ([DR-267](../decisions/267-adopting-spec-package-format-3.md)):
+
+- every other field and comment of `spex.yaml` stays;
+- an environment that requests or locks a package, and a file that does not parse, stay as written, refused as such inputs are [[environments-60](#environments-60)].
 
 #### environments-11
 
@@ -224,6 +231,14 @@ When the integration suite starts a real core on a scratch home and installs loc
 - an install over an installed tree leaves no obsolete tree, also where that tree's install record does not read, a failed install leaves no staged tree, an install whose staged tree reaches `.spex/packages/` by a copy, as across volumes, leaves no staged tree, also where that copy's move into place fails, the last files then standing, an install of an emptied lock leaves no installed tree of the package, and the environment migration deleting a clone's former `packages/` of read-only hard links beside a working folder holding its own environment leaves none, the stored files and a second environment's installed files holding their bytes after each [[7]];
 - a former tree — read-only hard links into the store under an install record of `format: 1`, an executable file's stored copy under `store/x/` alone — reads as not installed, and an install over it with the registry unreachable replaces it with copies under a record of `format: 3`, leaving no obsolete tree, a second former tree holding its bytes until its own install replaces it and the stored files holding theirs; a former copy under `store/x/` that does not match its digest is not taken, the install fetching that file from the registry [[7]];
 - an install over an installed tree holding links, as a playbook artifact's engine links are, removes those links with the obsolete tree and leaves the folders they point to whole [[7]].
+
+#### environments-108
+
+When a real-core integration suite starts on projects holding earlier environments, it shall verify which of them the core brings to format 2 [[environments-107](#environments-107)]:
+
+- a `spex.yaml` that requests nothing in format 1 with an empty format 1 lock or none, and one in format 2 with an empty format 1 lock, each read as a format 2 pair whose lock answers its requests, a comment and the registry kept, and a session starts in the project;
+- a request in `spex.yaml`, a package in the lock, a lock of a newer format and a `spex.yaml` that does not parse each leave both files byte for byte, and the session is refused;
+- a folder holding such an empty pair, paired while the core runs, is brought to format 2 by the pairing, and a pair put back in a paired folder by the next session's start.
 
 #### environments-62
 
