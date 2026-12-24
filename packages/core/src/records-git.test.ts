@@ -9,7 +9,7 @@ import { createServer, type AddressInfo, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { publicAddress, RecordsGit, repositoryIdentity } from "./records-git.js";
+import { classifyTransportFailure, publicAddress, RecordsGit, repositoryIdentity, validateRemoteUrl } from "./records-git.js";
 import { scratchDir } from "./testing/scratch.js";
 
 test("a large input to a Git command that exits early returns its failure", async () => {
@@ -76,6 +76,48 @@ test("one repository has one identity, and one address for strangers, however it
     "https://github.com/alice/records.git", "https://github.com/alice/records.git", "https://git.example.com/r.git",
     "https://git.example.com:8443/r.git", null, null, null,
   ]);
+});
+
+test("space-5: a records repository's address is one of the forms named, code's any Git reaches, and neither has a host SSH would read as an option", () => {
+  const refusal = (url: string, records = true, platform: NodeJS.Platform = "linux"): string => {
+    const checked = validateRemoteUrl(url, records, platform);
+    return checked.ok ? "" : checked.reason;
+  };
+  const accepted = [
+    "https://git.example.com/a/b.git", "https://git.example.com:8443/b", "ssh://git@git.example.com:2222/b.git", "ssh://git.example.com/~/b.git",
+    "git@git.example.com:a/b.git", "file:///srv/git/b.git", "file:///C:/git/b.git", "/srv/git/b.git",
+  ];
+  for (const url of accepted) for (const records of [true, false]) assert.equal(refusal(url, records), "", url);
+  for (const url of ["http://git.example.com/b.git", "git://git.example.com/b.git", "GIT://git.example.com/b.git"]) {
+    assert.equal(refusal(url), `${url.slice(0, url.indexOf("/") + 2).toLowerCase()} sends your records unprotected — use the https:// or SSH address`);
+    assert.equal(refusal(url, false), "", url);
+  }
+  const malformed = "The address is malformed: use https://, ssh://, git@host:path or an absolute local path";
+  for (const url of [
+    "ftp://example.com/a.git", "ftps://x/y", "foo://bar/baz", "git+ssh://git@host/p", "ext::sh", "records.git", "host:path.git",
+    "https://", "https://git.example.com", "https:///b.git", "ssh://git@", "file://", "git@host:",
+  ]) assert.equal(refusal(url), malformed, url);
+  for (const url of [
+    "git@-host:path", "git@-oProxyCommand=evil:path", "-oProxyCommand=evil@host:path", "ssh://-oProxyCommand=evil/path", "ssh://git@-oProxyCommand=evil/path",
+    "ssh://%2doProxyCommand=evil/path", "https://-host/path",
+  ]) for (const records of [true, false]) assert.match(refusal(url, records), /malformed/, url);
+  // A folder is named as the computer at hand names one.
+  for (const url of ["C:\\git\\b.git", "C:/git/b.git", "\\\\server\\share\\b.git"]) {
+    assert.equal(refusal(url, true, "win32"), "", url);
+    assert.equal(refusal(url), malformed, url);
+  }
+  // A token travels in no address, and nothing unseen in one that is typed.
+  for (const url of ["https://git.example.com/b.git?private_token=s3cret", "https://git.example.com/b.git#s3cret"]) {
+    assert.equal(refusal(url), "The address carries more than the repository — remove everything from the ? or # on");
+  }
+  assert.match(refusal("https://git.example.com/b\u200b.git"), /malformed/);
+  assert.equal(refusal("/srv/نامه\u200cها.git"), "", "a folder's name may hold a joiner");
+});
+
+test("space-50: a folder on Windows is told as a folder, not as a host", () => {
+  const failure = classifyTransportFailure({ code: 128, stdout: Buffer.alloc(0), stderr: "fatal: 'C:\\git\\b.git' does not appear to be a git repository" }, "C:\\git\\b.git");
+  assert.equal(failure.message, "No repository this computer can see at C:\\git\\b.git");
+  assert.match(failure.guidance, /^Check the path/);
 });
 
 test("space-52: what Git prints never carries a password its own settings put in an address", async () => {

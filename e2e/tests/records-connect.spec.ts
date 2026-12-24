@@ -47,6 +47,7 @@ test.describe("refusals", () => {
     await expect(page.getByTestId("records-connect-submit")).toBeDisabled();
 
     await refusedWith(page, "http://git.example.test/me/records.git", "http:// sends your records unprotected — use the https:// or SSH address");
+    await refusedWith(page, "git://git.example.test/me/records.git", "git:// sends your records unprotected — use the https:// or SSH address");
     await refusedWith(page, "https://me:s3cret-token@git.example.test/me/records.git", /^No credential in the URL/);
     await expect(page.getByTestId("records-connect-refused")).not.toContainText("s3cret-token");
     await refusedWith(page, "my records", /malformed/);

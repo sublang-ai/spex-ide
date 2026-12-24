@@ -11,6 +11,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { devNull, hostname, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { i18n } from "./i18n.js";
 import { signalProcessGroup } from "./process-tree.js";
 import type { SyncCause } from "./protocol.js";
@@ -35,7 +36,7 @@ export interface GitRunOptions {
 }
 
 /** `git` itself is not runnable: absent from PATH or not executable. */
-export class GitMissingError extends Error {
+class GitMissingError extends Error {
   constructor(cause: unknown) {
     super(i18n._({
       id: "Git is not installed. Install Git, then reopen Spex.",
@@ -47,7 +48,7 @@ export class GitMissingError extends Error {
 }
 
 /** A Git command exited non-zero where success was required. */
-export class GitError extends Error {
+class GitError extends Error {
   constructor(readonly args: string[], readonly run: GitRun) {
     super(`git ${args.join(" ")} failed${run.code === null ? "" : ` (${run.code})`}: ${failureSummary(run.stderr)}`);
     this.name = "GitError";
@@ -66,7 +67,7 @@ export interface GitFailure {
 
 /** The records repository's branch as a clone last fetched or pushed it. */
 export const RECORDS_REF = "refs/remotes/records/spex";
-export const DEFAULT_TRANSPORT_TIMEOUT_MS = 120_000;
+const DEFAULT_TRANSPORT_TIMEOUT_MS = 120_000;
 const KILL_GRACE_MS = 5_000;
 
 /** What Git printed, with every credential in an address removed: the
@@ -86,6 +87,12 @@ export function failureSummary(text: string): string {
   return [cause, ...tail].join("\n");
 }
 
+/** An absolute path on Windows: a drive's or a share's. */
+const WINDOWS_PATH = /^(?:[a-z]:[\\/]|\\\\)/i;
+
+/** Whether an address is a folder's path. */
+const isPath = (url: string): boolean => url.startsWith("/") || WINDOWS_PATH.test(url);
+
 /** The host a remote URL addresses, for the messages of space-15; a
  * local path is its own host. */
 export function remoteHost(url: string | null): string {
@@ -95,6 +102,7 @@ export function remoteHost(url: string | null): string {
       comment: "Stands where a message names the remote's host and no URL says which",
     });
   }
+  if (isPath(url)) return url;
   const scheme = /^[a-z][a-z0-9+.-]*:\/\/([^/]*)/i.exec(url);
   if (scheme) {
     const authority = scheme[1];
@@ -113,7 +121,7 @@ type AccessAct = "folder" | "github" | "web" | "ssh" | "any";
 
 function accessAct(remote: string | null): AccessAct {
   if (!remote) return "any";
-  if (/^\//.test(remote) || /^file:\/\//i.test(remote)) return "folder";
+  if (isPath(remote) || /^file:\/\//i.test(remote)) return "folder";
   if (/^https?:\/\//i.test(remote)) {
     return /^https?:\/\/(?:[^/@]*@)?(?:[^/:]*\.)?github\.com(?:[:/]|$)/i.test(remote) ? "github" : "web";
   }
@@ -200,10 +208,13 @@ export function displayRemote(url: string): string {
 }
 
 /** Validate a remote URL per space-5: the accepted forms, no
- * whitespace or control characters, and never an embedded credential.
- * `records` words the forms a records repository may take (DR-275). */
-export function validateRemoteUrl(url: string, records = false): { ok: true } | { ok: false; reason: string } {
-  if (url.length === 0 || /\s/.test(url) || /[\x00-\x1f\x7f]/.test(url)) {
+ * whitespace or control characters, no host Git's transport would read
+ * as an option, and never an embedded credential. `records` holds the
+ * address to the forms a records repository may take (DR-275);
+ * `platform` says which absolute paths this computer has. */
+export function validateRemoteUrl(url: string, records = false, platform: NodeJS.Platform = process.platform): { ok: true } | { ok: false; reason: string } {
+  const path = url.startsWith("/") || (platform === "win32" && WINDOWS_PATH.test(url));
+  if (url.length === 0 || /\s/.test(url) || /[\x00-\x1f\x7f]/.test(url) || (records && !path && /\p{Cf}/u.test(url))) {
     return { ok: false, reason: i18n._({
       id: "The remote URL is malformed: it must be one word with no spaces or control characters.",
       comment: "Refusal of a remote URL",
@@ -221,7 +232,20 @@ export function validateRemoteUrl(url: string, records = false): { ok: true } | 
       comment: "Refusal of a remote URL carrying a user and a secret",
     }) };
   }
-  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(url) && !/^[^-@/:\s][^@/:\s]*@[^/:\s]+:/.test(url) && !url.startsWith("/")) {
+  // Both answer over an unprotected connection.
+  const unprotected = records ? /^(?:http|git):\/\//i.exec(url)?.[0].toLowerCase() : undefined;
+  if (unprotected) {
+    return { ok: false, reason: i18n._({
+      id: "{scheme} sends your records unprotected — use the https:// or SSH address",
+      values: { scheme: unprotected },
+      comment: "Refusal of a records repository's address whose transport is unprotected; {scheme} is http:// or git://",
+    }) };
+  }
+  // A host beginning with a hyphen, spelled or encoded, reaches SSH as an option.
+  const hyphen = /^[a-z][a-z0-9+.-]*:\/\/(?:[^/]*@)?(?:-|%2d)/i.test(url) || /^[a-z][a-z0-9+.-]*:\/\/(?:-|%2d)/i.test(url);
+  const scp = (records ? /^[^-@/:\s][^@/:\s]*@[^-/:\s][^/:\s]*:./ : /^[^-@/:\s][^@/:\s]*@[^-/:\s][^/:\s]*:/).test(url);
+  const scheme = records ? /^(?:https:\/\/[^/]+\/.|ssh:\/\/[^/]+\/.|file:\/\/[^/]*\/.)/i.test(url) : /^[a-z][a-z0-9+.-]*:\/\//i.test(url);
+  if (hyphen || (!scheme && !scp && !path)) {
     if (records) {
       return { ok: false, reason: i18n._({
         id: "The address is malformed: use https://, ssh://, git@host:path or an absolute local path",
@@ -231,6 +255,13 @@ export function validateRemoteUrl(url: string, records = false): { ok: true } | 
     return { ok: false, reason: i18n._({
       id: "The remote URL is malformed: use ssh://, git@host:path, https://, http:// or an absolute local path.",
       comment: "Refusal of a remote URL of no accepted form; the forms themselves stay as they are",
+    }) };
+  }
+  // What follows may be a token, which no address keeps.
+  if (records && /^https:\/\/[^?#]*[?#]/i.test(url)) {
+    return { ok: false, reason: i18n._({
+      id: "The address carries more than the repository — remove everything from the ? or # on",
+      comment: "Refusal of a records repository's web address with a query or a fragment, which may hold a token",
     }) };
   }
   return { ok: true };
@@ -258,7 +289,8 @@ export function repositoryIdentity(url: string): string {
   const trimmed = (path: string): string => path.replace(/\/+$/, "").replace(/\.git$/i, "").replace(/\/+$/, "");
   const network = networkAddress(url);
   if (network) return `${network.host}/${trimmed(network.path).toLowerCase()}`;
-  const local = url.replace(/^file:\/\/(?:localhost(?=\/))?/i, "");
+  let local = url;
+  if (/^file:/i.test(url)) try { local = fileURLToPath(url); } catch { /* no path of this computer's: compared as written */ }
   try { return trimmed(realpathSync.native(local)); } catch { return trimmed(local); }
 }
 

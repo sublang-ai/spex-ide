@@ -86,13 +86,16 @@ When the reader connects a records repository, the core shall check its address,
 
 #### space-5
 
-When a working folder's remote is read for `project.json` [[storage-3](storage.md#storage-3)] or the reader names the records repository [[space-144](#space-144)], the core shall accept only the addresses below, checking them without any transport and never writing a credential:
+When a working folder's remote is read for `project.json` [[storage-3](storage.md#storage-3)] or the reader names the records repository [[space-144](#space-144)], the core shall accept only the addresses below, checking them before Git runs and never writing a credential:
 
 | Address | Outcome |
 | --- | --- |
-| `ssh://…`, `git@host:path`, `https://…`, `file://…`, an absolute local path | accepted: the code's canonical identity for `project.json` [[storage-3](storage.md#storage-3)], as given for records; an SSH form's user is the transport's own and no credential |
-| `http://…` | accepted for `project.json`; refused for records with "http:// sends your records unprotected — use the https:// or SSH address" |
-| blank, holding whitespace or a control character, any other form, or a host beginning with a hyphen | refused as malformed, naming the accepted forms |
+| `ssh://…`, `git@host:path`, `https://…`, `file://…`, an absolute local path, on Windows a drive's or a share's | accepted: the code's canonical identity for `project.json` [[storage-3](storage.md#storage-3)], as given for records; an SSH form's user is the transport's own and no credential |
+| `http://…`, `git://…` | accepted for `project.json`; refused for records with "<scheme> sends your records unprotected — use the https:// or SSH address" |
+| any other scheme | accepted for `project.json`; refused for records as malformed, naming the accepted forms |
+| blank, holding whitespace or a control character, any other form, or a host beginning with a hyphen, spelled or percent-encoded | refused as malformed, naming the accepted forms |
+| an `https://` address with a query or a fragment, which may hold a token | refused for records, naming what to remove |
+| an invisible format character, but in a local path | refused for records as malformed |
 | anything before the host on `http://` or `https://`, or a password on any scheme | refused naming the rule that Spex stores no credential, pointing to SSH keys or this computer's credential helper |
 
 #### space-154
@@ -864,7 +867,7 @@ When an integration suite connects a real core to repositories of each kind belo
 
 | Repository | Outcome |
 | --- | --- |
-| an address malformed, carrying a credential or on `http://` | refused, nothing connected [[space-5](#space-5)] [[space-144](#space-144)] |
+| an address malformed, on another scheme, with a host beginning with a hyphen, carrying a credential or a query, or on `http://` or `git://` | refused before Git runs, nothing connected [[space-5](#space-5)] [[space-144](#space-144)] |
 | a registered project's code, its address spelled in another scheme, port or letter case | refused naming the project [[space-144](#space-144)] |
 | one a stranger can read | refused, the stranger's read carrying nothing of the reader's configuration [[space-144](#space-144)] [[space-32](#space-32)] |
 | one a stranger cannot read, or whose answer to the stranger never comes | connected, the latter within the bound, with no word of it; not awaited where the reader's own read fails [[space-144](#space-144)] |

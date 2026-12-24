@@ -112,8 +112,10 @@ test("space-37: a working folder added pairs with a spex repository on this comp
 });
 
 test("space-37, space-156: connecting names one records repository, its address kept once, and refuses malformed, credentialed and unprotected ones", async (t) => {
-  const home = await startHome("connect");
+  const log = join(scratch, "connect-calls");
+  const home = await startHome("connect", { env: { PATH: holdingGit("never", { log }).path } });
   t.after(() => home.stop());
+  const read = (): number => readFileSync(log, "utf8").split("\n").filter((line) => line.includes("ls-remote")).length;
   const { key, clone } = await addFolder(home, home.projectDir);
   await home.client.expectError("records.refresh", {}, "invalid_request", /^Connect a records repository first$/);
   await home.client.expectError("records.sync", { repository: key }, "invalid_request", /^Connect a records repository first$/);
@@ -130,10 +132,15 @@ test("space-37, space-156: connecting names one records repository, its address 
   assert.deepEqual([state.repository?.url, state.repository?.check.phase, typeof state.repository?.checkedAt], [bare, "idle", "number"]);
   assert.equal(repositoryOf(state, key).branch, null, "the project stays on this computer");
   await home.client.expectError("records.sync", { repository: key }, "invalid_request");
-  for (const [url, pattern] of [["  ", /malformed/], ["git@example.com:a b.git", /malformed/], ["--upload-pack=x@example.com:x.git", /malformed/], ["records.git", /^The address is malformed: use https:\/\/, ssh:\/\/, git@host:path or an absolute local path$/], ["https://user:secret@example.com/x.git", /credential/], ["http://example.com/x.git", /^http:\/\/ sends your records unprotected/]] as const) {
+  const reads = read();
+  assert.ok(reads > 0);
+  for (const [url, pattern] of [["  ", /malformed/], ["git@example.com:a b.git", /malformed/], ["--upload-pack=x@example.com:x.git", /malformed/], ["records.git", /^The address is malformed: use https:\/\/, ssh:\/\/, git@host:path or an absolute local path$/], ["https://user:secret@example.com/x.git", /credential/], ["http://example.com/x.git", /^http:\/\/ sends your records unprotected/],
+    ["git://127.0.0.1:1/x.git", /^git:\/\/ sends your records unprotected — use the https:\/\/ or SSH address$/], ["ftp://example.com/x.git", /^The address is malformed/], ["foo://example.com/x.git", /^The address is malformed/],
+    ["git@-oProxyCommand=x:path", /^The address is malformed/], ["ssh://-oProxyCommand=x/path", /^The address is malformed/], ["https://example.com/x.git?private_token=s3cret", /^The address carries more than the repository — remove everything from the \? or # on$/]] as const) {
     await home.client.expectError("records.connect", { url }, "invalid_request", pattern);
     assert.deepEqual(named(global), [`remote.records.url=${bare}`], `unchanged after ${JSON.stringify(url)}`);
   }
+  assert.equal(read(), reads, "each refused before Git ran");
   // One that does not answer is refused with a command to run, and
   // changes nothing.
   const missing = join(scratch, "no-such-repository.git");

@@ -42,17 +42,11 @@ function countIssues(diagnostics: StorageDiagnostic[]): number {
  * a stored name, kept so earlier dismissals stand. */
 const REPAIR_PREF = "space:repair:";
 
-/** A records repository's URL the core accepts (space-5): any form Git
- * reaches with the computer's own access, but plain HTTP. */
+/** A records repository's URL the core accepts (space-5): one of the
+ * forms it names, refused before any Git runs. */
 function requireRecordsUrl(url: string): void {
   const checked = validateRemoteUrl(url, true);
   if (!checked.ok) throw new CoreError("invalid_request", checked.reason);
-  if (/^http:\/\//i.test(url)) {
-    throw new CoreError("invalid_request", i18n._({
-      id: "http:// sends your records unprotected — use the https:// or SSH address",
-      comment: "Refusal of a records repository's address that begins with http://",
-    }));
-  }
 }
 
 /** A transport's failure as one refusal, its details carrying the terminal

@@ -756,6 +756,11 @@ msgstr "{runtime} is missing or unavailable."
 msgid "{runtime} is unsupported."
 msgstr "{runtime} is unsupported."
 
+#. Refusal of a records repository's address whose transport is unprotected; {scheme} is http:// or git://
+#: src/records-git.ts
+msgid "{scheme} sends your records unprotected — use the https:// or SSH address"
+msgstr "{scheme} sends your records unprotected — use the https:// or SSH address"
+
 #. Refusal where the folder chosen for the example already holds files
 #: src/forge.ts
 msgid "{target} is not empty; the example seeds only a new or empty directory"
@@ -1362,11 +1367,6 @@ msgstr "guards could not be read: {reason}"
 #: src/specs.ts
 msgid "H1 identifier \"{identifier}\" disagrees with basename \"{basename}\""
 msgstr "H1 identifier \"{identifier}\" disagrees with basename \"{basename}\""
-
-#. Refusal of a records repository's address that begins with http://
-#: src/records.ts
-msgid "http:// sends your records unprotected — use the https:// or SSH address"
-msgstr "http:// sends your records unprotected — use the https:// or SSH address"
 
 #. The toolchain's guidance when Node itself is missing; `slc` is the compiler's command
 #: src/compile.ts
@@ -2430,6 +2430,11 @@ msgstr "That turn has not ended, so it cannot be marked as read."
 #: src/root-lease.ts
 msgid "the active lock is empty"
 msgstr "the active lock is empty"
+
+#. Refusal of a records repository's web address with a query or a fragment, which may hold a token
+#: src/records-git.ts
+msgid "The address carries more than the repository — remove everything from the ? or # on"
+msgstr "The address carries more than the repository — remove everything from the ? or # on"
 
 #. Refusal of a records repository's address of no accepted form; the forms themselves stay as they are
 #: src/records-git.ts

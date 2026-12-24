@@ -132,7 +132,7 @@ export interface RecordsOwner {
 /** The branch a project's name gives (DR-275): letters and digits of any
  * script, their combining marks kept, every other run one hyphen; null
  * where the name holds none. */
-export function branchFor(name: string): string | null {
+function branchFor(name: string): string | null {
   const slug = name.normalize("NFC").toLowerCase().normalize("NFC").replace(/[^\p{L}\p{M}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "");
   return slug === "" ? null : `${PROJECT_BRANCHES}${slug}`;
 }
