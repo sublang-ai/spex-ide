@@ -14,17 +14,17 @@ test.use({ appOptions: { project: true, host: { registry: true, second: { regist
 
 test("playbook-library-117: install a private known package with explicit requirements and normal access", async ({ page, app }) => {
   test.setTimeout(180_000);
-  const [, instance] = app.hosts;
+  const [, host] = app.hosts;
   const [firstRegistry, registry] = app.registries;
-  if (!instance || !firstRegistry || !registry) throw new Error("two registries required");
+  if (!host || !firstRegistry || !registry) throw new Error("two registries required");
   const key = app.projectId!;
-  await selectRegistryCore(app, instance.url, key);
-  await signInRegistryCore(app, instance);
+  await selectRegistryCore(app, host.url, key);
+  await signInRegistryCore(app, host);
   const org = "private-notes";
   const name = `${org}/notes`;
   const refusedOrg = "private-refused";
   const refusedName = `${refusedOrg}/unreadable`;
-  registry.script.setOrgs(instance.url, [org, refusedOrg, "public"].map((name) => ({ name, path: name, role: "Owner" })));
+  registry.script.setOrgs(host.url, [org, refusedOrg, "public"].map((name) => ({ name, path: name, role: "Owner" })));
   const skill = "---\nname: note-reader\ndescription: Read a supplied note\n---\nRead the note without changes.\n";
   async function release(namespace: string, pkg: string, version: string) {
     const path = `spex-packages/${namespace}/${pkg}`;
@@ -49,7 +49,7 @@ test("playbook-library-117: install a private known package with explicit requir
   }, { "skills/public-reader/SKILL.md": skill.replaceAll("note-reader", "public-reader") });
   await app.core.command("environment.publish", { repository: key, name: "public/notes" });
   await expect.poll(async () => (await app.core.command("environment.get", { repository: key })).published?.name).toBe("public/notes");
-  registry.script.setPrivate(org, [instance.url]);
+  registry.script.setPrivate(org, [host.url]);
   registry.script.setPrivate(refusedOrg, []);
   registry.script.clearRequests();
   firstRegistry.script.clearRequests();
@@ -110,7 +110,7 @@ test("playbook-library-117: install a private known package with explicit requir
   expect(firstRegistry.script.received.filter(({ path }) => path.includes(org))).toEqual([]);
   const reads = registry.script.received.filter(({ path }) => path.startsWith(`/api/v1/packages/${org}/`));
   expect(reads.length).toBeGreaterThan(0);
-  expect(reads.every((request) => request.instance === instance.url && request.account === HOST_LOGIN && request.bearer)).toBe(true);
+  expect(reads.every((request) => request.instance === host.url && request.account === HOST_LOGIN && request.bearer)).toBe(true);
 
   // A registry access refusal shows in place and never reads as
   // installed (playbook-library-92).
@@ -123,8 +123,8 @@ test("playbook-library-117: install a private known package with explicit requir
     `${refusedName} is not at ${SECOND_HOST_NAME}, or not shared with you — check the name, or ask its owner`,
   );
   await expect(packageRow(packages, refusedName).getByTestId(`env-installed-${refusedName}`)).toHaveText(/^Not installed/);
-  expect(registry.script.received.some((request) => request.path === `/api/v1/packages/${refusedName}` && request.instance === instance.url && request.account === HOST_LOGIN && request.bearer)).toBe(true);
-  registry.script.setPrivate(refusedOrg, [instance.url]);
+  expect(registry.script.received.some((request) => request.path === `/api/v1/packages/${refusedName}` && request.instance === host.url && request.account === HOST_LOGIN && request.bearer)).toBe(true);
+  registry.script.setPrivate(refusedOrg, [host.url]);
   // A public search result still adds from its own row, its versions
   // read as exact or caret requirements, and no not-listed row stands
   // for a name the registry lists.

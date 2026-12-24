@@ -672,7 +672,7 @@ export interface App {
    * `registries[0]`. */
   registry?: StandinRegistry;
   /** The stand-in registry each of `hosts` fronts, index for index,
-   * undefined where that instance fronts none (`host.registry`,
+   * undefined where that one fronts none (`host.registry`,
    * `host.second.registry`, environments-18). */
   registries: (StandinRegistry | undefined)[];
   /** The global records repository's key, as `home.yaml` now names it (storage-1). */
