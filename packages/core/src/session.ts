@@ -174,7 +174,8 @@ const playerNamed = (playerId: string): string =>
   });
 
 /** A drift the projection itself cannot express — a stored member the
- * current config no longer holds (core-service-92). */
+ * current config no longer holds (core-service-92); `replaced` holds the
+ * commands of the playbooks whose definition changed. */
 export class SettingsDriftError extends CoreError {
   constructor(readonly changes: string[], replaced: readonly string[] = []) {
     const values = { changes: changes.join(i18n._({ id: "; ", comment: "Separates reasons listed in one message" })) };
@@ -182,7 +183,7 @@ export class SettingsDriftError extends CoreError {
       ? i18n._({
           id: "The playbooks this conversation started with were replaced: {playbooks}. Start a new conversation; this one stays readable.",
           comment: "Refusal to continue a conversation after a playbook upgrade; `playbooks` lists the replaced ones as commands, such as /code, /review",
-          values: { playbooks: replaced.map((id) => `/${id}`).join(i18n._({ id: ", ", comment: "Separates names listed in one message" })) },
+          values: { playbooks: replaced.map((command) => `/${command}`).join(i18n._({ id: ", ", comment: "Separates names listed in one message" })) },
         })
       : i18n._({
           id: "Settings changed since this session started: {changes}. Start a new session for the new settings, or change them back.",
@@ -472,7 +473,7 @@ function structuralDriftError(stored: SessionStructuralProjection, current: Sess
     if (!after) { changes.push(playbookGone(id)); continue; }
     for (const field of ["from", "manifestCommand", "command", "intent", "artifactSchema", "requiredRoleIds", "concurrentRoleSets", "options"]) {
       if (isDeepStrictEqual(before[field], after[field])) continue;
-      if (field === "intent" || field === "from") replaced.add(id);
+      if (field === "intent" || field === "from") replaced.add(String(before.command ?? before.manifestCommand ?? id));
       changes.push(i18n._({
         id: "playbook {playbookId}'s {field} changed",
         comment:

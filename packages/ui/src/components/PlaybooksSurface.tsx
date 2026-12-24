@@ -109,7 +109,7 @@ export function PlaybooksSurface({
     // The global entries failing validation, each on its row or, where
     // none lists it, on a row of its own (playbook-library-2).
     const invalid = (lists?.invalid ?? []).filter((entry) => entry.config === "own");
-    const invalidOf = (id: string) => invalid.filter((entry) => entry.playbook === id).map((entry) => entry.reason);
+    const invalidOf = (id: string) => invalid.filter((entry) => entry.playbook === id);
     const strayInvalid = invalid.filter((entry) => !rows.some((row) => row.id === entry.playbook));
     const refused = (lists?.refused ?? []).filter((entry) => entry.config === "own");
     const running = new Set(rows.filter((row) => row.runs).map((row) => row.id));

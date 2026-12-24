@@ -3208,6 +3208,11 @@ test("run-view-110: a rejected queued send preserves its text and draft", async 
     await waitFor(() => expect(useAppStore.getState().runErrors.s1).toContain("Resolve uncertainty first"));
     expect(command).toHaveBeenCalledTimes(1);
     expect(useAppStore.getState().composers.s1).toEqual({draft:"My draft",queued:[{text:"Next request"}]});
+    // Accepted on the next try, it leaves no failure standing.
+    command.mockResolvedValueOnce({} as never);
+    deliverServerMessageForTests({type:"session.state",session:{...SESSION,turnActive:false}});
+    await waitFor(() => expect(useAppStore.getState().runErrors.s1).toBeUndefined());
+    expect(useAppStore.getState().composers.s1).toEqual({draft:"My draft",queued:[]});
   } finally {setClientForTests(undefined);useAppStore.setState(previous,true);}
 });
 

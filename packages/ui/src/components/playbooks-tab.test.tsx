@@ -753,6 +753,18 @@ describe("playbook-library-2: a project's written entry that fails lists with it
   });
 });
 
+test("playbook-library-2: a listed playbook whose files are missing reads its entry as standing aside, with Remove and no fault", async () => {
+  const reason = "acme/triage places it, but its files are not on this computer";
+  await renderTab({ invalid: [{ config: "project", playbook: "triage", reason, aside: true }] });
+  const card = cardOf("triage");
+  expect(within(card).getAllByTestId("playbook-aside-triage").map((note) => note.textContent)).toEqual([`Stands aside · ${reason}`]);
+  expect(within(card).queryByTestId("playbook-invalid-triage")).toBeNull();
+  fireEvent.click(within(card).getByTestId("playbook-remove-triage"));
+  await vi.waitFor(() =>
+    expect(edits()).toEqual([{ repository: PROJECT_ID, op: { kind: "playbook.delete", playbookId: "triage" } }]),
+  );
+});
+
 describe("playbook-library-89/90: packaged work names its required review", () => {
   test.each(["en", "zh"] as const)("code and decide name their effective commands while no review runs, pointing at its row (%s)", async (language) => {
     activateLanguage(language);

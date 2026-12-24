@@ -88,14 +88,15 @@ When an authoring session [[storage-23](storage.md#storage-23)] writes a spec pa
 - a confirmation supplying the preview's archive checksum is refused as a conflict before upload when its current snapshot differs [[12]];
 - to share before publishing, the folder is requested by `git` at a commit, or published as a prerelease to a private namespace at the registry; to use it yourself on every device, it is kept in the global records repository and requested by path there [[11]];
 
-### The Default Playbooks
-
 #### environments-107
 
-While a project's `spex.yaml` requests nothing, its `spex.lock` is absent or holds no package, and one of the two is in format 1 and neither in a format above 2, when the core starts, before it admits clients, the working folder holding them is paired [[storage-6](storage.md#storage-6)] or a session reads the project's configuration [[environments-9](#environments-9)], the core shall bring both files to format 2 together under the versions read, writing the empty lock those requests resolve to ([DR-267](../decisions/267-adopting-spec-package-format-3.md)):
+While a project's `spex.yaml` holds an empty `packages` mapping and its `spex.lock` is absent or holds one too, when the core comes to read that pair with one of the two in format 1 and neither in a later format than 2, the core shall first bring both to format 2 together under the versions read ([DR-267](../decisions/267-adopting-spec-package-format-3.md)):
 
-- every other field and comment of `spex.yaml` stays;
-- an environment that requests or locks a package, and a file that does not parse, stay as written, refused as such inputs are [[environments-60](#environments-60)].
+- the core comes to read it at its start, before it admits clients, when the working folder holding it is paired [[storage-6](storage.md#storage-6)], when a client reads the project's environment [[environments-14](#environments-14)] and when a session reads the project's configuration [[environments-9](#environments-9)];
+- in `spex.yaml` only the format's value changes, and `spex.lock` becomes the empty lock those requests resolve to;
+- an environment that requests or locks a package, a file that does not parse and a file that is a link stay as written, refused as such inputs are [[environments-60](#environments-60)].
+
+### The Default Playbooks
 
 #### environments-11
 
@@ -236,9 +237,9 @@ When the integration suite starts a real core on a scratch home and installs loc
 
 When a real-core integration suite starts on projects holding earlier environments, it shall verify which of them the core brings to format 2 [[environments-107](#environments-107)]:
 
-- a `spex.yaml` that requests nothing in format 1 with an empty format 1 lock or none, and one in format 2 with an empty format 1 lock, each read as a format 2 pair whose lock answers its requests, a comment and the registry kept, and a session starts in the project;
-- a request in `spex.yaml`, a package in the lock, a lock of a newer format and a `spex.yaml` that does not parse each leave both files byte for byte, and the session is refused;
-- a folder holding such an empty pair, paired while the core runs, is brought to format 2 by the pairing, and a pair put back in a paired folder by the next session's start.
+- a `spex.yaml` that requests nothing in format 1 with an empty format 1 lock or none, and one in format 2 with an empty format 1 lock, each read as a format 2 pair whose lock answers its requests, every other byte of `spex.yaml` kept, a byte-order mark and CRLF line ends included, and a session starts in the project [[environments-9](#environments-9)];
+- a request in `spex.yaml`, a package in the lock, a lock of a newer format and a `spex.yaml` that does not parse each leave both files byte for byte, and the session is refused [[environments-9](#environments-9)]; a `spex.yaml` that is a link stays one, its target unchanged;
+- a folder holding such an empty pair, paired while the core runs, is brought to format 2 by the pairing, and a pair put back in a paired folder by the next read of its environment or the next session's start.
 
 #### environments-62
 
@@ -248,7 +249,7 @@ When the core integration suite applies package placements to a working folder a
 - a session started in the folder hands the launcher the module location of every playbook either environment places — the project's installed module, the global environment's where the project lacks it, the path source's in the folder for a path request — a playbook no written entry binds launching on its default binding, and a written entry naming a playbook no environment places stands aside, reported naming the playbook and the spex repository whose environment lacks it, while the session starts [[environments-9](#environments-9)];
 - with a stale project lock for a playbook also placed globally, a project binding edit succeeds and starting a session reports the stale lock and `spex update` and runs neither copy [[environments-9](#environments-9)];
 - with a runnable project playbook and format 1 global requests, global settings remain editable, session start is refused with the reset explanation alone and no project playbook runs, while the global config state carries the same text as `globalReset` until a reset succeeds [[environments-9](#environments-9)] and `environment.get` gives it as the error [[environments-14](#environments-14)];
-- session start with format 1 project requests or requests retaining `select` reports the cause and points to `spex migrate` and `spex update`, and with a format 1 project lock to `spex update` alone, without changing either input [[environments-9](#environments-9)];
+- session start with format 1 project requests that name a package or requests retaining `select` reports the cause and points to `spex migrate` and `spex update`, and with a format 1 project lock that holds a package to `spex update` alone, without changing either input [[environments-9](#environments-9)];
 - a provided spec whose copy awaits an install reads with no placement [[environments-14](#environments-14)];
 - a refused global `spex.yaml` yields no registry, while a readable one still names the registry with a format 1 lock [[environments-14](#environments-14)];
 - a stale global lock points to Update in Playbooks, a newer format to updating Spex and an unreadable file to fixing the requests or replacing the lock, without blaming the configuration file [[environments-9](#environments-9)];

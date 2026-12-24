@@ -413,9 +413,16 @@ While the Captain home is shown, when the user submits composer text, the run vi
 
 - a current project — the run view creates a session for that project, dispatches the text as the session's first Boss turn, and switches to the new session's tab;
 - session creation keeps its original request in flight until the core answers, without a UI reply deadline or automatic resend; a connection closing or a core refusal still rejects the pending start ([DR-181](../decisions/181-owned-session-start-wait.md));
-- a submitted turn and a project registration wait for the core's answer in the same way, since the core goes on with either, and a turn the core accepts clears the session's earlier send failure;
 - no project chosen while projects exist — the workspace opens the project palette instead of dispatching, keeping the draft intact;
 - the send control's tooltip says how to send — Enter, with Shift+Enter for a new line — and, with no project, what to do first, naming the palette's binding the platform's way [[run-view-49](#run-view-49)].
+
+#### run-view-168
+
+When the interface submits a turn, a run's control or a project registration, it shall send the request once and await the core's reply without a UI deadline, since the core goes on with the work whether or not the interface waits, while a connection closing or a core refusal still ends the wait ([DR-181](../decisions/181-owned-session-start-wait.md)).
+
+#### run-view-169
+
+When the core accepts a session's turn or run control, sent directly or from its queue, the run view shall clear that session's earlier send failure and no other session's.
 
 #### run-view-27
 
@@ -1377,6 +1384,7 @@ When fixture turn and question states, real record-folded turns and deferred sub
 - an active turn disables input and preserves its draft, a stale busy submission is refused without queueing, and settlement re-enables input even when a question arrived first [[run-view-8](#run-view-8)];
 - question arrival, an interrupted turn appearing in place, settlement, and a pending submission's success or refusal preserve the reader's selected control and draft selection [[run-view-8](#run-view-8)];
 - settlement and submission completion return unclaimed focus to the available composer, preserving its draft and selection [[run-view-8](#run-view-8)];
+- after a refused send, an accepted one, typed or from the queue, clears that session's failure and leaves another session's standing [[run-view-169](#run-view-169)];
 - a surviving agent-editor control keeps focus through settlement, and explicit new-conversation arrival still focuses the composer [[run-view-8](#run-view-8)].
 
 #### run-view-29
@@ -1847,4 +1855,4 @@ Where the live journey lane runs with the machine's signed-in agents ([DR-089](.
 
 #### run-view-196
 
-Where the protocol client talks to a real loopback WebSocket peer with a controlled clock, integration verification shall hold one session-creation reply beyond two minutes, answer it and assert one request and the returned session identity, hold a turn's and a project registration's replies as long with one request each, while an ordinary reply times out at its existing bound; it shall also assert an explicitly selected observation deadline, continued default waiting beyond ten minutes, and a connection closing reject without automatic resends [[run-view-26](#run-view-26)] [session-start-timeout.integration.test.ts](../../packages/ui/src/lib/session-start-timeout.integration.test.ts).
+Where the protocol client talks to a real loopback WebSocket peer with a controlled clock, integration verification shall hold one session-creation reply beyond two minutes, answer it and assert one request and the returned session identity, hold a turn's, a run control's and a project registration's replies as long with one request each [[run-view-168](#run-view-168)], while an ordinary reply times out at its existing bound; it shall also assert an explicitly selected observation deadline, continued default waiting beyond ten minutes, and a connection closing reject without automatic resends [[run-view-26](#run-view-26)] [session-start-timeout.integration.test.ts](../../packages/ui/src/lib/session-start-timeout.integration.test.ts).

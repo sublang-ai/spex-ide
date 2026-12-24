@@ -19,8 +19,8 @@ Amends [DR-010](010-interface-craft.md).
 
 ## Decision
 
-- Amends [DR-010](010-interface-craft.md) §5 in the UI observation deadline of session creation, a submitted turn and a project registration only.
-- Use the protocol client's existing no-deadline option for the one session.create, turn.submit or project.register request while the connection remains live.
+- Amends [DR-010](010-interface-craft.md) §5 in the UI observation deadline of session creation, a submitted turn or run control and a project registration only.
+- Use the protocol client's existing no-deadline option for the one session.create, turn.submit, session.control or project.register request while the connection remains live.
 - Keep the task start in flight with the single original request, then use the returned session identity to send the original input once; never retry creation.
 - Reject on connection loss or core refusal without automatically resending; explicit observer deadlines and ordinary reply bounds remain available to other callers.
 - Preserve core configuration validation, admission, ownership, leases, permission checks and workflow execution unchanged.

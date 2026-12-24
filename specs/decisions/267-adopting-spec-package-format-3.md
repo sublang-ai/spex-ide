@@ -19,7 +19,8 @@ The refusal is written for the terminal, and outside Playbooks a refused home lo
 ## Decision
 
 - The IDE authors format 3 releases and uses the library’s public names for the entries in `main` [[environments-14](../packages/environments.md#environments-14)].
-- A project's environment that requests and locks nothing moves to format 2 by itself, at a start, a pairing or a session's start [[environments-107](../packages/environments.md#environments-107)].
+- A project's environment that requests and locks nothing moves to format 2 by itself when the core comes to read it [[environments-107](../packages/environments.md#environments-107)].
+  This is an exception to the library's rule that only an explicit update replaces a format 1 lock [[1]]: the review that rule protects has no request to act on.
   Startup leaves every other refused input alone.
   The global Playbooks surface offers one explicit reset to the default playbooks [[playbook-library-129](../packages/playbook-library.md#playbook-library-129)].
   While that reset is available, one plain explanation of the cause and the reset’s effect replaces the library’s refusal [[environments-9](../packages/environments.md#environments-9)] and stands on every surface with a way to Playbooks [[playbook-library-132](../packages/playbook-library.md#playbook-library-132)].

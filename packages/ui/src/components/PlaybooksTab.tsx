@@ -246,7 +246,7 @@ export function PlaybooksTab({
   // or, where none lists it, on a row of its own (playbook-library-2);
   // a global entry's failures stand on the Playbooks surface.
   const invalid = (lists?.invalid ?? []).filter((entry) => entry.config === "project");
-  const invalidOf = (id: string) => invalid.filter((entry) => entry.playbook === id).map((entry) => entry.reason);
+  const invalidOf = (id: string) => invalid.filter((entry) => entry.playbook === id);
   const strayInvalid = invalid.filter((entry) => !everyRow.some((row) => row.id === entry.playbook));
   const refused = (lists?.refused ?? []).filter((entry) => entry.config === "project");
   // What runs, for the review and delivery hints (playbook-library-48,

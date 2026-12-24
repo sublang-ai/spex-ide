@@ -26,7 +26,7 @@
 // use only the selected registry and its registry grant (DR-168).
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve as resolvePath, sep } from "node:path";
 
 import { fileVersion, isObject, makePrivateDirectory, readVersioned, removeTree, writeVersionedBytes, sha256, VersionConflictError, type FileVersion } from "@sublang/spex/files";
@@ -112,7 +112,7 @@ import {
   type Requests,
   type SpecPlacement,
 } from "@sublang/spex/environment";
-import { Document, parseDocument } from "yaml";
+import { Document, parseDocument, type Scalar } from "yaml";
 import { installEngine } from "./compile.js";
 import { i18n } from "./i18n.js";
 import { CredentialChanged, HostError } from "@sublang/spex/git-host";
@@ -588,9 +588,11 @@ function writePair(root: string,
 
 /** Bring a project's environment that asks for nothing to format 2 (environments-107):
  * an earlier Spex wrote one into every project it paired, and with no
- * request there is nothing for the reader to review. Anything else that
- * an earlier format holds stays as it is. */
+ * request there is nothing for the reader to review. Only the format's
+ * own value changes in `spex.yaml`. Anything else that an earlier format
+ * holds, and a link, stays as it is. */
 function reformatEmpty(root: string): boolean {
+  if (["spex.yaml", "spex.lock"].some((file) => lstatSync(join(root, file), { throwIfNoEntry: false })?.isSymbolicLink())) return false;
   const requests = readVersioned(join(root, "spex.yaml"));
   const lock = readVersioned(join(root, "spex.lock"));
   if (requests.bytes === null) return false;
@@ -606,8 +608,11 @@ function reformatEmpty(root: string): boolean {
   const lockFormat = held === null ? undefined : formatOf(parseDocument(held));
   if (format !== 1 && !(format === 2 && lockFormat === 1)) return false;
   if (lockFormat !== undefined && lockFormat !== 1 && lockFormat !== 2) return false;
-  doc.set("format", 2);
-  const next = format === 2 ? text : doc.toString({ lineWidth: 0 });
+  let next = text;
+  if (format === 1) {
+    const [start, end] = (doc.get("format", true) as Scalar).range!;
+    next = `${text.slice(0, start)}2${text.slice(end)}`;
+  }
   parseRequests(next);
   writePair(root, { text, version: requests.version }, next, held === null ? null : { text: held, version: lock.version },
     serializeLock({ format: 2, requests: requestsDigest(next), packages: {} }));
@@ -1322,8 +1327,9 @@ export class EnvironmentManager {
   }
 
   /** Bring a project's environment to format 2 where it requests
-   * nothing (environments-107); the global one waits for its reset. A file that cannot be read or written keeps
-   * its refusal, which the state reports. */
+   * nothing (environments-107); the global one waits for its reset. A
+   * file that cannot be read or written keeps its refusal, which the
+   * state reports. */
   private reformat(key: string): void {
     const root = this.rootOf(key);
     if (root === null || this.isOwn(key) || this.migrationBlocked.has(key)) return;
@@ -2143,6 +2149,7 @@ export class EnvironmentManager {
     if (this.migrationBlocked.has(key)) return;
     const root = this.rootOf(key);
     if (!this.store.repository(key) || root === null) return;
+    this.reformat(key);
     if (this.clones.get(key)?.running.size || !this.needsSettle(key)) return;
     const state = this.cloneState(key);
     const version = fileVersion(join(root, "spex.lock"));

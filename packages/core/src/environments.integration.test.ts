@@ -549,11 +549,14 @@ test("environments-108: an earlier Spex's empty project environment moves to for
   const earlierLock = `format: 1\nrequests: ${"a".repeat(64)}\npackages: {}\n`;
   const later = earlier.replace("format: 1", "format: 2");
   const laterLock = serializeLock({ format: 2, requests: requestsDigest(later), packages: {} });
+  const windows = `\uFEFF${earlier.replaceAll("\n", "\r\n")}`;
+  const windowsLater = windows.replace("format: 1", "format: 2");
   const locked = `format: 1\nrequests: ${"a".repeat(64)}\npackages:\n  acme/triage: {}\n`;
   const cases = [
     ["both", earlier, earlierLock, [later, laterLock]],
     ["unlocked", earlier, null, [later, laterLock]],
     ["lock", later, earlierLock, [later, laterLock]],
+    ["windows", windows, earlierLock, [windowsLater, serializeLock({ format: 2, requests: requestsDigest(windowsLater), packages: {} })]],
     ["requests", earlier.replace("packages: {}", "packages:\n  acme/triage:\n    version: ^1.0.0"), earlierLock, null],
     ["locked", earlier, locked, null],
     ["newer", earlier, "format: 3\npackages: {}\n", null],
@@ -574,7 +577,21 @@ test("environments-108: an earlier Spex's empty project environment moves to for
     else assert.ok(!(await started).ok, `${name} keeps its refusal`);
   }
 
+  // A pair kept behind a link is the link target's own to change.
+  if (process.platform !== "win32") {
+    const target = join(dir, "shared.yaml");
+    writeFileSync(target, earlier);
+    rmSync(join(dir, "requests", "spex.yaml"));
+    symlinkSync(target, join(dir, "requests", "spex.yaml"));
+    await core.client.expectOk("environment.get", { repository: projects.get("requests")! });
+    assert.ok(lstatSync(join(dir, "requests", "spex.yaml")).isSymbolicLink());
+    assert.equal(readFileSync(target, "utf8"), earlier, "[environments-107] a link stays as written");
+  }
+
   // A checkout bringing the earlier pair back while the core runs.
+  write(join(dir, "newer"), earlier, earlierLock);
+  assert.equal((await core.client.expectOk("environment.get", { repository: projects.get("newer")! })).error, null);
+  assert.deepEqual(pair(join(dir, "newer")), [later, laterLock], "[environments-107] at a read of the environment");
   write(join(dir, "damaged"), earlier, earlierLock);
   await core.client.expectOk("session.create", { projectId: projects.get("damaged")! });
   assert.deepEqual(pair(join(dir, "damaged")), [later, laterLock], "[environments-107] at a session's start");

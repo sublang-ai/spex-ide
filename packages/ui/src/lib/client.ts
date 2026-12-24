@@ -38,9 +38,10 @@ const COMMAND_TIMEOUT_MS: Partial<Record<Command["type"], number>> = {
   // Creation owns configuration/runtime initialization. Wait for its reply
   // or connection failure; a UI deadline cannot cancel that owned work.
   "session.create": 0,
-  // The core goes on with a turn or a registration that the UI stops
-  // waiting for, and the reader would send it again (DR-181).
+  // The core goes on with a turn, a run's control or a registration that
+  // the UI stops waiting for, and the reader would send it again (DR-181).
   "turn.submit": 0,
+  "session.control": 0,
   "project.register": 0,
   // A reset resolves at the registry before it replies.
   "environment.reset": 0,
