@@ -132,7 +132,7 @@ function seed(over: Partial<ReturnType<typeof useAppStore.getState>> = {}) {
     readiness: READINESS,
     projects: [PROJECT],
     currentProjectId: PROJECT_ID,
-    space: home(),
+    records: home(),
     registryAccounts: { [REGISTRY]: account(true) },
     playbookLists: undefined,
     environments: {},
@@ -204,7 +204,7 @@ beforeEach(() => {
         return { draft: draft({ id: String(params?.draftId), projectId: String(params?.projectId) }), records: [], source: null };
       case "registry.orgs":
         return { orgs: [{ name: "me", path: "me" }] };
-      case "space.get":
+      case "records.get":
         return home();
       default:
         return null;

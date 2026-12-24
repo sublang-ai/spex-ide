@@ -37,7 +37,6 @@ import type {
 import type { ComposerAttachmentControls } from "./ComposerAttachments.js";
 import type { AgentPatch } from "../lib/config-ops.js";
 import { keyLabel } from "../lib/shortcuts.js";
-import { spaceState, instanceState } from "../fixtures/space-state.js";
 import { activateLanguage, i18n } from "../i18n.js";
 import {
   setClientForTests,
@@ -394,82 +393,39 @@ describe("run-view-172: with nothing registered, the welcome page carries the wa
   });
 });
 
-describe("run-view-172: beside the two ways in, the Space surface", () => {
-  const pristine = useAppStore.getState();
-  afterEach(() => {
-    useAppStore.setState({ space: pristine.space, spaceError: pristine.spaceError, loadSpace: pristine.loadSpace });
-  });
+describe("run-view-172: beside the two ways in, the Records surface", () => {
   const welcomeButtons = (): (string | null)[] =>
     within(screen.getByTestId("welcome-home"))
       .getAllByRole("button")
       .map((button) => button.getAttribute("data-testid"));
 
-  test("signed in to a Space, Open a project from Space shows the Space surface", () => {
-    useAppStore.setState({
-      space: spaceState({ instances: [instanceState("https://spex.pub")] }),
-      loadSpace: vi.fn(async () => {}),
-    });
+  test("Open from another computer shows the Records surface", () => {
     const { onOpenPalette, onNavigate } = renderHome({ hasProject: false, hasProjects: false });
-    // [run-view-172] a third action of the secondary style, after the
-    // local-project and Academy actions, on their line.
-    expect(welcomeButtons()).toEqual(["home-add-project", "home-academy", "home-open-from-space"]);
-    const open = screen.getByTestId("home-open-from-space");
-    expect(open.textContent).toBe("Open a project from Space");
+    // A third action of the secondary style, after the local-project and
+    // Academy actions, on their line.
+    expect(welcomeButtons()).toEqual(["home-add-project", "home-academy", "home-open-records"]);
+    const open = screen.getByTestId("home-open-records");
+    expect(open.textContent).toBe("Open from another computer");
     expect(open.className).toBe(screen.getByTestId("home-academy").className);
     expect(open.parentElement).toBe(screen.getByTestId("home-academy").parentElement);
     fireEvent.click(open);
     expect(onOpenPalette).not.toHaveBeenCalled();
-    expect(onNavigate).toHaveBeenCalledWith("Space");
+    expect(onNavigate).toHaveBeenCalledWith("Records");
   });
 
-  test("signed in nowhere, Sign in to your Space shows the Space surface", () => {
-    // Listed but signed out counts as signed in nowhere: the Space
-    // surface's heading carries "Sign in again" (space-3).
-    useAppStore.setState({
-      space: spaceState({ instances: [instanceState("https://spex.pub", { signedIn: false })] }),
-      loadSpace: vi.fn(async () => {}),
-    });
-    const { onNavigate } = renderHome({ hasProject: false, hasProjects: false });
-    expect(welcomeButtons()).toEqual(["home-add-project", "home-academy", "home-sign-in"]);
-    const signIn = screen.getByTestId("home-sign-in");
-    expect(signIn.textContent).toBe("Sign in to your Space");
-    expect(signIn.className).toBe(screen.getByTestId("home-academy").className);
-    fireEvent.click(signIn);
-    expect(onNavigate).toHaveBeenCalledWith("Space");
-  });
-
-  test("before Space accounts are read, neither action appears and the page asks for them", async () => {
-    const loadSpace = vi.fn(async () => {});
-    useAppStore.setState({ space: undefined, loadSpace });
-    renderHome({ hasProject: false, hasProjects: false });
-    expect(welcomeButtons()).toEqual(["home-add-project", "home-academy"]);
-    await vi.waitFor(() => expect(loadSpace).toHaveBeenCalledOnce());
-    // Read signed in, the action stands.
-    act(() => useAppStore.setState({ space: spaceState({ instances: [instanceState("https://spex.pub")] }) }));
-    expect(welcomeButtons()).toEqual(["home-add-project", "home-academy", "home-open-from-space"]);
-    expect(loadSpace).toHaveBeenCalledOnce();
-  });
-
-  test("in Chinese, the actions read in the page's language", () => {
+  test("in Chinese, the action reads in the page's language", () => {
     activateLanguage("zh");
     try {
-      useAppStore.setState({ space: spaceState(), loadSpace: vi.fn(async () => {}) });
       renderHome({ hasProject: false, hasProjects: false });
-      expect(screen.getByTestId("home-sign-in").textContent).toBe("登录你的 Space");
-      cleanup();
-      useAppStore.setState({ space: spaceState({ instances: [instanceState("https://spex.pub")] }) });
-      renderHome({ hasProject: false, hasProjects: false });
-      expect(screen.getByTestId("home-open-from-space").textContent).toBe("从 Space 打开项目");
+      expect(screen.getByTestId("home-open-records").textContent).toBe("从另一台电脑打开");
     } finally {
       activateLanguage("en");
     }
   });
 
-  test("with projects to pick from, neither stands", () => {
-    useAppStore.setState({ space: spaceState({ instances: [instanceState("https://spex.pub")] }) });
+  test("with projects to pick from, it does not stand", () => {
     renderHome({ hasProject: false, hasProjects: true });
-    expect(screen.queryByTestId("home-open-from-space")).toBeNull();
-    expect(screen.queryByTestId("home-sign-in")).toBeNull();
+    expect(screen.queryByTestId("home-open-records")).toBeNull();
   });
 });
 

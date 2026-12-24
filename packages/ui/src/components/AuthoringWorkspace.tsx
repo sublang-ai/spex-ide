@@ -127,14 +127,10 @@ export function DraftStateChip({ draft }: { draft: DraftInfo }) {
 export function AuthoringWorkspace({
   draftId,
   onBack,
-  onNavigate,
 }: {
   draftId: string;
   /** Back to the list; the session stays open in the core. */
   onBack: () => void;
-  /** The host's surface navigation, where it offers one: Sign in to
-   * publish leads to Space (playbook-library-93). */
-  onNavigate?: (surface: "Settings" | "Space") => void;
 }) {
   const store = useAppStore;
   const draft = store((state) => state.drafts[draftId]);
@@ -541,7 +537,7 @@ export function AuthoringWorkspace({
                   connected={connected}
                   onForm={forShown((next: DraftRegisterForm) => setDraftForm(draftId, next))}
                   onRegister={(input) => registerDraft(draftId, input)}
-                  onNavigate={onNavigate}
+                 
                 />
               )}
             </div>

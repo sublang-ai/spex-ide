@@ -16,7 +16,7 @@ import type { PublicationOptions } from "../state/store.js";
 import { useAppStore } from "../state/store.js";
 import { i18n } from "../i18n.js";
 import { RegistryFlowLine, registrySignInTitle, useRegistrySignIn } from "./RegistryAccount.js";
-import { signingInLabel } from "./SpaceSignIn.js";
+import { signingInLabel } from "./RegistrySignIn.js";
 
 type Receipt = EnvironmentState["published"];
 
@@ -60,7 +60,6 @@ interface PublishProps {
   autoAsk?: boolean;
   onAutoAsked?: () => void;
   onClose?: () => void;
-  onNavigate?: (surface: "Settings" | "Space") => void;
 }
 
 export function PublishControl(props: PublishProps) {
@@ -157,8 +156,7 @@ function PublishSignIn({ target, autoStart, readError }: { target: PublishTarget
  * confirmed with Publish or left with Cancel; the outcome reads from the
  * environment's state, the published version linking its page at the
  * registry or the issues in place. A missing registry grant offers its
- * own sign-in in place; no Space state establishes publication
- * authority. */
+ * own sign-in in place. */
 function PublishAttempt({
   repository,
   options,
@@ -267,7 +265,7 @@ function PublishAttempt({
           <span data-testid="publish-target" title={destination.origin} className="font-medium [overflow-wrap:anywhere]">
             {i18n._({
               id: "Publish {name} {version} to {registry}",
-              comment: "Publish's preview: the spec package, its version and the registry it goes to by its display name, such as Publish acme/triage 0.1.0 to Spex Space",
+              comment: "Publish's preview: the spec package, its version and the registry it goes to by its display name, such as Publish acme/triage 0.1.0 to Example Registry",
               values: { name: preview.name, version: preview.version, registry: destination.name || target.name },
             })}
           </span>

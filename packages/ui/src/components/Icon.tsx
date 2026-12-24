@@ -34,12 +34,11 @@ const PATHS: Record<string, ReactNode> = {
   refresh: (
     <path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.8v2.7h-2.7" />
   ),
-  // The Space navigation entry.
-  people: (
+  // The Records navigation entry: a stack of what is kept.
+  records: (
     <>
-      <circle cx="6" cy="5.5" r="2" />
-      <path d="M2.5 13c0-2.2 1.6-3.8 3.5-3.8S9.5 10.8 9.5 13" />
-      <path d="M10.5 3.8a2 2 0 0 1 0 3.6M11.5 9.4c1.2.4 2 1.7 2 3.6" />
+      <ellipse cx="8" cy="4" rx="5" ry="1.8" />
+      <path d="M3 4v8c0 1 2.2 1.8 5 1.8s5-.8 5-1.8V4M3 8c0 1 2.2 1.8 5 1.8S13 9 13 8" />
     </>
   ),
   caretDown: <path d="M4 6.5 8 10.5 12 6.5" />,
@@ -69,10 +68,6 @@ const PATHS: Record<string, ReactNode> = {
   // Every row at once, apart from one row's disclosure chevron.
   expandAll: <path d="M5 6 8 3l3 3M5 10l3 3 3-3" />,
   collapseAll: <path d="M5 3l3 3 3-3M5 13l3-3 3 3" />,
-  // The house names the Space surface — the Spex home (DR-057).
-  home: (
-    <path d="M2.5 8.2 8 3.2l5.5 5M4 6.9V13h8V6.9M6.6 13V9.6h2.8V13" />
-  ),
   // Two sheets: a copy control's icon-only form (space-26).
   copy: (
     <>

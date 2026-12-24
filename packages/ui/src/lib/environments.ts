@@ -14,13 +14,13 @@ import type {
   EnvironmentPackage,
   EnvironmentRequestSummary,
   EnvironmentState,
-  SpaceState,
   PlaybookAvailability,
+  RecordsState,
   RegistryState,
 } from "@sublang/spex-core/protocol";
 
 import { currentLocale, i18n } from "../i18n.js";
-import { hostNameOf } from "./instances.js";
+import { hostNameOf } from "./registry.js";
 
 /** A spec package's name, `<org>/<pkg>` in lowercase kebab-case
  * (DR-104), as `environment.request` takes it. */
@@ -31,12 +31,12 @@ export const SPEC_PACKAGE_NAME_RULE = /^[a-z0-9]+(?:-[a-z0-9]+)*\/[a-z0-9]+(?:-[
 export const PLAYBOOK_ID_RULE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 export const PLAYBOOK_ID_MAX = 64;
 
-/** The global records repository as Space or the playbook list names it. */
+/** The global records repository as the records or the playbook list name it. */
 export function ownRepositoryKey(
-  space: SpaceState | undefined,
+  records: RecordsState | undefined,
   own: readonly PlaybookAvailability[] | undefined,
 ): string | undefined {
-  return space?.repositories?.find((entry) => entry.own)?.key ?? own?.[0]?.repository;
+  return records?.repositories.find((entry) => entry.own)?.key ?? own?.[0]?.repository;
 }
 
 /** The independent registry destination and publication account: the
@@ -63,7 +63,7 @@ export function publishTargetAt(origin: string, account: RegistryState | undefin
 }
 
 /** Package authorization is read only from its selected registry account.
- * A missing registry state never borrows a Space grant. */
+ */
 export function publishTargetOf(environment: EnvironmentState | undefined, accounts?: Record<string, RegistryState>): PublishTarget | undefined {
   if (!environment?.registry) return undefined;
   return publishTargetAt(environment.registry.origin, accounts?.[environment.registry.origin]);

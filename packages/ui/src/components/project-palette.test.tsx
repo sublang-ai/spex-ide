@@ -208,7 +208,7 @@ describe("projects-22: with no project, the palette is an add flow", () => {
   });
 
   test("desktop own-project entry exposes a neutral folder button and hides manual path", async () => {
-    useAppStore.setState({ space: undefined });
+    useAppStore.setState({ records: undefined });
     const onPickFolder = vi.fn(async () => "/tmp/existing");
     const onAddPath = vi.fn(async () => PROJECTS[0]);
     const { onPick } = renderPalette({ ...EMPTY, addProjectOnly: true, onPickFolder, onAddPath });
@@ -272,7 +272,7 @@ describe("projects-22: with no project, the palette is an add flow", () => {
   });
 
   test("sidebar add mode uses the same form when projects already exist", async () => {
-    useAppStore.setState({ space: undefined });
+    useAppStore.setState({ records: undefined });
     const onPickFolder = vi.fn(async () => "/tmp/existing");
     const onAddPath = vi.fn(async () => PROJECTS[0]);
     const { onPick } = renderPalette({ addProjectOnly: true, onPickFolder, onAddPath });

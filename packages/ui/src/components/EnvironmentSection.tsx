@@ -54,8 +54,8 @@ import { RunningMark } from "./RunningMark.js";
 import { PublishSetup } from "./PublishSetup.js";
 import { PublishControl } from "./PublishControl.js";
 import { RegistryAccount, registrySignInTitle, useRegistrySignIn } from "./RegistryAccount.js";
-import { MoreMenu, type MenuEntry } from "./SpaceMenu.js";
-import { signingInLabel } from "./SpaceSignIn.js";
+import { MoreMenu, type MenuEntry } from "./MoreMenu.js";
+import { signingInLabel } from "./RegistrySignIn.js";
 import { PackageArtifacts, UnlistedRequest, hasArtifactLines } from "./PackageArtifacts.js";
 
 const BUTTON =
@@ -194,7 +194,6 @@ function PackageRow({
   target,
   beneath,
   onAdded,
-  onNavigate,
 }: {
   name: string;
   pkg: EnvironmentPackage | undefined;
@@ -212,7 +211,6 @@ function PackageRow({
   beneath?: ReactNode;
   /** A package its lines' Add requested, for the heading's receipt. */
   onAdded?: (name: string) => void;
-  onNavigate?: (surface: "Settings" | "Space") => void;
 }) {
   const store = useAppStore;
   const linesId = useId();
@@ -327,7 +325,7 @@ function PackageRow({
         >
           {account.busy || account.running
             ? signingInLabel()
-            : i18n._({ id: "Sign in", comment: "sign in to a Space or a registry" })}
+            : i18n._({ id: "Sign in", comment: "sign in to a registry" })}
         </button>
       </>
     );
@@ -476,7 +474,6 @@ function PackageRow({
             setPublishing(0);
             moreRef.current?.focus();
           }}
-          onNavigate={onNavigate}
         />
       ) : null}
       {error || (privately && account.error) ? (
@@ -529,7 +526,6 @@ export function EnvironmentSection({
   repository,
   projectId,
   beneath,
-  onNavigate,
 }: {
   repository: string;
   /** The project whose Packages tab this is; absent, the Playbooks
@@ -538,7 +534,6 @@ export function EnvironmentSection({
   /** On the Playbooks surface, what stands beneath a package's row: the
    * playbooks it places. */
   beneath?: (name: string) => ReactNode;
-  onNavigate?: (surface: "Settings" | "Space") => void;
 }) {
   const store = useAppStore;
   const global = projectId === undefined;
@@ -814,7 +809,6 @@ export function EnvironmentSection({
                 target={target}
                 beneath={beneath?.(row.name)}
                 onAdded={setAdded}
-                onNavigate={onNavigate}
               />
             ))}
           </ul>

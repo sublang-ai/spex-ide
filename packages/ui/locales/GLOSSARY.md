@@ -28,7 +28,7 @@ Product names and the role names Playbook defines stay as authored; everything e
 | English | 简体中文 | Note |
 | --- | --- | --- |
 | Spex | Spex | product name |
-| Space | Space | the thing a person signs in to, named by its display name, and the surface that shows it; a product name like Spex; never instance, host, site or origin, nor 实例 or 托管平台 |
+| Records (surface) | 记录 | the surface that syncs records with the reader's own Git repository; in a sentence “记录” |
 | Boss, Captain, Coder, Reviewer, Player | as authored | Playbook's role names, as in the config and the transcripts |
 | playbook | 规程 | the artifact the roles play |
 | session | 会话 | |
@@ -36,7 +36,9 @@ Product names and the role names Playbook defines stay as authored; everything e
 | conversation | 对话 | |
 | project | 项目 | a Git folder Spex works in; "project folder" for its path |
 | Global | 全局 | what applies to every project of yours, as npm -g |
-| records | 记录 | what Spex keeps for a project or for your personal sessions; never spex repository, clone or unit |
+| records | 记录 | what Spex keeps for a project or beside them all; never spex repository, clone or unit |
+| records repository | 记录仓库 | the one Git repository the reader connects; “the repository” 仓库 once named |
+| global records | 全局记录 | the records that belong to no project: settings, global packages and playbook drafts |
 | this computer | 本机 | the computer connected to this IDE; never device or machine, nor 此设备 |
 | Dashboard | 仪表盘 | |
 | Projects (surface) | 项目 | |
@@ -55,7 +57,7 @@ Product names and the role names Playbook defines stay as authored; everything e
 | draft | 草稿 | an authoring draft |
 | library | 规程库 | the compiled-artifact store; the surface itself says 规程 |
 | provider / provider default | 服务商 / 服务商默认 | a model's provider; never 提供方 |
-| Set up (a space) / Setting up… | 初始化 / 初始化中… | the act that initializes the home and names its remote; not 设置, which is the Settings surface; the core's refusals use the same word |
+| Connect / Change / Disconnect | 连接 / 更换 / 断开连接 | the records repository; Change enters another address |
 | project palette | 项目选择器 | the project picker |
 | compile / register / publish | 编译 / 注册 / 发布 | |
 | Normalize / Spec items / Optimize / Prefix / Machine / Link / Package | 规范化 / 规约条目 / 优化 / 前缀 / 状态机 / 链接 / 打包 | the compile pipeline's stages, as the band and the chips name them |
@@ -68,10 +70,11 @@ Product names and the role names Playbook defines stay as authored; everything e
 | GitHub, issue, PR | GitHub, Issue, PR | the interface never says "forge" |
 | repo, repository | 仓库 | |
 | remote | 远程仓库 | a Git remote |
-| Code: <where> | 代码：<where> | where a project's code is: a Space by its display name, a host such as github.com, or "no remote" |
-| Sync / synced / changes | 同步 / 已同步 / 更改 | a project's records: "2 to send", "Synced 3 min ago"; never push or units |
-| Resolve / Combine | 解决 / 合并 | Resolve: changed here and at a Space; Combine: records started separately at a Space; never 解析 |
-| Started separately at <Space> | 在 <Space> 上各自开始 | records this computer and a Space began apart; Combine… stands beside it |
+| Code: <where> | 代码：<where> | where a project's code is: a host such as github.com, or "no remote" |
+| Sync / synced / changes | 同步 / 已同步 / 更改 | a project's records: "2 records to sync", "Synced 3 min ago"; never push or units |
+| On this computer only / Stop syncing | 仅在本机 / 停止同步 | a project whose records use no branch of the records repository; Stop syncing makes it so again |
+| Resolve / Combine | 解决 / 合并 | Resolve: changed here and in the repository; Combine: records started separately; never 解析 |
+| Started separately | 各自开始 | records this computer and the repository began apart; Combine… stands beside it |
 | Saving / Checking / Comparing / Merging / Reloading / Sending | 保存 / 检查 / 比对 / 整合 / 重新加载 / 发送 | a sync's steps; a running step adds 中…, as 整合中…; Merging is 整合, apart from Combine's 合并 |
 | Downloading code | 下载代码 | a project's open fetching its code; never clone or 克隆 |
 | To fix | 待处理 | what needs an answer: "To fix (2)" |
@@ -104,8 +107,8 @@ Product names and the role names Playbook defines stay as authored; everything e
 | Finder | 访达 | macOS's own Chinese name |
 | token (a provider token) | 令牌 | `tok` as a usage unit stays Latin |
 | Working… (a control's busy form) / working (a state) | 执行中… / 工作中 | |
-| Sign in / Signing in… / Sign in again / Sign out | 登录 / 登录中… / 重新登录 / 退出登录 | signing in to a Space or a registry |
-| login | 登录名 | a person's account name at a Space, shown as @login; never 用户名, which is Git's user name |
+| Sign in / Signing in… / Sign in again / Sign out | 登录 / 登录中… / 重新登录 / 退出登录 | signing in to a registry |
+| login | 登录名 | a person's account name at a registry, shown as @login; never 用户名, which is Git's user name |
 | authoring (session) | 编写（会话） | a playbook being written in a draft |
 | Queue (the capture control) | 加入队列 | |
 | guard | 守卫 | a guard of a spec item, as the CLI's Chinese skill says |

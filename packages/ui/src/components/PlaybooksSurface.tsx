@@ -31,18 +31,17 @@ const ERROR =
 export function PlaybooksSurface({
   onNavigate,
 }: {
-  onNavigate?: (surface: "Settings" | "Space") => void;
+  onNavigate?: (surface: "Settings") => void;
 }) {
   const store = useAppStore;
   const configState = store((state) => state.configState);
   const readiness = store((state) => state.readiness);
   const connection = store((state) => state.connection);
-  const space = store((state) => state.space);
+  const records = store((state) => state.records);
   const drafts = store((state) => state.drafts);
   const openDraftId = store((state) => state.openDraftId);
   const listDrafts = store((state) => state.listDrafts);
   const closeDraft = store((state) => state.closeDraft);
-  const loadSpace = store((state) => state.loadSpace);
   const readLists = store((state) => state.playbookLists);
   const loadPlaybookLists = store((state) => state.loadPlaybookLists);
   const connected = connection === "open";
@@ -54,8 +53,8 @@ export function PlaybooksSurface({
   // page's.
   const lists = readLists?.projectId === null ? readLists : undefined;
   // The global environment is your personal spex repository's, as
-  // Space or the list names it.
-  const ownKey = ownRepositoryKey(space, readLists?.own);
+  // the records or the list name it.
+  const ownKey = ownRepositoryKey(records, readLists?.own);
   const resetAvailable = store((state) => ownKey && state.environments[ownKey]?.resetAvailable);
   const loadEnvironment = store((state) => state.loadEnvironment);
   const valid = configState?.status === "valid";
@@ -74,8 +73,7 @@ export function PlaybooksSurface({
     if (!connected) return;
     void listDrafts().catch(() => {});
     reloadLists();
-    if (!store.getState().space) void loadSpace().catch(() => {});
-  }, [connected, listDrafts, reloadLists, loadSpace, store]);
+  }, [connected, listDrafts, reloadLists]);
 
   const rows = rowsById(lists?.own ?? []);
   const { revealed, added } = useRevealedCard(rows, live.announce);
@@ -90,7 +88,7 @@ export function PlaybooksSurface({
     return (
       <>
         {live.region}
-        <AuthoringWorkspace draftId={openDraftId} onBack={closeDraft} onNavigate={onNavigate} />
+        <AuthoringWorkspace draftId={openDraftId} onBack={closeDraft} />
       </>
     );
   }
@@ -105,7 +103,7 @@ export function PlaybooksSurface({
         <p className="text-xs text-neutral-500">{i18n._({ id: "loading…", comment: "a request for this pane's content is in flight" })}</p>
       );
     }
-    if (resetAvailable) return <EnvironmentSection repository={ownKey} onNavigate={onNavigate} />;
+    if (resetAvailable) return <EnvironmentSection repository={ownKey} />;
     // The global entries failing validation, each on its row or, where
     // none lists it, on a row of its own (playbook-library-2).
     const invalid = (lists?.invalid ?? []).filter((entry) => entry.config === "own");
@@ -133,7 +131,6 @@ export function PlaybooksSurface({
       <>
         <EnvironmentSection
           repository={ownKey}
-          onNavigate={onNavigate}
           beneath={(name) => {
             const placed = rows.filter((entry) => entry.package === name);
             return placed.length > 0 ? (

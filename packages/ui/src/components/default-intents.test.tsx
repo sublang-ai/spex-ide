@@ -193,7 +193,7 @@ describe("localization-4: the project's Playbooks tab and the Playbooks surface"
       readiness: READINESS,
       projects: [PROJECT],
       currentProjectId: PROJECT_ID,
-      space: home(),
+      records: home(),
       playbookLists: undefined,
       environments: {},
       environmentErrors: {},

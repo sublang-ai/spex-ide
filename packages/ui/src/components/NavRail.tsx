@@ -8,7 +8,7 @@
 // Two widgets, not one — a navigation list for the surfaces and one
 // ARIA tree for the projects — because "current surface" and
 // "selected session" are different words (run-view-67).
-// Personal Space projects opening here appear as selectable rows
+// Projects opening here from the records repository appear as selectable rows
 // while the core registers them (run-view-200).
 
 import { useMemo, useRef, useState, type ReactNode } from "react";
@@ -24,7 +24,7 @@ import { useAppStore } from "../state/store.js";
 import { i18n } from "../i18n.js";
 import { isHistory } from "../lib/sessions.js";
 import { keyLabel } from "../lib/shortcuts.js";
-import { STEP_LINES, type OpeningProject } from "../lib/space.js";
+import { STEP_LINES, type OpeningProject } from "../lib/records.js";
 import { absoluteTitle, compactAge, relativeAge } from "../lib/time.js";
 import { Icon, type IconName } from "./Icon.js";
 import { InlineConfirm } from "./InlineConfirm.js";
@@ -38,7 +38,7 @@ export type Surface =
   | "Dashboard"
   | "Workspace"
   | "Playbooks"
-  | "Space"
+  | "Records"
   | "Settings";
 
 /** The sidebar's order; Cmd/Ctrl+1..5 walk it (run-view-49,
@@ -48,16 +48,16 @@ export const SURFACES: readonly Surface[] = [
   "Dashboard",
   "Workspace",
   "Playbooks",
-  "Space",
+  "Records",
   "Settings",
 ];
 
-/** What each surface is called on screen (DR-057, DR-103): the
- * Workspace reads "Projects" and Space reads "Space" while every
- * identifier and state key keeps the internal name, so nothing stored
- * — the remembered surface among it — changes shape. Each label is a
- * thunk, never a string: a table read at module load would freeze the
- * language the module was imported in (localization-4). */
+/** What each surface is called on screen (DR-057): the Workspace reads
+ * "Projects" while its identifier and state key keep the internal name,
+ * so nothing stored — the remembered surface among it — changes shape.
+ * Each label is a thunk, never a string: a table read at module load
+ * would freeze the language the module was imported in
+ * (localization-4). */
 export const SURFACE_LABELS: Record<Surface, () => string> = {
   Dashboard: () => i18n._("Dashboard"),
   Workspace: () => i18n._("Projects"),
@@ -66,7 +66,7 @@ export const SURFACE_LABELS: Record<Surface, () => string> = {
       id: "Playbooks",
       comment: "the rail's Playbooks destination: the global playbooks, which run in every project of yours",
     }),
-  Space: () => i18n._({ id: "Space", comment: "the Space surface for personal projects and records" }),
+  Records: () => i18n._({ id: "Records", comment: "the Records destination: the records repository and every project's records" }),
   Settings: () => i18n._("Settings"),
 };
 
@@ -83,7 +83,7 @@ const SURFACE_ICONS: Record<Surface, IconName> = {
   Dashboard: "grid",
   Workspace: "folder",
   Playbooks: "book",
-  Space: "people",
+  Records: "records",
   Settings: "gear",
 };
 
@@ -119,6 +119,8 @@ export interface NavRailProps {
   /** Cross-project attention count shown on the
    * Dashboard entry. */
   attentionCount: number;
+  /** A project's records wait for the reader: its entry carries a mark. */
+  recordsWait: boolean;
   collapsed: boolean;
   onCollapsed(collapsed: boolean): void;
   /** Project rows and openings supplied by the IDE's core (run-view-67, run-view-200). */
@@ -251,7 +253,7 @@ interface Row {
 type Buckets = Map<string, { live: SessionInfo[]; idle: SessionInfo[] }>;
 
 export function NavRail(props: NavRailProps) {
-  const { surface, onSurface, attentionCount, collapsed, onCollapsed, projects: treeState } = props;
+  const { surface, onSurface, attentionCount, recordsWait, collapsed, onCollapsed, projects: treeState } = props;
   const [showAll, setShowAll] = useState<Record<string, boolean>>({});
   const [focusKey, setFocusKey] = useState<string>();
   // A delete confirm names an unsent draft it would take (DR-010 §4),
@@ -467,7 +469,9 @@ export function NavRail(props: NavRailProps) {
   const surfaceEntry = (name: Surface) => {
     const active = surface === name;
     const badge = name === "Dashboard" && attentionCount > 0;
+    const waits = name === "Records" && recordsWait;
     const label = SURFACE_LABELS[name]();
+    const waiting = i18n._({ id: "{label} — waiting for you", values: { label }, comment: "accessible name and title of the Records entry while a sync needs the reader's choice or repair" });
     return (
       <button
         key={name}
@@ -477,14 +481,16 @@ export function NavRail(props: NavRailProps) {
         data-surface={name}
         onClick={() => onSurface(name)}
         aria-current={active ? "page" : undefined}
-        title={collapsed ? label : undefined}
+        title={waits ? waiting : collapsed ? label : undefined}
         aria-label={
           badge
             ? i18n._(
                 "{label} — {count, plural, one {# needs your attention} other {# need your attention}}",
                 { label, count: attentionCount },
               )
-            : label
+            : waits
+              ? waiting
+              : label
         }
         className={`relative flex items-center gap-2 rounded-md py-1.5 pr-2.5 pl-2 text-left text-sm ${
           collapsed ? "justify-center" : ""
@@ -512,6 +518,13 @@ export function NavRail(props: NavRailProps) {
                 the entry's accessible name and tooltip (run-view-108). */}
             {attentionCount > 9 ? "9+" : attentionCount}
           </span>
+        ) : null}
+        {waits ? (
+          <span
+            data-testid="nav-records-mark"
+            aria-hidden
+            className={`h-2 w-2 shrink-0 rounded-full bg-amber-500 ${collapsed ? "absolute top-0.5 right-0.5" : ""}`}
+          />
         ) : null}
       </button>
     );
@@ -902,7 +915,7 @@ export function NavRail(props: NavRailProps) {
           {surfaceEntry("Workspace")}
           {paletteControl}
           {/* Entries keep their places across the fold: Playbooks,
-              Space and Settings stay at the foot in both states. */}
+              Records and Settings stay at the foot in both states. */}
           <div className="flex-1" />
         </>
       ) : (
@@ -928,7 +941,7 @@ export function NavRail(props: NavRailProps) {
       )}
 
       {surfaceEntry("Playbooks")}
-      {surfaceEntry("Space")}
+      {surfaceEntry("Records")}
       {surfaceEntry("Settings")}
 
       <div

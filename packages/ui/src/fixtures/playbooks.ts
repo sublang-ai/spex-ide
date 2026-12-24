@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
 // The Playbooks and Packages tabs' fixtures (playbook-library, DR-104):
-// a home with your personal spex repository and one project's, the
+// a home with your global records and one project's, the
 // own config's roster, the environments each installs, and what they
 // export — the shapes the core answers over the protocol, so a test
 // drives the real store and tabs against a stand-in client.
@@ -12,15 +12,14 @@ import {
   type ConfigState,
   type EnvironmentPackage,
   type EnvironmentState,
-  type SpaceState,
-  type InstanceState,
   type PlaybookAvailability,
   type ProjectInfo,
   type ReadinessEntry,
+  type RecordsState,
   type RepositoryState,
 } from "@sublang/spex-core/protocol";
 
-import { spaceState, instanceState, rowOf, type RowOver } from "./space-state.js";
+import { connectedTo, recordsState, repositoryRow } from "./records-state.js";
 
 export const NOW = Date.UTC(2026, 9, 6, 12);
 export const PROJECT_ID = "me/demo-spex";
@@ -83,55 +82,25 @@ export const READINESS: ReadinessEntry[] = [
   },
 ];
 
-export function repository(over: RowOver = {}): RepositoryState {
-  return rowOf({
-    key: PROJECT_ID,
-    instance: "https://spex.example",
-    // A remote the reader named, a path: no instance governs it.
-    governing: null,
-    name: "demo-spex",
-    id: "42",
-    own: false,
-    remote: "/tmp/origin.git",
-    code: null,
-    codeKind: "unknown",
-    folder: PROJECT.path,
-    state: "reachable",
-    reason: null,
-    mergePending: false,
-    placedAt: [],
-    waiting: null,
-    branch: null,
-    local: [],
-    incoming: [],
-    conflicts: [],
-    lastSync: null,
-    sync: { phase: "idle" },
-    ...over,
-  });
+export function repository(over: Partial<RepositoryState> = {}): RepositoryState {
+  return repositoryRow(PROJECT_ID, { name: PROJECT.name, folder: PROJECT.path, branch: "project/demo", ...over });
 }
 
-/** The home: your personal spex repository and the project's, the
- * account signed in unless a test says otherwise — signed in nowhere,
- * the home lists no instance and the project's clone is local. */
-export function home(
-  options: { syncing?: string; account?: InstanceState["account"] | null } = {},
-): SpaceState {
+/** The home: your global records and the project's, synced with one
+ * repository. */
+export function home(options: { syncing?: string } = {}): RecordsState {
   const sync = (key: string): RepositoryState["sync"] =>
     options.syncing === key
-      ? { phase: "running", op: "sync", step: "check", since: NOW, cancelable: true }
+      ? { phase: "running", op: "sync", step: "check", since: NOW, cancelable: true, quiet: false }
       : { phase: "idle" };
-  const account = options.account === undefined ? { id: "7", login: "me", displayName: "Me" } : options.account;
-  const own = repository({ key: OWN_KEY, name: "me-spex", own: true, folder: null, sync: sync(OWN_KEY) });
-  const project = repository({ sync: sync(PROJECT_ID) });
-  return spaceState({
+  return recordsState({
     home: "/home/me/.spex",
     git: { ok: true, version: "2.45.0" },
-    defaultInstance: "https://spex.example",
-    repositories: [own, project],
-    instances: account === null
-      ? []
-      : [instanceState("https://spex.example", { displayName: "Spex Example", account, readAt: NOW })],
+    repository: connectedTo({ checkedAt: NOW }),
+    repositories: [
+      repository({ key: OWN_KEY, name: "me-spex", own: true, folder: null, branch: "spex", sync: sync(OWN_KEY) }),
+      repository({ sync: sync(PROJECT_ID) }),
+    ],
   });
 }
 

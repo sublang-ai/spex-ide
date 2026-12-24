@@ -32,7 +32,7 @@ export function usePublicationFields(repository: string | undefined, existingOrg
   const [orgsAttempt, setOrgsAttempt] = useState(0);
   const registryOrigin = repository ? environments[repository]?.registry?.origin : undefined;
   // Authoring can open before Packages has read the selected registry's
-  // account. A Space's account establishes no publishing identity.
+  // account.
   const registry = useRegistrySignIn(registryOrigin, { read: true });
   const registryAccount = registry.state?.account
     ? JSON.stringify([registry.state.account.id, registry.state.account.login])
@@ -80,8 +80,6 @@ export function usePublicationFields(repository: string | undefined, existingOrg
     void loadDraftDefaults(repository)
       .then((defaults) => {
         if (!current || !defaults) return;
-        // Older cores may suggest a Space group here. Only the scoped
-        // registry.orgs answer above can supply an automatic Org.
         if (!touched.current.license) setLicense(existingLicense ?? defaults.license ?? "");
       })
       .catch(() => {

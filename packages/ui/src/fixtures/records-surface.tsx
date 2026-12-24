@@ -1,48 +1,41 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// Fixtures for the Space surface: a signed-in home, personal repositories,
-// Sync and Explore data, and a mocked protocol client that records the
-// commands the surface sends.
+// Fixtures for the Records surface: a home with its records repository,
+// projects in every state, Sync and Explore data, and a mocked protocol
+// client that records the commands the surface sends.
 
 import { vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import type {
-  SpaceState,
-  InstanceState,
-  PlacementBranch,
-  PlacementState,
+  RecordsConflict,
+  RecordsEntry,
+  RecordsReadResult,
+  RecordsState,
+  RecordsUnit,
   RepositoryState,
-  SpaceConflict,
-  SpaceEntry,
-  SpaceReadResult,
-  SpaceUnit,
 } from "@sublang/spex-core/protocol";
 
-import { SpaceSurface } from "../components/SpaceSurface.js";
+import { RecordsSurface } from "../components/RecordsSurface.js";
 import { deliverServerMessageForTests, setClientForTests, useAppStore } from "../state/store.js";
-import { placementState, rowOf, type RowOver } from "./space-state.js";
+import { connectedTo, recordsState, repositoryRow } from "./records-state.js";
 
-export { placementState, type RowOver } from "./space-state.js";
+export { connectedTo } from "./records-state.js";
 
 export const NOW = Date.now();
 export const MIN = 60_000;
 export const HOUR = 60 * MIN;
 export const HOME = "/Users/jane/.spex";
-/** The project's spex repository the tests open, by its key: its path
- * at the instance, under the instance's folder (DR-127). */
+/** The project the tests open, by its clone's key: one made before the
+ * records had a repository of their own keeps its folder. */
 export const KEY = "@spex.example/jane/academy-spex";
-/** The instance the fixtures' home lists first: its default. */
-export const ORIGIN = "https://spex.example";
-/** A second instance, which a home lists after the first. */
-export const SECOND = "https://second.example";
-/** Your personal spex repository, in your personal folder. */
+/** The global records. */
 export const OWN = "jane/jane-spex";
 export const CLONE = `${HOME}/workspace/${KEY}`;
 
 export const INTENT_ID = "0b6f7c1e-2d3a-4b5c-8d9e-0f1a2b3c4d5e";
 
-export const SESSION_UNIT: SpaceUnit = {
+export const SESSION_UNIT: RecordsUnit = {
   unit: "sessions/s1",
   kind: "session",
   label: "Fix the login redirect",
@@ -52,7 +45,7 @@ export const SESSION_UNIT: SpaceUnit = {
   paths: ["sessions/s1.json", "sessions/s1.records.jsonl"],
   diff: false,
 };
-export const DELETED_SESSION: SpaceUnit = {
+export const DELETED_SESSION: RecordsUnit = {
   ...SESSION_UNIT,
   unit: "sessions/s9",
   label: "An old thread",
@@ -60,7 +53,7 @@ export const DELETED_SESSION: SpaceUnit = {
   sessionId: "s9",
   paths: ["sessions/s9.json", "sessions/s9.records.jsonl"],
 };
-export const INTENT_UNIT: SpaceUnit = {
+export const INTENT_UNIT: RecordsUnit = {
   unit: `intents/${INTENT_ID}`,
   kind: "intent",
   label: "Tighten the expiry tests",
@@ -69,7 +62,7 @@ export const INTENT_UNIT: SpaceUnit = {
   paths: [`intents/${INTENT_ID}.json`],
   diff: false,
 };
-export const AUTHORING_UNIT: SpaceUnit = {
+export const AUTHORING_UNIT: RecordsUnit = {
   unit: "authoring/triage",
   kind: "authoring",
   label: "Triage incoming issues",
@@ -78,7 +71,7 @@ export const AUTHORING_UNIT: SpaceUnit = {
   paths: ["authoring/triage.json", "authoring/triage.records.jsonl"],
   diff: false,
 };
-export const ENVIRONMENT_UNIT: SpaceUnit = {
+export const ENVIRONMENT_UNIT: RecordsUnit = {
   unit: "environment",
   kind: "environment",
   label: "Spec packages changed",
@@ -86,7 +79,7 @@ export const ENVIRONMENT_UNIT: SpaceUnit = {
   paths: ["spex.yaml", "spex.lock"],
   diff: true,
 };
-export const SETTINGS_UNIT: SpaceUnit = {
+export const SETTINGS_UNIT: RecordsUnit = {
   unit: "config/playbook.config.yaml",
   kind: "settings",
   label: "Settings changed",
@@ -94,7 +87,7 @@ export const SETTINGS_UNIT: SpaceUnit = {
   paths: ["config/playbook.config.yaml"],
   diff: true,
 };
-export const CODE_UNIT: SpaceUnit = {
+export const CODE_UNIT: RecordsUnit = {
   unit: "project.json",
   kind: "code",
   label: "Code remote changed",
@@ -102,7 +95,7 @@ export const CODE_UNIT: SpaceUnit = {
   paths: ["project.json"],
   diff: true,
 };
-export const RULES_UNIT: SpaceUnit = {
+export const RULES_UNIT: RecordsUnit = {
   unit: ".gitignore",
   kind: "rules",
   label: "Sync rules updated",
@@ -110,7 +103,7 @@ export const RULES_UNIT: SpaceUnit = {
   paths: [".gitignore"],
   diff: true,
 };
-export const OTHER_UNIT: SpaceUnit = {
+export const OTHER_UNIT: RecordsUnit = {
   unit: "notes.txt",
   kind: "other",
   label: "notes.txt",
@@ -118,7 +111,7 @@ export const OTHER_UNIT: SpaceUnit = {
   paths: ["notes.txt"],
   diff: true,
 };
-export const INCOMING_SESSION: SpaceUnit = {
+export const INCOMING_SESSION: RecordsUnit = {
   ...SESSION_UNIT,
   unit: "sessions/s2",
   label: "Draft the release notes",
@@ -126,7 +119,7 @@ export const INCOMING_SESSION: SpaceUnit = {
   sessionId: "s2",
   paths: ["sessions/s2.json", "sessions/s2.records.jsonl"],
 };
-export const INCOMING_INTENT: SpaceUnit = {
+export const INCOMING_INTENT: RecordsUnit = {
   ...INTENT_UNIT,
   unit: "intents/1c2d3e4f-5a6b-4c7d-8e9f-a0b1c2d3e4f5",
   intentId: "1c2d3e4f-5a6b-4c7d-8e9f-a0b1c2d3e4f5",
@@ -141,7 +134,7 @@ export const MERGE_DIAGNOSTIC = {
   blocking: false,
 };
 
-export const CONFLICTS: SpaceConflict[] = [
+export const CONFLICTS: RecordsConflict[] = [
   {
     unit: SESSION_UNIT,
     mine: { change: "updated", at: NOW - 2 * HOUR, detail: "12 turns", diff: false },
@@ -154,137 +147,49 @@ export const CONFLICTS: SpaceConflict[] = [
   },
 ];
 
-export const BRANCH: PlacementBranch = {
-  ahead: 2,
-  behind: 1,
-  checkedAt: NOW - 5 * MIN,
-  hostEmpty: false,
-  unrelated: false,
-  agreed: null,
-};
-
-/** The opened project's placement at the fixtures' instance, held and
- * reachable, nothing synced since its
- * check, unless a test says otherwise (space-30, space-87). */
-export function placement(over: Partial<PlacementState> = {}): PlacementState {
-  return placementState({
-    instance: ORIGIN,
-    path: "jane/academy-spex",
-    id: "42",
-    branch: BRANCH,
-    ...over,
-  });
-}
-
-/** The opened project's spex repository, reachable, nothing changed,
- * governed by its instance — by none while local only — unless a test
- * says otherwise (space-30): what a test says of its key placement is
- * that placement's line, as `rowOf` routes it. */
-export function repo(over: RowOver = {}): RepositoryState {
-  const instance = over.instance === undefined ? ORIGIN : over.instance;
-  return rowOf({
-    key: KEY,
-    instance,
-    governing: over.state === "local-only" ? null : instance,
-    name: "academy-spex",
-    id: "42",
-    own: false,
-    // A remote at the host reads as its path in the instance (space-30).
-    remote: "jane/academy-spex",
+/** The project's records, synced with its branch and unchanged since,
+ * unless a test says otherwise. */
+export function repo(over: Partial<RepositoryState> = {}): RepositoryState {
+  return repositoryRow(KEY, {
+    name: "academy",
     code: "Code: github.com",
-    codeKind: "elsewhere",
+    codeKind: "remote",
     folder: "/Users/jane/code/academy",
-    state: "reachable",
-    reason: null,
-    mergePending: false,
-    placedAt: [],
-    waiting: null,
-    branch: BRANCH,
-    local: [],
-    incoming: [],
-    conflicts: [],
-    lastSync: null,
-    sync: { phase: "idle" },
+    branch: "project/academy",
+    ahead: 0,
+    behind: 0,
+    checkedAt: NOW - 5 * MIN,
     ...over,
   });
 }
 
-/** Your personal spex repository, on the host, as a test says
- * otherwise of it. */
-export function ownRepo(over: RowOver = {}): RepositoryState {
-  return repo({
-    key: OWN,
-    name: "jane-spex",
-    id: "7",
-    own: true,
-    remote: OWN,
-    code: null,
-    codeKind: "unknown",
-    folder: null,
-    branch: null,
-    lastSync: { at: NOW - 3 * HOUR, sent: 1, received: 0 },
-    ...over,
-  });
+/** The project before its first sync. */
+export function localRepo(over: Partial<RepositoryState> = {}): RepositoryState {
+  return repo({ branch: null, suggestedBranch: "project/academy", ahead: null, behind: null, checkedAt: null, ...over });
 }
 
-/** Your personal spex repository, on the host. */
-export const OWN_REPO: RepositoryState = ownRepo();
-
-/** The fixtures' instance: signed in as jane with a read held a minute
- * ago, your namespace there empty unless a test says otherwise. */
-export function instance(over: Partial<InstanceState> = {}): InstanceState {
-  return {
-    origin: ORIGIN,
-    host: "spex.example",
-    displayName: "Spex Example",
-    account: { id: "7", login: "jane", displayName: "Jane" },
-    signedIn: true,
-    hostSignedOut: false,
-    read: { phase: "idle" },
-    readAt: NOW - MIN,
-    ...over,
-  };
+/** The global records, synced. */
+export function ownRepo(over: Partial<RepositoryState> = {}): RepositoryState {
+  return repositoryRow(OWN, { own: true, branch: "spex", lastSync: { at: NOW - 3 * HOUR, sent: 1, received: 0 }, ...over });
 }
 
-/** What a test says of a home: its fields, and `instance`, merged into
- * the default instance. */
-export type HomeOver = Partial<SpaceState> & { instance?: Partial<InstanceState> };
-
-/** A signed-in home with the given repositories (space-30). */
-export function base(over: HomeOver = {}, repos: RepositoryState[] = [repo()]): SpaceState {
-  const { instance: instanceOverrides, ...home } = over;
-  return {
+/** A home with its records repository connected and the given projects. */
+export function base(over: Partial<RecordsState> = {}, repos: RepositoryState[] = [repo()]): RecordsState {
+  return recordsState({
     home: HOME,
-    git: { ok: true, version: "2.50" },
-    defaultInstance: ORIGIN,
-    signIn: { phase: "idle" },
-    instances: [instance(instanceOverrides)],
-    repositories: [OWN_REPO, ...repos],
-    diagnostics: [],
-    ...home,
-    issues: home.issues ?? home.diagnostics?.filter((entry) => !entry.repair?.declined).length ?? 0,
-  };
+    repository: connectedTo({ checkedAt: NOW - MIN }),
+    repositories: [ownRepo(), ...repos],
+    issues: over.diagnostics?.filter((entry) => !entry.repair?.declined).length ?? 0,
+    ...over,
+  });
 }
 
-export function noInstance(over: Partial<SpaceState> = {}, repos: RepositoryState[] = []): SpaceState {
-  return base({ instances: [], repositories: [ownRepo({ instance: null, state: "local-only" }), ...repos.map((repo) => ({ ...repo, instance: null }))], ...over });
+/** The same home before a records repository is connected. */
+export function notConnected(over: Partial<RecordsState> = {}, repos: RepositoryState[] = [localRepo()]): RecordsState {
+  return base({ repository: null, repositories: [ownRepo({ branch: null, lastSync: null }), ...repos], ...over });
 }
 
-export function signedOutAt(origin: string, options: { byHost?: boolean } = {}, state: SpaceState = base()): SpaceState {
-  return {
-    ...state,
-    instances: state.instances.map((entry) => entry.origin === origin
-      ? { ...entry, signedIn: false, hostSignedOut: options.byHost ?? false, read: { phase: "idle" } }
-      : entry),
-  };
-}
-
-export function twoInstances(over: HomeOver = {}, repos: RepositoryState[] = [repo()]): SpaceState {
-  const state = base(over, repos);
-  return { ...state, instances: [...state.instances, instance({ origin: SECOND, host: "second.example", displayName: "Second Example", account: { id: "8", login: "jada", displayName: null } })] };
-}
-
-export function repoState(over: RowOver = {}, home: HomeOver = {}): SpaceState {
+export function repoState(over: Partial<RepositoryState> = {}, home: Partial<RecordsState> = {}): RecordsState {
   return base(home, [
     repo({
       local: [OTHER_UNIT, SETTINGS_UNIT, SESSION_UNIT, RULES_UNIT, INTENT_UNIT, CODE_UNIT, ENVIRONMENT_UNIT, AUTHORING_UNIT, DELETED_SESSION],
@@ -295,14 +200,23 @@ export function repoState(over: RowOver = {}, home: HomeOver = {}): SpaceState {
   ]);
 }
 
+/** The phases tests share. */
+export const RUNNING = { phase: "running", op: "sync", step: "push", since: NOW, cancelable: true, quiet: false } as const;
+export const CHOICES = { phase: "choices", savedCommit: null } as const;
+export const REFUSED = {
+  phase: "stopped", op: "sync", step: "push", cause: "reauth", retry: true,
+  message: "Git couldn't sign in to git.example",
+  guidance: "Set up Git's sign-in for git.example, then retry.",
+  command: "git ls-remote git@git.example:jane/records.git",
+} as const;
+
 const owner = (sessionId: string, title: string) => ({ sessionId, title });
 
-export const TREE: Record<string, SpaceEntry[]> = {
+export const TREE: Record<string, RecordsEntry[]> = {
   "": [
     { name: "sessions", path: "sessions", kind: "dir", family: "Not a Spex folder", sync: "shared", count: 4, preview: "none" },
     { name: "intents", path: "intents", kind: "dir", family: "Not a Spex folder", sync: "pending", count: 0, preview: "none" },
     { name: "packages", path: "packages", kind: "dir", family: "installed spec packages", sync: "local", count: 1, preview: "none" },
-    { name: "placements", path: "placements", kind: "dir", family: "placement", sync: "shared", count: 1, preview: "none" },
     { name: "spex.yaml", path: "spex.yaml", kind: "file", family: "spec package requests", sync: "local", size: 512, preview: "text" },
     { name: "project.json", path: "project.json", kind: "file", family: "code remote", sync: "shared", size: 4200, preview: "text" },
     { name: "README.md", path: "README.md", kind: "file", family: "Not a Spex file", sync: "pending", size: 300, preview: "text" },
@@ -316,17 +230,12 @@ export const TREE: Record<string, SpaceEntry[]> = {
     { name: "s1.chunks", path: "sessions/s1.chunks", kind: "dir", family: "session chunks", sync: "shared", count: 1, owner: owner("s1", "Fix the login redirect"), preview: "none" },
     { name: "s2.json", path: "sessions/s2.json", kind: "file", family: "session manifest", sync: "pending", size: 900, owner: owner("s2", "Draft the release notes"), preview: "text" },
   ],
-  // The placement's file at the fixtures' instance (storage-36): its
-  // folder is the instance's, and it names nothing of the Git system.
-  placements: [
-    { name: "@spex.example.yaml", path: "placements/@spex.example.yaml", kind: "file", family: "placement", sync: "shared", size: 52, preview: "text" },
-  ],
   "sessions/s1.chunks": [
     { name: "a".repeat(64), path: `sessions/s1.chunks/${"a".repeat(64)}`, kind: "file", family: "session chunks", sync: "shared", size: 128, owner: owner("s1", "Fix the login redirect"), preview: "binary" },
   ],
 };
 
-export const READS: Record<string, SpaceReadResult> = {
+export const READS: Record<string, RecordsReadResult> = {
   "project.json": { kind: "text", text: '{"format":1,"remote":"git@github.com:jane/academy.git"}', lines: 1, truncated: false },
   "sessions/s1.records.jsonl": {
     kind: "text",
@@ -342,9 +251,9 @@ export const READS: Record<string, SpaceReadResult> = {
   "sessions/s2.json": { kind: "withheld", reason: "可能包含提供方令牌——不予显示" },
 };
 
-/** What `space.get` answers: the tests set it, and a handler may move
+/** What `records.get` answers: the tests set it, and a handler may move
  * it as the core would. */
-export const home: { current: SpaceState } = { current: base() };
+export const home: { current: RecordsState } = { current: base() };
 
 export const commandMock = vi.fn();
 
@@ -358,40 +267,35 @@ export function calls(type: string): Record<string, unknown>[] {
 /** The core's answers to every command the surface sends. */
 export async function answer(type: string, fields: Record<string, unknown> = {}): Promise<unknown> {
   switch (type) {
-    case "space.get":
-    case "space.repair.decline":
-    case "space.signout":
-    case "space.forget":
+    case "records.get":
+    case "records.repair.decline":
+    case "records.disconnect":
+    case "records.stop":
       return home.current;
-    case "space.refresh":
-    case "space.fetch":
-    case "space.sync":
-    case "space.pick":
-    case "space.place":
-    case "space.join":
-    case "space.attach":
-    case "space.leave":
+    case "records.connect":
+      return { status: "connected" };
+    case "records.refresh":
+    case "records.sync":
+    case "records.syncAll":
+    case "records.open":
       return { accepted: true };
-    case "space.cancel":
-    case "space.signin.cancel":
+    case "records.cancel":
       return { stopped: true };
-    case "space.signin.start":
-      return { flow: "browser", url: "https://spex.example/login/app?client_id=spex&state=s" };
-    case "space.diff":
+    case "records.diff":
       return {
         patch: `--- a/${fields.path}\n+++ b/${fields.path}\n@@ -1 +1 @@\n-old: 1\n+new: 2\n`,
         truncated: false,
       };
-    case "space.tree":
+    case "records.tree":
       return { path: (fields.path as string | undefined) ?? "", entries: TREE[(fields.path as string | undefined) ?? ""] ?? [] };
-    case "space.read":
+    case "records.read":
       return READS[fields.path as string] ?? { kind: "text", text: "x", lines: 1, truncated: false };
     default:
       return {};
   }
 }
 
-/** Before each test: the mocked client, the store's Space state
+/** Before each test: the mocked client, the store's records
  * cleared, no clipboard and no native bridge. */
 export function installClient(): void {
   commandMock.mockReset();
@@ -399,12 +303,11 @@ export function installClient(): void {
   setClientForTests({ command: commandMock, subscribe: vi.fn(async () => null) } as never);
   useAppStore.setState({
     connection: "open",
-    space: undefined,
-    spaceError: undefined,
-    spaceReadAt: undefined,
-    spaceChangeSeq: 0,
-    spacePrivacyCollapsed: true,
-    spaceSplit: 40,
+    records: undefined,
+    recordsError: undefined,
+    recordsChangeSeq: 0,
+    recordsPrivacyCollapsed: true,
+    recordsSplit: 40,
     sessions: [],
     views: {},
     projects: [],
@@ -415,30 +318,30 @@ export function installClient(): void {
 
 /** Render the surface over a home; unless told otherwise, open the
  * tested repository's row, which brings its tabs beneath the list. */
-export async function renderSpace(state: SpaceState, options: { open?: boolean } = {}) {
+export async function renderRecords(state: RecordsState, options: { open?: boolean } = {}) {
   home.current = state;
   const onOpenSession = vi.fn<(sessionId: string) => void>();
   const onOpenProject = vi.fn<(projectId: string) => void>();
-  const view = render(<SpaceSurface onOpenSession={onOpenSession} onOpenProject={onOpenProject} />);
-  await screen.findByTestId("space-header");
+  const view = render(<RecordsSurface onOpenSession={onOpenSession} onOpenProject={onOpenProject} />);
+  await screen.findByTestId(state.git.ok ? "records-projects" : "records-no-git");
   if (options.open !== false && state.git.ok) {
-    fireEvent.click(screen.getByTestId(`space-repo-${KEY}`));
-    await screen.findByTestId("space-repository");
+    fireEvent.click(screen.getByTestId(`records-repo-${KEY}`));
+    await screen.findByTestId("records-repository");
   }
   return { onOpenSession, onOpenProject, view };
 }
 
 /** The core's broadcast of a new state (space-29). */
-export function deliver(state: SpaceState): void {
+export function deliver(state: RecordsState): void {
   home.current = state;
-  act(() => deliverServerMessageForTests({ type: "space.state", state }));
+  act(() => deliverServerMessageForTests({ type: "records.state", state }));
 }
 
 /** The surface's polite live region. */
-export const live = (): string => screen.getByTestId("space-live").textContent ?? "";
+export const live = (): string => screen.getByTestId("records-live").textContent ?? "";
 
 /** Words the surface never shows (space-27): Git's own for a sync's
- * sides, and "space" or "namespace" for the host's things. */
+ * sides. */
 export const GIT_WORDS = /\b(ours|theirs|HEAD|origin\/main|origin\/spex|MERGE_HEAD)\b/;
 /** "remote" says only what space-7 and space-23 name it for: the
  * code's remote, never the host's things. */
