@@ -108,7 +108,9 @@ function emitArtifacts() {
         fs.copyFileSync(source, target);
       }
     }
-    fs.copyFileSync(path.join(FIXTURE_DIR, ENTRY), path.join(srcDir, ENTRY));
+    // Written, not copied, as slc writes it: a copy on Windows keeps the
+    // source's modified time, which reads as an entry no run wrote.
+    fs.writeFileSync(path.join(srcDir, ENTRY), fs.readFileSync(path.join(FIXTURE_DIR, ENTRY)));
     return;
   }
   const dir = path.join(srcDir, base + ".playbook");
