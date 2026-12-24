@@ -96,6 +96,20 @@ describe("project palette keyboard contract (DR-011)", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  test("a field mounted behind the open palette takes no focus from it, and gets it on close", () => {
+    const { onPick } = renderPalette();
+    const search = screen.getByTestId("palette-search");
+    const behind = document.body.appendChild(document.createElement("textarea"));
+    behind.focus();
+    expect(document.activeElement).toBe(search);
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+    expect(onPick).toHaveBeenCalledWith("me/beta-spex");
+    cleanup();
+    expect(document.activeElement).toBe(behind);
+    behind.remove();
+  });
+
   test("Escape closes without picking", () => {
     const { onPick, onClose } = renderPalette();
     fireEvent.keyDown(screen.getByTestId("palette-search"), {

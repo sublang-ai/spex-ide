@@ -113,7 +113,10 @@ export function ProjectPalette(props: ProjectPaletteProps) {
   const addProjectOnly = props.addProjectOnly === true;
   const hasFolderPicker = Boolean(props.onPickFolder);
 
-  // The palette owns focus while open and hands it back on close.
+  // The palette owns focus while open and hands it back on close. A
+  // page still loading behind it mounts fields that ask for the focus
+  // (the start composer): the palette takes it back, and hands it to
+  // that field on close where it was opened from nothing.
   useEffect(() => {
     openerRef.current = document.activeElement;
     ((addProjectOnly || empty) && hasFolderPicker
@@ -121,7 +124,20 @@ export function ProjectPalette(props: ProjectPaletteProps) {
       : empty
         ? pathRef.current
         : searchRef.current)?.focus();
+    let inside = document.activeElement as HTMLElement | null;
+    const keep = (event: FocusEvent): void => {
+      const target = event.target as HTMLElement;
+      if (dialogRef.current?.contains(target)) {
+        inside = target;
+        return;
+      }
+      const opener = openerRef.current;
+      if (!opener?.isConnected || opener === document.body) openerRef.current = target;
+      (inside?.isConnected ? inside : searchRef.current ?? pathRef.current)?.focus();
+    };
+    document.addEventListener("focusin", keep);
     return () => {
+      document.removeEventListener("focusin", keep);
       (openerRef.current as HTMLElement | null)?.focus?.();
     };
     // The opening state decides where focus lands; later renders
