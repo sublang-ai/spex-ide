@@ -145,7 +145,7 @@ When the reader first syncs a project, the surface shall show the branch it will
 
 - the name offered is `project/` followed by the project's name in lowercase, each run of characters other than letters, combining marks and digits of any script as one hyphen and none at either end, numbered from 2 where another project here uses it; a name that leaves nothing is the reader's to type;
 - where the repository holds branches no clone here uses, the form asks whether to sync with "A new branch" or "One already there", the latter chosen where one has the project's own name, whose records are then combined [[space-13](#space-13)];
-- a name that does not begin with `project/` or that Git refuses, one another project here syncs with, a new one the repository already holds and an existing one it no longer holds are each refused naming the branch, the project staying on this computer only;
+- a name that does not begin with `project/` or that Git refuses, one another project here syncs with, a new one the repository already holds and an existing one it no longer holds are each refused naming the branch, and one whose records another project here holds is refused naming that project [[space-169](#space-169)], the project staying on this computer only;
 - the project then syncs as any other [[space-12](#space-12)], and quietly from then on [[space-149](#space-149)].
 
 #### space-147
@@ -153,6 +153,14 @@ When the reader first syncs a project, the surface shall show the branch it will
 When the reader stops syncing a project, the core shall end its running sync and forget its branch and last sync, keeping both copies, so that its new records stay on this computer ([DR-275](../decisions/275-records-in-the-readers-git-repository.md)):
 
 - the global records refuse it with "The global records sync while a records repository is connected — Disconnect to stop".
+
+#### space-169
+
+When a sync has fetched a project's branch, the core shall stop it at Check, before anything is combined, applied or sent, where the branch holds a session, an intent or an authoring session, the last known by its instance, that this project lacks and another project here holds, so that records stand in one project on a computer ([DR-275](../decisions/275-records-in-the-readers-git-repository.md)):
+
+- the message is "<other project> holds these records on this computer already";
+- where the two sides share no commit, as at a first sync with a branch already there [[space-145](#space-145)], the project stays on this computer only, without Retry, and the guidance names the other project's "Sync…", "One already there" and the branch, after "Stop syncing" where that project syncs with another branch [[space-147](#space-147)];
+- where they do, another computer having combined the two projects, the project keeps its branch and offers Retry, and the guidance names "Stop syncing" on it to keep them apart here, or removing the other project from this computer.
 
 #### space-111
 
@@ -169,7 +177,7 @@ When the reader activates a project's opening action [[space-1](#space-1)], the 
 When the reader opens a project from the records repository [[space-111](#space-111)], the core shall bring its records into a new clone under `workspace/`, then its code into the chosen folder, and pair the two [[storage-6](storage.md#storage-6)] ([DR-275](../decisions/275-records-in-the-readers-git-repository.md)):
 
 - the folder must be absent, empty or a Git work-tree root, and no other project's; one that holds other files is refused before anything is fetched, as is a branch outside `project/` and a project already here with its folder;
-- records stand in one project on this computer: where a session, intent or authoring session of the fetched branch, the last by its instance, already stands in a project's clone here, the opening keeps nothing and stops at Check with "<project> holds these records on this computer already", without Retry, its guidance naming that project's "Sync…", "One already there" and the branch, after "Stop syncing" where the project syncs with another branch [[space-145](#space-145)] [[space-147](#space-147)]; the branch stays among those a first sync offers, and the row goes once a project here syncs with it;
+- where a project here already holds records of the fetched branch, the opening keeps nothing and stops as that project's first sync with another's branch does [[space-169](#space-169)]; the branch stays among those a first sync offers, and the row goes once a project here syncs with it;
 - a folder of a project here that syncs with no branch is refused naming that project and the same way forward, in case the records are its own;
 - the records are fetched into a private folder beside their place, checked as a sync's are [[storage-12](storage.md#storage-12)], and moved in one step to a place where nothing stands, the next free name where another clone took it meanwhile;
 - the row's step reads "Opening…" while the records come and "Downloading code…" while the code clones, with Stop once the Git child runs;
@@ -897,6 +905,8 @@ When an integration suite gives projects their branches in a real core, it shall
 
 - the name offered follows a project's letters and digits in any script and is numbered where another project here has it [[space-145](#space-145)];
 - a name outside `project/`, one another project here uses, a new one already there and an existing one gone are each refused with the project still on this computer only [[space-145](#space-145)];
+- the branch of a project here that stopped syncing is refused to another project, asked to combine or not, with nothing applied or sent, and that project's conversation continues and its own first sync takes the branch [[space-169](#space-169)] [[space-147](#space-147)];
+- the records of one project that another computer put in the branch of a second stop the second's sync, its branch kept, until the first is removed here [[space-169](#space-169)];
 - a branch deleted at the repository turns its row removed after a Refresh and after a sync and is never made again by either, until "Send again" pushes the records or Stop syncing forgets the branch with both copies kept [[space-148](#space-148)] [[space-147](#space-147)] [[space-8](#space-8)].
 
 #### space-158

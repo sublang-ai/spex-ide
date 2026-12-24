@@ -15,7 +15,7 @@ import { basename, dirname, join } from "node:path";
 import { startGitHttpHost } from "./testing/git-http-host.js";
 import { clonePath, createRecordsHarness, OWN_KEY, ownClone, prefsOf, projectBranch, RECORDS_REF, repositoryOf, stringsOf } from "./testing/records-harness.js";
 import type { RepositoryState } from "./protocol.js";
-import { recordsIn } from "./records-open.js";
+import { recordsIn } from "./records-units.js";
 
 const fixture = createRecordsHarness();
 const { scratch, git, bareRepo, otherDevice, gitFolder, addFolder, holdingGit, sleep, connect, firstSync, startHome, runTurn, snapshot, peerClone, peerPush } = fixture;
@@ -431,6 +431,59 @@ test("space-158: a project already here is not opened beside itself, but told to
   await runTurn(other, theirs.key, "Another menu");
   assert.equal((await firstSync(other, theirs.key)).sync.phase, "done");
   assert.equal((await open(home, projectBranch(theirs.key))).sync.phase, "done");
+});
+
+test("space-157: a project is not synced with a branch whose records another project here holds, at its first sync or once another computer combined the two", async (t) => {
+  const bare = bareRepo();
+  const home = await startHome("sync-twice");
+  t.after(() => home.stop());
+  await connect(home, bare);
+  const { key, clone } = await addFolder(home, home.projectDir);
+  const name = basename(home.projectDir);
+  const branch = projectBranch(key);
+  const sessionId = await runTurn(home, key, "Plan the menu");
+  assert.equal((await firstSync(home, key)).sync.phase, "done");
+  await home.client.expectOk("records.stop", { repository: key });
+  const other = await addFolder(home, gitFolder("sync-twice-other"));
+  const otherSession = await runTurn(home, other.key, "Another matter");
+  const heads = headsOf(bare);
+  const listing = async (): Promise<Record<string, string>> => Object.fromEntries((await home.client.expectOk("session.list", {})).map((session) => [session.id, session.projectId]));
+  const mine = { [sessionId]: key, [otherSession]: other.key };
+
+  const refused = await firstSync(home, other.key, { branch, existing: true });
+  assert.deepEqual(refused.sync, { phase: "stopped", op: "sync", step: "check", cause: "validation", message: `${name} holds these records on this computer already`, guidance: `Choose Sync… on ${name}, then One already there and ${branch}`, retry: false });
+  assert.deepEqual([refused.branch, refused.lastSync], [null, null], "it stays on this computer only");
+  // Asked to combine at once, or again, it is refused alike.
+  const joined = await home.client.sync(other.key, { branch: { name: branch, existing: true }, join: true });
+  assert.ok(joined.sync.phase === "stopped" && joined.branch === null, JSON.stringify(joined));
+  assert.deepEqual(headsOf(bare), heads);
+  assert.ok(!existsSync(join(other.clone, "sessions", `${sessionId}.json`)));
+  assert.deepEqual(await listing(), mine);
+  await runTurn(home, key, "And the wine", sessionId);
+  assert.equal((await firstSync(home, key, { existing: true })).sync.phase, "done");
+
+  // Each on its branch, another computer puts the first's records in the second's.
+  assert.equal((await firstSync(home, other.key)).sync.phase, "done");
+  const theirs = peerClone(bare, projectBranch(other.key));
+  cpSync(join(clone, "sessions"), join(theirs, "sessions"), { recursive: true });
+  git(theirs, "add", "-A");
+  git(theirs, "commit", "-qm", "combined");
+  git(theirs, "push", "-q", "origin", `HEAD:refs/heads/${projectBranch(other.key)}`);
+  const combined = headsOf(bare);
+  const stopped = await home.client.sync(other.key);
+  assert.ok(stopped.sync.phase === "stopped" && stopped.sync.step === "check" && stopped.sync.retry, JSON.stringify(stopped.sync));
+  assert.deepEqual([stopped.sync.message, stopped.sync.guidance, stopped.branch], [
+    `${name} holds these records on this computer already`,
+    `Another computer combined the two projects. Choose Stop syncing on this one to keep them apart here, or remove ${name} from this computer, then Retry`,
+    projectBranch(other.key),
+  ]);
+  assert.deepEqual(headsOf(bare), combined);
+  assert.deepEqual(await listing(), mine);
+  await runTurn(home, key, "And the bread", sessionId);
+  // The first removed, its records are the second's here too.
+  await home.client.expectOk("project.remove", { projectId: key, confirm: true });
+  assert.equal((await home.client.sync(other.key)).sync.phase, "done");
+  assert.deepEqual(await listing(), { [sessionId]: other.key, [otherSession]: other.key });
 });
 
 test("projects-10: a conversation another project's clone holds too is listed there once the first is removed", async (t) => {

@@ -41,7 +41,7 @@ The Space, its accounts, its instances and its placements leave the IDE.
 ### Records elsewhere, work here
 
 - A session or intent stays for life on the computer that made it, and every other computer reads it.
-- Records stand in one project on a computer: a branch whose records are here already is synced with that project, not opened as another.
+- Records stand in one project on a computer: a branch whose records are here already is synced with that project, not opened as another nor synced with another.
 - A fresh session never takes over, or writes to, a session another computer owns.
 
 ### What syncs, and when

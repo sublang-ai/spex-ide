@@ -15,8 +15,9 @@ import { projectNameOf } from "./home.js";
 import { i18n } from "./i18n.js";
 import type { RecordsChoice, RecordsConnectReason, RecordsConnectResult, RecordsEntry, RecordsReadResult, RecordsState } from "./protocol.js";
 import { classifyTransportFailure, displayRemote, failureSummary, gitCommand, publicAddress, readsAnonymously, RecordsGit, repositoryIdentity, validateRemoteUrl, type GitFailure } from "./records-git.js";
-import { discardStages, ProjectOpening, recordsIn } from "./records-open.js";
-import { codeInRecords, connectFirst, PROJECT_BRANCHES, RecordsStopped, RepositorySync, type RecordsHost, type RecordsOwner } from "./records-sync.js";
+import { discardStages, ProjectOpening } from "./records-open.js";
+import { recordsIn } from "./records-units.js";
+import { codeInRecords, connectFirst, heldElsewhere, PROJECT_BRANCHES, RepositorySync, type RecordsHost, type RecordsOwner } from "./records-sync.js";
 import { CoreError } from "./session.js";
 import { SPEX_BRANCH } from "./storage-git.js";
 
@@ -601,36 +602,16 @@ export class RecordsManager implements RecordsOwner {
     await this.publish();
   }
 
-  /** Records stand in one project on this computer: a branch whose
-   * records one here holds is synced with that project, never opened
-   * beside it (space-63). */
+  holderOf(records: ReadonlySet<string>, except: string): ReturnType<RecordsOwner["holderOf"]> {
+    const machine = this.all().find(({ key, own, dir }) => !own && key !== except && [...recordsIn(dir)].some((record) => records.has(record)));
+    return machine && { name: projectNameOf(machine.key), branch: machine.branch() };
+  }
+
+  /** A branch whose records a project here holds is not opened beside
+   * that project (space-63). */
   private refuseRecordsHere(dir: string, branch: string): void {
-    const arriving = recordsIn(dir);
-    for (const machine of this.all()) {
-      if (machine.own || ![...recordsIn(machine.dir)].some((record) => arriving.has(record))) continue;
-      const name = projectNameOf(machine.key);
-      const other = machine.branch();
-      throw new RecordsStopped("check", {
-        cause: "validation",
-        message: i18n._({
-          id: "{name} holds these records on this computer already",
-          values: { name },
-          comment: "Opening a project of the records repository stopped: a project here holds the same conversations or intents; {name} is that project",
-        }),
-        guidance: other === null
-          ? i18n._({
-              id: "Choose Sync… on {name}, then One already there and {branch}",
-              values: { name, branch },
-              comment: "Guidance where the project being opened is on this computer already; Sync… is that project's control, One already there the choice of a branch the repository holds; {branch} is the Git branch",
-            })
-          : i18n._({
-              id: "{name} syncs with {other}. Choose Stop syncing on it, then Sync…, One already there and {branch}",
-              values: { name, other, branch },
-              comment: "Guidance where the project being opened is on this computer already and syncs with another branch; Stop syncing and Sync… are that project's controls, One already there the choice of a branch the repository holds; {other} and {branch} are Git branches",
-            }),
-        retry: false,
-      });
-    }
+    const holder = this.holderOf(recordsIn(dir), "");
+    if (holder) throw heldElsewhere(holder, branch);
   }
 
   /** A folder the project's code may take: its Git folder, or a place

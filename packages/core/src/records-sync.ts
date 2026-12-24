@@ -27,7 +27,7 @@ import type { RecordsChoice, RecordsOp, RecordsPhase, RecordsState, RecordsUnit,
 import { RecordsExplorer } from "./records-explorer.js";
 import { classifyTransportFailure, displayRemote, failureSummary, gitCommand, RECORDS_REF, RecordsGit, remoteHost, repositoryIdentity, validateRemoteUrl, type GitFailure, type GitRunOptions } from "./records-git.js";
 import { PlanReader, type Lists, type PlanRevisions } from "./records-plan.js";
-import { authoringTitle, capText, intentFileTitle, recordsUnitKind, unitsHeldByNone } from "./records-units.js";
+import { authoringTitle, capText, intentFileTitle, isAuthoringFile, recordsAmong, recordsIn, recordsUnitKind, unitsHeldByNone } from "./records-units.js";
 import { CoreError } from "./session.js";
 import {
   APPLY_MARKER,
@@ -124,6 +124,8 @@ export interface RecordsOwner {
   storageDiagnostics(): StorageDiagnostic[];
   /** The other project here that syncs with `branch`, by its name. */
   syncedBy(branch: string, except: string): string | undefined;
+  /** The other project here that holds one of `records`. */
+  holderOf(records: ReadonlySet<string>, except: string): { name: string; branch: string | null } | undefined;
   /** Whether the records repository is where this project's code is. */
   holdsCodeOf(project: string): boolean;
   /** A clone just saw or put the branch at `tip`, or saw it held no more. */
@@ -154,6 +156,47 @@ export const codeInRecords = (name: string): string => i18n._({
   values: { name },
   comment: "Refusal of a project whose code is in the repository connected for records; {name} is the project",
 });
+
+/** The refusal of a branch another project here syncs with. */
+const branchTaken = (name: string, branch: string): string => i18n._({
+  id: "{name} syncs with {branch} already — choose another branch",
+  values: { name, branch },
+  comment: "Refusal: the branch named for a project's first sync is another project's on this computer; {name} is that other project, {branch} the Git branch",
+});
+
+/** Records stand in one project on this computer (space-169): why a
+ * branch holding records of the project `holder` is neither opened nor
+ * synced with another project. `shared` where that other project synced
+ * with the branch before those records were in it. */
+export function heldElsewhere(holder: { name: string; branch: string | null }, branch: string, shared = false): RecordsStopped {
+  const { name, branch: other } = holder;
+  return new RecordsStopped("check", {
+    cause: "validation",
+    message: i18n._({
+      id: "{name} holds these records on this computer already",
+      values: { name },
+      comment: "Opening a project of the records repository, or syncing another project with its branch, stopped: a project here holds the same conversations or intents; {name} is that project",
+    }),
+    guidance: shared
+      ? i18n._({
+          id: "Another computer combined the two projects. Choose Stop syncing on this one to keep them apart here, or remove {name} from this computer, then Retry",
+          values: { name },
+          comment: "Guidance under a sync that would bring records another project here holds; Stop syncing is the row's control; {name} is that other project",
+        })
+      : other === null
+        ? i18n._({
+            id: "Choose Sync… on {name}, then One already there and {branch}",
+            values: { name, branch },
+            comment: "Guidance where the project a branch holds is on this computer already; Sync… is that project's control, One already there the choice of a branch the repository holds; {branch} is the Git branch",
+          })
+        : i18n._({
+            id: "{name} syncs with {other}. Choose Stop syncing on it, then Sync…, One already there and {branch}",
+            values: { name, other, branch },
+            comment: "Guidance where the project a branch holds is on this computer already and syncs with another branch; Stop syncing and Sync… are that project's controls, One already there the choice of a branch the repository holds; {other} and {branch} are Git branches",
+          }),
+    retry: shared,
+  });
+}
 
 export const retryGuidance = (): string => i18n._({
   id: "Retry; if it fails again, run the step in a terminal for detail.",
@@ -1127,11 +1170,7 @@ export class RepositorySync {
     await this.requireBranch(named.name);
     const other = this.owner.syncedBy(named.name, this.key);
     if (other !== undefined) {
-      refuse(i18n._({
-        id: "{name} syncs with {branch} already — choose another branch",
-        values: { name: other, branch: named.name },
-        comment: "Refusal: the branch named for a project's first sync is another project's on this computer; {name} is that other project, {branch} the Git branch",
-      }));
+      refuse(branchTaken(other, named.name));
     }
     return named;
   }
@@ -1425,8 +1464,27 @@ export class RepositorySync {
     }
     // A fetch cut short may have moved the ref and left large files behind.
     if (await this.commitOf(RECORDS_REF) !== tip || storageTreeUsesLfs(this.dir, RECORDS_REF)) await this.fetch(url, branch);
+    const holder = await this.arrivingHeld();
+    if (holder) {
+      // A branch this project never shared leaves it on this computer only.
+      const shared = await this.git.succeeds(["merge-base", RECORDS_REF, "HEAD"]);
+      if (!shared) this.forgetBranch();
+      throw heldElsewhere(holder, branch, shared);
+    }
     this.learnt(false);
     return "held";
+  }
+
+  /** The project here that holds a record the branch as fetched would
+   * bring this one (space-169). */
+  private async arrivingHeld(): Promise<ReturnType<RecordsOwner["holderOf"]>> {
+    if (this.own || await this.git.succeeds(["merge-base", "--is-ancestor", RECORDS_REF, "HEAD"])) return undefined;
+    const tree = readStorageTree(this.dir, RECORDS_REF);
+    const files = new Map<string, string>();
+    for (const [path, blob] of tree) if (isAuthoringFile(path)) files.set(path, await this.git.ok(["cat-file", "blob", blob]));
+    const arriving = recordsAmong(tree.keys(), (path) => files.get(path)!);
+    for (const record of recordsIn(this.dir)) arriving.delete(record);
+    return arriving.size === 0 ? undefined : this.owner.holderOf(arriving, this.key);
   }
 
   /** The branch's tip at the records repository; null where it has none. */
@@ -1463,6 +1521,9 @@ export class RepositorySync {
         retry: false,
       });
     }
+    // Another project may have taken it since this sync was admitted.
+    const other = this.owner.syncedBy(first.name, this.key);
+    if (other !== undefined) throw new RecordsStopped("check", { cause: "validation", message: branchTaken(other, first.name), guidance: "", retry: false });
     this.gitStep(["update-ref", "-d", RECORDS_REF]);
     this.gitStep(["config", "--local", BRANCH_KEY, first.name]);
     this.boundary += 1;

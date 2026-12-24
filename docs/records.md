@@ -114,7 +114,8 @@ an empty folder to clone the code into.
   Start a new conversation to go on there.
 - For a project you already work on in both places, choose **Sync…**,
   **One already there** and its branch. **Open** refuses a project whose
-  conversations or intents are on this computer already.
+  conversations or intents are on this computer already, and **Sync…**
+  refuses the branch of another project here.
 - Where the two computers' records were never synced together, a
   project's or the global ones, the row reads **Started separately**.
   Choose **Resolve**, then **Combine…**. Records that differ then ask

@@ -300,8 +300,8 @@ msgstr "{name} has no folder on this computer"
 msgid "{name} has no project folder on this computer — choose its folder first"
 msgstr "{name} has no project folder on this computer — choose its folder first"
 
-#. Opening a project of the records repository stopped: a project here holds the same conversations or intents; {name} is that project
-#: src/records.ts
+#. Opening a project of the records repository, or syncing another project with its branch, stopped: a project here holds the same conversations or intents; {name} is that project
+#: src/records-sync.ts
 msgid "{name} holds these records on this computer already"
 msgstr "{name} holds these records on this computer already"
 
@@ -380,8 +380,8 @@ msgstr "{name} syncs with {branch} already — choose another branch"
 msgid "{name} syncs with {branch} already — stop syncing it first"
 msgstr "{name} syncs with {branch} already — stop syncing it first"
 
-#. Guidance where the project being opened is on this computer already and syncs with another branch; Stop syncing and Sync… are that project's controls, One already there the choice of a branch the repository holds; {other} and {branch} are Git branches
-#: src/records.ts
+#. Guidance where the project a branch holds is on this computer already and syncs with another branch; Stop syncing and Sync… are that project's controls, One already there the choice of a branch the repository holds; {other} and {branch} are Git branches
+#: src/records-sync.ts
 msgid "{name} syncs with {other}. Choose Stop syncing on it, then Sync…, One already there and {branch}"
 msgstr "{name} syncs with {other}. Choose Stop syncing on it, then Sync…, One already there and {branch}"
 
@@ -992,6 +992,11 @@ msgstr "an open intent already holds this source: \"{title}\""
 msgid "an unknown runtime"
 msgstr "an unknown runtime"
 
+#. Guidance under a sync that would bring records another project here holds; Stop syncing is the row's control; {name} is that other project
+#: src/records-sync.ts
+msgid "Another computer combined the two projects. Choose Stop syncing on this one to keep them apart here, or remove {name} from this computer, then Retry"
+msgstr "Another computer combined the two projects. Choose Stop syncing on this one to keep them apart here, or remove {name} from this computer, then Retry"
+
 #. Guidance under a sync another writer — another Spex, or the command line — keeps restarting
 #: src/records-sync.ts
 msgid "Another Spex is writing these files — wait, then Retry"
@@ -1092,8 +1097,8 @@ msgstr "Check your GitHub account with gh auth status, switch with gh auth login
 msgid "Choose a branch for {name} first"
 msgstr "Choose a branch for {name} first"
 
-#. Guidance where the project being opened is on this computer already; Sync… is that project's control, One already there the choice of a branch the repository holds; {branch} is the Git branch
-#: src/records.ts
+#. Guidance where the project a branch holds is on this computer already; Sync… is that project's control, One already there the choice of a branch the repository holds; {branch} is the Git branch
+#: src/records-sync.ts
 msgid "Choose Sync… on {name}, then One already there and {branch}"
 msgstr "Choose Sync… on {name}, then One already there and {branch}"
 

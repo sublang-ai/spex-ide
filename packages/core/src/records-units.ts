@@ -7,11 +7,12 @@
 // of trees holds that another does not (projects-9). Pure reads: nothing
 // here runs Git or writes a clone.
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { StorageFormatError, UUID } from "@sublang/spex/files";
+import { parseStoredDraft } from "./drafts.js";
 import { i18n } from "./i18n.js";
 import type { RecordsUnit, RecordsUnitKind } from "./protocol.js";
 import { APPLY_MARKER, specPackageFolders, storageUnitName, UPLOAD_STAGING, type StorageMergeUnit, type StorageTree } from "./storage-git.js";
@@ -196,6 +197,35 @@ export function intentFileTitle(bytes: Buffer | undefined): string | undefined {
     const names = (value.attachments ?? []).map((asset) => asset?.name).filter((name): name is string => typeof name === "string");
     return names.length ? names.join(", ") : undefined;
   } catch { return undefined; }
+}
+
+/** The conversations, intents and authoring sessions among a clone's
+ * `paths`, each by the identity it keeps in whichever clone it is;
+ * `read` gives a file's text. */
+export function recordsAmong(paths: Iterable<string>, read: (path: string) => string): Set<string> {
+  const records = new Set<string>();
+  for (const path of paths) {
+    if (/^(?:sessions|intents)\//.test(path)) {
+      const unit = storageUnitName(path);
+      if (unit !== path) records.add(unit);
+    } else if (isAuthoringFile(path)) {
+      // Its id is a name two projects may each use; its instance is not.
+      try { records.add(parseStoredDraft(JSON.parse(read(path)), path).instance); } catch { /* unread, it names nothing */ }
+    }
+  }
+  return records;
+}
+
+/** Whether a clone's path is an authoring session's own file, which holds
+ * its instance. */
+export const isAuthoringFile = (path: string): boolean => /^authoring\/[^/]+\.json$/.test(path);
+
+/** The records a clone's folder holds on disk. */
+export function recordsIn(dir: string): Set<string> {
+  const paths = ["sessions", "intents", "authoring"].flatMap((folder) => {
+    try { return readdirSync(join(dir, folder)).map((name) => `${folder}/${name}`); } catch { return []; }
+  });
+  return recordsAmong(paths, (path) => readFileSync(join(dir, path), "utf8"));
 }
 
 /** An authoring session's title: its first queued entry's text (space-34). */

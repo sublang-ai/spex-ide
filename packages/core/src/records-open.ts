@@ -12,12 +12,11 @@ import { dirname, join } from "node:path";
 
 import { discardTree, readJsonFile, StorageFormatError } from "@sublang/spex/files";
 import { parseProjectFile } from "./app-storage.js";
-import { parseStoredDraft } from "./drafts.js";
 import { i18n } from "./i18n.js";
 import type { RecordsPhase, RepositoryState } from "./protocol.js";
 import { failureSummary, RECORDS_REF, RecordsGit } from "./records-git.js";
 import { BRANCH_KEY, fetchBranch, namedRemote, PROJECT_BRANCHES, RecordsStopped, retryGuidance, type RecordsHost } from "./records-sync.js";
-import { EMPTY_TREE, planStorageUnits, readStorageTree, SPEX_BRANCH, storageUnitName, validateStorageSnapshot } from "./storage-git.js";
+import { EMPTY_TREE, planStorageUnits, readStorageTree, SPEX_BRANCH, validateStorageSnapshot } from "./storage-git.js";
 
 const STAGE = ".open-";
 
@@ -27,27 +26,6 @@ export function discardStages(ownFolder: string): void {
   let names: string[];
   try { names = readdirSync(ownFolder); } catch { return; }
   for (const name of names) if (name.startsWith(STAGE)) discardTree(join(ownFolder, name), "an interrupted opening's private folder");
-}
-
-/** The conversations, intents and authoring sessions a clone's folder
- * holds, each by the identity it keeps wherever it is. */
-export function recordsIn(dir: string): Set<string> {
-  const records = new Set<string>();
-  for (const folder of ["sessions", "intents", "authoring"]) {
-    let names: string[];
-    try { names = readdirSync(join(dir, folder)); } catch { continue; }
-    for (const name of names) {
-      const path = `${folder}/${name}`;
-      if (folder !== "authoring") {
-        const unit = storageUnitName(path);
-        if (unit !== path) records.add(unit);
-      } else if (name.endsWith(".json")) {
-        // Its id is a name two projects may each use; its instance is not.
-        try { records.add(parseStoredDraft(readJsonFile(join(dir, path)), path).instance); } catch { /* unread, it names nothing */ }
-      }
-    }
-  }
-  return records;
 }
 
 /** One project being opened, or stopped on the way: a row of its own
