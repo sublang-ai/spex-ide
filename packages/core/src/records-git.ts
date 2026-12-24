@@ -31,8 +31,8 @@ export interface GitRunOptions {
   transport?: boolean;
   /** Bytes written to the child's stdin, then closed. */
   input?: string;
-  /** A quiet sync's: no sign-in window of the credential manager
-   * opens for it (space-149). */
+  /** A quiet sync's: no window opens to sign in, whether the
+   * credential manager's or an askpass program's (space-149). */
   quiet?: boolean;
   /** Extra environment for this child only (a temporary index file). */
   env?: Record<string, string>;
@@ -606,7 +606,8 @@ export class RecordsGit {
       const env = {
         ...this.environment(),
         ...(options.transport ? this.sshCommand() : {}),
-        ...(options.quiet || this.quiet?.() ? { GCM_INTERACTIVE: "never" } : {}),
+        // Empty, GIT_ASKPASS sets aside core.askPass and SSH_ASKPASS too.
+        ...(options.quiet || this.quiet?.() ? { GCM_INTERACTIVE: "never", GIT_ASKPASS: "", SSH_ASKPASS: "", SSH_ASKPASS_REQUIRE: "never" } : {}),
         ...(options.env ?? {}),
       };
       // A child inherits the umask as it is spawned: the core's own is

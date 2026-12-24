@@ -84,15 +84,16 @@ test("space-160: a start lists the records repository once and syncs only the cl
 
 test("space-160: a quiet sync opens no sign-in window, and the reader's own may", { skip: process.platform === "win32" }, async (t) => {
   const first = await sent("quiet-silent");
-  // A `git` that notes what it was told of windows before it runs.
+  // A `git` that notes what it was told of windows, and which program it
+  // would ask for a password, before it runs.
   const bin = mkdtempSync(join(scratch, "noting-git-"));
   const log = join(bin, "log");
   const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
-  writeFileSync(join(bin, "git"), `#!/bin/sh\nprintf '%s %s\\n' "\${GCM_INTERACTIVE:-asks}" "$*" >> "${log}"\nexec "${real}" "$@"\n`, { mode: 0o755 });
+  writeFileSync(join(bin, "git"), `#!/bin/sh\nprintf '%s %s\\n' "\${GCM_INTERACTIVE:-asks}\${GIT_ASKPASS-:unset}\${SSH_ASKPASS-:unset}" "$*" >> "${log}"\nexec "${real}" "$@"\n`, { mode: 0o755 });
   const told = (): string[] => [...new Set(readFileSync(log, "utf8").split("\n").filter((line) => / (?:ls-remote|fetch|push) /.test(line)).map((line) => `${line.split(" ")[0]} ${/ (ls-remote|fetch|push) /.exec(line)![1]}`))].sort();
   writeFileSync(join(first.clone, "notes.txt"), "written while closed\n");
   await peerPush(peerClone(first.bare, first.branch), (dir) => { writeFileSync(join(dir, "theirs.txt"), "from there\n"); });
-  const home = await quietly("quiet-silent", 60_000, { dataDir: first.dataDir, project: false, env: { PATH: `${bin}:${process.env.PATH ?? ""}` } });
+  const home = await quietly("quiet-silent", 60_000, { dataDir: first.dataDir, project: false, env: { PATH: `${bin}:${process.env.PATH ?? ""}`, GIT_ASKPASS: ":git", SSH_ASKPASS: ":ssh" } });
   t.after(() => home.stop());
   const row = await home.client.waitRepository(0, first.key, (candidate) => candidate.sync.phase === "done");
   assert.ok(row.sync.phase === "done" && row.sync.pushed, JSON.stringify(row.sync));
@@ -101,7 +102,7 @@ test("space-160: a quiet sync opens no sign-in window, and the reader's own may"
   writeFileSync(log, "");
   writeFileSync(join(first.clone, "notes.txt"), "and again\n");
   assert.equal((await home.client.sync(first.key)).sync.phase, "done");
-  assert.deepEqual(told(), ["asks ls-remote", "asks push"]);
+  assert.deepEqual(told(), ["asks:git:ssh ls-remote", "asks:git:ssh push"]);
 });
 
 test("space-160: a turn's work is sent once its project has rested, and a project the reader never sent stays here", async (t) => {

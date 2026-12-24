@@ -132,9 +132,10 @@ an empty folder to clone the code into.
 ## What syncs, and when
 
 Spex syncs the global records and every project with a branch by itself,
-when it starts and 30 seconds after a turn ends. Nothing is sent when you quit, so choose
-**Sync all** before you change computers. A project you never synced is
-never sent.
+when it starts and 30 seconds after a turn ends. It opens no window to
+sign in then: the row says when a sign-in expired, and **Retry** may ask
+for it. Nothing is sent when you quit, so choose **Sync all** before you
+change computers. A project you never synced is never sent.
 
 | Row reads | What to do |
 | --- | --- |

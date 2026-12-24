@@ -390,7 +390,7 @@ When the core starts, and when 30 seconds have passed since the last turn of a p
 
 - a clone is passed over while an operation or a turn of it runs, while its last turn ended less than 30 seconds ago, while a choice, separate histories, a pending merge or a blocking diagnostic stands, or where `spex` is not checked out or holds no commit;
 - it applies no deletion [[space-150](#space-150)], makes no choice and creates no removed branch again [[space-148](#space-148)], leaving each to the reader on its row;
-- its Git runs with `GCM_INTERACTIVE=never`, so Git Credential Manager opens no sign-in window for it;
+- its Git opens no window to sign in: it runs with `GCM_INTERACTIVE=never` for Git Credential Manager and with no askpass program;
 - it gives way to the reader's own sync, a turn beginning in that clone, a change of repository and the core's stop, leaving the row as it found it;
 - a failure shows once, a failed listing on the repository card [[space-154](#space-154)] and any other on its row, and nothing is tried again before the next start or settled turn;
 - one round runs at a time, one asked meanwhile following it;
@@ -926,7 +926,7 @@ When an integration suite runs real cores with a shortened quiet wait, it shall 
 - a start lists the repository once and syncs only the clones one side of which moved [[space-149](#space-149)];
 - a turn's work is sent once its project has rested, a project with no branch staying here, and a turn running or begun meanwhile keeps its project's records from it [[space-149](#space-149)];
 - a deletion, a choice and a removed branch wait for the reader over later rounds as they were [[space-150](#space-150)] [[space-14](#space-14)] [[space-148](#space-148)];
-- its Git is told to open no sign-in window, and the reader's own sync's is not [[space-149](#space-149)];
+- its Git is told to open no sign-in window and to ask no program for a password, and the reader's own sync's is not [[space-149](#space-149)];
 - a failure shows once and is tried again only after the next turn or start [[space-149](#space-149)];
 - the reader's own Sync, a change of repository and quitting take over from one that hangs, whose row never reads as stopped by the reader [[space-149](#space-149)] [[space-21](#space-21)];
 - a repository that never answers holds up neither the start, a client nor quitting, and nothing is sent at quit [[space-149](#space-149)];
