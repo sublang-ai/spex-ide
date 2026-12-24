@@ -397,6 +397,7 @@ export class RepositorySync {
     this.git = new RecordsGit(repository.dir, host.env, {
       ...(host.transportTimeoutMs !== undefined ? { transportTimeoutMs: host.transportTimeoutMs } : {}),
       onTransport: () => this.offerStop(),
+      quiet: () => this.quiet,
     });
     this.reader = new PlanReader(repository.dir, this.git);
     this.explorer = new RecordsExplorer(repository.dir, this.git, host.store, async () => (await this.readRepository()).root);

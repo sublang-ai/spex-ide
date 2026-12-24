@@ -371,12 +371,24 @@ When the reader activates Sync all, or a records repository has been connected [
 - a sync that stops, is refused or needs a choice shows it on its own row and the others go on, except that global records stopped at Check or Push end the round, since the repository did not answer;
 - one asked while another runs joins it.
 
+#### space-167
+
+When a transport runs, the core shall use the SSH command this computer's own Git would, so that an address that works in a terminal works in Spex ([DR-275](../decisions/275-records-in-the-readers-git-repository.md)):
+
+| First that is set | Runs |
+| --- | --- |
+| `GIT_SSH_COMMAND` in the captured environment | as given |
+| `core.sshCommand` in Git's configuration | with `-oBatchMode=yes` added where its program is `ssh`; any other program as given, since it may not know the option |
+| `GIT_SSH` in the captured environment | as given |
+| none | `ssh -oBatchMode=yes` |
+
 #### space-149
 
 When the core starts, and when 30 seconds have passed since the last turn of a project or an authoring session ended, the core shall sync quietly: list the records repository's branches once, then sync each clone that has a branch and something to send or receive ([DR-275](../decisions/275-records-in-the-readers-git-repository.md)):
 
 - a clone is passed over while an operation or a turn of it runs, while its last turn ended less than 30 seconds ago, while a choice, separate histories, a pending merge or a blocking diagnostic stands, or where `spex` is not checked out or holds no commit;
 - it applies no deletion [[space-150](#space-150)], makes no choice and creates no removed branch again [[space-148](#space-148)], leaving each to the reader on its row;
+- its Git runs with `GCM_INTERACTIVE=never`, so Git Credential Manager opens no sign-in window for it;
 - it gives way to the reader's own sync, a turn beginning in that clone, a change of repository and the core's stop, leaving the row as it found it;
 - a failure shows once, a failed listing on the repository card [[space-154](#space-154)] and any other on its row, and nothing is tried again before the next start or settled turn;
 - one round runs at a time, one asked meanwhile following it;
@@ -684,7 +696,7 @@ choices ─sync with choices→ save;  unrelated ─sync with join→ save;  rem
 
 The core shall invoke Git as a child process per step, never through a shell, from the clone, with this environment and these commands, `<url>` being the records repository's address and `<branch>` the clone's own there ([DR-275](../decisions/275-records-in-the-readers-git-repository.md)):
 
-- environment: the core's captured environment plus `GIT_TERMINAL_PROMPT=0`, `LC_ALL=C`, `LANG=C`, and `GIT_SSH_COMMAND=ssh -oBatchMode=yes` only where none is set, with this computer's own credential helpers; a new clone and an opening written for their owner alone, the core's own umask unchanged; a 120-second limit on `ls-remote`, `fetch`, `clone` and `push` after which the child and what it started receive `SIGTERM`, then `SIGKILL` after five seconds;
+- environment: the core's captured environment plus `GIT_TERMINAL_PROMPT=0`, `LC_ALL=C`, `LANG=C`, with this computer's own credential helpers and SSH command [[space-167](#space-167)]; a new clone and an opening written for their owner alone, the core's own umask unchanged; a 120-second limit on `ls-remote`, `fetch`, `clone` and `push` after which the child and what it started receive `SIGTERM`, then `SIGKILL` after five seconds;
 - a stranger's read [[space-144](#space-144)] runs `ls-remote --heads` with an empty home, no system, global or repository configuration, no credential helper, askpass, netrc file, header or prompt, for ten seconds at most;
 - the address and the branch: `config --local remote.records.url <url>` in the global records' clone and `config --remove-section remote.records` to disconnect; `config --local spex.recordsBranch <branch>` in a project's clone, unset to stop syncing; `update-ref -d refs/remotes/records/spex` to forget what was last read;
 - commit-writing commands carry `-c commit.gpgsign=false -c core.hooksPath=/dev/null`, and `-c user.name=Spex -c user.email=spex@<hostname>` only where `var GIT_COMMITTER_IDENT` fails;
@@ -894,6 +906,10 @@ When an integration suite runs a second computer's core over a repository the fi
 - an opening stopped by the reader keeps nothing and is retried, and one cut short by a crash at any step is cleared at the next start [[space-63](#space-63)] [[space-16](#space-16)];
 - the clone is written for its owner alone while the core's umask stays as it was [[space-32](#space-32)].
 
+#### space-168
+
+Where `core.sshCommand`, `GIT_SSH` or `GIT_SSH_COMMAND` names a program that notes its arguments, when an integration test lists a repository at an SSH address, it shall assert which program runs and with which options, for each of the cases and for two set at once [[space-167](#space-167)].
+
 #### space-159
 
 When an integration suite syncs several clones of real cores at once, it shall assert that two projects sent from two computers push to branches of their own with neither checked again [[space-12](#space-12)], and that Sync all takes the global records, then each project with a branch in turn, past one that needs a choice, a project without one staying here [[space-146](#space-146)].
@@ -905,6 +921,7 @@ When an integration suite runs real cores with a shortened quiet wait, it shall 
 - a start lists the repository once and syncs only the clones one side of which moved [[space-149](#space-149)];
 - a turn's work is sent once its project has rested, a project with no branch staying here, and a turn running or begun meanwhile keeps its project's records from it [[space-149](#space-149)];
 - a deletion, a choice and a removed branch wait for the reader over later rounds as they were [[space-150](#space-150)] [[space-14](#space-14)] [[space-148](#space-148)];
+- its Git is told to open no sign-in window, and the reader's own sync's is not [[space-149](#space-149)];
 - a failure shows once and is tried again only after the next turn or start [[space-149](#space-149)];
 - the reader's own Sync, a change of repository and quitting take over from one that hangs, whose row never reads as stopped by the reader [[space-149](#space-149)] [[space-21](#space-21)];
 - a repository that never answers holds up neither the start, a client nor quitting, and nothing is sent at quit [[space-149](#space-149)];

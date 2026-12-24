@@ -31,6 +31,9 @@ export interface GitRunOptions {
   transport?: boolean;
   /** Bytes written to the child's stdin, then closed. */
   input?: string;
+  /** A quiet sync's: no sign-in window of the credential manager
+   * opens for it (space-149). */
+  quiet?: boolean;
   /** Extra environment for this child only (a temporary index file). */
   env?: Record<string, string>;
 }
@@ -541,6 +544,7 @@ export class RecordsGit {
   private readonly transports = new Set<(why: "timeout" | "stopped") => void>();
 
   private readonly onTransport?: () => void;
+  private readonly quiet?: () => boolean;
   private readonly ownerOnly: boolean;
 
   constructor(
@@ -551,12 +555,15 @@ export class RecordsGit {
       /** Called as a transport child starts: from then on Stop can end it
        * (space-16). */
       onTransport?: () => void;
+      /** Whether what runs now is a quiet sync's (`GitRunOptions.quiet`). */
+      quiet?: () => boolean;
       /** What the children write is this user's alone to read. */
       ownerOnly?: boolean;
     } = {},
   ) {
     this.transportTimeoutMs = options.transportTimeoutMs ?? DEFAULT_TRANSPORT_TIMEOUT_MS;
     this.onTransport = options.onTransport;
+    this.quiet = options.quiet;
     this.ownerOnly = options.ownerOnly === true;
   }
 
@@ -567,8 +574,21 @@ export class RecordsGit {
       GIT_TERMINAL_PROMPT: "0",
       LC_ALL: "C",
       LANG: "C",
-      ...(this.captured.GIT_SSH_COMMAND ? {} : { GIT_SSH_COMMAND: "ssh -oBatchMode=yes" }),
     };
+  }
+
+  /** The SSH command of a transport child (space-167): the reader's own
+   * where the environment or Git's configuration names one, told to ask
+   * nothing where it is OpenSSH — another program may not know the
+   * option, and without a terminal it can ask nothing there. */
+  private sshCommand(): Record<string, string> {
+    if (this.captured.GIT_SSH_COMMAND) return {};
+    let own = "";
+    try { own = this.runSync(["config", "--get", "core.sshCommand"]).stdout.toString("utf8").trim(); } catch { /* the transport says why Git does not run */ }
+    if (!own) return this.captured.GIT_SSH ? {} : { GIT_SSH_COMMAND: "ssh -oBatchMode=yes" };
+    const program = /^(?:"([^"]+)"|'([^']+)'|(\S+))/.exec(own);
+    const name = (program?.[1] ?? program?.[2] ?? program?.[3] ?? "").split(/[\\/]/).pop()!;
+    return /^ssh(?:\.exe)?$/i.test(name) ? { GIT_SSH_COMMAND: `${own} -oBatchMode=yes` } : {};
   }
 
   /** Run one local Git command synchronously — a config read or write
@@ -583,7 +603,12 @@ export class RecordsGit {
   /** Run one Git command; a non-zero exit is a result, not an exception. */
   run(args: string[], options: GitRunOptions = {}): Promise<GitRun> {
     return new Promise<GitRun>((resolveRun, rejectRun) => {
-      const env = { ...this.environment(), ...(options.env ?? {}) };
+      const env = {
+        ...this.environment(),
+        ...(options.transport ? this.sshCommand() : {}),
+        ...(options.quiet || this.quiet?.() ? { GCM_INTERACTIVE: "never" } : {}),
+        ...(options.env ?? {}),
+      };
       // A child inherits the umask as it is spawned: the core's own is
       // back before anything else runs.
       const umask = this.ownerOnly ? process.umask(0o077) : undefined;

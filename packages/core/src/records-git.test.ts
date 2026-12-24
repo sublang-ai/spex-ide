@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -118,6 +118,43 @@ test("space-50: a folder on Windows is told as a folder, not as a host", () => {
   const failure = classifyTransportFailure({ code: 128, stdout: Buffer.alloc(0), stderr: "fatal: 'C:\\git\\b.git' does not appear to be a git repository" }, "C:\\git\\b.git");
   assert.equal(failure.message, "No repository this computer can see at C:\\git\\b.git");
   assert.match(failure.guidance, /^Check the path/);
+});
+
+test("space-168: a transport keeps the reader's own SSH command, told to ask nothing only where it is OpenSSH", { skip: process.platform === "win32" }, async () => {
+  const dir = scratchDir("records-git-ssh");
+  const program = (name: string): { path: string; calls: () => string } => {
+    const [path, log] = [join(dir, name), join(dir, `${name}.log`)];
+    writeFileSync(path, `#!/bin/sh\necho "$*" >> "${log}"\necho 'Permission denied (publickey).' >&2\nexit 255\n`, { mode: 0o755 });
+    return { path, calls: () => (existsSync(log) ? readFileSync(log, "utf8") : "") };
+  };
+  const [openssh, wrapper, plink, named] = [program("ssh"), program("wrapper"), program("plink"), program("named")];
+  const read = async (env: Record<string, string>, sshCommand?: string): Promise<void> => {
+    const run = await new RecordsGit(dir, {
+      PATH: process.env.PATH, HOME: dir, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null",
+      ...(sshCommand ? { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.sshCommand", GIT_CONFIG_VALUE_0: sshCommand } : {}), ...env,
+    }).run(["ls-remote", "ssh://git@git.example.test/r.git"], { transport: true });
+    assert.match(run.stderr, /Permission denied/);
+  };
+  // Configured as OpenSSH, quoted and with its own options.
+  await read({}, `"${openssh.path}" -i "my key"`);
+  assert.match(openssh.calls(), /-i my key -oBatchMode=yes/);
+  // A script of the reader's own runs as it stands, whatever it takes.
+  await read({}, wrapper.path);
+  assert.match(wrapper.calls(), /git\.example\.test/);
+  assert.doesNotMatch(wrapper.calls(), /BatchMode/);
+  // GIT_SSH names a program; Git's own order puts the configuration first.
+  await read({ GIT_SSH: plink.path });
+  assert.match(plink.calls(), /git\.example\.test/);
+  const before = plink.calls();
+  await read({ GIT_SSH: plink.path }, wrapper.path);
+  assert.equal(plink.calls(), before);
+  // The environment's command comes before both, untouched.
+  await read({ GIT_SSH_COMMAND: named.path, GIT_SSH: plink.path }, wrapper.path);
+  assert.match(named.calls(), /git\.example\.test/);
+  assert.doesNotMatch(named.calls(), /BatchMode/);
+  // With none named, the computer's own ssh asks nothing.
+  await read({ PATH: `${dir}:${process.env.PATH ?? ""}` });
+  assert.match(openssh.calls().trim().split("\n").pop()!, /^-oBatchMode=yes/);
 });
 
 test("space-52: what Git prints never carries a password its own settings put in an address", async () => {

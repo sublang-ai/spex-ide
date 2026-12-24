@@ -138,8 +138,8 @@ export class RecordsManager implements RecordsOwner {
   }
 
   /** The branches a records repository holds, each with its tip. */
-  private async list(url: string): Promise<{ branches: Map<string, string> } | { failure: GitFailure }> {
-    const run = await this.probe.run(["ls-remote", "--heads", url], { transport: true });
+  private async list(url: string, quiet = false): Promise<{ branches: Map<string, string> } | { failure: GitFailure }> {
+    const run = await this.probe.run(["ls-remote", "--heads", url], { transport: true, quiet });
     if (run.code !== 0) return { failure: classifyTransportFailure(run, url, gitCommand(["ls-remote", url])) };
     const branches = new Map<string, string>();
     for (const line of run.stdout.toString("utf8").split(/\r?\n/)) {
@@ -508,7 +508,7 @@ export class RecordsManager implements RecordsOwner {
     if (url === null) return;
     const round = this.round;
     const ended = (): boolean => this.stopping || round !== this.round;
-    const read = await this.list(url);
+    const read = await this.list(url, true);
     if (ended()) return;
     if ("failure" in read) this.check = { phase: "failed", message: read.failure.message, ...(read.failure.command !== undefined ? { command: read.failure.command } : {}) };
     else {
