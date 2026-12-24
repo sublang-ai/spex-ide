@@ -229,7 +229,10 @@ test("DR-275: a stranger's read that never answers holds connecting up for its b
   const home = await startHome("silent", { project: false, extra: { recordsPublicAddress: () => `http://127.0.0.1:${(silent.address() as AddressInfo).port}/records.git` } });
   t.after(() => home.stop());
   let asked = Date.now();
-  await home.client.expectError("records.connect", { url: join(scratch, "nowhere.git") }, "invalid_request", /To see why/);
+  const nowhere = join(scratch, "nowhere.git");
+  const refused = await home.client.command("records.connect", { url: nowhere });
+  assert.ok(!refused.ok);
+  assert.deepEqual(refused.error.details, { command: `git ls-remote ${nowhere}` });
   assert.ok(Date.now() - asked < 8_000, "the reader's own failure is told at once");
   asked = Date.now();
   await connect(home, bareRepo());
