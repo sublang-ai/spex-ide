@@ -5,6 +5,7 @@
 
 The audit behind [DR-111](../specs/decisions/111-the-core-coordinates-as-git-does.md): every gate, reservation, claim, blocker, busy refusal and in-memory holder of a file fact in the core at commit 9766578a (the archived review rounds' tip), read in three sweeps, and its final disposition in the delivered tree.
 Its scope is the environment's locations before [DR-113](../specs/decisions/113-a-projects-environment-lives-in-its-working-folder.md), a project's `spex.yaml` and `spex.lock` in its spex repository's clone; DR-113 is proposed, and moving them to the working folder's root (IR-100) and adapting the EN rows' versioned writes to that place remain pending, unaudited here.
+The Space, its accounts and its placements, which rows below name, left the app later with [DR-275](../specs/decisions/275-records-in-the-readers-git-repository.md); those rows are kept as history.
 The final dispositions below, in compact tables of rows, disposition and evidence, replace the historical inventory's proposed dispositions and its "Files two writers touch" answers; the component and function names they use identify the present code.
 Every historical row id is preserved: the historical inventory at the end keeps each row's id with the location, mechanism and race it named at 9766578a, without its proposal, and the proposals and answers it replaced remain in this file's history in Git.
 The specs, not this file, state the behavior; this file adds no requirement and no mechanism.
