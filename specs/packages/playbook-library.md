@@ -83,7 +83,7 @@ While a project's Packages tab is shown, the tab shall present the project's env
 
 #### playbook-library-119
 
-While a project's Packages tab or the Playbooks surface [[playbook-library-122](#playbook-library-122)] is shown, its heading shall omit the registry and account if the library refuses `spex.yaml` [[environments-14](environments.md#environments-14)] and otherwise carry only the independently selected registry of its environment [[7]] as "Registry: ⟨registry⟩", a chooser offering the public registry by its display name [[8]], the registry that environment's `spex.yaml` names where that is another, and a last entry "Other…" revealing a field for a registry's address, the choice written as the `registry` of that environment's `spex.yaml`, and beside it the independent registry account there — "@⟨login⟩", or "Sign in" where none — with Sign out and cancellable browser or device sign-in progress, errors shown in place and Space account state unchanged [[core-service-143](core-service.md#core-service-143)], browser sign-in attempting automatic opening through the native bridge [[app-shell-37](app-shell.md#app-shell-37)] where available and showing an ordinary external link [[app-shell-21](app-shell.md#app-shell-21)] to the complete sign-in URL regardless of that attempt's result ([DR-168](../decisions/168-independent-package-registry.md), [DR-172](../decisions/172-surfaces-a-fresh-user-reads.md), [DR-173](../decisions/173-the-registry-is-no-face-of-a-space.md)).
+While a project's Packages tab or the Playbooks surface [[playbook-library-122](#playbook-library-122)] is shown, its heading shall omit the registry and account if the library refuses `spex.yaml` [[environments-14](environments.md#environments-14)] and otherwise carry only the selected registry of its environment [[7]] as "Registry: ⟨registry⟩", a chooser offering the public registry by its display name [[8]], the registry that environment's `spex.yaml` names where that is another, and a last entry "Other…" revealing a field for a registry's address, the choice written as the `registry` of that environment's `spex.yaml`, and beside it the account there — "@⟨login⟩", or "Sign in" where none — with Sign out and cancellable browser or device sign-in progress, errors shown in place and the records unchanged [[core-service-143](core-service.md#core-service-143)], browser sign-in attempting automatic opening through the native bridge [[app-shell-37](app-shell.md#app-shell-37)] where available and showing an ordinary external link [[app-shell-21](app-shell.md#app-shell-21)] to the complete sign-in URL regardless of that attempt's result ([DR-168](../decisions/168-independent-package-registry.md), [DR-172](../decisions/172-surfaces-a-fresh-user-reads.md)).
 
 #### playbook-library-113
 
@@ -205,7 +205,7 @@ When the user starts a new playbook — at the Authoring section's foot of the p
 When the user chooses Publish for an authored playbook while signed in to its registry [[playbook-library-93](#playbook-library-93)], the publishing setup shall ask for "Publish under" and "License", in a viewport-bounded dialog with "Preview" and Cancel, using suggestions and defaults read only at this step [[playbook-library-103](#playbook-library-103)] ([DR-218](../decisions/218-write-a-playbook-before-publishing.md)):
 
 - an existing explicit nonlocal org and license remain initial values; a new local package takes registry-only org suggestions and the project license suggestion without inventing a license;
-- suggestions are only the orgs the selected registry account may publish to [[9]], with no Space identity supplying, selecting or filtering a suggestion ([DR-216](../decisions/216-registry-and-space-accounts-stay-apart.md)), and with the full `⟨org⟩/⟨id⟩` shown as the resulting package name;
+- suggestions are only the orgs the selected registry account may publish to [[9]] ([DR-200](../decisions/200-publishing-names-need-registry-authority.md)), with the full `⟨org⟩/⟨id⟩` shown as the resulting package name;
 - loading, successful emptiness and an error with Retry stand beside that field; an omitted typed name wears "not yours to publish to", and unverified names carry claim guidance linking the registry's `/account/orgs?scope=registry` through ordinary external navigation [[app-shell-21](app-shell.md#app-shell-21)];
 - registry or account changes refresh suggestions and untouched defaults, preserve manual names and license text, ignore former-context replies and invalidate an open preview;
 - an invalid org or missing single-line license is refused in place; Preview sends the chosen org and license as publication metadata for the session's explicit package folder [[environments-10](environments.md#environments-10)], keeping the local package, its requests and authoring session unchanged;
@@ -334,7 +334,7 @@ When the Boss activates an authoring session row's Delete, the Playbooks tab sha
 
 #### playbook-library-93
 
-While an authoring session's last compile succeeded and the home holds a registry grant at its environment's package registry [[7]] — the Add tab shall offer "Publish" beneath the form, beside a link "Its package" opening the package's row on the Packages tab once it has one [[playbook-library-92](#playbook-library-92)], which opens publishing setup [[playbook-library-121](#playbook-library-121)] and publishes a release snapshot of the spec package under development under its chosen org and license [[environments-10](environments.md#environments-10)], to that registry as its registry account after showing, "Publish ⟨org⟩/⟨pkg⟩ ⟨version⟩ to ⟨registry⟩" — ⟨registry⟩ the actual destination registry's display name, its origin in the tooltip — over the chosen license, "⟨count⟩ files" listing the files it will upload and "as @⟨login⟩ in ⟨org⟩", with Publish and Cancel ([DR-104](../decisions/104-spec-package-format-and-client-environments.md), [DR-127](../decisions/127-a-home-signed-in-to-several-instances.md), [DR-172](../decisions/172-surfaces-a-fresh-user-reads.md)):
+While an authoring session's last compile succeeded and the home holds a registry grant at its environment's package registry [[7]] — the Add tab shall offer "Publish" beneath the form, beside a link "Its package" opening the package's row on the Packages tab once it has one [[playbook-library-92](#playbook-library-92)], which opens publishing setup [[playbook-library-121](#playbook-library-121)] and publishes a release snapshot of the spec package under development under its chosen org and license [[environments-10](environments.md#environments-10)], to that registry as its registry account after showing, "Publish ⟨org⟩/⟨pkg⟩ ⟨version⟩ to ⟨registry⟩" — ⟨registry⟩ the actual destination registry's display name, its origin in the tooltip — over the chosen license, "⟨count⟩ files" listing the files it will upload and "as @⟨login⟩ in ⟨org⟩", with Publish and Cancel ([DR-104](../decisions/104-spec-package-format-and-client-environments.md), [DR-168](../decisions/168-independent-package-registry.md), [DR-172](../decisions/172-surfaces-a-fresh-user-reads.md)):
 
 - a preview checks publishing rights at the selected registry [[10]]; one reporting unchecked rights names the need to sign in and disables Publish, preserving Cancel;
 - a refusal from the core's checks or the registry shows its issues in place with Preview again and Edit details for an authored release; a refused confirmation discards its old preview and requires a fresh review [[environments-10](environments.md#environments-10)], while success reads the published version with a link to its page at the registry;
@@ -640,18 +640,18 @@ When an authoring package or its session is used, the authoring store shall appl
 | list | every `authoring/<id>.json` of the project, with the source's title — its first `#` heading's text, else its first non-empty line — and "source missing" when the package folder is gone |
 | delete | remove the session file, its records, its assets and the preference, leaving the package folder |
 
-- an id two clones hold is the session of the first clone the home lists, and a moved clone's sessions are found where it stands;
+- an id two clones hold is the session of the first clone the home lists;
 - a player choice an earlier version kept as `authoring:<id>:player` moves, at its first read, under the instance of the one session whose instance its id and creation time derive [[storage-23](storage.md#storage-23)], and no other session of that id reads it;
 - no write recreates a session file or a clone gone since it was read, and work a session started finishes or fails on its own, writing nothing into another session of its id;
 - an unreadable record or transcript is a scoped diagnostic that blocks that session alone, read from the files at each report, gone once the file reads again or the session's file is gone.
 
 #### playbook-library-103
 
-When a client sends `draft.defaults` for a project, the authoring store shall reply with the suggested `org` and `license` for publishing or an explicit one-shot compile, read at the reply, the selected registry asked at most once ([DR-216](../decisions/216-registry-and-space-accounts-stay-apart.md)):
+When a client sends `draft.defaults` for a project, the authoring store shall reply with the suggested `org` and `license` for publishing or an explicit one-shot compile, read at the reply, the selected registry asked at most once ([DR-200](../decisions/200-publishing-names-need-registry-authority.md)):
 
 | Field | Default |
 | --- | --- |
-| `org` | the first namespace name, in registry name order, the selected registry account may publish to [[9]]; empty where that account has no grant, lists none or gives no answer, with no fallback to a Space account, group, project key or local username |
+| `org` | the first namespace name, in registry name order, the selected registry account may publish to [[9]]; empty where that account has no grant, lists none or gives no answer, with no fallback to a project key or local username |
 | `license` | `Apache-2.0` where the working folder's `LICENSE`, past a byte order mark and leading whitespace, begins with "Apache License"; `MIT` where it begins with "MIT License"; else none |
 
 #### playbook-library-71
@@ -666,11 +666,11 @@ When an integration suite drives a project's Packages tab, creation form and pub
 
 | Case | Assertions |
 | --- | --- |
-| Registry sign-in and sign-out at a Space's origin | The registry account changes independently of Space account state [[playbook-library-119](#playbook-library-119)]. |
-| Registry selected from the chooser or through "Other…" | The environment's registry remains separate from the project's Space [[playbook-library-119](#playbook-library-119)]. |
-| Browser sign-in on a home with no Spaces, with the native opener absent, successful, refusing or rejecting | The available opener receives the complete sign-in URL once on starting; in every case, manual activation follows the ordinary link's complete URL without cancelling navigation or invoking the bridge again [[playbook-library-119](#playbook-library-119)]. |
-| Claiming an org on a home with no Spaces, with the native opener absent, successful, refusing or rejecting | Activating the claim link follows the selected registry's complete `/account/orgs?scope=registry` URL without cancelling navigation or invoking the opener [[playbook-library-121](#playbook-library-121)]. |
-| Org suggestions | No Space identity appears in package account context, including with only a Space grant and a manifest without `registry` [[playbook-library-119](#playbook-library-119)]; Org suggestions wait for the registry account; loading and failure stay visible through retry; successful empty and complete authorized lists display; a typed org outside a nonempty list reads "not yours to publish to"; manual names survive, untouched defaults refresh on account or registry changes, and former-account responses are ignored; unsigned, failed, empty and unowned states explain the publishing constraint with the selected registry's claim link [[playbook-library-121](#playbook-library-121)]. |
+| Registry sign-in and sign-out | The account beside the chooser changes and the records state does not [[playbook-library-119](#playbook-library-119)]. |
+| Registry selected from the chooser or through "Other…" | The project's `spex.yaml` names it and the chooser lists it, checked, after the public registry [[playbook-library-119](#playbook-library-119)]. |
+| Browser sign-in with the native opener absent, successful, refusing or rejecting | The available opener receives the complete sign-in URL once on starting; in every case, manual activation follows the ordinary link's complete URL without cancelling navigation or invoking the bridge again [[playbook-library-119](#playbook-library-119)]. |
+| Claiming an org with the native opener absent, successful, refusing or rejecting | Activating the claim link follows the selected registry's complete `/account/orgs?scope=registry` URL without cancelling navigation or invoking the opener [[playbook-library-121](#playbook-library-121)]. |
+| Org suggestions | Org suggestions wait for the registry account; loading and failure stay visible through retry; successful empty and complete authorized lists display; a typed org outside a nonempty list reads "not yours to publish to"; manual names survive, untouched defaults refresh on account or registry changes, and former-account responses are ignored; unsigned, failed, empty and unowned states explain the publishing constraint with the selected registry's claim link [[playbook-library-121](#playbook-library-121)]. |
 
 ### Compile Coverage
 
@@ -704,7 +704,7 @@ Where a registry release holds that compiled `review` with its module bundled ca
 
 #### playbook-library-109
 
-Where two scratch homes run real cores whose personal global records sync through the stand-in host, and the first home's clone holds a spec package with a playbook, when the test suite requests it by path in the global environment while the clone's `.git/info` is a file, installs it again once that is a folder, and syncs both homes, the test suite shall assert that the first install failed, the environment's state naming the `.git/info/exclude` that cannot list the engine links, with no engine link made in the playbook folder [[playbook-library-46](#playbook-library-46)]; that once installed again the playbook folder gained the engine links, the clone's `.git/info/exclude` listing them in its managed block beside a line the reader wrote there, and Git reporting none of them [[playbook-library-46](#playbook-library-46)]; that the first home's sync reaches done with the host's `spex` holding the folder's files and no link [[playbook-library-46](#playbook-library-46)]; and that on the second home the playbook folder gains the engine links once its sync installs the lock, ignored by its clone's Git, and its next sync reaches done [[playbook-library-46](#playbook-library-46)].
+Where two scratch homes run real cores whose global records sync through one records repository, and the first home's clone holds a spec package with a playbook, when the test suite requests it by path in the global environment while the clone's `.git/info` is a file, installs it again once that is a folder, and syncs both homes, the test suite shall assert that the first install failed, the environment's state naming the `.git/info/exclude` that cannot list the engine links, with no engine link made in the playbook folder [[playbook-library-46](#playbook-library-46)]; that once installed again the playbook folder gained the engine links, the clone's `.git/info/exclude` listing them in its managed block beside a line the reader wrote there, and Git reporting none of them [[playbook-library-46](#playbook-library-46)]; that the first home's sync reaches done with that repository's `spex` branch holding the folder's files and no link [[playbook-library-46](#playbook-library-46)]; and that on the second home the playbook folder gains the engine links once its sync installs the lock, ignored by its clone's Git, and its next sync reaches done [[playbook-library-46](#playbook-library-46)].
 
 #### playbook-library-98
 
@@ -920,7 +920,7 @@ When an existing authoring package uses format 2, the integration suite shall ve
 
 #### playbook-library-104
 
-Where the core runs with the scripted fake adapter on a home signed in to two stand-in instances whose folders are `@<first>` and `@<second>`, each with its stand-in registry, the first the home's default instance, when `draft.defaults` is sent for a local-only project whose working folder's `LICENSE` stands as each case of the first table, and for it and a personal project at each Space while the first instance's registry stands as each case of the second and the second's lists `alpha-two` at `alpha`, and an authoring session and a one-shot compile then make their spec packages, the test suite shall assert the `license` and `org` replied per case, each reply asking once its selected registry — the first for the local-only project — where the home holds that registry's grant, and no Space account or other registry [[playbook-library-103](#playbook-library-103)]:
+Where the core runs with the scripted fake adapter on a home signed in to two stand-in registries, holding a local-only project whose environment names the first and a project for each registry whose clone an earlier Spex left under `@<first>` or `@<second>`, when `draft.defaults` is sent for the local-only project while its working folder's `LICENSE` stands as each case of the first table, and for all three while the first registry stands as each case of the second and the second lists `alpha-two` at `alpha`, and an authoring session and a one-shot compile then make their spec packages, the test suite shall assert the `license` and `org` replied per case, each reply asking once the registry its environment names, where the home holds that registry's grant, and no other registry [[playbook-library-103](#playbook-library-103)]:
 
 | `LICENSE` | `license` replied |
 | --- | --- |
@@ -929,9 +929,9 @@ Where the core runs with the scripted fake adapter on a home signed in to two st
 | another license's text | none |
 | absent | none |
 
-| The first instance's registry | `org` for `tester/project-spex` | `org` for `@<first>/tester/graph-spex` | `org` for `@<second>/tester/graph-spex` |
+| The first registry | `org` for `tester/project-spex` | `org` for `@<first>/tester/graph-spex` | `org` for `@<second>/tester/graph-spex` |
 | --- | --- | --- | --- |
-| refusing the first registry's app token (`401`) | empty | empty | `alpha-two` |
+| refusing the app token (`401`) | empty | empty | `alpha-two` |
 | out of service (`500`) | empty | empty | `alpha-two` |
 | listing no org | empty | empty | `alpha-two` |
 | listing `alpha-one` alone | `alpha-one` | `alpha-one` | `alpha-two` |
@@ -956,13 +956,12 @@ Where the Playbooks tab renders over a real store and scripted core client, when
 
 Where the Add tab renders a compiled authoring session with an explicit registry and independently scripted registry account state, when its registry grant stands as each case, the test suite shall assert the control beneath the form [[playbook-library-93](#playbook-library-93)]:
 
-| Registry account | Space account | Beneath the form |
-| --- | --- | --- |
-| signed in | signed in or signed out | Publish |
-| signed out | signed in or signed out | "Sign in to publish", starting the registry sign-in in place without navigating to Space |
-| registry state absent | any | Loading registry…, with no publication authority borrowed from Space |
-| not yet read | any | Loading registry…, with neither Publish nor "Sign in to publish", until the read lands |
-| read failed | any | "Sign in to publish" with the read's cause |
+| Registry account | Beneath the form |
+| --- | --- |
+| signed in | Publish |
+| signed out | "Sign in to publish", starting the registry sign-in in place without leaving the tab |
+| registry state absent, or its account not yet read | Loading registry…, with neither Publish nor "Sign in to publish", until the read lands |
+| read failed | "Sign in to publish" with the read's cause |
 
 - with Publish standing for a session already added, "Its package" beside it opens the package's row on the Packages tab [[playbook-library-93](#playbook-library-93)].
 
@@ -989,7 +988,6 @@ Where the core runs with the scripted fake adapter and a stub `slc`, when the te
 - a compile whose running marker a sync replaced with another device's: the settlement records nothing [[playbook-library-67](#playbook-library-67)];
 - a compile settling while a turn runs: its follow-up waits for that turn, never running beside it; a newer compile canceled before the turn ends leaves none owed; and a compile record another writer replaced before the turn ends leaves none, the queued Boss message going without its preface [[playbook-library-68](#playbook-library-68)];
 - a transcript replaced, or extended by another writer, while the provider ran, and one extended between turns: the next turn reseeds with no resume, while a turn over a transcript only this run wrote resumes [[playbook-library-64](#playbook-library-64)] [[playbook-library-65](#playbook-library-65)];
-- a clone moved under the home: the session's next record lands in the moved clone and nothing is recreated at the former path [[playbook-library-70](#playbook-library-70)];
 - a session file rewritten with a newer queue and proposal during a compile: its settlement keeps both, the queued message dispatching first, and a write against the bytes read before the rewrite is refused [[playbook-library-70](#playbook-library-70)] [[playbook-library-68](#playbook-library-68)];
 - a damaged transcript repaired while the core runs, and a damaged session deleted beside the core: the session takes a message with no restart, and in both the diagnostic leaves the next report; a transcript that will not read at all is one scoped row naming it, the report and another session standing, gone once the file is back [[playbook-library-70](#playbook-library-70)];
 - a compile running and a turn open that another device recorded, and an earlier version's unmarked turn, stand after a restart, while this device's own are closed as interrupted [[playbook-library-70](#playbook-library-70)];
@@ -1089,7 +1087,7 @@ Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-
 
 #### playbook-library-95
 
-Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-journeys.md)) boots the served shell signed in to two stand-in instances, each with its stand-in host and a registry of its own display name, the first the home's default instance, with a compiled authoring session added in a project whose independently chosen registry is the second and whose registry grant is signed in, when the journey activates Publish on the Add tab, confirms the inline summary, and then, on a second scratch home whose environment selects the second registry, adds the published spec package through the Packages tab's Add…, the test suite shall assert through the page that the summary names the second registry by its display name, its origin in the tooltip, before confirmation and the published version reads with its link to that instance's registry, the first's registry holding no such release [[playbook-library-93](#playbook-library-93)], that the second home's search finds it and Add requests it, its receipt offering no further act, and that its playbook lists at once on the Playbooks tab under the project's name from the registry source [[playbook-library-92](#playbook-library-92)] [[playbook-library-1](#playbook-library-1)] [[playbook-library-29](#playbook-library-29)], and that the first home retains publication after signing out of the second Space, then offers "Sign in to publish" after signing out of that registry [[playbook-library-93](#playbook-library-93)].
+Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-journeys.md)) boots the served shell over two stand-in registries of their own display names, signed in to the second, with a compiled authoring session added in a project whose environment names the second, when the journey activates Publish on the Add tab, confirms the inline summary, and then, on a second scratch home whose environment selects the second registry, adds the published spec package through the Packages tab's Add…, the test suite shall assert through the page that the summary names the second registry by its display name, its origin in the tooltip, before confirmation and the published version reads with its link there, the first registry holding no such release [[playbook-library-93](#playbook-library-93)], that the second home's search finds it and Add requests it, its receipt offering no further act, and that its playbook lists at once on the Playbooks tab under the project's name from the registry source [[playbook-library-92](#playbook-library-92)] [[playbook-library-1](#playbook-library-1)] [[playbook-library-29](#playbook-library-29)], and that the first home still offers Publish, then "Sign in to publish" after signing out of that registry [[playbook-library-93](#playbook-library-93)].
 
 #### playbook-library-124
 
@@ -1097,10 +1095,10 @@ Where the Add tab renders a compiled authoring session with a signed-in account 
 
 #### playbook-library-114
 
-Where the browser journey harness boots real cores with a stand-in instance and registry and a project directly requests a local package containing a spec and an ordinary skill but no playbook, when the journey publishes that package from its row on the Packages tab and installs it into a second project through the registry, the test suite shall assert:
+Where the browser journey harness boots real cores with a stand-in registry and a project that directly requests a local package containing a spec and an ordinary skill but no playbook, when the journey publishes that package from its row on the Packages tab and installs it into a second project through the registry, the test suite shall assert:
 
 - the folder package's row overflow offers Publish without an authoring session or compilation, while registry rows offer none [[playbook-library-113](#playbook-library-113)];
-- preview names the destination registry by its display name, the package, version, file count and org, Cancel uploads nothing, and confirmation publishes at the environment's instance with the resulting version and link visible [[playbook-library-113](#playbook-library-113)];
+- preview names the destination registry by its display name, the package, version, file count and org, Cancel uploads nothing, and confirmation publishes at the environment's registry with the resulting version and link visible [[playbook-library-113](#playbook-library-113)];
 - two subsequent attempts at the same immutable version each show the registry's refusal without presenting the earlier receipt as a new success [[playbook-library-93](#playbook-library-93)];
 - the second project's row lists the exact resolved version and, expanded, the installed spec and skill [[playbook-library-92](#playbook-library-92)];
 - signing out of the publishing registry replaces its row's Publish with "Sign in to publish", and changing the displayed repository or request path dismisses an open preview [[playbook-library-113](#playbook-library-113)].

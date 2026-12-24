@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// Independent accounts at two registries (DR-216), through real cores.
+// Independent accounts at two registries (DR-168), through real cores.
 // Explicit registry choices route package operations, exact installs
 // retain locked origins, and a refusal at one registry changes no other
 // registry's grant or package source.

@@ -65,7 +65,7 @@ const SERVICE_SEGMENT = `@${HOST_NAME}(?:_${PORT})?`;
  * repository's key. */
 export const REPOSITORY_KEY_PATTERN = new RegExp(`^(?:${SERVICE_SEGMENT}/${KEY_SEGMENT}/)?(?:${KEY_SEGMENT}/)*${KEY_SEGMENT}-spex$`);
 export const repositoryKeySchema = z.string().regex(REPOSITORY_KEY_PATTERN);
-/** A registry a command names, by its origin in any spelling (DR-216). */
+/** A registry a command names, by its origin in any spelling (DR-168). */
 const registryOriginSchema = z.string().min(1);
 /** A request in `spex.yaml` (environments-2): exactly one source. */
 export const environmentRequestSchema = z.union([
@@ -1509,7 +1509,7 @@ export const commandSchema = z.discriminatedUnion("type", [
   // whose environment installs it, `applet` its id, `project` the spex
   // repository of the project whose tab shows it.
   z.object({ type: z.literal("applet.open"), id, repository: repositoryKeySchema, applet: z.string().min(1), project: repositoryKeySchema }).strict(),
-  // Registry accounts, each named by its registry's origin (DR-216).
+  // Registry accounts, each named by its registry's origin (DR-168).
   z.object({ type: z.literal("registry.get"), id, origin: registryOriginSchema.optional(), repository: repositoryKeySchema.optional() }).strict(),
   z.object({ type: z.literal("registry.signin.start"), id, origin: registryOriginSchema }).strict(),
   z.object({ type: z.literal("registry.signin.cancel"), id, origin: registryOriginSchema }).strict(),
