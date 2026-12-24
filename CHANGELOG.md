@@ -313,7 +313,7 @@ source; run source with `npm ci` and `npm start` (desktop) or
 
 - Spex asks an agent to delegate only when you choose a subagent model or a subagent effort ([DR-272](specs/decisions/272-a-subagent-model-is-the-readers-choice.md)). After this upgrade, a Claude agent with neither a subagent model nor a subagent effort set is no longer told to delegate, and its subagents run at the agent's own effort. To restore the earlier behavior, set its **Subagent model** to **Same as agent**, or choose a model. The unset field now reads **Agent chooses** on Claude, as on Codex. A subagent model already in a config you have edited stays, and a starter config you never changed loses its preset subagent models. The `playbook` CLI (Playbook 21) still tells a Claude agent with nothing chosen on the shared config to delegate until Playbook is upgraded.
 
-- **Breaking** — The default playbooks are now seven ordinary packages from the registry: `sublang/branch`, `code`, `decide`, `dev`, `inspect`, `pr` and `review`. A new home requests them once, and you can remove and add them like any other package. If it first starts without a network, the app still opens, says what is missing on **Playbooks**, where a project's empty tab leads, and installs them once the registry answers. Signing in to a Space does not wait for them, and a home you have not changed joins your account without a choice. A home whose global playbooks were set up by a 0.9.0 beta up to beta.31 starts no conversation until you choose **Reset to default playbooks** on **Playbooks**, which needs the network and keeps your role assignments. Conversations begun on the old package stay readable but cannot continue, so finish or end parked runs before upgrading and go on in a new conversation. An earlier Spex refuses the new packages, so upgrade every device that syncs your global records together. If a project's `spex.yaml` requests `sublang/playbooks`, remove that request ([DR-271](specs/decisions/271-playbooks-come-from-the-registry.md)).
+- **Breaking** — The default playbooks are now seven ordinary packages from the registry: `sublang/branch`, `code`, `decide`, `dev`, `inspect`, `pr` and `review`. A new home requests them once, and you can remove and add them like any other package. If it first starts without a network, the app still opens, says what is missing on **Playbooks**, where a project's empty tab leads, and installs them once the registry answers. Connecting a records repository does not wait for them, and a home you have not changed takes the repository's records without a choice. A home whose global playbooks were set up by a 0.9.0 beta up to beta.31 starts no conversation until you choose **Reset to default playbooks** on **Playbooks**, which needs the network and keeps your role assignments. Conversations begun on the old package stay readable but cannot continue, so finish or end parked runs before upgrading and go on in a new conversation. An earlier Spex refuses the new packages, so upgrade every device that syncs your global records together. If a project's `spex.yaml` requests `sublang/playbooks`, remove that request ([DR-271](specs/decisions/271-playbooks-come-from-the-registry.md)).
 
 - App releases start by dispatching the release workflow on `main`. The full checks and both installers pass on that commit before its tag is created, and the release carries the exact installers checked. Pull requests run the gates, script tests and affected suites on Linux with Node 22 only; the other platforms and the browser checks run in full validation ([DR-270](specs/decisions/270-release-from-a-dispatch.md)).
 
@@ -479,13 +479,11 @@ source; run source with `npm ci` and `npm start` (desktop) or
   under a long machine no longer reads as a wall of near-identical rows.
 
 - The core coordinates its writers as Git does ([DR-111](specs/decisions/111-the-core-coordinates-as-git-does.md)).
-  A command is no longer refused merely because a sync, check, join,
-  move, removal, compile, install or enabling runs. A write whose file
+  A command is no longer refused merely because a sync, refresh, opening,
+  removal, compile, install or enabling runs. A write whose file
   changed since it was read is refused "changed meanwhile; retry", and
-  you retry it; a session's lease still refuses removing its project,
-  and now also a sign-in's or the host's rename of its clone. A
-  repeated Sync or Check joins the one running, and a Sync asked during
-  a Check follows it. A playbook can compile while its authoring
+  you retry it; a session's lease still refuses removing its project. A
+  repeated Sync joins the one running. A playbook can compile while its authoring
   conversation's turn runs, but a second compile or packaging job for
   the same artifact folder is refused while the first runs, a canceled
   one until its compiler has exited; a failed or canceled compile's
@@ -822,7 +820,7 @@ source; run source with `npm ci` and `npm start` (desktop) or
 
 - Native Windows reloads a changed configuration where the folder holding it is reached through a short 8.3 name, as a temporary folder often is; the change was read as a file of another name and ignored before.
 
-- Native Windows removes a project's records, cleans up after a join or a new project's first commit fails, and keeps one mirror when two of its own fetches of a Git source meet; Git's read-only files, and Spex's own watching of a project's records, refused these before. A removal refused, such as while another program holds a file of the project's records open, leaves the project as it was. Replacing or removing installed packages no longer empties the folders their links point to, such as the app's own playbook engine.
+- Native Windows removes a project's records, cleans up after an opening or a new project's first commit fails, and keeps one mirror when two of its own fetches of a Git source meet; Git's read-only files, and Spex's own watching of a project's records, refused these before. A removal refused, such as while another program holds a file of the project's records open, leaves the project as it was. Replacing or removing installed packages no longer empties the folders their links point to, such as the app's own playbook engine.
 
 - Native Windows adds packages in any project folder, and starts and keeps writing after another tool, such as the Codex sandbox, grants itself read access to the Spex home; Spex still creates its storage owner-only, as on macOS ([DR-223](specs/decisions/223-windows-storage-checks-what-macos-checks.md)). Playbook 18.1.4 applies the same rule to its sessions and machine identity ([DR-241](specs/decisions/241-reviewable-builtin-gears.md)).
 
