@@ -169,13 +169,6 @@ beforeEach(() => {
           account(false, { origin, displayName: origin === OTHER_REGISTRY ? "Packages Example" : "Spex Example" })
         );
       }
-      case "registry.directory":
-        return {
-          spaces: [
-            { origin: REGISTRY, displayName: "Spex Example", signIn: ["github"] },
-            { origin: "https://second.example", displayName: "Second Example", signIn: ["gitlab"] },
-          ],
-        };
       case "registry.signin.start":
         return { flow: "device", userCode: "ABCD-EFGH", verificationUri: `${REGISTRY}/device?code=ABCD-EFGH`, expiresAt: 0, interval: 5 };
       case "registry.signin.cancel":
@@ -1563,15 +1556,14 @@ describe("playbook-library-119: each heading's registry and the account there", 
     },
   );
 
-  test("the chooser lists the public registry, the one spex.yaml names where that is another, and Other…, reading no directory", async () => {
+  test("the chooser lists the public registry, the one spex.yaml names where that is another, and Other…", async () => {
     await renderBoth();
     const entries = () => [...projectSection().getByTestId("registry-chooser-menu").querySelectorAll("button")].map((entry) => entry.textContent);
     // A spex.yaml naming the public registry: it alone, checked, then
-    // Other…; no other origin of the directory stands as a registry.
+    // Other…; no other origin stands as a registry.
     fireEvent.click(projectSection().getByTestId("registry-chooser"));
     await vi.waitFor(() => expect(entries()).toEqual(["✓Spex Example", "Other…"]));
     expect(commandMock).toHaveBeenCalledWith("registry.get", {});
-    expect(commandMock).not.toHaveBeenCalledWith("registry.directory", expect.anything());
     fireEvent.click(projectSection().getByTestId("registry-chooser"));
 
     // A spex.yaml naming another registry: the public one, then that
@@ -1594,7 +1586,6 @@ describe("playbook-library-119: each heading's registry and the account there", 
       "✓Spex Example",
       "Other…",
     ]);
-    expect(commandMock).not.toHaveBeenCalledWith("registry.directory", expect.anything());
   });
 
   test("Other… reveals a field for a registry's address; a refusal shows in place", async () => {

@@ -140,6 +140,9 @@ function ProjectRow({ records, repo, now, connected, selected, panel, onOpen, on
     setFailure(undefined);
     setEditor(which);
   };
+  // Records with a branch open: a folder holding the code is paired, and an
+  // empty or new one receives it. Records on this computer only are paired.
+  const pairing: Editor = syncs && repo.branch !== null ? "open" : "folder";
   const useFolder = async (which: Editor, folder: string): Promise<void> => {
     setBusy(true);
     try {
@@ -220,7 +223,7 @@ function ProjectRow({ records, repo, now, connected, selected, panel, onOpen, on
           </button>
         ) : canPair ? (
           <button type="button" data-testid={`records-row-pair-${repo.key}`} className={`${SECONDARY} h-7`} disabled={disabled}
-            onClick={(event) => void chooseFolder("folder", event.currentTarget)}>
+            onClick={(event) => void chooseFolder(pairing, event.currentTarget)}>
             {i18n._({ id: "Choose folder…", comment: "a project whose records are here and whose files are not paired: name the folder" })}
           </button>
         ) : null}
@@ -229,7 +232,9 @@ function ProjectRow({ records, repo, now, connected, selected, panel, onOpen, on
       {status || repo.code ? (
         <p className="flex min-w-0 flex-wrap gap-x-3 text-xs">
           {status ? <span data-testid={`records-row-state-${repo.key}`} data-tone={status.tone} title={status.title} className={`min-w-0 [overflow-wrap:anywhere] ${TONES[status.tone]}`}>{status.text}</span> : null}
-          {repo.code ? <span data-testid={`records-row-code-${repo.key}`} title={repo.code} className="hidden min-w-0 truncate text-neutral-500 @md:block">{repo.code}</span> : null}
+          {repo.code ? <span data-testid={`records-row-code-${repo.key}`} title={repo.code} className="hidden min-w-0 truncate text-neutral-500 @md:block">
+              {i18n._({ id: "Code: {where}", values: { where: repo.code }, comment: "a project's row: the Git address its code is at" })}
+            </span> : null}
         </p>
       ) : null}
       {opening && sync.phase === "stopped" && sync.command ? <CommandLine command={sync.command} testId={`records-row-command-${repo.key}`} onNote={onNote} /> : null}

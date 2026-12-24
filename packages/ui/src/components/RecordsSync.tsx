@@ -57,15 +57,6 @@ type Side = "mine" | "remote";
  * unit. The surface holds them, so closing a row loses none. */
 export type Choices = Readonly<Record<string, Readonly<Record<string, Side>>>>;
 
-/** What a sync repeats while its first one is unfinished: the branch it
- * named, and that it joins a history started separately. */
-function unfinished(repo: RepositoryState, last: RecordsSyncInput | undefined): RecordsSyncInput {
-  return {
-    ...(repo.branch === null && last?.branch ? { branch: last.branch } : {}),
-    ...(last?.join ? { join: true } : {}),
-  };
-}
-
 /** One unit's line diff in place (space-10): the ancestor against this
  * computer's version or the repository's, `+` and `−` marking every line
  * in text beside its tint, scrolling sideways as a canvas (DR-041). */
@@ -673,7 +664,7 @@ export function SyncTab({
               testId="records-combine"
               question={i18n._({ id: "Combine both into one? Records that differ will ask for a choice", comment: "confirm combining records started separately on this computer and in the repository" })}
               confirmLabel={i18n._({ id: "Combine", comment: "confirm: make one set of records out of both sides" })}
-              onConfirm={() => send({ ...unfinished(repo, last), join: true })}
+              onConfirm={() => send({ join: true })}
               onCancel={() => setCombining(false)}
             />
           ) : (
@@ -735,7 +726,7 @@ export function SyncTab({
           chosen={chosen}
           applying={acting === "apply"}
           onChoose={onChoose}
-          onApply={(choices) => send({ ...unfinished(repo, last), choices }, "apply")}
+          onApply={(choices) => send({ choices }, "apply")}
         />
       ) : null}
       {repo.tooLarge.length > 0 ? (

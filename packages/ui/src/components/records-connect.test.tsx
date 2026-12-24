@@ -281,6 +281,11 @@ describe("RECORDS: a project's first sync", () => {
     commandMock.mockClear();
     fireEvent.click(button(`records-row-act-${KEY}`));
     await waitFor(() => expect(calls("records.sync")).toEqual([{ repository: KEY, branch: { name: "project/academy", existing: false } }]));
+    // The branch turned out taken: the row asks for one again.
+    deliver(base({ elsewhere: [{ branch: "project/academy", name: "academy" }] }, [localRepo({ sync: { phase: "stopped", op: "sync", step: "check", cause: "refused", message: "The records repository has project/academy already", guidance: "Choose the branch again", retry: false } })]));
+    expect(button(`records-row-act-${KEY}`).textContent).toBe("Sync…");
+    fireEvent.click(button(`records-row-act-${KEY}`));
+    expect((screen.getByLabelText("One already there") as HTMLInputElement).checked).toBe(true);
   });
 
   test("the global records ask for no branch", async () => {
@@ -336,9 +341,16 @@ describe("RECORDS: projects not on this computer", () => {
       if (type === "project.list") return [];
       return answer(type, fields);
     });
-    await renderRecords(base({}, [repo({ folder: null })]), { open: false });
+    await renderRecords(base({}, [localRepo({ folder: null })]), { open: false });
     fireEvent.click(button(`records-row-pair-${KEY}`));
     await waitFor(() => expect(calls("project.rebind")).toEqual([{ projectId: KEY, path: "/code/academy" }]));
+    // With a branch, the folder may still lack the code: the core pairs or
+    // downloads it, as after an opening whose code stopped.
+    commandMock.mockClear();
+    deliver(base({}, [repo({ folder: null, sync: { phase: "stopped", op: "open", step: "code", cause: "unreachable", message: "Couldn't reach git.example", guidance: "Choose folder… for the code", retry: false } })]));
+    fireEvent.click(button(`records-row-pair-${KEY}`));
+    await waitFor(() => expect(calls("records.open")).toEqual([{ branch: "project/academy", folder: "/code/academy" }]));
+    expect(calls("project.rebind")).toEqual([]);
   });
 });
 

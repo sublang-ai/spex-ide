@@ -189,7 +189,11 @@ export function rowPhrase(repo: RepositoryState, now: number): RowPhrase {
   if (sync.phase === "deletions") return waiting(deletionsPhrase(), "details");
   if (sync.phase === "stopped") {
     const text = stoppedPhrase(sync.step, sync.message);
-    const act: RowAct = sync.retry && (!sync.command || sync.op === "open") ? "retry" : "details";
+    const unnamed = repo.branch === null && !repo.own;
+    const act: RowAct = sync.retry
+      ? !sync.command || sync.op === "open" ? "retry" : "details"
+      // A first sync whose branch was not as expected asks for it again.
+      : unnamed ? "first" : "details";
     return { text, title: sync.guidance || text, tone: needsReader(sync) ? "stopped" : "idle", act };
   }
   if (repo.branch === null && !repo.own) {

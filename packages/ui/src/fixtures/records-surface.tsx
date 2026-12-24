@@ -152,8 +152,7 @@ export const CONFLICTS: RecordsConflict[] = [
 export function repo(over: Partial<RepositoryState> = {}): RepositoryState {
   return repositoryRow(KEY, {
     name: "academy",
-    code: "Code: github.com",
-    codeKind: "remote",
+    code: "https://github.com/jane/academy",
     folder: "/Users/jane/code/academy",
     branch: "project/academy",
     ahead: 0,
@@ -202,7 +201,7 @@ export function repoState(over: Partial<RepositoryState> = {}, home: Partial<Rec
 
 /** The phases tests share. */
 export const RUNNING = { phase: "running", op: "sync", step: "push", since: NOW, cancelable: true, quiet: false } as const;
-export const CHOICES = { phase: "choices", savedCommit: null } as const;
+export const CHOICES = { phase: "choices" } as const;
 export const REFUSED = {
   phase: "stopped", op: "sync", step: "push", cause: "reauth", retry: true,
   message: "Git couldn't sign in to git.example",

@@ -1041,7 +1041,7 @@ test("the Records entry carries a mark while a row waits for the reader, which o
   // A quiet sync at work asks nothing of the reader.
   at({ phase: "running", op: "sync", step: "check", since: NOW, cancelable: true, quiet: true });
   expect(screen.queryByTestId("nav-records-mark")).toBeNull();
-  at({ phase: "choices", savedCommit: null });
+  at({ phase: "choices" });
   expect(screen.getByTestId("nav-records-mark")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Records — waiting for you" })).toBeTruthy();
   expect(screen.queryByTestId("records-surface")).toBeNull();

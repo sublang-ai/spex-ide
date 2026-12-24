@@ -8,7 +8,7 @@ import type { RecordsState, RepositoryState } from "@sublang/spex-core/protocol"
 
 /** The records repository, connected and read a while ago. */
 export function connectedTo(over: Partial<NonNullable<RecordsState["repository"]>> = {}): NonNullable<RecordsState["repository"]> {
-  return { url: "git@git.example:jane/records.git", host: "git.example", check: { phase: "idle" }, checkedAt: 1, ...over };
+  return { url: "git@git.example:jane/records.git", check: { phase: "idle" }, checkedAt: 1, ...over };
 }
 
 /** An empty home with no records repository. */
@@ -32,7 +32,6 @@ export function repositoryRow(key: string, over: Partial<RepositoryState> = {}):
     name: key.split("/").pop() ?? key,
     own: false,
     code: null,
-    codeKind: "none",
     folder: null,
     branch: null,
     suggestedBranch: null,

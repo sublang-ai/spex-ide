@@ -1112,7 +1112,7 @@ describe("RECORDS: choices (space-9, space-17, space-18)", () => {
     expect(screen.getByTestId("records-chosen").textContent).toBe("0 of 2 chosen");
   });
 
-  test("a combine that needs choices applies them with the join", async () => {
+  test("a combine that needs choices takes them alone: the core still combines", async () => {
     await renderRecords(repoState({ sync: { phase: "unrelated" } }));
     fireEvent.click(screen.getByTestId("records-combine"));
     fireEvent.click(within(confirmOf("records-combine")).getByRole("button", { name: "Combine" }));
@@ -1121,7 +1121,7 @@ describe("RECORDS: choices (space-9, space-17, space-18)", () => {
     fireEvent.click(radio("Settings changed", /Keep this computer's/));
     fireEvent.click(button("records-apply"));
     fireEvent.click(within(confirmOf("records-apply")).getByRole("button", { name: "Apply" }));
-    await waitFor(() => expect(calls("records.sync")[1]).toEqual({ repository: KEY, join: true, choices: { "config/playbook.config.yaml": "mine" } }));
+    await waitFor(() => expect(calls("records.sync")[1]).toEqual({ repository: KEY, choices: { "config/playbook.config.yaml": "mine" } }));
   });
 
   test("a deletion against a change reads 'deleted' on the deleting side", async () => {

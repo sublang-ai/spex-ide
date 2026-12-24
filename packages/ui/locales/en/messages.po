@@ -2087,6 +2087,11 @@ msgstr "Code"
 msgid "code changed since check"
 msgstr "code changed since check"
 
+#. a project's row: the Git address its code is at
+#: src/components/RecordsProjects.tsx
+msgid "Code: {where}"
+msgstr "Code: {where}"
+
 #: src/components/AgentCards.tsx
 msgid "Codex needs an official OpenAI key."
 msgstr "Codex needs an official OpenAI key."
