@@ -659,14 +659,17 @@ When a client sends `skills.get`, the core service shall reply with an inventory
 - without a project, it reads the user-level skill folders that the installed `@sublang/spex` library's table of agent folders names [[12]], under the home the core takes for the device's agents; with a registered project, the project-level folders of that table under the project's working folder, and none where this device holds no working folder for it; an unknown project is refused `not_found`;
 - each folder the table names is read once, however many agents share it, and carried with its scope, its path as the table spells it, the table's agents it is given to, and its skills in name order;
 - a skill is an entry of the folder that is, or as a link leads to, a folder holding a `SKILL.md`, carried by its entry name with the `name` and `description` its `SKILL.md` front matter states, each where it is a string;
-- every entry carried, read or not, is carried as placed where the library takes it as one Spex placed there [[13]] and otherwise as the person's own, the library being asked only where the folder's record of what Spex placed is a regular file of at most 65536 bytes naming nothing but entries of that folder, and any other record establishing no placement;
-- a placed skill carries the package that provides it where the current state of the project's environment, or without a project of the global one, names that skill [[environments-14](environments.md#environments-14)], and the core starts no resolution or installation to learn it;
-- in a project, a folder that a link leads out of the working folder is carried as not read, with that cause, and so by its name is an entry that a link leads out of it, or whose `SKILL.md` one does; nothing outside the working folder is read, the files that say what Spex placed included;
+- every entry carried, read or not, is carried with one of three standings: managed by Spex, where the library takes it as one Spex placed there [[13]], which Spex may replace or remove; the person's own, where the folder has no record of what Spex placed, or one that tells and under which the library takes the entry as none; and not established, with the cause, where the record does not tell;
+- the record, `.spex-exports.json` in that folder, tells only where it is a regular file of at most 65536 bytes that names nothing but entries of the folder: the core checks its size and bytes before the library reads it, and takes the library's answer only where the record reads the same after;
+- in a project, a folder that a link leads out of the working folder is carried as not read, with that cause, and so by its name is an entry that a link leads out of it, or whose `SKILL.md` one does; its request reads nothing outside the working folder, the record of what Spex placed included, but what the core reads to learn its projects, and no `spex.yaml` or `spex.lock` anywhere;
 - a `SKILL.md` is read as inert text only where it is a regular file of at most 262144 bytes, and a carried name is cut to its first 256 characters and a description to its first 1024;
 - its front matter is parsed only where it is at most 16384 bytes, at a cost in proportion to its length, a key stated twice being no cause and standing for the value the parser gives it;
 - an entry that is a link leading nowhere, whose `SKILL.md` cannot be read, or whose front matter is over its bound or cannot be parsed, is carried by its name with the cause, a folder that cannot be read is carried with its cause and no skill, and a folder that does not exist is carried with no skill and no cause;
-- any other entry, holding no `SKILL.md`, is no skill and is left out;
-- between one entry and the next, the core gives its other work a turn, and a request that arrives while the same folders are being read in the same language [[core-service-111](#core-service-111)] is answered from one further read, begun once that one ends and shared by every request that arrives before it begins, so no reply is older than its request.
+- any other entry, holding no `SKILL.md`, is no skill and is left out, as is whatever stands at the record's name;
+- between one entry and the next, the core gives its other work a turn, and a request that arrives while the same folders are being read in the same language [[core-service-111](#core-service-111)] is answered from one further read, begun once that one ends and shared by every request that arrives before it begins, so no reply is older than its request;
+- a project's request is of the working folder it was paired with as the request arrived: where that pairing changes before its read begins or before its reply, it is refused `conflict`, to be asked again, and where the project is removed by then, `not_found` as an unknown project is, nothing read of the earlier folder being given;
+- every cause in one reply is worded in one language, the one in force as the reply is composed;
+- a core that stops ends the read under way at its next turn and begins no other, and refuses every request still unanswered `busy` before it closes that request's connection.
 
 ### Persistence
 
@@ -1418,11 +1421,31 @@ Where a scratch device home holds, in the `claude` user-level skill folder, a sk
 
 - the user-level reply carries one folder for `~/.claude/skills` given to `claude` and one for `~/.agents/skills` given to the table's other agents, the second with no skill and no cause where it does not exist [[core-service-172](#core-service-172)];
 - the person's own skill and the linked one are carried with their stated names and descriptions as the person's own, the longer name and description cut to their bounds, the one stating a key twice is carried with a name and no cause, the entry with no `SKILL.md` is absent, and the unparsed one, the one whose front matter is over its bound and the broken link are each carried by name with a cause [[core-service-172](#core-service-172)];
-- the first project's reply carries the placed skill as placed with its package, the person's own as the person's own, the link out of the working folder as not read with that cause and none of the outside file's words, and the oversized one by name with a cause [[core-service-172](#core-service-172)];
+- the first project's reply carries the placed skill as managed by Spex, the person's own as the person's own, the link out of the working folder as not read with that cause and none of the outside file's words, and the oversized one by name with a cause [[core-service-172](#core-service-172)];
 - the second project's reply carries `.claude/skills` as not read with that cause and nothing of what the link leads to, and once its working folder is gone, or no working folder is paired with its records here, carries no folder [[core-service-172](#core-service-172)];
-- a request for the third project is answered without a skill added once its read has begun, two more sent after that addition and during that read are answered alike with the skill, from one further read, three other requests sent with those two, each once the last is answered, are answered before any request for that project, and the skill its oversized record names is carried as the person's own [[core-service-172](#core-service-172)];
+- while a request for the third project is held between two entries, two more for it, sent after a skill was added to a folder already listed, and three other requests arrive; the other three are answered before the read goes on, the held one is then answered without that skill, and the two alike with it, from one further read [[core-service-172](#core-service-172)];
+- every skill under that project's oversized record is carried as not established, with that cause [[core-service-172](#core-service-172)];
 - an unknown project is refused `not_found` [[core-service-172](#core-service-172)];
-- every file under the scratch home and the working folders stands byte for byte after the requests [[core-service-172](#core-service-172)].
+- every file under the scratch home, the three working folders and the folder outside them stands byte for byte after the last request, but for the skill the suite itself added [[core-service-172](#core-service-172)].
+
+#### core-service-174
+
+While one request for a project's skill folders is held between two entries and a second waits for its read, when the project is paired with another folder, paired with its earlier folder again or removed, the integration suite shall assert [[core-service-172](#core-service-172)]:
+
+- both are refused, `conflict` with the words that ask for a retry after either pairing and `not_found` with the words for an unknown project after the removal, and the waiting read opens no `SKILL.md` [[core-service-172](#core-service-172)];
+- a request sent after either pairing is answered with the skills of the folder now paired, and one after the removal is refused `not_found` [[core-service-172](#core-service-172)].
+
+#### core-service-175
+
+While one request for the user-level skill folders is held between two entries and a second waits for its read, when the core stops, the integration suite shall assert that both are answered `busy` before their connection closes and that no entry is read after the stop began [[core-service-172](#core-service-172)].
+
+#### core-service-176
+
+Where the global environment has placed a package's skill and one generated for its spec, for the device and in a working folder paired with the global records repository, and a second project's own environment has placed a skill in its working folder, when a client sends `skills.get` without a project and for each project, the integration suite shall assert [[core-service-172](#core-service-172)]:
+
+- each of these skills is carried as managed by Spex [[core-service-172](#core-service-172)];
+- each project's request opens nothing outside its working folder but what the core opens to learn its projects, and no `spex.yaml` or `spex.lock` [[core-service-172](#core-service-172)];
+- a request for the global records repository, whose pairing is removed while its read is held, is refused `not_found` with the words for an unknown project [[core-service-172](#core-service-172)].
 
 ### Batch Edit Coverage
 

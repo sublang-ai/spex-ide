@@ -22,15 +22,15 @@ Amends [DR-105](105-playbook-17-5-0-adoption.md), [DR-125](125-your-own-groups-p
 The app shows the skills that stand in the agents' skill folders, whoever put them there, as an inventory of those folders.
 
 - The core reads, for each agent of the library's table, the user-level skill folder and, for a project, the project-level folders under its working folder, each folder once for the agents that share it.
-- A skill is a folder there that holds a `SKILL.md`. It is given by the folder's name, with the name and the description its `SKILL.md` states, and by whose it is: Spex's, where the library takes the folder as one it placed [[3]], with the package that provides it where the environment tells that, or otherwise the person's own.
+- A skill is a folder there that holds a `SKILL.md`. It is given by the folder's name, with the name and the description its `SKILL.md` states, and by whose it is: managed by Spex, where the library takes the folder as one it placed [[3]]; the person's own, where the library does not and the folder's record of what Spex placed was read whole or is absent; or not established, with the cause, where that record cannot be relied on. The lists name no package, since the Packages tab and Playbooks say what each package provides.
 - A project's folders are read within the working folder alone, the files that say what Spex placed among them: an entry that a link leads out of it is listed by name as not read. A user-level entry may be a link, as installers leave them.
 - A `SKILL.md` is read as inert text, a regular file within a bound of size. An entry that cannot be read is listed by its name with the cause, and a folder that cannot be read is said so, the rest of the inventory standing.
 - The core reads the folders when asked and keeps nothing between reads ([DR-111](111-the-core-coordinates-as-git-does.md)).
 - In Settings, the card or entry of each adapter lists the skills of the user-level folder the table gives it, with that folder's path, closed until opened, whether or not the agent is ready.
-- A project's Packages tab lists, beneath its packages, the skills in the working folder's agent folders that Spex did not place, as the person's own, under the name of each folder.
+- A project's Packages tab lists, beneath its packages, the skills in the working folder's agent folders other than those marked managed by Spex, under the name of each folder. Each is marked as the person's own or not established.
 - The package rows keep saying what a package provides and whether Spex placed it. The inventory says what a folder holds now, and the two can differ, as where a person put a folder of their own in a placed skill's place.
-- Each list says what it is: the skills in that folder. It says that an agent's run may load more, such as its runtime's built-in skills and plugins, fewer, or another copy of the same name.
-- The app changes no skill folder it did not place [[2]]: it installs, edits and removes none of the person's own skills.
+- Each list says what it is: the skills in that folder. It says that a run may load more or fewer skills, or a different copy with the same name.
+- The app changes only the skills it manages [[2]]: it installs, edits and removes none that is established as the person's own.
 - No surface, message or record says that skills reach agents only from packages. Spex supplies skills by placing a package's, and an agent may also load what the person put in its folders.
 - An action that needs a skill names it in its request and leaves the finding to the player's runtime. It neither requires a package nor tests for the skill first.
 

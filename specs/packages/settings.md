@@ -301,15 +301,16 @@ Where the Workshop switch is on [[settings-58](#settings-58)], while an agent ca
 
 #### settings-76
 
-Where the Settings surface shows an agent card or an entry beneath the cards [[settings-5](#settings-5)] for an adapter that the core's skill inventory gives a user-level folder [[core-service-172](core-service.md#core-service-172)], the card or entry shall hold, beneath all else it shows, a disclosure, shut until opened, of the skills in that folder, whatever the adapter's readiness ([DR-274](../decisions/274-the-skills-in-agents-folders-are-shown.md)):
+Where the Settings surface shows an agent card or an entry beneath the cards [[settings-5](#settings-5)], the card or entry shall hold, beneath all else it shows and whatever its adapter's readiness, what the core's inventory of the skill folders carries of the adapter's user-level one [[core-service-172](core-service.md#core-service-172)] ([DR-274](../decisions/274-the-skills-in-agents-folders-are-shown.md)):
 
-- its label counts the entries it lists and names the folder's path, as "3 skills in ~/.claude/skills", and reads "No skills in ~/.claude/skills" for none;
-- opened, it lists each skill by its entry name with its description, marked "Yours" or, where Spex placed it, "From ⟨package⟩", or "Placed by Spex" where no package is known;
-- an entry that was not read shows its cause in the core's words, and a folder that was not read shows its path and its cause in the disclosure's place;
-- it ends with one line: "These are the skills in this folder. A run may load more, such as the agent's built-in skills and plugins, fewer, or another copy of the same name.";
-- the inventory is read when the surface opens, again on Re-check [[settings-5](#settings-5)] and, once read, again when the home's choice of language changes, as the core words its causes in that language [[localization-11](localization.md#localization-11)], and a failed read shows its cause in the disclosure's place;
+- for a folder that was read, a disclosure, shut until opened, its label counting the entries it lists and naming the folder's path, as "3 skills in ~/.claude/skills", or reading "No skills in ~/.claude/skills" for none;
+- for a folder that was not read, its path and its cause, for an inventory that could not be read its cause, and for an adapter the inventory gives no folder nothing;
+- opened, the disclosure lists each skill by its entry name, with the name its `SKILL.md` declares after it, muted, as "name: ⟨name⟩" where that is another, and its description, or its cause in the core's words where it was not read;
+- each is marked "Managed by Spex", "Yours", or "Not established" with that cause beneath;
+- the disclosure ends with one line: "A run may load more or fewer skills, or a different copy with the same name.";
+- the inventory is read when the surface opens, again on Re-check [[settings-5](#settings-5)] and, once read, again when the home's choice of language changes, as the core words its causes in that language [[localization-11](localization.md#localization-11)];
 - it is read at most once at a time, whatever calls for it during a read leading to one more read after that one;
-- an adapter the inventory gives no folder shows no disclosure.
+- a reply still awaited when the connection to the core is lost is dropped, and what was held gives way to a new read once another opens.
 
 ### Preferences
 
@@ -626,13 +627,15 @@ Where the Settings surface renders a `third-party` base URL over a config whose 
 
 #### settings-77
 
-When the Agents section renders over a skill inventory whose `claude` folder holds a skill of the person's own, one placed with a package, one placed with none and one not read, and whose shared folder holds none, with the `claude` card not ready and the `codex` card ready, the integration suite shall assert [[settings-76](#settings-76)]:
+When the Agents section renders over a skill inventory whose `claude` folder holds a skill of the person's own that declares another name, one managed by Spex and one not read, and whose shared folder holds none, with the `claude` card not ready and the `codex` card ready, the integration suite shall assert [[settings-76](#settings-76)]:
 
 - both cards hold the disclosure last, shut, labelled with the count and the folder's path, the `codex` card's reading that there are none [[settings-76](#settings-76)];
-- opened, the `claude` card's lists the four by entry name, with "Yours", "From ⟨package⟩", "Placed by Spex" and the cause respectively, and the closing line [[settings-76](#settings-76)];
+- each opened by its label, the `claude` card's shows the three by entry name with their marks, the declared name and the cause, the `codex` card's shows none, and both end with the closing line [[settings-76](#settings-76)];
+- over an inventory whose `claude` entries are not established, each shows "Not established" with that cause, an entry not read showing its own cause too [[settings-76](#settings-76)];
 - Re-check sends `skills.get` again and the list follows its reply, a folder it carries as not read showing its path and cause in the disclosure's place [[settings-76](#settings-76)];
 - Re-check pressed three times during a read sends no `skills.get` until it is answered and then one, as a change of the home's choice of language during a read does, and that change once read sends one [[settings-76](#settings-76)];
 - a refused `skills.get` shows its cause in the disclosure's place, the rest of the card as it was [[settings-76](#settings-76)];
+- a reply that arrives after the connection was replaced changes nothing shown, and once the new one opens what was held is gone [[settings-76](#settings-76)];
 - an entry for an adapter the inventory gives no folder shows no disclosure [[settings-76](#settings-76)].
 
 ### Browser Journeys
@@ -640,6 +643,10 @@ When the Agents section renders over a skill inventory whose `claude` folder hol
 #### settings-47
 
 Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-journeys.md)) boots the served shell on a home whose project's config names a player the home's roster lacks and whose global environment places a playbook no entry binds, its role's `dev.<role>` absent from the roster, when the journey opens Settings through the page, the test suite shall assert that the roster shows each of the two players as "Plays on the Captain's agent" with Add, that Add creates the player from the Captain's block so its row leaves the players to set up, and that the surface names the file it writes by its path and no spex repository [[settings-46](#settings-46)].
+
+#### settings-78
+
+Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-journeys.md)) boots the served shell on a device home whose `.claude/skills` holds a skill of the person's own, when the journey opens Settings and the skills on the `claude` card through the page, the test suite shall assert that the skill shows there by its name, marked "Yours", with its description [[settings-76](#settings-76)].
 
 #### settings-29
 
