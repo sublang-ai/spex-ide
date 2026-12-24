@@ -153,7 +153,7 @@ test("run-view-97: the welcome page's Open from another computer leads to Record
 }) => {
   await open(page, app);
   // [run-view-172] Records, not connected, asks for the repository's
-  // address (space-3).
+  // address (space-153).
   await page.getByTestId("welcome-home").getByTestId("home-open-records").click();
   await expect(surfaceEntry(page, "Records")).toHaveAttribute("aria-current", "page");
   const form = page.getByTestId("records-not-connected");
