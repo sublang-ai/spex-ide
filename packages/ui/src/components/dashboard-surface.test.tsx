@@ -42,7 +42,7 @@ import { setClientForTests, useAppStore } from "../state/store.js";
 import { initialSessionView } from "../state/reducer.js";
 import { SpexCommandError } from "../lib/client.js";
 import { currentLocale } from "../i18n.js";
-import { spaceState } from "../fixtures/space-state.js";
+import { recordsState } from "../fixtures/records-state.js";
 
 afterEach(() => {
   cleanup();
@@ -91,14 +91,14 @@ function q(
   return { intent: info({ id, projectId, text }), state: "queued", ...over };
 }
 
-/** A Space state holding no spex repository: the Overview's records
- * field reads its row from it (projects-4). */
-const EMPTY_GROUPS = spaceState();
+/** A records state holding no project: the Overview's records field
+ * reads its row from it (projects-4). */
+const EMPTY_RECORDS = recordsState();
 
 /** Seed the real store; the client is faked via setClientForTests. */
 function seed(over: Record<string, unknown> = {}) {
   useAppStore.setState({
-    space: EMPTY_GROUPS,
+    records: EMPTY_RECORDS,
     attachmentDraftTexts: {},
     attachmentDrafts: {},
     connection: "open",
@@ -131,7 +131,7 @@ beforeEach(() => {
       return useAppStore.getState().ledger ?? EMPTY_LEDGER;
     }
     if (type === "ledger.history") return { intents: [], more: false };
-    if (type === "space.get") return EMPTY_GROUPS;
+    if (type === "records.get") return EMPTY_RECORDS;
     return {};
   });
   setClientForTests({
@@ -398,7 +398,7 @@ describe("dashboard-1/2/3/35: the two-band attention queue", () => {
     let refuse = false;
     commandMock.mockImplementation(async (type: string) => {
       if (type === "session.viewed") {
-        if (refuse) throw new Error("Space is syncing");
+        if (refuse) throw new Error("Records are syncing");
         return null;
       }
       if (type === "ledger.get") return useAppStore.getState().ledger;
@@ -422,7 +422,7 @@ describe("dashboard-1/2/3/35: the two-band attention queue", () => {
     cleanup();
     renderSurface();
     fireEvent.click(screen.getByTestId("attention-reviewed-s4"));
-    await screen.findByText("Couldn't mark it reviewed: Space is syncing");
+    await screen.findByText("Couldn't mark it reviewed: Records are syncing");
     const control = screen.getByTestId("attention-reviewed-s4");
     expect(control.textContent).toBe("Reviewed");
     expect((control as HTMLButtonElement).disabled).toBe(false);
@@ -4052,10 +4052,10 @@ describe("projects-4/6/9, forge-work-lists-1: the Overview tab", () => {
     );
   });
 
-  test("a clone holding what has not reached the host asks a second confirmation naming the count (projects-9)", async () => {
+  test("a clone holding records never sent asks a second confirmation naming the count (projects-9)", async () => {
     commandMock.mockImplementation(async (type: string, fields?: { confirm?: boolean }) => {
       if (type === "project.remove") {
-        if (!fields?.confirm) throw new SpexCommandError("conflict", "3 records never reached a Space.", { units: 3 });
+        if (!fields?.confirm) throw new SpexCommandError("conflict", "3 records were never synced", { units: 3 });
         return null;
       }
       if (type === "project.list") return [PROJECTS[1]];
@@ -4084,7 +4084,7 @@ describe("projects-4/6/9, forge-work-lists-1: the Overview tab", () => {
     expect(callsOf("project.remove")).toEqual([{ projectId: "me/alpha-spex" }]);
     expect(onRemoved).not.toHaveBeenCalled();
     const second = screen.getByTestId("remove-project-unsent");
-    expect(second.textContent).toContain("3 records never reached a Space. Remove anyway?");
+    expect(second.textContent).toContain("3 records are only on this computer. Remove anyway?");
     // Keep backs out of the second confirm with nothing removed, focus
     // back on the control (DR-010 §6).
     fireEvent.click(within(second).getByRole("button", { name: "Keep" }));

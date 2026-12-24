@@ -4,9 +4,8 @@
 // Records' Explore tab (DR-057, DR-103, DR-172): their folder as one
 // read-only ARIA tree with a single focus stop and arrow keys, every
 // entry annotated from the catalog in the reader's words — `spex.yaml`
-// and `spex.lock` by their file names, the file naming a Space the
-// records are kept at as "kept at <Space>" (space-23, space-27); a
-// preview pane by type beside it (space-24); the "Stays on this
+// and `spex.lock` by their file names (space-23, space-27); a preview
+// pane by type beside it (space-24); the "Stays on this
 // computer" panel with one reason per ignored family (space-25); reveal
 // and copy for the selected entry (space-26). The tree and preview
 // stand side by side from 42rem behind a persisted divider (DR-030) and
@@ -20,15 +19,14 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import type { SpaceState, RepositoryState, SpaceEntry, SpaceReadResult } from "@sublang/spex-core/protocol";
+import type { RecordsEntry, RecordsReadResult, RepositoryState } from "@sublang/spex-core/protocol";
 
 import {
-  SPACE_SPLIT_DEFAULT,
-  SPACE_SPLIT_MAX,
-  SPACE_SPLIT_MIN,
+  RECORDS_SPLIT_DEFAULT,
+  RECORDS_SPLIT_MAX,
+  RECORDS_SPLIT_MIN,
 } from "../state/store.js";
 import { useAppStore } from "../state/store.js";
-import { instanceName } from "../lib/instances.js";
 import {
   SHARING_LABELS,
   absolutePath,
@@ -39,17 +37,16 @@ import {
   sessionPartName,
   staysHere,
   withheldPhrase,
-} from "../lib/space.js";
+} from "../lib/records.js";
 import { Icon } from "./Icon.js";
 import { currentLocale, i18n } from "../i18n.js";
 import { Markdown } from "./Markdown.js";
-import { ALERT_INK, ATTENTION_INK } from "./SpacePanel.js";
-import { PathControls, SECONDARY, type Note } from "./SpaceSurface.js";
+import { ALERT_INK, ATTENTION_INK, PathControls, SECONDARY, type Note } from "./RecordsControls.js";
 
 /** A tree node: one catalog entry, or a session's files grouped under
  * one node titled by the session (space-23). */
 type Node =
-  | { kind: "entry"; id: string; entry: SpaceEntry; children?: Node[]; loading?: boolean; error?: string }
+  | { kind: "entry"; id: string; entry: RecordsEntry; children?: Node[]; loading?: boolean; error?: string }
   | {
       kind: "session";
       id: string;
@@ -76,7 +73,7 @@ function isExpandable(node: Node): boolean {
 
 /** Entries of one level as nodes, a session's files grouped under its
  * node; directories first as the core lists them. */
-function nodesOf(entries: SpaceEntry[]): Node[] {
+function nodesOf(entries: RecordsEntry[]): Node[] {
   const nodes: Node[] = [];
   const groups = new Map<string, Extract<Node, { kind: "session" }>>();
   for (const entry of entries) {
@@ -137,7 +134,7 @@ function updateNode(nodes: Node[], id: string, patch: (node: Node) => Node): Nod
 
 /** The sharing mark as a chip: the word carries it, never the colour
  * alone (space-23, DR-010 §8). */
-function SharingChip({ sync }: { sync: SpaceEntry["sync"] }) {
+function SharingChip({ sync }: { sync: RecordsEntry["sync"] }) {
   const tone =
     sync === "pending"
       ? `border border-amber-500 ${ATTENTION_INK}`
@@ -151,46 +148,16 @@ function SharingChip({ sync }: { sync: SpaceEntry["sync"] }) {
   );
 }
 
-/** An entry's annotation in the reader's words (space-23, space-27,
- * DR-172): the core names the entry's family in its own closed
- * vocabulary, and the word the row reads is this interface's own — the
- * two environment files by their file names, and a file naming a Space
- * the records are kept at by that Space's display name, its folder as
- * where the records are kept. */
-function entryAnnotation(entry: SpaceEntry, groups?: SpaceState): string {
-  if (entry.kind === "git") {
-    return i18n._({ id: "Git data", comment: "entry mark: the repository's own files" });
-  }
-  switch (entry.family) {
-    case "spec package requests":
-      return "spex.yaml";
-    case "spec package lock":
-      return "spex.lock";
-    case "placement": {
-      if (entry.kind === "dir") {
-        return i18n._({ id: "where these records are kept", comment: "the Explore tab's annotation of the folder naming each Space these records are kept at" });
-      }
-      // The file is named by its Space's folder, `@<host>.yaml`.
-      const host = entry.name.replace(/^@/, "").replace(/\.ya?ml$/i, "");
-      const listed = groups?.instances.find((instance) => instance.host === host);
-      return i18n._({
-        id: "kept at {space}",
-        values: { space: listed ? instanceName(listed) : host },
-        comment: "the Explore tab's annotation of a file naming a Space these records are kept at; {space} is its display name",
-      });
-    }
-    default:
-      return familyName(entry.family);
-  }
+/** An entry's annotation in the reader's words (space-23, space-27):
+ * the core names the entry's family in its own closed vocabulary, and
+ * the word the row reads is this interface's own. */
+function annotate(entry: RecordsEntry): string {
+  return entry.kind === "git"
+    ? i18n._({ id: "Git data", comment: "entry mark: the repository's own files" })
+    : familyName(entry.family);
 }
 
-/** The annotation of an entry, read against the home's Spaces. */
-function useAnnotate(): (entry: SpaceEntry) => string {
-  const groups = useAppStore((state) => state.space);
-  return (entry) => entryAnnotation(entry, groups);
-}
-
-function entrySize(entry: SpaceEntry): string | undefined {
+function entrySize(entry: RecordsEntry): string | undefined {
   if (entry.kind === "dir") {
     return entry.count !== undefined
       ? i18n._("{count, plural, one {# entry} other {# entries}}", { count: entry.count })
@@ -204,19 +171,19 @@ function entrySize(entry: SpaceEntry): string | undefined {
  * (space-23); folded state is chrome preference (DR-030). */
 function PrivacyPanel() {
   const store = useAppStore;
-  const collapsed = store((state) => state.spacePrivacyCollapsed);
-  const setCollapsed = store((state) => state.setSpacePrivacyCollapsed);
+  const collapsed = store((state) => state.recordsPrivacyCollapsed);
+  const setCollapsed = store((state) => state.setRecordsPrivacyCollapsed);
   const families = staysHere();
   return (
     <div
-      data-testid="space-privacy"
+      data-testid="records-privacy"
       className="rounded-lg border border-neutral-200 bg-white p-2 text-sm dark:border-neutral-800 dark:bg-neutral-900"
     >
       <button
         type="button"
-        data-testid="space-privacy-toggle"
+        data-testid="records-privacy-toggle"
         aria-expanded={!collapsed}
-        aria-controls="space-privacy-list"
+        aria-controls="records-privacy-list"
         className="flex items-center gap-1 text-sm font-medium"
         onClick={() => setCollapsed(!collapsed)}
       >
@@ -224,7 +191,7 @@ function PrivacyPanel() {
         {i18n._({ id: "Stays on this computer", comment: "the Explore tab's panel of what never syncs" })}
       </button>
       {collapsed ? null : (
-        <dl id="space-privacy-list" className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1 text-xs @md:grid-cols-[auto_1fr]">
+        <dl id="records-privacy-list" className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1 text-xs @md:grid-cols-[auto_1fr]">
           {families.map(({ family, reason }) => (
             <div key={family} className="contents">
               <dt className="font-medium">{family}</dt>
@@ -259,13 +226,13 @@ function SplitDivider({
   };
   return (
     <div
-      data-testid="space-divider"
+      data-testid="records-divider"
       role="separator"
       aria-orientation="vertical"
       aria-label={i18n._("Resize the tree pane")}
       aria-valuenow={percent}
-      aria-valuemin={SPACE_SPLIT_MIN}
-      aria-valuemax={SPACE_SPLIT_MAX}
+      aria-valuemin={RECORDS_SPLIT_MIN}
+      aria-valuemax={RECORDS_SPLIT_MAX}
       tabIndex={0}
       onPointerDown={(event) => {
         event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -280,11 +247,11 @@ function SplitDivider({
         event.currentTarget.releasePointerCapture?.(event.pointerId);
         setDragging(false);
       }}
-      onDoubleClick={() => onChange(SPACE_SPLIT_DEFAULT)}
+      onDoubleClick={() => onChange(RECORDS_SPLIT_DEFAULT)}
       onKeyDown={(event) => {
         if (event.key === "ArrowLeft") onChange(percent - 2);
         else if (event.key === "ArrowRight") onChange(percent + 2);
-        else if (event.key === "Home") onChange(SPACE_SPLIT_DEFAULT);
+        else if (event.key === "Home") onChange(RECORDS_SPLIT_DEFAULT);
         else return;
         event.preventDefault();
       }}
@@ -310,13 +277,12 @@ function PreviewBody({
   error,
   onOpenSession,
 }: {
-  entry: SpaceEntry;
-  result?: SpaceReadResult;
+  entry: RecordsEntry;
+  result?: RecordsReadResult;
   loading: boolean;
   error?: string;
   onOpenSession(sessionId: string): void;
 }) {
-  const annotate = useAnnotate();
   if (entry.kind === "git") {
     return (
       <p className="text-sm text-neutral-500">
@@ -339,7 +305,7 @@ function PreviewBody({
   }
   if (entry.preview === "withheld") {
     return (
-      <p data-testid="space-preview-withheld" className="text-sm text-neutral-500">
+      <p data-testid="records-preview-withheld" className="text-sm text-neutral-500">
         {withheldPhrase()}
       </p>
     );
@@ -370,7 +336,7 @@ function PreviewBody({
     // The kind is what says a read was withheld; the words are this
     // page's own, so the core's reason is never matched or echoed.
     return (
-      <p data-testid="space-preview-withheld" className="text-sm text-neutral-500">
+      <p data-testid="records-preview-withheld" className="text-sm text-neutral-500">
         {withheldPhrase()}
       </p>
     );
@@ -394,7 +360,7 @@ function PreviewBody({
   ) : null;
   if (kind === "markdown") {
     return (
-      <div data-testid="space-preview-markdown" className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto" tabIndex={0}>
+      <div data-testid="records-preview-markdown" className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto" tabIndex={0}>
         <Markdown text={result.text} />
         {cut}
       </div>
@@ -404,7 +370,7 @@ function PreviewBody({
     const records = result.text.split("\n").filter((line) => line.trim() !== "");
     const isSession = entry.family === "session records" && entry.owner?.sessionId;
     return (
-      <div data-testid="space-preview-jsonl" className="flex min-h-0 flex-1 flex-col gap-1">
+      <div data-testid="records-preview-jsonl" className="flex min-h-0 flex-1 flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500">
           <span>
             {i18n._("{count, plural, one {# record} other {# records}}", {
@@ -443,7 +409,7 @@ function PreviewBody({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-1">
       <pre
-        data-testid="space-preview-text"
+        data-testid="records-preview-text"
         className="min-h-0 flex-1 overflow-auto rounded bg-neutral-100 p-2 font-mono text-xs leading-5 whitespace-pre dark:bg-neutral-950"
         tabIndex={0}
       >
@@ -472,35 +438,34 @@ export function ExploreTab({
   onNote: Note;
 }) {
   const store = useAppStore;
-  const annotate = useAnnotate();
-  const spaceTree = store((state) => state.spaceTree);
-  const spaceRead = store((state) => state.spaceRead);
-  const split = store((state) => state.spaceSplit);
-  const setSplit = store((state) => state.setSpaceSplit);
+  const recordsTree = store((state) => state.recordsTree);
+  const recordsRead = store((state) => state.recordsRead);
+  const split = store((state) => state.recordsSplit);
+  const setSplit = store((state) => state.setRecordsSplit);
 
   const [roots, setRoots] = useState<Node[]>();
   const [rootError, setRootError] = useState<string>();
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [selectedId, setSelectedId] = useState<string>();
   const [focusedId, setFocusedId] = useState<string>();
-  const [read, setRead] = useState<{ path: string; result?: SpaceReadResult; error?: string }>();
+  const [read, setRead] = useState<{ path: string; result?: RecordsReadResult; error?: string }>();
   const rowRefs = useRef(new Map<string, HTMLLIElement>());
   const splitRef = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef<string | undefined>(undefined);
 
   const loadRoot = useCallback(async () => {
     try {
-      const { entries } = await spaceTree(repo.key);
+      const { entries } = await recordsTree(repo.key);
       setRoots(nodesOf(entries));
       setRootError(undefined);
     } catch (cause) {
       setRootError((cause as Error).message);
     }
-  }, [spaceTree, repo.key]);
+  }, [recordsTree, repo.key]);
 
   // The root reads when the tab opens; a finished sync changed files,
   // so it reads again then (space-20) — never on a timer (space-2).
-  const done = repo.sync.phase === "done" ? repo.sync.at : undefined;
+  const done = repo.lastSync?.at;
   useEffect(() => {
     void loadRoot();
   }, [loadRoot, root, done]);
@@ -511,7 +476,7 @@ export function ExploreTab({
         current ? updateNode(current, node.id, (n) => ({ ...n, loading: true, error: undefined }) as Node) : current,
       );
       try {
-        const { entries } = await spaceTree(repo.key, node.entry.path);
+        const { entries } = await recordsTree(repo.key, node.entry.path);
         setRoots((current) =>
           current
             ? updateNode(current, node.id, (n) => ({ ...n, loading: false, children: nodesOf(entries) }) as Node)
@@ -525,7 +490,7 @@ export function ExploreTab({
         );
       }
     },
-    [spaceTree, repo.key],
+    [recordsTree, repo.key],
   );
 
   const rows = roots ? flatten(roots, expanded) : [];
@@ -552,7 +517,7 @@ export function ExploreTab({
     if (row.node.kind === "entry" && row.node.entry.kind === "file" && row.node.entry.preview === "text") {
       const path = row.node.entry.path;
       setRead({ path });
-      spaceRead(repo.key, path)
+      recordsRead(repo.key, path)
         .then((result) => setRead((current) => (current?.path === path ? { path, result } : current)))
         .catch((cause: Error) =>
           setRead((current) => (current?.path === path ? { path, error: cause.message } : current)),
@@ -616,14 +581,14 @@ export function ExploreTab({
   const activeId = focusedId ?? selectedId ?? rows[0]?.node.id;
 
   return (
-    <div data-testid="space-explore-tab" className="flex min-h-0 flex-1 flex-col gap-3">
+    <div data-testid="records-explore-tab" className="flex min-h-0 flex-1 flex-col gap-3">
       <PrivacyPanel />
       <div
         ref={splitRef}
         className="flex h-[clamp(24rem,60vh,36rem)] min-h-0 flex-none flex-col gap-3 @2xl:flex-row @2xl:gap-0"
-        style={{ ["--space-split" as string]: `${split}%` }}
+        style={{ ["--records-split" as string]: `${split}%` }}
       >
-        <div className="flex min-h-0 flex-1 flex-col rounded-lg border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900 @2xl:w-[var(--space-split)] @2xl:flex-none">
+        <div className="flex min-h-0 flex-1 flex-col rounded-lg border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900 @2xl:w-[var(--records-split)] @2xl:flex-none">
           <div className="flex items-center gap-2 border-b border-neutral-200 px-2 py-1 text-xs text-neutral-500 dark:border-neutral-800">
             <span className="truncate font-mono" title={root}>
               {root}
@@ -641,7 +606,7 @@ export function ExploreTab({
             <ul
               role="tree"
               aria-label={i18n._("Files in {name}", { name })}
-              data-testid="space-tree"
+              data-testid="records-tree"
               className="min-h-0 flex-1 overflow-y-auto p-1"
               onKeyDown={onTreeKeyDown}
             >
@@ -662,7 +627,7 @@ export function ExploreTab({
                     aria-selected={selected}
                     aria-expanded={row.expandable && !isGit ? row.expanded : undefined}
                     tabIndex={activeId === id ? 0 : -1}
-                    data-testid={`space-node-${id}`}
+                    data-testid={`records-node-${id}`}
                     onFocus={() => setFocusedId(id)}
                     onClick={() => {
                       select(row);
@@ -721,7 +686,7 @@ export function ExploreTab({
         </div>
         <SplitDivider percent={split} onChange={setSplit} containerRef={splitRef} />
         <div
-          data-testid="space-preview"
+          data-testid="records-preview"
           className="relative min-h-0 min-w-0 flex-1 space-y-2 overflow-y-auto rounded-lg border border-neutral-200 bg-white p-2 dark:border-neutral-800 dark:bg-neutral-900"
         >
           {selectedRow ? (
@@ -752,12 +717,11 @@ function PreviewPane({
 }: {
   row: Row;
   home: string;
-  read?: { path: string; result?: SpaceReadResult; error?: string };
+  read?: { path: string; result?: RecordsReadResult; error?: string };
   connected: boolean;
   onOpenSession(sessionId: string): void;
   onNote: Note;
 }) {
-  const annotate = useAnnotate();
   const { node } = row;
   if (node.kind === "session") {
     return (
@@ -857,7 +821,7 @@ function PreviewHeader({
           {path}
         </span>
         {controls}
-        <PathControls path={absolutePath(home, path)} testId="space-preview-path" onNote={onNote} />
+        <PathControls path={absolutePath(home, path)} testId="records-preview-path" onNote={onNote} />
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
         <span className="font-medium">{title}</span>
@@ -866,7 +830,7 @@ function PreviewHeader({
         {size ? <span className="text-xs text-neutral-500">{size}</span> : null}
       </div>
       {owner ? (
-        <span data-testid="space-preview-owner" className="text-xs text-neutral-500">
+        <span data-testid="records-preview-owner" className="text-xs text-neutral-500">
           {owner}
         </span>
       ) : null}

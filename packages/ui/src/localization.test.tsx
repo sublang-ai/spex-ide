@@ -24,7 +24,7 @@ afterEach(cleanup);
 const { commandMock } = vi.hoisted(() => ({ commandMock: vi.fn() }));
 
 import { Root } from "./Root.js";
-import { spaceState } from "./fixtures/space-state.js";
+import { recordsState } from "./fixtures/records-state.js";
 import {
   LANGUAGE_KEY,
   SURFACE_KEY,
@@ -244,7 +244,7 @@ function seed(): void {
     history: {},
     ledger: undefined,
     ledgerError: undefined,
-    space: undefined,
+    records: undefined,
     foldedSources: {},
     collapsedLanes: {},
     dashboardGroupsCollapsed: {},
@@ -281,7 +281,7 @@ function serveLedger(ledger: unknown): void {
       if (type === "readiness.get") return [];
       if (type === "project.list") return PROJECTS;
       if (type === "session.list") return servedSessions;
-      if (type === "space.get") return spaceState();
+      if (type === "records.get") return recordsState();
       if (type === "history.get") {
         return { records: servedHistory[fields.sessionId as string] ?? [] };
       }
@@ -358,9 +358,8 @@ describe("localization-4: the rail reads the resolved language", () => {
     speak("zh");
     render(<Root />);
     const labels = railLabels();
-    // Space is a product name the glossary keeps as authored (DR-172);
-    // the rail's Playbooks entry, the global page, reads 规程 (DR-176).
-    for (const label of ["仪表盘", "项目", "规程", "Space", "设置"]) {
+    // The rail's Playbooks entry, the global page, reads 规程 (DR-176).
+    for (const label of ["仪表盘", "项目", "规程", "记录", "设置"]) {
       expect(labels).toContain(label);
     }
     for (const label of ["Dashboard", "Playbooks", "Settings"]) {
@@ -688,9 +687,9 @@ describe("settings-37: the Saved mark outlives the re-rendering", () => {
 });
 
 describe("localization-11: a change of choice re-reads the core's prose", () => {
-  /** Stand where a Space the page already holds would (space-2): the
-   * store re-reads one only when it holds one. */
-  const SPACE = spaceState();
+  /** The records state the page already holds (space-2): the store
+   * re-reads one only when it holds one. */
+  const RECORDS_STATE = recordsState();
 
   /** Let the surfaces finish their own arrival reads and forget them:
    * what follows is the change's doing alone. */
@@ -701,7 +700,7 @@ describe("localization-11: a change of choice re-reads the core's prose", () => 
 
   test("a different resolution re-issues the live reads", async () => {
     speak("en", null);
-    useAppStore.setState({ space: SPACE });
+    useAppStore.setState({ records: RECORDS_STATE });
     render(<Root />);
     await quiet();
     await broadcast("zh");
@@ -711,7 +710,7 @@ describe("localization-11: a change of choice re-reads the core's prose", () => 
       "readiness.get",
       "project.list",
       "session.list",
-      "space.get",
+      "records.get",
     ]) {
       expect(asked, `${command} re-read`).toContain(command);
     }
@@ -1188,7 +1187,7 @@ describe("localization-11: a change of choice re-reads the core's prose", () => 
 
     test("a choice that moves while the resolution stays re-reads the live state and the cached spec trees", async () => {
       speak("zh", null);
-      useAppStore.setState({ space: SPACE, specTrees: { p1: SPEC_TREE } as never });
+      useAppStore.setState({ records: RECORDS_STATE, specTrees: { p1: SPEC_TREE } as never });
       const loaded = holdConversation(false);
       render(<Root />);
       await quiet();
@@ -1209,7 +1208,7 @@ describe("localization-11: a change of choice re-reads the core's prose", () => 
           "readiness.get",
           "project.list",
           "session.list",
-          "space.get",
+          "records.get",
         ]) {
           expect(asked, `${command} re-read`).toContain(command);
         }
@@ -1244,7 +1243,7 @@ describe("localization-11: a change of choice re-reads the core's prose", () => 
     test("a broadcast that moves neither the choice nor the resolution sends nothing", async () => {
       speak("zh", "zh");
       homeLanguage = "zh";
-      useAppStore.setState({ space: SPACE, specTrees: { p1: SPEC_TREE } as never });
+      useAppStore.setState({ records: RECORDS_STATE, specTrees: { p1: SPEC_TREE } as never });
       render(<Root />);
       await quiet();
       await broadcast("zh");

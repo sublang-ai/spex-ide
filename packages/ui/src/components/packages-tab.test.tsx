@@ -30,7 +30,6 @@ import type { CommandResults, EnvironmentPackage, EnvironmentState, RegistryStat
 import { EnvironmentSection } from "./EnvironmentSection.js";
 import { PackagesTab } from "./PackagesTab.js";
 import { SpexCommandError } from "../lib/client.js";
-import { instanceState } from "../fixtures/space-state.js";
 import { deliverServerMessageForTests, setClientForTests, useAppStore } from "../state/store.js";
 import {
   CONFIG_STATE,
@@ -76,7 +75,7 @@ function seed(over: Partial<ReturnType<typeof useAppStore.getState>> = {}) {
     readiness: READINESS,
     projects: [PROJECT],
     currentProjectId: PROJECT_ID,
-    space: home(),
+    records: home(),
     registryAccounts: { [REGISTRY]: account(true) },
     playbookLists: undefined,
     environments: {},
@@ -174,7 +173,7 @@ beforeEach(() => {
         return {
           spaces: [
             { origin: REGISTRY, displayName: "Spex Example", signIn: ["github"] },
-            { origin: "https://space.example", displayName: "Space Example", signIn: ["gitlab"] },
+            { origin: "https://second.example", displayName: "Second Example", signIn: ["gitlab"] },
           ],
         };
       case "registry.signin.start":
@@ -183,7 +182,7 @@ beforeEach(() => {
         return { stopped: true };
       case "registry.signout":
         return account(false);
-      case "space.get":
+      case "records.get":
         return home();
       default:
         return null;
@@ -1344,12 +1343,12 @@ describe("playbook-library-92, playbook-library-117: a name the registry does no
 });
 
 describe("playbook-library-94: nothing waits on the core's other work", () => {
-  test("every control stays available while that spex repository syncs: the sync refuses nothing", async () => {
+  test("every control stays available while the project's records sync: the sync refuses nothing", async () => {
     environments[PROJECT_ID] = {
       ...environments[PROJECT_ID]!,
       unexported: { skipped: [{ name: "lint", folder: ".agents/skills" }], missing: [] },
     };
-    await renderTab({ space: home({ syncing: PROJECT_ID }) });
+    await renderTab({ records: home({ syncing: PROJECT_ID }) });
     expect(projectSection().queryByTestId("environment-progress")).toBeNull();
     const controls = [
       "env-more-acme/triage",
@@ -1531,7 +1530,7 @@ describe("playbook-library-94: one Update", () => {
 
 describe("playbook-library-119: each heading's registry and the account there", () => {
   test.each(["absent", "opens", "refuses", "rejects"] as const)(
-    "playbook-library-120: registry browser sign-in needs no Space and its link keeps its native action when the bridge %s",
+    "playbook-library-120: registry browser sign-in leaves the records alone and its link keeps its native action when the bridge %s",
     async (bridge) => {
       const url = `${REGISTRY}/login/app?client_id=spex&state=registry-flow&redirect_uri=http%3A%2F%2F127.0.0.1%3A4311%2Fcallback`;
       const openExternal = vi.fn<(url: string) => Promise<boolean>>().mockImplementation(async () => {
@@ -1543,9 +1542,8 @@ describe("playbook-library-119: each heading's registry and the account there", 
       commandMock.mockImplementation(async (type: string, params?: Record<string, unknown>) =>
         type === "registry.signin.start" ? { flow: "browser", url } : base(type, params),
       );
-      const space = home({ account: null });
-      await renderTab({ space, registryAccounts: { [REGISTRY]: account(false) } });
-      expect(space.instances).toEqual([]);
+      const records = home();
+      await renderTab({ records, registryAccounts: { [REGISTRY]: account(false) } });
       fireEvent.click(projectSection().getByTestId("registry-signin"));
       const link = (await projectSection().findByTestId("registry-signin-link")) as HTMLAnchorElement;
       expect(commandMock).toHaveBeenCalledWith("registry.signin.start", { origin: REGISTRY });
@@ -1561,8 +1559,7 @@ describe("playbook-library-119: each heading's registry and the account there", 
       // automatic open, without passing the click through that bridge.
       expect(fireEvent.click(link)).toBe(true);
       expect(openExternal).toHaveBeenCalledTimes(bridge === "absent" ? 0 : 1);
-      expect(useAppStore.getState().space).toBe(space);
-      expect(commandMock).not.toHaveBeenCalledWith("space.signin.start", expect.anything());
+      expect(useAppStore.getState().records).toBe(records);
     },
   );
 
@@ -1570,7 +1567,7 @@ describe("playbook-library-119: each heading's registry and the account there", 
     await renderBoth();
     const entries = () => [...projectSection().getByTestId("registry-chooser-menu").querySelectorAll("button")].map((entry) => entry.textContent);
     // A spex.yaml naming the public registry: it alone, checked, then
-    // Other…; no Space of the directory stands as a registry.
+    // Other…; no other origin of the directory stands as a registry.
     fireEvent.click(projectSection().getByTestId("registry-chooser"));
     await vi.waitFor(() => expect(entries()).toEqual(["✓Spex Example", "Other…"]));
     expect(commandMock).toHaveBeenCalledWith("registry.get", {});
@@ -1627,8 +1624,8 @@ describe("playbook-library-119: each heading's registry and the account there", 
     expect(projectSection().getByTestId("registry-login").textContent).toBe("@me");
     fireEvent.click(projectSection().getByTestId("registry-signout"));
     await vi.waitFor(() => expect(commandMock).toHaveBeenCalledWith("registry.signout", { origin: REGISTRY }));
-    // Signing out of the registry signs out of no Space.
-    expect(commandMock).not.toHaveBeenCalledWith("space.signout", expect.anything());
+    // Signing out of the registry leaves the records repository connected.
+    expect(commandMock).not.toHaveBeenCalledWith("records.disconnect", expect.anything());
 
     act(() => deliverServerMessageForTests({ type: "registry.state", state: account(false) }));
     expect(projectSection().queryByTestId("registry-login")).toBeNull();
@@ -1817,11 +1814,8 @@ describe("playbook-library-113: Publish a folder package from its row", () => {
     publishingReplies();
     choose(projectSection(), NAME, "publish");
     await row().findByTestId("publish-summary");
-    // A Space's change is not the registry's.
-    const changed = home({ account: null });
-    changed.defaultInstance = "https://second.test";
-    changed.instances = [instanceState("https://second.test", { displayName: "Spex Example" })];
-    act(() => useAppStore.setState({ space: changed }));
+    // A change of the records repository is not the registry's.
+    act(() => useAppStore.setState({ records: { ...home(), repository: null } }));
     expect(row().queryByTestId("publish-summary")).not.toBeNull();
     update(PROJECT_ID, { ...local(), registry: { origin: "https://second.test", legacy: false } });
     act(() => deliverServerMessageForTests({ type: "registry.state", state: account(true, { origin: "https://second.test" }) }));
@@ -1844,7 +1838,7 @@ describe("playbook-library-113: Publish a folder package from its row", () => {
     await renderTab();
     choose(projectSection(), NAME, "publish");
     await row().findByTestId("publish-summary");
-    const space = useAppStore.getState().space;
+    const records = useAppStore.getState().records;
     act(() => deliverServerMessageForTests({
       type: "registry.state",
       state: account(true, { account: { id: "another-registry-account", login: "me" } }),
@@ -1852,7 +1846,7 @@ describe("playbook-library-113: Publish a folder package from its row", () => {
     expect(row().queryByTestId("publish-summary")).toBeNull();
     expect(row().queryByTestId("publish-confirm")).toBeNull();
     expect(row().getByTestId("publish-button").textContent).toBe("Publish");
-    expect(useAppStore.getState().space).toBe(space);
+    expect(useAppStore.getState().records).toBe(records);
     expect(commandMock.mock.calls.some(([type, params]) => type === "environment.publish" && !params.dryRun)).toBe(false);
   });
 

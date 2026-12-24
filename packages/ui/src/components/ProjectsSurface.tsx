@@ -13,8 +13,7 @@ import type { IntentInfo, ProjectInfo } from "@sublang/spex-core/protocol";
 import type { ProjectMeta } from "../state/store.js";
 import { useAppStore } from "../state/store.js";
 import { i18n } from "../i18n.js";
-import { recordsStatePhrase } from "../lib/space.js";
-import { allRepositories, instanceNameAt } from "../lib/instances.js";
+import { recordsLine } from "../lib/records.js";
 import { Icon } from "./Icon.js";
 import { InlineConfirm } from "./InlineConfirm.js";
 import {
@@ -97,37 +96,18 @@ function GitHubLine({ meta, projectId }: { meta?: ProjectMeta; projectId: string
   );
 }
 
-/** Show the Space name and current records status from the Space row (projects-4). */
+/** The project's records in one phrase, as its Records row reads
+ * (projects-4). */
 function RecordsLine({ project, now }: { project: ProjectInfo; now: number }) {
-  const store = useAppStore;
-  const space = store((state) => state.space);
-  const loadSpace = store((state) => state.loadSpace);
-  const connected = store((state) => state.connection === "open");
-  useEffect(() => {
-    if (connected && !store.getState().space) void loadSpace().catch(() => {});
-  }, [connected, loadSpace]);
-  const { key } = project.repository;
-  const row = space ? allRepositories(space).find((repository) => repository.key === key) : undefined;
-  const destination = row?.instance ? instanceNameAt(space, row.instance) : undefined;
-  const state = row ? recordsStatePhrase(row, now) : "";
+  const state = useAppStore((store) => {
+    const { records } = store;
+    const repo = records?.repositories.find((entry) => entry.key === project.repository.key);
+    return records && repo ? recordsLine(records, repo, now) : undefined;
+  });
+  if (!state) return null;
   return (
-    <div
-      data-testid="overview-records"
-      className="truncate text-xs text-neutral-500"
-    >
-      {i18n._({ id: "Records", comment: "the Overview's field naming where the project's records are: the Space name and sync state follow" })}
-      {destination ? (
-        <>
-          <span aria-hidden> · </span>
-          <span data-testid="overview-records-space">{destination}</span>
-        </>
-      ) : null}
-      {state ? (
-        <>
-          <span aria-hidden> · </span>
-          <span data-testid="overview-records-state">{state}</span>
-        </>
-      ) : null}
+    <div data-testid="overview-records" className="truncate text-xs text-neutral-500">
+      {i18n._({ id: "Records: {state}", values: { state }, comment: "the Overview's line on whether the project's records sync and when they last did" })}
     </div>
   );
 }
@@ -169,7 +149,7 @@ export function OverviewTab({
   const [error, setError] = useState<string>();
   const [confirmRemove, setConfirmRemove] = useState(false);
   // The second confirm (projects-9): the core refused the first with
-  // `conflict`, counting the records that never reached a Space; the
+  // `conflict`, counting the records that never reached the records repository; the
   // count rides the question so the reader sees what would be lost.
   const [unsent, setUnsent] = useState<{ count: number }>();
   const removeRef = useRef<HTMLButtonElement>(null);
@@ -184,7 +164,7 @@ export function OverviewTab({
   }, [confirmRemove, unsent, error]);
 
   /** Remove, the second time with `confirm` (projects-9): records that
-   * never reached a Space are refused `conflict` the first time, and the
+   * never reached the records repository are refused `conflict` the first time, and the
    * second confirm asks again with their count. */
   const remove = (confirm: boolean) => {
     if (!project) return;
@@ -267,9 +247,9 @@ export function OverviewTab({
           <span data-testid="remove-project-unsent">
             <InlineConfirm
               question={i18n._({
-                id: "{count, plural, one {# record never reached a Space. Remove anyway?} other {# records never reached a Space. Remove anyway?}}",
+                id: "{count, plural, one {# record is only on this computer. Remove anyway?} other {# records are only on this computer. Remove anyway?}}",
                 values: { count: unsent.count },
-                comment: "the Overview's second confirm of a removal: how many of the project's records were never sent to any Space",
+                comment: "the Overview's second confirm of a removal: how many of the project's records never reached the records repository",
               })}
               confirmLabel={i18n._({
                 id: "Remove",

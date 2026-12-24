@@ -43,6 +43,8 @@ const COMMAND_TIMEOUT_MS: Partial<Record<Command["type"], number>> = {
   "turn.submit": 0,
   "session.control": 0,
   "project.register": 0,
+  // Connecting reads the repository first, and Git takes what it takes.
+  "records.connect": 0,
   // A reset resolves at the registry before it replies.
   "environment.reset": 0,
   // An Update waits for its own end (environments-35): the registry and

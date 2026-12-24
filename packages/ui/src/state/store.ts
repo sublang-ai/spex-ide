@@ -44,10 +44,10 @@ import type {
   RepoStatusInfo,
   ServerMessage,
   SessionInfo,
-  SpaceChoice,
-  SpaceEntry,
-  SpaceReadResult,
-  SpaceState,
+  RecordsConnectResult,
+  RecordsEntry,
+  RecordsReadResult,
+  RecordsState,
   SpecTreeState,
   MachineGraph,
   TmuxPlayRecord,
@@ -61,7 +61,6 @@ import {
 } from "../lib/client.js";
 import { activateLanguage, i18n } from "../i18n.js";
 import { currentSessionOf } from "../lib/sessions.js";
-import { allRepositories, anySignedIn } from "../lib/instances.js";
 import type { SpecEditorState } from "../lib/spec-view-model.js";
 import {
   applyRecord,
@@ -127,23 +126,9 @@ export type PlaybookLists = CommandResults["environment.playbooks"] & {
 /** One spec package the registry's search found (playbook-library-92). */
 export type RegistryResult = CommandResults["environment.search"]["packages"][number];
 
-/** Where a pick or a Place puts a spex repository at an instance
- * (space-29, space-97): a listed personal repository by its id,
- * or a new `<name>-spex` in the signed-in account's namespace. */
-export type SpaceDestination =
-  | { kind: "join"; instance: string; hostId: string }
-  | { kind: "create"; instance: string; name: string };
-
-/** What the page last asked of a clone's machine beyond a plain sync
- * (space-29, space-30): the placement a join named — its instance's
- * origin, null for the path placement (space-13) — the instance an
- * Attach, a Place or a Leave named, a Place's choice and whether a Leave
- * was confirmed. */
-export type SpaceLastAct =
-  | { op: "join"; instance: string | null }
-  | { op: "attach"; instance: string }
-  | { op: "place"; instance: string; choice: SpaceDestination }
-  | { op: "leave"; instance: string; confirmed: boolean };
+/** What the page last asked of a sync: a stop does not repeat it, so
+ * Retry sends it again. */
+export type RecordsSyncInput = Omit<Extract<Command, { type: "records.sync" }>, "type" | "id" | "repository">;
 
 /** Submissions waiting for the turn to end (RUN-8). A staged
    * intent's id rides its entry, so the chip follows the pending
@@ -291,94 +276,61 @@ export interface AppState extends AttachmentState {
   dashboardGroupsCollapsed: Record<string, boolean>;
   /** Bootstrap refresh failure — connected but app state missing. */
   refreshError?: string;
-  /** The core's latest Space state (space-30), replaced wholesale by
-   * every `space.state` and `space.get`. */
-  space?: SpaceState;
+  /** The core's latest records state, replaced wholesale by every
+   * `records.state` and `records.get`. */
+  records?: RecordsState;
   registryAccounts?: Record<string, import("@sublang/spex-core/protocol").RegistryState>;
-  /** The last `space.get` failure, shown on the surface. */
-  spaceError?: string;
-  /** When the surface last read the core's state (space-2). */
-  spaceReadAt?: number;
+  /** The last `records.get` failure, shown on the surface. */
+  recordsError?: string;
   /** Counts the session, ledger and configuration announcements the
-   * Space surface re-reads on, debounced, while it is shown
-   * (space-2, space-29): a counter, so the surface owns the debounce
-   * and the store never runs a timer of its own. */
-  spaceChangeSeq: number;
+   * Records surface re-reads on, debounced, while it is shown (space-2):
+   * a counter, so the surface owns the debounce and the store never runs
+   * a timer of its own. */
+  recordsChangeSeq: number;
   /** The explorer's tree share of the tree/preview split, as a
    * percentage — a divider position, so chrome preference (DR-030). */
-  spaceSplit: number;
-  /** Whether the "Stays on this device" panel is folded (space-25),
+  recordsSplit: number;
+  /** Whether the "Stays on this computer" panel is folded (space-25),
    * remembered as chrome preference (DR-030). */
-  spacePrivacyCollapsed: boolean;
+  recordsPrivacyCollapsed: boolean;
 
-  /** Re-pull `space.get` (space-2); the newest read wins. */
-  loadSpace(): Promise<void>;
-  setSpaceSplit(percent: number): void;
-  setSpacePrivacyCollapsed(collapsed: boolean): void;
-  /** Ask the core to read every signed-in instance, then re-read the
-   * state (space-2): the reader's Refresh. Signed in nowhere, no
-   * instance is contacted and the state alone is re-read (space-3). */
-  spaceRefresh(): Promise<void>;
-  /** Start signing in to the instance at `url` (space-3, space-29): the
-   * browser flow's URL or the device flow's code, the outcome arriving
+  /** Re-pull `records.get` (space-2); the newest read wins. */
+  loadRecords(): Promise<void>;
+  setRecordsSplit(percent: number): void;
+  setRecordsPrivacyCollapsed(collapsed: boolean): void;
+  /** Connect the reader's records repository, or change it: connected,
+   * or the reasons to confirm first. */
+  recordsConnect(url: string, confirmed?: boolean): Promise<RecordsConnectResult>;
+  /** Stop using the records repository; both copies stay. */
+  recordsDisconnect(): Promise<void>;
+  /** Ask the core to read the repository's branches again: accepted at
+   * once, the outcome arriving as state. */
+  recordsRefresh(): Promise<void>;
+  /** Sync one project or the global records: accepted at once, outcome
    * as state. */
-  spaceSignIn(url: string): Promise<CommandResults["space.signin.start"]>;
-  /** Stop a sign-in in flight (space-3). */
-  spaceSignInCancel(): Promise<boolean>;
-  /** Sign this device out of the instance at `instance`, its origin
-   * (space-6); the reply is the new state. */
-  spaceSignOut(instance: string): Promise<void>;
-  /** Forget the signed-out instance at `instance`, its origin (space-82,
-   * space-29): the instance leaves the home, nothing at it changing and
-   * every record kept; the reply is the new state. Refused, the core's
-   * words name what is still kept under it. */
-  spaceForget(instance: string): Promise<void>;
-  /** Place and sync a local project's records in the account's own
-   * namespace at the chosen Space (space-29, space-97). */
-  spacePick(repository: string, choice: SpaceDestination): Promise<void>;
-  /** Clone a spex repository an instance lists and this device lacks
-   * (space-63), `instance` the one its row stands under, pairing it with
-   * a folder. Accepted at once. */
-  spaceJoin(instance: string, hostId: string, folder?: string): Promise<void>;
-  /** What the page last asked of a spex repository's clone beyond a
-   * plain sync — a join, an Attach, a Place or a Leave, and where —
-   * which a stopped phase does not name (space-30); none after a
-   * reload. */
-  spaceLastAct(repository: string): SpaceLastAct | undefined;
+  recordsSync(repository: string, input: RecordsSyncInput): Promise<void>;
+  recordsSyncAll(): Promise<void>;
+  /** What the page last asked of a project's sync; none after a reload. */
+  recordsLastSync(repository: string): RecordsSyncInput | undefined;
+  /** Stop syncing a project here; both copies stay. */
+  recordsStop(repository: string): Promise<void>;
+  /** Open a project the records repository holds and this computer
+   * lacks: accepted at once. */
+  recordsOpen(branch: string, folder?: string): Promise<void>;
+  /** Stop the running transport step (space-16). */
+  recordsCancel(repository: string): Promise<boolean>;
   /** Decline a repair, or undo that (space-54): the reader's own act,
    * never rendering; the reply is the new state. */
-  spaceRepairDecline(repair: string, declined: boolean): Promise<void>;
-  /** Point a project the space carries at a folder on this device
+  recordsRepairDecline(repair: string, declined: boolean): Promise<void>;
+  /** One unit's line diff (space-10), this computer's side or the
+   * repository's. */
+  recordsDiff(repository: string, unit: string, path: string, side: "mine" | "remote"): Promise<{ patch: string; truncated: boolean }>;
+  recordsTree(repository: string, path?: string): Promise<{ path: string; entries: RecordsEntry[] }>;
+  recordsRead(repository: string, path: string): Promise<RecordsReadResult>;
+  /** Point a project at its folder on this computer
    * (space-47), preserving its identity: the recorded directories ride
    * as aliases so every session under them resolves. */
   rebindProject(projectId: string, path: string, aliases: string[]): Promise<ProjectInfo>;
-  /** Check the host for one spex repository (space-8): accepted at
-   * once, outcome as state. */
-  spaceFetch(repository: string): Promise<void>;
-  /** Sync one spex repository (space-11, space-12), with choices
-   * (space-18), or as a join (space-13), each for the placement
-   * `placement` names — its instance's origin, null for the path
-   * placement (space-29): accepted
-   * at once, outcome as state. */
-  spaceSync(
-    repository: string,
-    input: { placement?: string | null; choices?: Record<string, SpaceChoice>; join?: boolean },
-  ): Promise<void>;
-  /** Stop the running transport step (space-16). */
-  spaceCancel(repository: string): Promise<boolean>;
-  /** One unit's line diff (space-10): this device's side, or the host's
-   * side of the placement `placement` names — its instance's origin,
-   * null for the path placement, its first where omitted (space-29). */
-  spaceDiff(
-    repository: string,
-    unit: string,
-    path: string,
-    side: SpaceChoice,
-    placement?: string | null,
-  ): Promise<{ patch: string; truncated: boolean }>;
-  spaceTree(repository: string, path?: string): Promise<{ path: string; entries: SpaceEntry[] }>;
-  spaceRead(repository: string, path: string): Promise<SpaceReadResult>;
-
   // Playbook drafts (DR-058). Drafts never enter the session folds:
   // they are the Library's, keyed by the draft's id throughout.
   /** Every draft the core lists, by id, as draft.state last said. */
@@ -703,11 +655,11 @@ export const CAPTAIN_SPLIT_MAX = 70;
 
 /** The explorer's split (space-28, DR-030): the tree's share, bounded
  * so neither the tree nor the preview is squeezed past reading. */
-const SPACE_SPLIT_KEY = "spex.spaceSplit";
-const SPACE_PRIVACY_KEY = "spex.spacePrivacyCollapsed";
-export const SPACE_SPLIT_DEFAULT = 40;
-export const SPACE_SPLIT_MIN = 25;
-export const SPACE_SPLIT_MAX = 70;
+const RECORDS_SPLIT_KEY = "spex.recordsSplit";
+const RECORDS_PRIVACY_KEY = "spex.recordsPrivacyCollapsed";
+export const RECORDS_SPLIT_DEFAULT = 40;
+export const RECORDS_SPLIT_MIN = 25;
+export const RECORDS_SPLIT_MAX = 70;
 
 /** The authoring workspace's two splits (playbook-library-52): the
  * conversation pane's width share beside the artifacts, and its height
@@ -852,13 +804,12 @@ function readFlags(key: string): Record<string, boolean> {
   }
 }
 
-/** Whether a Space state pairs other spex repositories with working
- * folders than the page lists as projects (space-59, space-60,
- * space-63): a move re-keyed one, or a join added one. */
-export function projectsMoved(state: SpaceState, projects: readonly ProjectInfo[]): boolean {
+/** Whether a records state pairs other working folders than the page
+ * lists as projects: a project was opened from the records repository. */
+export function projectsMoved(state: RecordsState, projects: readonly ProjectInfo[]): boolean {
   const paired = new Set(
-    allRepositories(state)
-      .filter((repository) => repository.folder !== null && repository.state !== "absent")
+    state.repositories
+      .filter((repository) => !repository.own && repository.folder !== null)
       .map((repository) => repository.key),
   );
   return paired.size !== projects.length || projects.some((project) => !paired.has(project.id));
@@ -948,9 +899,9 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
    * write drops its entry so the next push takes the act again. */
   const sentMarkers = new Map<string, number>();
 
-  /** The newest Space state request's number (space-106): a state reply
-   * older than a `space.state` broadcast or a newer request is discarded. */
-  let spaceReads = 0;
+  /** The newest records request's number (space-106): a state reply
+   * older than a `records.state` broadcast or a newer request is discarded. */
+  let recordsReads = 0;
 
   /** The newest config announcement's number: a project's `config.get`
    * reply older than a `config.state` broadcast is discarded. */
@@ -958,18 +909,13 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
   // Readings again after a batch's conflict, the newest deciding.
   let rereads = 0;
 
-  /** The newest re-read of the projects a Space state set off: an older
+  /** The newest re-read of the projects a records state set off: an older
    * reply is discarded. */
   let projectReads = 0;
 
-  /** What the page last asked of a clone's machine beyond a plain sync,
-   * by the spex repository's key: a stopped phase names no placement
-   * (space-30), so this remembers the placement a join named — the only
-   * one a Retry joins again (space-13) — the instance an Attach, a Place
-   * or a Leave named, a Place's choice and whether a Leave was confirmed —
-   * which confirm a stopped Leave asks next, and what its Retry sends
-   * again (space-98). It outlives a row remounting and not a reload. */
-  const lastActs = new Map<string, SpaceLastAct>();
+  /** What the page last asked of each clone's sync, by its key. It
+   * outlives a row remounting and not a reload. */
+  const lastSyncs = new Map<string, RecordsSyncInput>();
 
   /** Records describe the conversation; the listing owns activity,
    * including settlement after the final reply and stopped history. */
@@ -1028,46 +974,16 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
     }
   }
 
-  /**
-   * Re-read the projects and the sessions after a Space state named
-   * other projects than the page holds (space-59, space-60, space-63):
-   * a joined project lists, and a moved one is followed to its new key
-   * by its working folder — the current project, its open tabs, its
-   * remembered tab and its fold in the sidebar with it.
-   */
-  async function followProjects(): Promise<void> {
+  /** Re-read the projects and the sessions after a records state named
+   * other projects than the page holds (space-63). */
+  async function readProjects(): Promise<void> {
     const read = (projectReads += 1);
     const [projects, sessionsCurrent] = await Promise.all([
       getClient().command("project.list", {}),
       readSessions(),
     ]);
     if (read !== projectReads || !sessionsCurrent) return;
-    const state = get();
-    const moved = new Map<string, string>();
-    for (const old of state.projects) {
-      if (projects.some((project) => project.id === old.id)) continue;
-      const now = projects.find((project) => project.path === old.path);
-      if (now) moved.set(old.id, now.id);
-    }
-    const follow = <T>(record: Record<string, T>): Record<string, T> => {
-      const out = { ...record };
-      for (const [from, to] of moved) {
-        if (!(from in out)) continue;
-        if (!(to in out)) out[to] = out[from];
-        delete out[from];
-      }
-      return out;
-    };
-    const current = state.currentProjectId && moved.get(state.currentProjectId);
-    const expandedProjects = follow(state.expandedProjects);
-    set({
-      projects,
-      openTabs: follow(get().openTabs),
-      workspaceTabs: follow(get().workspaceTabs),
-      expandedProjects,
-    });
-    if (moved.size > 0) safeStorageSet(EXPANDED_PROJECTS_KEY, JSON.stringify(expandedProjects));
-    if (current) get().setCurrentProject(current);
+    set({ projects });
     for (const project of projects) {
       if (!get().projectMeta[project.id]) void get().loadProjectMeta(project.id);
     }
@@ -1110,8 +1026,8 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
     // the core writes. So a change of either re-reads what this page
     // holds of that prose — the config, readiness, the projects and the
     // sessions, the ledger and each project's guidance, the drafts,
-    // every loaded conversation folded again in place, the Space with
-    // the diagnostics it carries where this page holds a Space at all,
+    // every loaded conversation folded again in place, the records with
+    // the diagnostics they carry where this page holds them at all,
     // and every cached spec tree with its notices. Each re-load
     // replaces what it read in place, so no view blanks and nothing
     // the reader has open loses its state; a reconnect's refresh, which
@@ -1119,7 +1035,7 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
     if (!(changed || choiceChanged) || options.reread === false) return;
     if (get().connection !== "open") return;
     void get().rereadProse().catch(() => {});
-    if (get().space) void get().loadSpace().catch(() => {});
+    if (get().records) void get().loadRecords().catch(() => {});
     for (const id of Object.keys(get().specTrees)) void get().loadSpecs(id);
   }
 
@@ -1291,19 +1207,28 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
     }
   }
 
-  /** A session, ledger or configuration announcement the Space surface
-   * re-reads on while shown (space-2): counted here, debounced there. */
-  function noteSpaceChange(): void {
-    set({ spaceChangeSeq: get().spaceChangeSeq + 1 });
+  /** Run a command whose reply is the new records state: a newer read
+   * or a broadcast that overtook the reply stands. */
+  async function replaceRecords(run: () => Promise<RecordsState>): Promise<void> {
+    const read = (recordsReads += 1);
+    const records = await run();
+    if (read !== recordsReads) return;
+    set({ records, recordsError: undefined });
+  }
+
+  /** A session, ledger or configuration announcement the Records
+   * surface re-reads on while shown (space-2): counted here, debounced there. */
+  function noteRecordsChange(): void {
+    set({ recordsChangeSeq: get().recordsChangeSeq + 1 });
   }
 
   /** Whether a turn holds the session's runtime (DR-051). */
   const turnRuns = (session: SessionInfo): boolean => session.live || session.turnActive === true;
 
-  /** Whether a `session.state` can move what Space shows (space-29): a
+  /** Whether a `session.state` can move what Records shows (space-29): a
    * session new to the store, or a turn starting or settling — never a
    * record the running turn stored, which its settle shows. */
-  function sessionMovesSpace(next: SessionInfo, previous: SessionInfo | undefined): boolean {
+  function sessionMovesRecords(next: SessionInfo, previous: SessionInfo | undefined): boolean {
     return (
       !previous ||
       previous.live !== next.live ||
@@ -1503,16 +1428,17 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
       case "registry.state":
         set({ registryAccounts: { ...get().registryAccounts, [message.state.origin]: message.state } });
         break;
-      case "space.state":
+      case "records.state":
         // The core's state replaces the last one wholesale (space-29),
         // and a read still in flight is older than this broadcast.
-        spaceReads += 1;
-        set({ space: message.state, spaceError: undefined, spaceReadAt: Date.now() });
-        // A move or a join changed which projects there are.
-        if (projectsMoved(message.state, get().projects)) void followProjects().catch(() => {});
+        recordsReads += 1;
+        set({ records: message.state, recordsError: undefined });
+        for (const { key, sync } of message.state.repositories) if (sync.phase === "done") lastSyncs.delete(key);
+        // An open changed which projects there are.
+        if (projectsMoved(message.state, get().projects)) void readProjects().catch(() => {});
         break;
       case "config.state":
-        noteSpaceChange();
+        noteRecordsChange();
         // Every project's composition rides the announcement whole
         // (core-service-2); a read still in flight is older.
         configReads += 1;
@@ -1637,7 +1563,7 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
       case "session.state": {
         if (sessionReadPending) sessionHeard.add(message.session.id);
         const previous = get().sessions.find((s) => s.id === message.session.id);
-        if (sessionMovesSpace(message.session, previous)) noteSpaceChange();
+        if (sessionMovesRecords(message.session, previous)) noteRecordsChange();
         const sessions = get().sessions.filter(
           (session) => session.id !== message.session.id,
         );
@@ -1658,15 +1584,15 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
         break;
       case "session.removed":
         if (sessionReadPending) sessionHeard.add(message.sessionId);
-        noteSpaceChange();
+        noteRecordsChange();
         get().forgetSession(message.sessionId, message.projectId);
         break;
       case "intents.changed": {
         // A running turn's ledger moves with its records: its settle
-        // re-reads Space for them (space-29). An idle project batched
+        // re-reads the records for them (space-29). An idle project batched
         // beside it still re-reads now.
         const running = new Set(get().sessions.filter(turnRuns).map((s) => s.projectId));
-        if (message.projectIds.some((projectId) => !running.has(projectId))) noteSpaceChange();
+        if (message.projectIds.some((projectId) => !running.has(projectId))) noteRecordsChange();
         // The one fold moved (DR-035): re-pull it, and refresh any
         // loaded History first page for the named projects.
         void get()
@@ -1727,8 +1653,8 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
     client = next;
     modelReads.clear();
     set({ modelCatalogs: {} });
-    // What a page asked of the clones goes with its client.
-    lastActs.clear();
+    // What a page asked of the syncs goes with its client.
+    lastSyncs.clear();
   };
   clientAccess.deliver = handleMessage;
   return {
@@ -1833,92 +1759,89 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
     newPlaybookRequested: false,
     environments: {},
     environmentErrors: {},
-    spaceChangeSeq: 0,
-    spaceSplit: readPercent(
-      SPACE_SPLIT_KEY,
-      SPACE_SPLIT_MIN,
-      SPACE_SPLIT_MAX,
-      SPACE_SPLIT_DEFAULT,
+    recordsChangeSeq: 0,
+    recordsSplit: readPercent(
+      RECORDS_SPLIT_KEY,
+      RECORDS_SPLIT_MIN,
+      RECORDS_SPLIT_MAX,
+      RECORDS_SPLIT_DEFAULT,
     ),
-    spacePrivacyCollapsed: safeStorageGet(SPACE_PRIVACY_KEY) !== "0",
+    recordsPrivacyCollapsed: safeStorageGet(RECORDS_PRIVACY_KEY) !== "0",
 
-    async loadSpace(): Promise<void> {
+    async loadRecords(): Promise<void> {
       // Replies apply in request order (space-106): a read that a newer
       // read or a broadcast overtook is discarded, never applied.
-      const read = (spaceReads += 1);
+      const read = (recordsReads += 1);
       try {
-        const space = await getClient().command("space.get", {});
-        if (read !== spaceReads) return;
-        set({ space, spaceError: undefined, spaceReadAt: Date.now() });
+        const records = await getClient().command("records.get", {});
+        if (read !== recordsReads) return;
+        set({ records, recordsError: undefined });
       } catch (cause) {
-        if (read !== spaceReads) return;
-        set({ spaceError: (cause as Error).message, spaceReadAt: Date.now() });
+        if (read !== recordsReads) return;
+        set({ recordsError: (cause as Error).message });
       }
     },
 
-    setSpaceSplit(percent: number): void {
+    setRecordsSplit(percent: number): void {
       const clamped = Math.min(
-        SPACE_SPLIT_MAX,
-        Math.max(SPACE_SPLIT_MIN, Math.round(percent)),
+        RECORDS_SPLIT_MAX,
+        Math.max(RECORDS_SPLIT_MIN, Math.round(percent)),
       );
-      set({ spaceSplit: clamped });
-      safeStorageSet(SPACE_SPLIT_KEY, String(clamped));
+      set({ recordsSplit: clamped });
+      safeStorageSet(RECORDS_SPLIT_KEY, String(clamped));
     },
 
-    setSpacePrivacyCollapsed(collapsed: boolean): void {
-      set({ spacePrivacyCollapsed: collapsed });
-      safeStorageSet(SPACE_PRIVACY_KEY, collapsed ? "1" : "0");
+    setRecordsPrivacyCollapsed(collapsed: boolean): void {
+      set({ recordsPrivacyCollapsed: collapsed });
+      safeStorageSet(RECORDS_PRIVACY_KEY, collapsed ? "1" : "0");
     },
 
-    async spaceRefresh(): Promise<void> {
-      // An instance is read only while signed in there; the read's end
-      // arrives as `space.state` (space-29), and the state is re-read
-      // either way.
-      if (anySignedIn(get().space)) await getClient().command("space.refresh", {});
-      await get().loadSpace();
+    async recordsConnect(url, confirmed): Promise<RecordsConnectResult> {
+      const result = await getClient().command("records.connect", { url, ...(confirmed ? { confirmed } : {}) });
+      if (result.status === "connected") await get().loadRecords();
+      return result;
     },
 
-    spaceSignIn: (url) => getClient().command("space.signin.start", { url }),
+    recordsDisconnect: () => replaceRecords(() => getClient().command("records.disconnect", {})),
 
-    async spaceSignInCancel(): Promise<boolean> {
-      const { stopped } = await getClient().command("space.signin.cancel", {});
+    async recordsRefresh(): Promise<void> {
+      await getClient().command("records.refresh", {});
+    },
+
+    async recordsSync(repository, input): Promise<void> {
+      // Remembered before the reply, so a stop inside it is this sync's.
+      lastSyncs.set(repository, input);
+      await getClient().command("records.sync", { repository, ...input });
+    },
+
+    async recordsSyncAll(): Promise<void> {
+      lastSyncs.clear();
+      await getClient().command("records.syncAll", {});
+    },
+
+    recordsLastSync: (repository) => lastSyncs.get(repository),
+
+    recordsStop: (repository) => replaceRecords(() => getClient().command("records.stop", { repository })),
+
+    async recordsOpen(branch, folder): Promise<void> {
+      await getClient().command("records.open", { branch, ...(folder !== undefined ? { folder } : {}) });
+    },
+
+    async recordsCancel(repository: string): Promise<boolean> {
+      const { stopped } = await getClient().command("records.cancel", { repository });
       return stopped;
     },
 
-    async spaceSignOut(instance: string): Promise<void> {
-      const read = (spaceReads += 1);
-      const space = await getClient().command("space.signout", { instance });
-      if (read !== spaceReads) return;
-      set({ space, spaceError: undefined, spaceReadAt: Date.now() });
-    },
+    recordsRepairDecline: (repair, declined) =>
+      replaceRecords(() => getClient().command("records.repair.decline", { repair, declined })),
 
-    async spaceForget(instance: string): Promise<void> {
-      const read = (spaceReads += 1);
-      const space = await getClient().command("space.forget", { instance });
-      if (read !== spaceReads) return;
-      set({ space, spaceError: undefined, spaceReadAt: Date.now() });
-    },
+    recordsDiff: (repository, unit, path, side) =>
+      getClient().command("records.diff", { repository, unit, path, side }),
 
-    async spacePick(repository, choice): Promise<void> {
-      await getClient().command("space.pick", { repository, choice });
-    },
+    recordsTree: (repository, path) =>
+      getClient().command("records.tree", { repository, ...(path !== undefined ? { path } : {}) }),
 
-    async spaceJoin(instance: string, hostId: string, folder?: string): Promise<void> {
-      await getClient().command("space.join", {
-        instance,
-        hostId,
-        ...(folder !== undefined ? { folder } : {}),
-      });
-    },
-
-    spaceLastAct: (repository) => lastActs.get(repository),
-
-    async spaceRepairDecline(repair: string, declined: boolean): Promise<void> {
-      const read = (spaceReads += 1);
-      const space = await getClient().command("space.repair.decline", { repair, declined });
-      if (read !== spaceReads) return;
-      set({ space, spaceError: undefined, spaceReadAt: Date.now() });
-    },
+    recordsRead: (repository, path) => getClient().command("records.read", { repository, path }),
 
     async rebindProject(projectId: string, path: string, aliases: string[]): Promise<ProjectInfo> {
       const project = await getClient().command("project.rebind", {
@@ -1930,54 +1853,9 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
       set({ projects: await getClient().command("project.list", {}) });
       void get().loadProjectMeta(project.id);
       // The gesture meant to lower the count must lower it (space-1).
-      await get().loadSpace();
+      await get().loadRecords();
       return project;
     },
-
-    async spaceFetch(repository: string): Promise<void> {
-      // Accepted at once; the outcome is state (space-29, DR-010 §5).
-      await getClient().command("space.fetch", { repository });
-    },
-
-    async spaceSync(repository, input): Promise<void> {
-      // A join is remembered by the placement it names, before the
-      // reply, so a stop inside it is still this join's; a sync asking
-      // none forgets it, the page having last asked a plain sync
-      // (space-13, space-30).
-      if (input.join === true && input.placement !== undefined) {
-        lastActs.set(repository, { op: "join", instance: input.placement });
-      } else if (lastActs.get(repository)?.op === "join") {
-        lastActs.delete(repository);
-      }
-      await getClient().command("space.sync", {
-        repository,
-        ...(input.placement !== undefined ? { placement: input.placement } : {}),
-        ...(input.choices !== undefined ? { choices: input.choices } : {}),
-        ...(input.join !== undefined ? { join: input.join } : {}),
-      });
-    },
-
-    async spaceCancel(repository: string): Promise<boolean> {
-      const { stopped } = await getClient().command("space.cancel", { repository });
-      return stopped;
-    },
-
-    spaceDiff: (repository, unit, path, side, placement) =>
-      getClient().command("space.diff", {
-        repository,
-        unit,
-        path,
-        side,
-        ...(placement !== undefined ? { placement } : {}),
-      }),
-
-    spaceTree: (repository, path) =>
-      getClient().command("space.tree", {
-        repository,
-        ...(path !== undefined ? { path } : {}),
-      }),
-
-    spaceRead: (repository, path) => getClient().command("space.read", { repository, path }),
 
     connect(url?: string): void {
       const target = url ?? defaultCoreUrl();
@@ -2066,6 +1944,7 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
       const loaded = new Set(Object.keys(get().views));
       set({ configState, readiness, projects, projectsRead: true, views:{} });
       void get().loadLedger();
+      void get().loadRecords();
       void get().loadMachineGraphs();
       for (const project of projects) {
         void get().loadProjectMeta(project.id);
@@ -2365,8 +2244,8 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
       const project = await getClient().command("project.register", { path });
       set({ projects: await getClient().command("project.list", {}) });
       void get().loadProjectMeta(project.id);
-      // A repair answered from Space must lower its count at once.
-      if (get().space) await get().loadSpace();
+      // A repair answered from Records must lower its count at once.
+      if (get().records) await get().loadRecords();
       return project;
     },
 
@@ -2668,14 +2547,14 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
     async queueIntent(input): Promise<IntentInfo> {
       const { attachments, ...rest } = input;
       const intent = await getClient().command("intent.queue", { ...rest, ...(attachments?.length ? { attachments: [...attachments] } : {}) });
-      noteSpaceChange();
+      noteRecordsChange();
       await get().loadLedger();
       return intent;
     },
 
     async editIntent(intentId, text, attachments): Promise<void> {
       await getClient().command("intent.edit", { intentId, text, ...(attachments ? { attachments: [...attachments] } : {}) });
-      noteSpaceChange();
+      noteRecordsChange();
       await get().loadLedger();
     },
 
@@ -2683,7 +2562,7 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
       await getClient().command("intent.close", {
         intentId, as, ...(expectedRunId !== undefined ? { expectedRunId } : {}),
       });
-      noteSpaceChange();
+      noteRecordsChange();
       await get().loadLedger();
     },
 
@@ -2695,7 +2574,7 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
 
     async removeIntent(intentId): Promise<void> {
       await getClient().command("intent.remove", { intentId });
-      noteSpaceChange();
+      noteRecordsChange();
       // The row leaves at once, from every page already loaded — the
       // broadcast that follows re-reads the first page anyway.
       const history = Object.fromEntries(

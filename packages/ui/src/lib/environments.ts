@@ -14,8 +14,8 @@ import type {
   EnvironmentPackage,
   EnvironmentRequestSummary,
   EnvironmentState,
-  SpaceState,
   PlaybookAvailability,
+  RecordsState,
   RegistryState,
 } from "@sublang/spex-core/protocol";
 
@@ -31,12 +31,12 @@ export const SPEC_PACKAGE_NAME_RULE = /^[a-z0-9]+(?:-[a-z0-9]+)*\/[a-z0-9]+(?:-[
 export const PLAYBOOK_ID_RULE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 export const PLAYBOOK_ID_MAX = 64;
 
-/** The global records repository as Space or the playbook list names it. */
+/** The global records repository as the records or the playbook list name it. */
 export function ownRepositoryKey(
-  space: SpaceState | undefined,
+  records: RecordsState | undefined,
   own: readonly PlaybookAvailability[] | undefined,
 ): string | undefined {
-  return space?.repositories?.find((entry) => entry.own)?.key ?? own?.[0]?.repository;
+  return records?.repositories.find((entry) => entry.own)?.key ?? own?.[0]?.repository;
 }
 
 /** The independent registry destination and publication account: the

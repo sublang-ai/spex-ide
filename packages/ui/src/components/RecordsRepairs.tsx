@@ -6,16 +6,15 @@
 // Outcomes keep their rows and focus until Refresh.
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import type { DiagnosticRepair, SpaceState } from "@sublang/spex-core/protocol";
+import type { DiagnosticRepair, RecordsState } from "@sublang/spex-core/protocol";
 
 import { useAppStore } from "../state/store.js";
 import { currentLocale, i18n } from "../i18n.js";
-import { tildify } from "../lib/space.js";
+import { tildify } from "../lib/records.js";
 import { InlineConfirm } from "./InlineConfirm.js";
 import { Icon } from "./Icon.js";
 import { PanelCloseButton } from "./PanelCloseButton.js";
-import { ALERT_INK } from "./SpacePanel.js";
-import { LINK, PRIMARY, SECONDARY, type Note } from "./SpaceSurface.js";
+import { ALERT_INK, LINK, PRIMARY, SECONDARY, type Note } from "./RecordsControls.js";
 
 /** The pending merge's file, which a row reads in plain words. */
 const MERGE_HEAD_FILE = ".git/MERGE_HEAD";
@@ -56,7 +55,7 @@ function RepairRow({ repair, disabled, canDismiss, focusSeq, onResolved, onDismi
   const store = useAppStore;
   const rebindProject = store((state) => state.rebindProject);
   const removeProject = store((state) => state.removeProject);
-  const decline = store((state) => state.spaceRepairDecline);
+  const decline = store((state) => state.recordsRepairDecline);
   const proposal = repair.proposal;
   const recorded = repair.directories[0] ?? "";
   const folderRepair = repair.kind === "folder";
@@ -95,7 +94,7 @@ function RepairRow({ repair, disabled, canDismiss, focusSeq, onResolved, onDismi
 
   const readConversation = (sessionId: string): void => {
     setReadError(undefined);
-    // A Space read may precede a session removal. A stale preview must
+    // A records read may precede a session removal. A stale preview must
     // not navigate to whichever conversation is still selected.
     if (!store.getState().sessions.some((session) => session.id === sessionId)) {
       setReadError(i18n._({
@@ -180,7 +179,7 @@ function RepairRow({ repair, disabled, canDismiss, focusSeq, onResolved, onDismi
           onCancel={() => setRemoving(false)}
         />
       ) : (
-        <button ref={firstRef} type="button" data-testid="space-repair-remove" className={SECONDARY} disabled={disabled || busy || !repair.repository} onClick={() => setRemoving(true)}>
+        <button ref={firstRef} type="button" data-testid="records-repair-remove" className={SECONDARY} disabled={disabled || busy || !repair.repository} onClick={() => setRemoving(true)}>
           {i18n._({ id: "Remove project", comment: "remove a project whose saved work is missing; its project files stay" })}
         </button>
       )}
@@ -189,14 +188,14 @@ function RepairRow({ repair, disabled, canDismiss, focusSeq, onResolved, onDismi
   ) : (
     <div className="flex flex-wrap items-center gap-2">
       {showUse && proposal ? (
-        <button ref={firstRef} type="button" data-testid="space-repair-use" className={`${PRIMARY} min-w-0 max-w-full break-all text-left`} disabled={disabled || busy || !repair.repository} title={proposal.path} onClick={() => void pair(proposal.path)}>
+        <button ref={firstRef} type="button" data-testid="records-repair-use" className={`${PRIMARY} min-w-0 max-w-full break-all text-left`} disabled={disabled || busy || !repair.repository} title={proposal.path} onClick={() => void pair(proposal.path)}>
           {busy ? i18n._({ id: "Saving…", comment: "saving the project folder for saved conversations" }) : i18n._({ id: "Use {folder}", values: { folder: tildify(proposal.path) }, comment: "use the existing project folder the core checked for these conversations" })}
         </button>
       ) : null}
-      {<button ref={first === "choose" ? firstRef : undefined} type="button" data-testid="space-repair-choose" className={showUse ? SECONDARY : PRIMARY} disabled={disabled || busy || !repair.repository} onClick={() => { setRefusal(undefined); setEditing(true); }}>
+      {<button ref={first === "choose" ? firstRef : undefined} type="button" data-testid="records-repair-choose" className={showUse ? SECONDARY : PRIMARY} disabled={disabled || busy || !repair.repository} onClick={() => { setRefusal(undefined); setEditing(true); }}>
           {i18n._({ id: "Locate folder…", comment: "locate the existing project files for this saved conversation group" })}
         </button>}
-      {canDismiss ? <button type="button" data-testid="space-repair-decline" className={LINK} disabled={disabled || busy} onClick={() => void defer()}>
+      {canDismiss ? <button type="button" data-testid="records-repair-decline" className={LINK} disabled={disabled || busy} onClick={() => void defer()}>
           {declined
             ? i18n._({ id: "Show again", comment: "restore a dismissed folder task to active review" })
             : i18n._({ id: "Dismiss", comment: "move this folder task to Dismissed without deleting saved work" })}
@@ -219,7 +218,7 @@ function RepairRow({ repair, disabled, canDismiss, focusSeq, onResolved, onDismi
       <div className="flex min-w-0 flex-col gap-1 text-xs">
         <label htmlFor={fieldId}>{i18n._({ id: "Project folder on this computer", comment: "the local folder containing the project files, separate from saved conversation history" })}</label>
         <span className="flex min-w-0 flex-wrap items-center gap-2">
-          <input id={fieldId} ref={fieldRef} data-testid="space-repair-path" value={path} aria-describedby={refusal ? `${helpId} ${errorId}` : helpId} aria-invalid={refusal ? true : undefined} onChange={(event) => { setPath(event.target.value); setRefusal(undefined); }}
+          <input id={fieldId} ref={fieldRef} data-testid="records-repair-path" value={path} aria-describedby={refusal ? `${helpId} ${errorId}` : helpId} aria-invalid={refusal ? true : undefined} onChange={(event) => { setPath(event.target.value); setRefusal(undefined); }}
             onKeyDown={(event) => {
               if (busy) return;
               if (event.key === "Enter") void submit();
@@ -243,7 +242,7 @@ function RepairRow({ repair, disabled, canDismiss, focusSeq, onResolved, onDismi
       {hasConversations ? <p className="text-xs text-neutral-500">{i18n._({ id: "This folder will be used for {count, plural, one {the conversation} other {all # conversations}} listed here.", values: { count: repair.sessions }, comment: "the folder choice affects only this saved conversation group, including previews not shown" })}</p> : null}
       {refusalLine}
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" data-testid="space-repair-submit" className={PRIMARY} disabled={busy || disabled} onClick={submit}>
+        <button type="button" data-testid="records-repair-submit" className={PRIMARY} disabled={busy || disabled} onClick={submit}>
           {busy ? i18n._({ id: "Saving…", comment: "saving the project folder for saved conversations" }) : i18n._({ id: "Use this folder", comment: "confirm the existing folder for this saved work" })}
         </button>
         <button type="button" className={SECONDARY} disabled={busy} onClick={closeEditor}>{i18n._({ id: "Cancel", comment: "cancel choosing a project folder" })}</button>
@@ -252,11 +251,11 @@ function RepairRow({ repair, disabled, canDismiss, focusSeq, onResolved, onDismi
   );
 
   return (
-    <li data-testid={declined ? "space-repair-declined" : "space-repair"} data-kind={repair.kind} className="flex min-w-0 flex-col gap-3 py-4 first:pt-0 last:pb-0">
+    <li data-testid={declined ? "records-repair-declined" : "records-repair"} data-kind={repair.kind} className="flex min-w-0 flex-col gap-3 py-4 first:pt-0 last:pb-0">
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {!folderRepair && repair.projectName ? <Icon name="folder" className="h-4 w-4 shrink-0 text-neutral-500" /> : null}
-          <h3 data-testid="space-repair-title" className="min-w-0 break-words font-medium">{folderRepair
+          <h3 data-testid="records-repair-title" className="min-w-0 break-words font-medium">{folderRepair
             ? i18n._({ id: "Saved work is missing", comment: "the project's saved conversations are no longer present" })
             : repair.projectName || (hasConversations
               ? i18n._({ id: "Earlier conversations", comment: "saved conversations whose actual project name is unknown" })
@@ -268,7 +267,7 @@ function RepairRow({ repair, disabled, canDismiss, focusSeq, onResolved, onDismi
           comment: "number of conversations belonging to this project or unnamed saved-work group",
         })}</p> : null}
       </div>
-      {!folderRepair && repair.conversations?.length ? <div data-testid="space-repair-conversations" className="flex min-w-0 flex-col gap-1">
+      {!folderRepair && repair.conversations?.length ? <div data-testid="records-repair-conversations" className="flex min-w-0 flex-col gap-1">
         <ul className="flex min-w-0 flex-col gap-2" aria-label={i18n._({ id: "Saved conversations", comment: "preview list of conversations in this saved-work group" })}>
           {repair.conversations.slice(0, 3).map((conversation, index) => {
             const date = conversation.updatedAt !== undefined
@@ -293,10 +292,10 @@ function RepairRow({ repair, disabled, canDismiss, focusSeq, onResolved, onDismi
           comment: "additional saved conversations beyond the preview; every conversation is included in the folder choice",
         })}</p> : null}
       </div> : null}
-      {readError ? <p role="alert" data-testid="space-conversation-error" className={`text-xs ${ALERT_INK}`}>{readError}</p> : null}
+      {readError ? <p role="alert" data-testid="records-conversation-error" className={`text-xs ${ALERT_INK}`}>{readError}</p> : null}
       {folderRepair ? <p className="text-xs text-neutral-500">{i18n._({ id: "The saved work for this folder is no longer on this computer.", comment: "a project whose saved records disappeared, without claiming its project files are gone" })}</p>
         : null}
-      {recorded ? <div data-testid="space-repair-folder" className="flex min-w-0 flex-col gap-1 text-xs text-neutral-500">
+      {recorded ? <div data-testid="records-repair-folder" className="flex min-w-0 flex-col gap-1 text-xs text-neutral-500">
         <span>{repair.directories.length === 1
           ? i18n._({ id: "Previously used folder", comment: "the historical folder below is evidence, not the new folder selection" })
           : i18n._({ id: "Previously used folders", comment: "all historical working folders for this saved conversation group" })}</span>
@@ -347,7 +346,7 @@ function RepairOutcomeRow({
   }, [focusSeq]);
   const projectId = outcome.projectId;
   return (
-    <li data-testid="space-repair-resolved" className="flex min-w-0 flex-wrap items-center gap-2 py-4 first:pt-0 last:pb-0">
+    <li data-testid="records-repair-resolved" className="flex min-w-0 flex-wrap items-center gap-2 py-4 first:pt-0 last:pb-0">
       <span>
         <span aria-hidden>✓</span>
         <span className="sr-only">{i18n._({ id: "Saved", comment: "the requested folder choice was saved" })}</span>
@@ -362,15 +361,15 @@ function RepairOutcomeRow({
   );
 }
 
-type IssueEntry = SpaceState["diagnostics"][number];
+type IssueEntry = RecordsState["diagnostics"][number];
 
 /** Known operations supply the cause; error prose never selects a remedy. */
 function DiagnosticRow({ entry }: { entry: IssueEntry }) {
   return (
-    <li data-testid="space-diagnostic" className="flex min-w-0 flex-col gap-3 py-4 first:pt-0 last:pb-0">
+    <li data-testid="records-diagnostic" className="flex min-w-0 flex-col gap-3 py-4 first:pt-0 last:pb-0">
       <h3 className="font-medium">{i18n._({ id: "Saved data needs attention", comment: "a stored file could not be used; the technical cause is in Details" })}</h3>
       <p className="text-sm text-neutral-600 dark:text-neutral-400">{i18n._({ id: "Spex could not use this saved file.", comment: "generic storage failure without guessing a remedy from technical text" })}</p>
-      {entry.blocking ? <p data-testid="space-diagnostic-impact" className="text-xs text-amber-800 dark:text-amber-200">
+      {entry.blocking ? <p data-testid="records-diagnostic-impact" className="text-xs text-amber-800 dark:text-amber-200">
         {i18n._({ id: "This must be resolved before using the affected data.", comment: "the problem blocks operations depending on this data, not all work" })}
       </p> : null}
       <TechnicalDetails entries={[entry]} />
@@ -387,7 +386,7 @@ const outcomeRowId = (key: string): string => `repair:${key}`;
 /** Saved work stays behind the reader's review control. Only blocking
  * problems open automatically. Each card describes one useful action. */
 export function IssuesList({
-  groups,
+  records,
   connected,
   open,
   revealDismissed,
@@ -398,7 +397,7 @@ export function IssuesList({
   onClose,
   onPendingChange,
 }: {
-  groups: SpaceState;
+  records: RecordsState;
   connected: boolean;
   /** The header's control opened it. */
   open: boolean;
@@ -447,7 +446,7 @@ export function IssuesList({
   useEffect(() => {
     if (noticeFocus?.dismissed) dismissedSummaryRef.current?.focus();
   }, [noticeFocus]);
-  const hasDismissedRepairs = groups.diagnostics.some((entry) => !entry.blocking && entry.repair?.declined !== undefined);
+  const hasDismissedRepairs = records.diagnostics.some((entry) => !entry.blocking && entry.repair?.declined !== undefined);
   useEffect(() => {
     if (!open) {
       setDismissedOpen(false);
@@ -460,8 +459,8 @@ export function IssuesList({
 
   // Optional recovery stays neutral; only a blocking diagnostic needs
   // immediate attention. Deferred tasks remain available.
-  const fresh = groups.diagnostics.filter((entry) => entry.repair);
-  const notices = groups.diagnostics.filter((entry) => !entry.repair);
+  const fresh = records.diagnostics.filter((entry) => entry.repair);
+  const notices = records.diagnostics.filter((entry) => !entry.repair);
   const rows = new Map<string, { outcomeKey: string } | { entry: IssueEntry }>();
   for (const entry of fresh) {
     rows.set(
@@ -485,17 +484,17 @@ export function IssuesList({
   const nextLayout = [...layout.current, ...arrived];
   // What a resolution reads when its act lands: the store has often
   // re-read the state by then, the repair's row already gone.
-  const latest = useRef({ groups, outcomes });
+  const latest = useRef({ records, outcomes });
   useLayoutEffect(() => {
     layout.current = nextLayout;
-    latest.current = { groups, outcomes };
+    latest.current = { records, outcomes };
   });
   const listOpen = (rows.size > 0 || notices.length > 0) && open;
 
   /** The reader's act resolved a repair (space-48): its outcome takes
    * the row's place, and focus and the live region move on. */
   const onResolved = (key: string, summary: string, projectId?: string): void => {
-    const { groups: state, outcomes: done } = latest.current;
+    const { records: state, outcomes: done } = latest.current;
     const unanswered = (entry: IssueEntry): boolean =>
       entry.repair !== undefined &&
       entry.repair.key !== key &&
@@ -522,7 +521,7 @@ export function IssuesList({
     if (dismissed) setNoticeFocus((was) => ({ key, dismissed: true, seq: (was?.seq ?? 0) + 1 }));
     else setFocusTo((was) => ({ id: outcomeRowId(key), seq: (was?.seq ?? 0) + 1 }));
     confirmDismissal(dismissed
-      ? i18n._({ id: "Moved to Dismissed in Space → Files & history. Your conversations are kept.", comment: "confirms preservation and names the return path for a dismissed folder task" })
+      ? i18n._({ id: "Moved to Dismissed in Records → Files & history. Your conversations are kept.", comment: "confirms preservation and names the return path for a dismissed folder task" })
       : i18n._({ id: "Shown again.", comment: "a dismissed folder task is active and counted again" }));
   };
 
@@ -566,43 +565,43 @@ export function IssuesList({
     </li>
     : <DiagnosticRow key={issueRowId(entry)} entry={entry} />;
   const listClass = "flex min-w-0 flex-col divide-y divide-neutral-200 dark:divide-neutral-800";
-  const closeControl = <PanelCloseButton data-testid="space-issues-close" disabled={pending.size > 0} onClick={onClose} />;
+  const closeControl = <PanelCloseButton data-testid="records-issues-close" disabled={pending.size > 0} onClick={onClose} />;
   const onlyDismissed = activeRepairs.length === 0 && notices.length === 0 && dismissedCount > 0;
   return (
-    <section data-testid="space-issues-list" aria-label={title} className="flex min-w-0 flex-col gap-4 text-sm"
+    <section data-testid="records-issues-list" aria-label={title} className="flex min-w-0 flex-col gap-4 text-sm"
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
         event.stopPropagation();
         if (pending.size === 0) onClose();
       }}>
-      {activeRepairs.length > 0 ? <div data-testid="space-folder-review" className={panelClass(repairsBlocking)}>
+      {activeRepairs.length > 0 ? <div data-testid="records-folder-review" className={panelClass(repairsBlocking)}>
         <div className="flex flex-col gap-1">
           <div className="flex items-start justify-between gap-3">
-            <h2 data-testid="space-issues-heading" className={`min-w-0 break-words font-medium ${repairsBlocking ? "text-amber-800 dark:text-amber-200" : ""}`}>{repairTitle}</h2>
+            <h2 data-testid="records-issues-heading" className={`min-w-0 break-words font-medium ${repairsBlocking ? "text-amber-800 dark:text-amber-200" : ""}`}>{repairTitle}</h2>
             {closeControl}
           </div>
           {activeFolderTasks.length > 0 ? introduction : null}
         </div>
         <ul className={listClass}>{activeRepairs.map(renderRepair)}</ul>
       </div> : null}
-      {notices.length > 0 ? <div data-testid="space-notice-review" className={panelClass(noticesBlocking)}>
+      {notices.length > 0 ? <div data-testid="records-notice-review" className={panelClass(noticesBlocking)}>
         <div className="flex items-start justify-between gap-3">
-          <h2 data-testid={activeRepairs.length > 0 ? undefined : "space-issues-heading"} className={`min-w-0 break-words font-medium ${noticesBlocking ? "text-amber-800 dark:text-amber-200" : ""}`}>{noticeTitle}</h2>
+          <h2 data-testid={activeRepairs.length > 0 ? undefined : "records-issues-heading"} className={`min-w-0 break-words font-medium ${noticesBlocking ? "text-amber-800 dark:text-amber-200" : ""}`}>{noticeTitle}</h2>
           {activeRepairs.length === 0 ? closeControl : null}
         </div>
-        <ul data-testid="space-active-notices" className={listClass}>{notices.map(renderNotice)}</ul>
+        <ul data-testid="records-active-notices" className={listClass}>{notices.map(renderNotice)}</ul>
       </div> : null}
-      {dismissalNote ? <p data-testid="space-deferred-notice" className="text-sm text-neutral-500">{dismissalNote}</p> : null}
+      {dismissalNote ? <p data-testid="records-deferred-notice" className="text-sm text-neutral-500">{dismissalNote}</p> : null}
       {dismissedCount > 0 ? <div className="relative min-w-0">
         {onlyDismissed ? <div className="absolute right-4 top-4">{closeControl}</div> : null}
-        <details data-testid="space-dismissed" className="min-w-0 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800"
+        <details data-testid="records-dismissed" className="min-w-0 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800"
         open={dismissedOpen} onToggle={(event) => setDismissedOpen(event.currentTarget.open)}>
         <summary ref={dismissedSummaryRef} className={`cursor-pointer font-medium text-neutral-500 ${onlyDismissed ? "pr-8" : ""}`}>{i18n._({
           id: "Dismissed ({count})", values: { count: dismissedCount },
           comment: "collapsed folder choices that no longer contribute to the warning count",
         })}</summary>
         <div className="mt-4 flex min-w-0 flex-col gap-4">
-          {dismissedRepairs.length > 0 ? <div data-testid="space-dismissed-folders" className="flex min-w-0 flex-col gap-4">
+          {dismissedRepairs.length > 0 ? <div data-testid="records-dismissed-folders" className="flex min-w-0 flex-col gap-4">
             {activeFolderTasks.length === 0 ? introduction : null}
             <ul className={listClass}>{dismissedRepairs.map(renderRepair)}</ul>
           </div> : null}

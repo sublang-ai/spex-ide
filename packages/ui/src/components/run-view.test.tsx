@@ -5085,31 +5085,27 @@ test("an older list response cannot replace a newer reading, and a later read ca
   } finally {setClientForTests(undefined); useAppStore.setState(before, true);}
 });
 
-test("a newer session read cannot cancel an independent project-key migration", async () => {
+test("a newer session read cannot cancel the listing of a project just opened", async () => {
   const before = useAppStore.getState();
-  const movedProjects = deferredRace<unknown>(); const oldList = deferredRace<unknown>();
-  const oldProject = {id: "old-project", name: "Synthetic", path: "/synthetic", registeredAt: 1, repository: {key: "old-project", name: "Synthetic", group: "synthetic", own: false}};
-  const newProject = {...oldProject, id: "new-project", repository: {...oldProject.repository, key: "new-project"}};
+  const readProjects = deferredRace<unknown>(); const oldList = deferredRace<unknown>();
+  const here = {id: "here", name: "Synthetic", path: "/synthetic", registeredAt: 1, repository: {key: "here", name: "Synthetic", group: "synthetic", own: false}};
+  const opened = {...here, id: "opened", path: "/opened", repository: {...here.repository, key: "opened"}};
   let projectReads = 0; let sessionReads = 0;
-  seedRace(type => type === "project.list" ? (++projectReads === 1 ? movedProjects.promise : Promise.resolve([oldProject]))
+  seedRace(type => type === "project.list" ? (++projectReads === 1 ? readProjects.promise : Promise.resolve([here]))
     : type === "session.list" ? (++sessionReads === 1 ? oldList.promise : Promise.resolve([SETTLED_RACE])) : otherRace(type));
-  useAppStore.setState({projects: [oldProject], currentProjectId: oldProject.id,
-    openTabs: {[oldProject.id]: ["synthetic"]}, workspaceTabs: {[oldProject.id]: "synthetic"},
-    expandedProjects: {[oldProject.id]: true}});
+  useAppStore.setState({projects: [here], currentProjectId: here.id});
   try {
-    deliverServerMessageForTests({type: "space.state", state: { repositories: [
-      {key: newProject.id, folder: oldProject.path, state: "reachable"},
+    deliverServerMessageForTests({type: "records.state", state: { repositories: [
+      {key: here.id, folder: here.path, sync: {phase: "idle"}},
+      {key: opened.id, folder: opened.path, sync: {phase: "idle"}},
     ] } } as never);
-    await useAppStore.getState().rereadProse(); // a newer session.list supersedes followProjects' list only
-    oldList.resolve([SESSION_RACE]); movedProjects.resolve([newProject]);
-    await Promise.all([oldList.promise, movedProjects.promise]);
+    await useAppStore.getState().rereadProse(); // a newer session.list supersedes the older list only
+    oldList.resolve([SESSION_RACE]); readProjects.resolve([here, opened]);
+    await Promise.all([oldList.promise, readProjects.promise]);
     await Promise.resolve(); await Promise.resolve();
     const state = useAppStore.getState();
-    expect(state.currentProjectId).toBe(newProject.id);
-    expect(state.openTabs[newProject.id]).toEqual(["synthetic"]);
-    expect(state.workspaceTabs[newProject.id]).toBe("synthetic");
-    expect(state.expandedProjects[newProject.id]).toBe(true);
-    expect(state.openTabs[oldProject.id]).toBeUndefined();
+    expect(state.projects.map((project) => project.id)).toEqual([here.id, opened.id]);
+    expect(state.currentProjectId).toBe(here.id);
     expect(state.sessions[0].live).toBe(false);
   } finally {setClientForTests(undefined); useAppStore.setState(before, true);}
 });

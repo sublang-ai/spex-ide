@@ -9,7 +9,7 @@
 import { useShallow } from "zustand/react/shallow";
 import { ApprovalInbox, ApprovalFeedback } from "./components/ApprovalInbox.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { EnvironmentState, SpaceState, IntentInfo, LedgerState, PlaybookAvailability, SessionInfo } from "@sublang/spex-core/protocol";
+import type { EnvironmentState, IntentInfo, LedgerState, PlaybookAvailability, RecordsState, SessionInfo } from "@sublang/spex-core/protocol";
 
 import {
   safeStorageGet,
@@ -34,7 +34,7 @@ import { PlaybooksTab } from "./components/PlaybooksTab.js";
 import { PlaybooksSurface } from "./components/PlaybooksSurface.js";
 import { PackagesTab } from "./components/PackagesTab.js";
 import { SettingsSurface } from "./components/SettingsSurface.js";
-import { SpaceSurface } from "./components/SpaceSurface.js";
+import { RecordsSurface } from "./components/RecordsSurface.js";
 import { OverviewTab } from "./components/ProjectsSurface.js";
 import { ProjectPalette } from "./components/ProjectPalette.js";
 import {
@@ -56,7 +56,7 @@ import {
 type PendingRecord = { projectId: string; path: string; origin: RecordOrigin };
 import { editorDirty, treeCounts } from "./lib/spec-view-model.js";
 import { isHistory } from "./lib/sessions.js";
-import { openingAt, openingProjects } from "./lib/space.js";
+import { openingAt, openingProjects, recordsNeedReader } from "./lib/records.js";
 import { Icon } from "./components/Icon.js";
 import { AppletTab } from "./components/AppletTab.js";
 import { appletTabs, isAppletTab, type AppletTab as AppletTabEntry } from "./lib/applets.js";
@@ -88,13 +88,13 @@ const TAB_WORDS: Record<AttentionItem["kind"], () => string> = {
 function projectApplets(
   state: {
     environments: Record<string, EnvironmentState>;
-    space?: SpaceState;
+    records?: RecordsState;
     playbookLists?: { own: PlaybookAvailability[] };
   },
   projectId: string | undefined,
 ): AppletTabEntry[] {
   if (!projectId) return [];
-  const own = ownRepositoryKey(state.space, state.playbookLists?.own);
+  const own = ownRepositoryKey(state.records, state.playbookLists?.own);
   return appletTabs([
     state.environments[projectId],
     own !== undefined && own !== projectId ? state.environments[own] : undefined,
@@ -128,10 +128,9 @@ declare global {
        * Source tab's Pick file (playbook-library-56). */
       pickFile?(): Promise<string | null>;
       revealPath?(path: string): Promise<boolean>;
-      /** Open an instance's sign-in URL in the system's default
-       * browser (app-shell-37, space-3): false when the shell refuses
-       * it — a URL not at an instance the home lists or is signing in
-       * to — and the page then shows the URL as a link instead. */
+      /** Open a registry's sign-in URL in the system's default browser
+       * (app-shell-37): false when the shell refuses it, and the page
+       * then shows the URL as a link instead. */
       openExternal?(url: string): Promise<boolean>;
     };
   }
@@ -492,19 +491,19 @@ function WorkspaceSurface({
   // (run-view-200): the start view names it over the join's
   // step, and its specs and config are read once it is listed.
   const registeredId = project?.id;
-  const space = useAppStore((state) => state.space);
-  const opening = project === undefined ? openingAt(space, currentProjectId) : undefined;
+  const records = useAppStore((state) => state.records);
+  const opening = project === undefined ? openingAt(records, currentProjectId) : undefined;
   // A tab per installed applet of the project's environment and the
   // global environment (applets-1), read as the core last reported them.
-  const ownKey = ownRepositoryKey(space, playbookLists?.own);
+  const ownKey = ownRepositoryKey(records, playbookLists?.own);
   const applets = useMemo(
-    () => projectApplets({ environments, space, playbookLists }, registeredId),
-    [environments, space, playbookLists, registeredId],
+    () => projectApplets({ environments, records, playbookLists }, registeredId),
+    [environments, records, playbookLists, registeredId],
   );
   useEffect(() => {
     if (connection !== "open" || !registeredId) return;
     void loadEnvironment(registeredId).catch(() => {});
-    // Your personal key comes with Space or the playbook lists; the
+    // Your personal key comes with the records or the playbook lists; the
     // lists are read for it where neither is.
     if (ownKey === undefined) void loadPlaybookLists(registeredId).catch(() => {});
     else if (ownKey !== registeredId) void loadEnvironment(ownKey).catch(() => {});
@@ -570,7 +569,7 @@ function WorkspaceSurface({
   // transcript loaded, that session's greatest ended turn is viewed —
   // however the reader arrived, and whether or not this core could
   // continue the conversation. Re-asserted whenever the fold moves, so
-  // a write a Space operation refused is simply taken again.
+  // a write a running sync refused is simply taken again.
   const shownView = pinnedTab(tab) || isAppletTab(tab) ? undefined : views[tab];
   useEffect(() => {
     if (!shownView || shownView.loading) return;
@@ -783,7 +782,7 @@ function WorkspaceSurface({
       continuable: undefined,
       recovery: undefined,
       continuationReason: activeSession.continuationReason ?? i18n._({
-        id: "Open Space → Files & history to locate these project files and continue work.",
+        id: "Open Records → Files & history to locate these project files and continue work.",
         comment: "saved history can be read before its project folder is located",
       }),
     };
@@ -791,7 +790,7 @@ function WorkspaceSurface({
       <div data-testid="saved-conversation-reader" className="flex min-h-0 flex-1 flex-col">
         <div className="flex min-w-0 flex-wrap items-center gap-3 border-b border-neutral-200 px-4 py-3 dark:border-neutral-800">
           <button type="button" onClick={onOpenFolderReview} className="shrink-0 rounded px-2 py-1 text-sm text-brand-600 hover:bg-brand-50 dark:text-brand-400 dark:hover:bg-neutral-800">
-            {i18n._({ id: "Back to Space", comment: "return from a saved conversation to locate files or read other saved work" })}
+            {i18n._({ id: "Back to Records", comment: "return from a saved conversation to locate files or read other saved work" })}
           </button>
           <h2 className="min-w-0 break-words text-sm font-medium">{sessionTitle(view, activeSession)}</h2>
         </div>
@@ -1259,7 +1258,7 @@ export function App() {
   const folderReviewSeq = useRef(0);
   const openFolderReview = (): void => {
     setFolderReview(++folderReviewSeq.current);
-    setSurface("Space");
+    setSurface("Records");
   };
   // The agent a failure asked Settings to open at (run-view-179,
   // settings-52), until Settings has opened its row.
@@ -1282,7 +1281,7 @@ export function App() {
     activeSessionId: state.activeSessionId,
     expandedProjects: state.expandedProjects,
     workspaceTabs: state.workspaceTabs,
-    space: state.space,
+    records: state.records,
     connection: state.connection,
   })));
   const ledger = workspace.connection === "mismatch" ? undefined : workspace.ledger;
@@ -1607,7 +1606,7 @@ export function App() {
 
   const projectTree: ProjectTree = {
     projects: workspace.projects,
-    opening: openingProjects(workspace.space, workspace.projects),
+    opening: openingProjects(workspace.records, workspace.projects),
     sessions: workspace.sessions,
     attention: attentionBySession,
     currentProjectId: workspace.currentProjectId,
@@ -1710,6 +1709,7 @@ export function App() {
           surface={surface}
           onSurface={setSurface}
           attentionCount={attentionCount}
+          recordsWait={recordsNeedReader(workspace.records)}
           collapsed={railCollapsed}
           onCollapsed={setRailCollapsed}
           projects={projectTree}
@@ -1725,7 +1725,7 @@ export function App() {
           aria-label={SURFACE_LABELS[surface]()}
           className="flex min-h-0 min-w-0 flex-1 flex-col outline-none"
         >
-          {surface === "Playbooks" || surface === "Settings" || surface === "Space" ? (
+          {surface === "Playbooks" || surface === "Settings" || surface === "Records" ? (
             <>
               {surface === "Playbooks" ? (
                 <PlaybooksSurface onNavigate={setSurface} />
@@ -1737,7 +1737,7 @@ export function App() {
                   onAgentCardShown={() => setCardAsk(undefined)}
                 />
               ) : (
-                <SpaceSurface
+                <RecordsSurface
                   onOpenProject={pickProject}
                   reviewRequest={folderReview}
                   onReviewOpened={() => setFolderReview(undefined)}
