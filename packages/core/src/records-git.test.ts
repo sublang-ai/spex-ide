@@ -8,7 +8,7 @@ import { writeFileSync } from "node:fs";
 import { createServer, type AddressInfo, type Socket } from "node:net";
 import { join } from "node:path";
 
-import { RecordsGit } from "./records-git.js";
+import { publicAddress, RecordsGit, repositoryIdentity } from "./records-git.js";
 import { scratchDir } from "./testing/scratch.js";
 
 test("a large input to a Git command that exits early returns its failure", async () => {
@@ -57,4 +57,30 @@ test("space-16, space-32: Stop releases a Git helper that holds stderr after Git
     once(AbortSignal.timeout(10_000), "abort").then(() => assert.fail("the Git helper still holds its connection")),
   ]);
   if (socketError) throw socketError;
+});
+
+test("one repository has one identity, and one address for strangers, however its address is spelled", () => {
+  const same = [
+    "https://github.com/Alice/records.git", "https://github.com/alice/records/", "ssh://git@github.com/alice/records.git",
+    "ssh://git@ssh.github.com:443/alice/records.git", "git@github.com:alice/records", "github.com:alice/records.git",
+  ];
+  assert.deepEqual([...new Set(same.map(repositoryIdentity))], ["github.com/alice/records"]);
+  assert.notEqual(repositoryIdentity("git@gitlab.com:alice/records"), repositoryIdentity(same[0]!));
+  assert.deepEqual([
+    "git@github.com:alice/records.git", "ssh://git@ssh.github.com:443/alice/records.git", "ssh://git@git.example.com:2222/r.git",
+    "https://alice:secret@git.example.com:8443/r.git", "/srv/git/r.git", "file:///srv/git/r.git", "C:\\git\\r.git",
+  ].map(publicAddress), [
+    "https://github.com/alice/records.git", "https://github.com/alice/records.git", "https://git.example.com/r.git",
+    "https://git.example.com:8443/r.git", null, null, null,
+  ]);
+});
+
+test("what Git prints never carries a password its own settings put in an address", async () => {
+  const dir = scratchDir("records-git-password");
+  const run = await new RecordsGit(dir, {
+    ...process.env, GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "url.http://alice:secret@127.0.0.1:1/.insteadOf", GIT_CONFIG_VALUE_0: "http://records.test/",
+  }).run(["ls-remote", "http://records.test/r.git"], { transport: true });
+  assert.notEqual(run.code, 0);
+  assert.match(run.stderr, /127\.0\.0\.1/);
+  assert.doesNotMatch(run.stderr, /secret/);
 });

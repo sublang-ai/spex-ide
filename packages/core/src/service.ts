@@ -239,9 +239,17 @@ export interface CoreServiceOptions {
   /** Test seam (space-32): the records transport limit; 120 s by
    * default. */
   recordsTransportTimeoutMs?: number;
-  /** Test seam: awaited before each step of a sync runs, and inside Save
-   * between its validation and its commit (`at: "commit"`), so a suite can
-   * act between them deterministically (space-12). */
+  /** Test seam: how long after a turn's end the quiet sync runs, 30 s by
+   * default; null for no quiet sync at all. */
+  recordsQuietMs?: number | null;
+  /** Test seam: the HTTPS address strangers would read a records
+   * repository at, null for none. */
+  recordsPublicAddress?: (url: string) => string | null;
+  /** Test seam: awaited before each step of a sync or an opening runs,
+   * and inside Save between its validation and its commit (`at:
+   * "commit"`) or an opening between its validation and its clone's place
+   * (`at: "publish"`), so a suite can act between them deterministically
+   * (space-12). */
   recordsBeforeStep?: (event: RecordsStepEvent) => void | Promise<void>;
   /** Test seam: awaited as a session's own lifecycle publishes its state
    * — at a turn's acceptance and at the checkpoint that marks the turn
@@ -684,6 +692,7 @@ export class CoreService {
         this.queueLedgerChange([handoff.projectId]);
       });
     };
+    this.sessions.onTurnReleased = (projectId) => this.records.turnEnded(projectId);
     this.registry = new RegistryManager({ home: this.store.dir, label: `Spex on ${this.runtimeLabel}`, flow: options.signIn ?? "device", ...(options.registryFetch ? { fetch: options.registryFetch } : {}), broadcast: (state) => this.broadcast({ type: "registry.state", state }) });
     this.environments = new EnvironmentManager({
       store: this.store,
@@ -753,6 +762,12 @@ export class CoreService {
       // An apply replaces no authoring session's files under a turn this
       // core runs for it (space-19).
       assertAuthoringWritable: (key, id) => this.authors.assertTurnWritable(id, key),
+      isWorkTreeRoot: (folder) => isWorkTreeRoot(folder, this.runCommand),
+      turnRunning: (repository) => this.sessions.projectHeld(repository) || this.authors.turnRunning(repository),
+      repositoriesChanged: () => this.afterRepositoriesChanged(),
+      environmentPaired: (repository) => { void this.environments.paired(repository).catch(() => {}); },
+      ...(options.recordsQuietMs !== undefined ? { quietMs: options.recordsQuietMs } : {}),
+      ...(options.recordsPublicAddress ? { publicAddress: options.recordsPublicAddress } : {}),
       ...(options.recordsTransportTimeoutMs !== undefined ? { transportTimeoutMs: options.recordsTransportTimeoutMs } : {}),
       ...(options.recordsBeforeStep ? { beforeStep: options.recordsBeforeStep } : {}),
     };
@@ -807,6 +822,7 @@ export class CoreService {
     this.authors.events.onSource = (message) => this.broadcast(message);
     this.authors.events.onProgress = (draftId, instance, line) => this.broadcast({ type: "compile.progress", playbookId: draftId, instance, line });
     this.authors.events.onHistory = (draftId, instance) => this.broadcast({ type: "draft.history-replaced", draftId, instance });
+    this.authors.events.onTurnEnded = (repository) => this.records.turnEnded(repository);
     this.authors.events.onRemoved = (draftId, projectId, instance) => this.broadcast({ type: "draft.removed", draftId, projectId, ...(instance ? { instance } : {}) });
     this.media = new ApplicationMedia({
       home: this.store.dir,
@@ -1286,6 +1302,8 @@ export class CoreService {
     // Installing waits for a registry, which no start does
     // (environments-60): each environment reports as it settles.
     service.environments.startup();
+    // Nor does the first quiet sync hold anything up (DR-273).
+    service.records.syncQuietly();
     return service;
     } catch (error) {
       await service.stop();
@@ -3363,6 +3381,10 @@ export class CoreService {
           ...(command.join !== undefined ? { join: command.join } : {}),
           ...(command.pushAgain !== undefined ? { pushAgain: command.pushAgain } : {}),
         });
+      case "records.syncAll":
+        return this.records.syncAll();
+      case "records.open":
+        return this.records.open(command.branch, command.folder === undefined ? undefined : resolve(expandPath(command.folder, this.home)));
       case "records.stop":
         return this.records.stopSyncing(command.repository);
       case "records.cancel":

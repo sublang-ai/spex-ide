@@ -13,21 +13,21 @@
 // remotes, upstream and tracked files say nothing of it.
 
 import { randomUUID } from "node:crypto";
-import { existsSync, readdirSync, realpathSync, rmSync, statSync, type Dirent } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, type Dirent } from "node:fs";
 import { hostname, tmpdir } from "node:os";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { parseLock, requestsDigest } from "@sublang/spex/environment";
-import { portable, readJsonFile, StorageFormatError, writeApplicationFile } from "@sublang/spex/files";
+import { discardTree, portable, readJsonFile, StorageFormatError, writeApplicationFile } from "@sublang/spex/files";
 import { parseProjectFile, type StorageDiagnostic } from "./app-storage.js";
 import { canonicalCodeRemote } from "./code-remote.js";
 import { projectNameOf } from "./home.js";
 import { i18n } from "./i18n.js";
 import type { RecordsChoice, RecordsOp, RecordsPhase, RecordsState, RecordsUnit, RepositoryState, SyncStep } from "./protocol.js";
 import { RecordsExplorer } from "./records-explorer.js";
-import { classifyTransportFailure, displayRemote, failureSummary, gitCommand, RecordsGit, remoteHost, validateRemoteUrl, type GitFailure } from "./records-git.js";
+import { classifyTransportFailure, displayRemote, failureSummary, gitCommand, RecordsGit, remoteHost, validateRemoteUrl, type GitFailure, type GitRunOptions } from "./records-git.js";
 import { PlanReader, type Lists, type PlanRevisions } from "./records-plan.js";
-import { capText, recordsUnitKind, unitsHeldByNone } from "./records-units.js";
+import { authoringTitle, capText, intentFileTitle, recordsUnitKind, unitsHeldByNone } from "./records-units.js";
 import { CoreError } from "./session.js";
 import {
   APPLY_MARKER,
@@ -57,14 +57,17 @@ import { prefsFileOf, type SpexRepository, type Store } from "./store.js";
 export const RECORDS_REF = "refs/remotes/records/spex";
 /** The Git config key naming a project clone's branch there; a clone
  * without it is on this computer only. */
-const BRANCH_KEY = "spex.recordsBranch";
+export const BRANCH_KEY = "spex.recordsBranch";
 /** What a project's branch name begins with. */
 export const PROJECT_BRANCHES = "project/";
 
 const DIFF_CAP_BYTES = 256 * 1024;
+/** The largest file a sync commits, in bytes: Git hosts refuse or warn
+ * of larger ones, and one in the history stops every later push. */
+const FILE_LIMIT_BYTES = 50_000_000;
 
 /** A step about to run (RecordsHost.beforeStep). */
-export interface RecordsStepEvent { op: RecordsOp; step: SyncStep; repository: string; at?: "commit" }
+export interface RecordsStepEvent { op: RecordsOp; step: SyncStep; repository: string; at?: "commit" | "publish" }
 
 /** What the core lends the records engine: the home, its indexes, the
  * admission facts only the service knows, and the hooks a refresh needs
@@ -87,11 +90,27 @@ export interface RecordsHost {
    * rescan announces them (core-service-60, core-service-87). */
   rescanSessions: (repository: string) => Promise<void>;
   ledgerChanged: (projectIds: string[]) => void;
+  /** Whether a turn writes to a clone's records now: one of its sessions
+   * or authoring sessions is held here or by another program. */
+  turnRunning: (repository: string) => boolean;
+  /** Whether a folder is the top folder of a Git work tree. */
+  isWorkTreeRoot: (folder: string) => Promise<boolean>;
+  /** A clone came: the core indexes, watches and installs for it. */
+  repositoriesChanged: () => void;
+  /** A clone's project was paired with its folder: its environment
+   * installs and exports there. */
+  environmentPaired: (repository: string) => void;
+  /** How long after a turn's end the quiet sync runs; 30 s by default,
+   * null for no quiet sync at all. A test seam. */
+  quietMs?: number | null;
+  /** Test seam: the address strangers would read a repository at. */
+  publicAddress?: (url: string) => string | null;
   /** Test seam (space-32): the transport limit; 120 s by default. */
   transportTimeoutMs?: number;
   /** Test seam: awaited before each step runs, and inside Save between
-   * its validation and its commit (`at: "commit"`), so a suite can act
-   * between them deterministically. */
+   * its validation and its commit (`at: "commit"`) or an opening between
+   * its validation and its clone's place (`at: "publish"`), so a suite can
+   * act between them deterministically. */
   beforeStep?: (event: RecordsStepEvent) => void | Promise<void>;
   /** Throws where an Apply or a repair may not replace authoring session
    * `id` of clone `key` now — its turn runs in this core (space-19):
@@ -128,7 +147,7 @@ const initializeFirst = (): string => i18n._({
   comment: "Refusal: the folder holding the project's records holds no Git repository of its own, or it was removed meanwhile; Refresh is the Records surface's control",
 });
 
-const retryGuidance = (): string => i18n._({
+export const retryGuidance = (): string => i18n._({
   id: "Retry; if it fails again, run the step in a terminal for detail.",
   comment: "Guidance under a step that stopped for a reason the app does not classify",
 });
@@ -195,6 +214,27 @@ const unknownUnit = (unit: string): string => i18n._({
   comment: "Refusal: the act names a change the current comparison does not hold; {name} is the change's file or folder; Sync is the row's control",
   values: { name: unit },
 });
+
+const branchRefspec = (branch: string): string => `+refs/heads/${branch}:${RECORDS_REF}`;
+
+/** Fetch a branch of the records repository into a clone's one ref of
+ * it, with the large files it names. `named` gives the repository its
+ * remote's name for one command, and `shown` is the terminal command a
+ * failure names. */
+export async function fetchBranch(git: RecordsGit, dir: string, url: string, branch: string, named: string[], shown: string[]): Promise<void> {
+  const fetched = await git.run(["fetch", "-q", "--no-tags", "--no-write-fetch-head", url, branchRefspec(branch)], { transport: true });
+  if (fetched.code !== 0) throw new RecordsStopped("check", classifyTransportFailure(fetched, url, gitCommand(shown)));
+  if (!storageTreeUsesLfs(dir, RECORDS_REF)) return;
+  const lfs = await git.run([
+    ...named, "-c", "lfs.fetchrecentalways=false",
+    "lfs", "fetch", "--include=", "--exclude=", "records", RECORDS_REF,
+  ], { transport: true });
+  if (lfs.code !== 0) throw new RecordsStopped("check", classifyTransportFailure(lfs, url));
+}
+
+/** The arguments giving the records repository its remote's name for one
+ * command: Git LFS finds its server by it. */
+export const namedRemote = (url: string): string[] => ["-c", `remote.records.url=${url}`];
 
 /** What a count of a clone's unsent records reads, as it stands on
  * disk: each portable record file, and the Git configuration and refs
@@ -276,6 +316,13 @@ export class RecordsStopped extends Error {
   }
 }
 
+/** Ends a quiet sync that gave way: to the reader, to a turn, or to the
+ * core's stop. */
+class QuietYield extends Error {}
+
+/** A unit left out of the commit because a file in it is too large. */
+type HeldUnit = RepositoryState["tooLarge"][number];
+
 /** The last plan's revisions and units; `oursTree` is the tree object
  * mine was read from — the working tree's temporary-index tree outside
  * a sync, HEAD inside one — so a diff covers a new file too. */
@@ -288,6 +335,8 @@ interface SyncInput {
   pushAgain: boolean;
   /** A project's first sync: the branch it names. */
   first?: { name: string; existing: boolean };
+  /** A quiet sync: the branch's tip as just listed. */
+  quiet?: { tip: string | null };
 }
 /** A selection to apply (space-19). */
 interface Pending { head: string; remote: string; base: string; units: StorageMergeUnit[]; resolved: Map<string, StorageChoice>; counts: Counts }
@@ -296,6 +345,7 @@ interface ApplyMarker { v: 1; ours: string; theirs: string; base: string; choice
 type CompareResult =
   | { outcome: "unrelated" }
   | { outcome: "choices" }
+  | { outcome: "deletions" }
   | { outcome: "nothing"; counts: Counts }
   | { outcome: "apply"; pending: Pending };
 
@@ -319,13 +369,19 @@ export class RepositorySync {
   /** The commits the current lists were computed from (space-33). */
   private listed?: { repo: RootRepository; revision: number };
   private lists: Lists = { local: [], incoming: [], conflicts: [] };
+  /** Units the working tree changed that no commit takes. */
+  private tooLarge: HeldUnit[] = [];
   private plan?: LastPlan;
   /** When this core last learnt what the records repository holds of the
    * branch, and whether it held none then (space-8). */
   private checkedAt: number | null = null;
   private absent = false;
-  /** The operation running on this clone. */
+  /** The operation running on this clone, which act it is, whether the
+   * core began it, and whether it was asked to give way. */
   private current?: Promise<void>;
+  private op: RecordsOp = "sync";
+  private quiet = false;
+  private yielding = false;
   /** A fetch outside any operation, which the next one waits for. */
   private fetching?: Promise<void>;
   /** How the running operation ended, shown once its lists are read. */
@@ -369,7 +425,7 @@ export class RepositorySync {
   /** The Check step's Git child runs (space-16): it offers Stop from now. */
   private offerStop(): void {
     if (this.phase.phase !== "running" || this.phase.cancelable) return;
-    if (this.phase.step !== "check" && this.phase.step !== "push") return;
+    if (!["check", "push", "code"].includes(this.phase.step)) return;
     this.phase = { ...this.phase, cancelable: true };
     void this.broadcast(false).catch((error: unknown) => {
       console.error(`spex: records state failed: ${error instanceof Error ? error.message : String(error)}`);
@@ -378,6 +434,10 @@ export class RepositorySync {
 
   /** Whether an operation runs on this clone. */
   running(): boolean { return this.current !== undefined; }
+  /** Whether the last sync stopped at the records repository itself. */
+  unreached(): boolean { return this.phase.phase === "stopped" && (this.phase.step === "check" || this.phase.step === "push"); }
+  /** Settles as the operation running now ends. */
+  async finished(): Promise<void> { await this.current; }
 
   // -- what the clone holds of the records repository -------------------------
 
@@ -407,6 +467,9 @@ export class RepositorySync {
     this.host.store.deletePref(this.lastSyncKey());
     this.checkedAt = null;
     this.absent = false;
+    this.lists = { local: [], incoming: [], conflicts: [] };
+    this.plan = undefined;
+    this.listsRevision += 1;
     this.phase = { phase: "idle" };
   }
 
@@ -547,7 +610,10 @@ export class RepositorySync {
       // A transition or another list commit can precede this
       // continuation. Validate before freezing the row, not after it.
       if (!this.stillReading(read) || this.listsRevision !== revision) continue;
-      const { checkedAt, lists, phase } = this;
+      const { checkedAt, lists } = this;
+      const folder = this.host.store.home.folderOf(this.key)?.path ?? null;
+      // An opening that stopped short of the code ends as a folder pairs.
+      if (folder !== null && this.phase.phase === "stopped" && this.phase.op === "open") this.phase = { phase: "idle" };
       const lastSync = this.lastSync();
       const project = this.project();
       const name = project?.name ?? projectNameOf(this.key);
@@ -558,21 +624,32 @@ export class RepositorySync {
         own: this.own,
         code,
         codeKind: code === null ? "none" : "remote",
-        folder: this.host.store.home.folderOf(this.key)?.path ?? null,
+        folder,
         branch,
-        suggestedBranch: this.own || branch !== null ? null : (repo.root ? repo.branch : null) ?? branchFor(name),
+        suggestedBranch: this.own || branch !== null ? null : (repo.root ? repo.branch : null) ?? this.freeBranch(name),
         mergePending: repo.root ? repo.mergePending : false,
         ...counts,
         checkedAt,
         ...lists,
-        tooLarge: [],
+        tooLarge: this.tooLarge,
         lastSync: branch === null ? null : lastSync,
-        sync: phase,
+        sync: this.phase,
       };
     }
   }
 
-  private project(): { name: string; remote: string | null } | undefined {
+  /** The branch a project's name gives, numbered where another project
+   * here syncs with it. */
+  private freeBranch(name: string): string | null {
+    const slug = branchFor(name);
+    if (slug === null) return null;
+    let branch = slug;
+    for (let n = 2; this.owner.syncedBy(branch, this.key) !== undefined; n += 1) branch = `${slug}-${n}`;
+    return branch;
+  }
+
+  /** The project's own file; undefined for the global records. */
+  project(): { name: string; remote: string | null } | undefined {
     const file = this.repository.projectFile;
     try { return existsSync(file) ? parseProjectFile(readJsonFile(file), file) : undefined; } catch { return undefined; }
   }
@@ -600,13 +677,15 @@ export class RepositorySync {
     if (repo.head === null || !this.stillReading(read) || revision !== this.listsRevision) return null;
     try {
       if (keepChoices) return this.listedAt(repo, revision);
-      const computed = await this.computeWorkingLists(repo.head, await this.workingTree(), repo.remote);
+      const { tree, held } = await this.workingTree();
+      const computed = await this.computeWorkingLists(repo.head, tree, repo.remote);
       // No awaited work follows this check: plan and lists publish
       // together. A later completed idle read wins without ordinary
       // polling cancelling any read merely by starting.
       if (!this.stillReading(read) || revision !== this.listsRevision) return null;
       this.plan = computed.plan;
       this.lists = computed.lists;
+      this.tooLarge = held;
       this.listsRevision += 1;
       return this.listedAt(repo, this.listsRevision);
     } catch (error) {
@@ -707,18 +786,76 @@ export class RepositorySync {
       const base = await this.git.run(["merge-base", repo.head, repo.remote]);
       if (base.code === 0) held.push(readStorageTree(this.dir, base.stdout.toString("utf8").trim()));
     }
-    return unitsHeldByNone([readStorageTree(this.dir, await this.workingTree())], held).length;
+    const mine = await this.workingTree();
+    return new Set([...unitsHeldByNone([readStorageTree(this.dir, mine.tree)], held), ...mine.held.map(({ unit }) => unit)]).size;
   }
 
   // -- the plan (space-33) ---------------------------------------------------
 
-  /** The working tree as a tree object, through a temporary index. */
-  private async workingTree(): Promise<string> {
+  /** The working tree as a tree object, through a temporary index, with
+   * the units held back from it. */
+  private async workingTree(): Promise<{ tree: string; held: HeldUnit[] }> {
     const index = join(tmpdir(), `spex-records-index-${randomUUID()}`);
+    const options = { env: { GIT_INDEX_FILE: index } };
     try {
-      await this.git.ok(["add", "-A", "--", "."], { env: { GIT_INDEX_FILE: index } });
-      return await this.git.ok(["write-tree"], { env: { GIT_INDEX_FILE: index } });
+      const held = await this.stage(options);
+      return { tree: await this.git.ok(["write-tree"], options), held };
     } finally { rmSync(index, { force: true }); }
+  }
+
+  /** Stage the working tree, each unit in which a file grew past the
+   * limit staged as `HEAD` has it: whole or not at all, and one synced
+   * before never reading as deleted. */
+  private async stage(options: GitRunOptions = {}): Promise<HeldUnit[]> {
+    const { held, large, paths } = await this.changes();
+    const literal = (magic: string, files: string[]): string[] => files.map((file) => `:(${magic})${file}`);
+    const listed = (specs: string[]): GitRunOptions => ({ ...options, input: specs.join("\0") });
+    // Git never reads the large files themselves: they may be larger than
+    // the disk has room for twice.
+    await this.git.ok(["add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"], listed([".", ...literal("exclude,literal", large)]));
+    if (paths.length > 0) await this.git.ok(["reset", "-q", "--pathspec-from-file=-", "--pathspec-file-nul"], listed(literal("literal", paths)));
+    return held;
+  }
+
+  /** What the working tree changed since `HEAD`: the units to hold back,
+   * the largest first, their large files and every path of theirs, and
+   * whether anything else changed. */
+  private async changes(): Promise<{ held: HeldUnit[]; large: string[]; paths: string[]; others: boolean }> {
+    const status = await this.git.run(["--no-optional-locks", "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames"]);
+    if (status.code !== 0) throw new Error(failureSummary(status.stderr));
+    const changed = status.stdout.toString("utf8").split("\0").filter(Boolean).map((line) => line.slice(3));
+    const sizes = new Map<string, number>();
+    for (const file of changed) {
+      const size = statSync(join(this.dir, file), { throwIfNoEntry: false })?.size ?? 0;
+      if (size > FILE_LIMIT_BYTES) sizes.set(file, size);
+    }
+    if (sizes.size > 0) {
+      // Git LFS commits a pointer in such a file's place.
+      const filters = (await this.git.ok(["check-attr", "-z", "--stdin", "filter"], { input: [...sizes.keys()].join("\0") })).split("\0");
+      for (let at = 0; at + 2 < filters.length; at += 3) if (filters[at + 2] === "lfs") sizes.delete(filters[at]!);
+    }
+    if (sizes.size === 0) return { held: [], large: [], paths: [], others: changed.length > 0 };
+    const files = new Set([...readStorageTree(this.dir, "HEAD").keys(), ...changed]);
+    const packages = specPackageFolders(files);
+    const held = new Map<string, HeldUnit>();
+    for (const [file, size] of sizes) {
+      const unit = storageUnitName(file, packages);
+      if (size > (held.get(unit)?.size ?? 0)) held.set(unit, { unit, label: this.unitLabel(unit), size });
+    }
+    const within = (file: string): boolean => held.has(storageUnitName(file, packages));
+    return { held: [...held.values()].sort((a, b) => b.size - a.size), large: [...sizes.keys()], paths: [...files].filter(within), others: !changed.every(within) };
+  }
+
+  /** What a unit is called, read from the working tree. */
+  private unitLabel(unit: string): string {
+    const id = unit.slice(unit.indexOf("/") + 1);
+    const file = (): Buffer | undefined => { try { return readFileSync(join(this.dir, `${unit}.json`)); } catch { return undefined; } };
+    switch (recordsUnitKind(unit)) {
+      case "session": return this.host.store.describeSession(id)?.title ?? id.slice(0, 8);
+      case "intent": return intentFileTitle(file()) ?? id.slice(0, 8);
+      case "authoring": return authoringTitle(file()) ?? id;
+      default: return unit;
+    }
   }
 
   /** The plan of the working tree `mine` against the branch as last
@@ -776,14 +913,22 @@ export class RepositorySync {
 
   /** Run the clone's one operation (space-31), after a fetch running
    * outside it. */
-  private runOperation(op: RecordsOp, body: () => Promise<void>): void {
+  private runOperation(op: RecordsOp, body: () => Promise<void>, quiet = false): void {
+    const before = this.phase;
     this.boundary += 1;
+    this.op = op;
+    this.quiet = quiet;
+    this.yielding = false;
     this.current = (async () => {
       await this.fetching;
       this.ended = undefined;
       try { await body(); }
       catch (error) {
-        this.ended = undefined;
+        // A quiet sync that gave way leaves the row as it found it: what
+        // it saved or fetched stands, and the next one goes on from there.
+        // A turn that began meanwhile explains any failure it met.
+        this.ended = quiet && (this.yielding || error instanceof QuietYield || this.host.turnRunning(this.key)) ? before : undefined;
+        if (this.ended) return;
         const step = this.phase.phase === "running" ? this.phase.step : "save";
         const failure: GitFailure = error instanceof RecordsStopped
           ? error.failure
@@ -800,6 +945,7 @@ export class RepositorySync {
         } catch (error) { console.error(`spex: records listing failed: ${error instanceof Error ? error.message : String(error)}`); }
         if (ended) this.phase = ended;
         this.current = undefined;
+        this.quiet = false;
         try { await this.broadcast(!ended && this.phase.phase !== "choices"); }
         catch (error) { console.error(`spex: records state failed: ${error instanceof Error ? error.message : String(error)}`); }
       }
@@ -809,15 +955,117 @@ export class RepositorySync {
   /** Enter a step. Check enters with no Stop, offered once its Git child
    * runs (space-16). */
   private async enter(step: SyncStep, cancelable: boolean): Promise<void> {
-    this.phase = { phase: "running", op: "sync", step, since: Date.now(), cancelable, quiet: false };
+    this.phase = { phase: "running", op: this.op, step, since: Date.now(), cancelable, quiet: this.quiet };
     await this.broadcast(false);
-    await this.host.beforeStep?.({ op: "sync", step, repository: this.key });
+    await this.host.beforeStep?.({ op: this.op, step, repository: this.key });
+    // What an Apply wrote is always read again; a push writes nothing here.
+    if (step !== "refresh") this.giveWay(step !== "push");
   }
 
-  /** A sync the reader asked for (space-12): one asked while a sync runs
-   * joins it. Nothing beneath the clone is refused meanwhile (space-21). */
+  /** A quiet sync ends here where it was asked to, or where a turn began
+   * and this step would read or write beneath it. */
+  private giveWay(records: boolean): void {
+    if (this.quiet && (this.yielding || (records && this.host.turnRunning(this.key)))) throw new QuietYield();
+  }
+
+  /** Wait out a quiet sync, asked to give way; true where an operation
+   * the reader began runs instead. */
+  private async taken(): Promise<boolean> {
+    while (this.current) {
+      if (!this.quiet) return true;
+      this.cancel();
+      await this.current;
+    }
+    return false;
+  }
+
+  /** The core's own sync of this clone (DR-273), `tip` being its branch as
+   * just listed: only where one side holds something the other lacks, and
+   * never beneath a turn, over a question the reader has not answered, or
+   * for a clone a terminal left unready. It applies no deletion. Ends with
+   * the sync. */
+  async syncQuietly(url: string, tip: string | null): Promise<void> {
+    const waits = (): boolean => this.current !== undefined || this.host.turnRunning(this.key)
+      || this.phase.phase === "choices" || this.phase.phase === "unrelated";
+    if (this.branch() === null || waits()) return;
+    const repo = await this.readRepository();
+    if (!repo.root || repo.head === null || repo.checkedOut !== SPEX_BRANCH || repo.mergePending || waits()) return;
+    if (tip === null && repo.remote !== null) return this.noteTip(url, null);
+    if (this.phase.phase === "removed") this.phase = { phase: "idle" };
+    this.learnt(tip === null);
+    if (tip === repo.remote && repo.head === repo.remote && !(await this.changes()).others) return;
+    if (waits() || this.blocking(false)) return;
+    this.runOperation("sync", () => this.syncNow({ choices: {}, join: false, pushAgain: false, quiet: { tip } }), true);
+    await this.current;
+  }
+
+  /** Show an act refused before it began, where no reply can say so. */
+  refused(error: CoreError): void {
+    if (this.current) return;
+    this.phase = { phase: "stopped", op: "sync", step: "save", cause: "validation", message: error.message, guidance: retryGuidance(), retry: true };
+  }
+
+  /** A clone just opened from its branch, holding `received` units. */
+  opened(received: number): void {
+    const at = Date.now();
+    this.host.store.setPref(this.lastSyncKey(), { at, sent: 0, received });
+    this.learnt(false);
+    this.phase = { phase: "done", at, sent: 0, received, pushed: false };
+  }
+
+  /** Pair the project with its code in `folder` (DR-273): a Git folder
+   * there already, else the code cloned from where the records name it. */
+  async openCode(folder: string): Promise<void> {
+    if (await this.taken()) return;
+    this.runOperation("open", async () => {
+      const received = this.lastSync()?.received ?? 0;
+      await this.enter("code", false);
+      if (!(await this.host.isWorkTreeRoot(folder))) await this.cloneCode(folder);
+      this.host.store.rebindProject({ id: this.key, path: folder });
+      this.host.environmentPaired(this.key);
+      this.host.repositoriesChanged();
+      await this.host.rescanSessions(this.key);
+      this.host.ledgerChanged([this.key]);
+      this.ended = { phase: "done", at: Date.now(), sent: 0, received, pushed: false };
+    });
+  }
+
+  /** Clone the project's code beside `folder`, then name it so: a clone
+   * cut short leaves nothing under the name the reader chose. */
+  private async cloneCode(folder: string): Promise<void> {
+    const guidance = i18n._({
+      id: "The records are here — Choose folder… for the code",
+      comment: "Guidance after opening a project brought its records but not its code; Choose folder… is the row's control that pairs the records with a folder holding the code",
+    });
+    const stop = (failure: Pick<GitFailure, "cause" | "message" | "command">): RecordsStopped => new RecordsStopped("code", { ...failure, guidance, retry: false });
+    // Records can still name another computer's SSH address of public code.
+    const named = this.project()?.remote;
+    if (!named) {
+      throw stop({ cause: "gone", message: i18n._({
+        id: "The records name no address for the code",
+        comment: "Opening a project stopped: its code was on another computer alone, with no Git remote to clone it from",
+      }) });
+    }
+    const remote = canonicalCodeRemote(named);
+    const checked = validateRemoteUrl(remote);
+    if (!checked.ok) throw stop({ cause: "validation", message: checked.reason });
+    const partial = join(dirname(folder), `.${basename(folder)}.spex-open`);
+    mkdirSync(dirname(folder), { recursive: true });
+    discardTree(partial, "an interrupted clone of the code");
+    try {
+      const run = await this.git.run(["clone", "-q", "--", remote, partial], { transport: true });
+      if (run.code !== 0) throw stop(classifyTransportFailure(run, remote, gitCommand(["clone", remote, folder])));
+      // An empty folder gives its name up; any other refuses here.
+      if (existsSync(folder)) rmdirSync(folder);
+      renameSync(partial, folder);
+    } finally { discardTree(partial, "an interrupted clone of the code"); }
+  }
+
+  /** A sync the reader asked for (space-12): one asked while another of
+   * theirs runs joins it, and a quiet one gives way to it. Nothing beneath
+   * the clone is refused meanwhile (space-21). */
   async sync(input: { branch?: { name: string; existing: boolean }; choices?: Record<string, RecordsChoice>; join?: boolean; pushAgain?: boolean }): Promise<{ accepted: true }> {
-    if (this.current) return { accepted: true };
+    if (await this.taken()) return { accepted: true };
     if (this.owner.url() === null) throw new CoreError("invalid_request", connectFirst());
     const repo = await this.requireReady();
     const first = await this.firstBranch(repo.branch, input.branch);
@@ -825,11 +1073,21 @@ export class RepositorySync {
     // finding an earlier repair left never refuses this admission.
     const blocking = this.blocking(false);
     if (blocking) throw new CoreError("invalid_request", `${blocking.file}: ${blocking.reason}`);
-    const choices = this.chosen(input.choices ?? {});
     // A sync begun while this one was admitted is the one it joins.
-    if (this.current) return { accepted: true };
+    if (await this.taken()) return { accepted: true };
+    const choices = this.chosen(input.choices ?? {});
     this.runOperation("sync", () => this.syncNow({ choices, join: input.join === true, pushAgain: input.pushAgain === true, ...(first ? { first } : {}) }));
     return { accepted: true };
+  }
+
+  /** Refuse a name no project's branch has. */
+  async requireBranch(name: string): Promise<void> {
+    if (name.startsWith(PROJECT_BRANCHES) && await this.git.succeeds(["check-ref-format", "--branch", name])) return;
+    throw new CoreError("invalid_request", i18n._({
+      id: "{branch} is not a branch name Spex can use — type another",
+      values: { branch: name },
+      comment: "Refusal: the name typed for a project's branch in the records repository is no valid Git branch name, or does not begin with project/; {branch} is what was typed",
+    }));
   }
 
   /** The branch a project's first sync names, checked before anything
@@ -853,13 +1111,7 @@ export class RepositorySync {
         comment: "Refusal: a sync was asked of a project that syncs with no branch of the records repository yet; {name} is the project",
       }));
     }
-    if (!named.name.startsWith(PROJECT_BRANCHES) || !(await this.git.succeeds(["check-ref-format", "--branch", named.name]))) {
-      refuse(i18n._({
-        id: "{branch} is not a branch name Spex can use — type another",
-        values: { branch: named.name },
-        comment: "Refusal: the name typed for a project's branch in the records repository is no valid Git branch name, or does not begin with project/; {branch} is what was typed",
-      }));
-    }
+    await this.requireBranch(named.name);
     const other = this.owner.syncedBy(named.name, this.key);
     if (other !== undefined) {
       refuse(i18n._({
@@ -913,14 +1165,16 @@ export class RepositorySync {
     return [...this.owner.storageDiagnostics().filter((d) => mine(d.file)), ...own].find((d) => d.blocking);
   }
 
-  /** Stop (space-16): end the step's Git child. */
+  /** Stop (space-16): end the step's Git child, and a quiet sync at its
+   * next step. */
   cancel(): boolean {
-    return this.git.cancel();
+    this.yielding = this.quiet;
+    return this.git.cancel() || this.yielding;
   }
 
   /** Cancel a transport and wait for the operation to settle. */
   async stop(): Promise<void> {
-    this.git.cancel();
+    this.cancel();
     await this.fetching;
     await this.current;
   }
@@ -973,7 +1227,7 @@ export class RepositorySync {
           }
           url = at;
           branch = named;
-          const found = await this.check(url, branch, input);
+          const found = await this.check(url, branch, input, rechecks === 0 ? input.quiet : undefined);
           if (found === "removed") { this.ended = { phase: "removed" }; return; }
           if (found === "empty") {
             sent = planStorageUnits({ ours: readStorageTree(this.dir, "HEAD"), theirs: new Map(), base: new Map() }).length;
@@ -985,6 +1239,7 @@ export class RepositorySync {
           await this.enter("compare", false);
           const result = await this.compare(input.choices, input.join);
           if (result.outcome === "unrelated") { this.ended = { phase: "unrelated" }; return; }
+          if (result.outcome === "deletions") { this.ended = { phase: "deletions" }; return; }
           if (result.outcome === "choices") { this.ended = { phase: "choices", savedCommit }; return; }
           if (result.outcome === "nothing") { sent = result.counts.sent; next = "push"; break; }
           pending = result.pending;
@@ -1060,7 +1315,7 @@ export class RepositorySync {
       comment: "Guidance where the sync rules file could not be refreshed",
     })); }
     await this.refreshCodeRemote();
-    await this.git.ok(["add", "-A", "--", "."]);
+    this.tooLarge = await this.stage();
     // A session in an earlier storage format leaves Git, its files where
     // they are: ignored as if absent (storage-17, DR-254).
     // Its paths go through stdin: a long history outgrows a command line.
@@ -1100,6 +1355,7 @@ export class RepositorySync {
       }));
     }
     await this.host.beforeStep?.({ op: "sync", step: "save", repository: this.key, at: "commit" });
+    this.giveWay(true);
     if (tree === await this.git.ok(["rev-parse", `${head}^{tree}`])) return null;
     const packages = specPackageFolders(readStorageTree(this.dir, tree).keys());
     const units = [...new Set(staged.map((file) => storageUnitName(file, packages)))].sort();
@@ -1133,11 +1389,8 @@ export class RepositorySync {
    * repository holds no such branch and this clone never synced with it,
    * or the reader asked to push it again; `removed` where this clone had
    * synced with it. A project's first sync settles its branch here. */
-  private async check(url: string, branch: string, input: SyncInput): Promise<"empty" | "held" | "removed"> {
-    const ref = `refs/heads/${branch}`;
-    const heads = await this.git.run(["ls-remote", "--heads", url, ref], { transport: true });
-    if (heads.code !== 0) throw new RecordsStopped("check", classifyTransportFailure(heads, url, gitCommand(["ls-remote", url])));
-    const tip = heads.stdout.toString("utf8").split(/\r?\n/).find((line) => line.endsWith(`\t${ref}`))?.split("\t")[0] ?? null;
+  private async check(url: string, branch: string, input: SyncInput, listed: SyncInput["quiet"]): Promise<"empty" | "held" | "removed"> {
+    const tip = listed ? listed.tip : await this.tipOf(url, branch);
     const held = tip !== null;
     this.owner.branchSeen(branch, tip);
     if (input.first) this.nameBranch(input.first, held);
@@ -1148,9 +1401,18 @@ export class RepositorySync {
       if (synced) await this.git.ok(["update-ref", "-d", RECORDS_REF]);
       return "empty";
     }
-    await this.fetch(url, branch);
+    // A fetch cut short may have moved the ref and left large files behind.
+    if (await this.commitOf(RECORDS_REF) !== tip || storageTreeUsesLfs(this.dir, RECORDS_REF)) await this.fetch(url, branch);
     this.learnt(false);
     return "held";
+  }
+
+  /** The branch's tip at the records repository; null where it has none. */
+  private async tipOf(url: string, branch: string): Promise<string | null> {
+    const ref = `refs/heads/${branch}`;
+    const heads = await this.git.run(["ls-remote", "--heads", url, ref], { transport: true });
+    if (heads.code !== 0) throw new RecordsStopped("check", classifyTransportFailure(heads, url, gitCommand(["ls-remote", url])));
+    return heads.stdout.toString("utf8").split(/\r?\n/).find((line) => line.endsWith(`\t${ref}`))?.split("\t")[0] ?? null;
   }
 
   /** Record the branch a first sync named, once the records repository
@@ -1184,23 +1446,12 @@ export class RepositorySync {
     this.boundary += 1;
   }
 
-  /** The arguments giving the records repository its name for one command:
-   * Git LFS finds its server by a remote's name. The global clone holds
-   * that remote, where a second address would have Git push twice. */
-  private named(url: string): string[] { return this.own ? [] : ["-c", `remote.records.url=${url}`]; }
+  /** The global clone holds the remote itself, where a second address
+   * would have Git push twice. */
+  private named(url: string): string[] { return this.own ? [] : namedRemote(url); }
 
-  /** Fetch the branch into this clone's one ref of it, with the large
-   * files it names. */
-  private async fetch(url: string, branch: string): Promise<void> {
-    const refspec = `+refs/heads/${branch}:${RECORDS_REF}`;
-    const fetched = await this.git.run(["fetch", "-q", "--no-tags", "--no-write-fetch-head", url, refspec], { transport: true });
-    if (fetched.code !== 0) throw new RecordsStopped("check", classifyTransportFailure(fetched, url, gitCommand(["-C", this.dir, "fetch", url, refspec])));
-    if (!storageTreeUsesLfs(this.dir, RECORDS_REF)) return;
-    const lfs = await this.git.run([
-      ...this.named(url), "-c", "lfs.fetchrecentalways=false",
-      "lfs", "fetch", "--include=", "--exclude=", "records", RECORDS_REF,
-    ], { transport: true });
-    if (lfs.code !== 0) throw new RecordsStopped("check", classifyTransportFailure(lfs, url));
+  private fetch(url: string, branch: string): Promise<void> {
+    return fetchBranch(this.git, this.dir, url, branch, this.named(url), ["-C", this.dir, "fetch", url, branchRefspec(branch)]);
   }
 
   /** Step 3 — Compare: the plan of HEAD against the branch as fetched,
@@ -1233,6 +1484,25 @@ export class RepositorySync {
     const mismatch = conflicts.some((c) => choices[c.name] === undefined)
       || Object.keys(choices).some((name) => { const unit = units.find((u) => u.name === name); return !unit || (unit.choice !== "conflict" && unit.choice !== choices[name]); });
     if (mismatch) return { outcome: "choices" };
+    const gone = (unit: StorageMergeUnit): boolean => !unit.paths.some((path) => trees.theirs.has(path));
+    if (this.quiet && incoming.some(gone)) return { outcome: "deletions" };
+    // Its local change stands in no commit, so neither side may win.
+    const held = this.tooLarge.find(({ unit }) => units.some((u) => u.name === unit && u.changed.theirs));
+    if (held) {
+      throw new RecordsStopped("compare", {
+        cause: "size_limit",
+        message: i18n._({
+          id: "“{label}” is too large to sync, and it changed at the records repository too",
+          values: { label: held.label },
+          comment: "A stopped sync's message: a file over the size limit keeps this change on this computer, while another computer's change of the same record arrived; {label} names the record",
+        }),
+        guidance: i18n._({
+          id: "Make its large file smaller or remove it, then Retry.",
+          comment: "Guidance under a sync stopped because a record changed on both sides and is too large to send",
+        }),
+        retry: true,
+      });
+    }
     const resolved = resolveStorageChoices(units, Object.fromEntries(conflicts.map((c) => [c.name, choices[c.name]])));
     const counts = {
       sent: local.length + conflicts.filter((c) => resolved.get(c.name) === "ours").length,
@@ -1309,6 +1579,7 @@ export class RepositorySync {
         {
           ...this.writeOptions(),
           beforeWrite: () => {
+            this.giveWay(true);
             const record: ApplyMarker = { v: 1, ours: pending.head, theirs: pending.remote, base: pending.base, choices: Object.fromEntries(pending.resolved), at: Date.now() };
             writeApplicationFile(marker, record);
           },
@@ -1431,7 +1702,7 @@ export class RepositorySync {
   private async repairIfMarked(): Promise<void> {
     if (!existsSync(this.markerPath())) { this.repairFailure = undefined; return; }
     // The repair finishes an Apply, and reads as that step.
-    this.phase = { phase: "running", op: "sync", step: "apply", since: Date.now(), cancelable: false, quiet: false };
+    this.phase = { phase: "running", op: this.op, step: "apply", since: Date.now(), cancelable: false, quiet: this.quiet };
     await this.broadcast(false);
     let written: string[];
     try { written = await this.repair(); }

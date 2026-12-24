@@ -8,7 +8,9 @@
 // the computer's own Git access (DR-273).
 
 import { spawn, spawnSync } from "node:child_process";
-import { hostname } from "node:os";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { devNull, hostname, tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { i18n } from "./i18n.js";
 import { signalProcessGroup } from "./process-tree.js";
 import type { SyncCause } from "./protocol.js";
@@ -64,6 +66,13 @@ export interface GitFailure {
 
 export const DEFAULT_TRANSPORT_TIMEOUT_MS = 120_000;
 const KILL_GRACE_MS = 5_000;
+
+/** What Git printed, with every credential in an address removed: the
+ * reader's own Git settings may rewrite an address to one carrying a
+ * password, and Git then prints that one. */
+const withoutCredentials = (text: string): string => text
+  .replace(/(https?:\/\/)[^\s/'"]*@/gi, "$1")
+  .replace(/([a-z][a-z0-9+.-]*:\/\/[^\s/:@'"]*):[^\s/'"]*@/gi, "$1@");
 
 /** Keep the cause before the final advice, also when another Git
  * wrapper summarizes this message again (space-15). */
@@ -216,6 +225,78 @@ export function validateRemoteUrl(url: string): { ok: true } | { ok: false; reas
     }) };
   }
   return { ok: true };
+}
+
+/** The parts of a network address: its host without the prefix that
+ * serves SSH over the HTTPS port, and its path; null for a local one. */
+function networkAddress(url: string): { scheme: "https" | "ssh"; authority: string; host: string; path: string } | null {
+  // A one-letter host is a Windows drive.
+  const scp = /^(?:[^@/:\s]+@)?([^/:\s]{2,}):(?!\/\/)(.+)$/.exec(url);
+  const parts = scp ? null : /^(https?|ssh|git):\/\/(?:[^/@]*@)?([^/]+)\/(.+)$/i.exec(url);
+  if (!scp && !parts) return null;
+  const authority = (scp?.[1] ?? parts?.[2] ?? "").toLowerCase();
+  return {
+    scheme: parts && /^https?$/i.test(parts[1]) ? "https" : "ssh",
+    authority,
+    host: authority.replace(/:\d*$/, "").replace(/^(?:alt)?ssh\.(?=(?:github\.com|gitlab\.com|bitbucket\.org)$)/, ""),
+    path: (scp?.[2] ?? parts?.[3] ?? "").replace(/^\/+/, ""),
+  };
+}
+
+/** What two addresses of one repository share, whatever protocol,
+ * user or port each names; a local one is its folder. */
+export function repositoryIdentity(url: string): string {
+  const trimmed = (path: string): string => path.replace(/\/+$/, "").replace(/\.git$/i, "").replace(/\/+$/, "");
+  const network = networkAddress(url);
+  if (network) return `${network.host}/${trimmed(network.path).toLowerCase()}`;
+  const local = url.replace(/^file:\/\/(?:localhost(?=\/))?/i, "");
+  try { return trimmed(realpathSync.native(local)); } catch { return trimmed(local); }
+}
+
+/** The HTTPS address a repository's host answers strangers at, an SSH
+ * address read as its web form; null for a local repository. */
+export function publicAddress(url: string): string | null {
+  const network = networkAddress(url);
+  if (!network) return null;
+  return `https://${network.scheme === "https" ? network.authority : network.host}/${network.path}`;
+}
+
+/** How long an anonymous read may take before it proves nothing. */
+const ANONYMOUS_LIMIT_MS = 10_000;
+
+/** Whether a stranger can list the repository at `address`: one read
+ * with nothing of the reader's in it — no Git settings, credential
+ * helper, prompt, password file, header or repository of theirs. Any
+ * failure, a slow answer among them, proves nothing and reads false. */
+export async function readsAnonymously(address: string, captured: NodeJS.ProcessEnv, signal: AbortSignal): Promise<boolean> {
+  let empty: string;
+  try { empty = mkdtempSync(join(tmpdir(), "spex-anonymous-")); } catch { return false; }
+  const kept = Object.fromEntries(Object.entries(captured).filter(([name]) => !/^(?:GIT_|SSH_ASKPASS|NETRC$)/i.test(name) || /^GIT_(?:SSL_CAINFO|SSL_CAPATH|EXEC_PATH)$/i.test(name)));
+  const git = new RecordsGit(empty, {
+    ...kept,
+    HOME: empty,
+    USERPROFILE: empty,
+    XDG_CONFIG_HOME: empty,
+    CURL_HOME: empty,
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_CONFIG_GLOBAL: devNull,
+    GIT_CEILING_DIRECTORIES: dirname(empty),
+    GIT_ASKPASS: "",
+  }, { transportTimeoutMs: ANONYMOUS_LIMIT_MS });
+  const cancel = (): void => { git.cancel(); };
+  signal.addEventListener("abort", cancel, { once: true });
+  try {
+    if (signal.aborted) return false;
+    const run = await git.run([
+      "-c", "credential.helper=", "-c", "core.askPass=", "-c", "http.extraHeader=", "-c", "http.emptyAuth=false",
+      "ls-remote", "--heads", address,
+    ], { transport: true });
+    return run.code === 0;
+  } catch { return false; }
+  finally {
+    signal.removeEventListener("abort", cancel);
+    try { rmSync(empty, { recursive: true, force: true }); } catch { /* the system clears its own temporary folder */ }
+  }
 }
 
 /** `value` as one word of a terminal command. */
@@ -415,9 +496,11 @@ function contentSizeFailure(stderr: string, host: string): GitFailure | null {
  */
 export class RecordsGit {
   private readonly transportTimeoutMs: number;
-  private transportChild?: { child: import("node:child_process").ChildProcess; kill: (why: "timeout" | "stopped") => void };
+  /** What ends each transport child in flight. */
+  private readonly transports = new Set<(why: "timeout" | "stopped") => void>();
 
   private readonly onTransport?: () => void;
+  private readonly ownerOnly: boolean;
 
   constructor(
     private readonly dir: string,
@@ -427,10 +510,13 @@ export class RecordsGit {
       /** Called as a transport child starts: from then on Stop can end it
        * (space-16). */
       onTransport?: () => void;
+      /** What the children write is this user's alone to read. */
+      ownerOnly?: boolean;
     } = {},
   ) {
     this.transportTimeoutMs = options.transportTimeoutMs ?? DEFAULT_TRANSPORT_TIMEOUT_MS;
     this.onTransport = options.onTransport;
+    this.ownerOnly = options.ownerOnly === true;
   }
 
   /** The environment every child runs with (space-32). */
@@ -450,20 +536,26 @@ export class RecordsGit {
   runSync(args: string[]): GitRun {
     const run = spawnSync("git", ["-C", this.dir, ...args], { env: this.environment(), stdio: ["ignore", "pipe", "pipe"] });
     if (run.error) throw run.error;
-    return { code: run.status, stdout: run.stdout, stderr: run.stderr.toString("utf8") };
+    return { code: run.status, stdout: run.stdout, stderr: withoutCredentials(run.stderr.toString("utf8")) };
   }
 
   /** Run one Git command; a non-zero exit is a result, not an exception. */
   run(args: string[], options: GitRunOptions = {}): Promise<GitRun> {
     return new Promise<GitRun>((resolveRun, rejectRun) => {
       const env = { ...this.environment(), ...(options.env ?? {}) };
-      const child = spawn("git", ["-C", this.dir, ...args], {
-        env,
-        stdio: [options.input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
-        // A transport child leads its own process group, so Stop and the
-        // limit end its ssh or helper grandchildren with it.
-        detached: options.transport === true,
-      });
+      // A child inherits the umask as it is spawned: the core's own is
+      // back before anything else runs.
+      const umask = this.ownerOnly ? process.umask(0o077) : undefined;
+      let child: ReturnType<typeof spawn>;
+      try {
+        child = spawn("git", ["-C", this.dir, ...args], {
+          env,
+          stdio: [options.input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
+          // A transport child leads its own process group, so Stop and the
+          // limit end its ssh or helper grandchildren with it.
+          detached: options.transport === true,
+        });
+      } finally { if (umask !== undefined) process.umask(umask); }
       const stdout: Buffer[] = [];
       const stderr: Buffer[] = [];
       let killed: "timeout" | "stopped" | undefined;
@@ -475,11 +567,11 @@ export class RecordsGit {
         if (settled) return;
         settled = true;
         if (limit) clearTimeout(limit);
-        if (this.transportChild?.child === child) this.transportChild = undefined;
+        this.transports.delete(kill);
         resolveRun({
           code: exit?.code ?? null,
           stdout: Buffer.concat(stdout),
-          stderr: Buffer.concat(stderr).toString("utf8"),
+          stderr: withoutCredentials(Buffer.concat(stderr).toString("utf8")),
           ...(killed ? { killed } : {}),
         });
       };
@@ -499,7 +591,7 @@ export class RecordsGit {
         if (exit) finish();
       };
       if (options.transport) {
-        this.transportChild = { child, kill };
+        this.transports.add(kill);
         limit = setTimeout(() => kill("timeout"), this.transportTimeoutMs);
         this.onTransport?.();
       }
@@ -510,7 +602,7 @@ export class RecordsGit {
         settled = true;
         if (limit) clearTimeout(limit);
         if (grace) clearTimeout(grace);
-        if (this.transportChild?.child === child) this.transportChild = undefined;
+        this.transports.delete(kill);
         rejectRun(error.code === "ENOENT" || error.code === "EACCES" ? new GitMissingError(error) : error);
       });
       child.on("exit", (code, signalName) => {
@@ -572,11 +664,11 @@ export class RecordsGit {
     return args;
   }
 
-  /** Stop the transport child in flight, if any (space-16). */
+  /** Stop every transport child in flight (space-16); false where none
+   * runs. */
   cancel(): boolean {
-    const running = this.transportChild;
-    if (!running) return false;
-    running.kill("stopped");
-    return true;
+    const running = [...this.transports];
+    for (const kill of running) kill("stopped");
+    return running.length > 0;
   }
 }

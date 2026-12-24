@@ -571,6 +571,9 @@ export class SessionManager {
     control?: TurnControlKind,
   ) => void = () => {};
 
+  /** A local turn ended and its runtime was released, however it ended. */
+  onTurnReleased: (projectId: string) => void = () => {};
+
   constructor(private readonly options: SessionManagerOptions) {
     this.store = options.store;
     this.loadModule = options.loadModule ?? ((specifier) => import(specifier));
@@ -601,6 +604,14 @@ export class SessionManager {
     return lanes;
   }
   getLive(sessionId: string): LiveSession | undefined { return this.live.get(sessionId); }
+  /** Whether a session of the project is opening, held or being released
+   * here, or held by another program on this computer. */
+  projectHeld(projectId: string): boolean {
+    return this.opening.has(projectId) || [...this.recovering.values()].includes(projectId)
+      || [...this.live.values()].some(({info}) => info.projectId === projectId)
+      || [...this.settling.values()].some((entry) => entry.projectId === projectId)
+      || this.store.listSessions().some((session) => session.projectId === projectId && session.externalWriter === "active");
+  }
   activeRecovery(sessionId: string) {
     const control = this.activeControls.get(sessionId);
     return control?.kind === "recovery" && control.runId
@@ -1444,6 +1455,7 @@ export class SessionManager {
           this.settling.delete(entry.info.id);
           this.intentionalStops.delete(entry.info.id);
           if (recovery && !this.abandoned) this.onLedgerChange(entry.info.projectId, "settled");
+          if (!this.abandoned) this.onTurnReleased(entry.info.projectId);
         }
         // A restore only reports: what runs next is the Boss's choice,
         // so it hands no queued intent on (core-service-82, DR-088).

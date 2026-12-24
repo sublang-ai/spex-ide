@@ -7,13 +7,15 @@
 // `records`; a project clone names only its branch. The computer's own
 // Git access reaches it, and nothing here stores a credential.
 
-import { resolve } from "node:path";
+import { existsSync, readdirSync, renameSync, statSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 
 import type { StorageDiagnostic } from "./app-storage.js";
 import { projectNameOf } from "./home.js";
 import { i18n } from "./i18n.js";
 import type { RecordsChoice, RecordsConnectReason, RecordsConnectResult, RecordsEntry, RecordsReadResult, RecordsState } from "./protocol.js";
-import { classifyTransportFailure, displayRemote, failureSummary, gitCommand, RecordsGit, remoteHost, validateRemoteUrl, type GitFailure } from "./records-git.js";
+import { classifyTransportFailure, displayRemote, failureSummary, gitCommand, publicAddress, readsAnonymously, RecordsGit, remoteHost, repositoryIdentity, validateRemoteUrl, type GitFailure } from "./records-git.js";
+import { discardStages, ProjectOpening } from "./records-open.js";
 import { connectFirst, PROJECT_BRANCHES, RepositorySync, type RecordsHost, type RecordsOwner } from "./records-sync.js";
 import { CoreError } from "./session.js";
 import { SPEX_BRANCH } from "./storage-git.js";
@@ -22,6 +24,10 @@ export type { RecordsHost, RecordsStepEvent } from "./records-sync.js";
 
 /** The global clone's remote holding the records repository's URL. */
 const REMOTE = "records";
+
+/** How long after a turn's end the quiet sync runs: a conversation's
+ * next turn often follows at once. */
+const QUIET_MS = 30_000;
 
 type Check = NonNullable<RecordsState["repository"]>["check"];
 
@@ -59,8 +65,17 @@ function transportRefusal(failure: GitFailure): CoreError {
   }));
 }
 
+/** The addresses a working folder's Git remotes name. */
+function remotesOf(folder: string, env: NodeJS.ProcessEnv): string[] {
+  if (!existsSync(folder)) return [];
+  const run = new RecordsGit(folder, env).runSync(["config", "--local", "--get-regexp", "^remote\\..*\\.url$"]);
+  return run.stdout.toString("utf8").split(/\r?\n/).map((line) => line.slice(line.indexOf(" ") + 1)).filter(Boolean);
+}
+
 export class RecordsManager implements RecordsOwner {
   private readonly machines = new Map<string, RepositorySync>();
+  /** Reads made as a stranger, in flight. */
+  private readonly strangers = new Set<AbortController>();
   /** Runs Git for the questions no one clone answers. */
   private readonly probe: RecordsGit;
   private publishing?: Promise<void>;
@@ -71,6 +86,16 @@ export class RecordsManager implements RecordsOwner {
   private check: Check = { phase: "idle" };
   private checkedAt: number | null = null;
   private refreshing?: Promise<void>;
+  /** Projects being opened, or stopped on the way, by branch. */
+  private readonly openings = new Map<string, ProjectOpening>();
+  private syncingAll?: Promise<void>;
+  /** The quiet sync's running round, whether another follows it, and the
+   * clones whose last turn ended too recently, each with its timer. */
+  private quieting?: Promise<void>;
+  private quietAgain = false;
+  private readonly settling = new Map<string, NodeJS.Timeout>();
+  /** Raised by whatever ends the rounds in progress. */
+  private round = 0;
   /** Set once the core stops: nothing is read or announced after. */
   private stopping = false;
 
@@ -112,7 +137,8 @@ export class RecordsManager implements RecordsOwner {
 
   syncedBy(branch: string, except: string): string | undefined {
     const other = this.all().find((machine) => machine.key !== except && !machine.own && machine.branch() === branch);
-    return other && projectNameOf(other.key);
+    const opening = this.openings.get(branch);
+    return other ? projectNameOf(other.key) : opening?.running() ? opening.name : undefined;
   }
 
   branchSeen(branch: string, tip: string | null): void {
@@ -134,15 +160,23 @@ export class RecordsManager implements RecordsOwner {
   }
 
   /** Name the reader's records repository (space-5): its address checked
-   * and the repository read, a confirmation asked where its branches are
-   * not Spex's or projects would be uploaded there, then the global
-   * records synced at once. A different address first takes what every
-   * clone held of the former one, so nothing of it is compared with the
-   * new one; both steps repeat safely. */
+   * and the repository read, one holding a project's code or open to
+   * strangers refused, a confirmation asked where its branches are not
+   * Spex's or projects would be uploaded there, then every clone with a
+   * branch synced at once, the global records first. A different address
+   * first takes what every clone held of the former one, so nothing of it
+   * is compared with the new one; both steps repeat safely. */
   async connect(url: string, confirmed: boolean): Promise<RecordsConnectResult> {
     requireRecordsUrl(url);
-    const read = await this.list(url);
+    this.refuseCodeRepository(url);
+    const [read, open] = await this.readAsBoth(url);
     if ("failure" in read) throw transportRefusal(read.failure);
+    if (open) {
+      throw new CoreError("invalid_request", i18n._({
+        id: "Anyone can read this repository — make it private, then Connect",
+        comment: "Refusal of a records repository that is public: conversations would be open to all; Connect is the button that repeats the act",
+      }));
+    }
     const branches = [...read.branches.keys()];
     const changes = this.url() !== url;
     const projects = changes ? this.all().filter((machine) => !machine.own && machine.branch() !== null).length : 0;
@@ -157,9 +191,39 @@ export class RecordsManager implements RecordsOwner {
       this.setUrl(url);
     }
     this.learnt(read.branches);
-    await this.publish();
-    await this.global().sync({});
+    this.syncAll();
     return { status: "connected" };
+  }
+
+  /** Records and a project's code never share a repository: compared
+   * however each address spells it. */
+  private refuseCodeRepository(url: string): void {
+    const asked = repositoryIdentity(url);
+    for (const machine of this.all().filter((entry) => !entry.own)) {
+      const key = machine.key;
+      const folder = this.host.store.home.folderOf(key)?.path;
+      const addresses = [machine.project()?.remote, folder, ...(folder ? remotesOf(folder, this.host.env) : [])];
+      if (!addresses.some((address) => address && repositoryIdentity(address) === asked)) continue;
+      throw new CoreError("invalid_request", i18n._({
+        id: "This repository holds the code of {name} — create one for your records alone",
+        values: { name: projectNameOf(key) },
+        comment: "Refusal of a records repository that is a project's code repository; {name} is the project",
+      }));
+    }
+  }
+
+  /** Read a repository with this computer's access, and at the same time
+   * as a stranger would; a stranger's failed read is never told. */
+  private async readAsBoth(url: string): Promise<[Awaited<ReturnType<RecordsManager["list"]>>, boolean]> {
+    const address = (this.host.publicAddress ?? publicAddress)(url);
+    const stranger = new AbortController();
+    this.strangers.add(stranger);
+    try {
+      return await Promise.all([
+        this.list(url).then((read) => { if ("failure" in read) stranger.abort(); return read; }),
+        address === null ? false : readsAnonymously(address, this.host.env, stranger.signal),
+      ]);
+    } finally { this.strangers.delete(stranger); }
   }
 
   private setUrl(url: string): void {
@@ -181,13 +245,24 @@ export class RecordsManager implements RecordsOwner {
     return this.announced();
   }
 
-  /** Wait until no clone syncs and no refresh reads: transports in flight
-   * are stopped. The turn this returns in runs before another begins. */
+  /** Wait until no clone syncs or opens and no listing is read:
+   * transports in flight are stopped. The turn this returns in runs before
+   * another begins. */
   private async quiesce(): Promise<void> {
-    while (this.refreshing || [...this.machines.values()].some((machine) => machine.running())) {
+    const busy = (): boolean => [this.refreshing, this.syncingAll, this.quieting].some(Boolean)
+      || [...this.machines.values(), ...this.openings.values()].some((work) => work.running());
+    do {
+      this.round += 1;
+      this.quietAgain = false;
       this.probe.cancel();
-      await Promise.all([this.refreshing, ...[...this.machines.values()].map((machine) => machine.stop())]);
-    }
+      for (const opening of this.openings.values()) opening.cancel();
+      await Promise.all([
+        this.refreshing, this.syncingAll, this.quieting,
+        ...[...this.openings.values()].map((opening) => opening.done),
+        ...[...this.machines.values()].map((machine) => machine.stop()),
+      ]);
+    } while (busy());
+    this.openings.clear();
   }
 
   private learnt(branches: ReadonlyMap<string, string>): void {
@@ -202,6 +277,7 @@ export class RecordsManager implements RecordsOwner {
   refresh(): { accepted: true } {
     const url = this.url();
     if (url === null) throw new CoreError("invalid_request", connectFirst());
+    for (const [branch, opening] of this.openings) if (!opening.running()) this.openings.delete(branch);
     this.refreshing ??= this.readRemote(url)
       .catch((error: unknown) => { console.error(`spex: refresh failed: ${error instanceof Error ? error.message : String(error)}`); })
       .finally(() => { this.refreshing = undefined; });
@@ -235,7 +311,7 @@ export class RecordsManager implements RecordsOwner {
   /** Projects the records repository holds and no clone here syncs with. */
   private elsewhere(): RecordsState["elsewhere"] {
     if (!this.branches) return [];
-    const here = new Set(this.all().map((machine) => machine.branch()));
+    const here = new Set([...this.all().map((machine) => machine.branch()), ...this.openings.keys()]);
     return [...this.branches.keys()]
       .filter((branch) => branch.startsWith(PROJECT_BRANCHES) && !here.has(branch))
       .map((branch) => ({ branch, name: branch.slice(PROJECT_BRANCHES.length) }));
@@ -327,6 +403,9 @@ export class RecordsManager implements RecordsOwner {
       const row = await machine.state(recompute, git);
       if (store.repository(machine.key)) repositories.push(row);
     }
+    // One opened while the rows were read has its own now.
+    if (store.listRepositories().some(({ key }) => !repositories.some((row) => row.key === key))) return this.assemble(recompute);
+    for (const opening of this.openings.values()) repositories.push(opening.row());
     for (const key of [...this.machines.keys()]) if (!store.repository(key)) this.machines.delete(key);
     const checkedDiagnostics = await this.host.checkRepairs(this.diagnostics());
     // A later dismissal, Show again or source-file change must not be
@@ -370,6 +449,163 @@ export class RecordsManager implements RecordsOwner {
     return this.machine(key).sync(input);
   }
 
+  /** Sync the global records, then every project with a branch, one after
+   * another; one that stops or asks leaves the rest to go on. One asked
+   * while another runs joins it. */
+  syncAll(): { accepted: true } {
+    if (this.url() === null) throw new CoreError("invalid_request", connectFirst());
+    this.syncingAll ??= this.syncEach()
+      .catch((error: unknown) => { console.error(`spex: sync failed: ${error instanceof Error ? error.message : String(error)}`); })
+      .finally(() => { this.syncingAll = undefined; });
+    return { accepted: true };
+  }
+
+  private async syncEach(): Promise<void> {
+    const round = this.round;
+    await this.publish();
+    for (const machine of this.all()) {
+      if (this.stopping || round !== this.round) return;
+      if (machine.branch() === null) continue;
+      try {
+        await machine.sync({});
+        await machine.finished();
+        // No other clone reaches what the global records did not, and an
+        // empty repository's first branch is theirs to make.
+        if (machine.own && machine.unreached()) return;
+      } catch (error) {
+        if (!(error instanceof CoreError)) throw error;
+        machine.refused(error);
+        await this.publish();
+      }
+    }
+  }
+
+  // -- the quiet sync (DR-273) -----------------------------------------------
+
+  /** Begin a round: once as the core starts, and after turns. Nothing
+   * waits for it; one asked while another runs follows it, once. */
+  syncQuietly(): void {
+    if (this.stopping || this.host.quietMs === null) return;
+    if (this.quieting) { this.quietAgain = true; return; }
+    this.quieting = (async () => {
+      do {
+        this.quietAgain = false;
+        await this.quietRound();
+      } while (this.quietAgain);
+    })()
+      .catch((error: unknown) => { console.error(`spex: quiet sync failed: ${error instanceof Error ? error.message : String(error)}`); })
+      .finally(() => { this.quieting = undefined; });
+  }
+
+  /** A turn in the clone ended: a round follows once none has for a
+   * while. */
+  turnEnded(key: string): void {
+    if (this.stopping || this.host.quietMs === null) return;
+    clearTimeout(this.settling.get(key));
+    this.settling.set(key, setTimeout(() => {
+      this.settling.delete(key);
+      this.syncQuietly();
+    }, this.host.quietMs ?? QUIET_MS).unref());
+  }
+
+  /** One listing, then each clone that has something to send or receive.
+   * A failure shows on its row, or on the records repository's own line
+   * where the listing failed, and waits for the next round. */
+  private async quietRound(): Promise<void> {
+    const url = this.url();
+    if (url === null) return;
+    const round = this.round;
+    const ended = (): boolean => this.stopping || round !== this.round;
+    const read = await this.list(url);
+    if (ended()) return;
+    if ("failure" in read) this.check = { phase: "failed", message: read.failure.message, ...(read.failure.command !== undefined ? { command: read.failure.command } : {}) };
+    else {
+      this.learnt(read.branches);
+      for (const machine of this.all()) {
+        const branch = machine.branch();
+        if (branch === null || this.settling.has(machine.key)) continue;
+        try { await machine.syncQuietly(url, this.branches?.get(branch) ?? null); }
+        catch (error) { console.error(`spex: quiet sync of ${machine.key} failed: ${error instanceof Error ? error.message : String(error)}`); }
+        if (ended()) return;
+      }
+    }
+    await this.publish();
+  }
+
+  // -- opening a project held elsewhere (DR-273) -----------------------------
+
+  /** Open a project the records repository holds: its records come under
+   * `workspace/`, then its code in `folder` where one is named. Asked
+   * again after a stop or a crash, it goes on with what is missing. */
+  async open(branch: string, folder?: string): Promise<{ accepted: true }> {
+    const url = this.url();
+    if (url === null) throw new CoreError("invalid_request", connectFirst());
+    await this.global().requireBranch(branch);
+    if (folder !== undefined) await this.requireFolder(folder, branch);
+    if (this.openings.get(branch)?.running()) return { accepted: true };
+    const standing = this.all().find((machine) => machine.branch() === branch);
+    if (standing) {
+      if (folder === undefined || this.host.store.home.folderOf(standing.key)) {
+        throw new CoreError("invalid_request", i18n._({
+          id: "{name} is on this computer already",
+          values: { name: projectNameOf(standing.key) },
+          comment: "Refusal: opening a project of the records repository whose records are here; {name} is the project",
+        }));
+      }
+      await standing.openCode(folder);
+      return { accepted: true };
+    }
+    const taken = (key: string): boolean => [...this.openings.values()].some((other) => other.branch !== branch && other.key === key);
+    const freeKey = (): string => this.host.store.freeKey(branch.slice(PROJECT_BRANCHES.length), taken);
+    const opening = new ProjectOpening(this.host, branch, freeKey(), () => this.publish());
+    this.openings.set(branch, opening);
+    opening.done = this.bring(opening, url, freeKey, folder)
+      .catch((error: unknown) => { console.error(`spex: opening ${branch} failed: ${error instanceof Error ? error.message : String(error)}`); });
+    return { accepted: true };
+  }
+
+  private async bring(opening: ProjectOpening, url: string, freeKey: () => string, folder: string | undefined): Promise<void> {
+    await this.publish();
+    const store = this.host.store;
+    // The place is chosen as the clone moves there: one taken meanwhile
+    // keeps what it holds.
+    const received = await opening.run(url, (dir) => {
+      opening.key = freeKey();
+      renameSync(dir, store.home.clonePath(opening.key));
+      store.adoptRepositories();
+      this.openings.delete(opening.branch);
+    });
+    if (received !== undefined) {
+      const machine = this.machine(opening.key);
+      machine.opened(received);
+      this.host.repositoriesChanged();
+      await this.host.rescanSessions(opening.key);
+      this.host.ledgerChanged([opening.key]);
+      if (folder !== undefined && !this.stopping) await machine.openCode(folder);
+    }
+    await this.publish();
+  }
+
+  /** A folder the project's code may take: its Git folder, or a place
+   * where nothing stands. */
+  private async requireFolder(folder: string, branch: string): Promise<void> {
+    const paired = this.host.store.home.keyForFolder(folder);
+    if (paired !== undefined && this.all().find((machine) => machine.key === paired)?.branch() !== branch) {
+      throw new CoreError("invalid_request", i18n._({
+        id: "“{path}” is the folder of {name} already",
+        values: { path: folder, name: projectNameOf(paired) },
+        comment: "Refusal: the folder chosen for an opened project belongs to another project; {path} is the folder, {name} that project",
+      }));
+    }
+    if (!existsSync(folder) || await this.host.isWorkTreeRoot(folder)) return;
+    if (statSync(folder).isDirectory() && readdirSync(folder).length === 0) return;
+    throw new CoreError("invalid_request", i18n._({
+      id: "“{path}” holds other files — choose the project's Git folder or an empty one",
+      values: { path: folder },
+      comment: "Refusal: the folder chosen for an opened project's code is neither its Git folder nor empty; {path} is the folder",
+    }));
+  }
+
   /** Stop syncing a project here (DR-273): its branch forgotten, both
    * copies kept. */
   async stopSyncing(key: string): Promise<RecordsState> {
@@ -385,7 +621,10 @@ export class RecordsManager implements RecordsOwner {
     return this.announced();
   }
 
-  cancel(key: string): boolean { return this.machine(key).cancel(); }
+  cancel(key: string): boolean {
+    const opening = [...this.openings.values()].find((entry) => entry.key === key);
+    return opening ? opening.cancel() : this.machine(key).cancel();
+  }
 
   diff(key: string, unit: string, path: string, side: RecordsChoice): Promise<{ patch: string; truncated: boolean }> {
     return this.machine(key).diff(unit, path, side);
@@ -407,16 +646,19 @@ export class RecordsManager implements RecordsOwner {
   }
 
   /** An interrupted apply in any clone is repaired from its marker before
-   * the core reopens it (space-31). */
+   * the core reopens it (space-31), and what an interrupted opening left
+   * is removed. */
   async repairAtStartup(): Promise<void> {
+    discardStages(dirname(this.global().dir));
     for (const { key } of this.host.store.listRepositories()) await this.machine(key).repairAtStartup();
   }
 
   /** Cancel every transport and wait for the operations (shutdown). */
   async stop(): Promise<void> {
     this.stopping = true;
-    this.probe.cancel();
-    await Promise.all([this.refreshing, ...[...this.machines.values()].map((machine) => machine.stop())]);
+    for (const timer of this.settling.values()) clearTimeout(timer);
+    for (const stranger of this.strangers) stranger.abort();
+    await this.quiesce();
     try { await this.publishing; } catch { /* reported where it ran */ }
   }
 }

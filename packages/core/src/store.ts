@@ -1407,6 +1407,13 @@ export class Store {
     return this.sessions.get(id)?.runtime;
   }
 
+  /** Whether a session here is this runtime's own to continue (DR-134):
+   * assigned to it, or naming no runtime; never an unknown one. */
+  runsHere(id: string): boolean {
+    const session = this.sessions.get(id);
+    return session !== undefined && runsElsewhere(session.runtime, this.homeFile.device) === undefined;
+  }
+
   private foldRecord(sessionId: string, record: TmuxPlayRecord): void {
     this.applyRecordFold(sessionId, foldTurnEvent(record), foldUsage(sessionId, record));
   }
@@ -1658,11 +1665,7 @@ export class Store {
     if (project) return project;
     if (paired) throw new StorageFormatError(Home.file(this.dir), i18n._({ id: "path {path} needs explicit rebinding",
       comment: "Refusal: the folder is recorded for a project already, so Add cannot claim it", values: { path: normalized } }));
-    const base = repositoryNameFor(name || basename(normalized)).slice(0, -"-spex".length);
-    let key = `${this.homeFile.ownName}/${base}-spex`;
-    for (let n = 2; existsSync(this.homeFile.clonePath(key)) || this.homeFile.folderOf(key); n += 1) {
-      key = `${this.homeFile.ownName}/${base}-${n}-spex`;
-    }
+    const key = this.freeKey(name || basename(normalized));
     const dir = this.homeFile.clonePath(key);
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     writeApplicationFile(join(dir, "project.json"), { format: 1, name: name || basename(normalized), remote: folderRemote(normalized, this.env) });
@@ -1676,6 +1679,17 @@ export class Store {
     this.saveHome();
     this.prepareSessionDirs();
     return this.getProject(key)!;
+  }
+
+  /** The key a project's new clone takes: its name's, numbered where a
+   * clone, a pair or `taken` has it. */
+  freeKey(name: string, taken: (key: string) => boolean = () => false): string {
+    const base = repositoryNameFor(name).slice(0, -"-spex".length);
+    let key = `${this.homeFile.ownName}/${base}-spex`;
+    for (let n = 2; existsSync(this.homeFile.clonePath(key)) || this.homeFile.folderOf(key) || taken(key); n += 1) {
+      key = `${this.homeFile.ownName}/${base}-${n}-spex`;
+    }
+    return key;
   }
 
   /** Pair a folder with an existing clone (storage-22): the supplied
@@ -1698,8 +1712,8 @@ export class Store {
   }
 
   /** A clone that came under `workspace/` from outside the store — a
-   * project's opened from the records repository — gets its `sessions/` (space-63); its intents are read when
-   * asked. */
+   * project's opened from the records repository — gets its `sessions/`
+   * (space-63); its intents are read when asked. */
   adoptRepositories(): void {
     this.prepareSessionDirs();
   }

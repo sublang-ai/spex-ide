@@ -59,6 +59,16 @@ msgstr "；未知角色 {roles}"
 msgid "\"{id}\" is not a playbook id: lowercase letters, digits and single hyphens, at most 64 characters"
 msgstr "“{id}”不是有效的规程 id：只能用小写字母、数字和单个连字符，最多 64 个字符"
 
+#. A stopped sync's message: a file over the size limit keeps this change on this computer, while another computer's change of the same record arrived; {label} names the record
+#: src/records-sync.ts
+msgid "“{label}” is too large to sync, and it changed at the records repository too"
+msgstr "“{label}”太大，无法同步，而记录仓库中的它也有改动"
+
+#. Refusal: the folder chosen for an opened project's code is neither its Git folder nor empty; {path} is the folder
+#: src/records.ts
+msgid "“{path}” holds other files — choose the project's Git folder or an empty one"
+msgstr "“{path}”中有其他文件 — 请选择该项目的 Git 文件夹或空文件夹"
+
 #. Refusal when Add is given a subdirectory; {top} is the folder to select with Add
 #: src/service.ts
 msgid "“{path}” is inside a Git work tree. Add its top-level folder instead: “{top}”."
@@ -74,6 +84,11 @@ msgstr "“{path}”不是 Git 项目文件夹。请选择已有的项目文件�
 msgid "“{path}” is outside a Git work tree. Use Create to start a repository there."
 msgstr "“{path}”不在 Git 工作树内。要在此创建仓库，请使用“新建”。"
 
+#. Refusal: the folder chosen for an opened project belongs to another project; {path} is the folder, {name} that project
+#: src/records.ts
+msgid "“{path}” is the folder of {name} already"
+msgstr "“{path}”已是 {name} 的文件夹"
+
 #. A session's own title, quoted
 #: src/session.ts
 msgid "“{title}”"
@@ -88,6 +103,11 @@ msgstr "“{title}”正在使用中"
 #: src/forge.ts
 msgid "(unknown)"
 msgstr "（未知）"
+
+#. Opening a project stopped: the branch of the records repository holds something else, or damaged records; {branch} is the Git branch, {reason} names the file and what is wrong with it
+#: src/records-open.ts
+msgid "{branch} holds no project records Spex can read: {reason}"
+msgstr "{branch} 中没有 Spex 能读取的项目记录：{reason}"
 
 #. Refusal: the name typed for a project's branch in the records repository is no valid Git branch name, or does not begin with project/; {branch} is what was typed
 #: src/records-sync.ts
@@ -319,6 +339,11 @@ msgstr "{name} 不在本机 — 请刷新，然后重试"
 #: src/environments.ts
 msgid "{name} is not shared with you at {registry} — ask its owner"
 msgstr "{name} 在 {registry} 上未与你共享 — 请询问其所有者"
+
+#. Refusal: opening a project of the records repository whose records are here; {name} is the project
+#: src/records.ts
+msgid "{name} is on this computer already"
+msgstr "{name} 已在本机"
 
 #. A package the registry keeps private, asked while signed out there; {registry} is the registry's display name. 'Sign in to' names the Packages tab's sign-in control
 #: src/environments.ts
@@ -962,6 +987,11 @@ msgstr "另一个 Spex 正在写入这些文件 — 请稍候，然后重试"
 msgid "another writer published while this one was retrying"
 msgstr "本写入者重试期间，另一写入者已发布"
 
+#. Refusal of a records repository that is public: conversations would be open to all; Connect is the button that repeats the act
+#: src/records.ts
+msgid "Anyone can read this repository — make it private, then Connect"
+msgstr "任何人都能读取这个仓库 — 请将它设为私有，再点“连接”"
+
 #. Storage diagnostic: an intent's attachment folder stands without the intent's file
 #: src/storage-git.ts
 msgid "attachments without their intent"
@@ -1599,6 +1629,11 @@ msgstr "链接"
 msgid "Machine"
 msgstr "状态机"
 
+#. Guidance under a sync stopped because a record changed on both sides and is too large to send
+#: src/records-sync.ts
+msgid "Make its large file smaller or remove it, then Retry."
+msgstr "请缩小或移除其中的大文件，然后重试。"
+
 #. Why the explorer offers no preview of a file that may hold a provider's secret
 #: src/records-explorer.ts
 msgid "May hold provider tokens — not shown"
@@ -1792,6 +1827,11 @@ msgstr "规范化"
 msgid "Not on a branch; check out spex in a terminal"
 msgstr "当前不在任何分支上；请在终端中切换到 spex"
 
+#. Guidance after the reader stopped opening a project
+#: src/records-open.ts
+msgid "Nothing was kept on this computer — Retry to open it"
+msgstr "本机没有留下任何内容 — 重试即可打开"
+
 #. Guidance where a file under the home failed validation before the save
 #. Guidance where a file under the home failed validation before the save
 #: src/records-sync.ts
@@ -1832,6 +1872,11 @@ msgstr "只能重置使用旧格式的全局环境。"
 #: src/guards.ts
 msgid "only files under guards/ can be read"
 msgstr "只能读取 guards/ 下的文件"
+
+#. A stopped opening's message: the reader stopped a project of the records repository from being opened here; {name} is the project's name there
+#: src/records-open.ts
+msgid "Opening {name} was stopped"
+msgstr "已停止打开 {name}"
 
 #. compile phase: slc optimizes the spec items
 #: src/authoring.ts
@@ -2370,6 +2415,11 @@ msgstr "请再次同步，以合并 {host} 这期间收到的内容。"
 msgid "Sync rules updated"
 msgstr "同步规则已更新"
 
+#. Guidance where a project's records at the records repository could not be read
+#: src/records-open.ts
+msgid "Sync the project again on the computer that sent it, or update Spex here, then Retry."
+msgstr "请在上传该项目的电脑上重新同步，或更新本机的 Spex，然后重试。"
+
 #. Attachment transfer or storage diagnostic
 #. Attachment transfer or storage diagnostic
 #: src/service.ts
@@ -2550,6 +2600,16 @@ msgstr "本对话开始时所用的规程已被替换：{playbooks}。请新建�
 #: src/service.ts
 msgid "The record does not identify the waiting run, so this intent stays open."
 msgstr "记录中没有等待处理的运行标识，无法关闭此意图。"
+
+#. Guidance after opening a project brought its records but not its code; Choose folder… is the row's control that pairs the records with a folder holding the code
+#: src/records-sync.ts
+msgid "The records are here — Choose folder… for the code"
+msgstr "记录已在这里 — 请用“选择文件夹…”指定代码所在位置"
+
+#. Opening a project stopped: its code was on another computer alone, with no Git remote to clone it from
+#: src/records-sync.ts
+msgid "The records name no address for the code"
+msgstr "记录中没有代码仓库的地址"
 
 #. Refusal: package work asked of a project whose records Spex does not hold here; {name} is the project's name. Records is the surface listing the projects the reader's Git repository holds, each with Open
 #: src/environments.ts
@@ -2745,6 +2805,11 @@ msgstr "此规约包的文件夹不在你的全局记录内 — 请在项目中�
 #: src/installation-readiness.ts
 msgid "This platform is unsupported ({platform}-{arch})."
 msgstr "不支持此平台（{platform}-{arch}）。"
+
+#. Refusal of a records repository that is a project's code repository; {name} is the project
+#: src/records.ts
+msgid "This repository holds the code of {name} — create one for your records alone"
+msgstr "这个仓库存放着 {name} 的代码 — 请另建一个只放记录的仓库"
 
 #. Refusal: the opened run is not parked on that failure or no longer offers the diagnosis
 #: src/session.ts

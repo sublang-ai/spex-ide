@@ -540,6 +540,8 @@ playbooks:
       // stopped as "timeout", exactly as specified. Tests that assert the
       // watchdog itself shorten this through `extra`.
       recordsTransportTimeoutMs: 20_000,
+      // A suite that wants the quiet sync asks for it.
+      recordsQuietMs: null,
       recordsBeforeStep: (event) => hooks.beforeStep?.(event),
       // English whatever the machine's own language, so the core's words
       // read the same on every system (DR-078).

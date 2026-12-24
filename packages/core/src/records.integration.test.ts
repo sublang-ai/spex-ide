@@ -11,7 +11,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { basename, join } from "node:path";
 import { createSessionStore } from "@sublang/playbook/session-store";
@@ -174,11 +174,15 @@ test("space-5: connecting asks before a repository of other content and before u
   });
   assert.equal(git(ownClone(home.dataDir), "config", "remote.records.url"), first, "asked, nothing is written");
   assert.equal(git(clone, "rev-parse", "refs/remotes/records/spex"), held);
+  // Confirmed, every project is uploaded, each under the branch it kept
+  // and from nothing it held of the former repository.
+  let before = "";
+  home.hooks.beforeStep = ({ repository, step }) => { if (repository === key && step === "save") before = git(clone, "for-each-ref", "refs/remotes"); };
+  const asked = Date.now();
   await connect(home, second);
-  const row = await home.client.repository(key);
-  assert.deepEqual([row.branch, row.lastSync, row.checkedAt], [projectBranch(key), null, null], "the project keeps its branch and nothing it held of the former one");
-  assert.equal(git(clone, "for-each-ref", "refs/remotes"), "");
-  const uploaded = await home.client.sync(key);
+  const uploaded = await home.client.waitRepository(0, key, (row) => row.sync.phase === "done" && row.sync.pushed && row.sync.at >= asked);
+  assert.equal(before, "");
+  assert.equal(uploaded.branch, projectBranch(key));
   assert.ok(uploaded.sync.phase === "done" && uploaded.sync.pushed && uploaded.sync.received === 0, JSON.stringify(uploaded.sync));
   assert.equal(git(second, "rev-parse", projectBranch(key)), git(clone, "rev-parse", "spex"));
   assert.equal(git(second, "rev-parse", "main"), git(code, "rev-parse", "HEAD"), "their branch is untouched");
@@ -215,9 +219,15 @@ test("space-37, space-22, storage-5: a project's first sync pushes its branch an
   const reread = await restarted.client.repository(key);
   assert.equal(reread.checkedAt, null);
   assert.deepEqual([reread.lastSync, reread.branch, reread.ahead, reread.behind], [again.lastSync, branch, 0, 0]);
+  // Held at its first step there, the project has no last sync.
+  let release = (): void => {};
+  const held = new Promise<void>((resolveHeld) => { release = resolveHeld; });
+  restarted.hooks.beforeStep = ({ repository }) => (repository === key ? held : undefined);
+  t.after(() => release());
   await connect(restarted, bareRepo());
   assert.equal((await restarted.client.repository(key)).lastSync, null);
   assert.equal(prefsOf(home.dataDir)[`records:${key}:last`], undefined);
+  release();
 });
 
 test("space-37: a project's branch is named once by the reader, is one project's alone, and follows its name's letters and digits", async (t) => {
@@ -823,15 +833,16 @@ test("space-130: overlapping reads share one recomputation, and a session's file
     const prefix = `-C ${clone} ${command}`;
     return readFileSync(log, "utf8").split("\n").filter((line) => line === prefix || line.startsWith(`${prefix} `));
   };
-  const recomputed = (): number => calls("add -A -- .").length;
+  const recomputed = (): number => calls("add -A").length;
   const titled = (state: RecordsState): string | undefined => repositoryOf(state, key).local.find((unit) => unit.kind === "session")?.label;
   const before = { recomputed: recomputed(), batches: calls("cat-file --batch").length };
   shim.hold();
   const first = home.client.expectOk("records.get", {});
   await shim.held();
   const later = [home.client.expectOk("records.get", {}), home.client.expectOk("records.get", {})];
-  // Both later reads reach the held clone and wait on its recomputation.
-  await sleep(500);
+  // Both later reads reach the held clone and wait on its recomputation:
+  // no Git child has started for a while then.
+  for (let size = -1; size !== statSync(log).size; await sleep(1_000)) size = statSync(log).size;
   assert.equal(recomputed(), before.recomputed + 1, "nothing recomputes beside the held one");
   shim.release();
   for (const state of await Promise.all([first, ...later])) assert.equal(titled(state), "Fix the login redirect");

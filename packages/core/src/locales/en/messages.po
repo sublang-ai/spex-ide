@@ -59,6 +59,16 @@ msgstr "; unknown {roles}"
 msgid "\"{id}\" is not a playbook id: lowercase letters, digits and single hyphens, at most 64 characters"
 msgstr "\"{id}\" is not a playbook id: lowercase letters, digits and single hyphens, at most 64 characters"
 
+#. A stopped sync's message: a file over the size limit keeps this change on this computer, while another computer's change of the same record arrived; {label} names the record
+#: src/records-sync.ts
+msgid "“{label}” is too large to sync, and it changed at the records repository too"
+msgstr "“{label}” is too large to sync, and it changed at the records repository too"
+
+#. Refusal: the folder chosen for an opened project's code is neither its Git folder nor empty; {path} is the folder
+#: src/records.ts
+msgid "“{path}” holds other files — choose the project's Git folder or an empty one"
+msgstr "“{path}” holds other files — choose the project's Git folder or an empty one"
+
 #. Refusal when Add is given a subdirectory; {top} is the folder to select with Add
 #: src/service.ts
 msgid "“{path}” is inside a Git work tree. Add its top-level folder instead: “{top}”."
@@ -74,6 +84,11 @@ msgstr "“{path}” is not a Git project folder. Choose an existing project fol
 msgid "“{path}” is outside a Git work tree. Use Create to start a repository there."
 msgstr "“{path}” is outside a Git work tree. Use Create to start a repository there."
 
+#. Refusal: the folder chosen for an opened project belongs to another project; {path} is the folder, {name} that project
+#: src/records.ts
+msgid "“{path}” is the folder of {name} already"
+msgstr "“{path}” is the folder of {name} already"
+
 #. A session's own title, quoted
 #: src/session.ts
 msgid "“{title}”"
@@ -88,6 +103,11 @@ msgstr "“{title}” is in use"
 #: src/forge.ts
 msgid "(unknown)"
 msgstr "(unknown)"
+
+#. Opening a project stopped: the branch of the records repository holds something else, or damaged records; {branch} is the Git branch, {reason} names the file and what is wrong with it
+#: src/records-open.ts
+msgid "{branch} holds no project records Spex can read: {reason}"
+msgstr "{branch} holds no project records Spex can read: {reason}"
 
 #. Refusal: the name typed for a project's branch in the records repository is no valid Git branch name, or does not begin with project/; {branch} is what was typed
 #: src/records-sync.ts
@@ -319,6 +339,11 @@ msgstr "{name} is not on this computer — Refresh, then Retry"
 #: src/environments.ts
 msgid "{name} is not shared with you at {registry} — ask its owner"
 msgstr "{name} is not shared with you at {registry} — ask its owner"
+
+#. Refusal: opening a project of the records repository whose records are here; {name} is the project
+#: src/records.ts
+msgid "{name} is on this computer already"
+msgstr "{name} is on this computer already"
 
 #. A package the registry keeps private, asked while signed out there; {registry} is the registry's display name. 'Sign in to' names the Packages tab's sign-in control
 #: src/environments.ts
@@ -962,6 +987,11 @@ msgstr "Another Spex is writing these files — wait, then Retry"
 msgid "another writer published while this one was retrying"
 msgstr "another writer published while this one was retrying"
 
+#. Refusal of a records repository that is public: conversations would be open to all; Connect is the button that repeats the act
+#: src/records.ts
+msgid "Anyone can read this repository — make it private, then Connect"
+msgstr "Anyone can read this repository — make it private, then Connect"
+
 #. Storage diagnostic: an intent's attachment folder stands without the intent's file
 #: src/storage-git.ts
 msgid "attachments without their intent"
@@ -1599,6 +1629,11 @@ msgstr "Link"
 msgid "Machine"
 msgstr "Machine"
 
+#. Guidance under a sync stopped because a record changed on both sides and is too large to send
+#: src/records-sync.ts
+msgid "Make its large file smaller or remove it, then Retry."
+msgstr "Make its large file smaller or remove it, then Retry."
+
 #. Why the explorer offers no preview of a file that may hold a provider's secret
 #: src/records-explorer.ts
 msgid "May hold provider tokens — not shown"
@@ -1792,6 +1827,11 @@ msgstr "Normalize"
 msgid "Not on a branch; check out spex in a terminal"
 msgstr "Not on a branch; check out spex in a terminal"
 
+#. Guidance after the reader stopped opening a project
+#: src/records-open.ts
+msgid "Nothing was kept on this computer — Retry to open it"
+msgstr "Nothing was kept on this computer — Retry to open it"
+
 #. Guidance where a file under the home failed validation before the save
 #. Guidance where a file under the home failed validation before the save
 #: src/records-sync.ts
@@ -1832,6 +1872,11 @@ msgstr "Only an earlier-format global environment can be reset."
 #: src/guards.ts
 msgid "only files under guards/ can be read"
 msgstr "only files under guards/ can be read"
+
+#. A stopped opening's message: the reader stopped a project of the records repository from being opened here; {name} is the project's name there
+#: src/records-open.ts
+msgid "Opening {name} was stopped"
+msgstr "Opening {name} was stopped"
 
 #. compile phase: slc optimizes the spec items
 #: src/authoring.ts
@@ -2370,6 +2415,11 @@ msgstr "Sync again to merge what {host} received meanwhile."
 msgid "Sync rules updated"
 msgstr "Sync rules updated"
 
+#. Guidance where a project's records at the records repository could not be read
+#: src/records-open.ts
+msgid "Sync the project again on the computer that sent it, or update Spex here, then Retry."
+msgstr "Sync the project again on the computer that sent it, or update Spex here, then Retry."
+
 #. Attachment transfer or storage diagnostic
 #. Attachment transfer or storage diagnostic
 #: src/service.ts
@@ -2550,6 +2600,16 @@ msgstr "The playbooks this conversation started with were replaced: {playbooks}.
 #: src/service.ts
 msgid "The record does not identify the waiting run, so this intent stays open."
 msgstr "The record does not identify the waiting run, so this intent stays open."
+
+#. Guidance after opening a project brought its records but not its code; Choose folder… is the row's control that pairs the records with a folder holding the code
+#: src/records-sync.ts
+msgid "The records are here — Choose folder… for the code"
+msgstr "The records are here — Choose folder… for the code"
+
+#. Opening a project stopped: its code was on another computer alone, with no Git remote to clone it from
+#: src/records-sync.ts
+msgid "The records name no address for the code"
+msgstr "The records name no address for the code"
 
 #. Refusal: package work asked of a project whose records Spex does not hold here; {name} is the project's name. Records is the surface listing the projects the reader's Git repository holds, each with Open
 #: src/environments.ts
@@ -2745,6 +2805,11 @@ msgstr "This package's folder is outside your global records — add it in the p
 #: src/installation-readiness.ts
 msgid "This platform is unsupported ({platform}-{arch})."
 msgstr "This platform is unsupported ({platform}-{arch})."
+
+#. Refusal of a records repository that is a project's code repository; {name} is the project
+#: src/records.ts
+msgid "This repository holds the code of {name} — create one for your records alone"
+msgstr "This repository holds the code of {name} — create one for your records alone"
 
 #. Refusal: the opened run is not parked on that failure or no longer offers the diagnosis
 #: src/session.ts
