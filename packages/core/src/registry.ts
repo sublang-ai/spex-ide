@@ -1,17 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// Registry grants are independent of Space grants, including at the same
-// origin. This manager never creates a Space or changes a placement (DR-168).
+// This computer's sign-ins at package registries, each registry's own
+// (DR-168).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { GitHostClient, fileCredentialStore, type BrowserSignIn, type DeviceSignIn, type HostAccount } from "@sublang/spex/git-host";
+import { CredentialChanged, GitHostClient, HostError, fileCredentialStore, type BrowserSignIn, type DeviceSignIn, type HostAccount } from "@sublang/spex/git-host";
 import { RegistryClient, PUBLIC_REGISTRY_ORIGIN } from "@sublang/spex/environment";
 import { canonicalOrigin } from "@sublang/spex/instance";
 import { makePrivateDirectory, writeApplicationBytes } from "@sublang/spex/files";
 import { CoreError } from "./session.js";
 import { i18n } from "./i18n.js";
 import type { RegistryState } from "./protocol.js";
+
+/** What a step reads where the stored sign-in changed under it. */
+export const signInChanged = (): string => i18n._({
+  id: "The sign-in changed meanwhile; try again",
+  comment: "A step refused because a sign-in, a token refresh or a sign-out replaced the stored credential while it ran",
+});
 
 type Metadata = { displayName?: string; account?: HostAccount };
 interface PendingSignIn { cancelled: boolean; done: Promise<void>; finish(): void }
@@ -64,6 +70,12 @@ export class RegistryManager {
   private unreachable(origin: string): string {
     return i18n._({ id: "{registry} could not be reached — check the connection, then Retry", comment: "The registry did not answer; {registry} is the registry's display name as last read, else its host", values: { registry: this.name(origin) } });
   }
+  /** Why the stored sign-in could not be used, in the reader's words. */
+  refusal(origin: string, error: unknown): string {
+    if (error instanceof CredentialChanged) return signInChanged();
+    if (error instanceof HostError) return error.words ? `${this.name(origin)}: ${error.words}` : this.unreachable(origin);
+    return error instanceof Error ? error.message : String(error);
+  }
   /** A sign-in that ended without one, with what to do. */
   private unfinished(origin: string): string {
     return i18n._({ id: "Sign-in to {registry} did not finish — Sign in again", comment: "A sign-in at the registry was cancelled, denied, expired or interrupted; {registry} is the registry's display name", values: { registry: this.name(origin) } });
@@ -88,7 +100,7 @@ export class RegistryManager {
       if (!this.stopped && generation === this.generations.get(origin)) { this.metadata.set(origin, info); this.failures.delete(origin); this.save(); }
     } catch {
       // Never expose a transport's raw response (which may name backend
-      // resources), and never turn an outage into a Space sign-out.
+      // resources), and never turn an outage into a sign-out.
       if (generation === this.generations.get(origin)) this.failures.set(origin, this.unreachable(origin));
     }
     const state = this.snapshot(origin); this.publish(origin); return state;
@@ -172,10 +184,6 @@ export class RegistryManager {
     this.publish(origin);
     if (failed) throw new CoreError("invalid_request", i18n._({ id: "Sign-out at {registry} did not finish — check the connection, then Sign out again", comment: "The registry did not take this computer's sign-out, so its sign-in may still stand; {registry} is the registry's display name", values: { registry: this.name(origin) } }));
     return this.snapshot(origin);
-  }
-  async directory(origin = PUBLIC_REGISTRY_ORIGIN): Promise<{ spaces: { origin: string; displayName: string; signIn: string[] }[] }> {
-    try { return { spaces: await new RegistryClient({ url: origin, ...(this.options.fetch ? { fetch: this.options.fetch } : {}) }).spaces() }; }
-    catch { throw new CoreError("invalid_request", i18n._({ id: "The Spaces {registry} lists could not be read — check the connection, then Retry", comment: "The registry's list of Spaces to sign in to did not answer or did not read; {registry} is the registry's display name", values: { registry: this.name(origin) } })); }
   }
   async stop(): Promise<void> {
     this.stopped = true;

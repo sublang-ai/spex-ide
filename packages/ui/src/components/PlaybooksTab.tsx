@@ -110,7 +110,7 @@ export function useLiveNote() {
 
 /** The gate a list stands behind: playbooks need a valid config, the way
  * to Settings inside the one phrase. */
-export function ConfigGate({ onNavigate }: { onNavigate?: (surface: "Settings" | "Space") => void }) {
+export function ConfigGate({ onNavigate }: { onNavigate?: (surface: "Settings") => void }) {
   return (
     <div className="relative m-auto max-h-full max-w-md overflow-y-auto p-6 text-center text-sm text-neutral-500">
       {/* One phrase with the way to Settings inside it, so no
@@ -142,7 +142,7 @@ export function PlaybooksTab({
 }: {
   /** The project whose Playbooks tab is open. */
   project: ProjectInfo;
-  onNavigate?: (surface: "Settings" | "Space" | "Playbooks") => void;
+  onNavigate?: (surface: "Settings" | "Playbooks") => void;
 }) {
   const store = useAppStore;
   const configState = store((state) => state.configState);
@@ -237,7 +237,7 @@ export function PlaybooksTab({
     return (
       <>
         {live.region}
-        <AuthoringWorkspace draftId={openDraftId} onBack={closeDraft} onNavigate={onNavigate} />
+        <AuthoringWorkspace draftId={openDraftId} onBack={closeDraft} />
       </>
     );
   }

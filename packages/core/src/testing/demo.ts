@@ -99,7 +99,7 @@ export async function seedDemoHistory(
   // environments-11, environments-26).
   const store = await Store.open({
     dir: dataDir, machineIdentity, ...(own ? { own } : {}),
-    prepareRepository: (root, _key, space, global) => { if (!global) prepareProjectEnvironment(root, space); },
+    prepareRepository: (root, _key, global) => { if (!global) prepareProjectEnvironment(root, null); },
   });
   try {
     const project = store.registerProject(projectDir, "demo-project", 1);

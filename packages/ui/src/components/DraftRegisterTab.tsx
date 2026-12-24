@@ -176,7 +176,6 @@ export function DraftRegisterTab({
   connected,
   onForm,
   onRegister,
-  onNavigate,
 }: {
   draft: DraftInfo;
   source: DraftSourceState | null | undefined;
@@ -187,7 +186,6 @@ export function DraftRegisterTab({
   connected: boolean;
   onForm: (form: DraftRegisterForm) => void;
   onRegister: (input: RegisterInput) => Promise<void>;
-  onNavigate?: (surface: "Settings" | "Space") => void;
 }) {
   const store = useAppStore;
   const [busy, setBusy] = useState(false);

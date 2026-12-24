@@ -75,7 +75,7 @@ test("playbook-library-130: explicitly reset an earlier global environment", asy
     .rejects.toThrow("invalid_request Only an earlier-format global environment can be reset.");
   expect([readFileSync(requestsPath), readFileSync(lockPath)]).toEqual(current);
 
-  for (const name of ["Dashboard", "Space", "Settings", "Workspace"] as const) {
+  for (const name of ["Dashboard", "Records", "Settings", "Workspace"] as const) {
     await surfaceEntry(page, name).click();
     await expect(page.getByRole("main")).toBeVisible();
     await expect(band).toHaveCount(0);

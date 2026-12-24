@@ -50,7 +50,7 @@ The fold raises only the kinds with such a path:
 **The marker means the reader saw it.**
 A session's last-viewed marker records the greatest *ended* turn of that session the reader has had in front of them — nothing about the runtime, the lease, or which host can continue it.
 It is a standing condition, not an event: while the workspace shows a session with its transcript loaded, that session's greatest ended turn is viewed, however the reader arrived and whether or not this core could continue the conversation.
-Stating it as a standing condition is what makes it survive a refusal — a one-shot write lost to a Space operation would never retry, because the tab is already shown.
+Stating it as a standing condition is what makes it survive a refusal — a one-shot write lost to a records operation would never retry, because the tab is already shown.
 The core refuses a marker naming a turn that has not ended, so no client can suppress the next summons by naming a turn in flight.
 
 A glance clears it.
@@ -79,7 +79,7 @@ That single sentence is the whole defect: the specs said the marker advances, an
 - The protocol's attention-entry kinds narrow to question, failure, finish, and review, and a failure publishes whether it parked a run so its row can name the next step honestly; the protocol version rises.
 - Recorded permission telemetry summons nobody; a live native approval request is answered from the approval inbox ([DR-098](098-live-tool-approvals.md)).
 - The marker lives in the shared Spex home, so one device clearing an unread turn clears it on every device. That is correct for a shared ledger, and worth stating because it is invisible.
-- A Space sync resets the markers of every session whose stored history changed, which can raise a burst of unread-turn rows. Each is one click, and a bulk control is deliberately declined: at most one such entry stands per project.
+- A sync resets the markers of every session whose stored history changed, which can raise a burst of unread-turn rows. Each is one click, and a bulk control is deliberately declined: at most one such entry stands per project.
 - End run on a row linked to an open intent ends that run and records the verdict together, or is refused with its cause ([DR-073](073-letting-go-ends-the-parked-run.md)).
 - A verdict independent of a parked run stays available on the row and in the session even when the core cannot continue the conversation.
   Where a linked run must end first, a blocked ending also blocks its verdict ([DR-073](073-letting-go-ends-the-parked-run.md), [DR-264](264-what-needs-attention.md)).

@@ -8,11 +8,11 @@ export * from "./authoring.js";
 export * from "./stub-slc.js";
 export * from "./compiled-run.js";
 export * from "./develop-run.js";
-// The stand-in Git host for host-client coverage and journeys (git-host-12).
+// The stand-in registry's sign-in, for its coverage and journeys (git-host-12).
 export * from "./standin-host.js";
 // The managed Git rules writer, for fixtures that stand in for a peer
-// home (space-36): the same rules the core writes, so a joining home
-// meets no rules conflict of the fixture's making.
+// home: the same rules the core writes, so a joining home meets no rules
+// conflict of the fixture's making.
 export { prepareStorageGitFiles } from "../storage-git.js";
 // The stand-in registry ships with the package-manager library (DR-165).
 export * from "@sublang/spex/testing";

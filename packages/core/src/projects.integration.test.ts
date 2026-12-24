@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// Projects as working folders paired with spex repositories (projects-9,
+// Projects as working folders paired with their records (projects-9,
 // projects-10, projects-21, projects-40): removal forgets the pair and
 // deletes the clone, asking a second confirmation while the clone holds
-// a unit no placement's `spex` holds, as last fetched or pushed or at
-// their last shared commit — every unit of a local-only one — and leaves
-// the working folder exactly as it was and every instance unchanged.
+// a unit its branch of the records repository does not, as last fetched
+// or pushed — every unit of a local-only one — and leaves the working
+// folder exactly as it was and that branch unchanged.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -21,11 +21,11 @@ import { CoreService } from "./service.js";
 import { fakeAdapterImports } from "./testing/fake-adapter.js";
 import { createScriptedCaptain } from "./testing/scripted-captain.js";
 import { scratchDir } from "./testing/scratch.js";
-import { bareOf, clonePath, createSpaceHarness, hostKey, placementOf, rowsOf } from "./testing/space-harness.js";
+import { createRecordsHarness, projectBranch, repositoryOf } from "./testing/records-harness.js";
 import type { Command, CommandResults, ServerMessage } from "./protocol.js";
 import { startCoreWithPlaybooks } from "./testing/default-playbooks.js";
 
-const fixture = createSpaceHarness();
+const fixture = createRecordsHarness();
 test.after(() => fixture.dispose());
 
 const CONFIG = `captain:
@@ -112,7 +112,7 @@ async function boot(dataDir: string, home: string): Promise<{ service: CoreServi
   const env = { PATH: process.env.PATH ?? "", HOME: home, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
   const service = await startCoreWithPlaybooks({
     token: "test", dataDir, own: "tester", env, home, adapterImports: imports, adapterRuntime: () => ({ usable: true }),
-    captainFactory: async () => captain, watchConfig: false, spaceTransportTimeoutMs: 20_000,
+    captainFactory: async () => captain, watchConfig: false, recordsTransportTimeoutMs: 20_000,
   });
   const client = new Client(service.port());
   await client.open();
@@ -228,8 +228,7 @@ test("storage-6, environments-11, environments-26: a folder holding a stray spex
   assert.ok(existsSync(join(folder, "spex.yaml")), "[storage-6] spex.yaml written at the folder's root, a stray lock notwithstanding");
   // The default playbooks are global: a pairing requests nothing, the
   // file naming the public registry as every new one does and no space
-  // for a project placed nowhere (environments-11, environments-38,
-  // DR-170, DR-176).
+  // (environments-11, environments-38, DR-275).
   const manifest = parseYaml(readFileSync(join(folder, "spex.yaml"), "utf8")) as Record<string, unknown>;
   assert.deepEqual(manifest, { format: 2, registry: "https://spex.sublang.ai", packages: {} }, "[storage-6] spex.yaml requesting nothing");
   assert.ok(!existsSync(join(dataDir, "workspace", "tester", "fixture-spex", "spex.yaml")), "[environments-26] nothing of the environment in the clone");
@@ -290,7 +289,7 @@ test("projects-21: removal deletes the clone behind a second confirm naming its 
   const refused = await client.command("project.remove", { projectId: project.id });
   assert.ok(!refused.ok);
   assert.equal(refused.error.code, "conflict");
-  assert.equal(refused.error.message, "1 record never reached a Space.");
+  assert.equal(refused.error.message, "1 record is only on this computer.");
   assert.deepEqual(refused.error.details, { units: 1 });
   assert.ok(existsSync(clone), "nothing is deleted before the second confirm");
 
@@ -324,120 +323,73 @@ test("projects-21: removal deletes the clone behind a second confirm naming its 
     const after = new Map([...snapshot(folder)].filter((entry) => !inSpex(entry)));
     assert.deepEqual(after, before, "the working folder's files and Git state are as they were");
 
-    // A project whose spex repository has reached the host goes on the
-    // first confirm alone.
-    const bare = join(scratch, "host.git");
+    // A project whose records have reached the records repository goes on
+    // the first confirm alone.
+    const bare = join(scratch, "records.git");
     execFileSync("git", ["init", "-q", "--bare", "-b", "spex", bare]);
     const again = await client.ok("project.register", { path: folder });
     const second = await client.ok("session.create", { projectId: again.id });
     await client.ok("turn.submit", { sessionId: second.id, text: "Read it again" });
     await client.until((m) => m.type === "session.state" && m.session.id === second.id && !m.session.live && m.session.turns > 0);
-    await client.ok("space.remote.set", { repository: again.id, url: bare });
+    assert.deepEqual(await client.ok("records.connect", { url: bare }), { status: "connected" });
     const from = client.messages.length;
-    await client.ok("space.sync", { repository: again.id });
-    await client.until((m) => client.messages.indexOf(m) >= from && m.type === "space.state" &&
-      rowsOf(m.state).some((repository) => repository.key === again.id && repository.sync.phase === "done"), 30_000);
+    await client.ok("records.sync", { repository: again.id, branch: { name: projectBranch(again.id), existing: false } });
+    await client.until((m) => client.messages.indexOf(m) >= from && m.type === "records.state" &&
+      repositoryOf(m.state, again.id).sync.phase === "done", 30_000);
     await client.ok("project.remove", { projectId: again.id });
     assert.ok(!existsSync(join(dataDir, "workspace", "tester", "fixture-spex")));
-    assert.notEqual(git(bare, "rev-parse", "spex"), "", "nothing on the host changed");
+    assert.notEqual(git(bare, "rev-parse", projectBranch(again.id)), "", "nothing in the records repository changed");
   } finally {
     client.close();
     await service.stop();
   }
 });
 
-test("projects-40, projects-9: a project placed at two stand-in instances, while a session neither placement's `spex` holds stands, asks the second confirmation naming that one unit, deleting nothing; once every unit is held by one placement or the other — the sessions synced while the first's transport failed held by the second alone — it is removed on the first confirm alone, nothing at either instance changed", async (t) => {
-  const { gitFolder, addFolder, startHome, startHost, signIn, runTurn } = fixture;
-  const first = await startHost();
-  const second = await startHost({ displayName: "Second stand-in", person: { id: "1002", login: "bob", displayName: "Bob" } });
-  const home = await startHome("removal-placed", { host: first, project: false });
+test("projects-40, projects-9: a session the project's branch does not hold asks the second confirmation naming that one unit, deleting nothing; once synced, the project is removed on the first confirm alone, nothing in the records repository changed", async (t) => {
+  const { bareRepo, gitFolder, addFolder, connect, firstSync, startHome, runTurn } = fixture;
+  const home = await startHome("removal-synced", { project: false });
   t.after(() => home.stop());
-  // Signed in to both: the global records repository created at the first, then placed
-  // at the second, both syncing directly (space-94).
-  let mark = home.client.mark();
-  await signIn(home, first);
-  await home.client.waitRepository(mark, "ada/ada-spex", (repository) => repository.sync.phase === "done", 30_000);
-  mark = home.client.mark();
-  await signIn(home, second);
-  await home.client.waitRepository(mark, "ada/ada-spex", (repository) => repository.sync.phase === "done" && repository.placements.length === 2
-    && repository.placements.every((line) => line.outcome?.kind === "synced"), 30_000);
-
-  // A fixture repository whose spex repository is created in the
-  // first account’s namespace and placed in the second account’s, both synced.
-  const { key: local } = await addFolder(home, gitFolder("atlas"));
-  mark = home.client.mark();
-  await home.client.expectOk("space.pick", { repository: local, choice: { kind: "create", instance: first.url, name: "atlas" } });
-  const key = hostKey(first, "ada/atlas-spex");
-  await home.client.waitRepository(mark, key, (repository) => repository.sync.phase === "done", 30_000);
-  const placed = await home.client.settle("space.place", { repository: key, choice: { kind: "create", instance: second.url, name: "atlas" } }, 30_000);
-  assert.deepEqual(placed.placements.map((line) => [line.attached, line.outcome?.kind]), [[true, "synced"], [true, "synced"]]);
-  const clone = clonePath(home.dataDir, key);
-  const firstBare = bareOf(first, key);
-  const secondBare = second.script.repositories.find((repository) => repository.group.fullPath === "bob" && repository.path === "atlas-spex")?.bare;
-  assert.ok(secondBare, "created at the second");
-  const sessionsAt = (bare: string): string[] => git(bare, "ls-tree", "-r", "--name-only", "spex", "sessions").split("\n").filter((path) => path !== "");
-
-  // The first's transport failing, a session's turn reaches the second
-  // alone: the first's line stops at Check, the second's syncs.
-  first.script.failTransport(503);
-  t.after(() => first.script.failTransport(null));
+  const bare = bareRepo();
+  await connect(home, bare);
+  const { key, clone } = await addFolder(home, gitFolder("atlas"));
+  const sessionsThere = (): string[] => git(bare, "ls-tree", "-r", "--name-only", projectBranch(key), "sessions").split("\n").filter((path) => path !== "");
   const reached = await runTurn(home, key, "Note the plan");
-  const synced = await home.client.settle("space.sync", { repository: key }, 30_000);
-  assert.deepEqual(synced.placements.map((line) => line.outcome?.kind), ["stopped", "synced"]);
-  assert.ok(sessionsAt(secondBare).some((path) => path.startsWith(`sessions/${reached}`)), "the second holds the session");
-  assert.ok(!sessionsAt(firstBare).some((path) => path.startsWith(`sessions/${reached}`)), "the first does not");
+  assert.equal((await firstSync(home, key)).sync.phase, "done");
+  assert.ok(sessionsThere().some((path) => path.startsWith(`sessions/${reached}`)), "the branch holds the session");
 
-  // A second session's turn, synced nowhere: the one unit neither
-  // placement holds asks the second confirmation, naming that one unit;
-  // the session the second alone holds is not counted (projects-9).
+  // A second session's turn, synced nowhere, is the one unit counted.
   const unsent = await runTurn(home, key, "Draft the next step");
   const refused = await home.client.command("project.remove", { projectId: key });
   assert.ok(!refused.ok, "the first confirm is refused");
   assert.equal(refused.error.code, "conflict");
-  assert.equal(refused.error.message, "1 record never reached a Space.");
+  assert.equal(refused.error.message, "1 record is only on this computer.");
   assert.deepEqual((refused.error as { details?: unknown }).details, { units: 1 });
   assert.ok(existsSync(join(clone, ".git")), "nothing is deleted before the second confirm");
 
-  // Synced while the first still fails, every unit is held by one
-  // placement or the other — both sessions by the second alone — and the
-  // removal goes on the first confirm alone (projects-9, projects-10).
-  const again = await home.client.settle("space.sync", { repository: key }, 30_000);
-  assert.deepEqual(again.placements.map((line) => line.outcome?.kind), ["stopped", "synced"]);
-  assert.ok(sessionsAt(secondBare).some((path) => path.startsWith(`sessions/${unsent}`)), "the second holds the second session");
-  assert.deepEqual(sessionsAt(firstBare), [], "the first holds neither session");
-  first.script.failTransport(null);
-  const atFirst = git(firstBare, "rev-parse", "spex");
-  const atSecond = git(secondBare, "rev-parse", "spex");
+  assert.equal((await home.client.sync(key)).sync.phase, "done");
+  assert.ok(sessionsThere().some((path) => path.startsWith(`sessions/${unsent}`)), "the branch holds the second session");
+  const there = git(bare, "rev-parse", projectBranch(key));
   assert.equal(await home.client.expectOk("project.remove", { projectId: key }), null);
   assert.ok(!existsSync(clone), "the clone is gone");
   assert.ok(!(await home.client.expectOk("project.list", {})).some((project) => project.id === key), "no project card for it remains");
-  assert.deepEqual([git(firstBare, "rev-parse", "spex"), git(secondBare, "rev-parse", "spex")], [atFirst, atSecond], "nothing at either instance changed");
+  assert.equal(git(bare, "rev-parse", projectBranch(key)), there, "the branch stays as it was");
 });
 
-test("projects-9, projects-40: a project whose one placement holds a peer's change to a unit this device left unchanged since their last shared commit — fetched, not merged — counts that unit as reached: a unit changed here asks the second confirmation naming it alone, and without it the removal goes on the first confirm, nothing at the instance changed", async (t) => {
-  const { gitFolder, addFolder, startHome, startHost, signIn, peerClone, peerPush } = fixture;
-  const host = await startHost();
-  const home = await startHome("removal-incoming", { host, project: false });
+test("projects-9, projects-40: a peer's change to a unit this computer left unchanged since their last shared commit — fetched, not merged — counts that unit as reached: a unit changed here asks the second confirmation naming it alone, and without it the removal goes on the first confirm, nothing in the records repository changed", async (t) => {
+  const { bareRepo, gitFolder, addFolder, connect, firstSync, startHome, peerClone, peerPush } = fixture;
+  const home = await startHome("removal-incoming", { project: false });
   t.after(() => home.stop());
-  let mark = home.client.mark();
-  await signIn(home, host);
-  await home.client.waitRepository(mark, "ada/ada-spex", (repository) => repository.sync.phase === "done", 30_000);
-  const { key: local } = await addFolder(home, gitFolder("cedar"));
-  mark = home.client.mark();
-  await home.client.expectOk("space.pick", { repository: local, choice: { kind: "create", instance: host.url, name: "cedar" } });
-  const key = hostKey(host, "ada/cedar-spex");
-  await home.client.waitRepository(mark, key, (repository) => repository.sync.phase === "done", 30_000);
-  const clone = clonePath(home.dataDir, key);
-  const bare = bareOf(host, key);
+  const bare = bareRepo();
+  await connect(home, bare);
+  const { key, clone } = await addFolder(home, gitFolder("cedar"));
   writeFileSync(join(clone, "notes.md"), "as this device wrote it\n");
-  assert.equal((await home.client.settle("space.sync", { repository: key }, 30_000)).sync.phase, "done");
+  assert.equal((await firstSync(home, key)).sync.phase, "done");
 
-  // A peer rewrites the unit at the placement, and this device fetches
-  // that without merging it: the clone holds it as at their last shared
-  // commit (space-12).
-  await peerPush(peerClone(bare), (dir) => { writeFileSync(join(dir, "notes.md"), "as a peer rewrote it\n"); });
-  const fetched = await home.client.settle("space.fetch", { repository: key }, 30_000);
-  assert.deepEqual(placementOf(fetched, host.url).incoming.map((unit) => unit.unit), ["notes.md"]);
+  // A peer rewrites the unit, and this device fetches that without
+  // merging it: the clone holds it as at their last shared commit.
+  await peerPush(peerClone(bare, projectBranch(key)), (dir) => { writeFileSync(join(dir, "notes.md"), "as a peer rewrote it\n"); });
+  const fetched = repositoryOf(await home.client.refresh(), key);
+  assert.deepEqual(fetched.incoming.map((unit) => unit.unit), ["notes.md"]);
 
   // A unit changed here and sent nowhere asks the second confirmation,
   // naming it alone (projects-9).
@@ -448,11 +400,11 @@ test("projects-9, projects-40: a project whose one placement holds a peer's chan
   assert.deepEqual((refused.error as { details?: unknown }).details, { units: 1 });
   assert.ok(existsSync(join(clone, ".git")), "nothing is deleted before the second confirm");
 
-  // Without it, the unit only the peer changed has reached the
-  // placement, and the removal goes on the first confirm alone.
+  // Without it, the unit only the peer changed is known to stand there,
+  // and the removal goes on the first confirm alone.
   rmSync(join(clone, "draft.md"));
-  const atHost = git(bare, "rev-parse", "spex");
+  const there = git(bare, "rev-parse", projectBranch(key));
   assert.equal(await home.client.expectOk("project.remove", { projectId: key }), null);
   assert.ok(!existsSync(clone), "the clone is gone");
-  assert.equal(git(bare, "rev-parse", "spex"), atHost, "nothing at the instance changed");
+  assert.equal(git(bare, "rev-parse", projectBranch(key)), there, "the branch stays as it was");
 });

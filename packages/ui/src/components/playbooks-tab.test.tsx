@@ -105,7 +105,7 @@ function seed(over: Partial<ReturnType<typeof useAppStore.getState>> = {}) {
     readiness: READINESS,
     projects: [PROJECT],
     currentProjectId: PROJECT_ID,
-    space: home(),
+    records: home(),
     playbookLists: undefined,
     environments: {},
     environmentErrors: {},

@@ -399,7 +399,7 @@ Where a project is registered and no session tab is active, when the Projects su
 
 #### run-view-172
 
-While no local project is registered, the local Projects surface shall show a welcome page explaining specs as descriptions of system behavior and playbooks as workflows written in plain language for AI implementation and review, with one primary "Add a local project" action [[projects-42](projects.md#projects-42)], one secondary action to open the current Academy specs example [[projects-27](projects.md#projects-27)], and, beside them, "Open a project from Space", opening the Space surface [[space-1](space.md#space-1)], while the home is signed in to an instance, or "Sign in to your Space", showing the Space surface's sign-in [[space-3](space.md#space-3)], while it is not ([DR-135](../decisions/135-a-welcome-page-before-the-first-project.md), [DR-136](../decisions/136-the-first-project-picker-leads-with-a-folder.md), [DR-137](../decisions/137-specs-first-welcome-and-distinct-project-paths.md), [DR-139](../decisions/139-quieter-welcome-flow-and-academy-choice.md), [DR-143](../decisions/143-start-with-a-goal-and-explain-specs-plainly.md), [DR-172](../decisions/172-surfaces-a-fresh-user-reads.md)):
+While no local project is registered, the local Projects surface shall show a welcome page explaining specs as descriptions of system behavior and playbooks as workflows written in plain language for AI implementation and review, with one primary "Add a local project" action [[projects-42](projects.md#projects-42)], one secondary action to open the current Academy specs example [[projects-27](projects.md#projects-27)], and, beside them, "Open from another computer", opening the Records surface [[space-1](space.md#space-1)] ([DR-135](../decisions/135-a-welcome-page-before-the-first-project.md), [DR-136](../decisions/136-the-first-project-picker-leads-with-a-folder.md), [DR-137](../decisions/137-specs-first-welcome-and-distinct-project-paths.md), [DR-139](../decisions/139-quieter-welcome-flow-and-academy-choice.md), [DR-143](../decisions/143-start-with-a-goal-and-explain-specs-plainly.md), [DR-172](../decisions/172-surfaces-a-fresh-user-reads.md)):
 
 - the Academy action shall acknowledge seeding and report a refusal in place, and its copy shall not promise a recorded replay before one exists;
 - the value explanation shall show the path from specs through playbooks to implementation and review as three compact, connected steps with short, plain labels and descriptions; the Academy action shall have no caption below it;
@@ -485,7 +485,7 @@ While a session's tab is shown, the run view shall read each agent's settings on
 
 When a session that is not live is opened [[run-view-68](#run-view-68)], the run view shall show a loading note while its stored transcript loads and, once it is shown, render it as a conversation a message continues, or — where the core lists it as history it cannot continue ([DR-045](../decisions/045-unified-session-storage.md)) — a history notice carrying the core's reason and, while its project has a working folder, a "New session" control that starts a new session for the same project, in the composer's place — nothing the user produced becomes unreachable ([DR-009](../decisions/009-at-hand-interaction.md), [DR-051](../decisions/051-runtime-held-for-a-turn.md)):
 
-- without a registered working folder, opening saved history [[space-46](space.md#space-46)] shows its transcript and title even while the home holds no registered project, with Back to Space, no project setup, composer, recovery or new-session controls, and a first-load failure remains in that reader with Retry; its guidance names Space → Files & history, and Back to Space opens Space with review open and focus on the Files & history control, retained as its closing return target [[space-55](space.md#space-55)], and dismissed folder tasks revealed [[space-124](space.md#space-124)]; locating project files remains a separate Space action [[space-47](space.md#space-47)] ([DR-195](../decisions/195-read-saved-conversations-before-locating-files.md), [DR-214](../decisions/214-project-navigation-and-contextual-recovery.md));
+- without a registered working folder, opening saved history [[space-46](space.md#space-46)] shows its transcript and title even while the home holds no registered project, with Back to Records, no project setup, composer, recovery or new-session controls, and a first-load failure remains in that reader with Retry; its guidance names Records → Files & history, and Back to Records opens Records with review open and focus on the Files & history control, retained as its closing return target [[space-55](space.md#space-55)], and dismissed folder tasks revealed [[space-124](space.md#space-124)]; locating project files remains a separate action there [[space-47](space.md#space-47)] ([DR-195](../decisions/195-read-saved-conversations-before-locating-files.md), [DR-214](../decisions/214-project-navigation-and-contextual-recovery.md));
 - an uncertain session with a working folder shows recovery controls [[run-view-110](#run-view-110)] unless an external writer takes precedence [[run-view-125](#run-view-125)];
 - a continuable session shows no notice at all: its composer is an ordinary composer, and nothing names it ended;
 - the notice wraps its control under its words when its pane is too narrow for both ([DR-041](../decisions/041-chrome-that-fits.md));
@@ -893,7 +893,7 @@ Wherever the run view says where a run, a step, a lane or a call stands — a ma
 
 While the app is connected, the sidebar shall present navigation as surface entries around a Projects section listing every registered project ([DR-029](../decisions/029-session-history-home.md)) [[core-service-32](core-service.md#core-service-32)]:
 
-- Dashboard stands first, then the Projects section, then Playbooks, Space and Settings ([DR-150](../decisions/150-spex-space-product-and-destination.md), [DR-172](../decisions/172-surfaces-a-fresh-user-reads.md), [DR-176](../decisions/176-global-playbooks-and-a-placed-playbook-runs.md), [DR-214](../decisions/214-project-navigation-and-contextual-recovery.md));
+- Dashboard stands first, then the Projects section, then Playbooks, Records and Settings ([DR-172](../decisions/172-surfaces-a-fresh-user-reads.md), [DR-176](../decisions/176-global-playbooks-and-a-placed-playbook-runs.md), [DR-214](../decisions/214-project-navigation-and-contextual-recovery.md), [DR-275](../decisions/275-records-in-the-readers-git-repository.md));
 - saved-record folder tasks add no entry in expanded or collapsed navigation, keeping the project tree to projects and their sessions [DR-214](../decisions/214-project-navigation-and-contextual-recovery.md);
 - each project node discloses its sessions on a control of its own, an axis independent of which project is current ([DR-027](../decisions/027-linked-views-contract.md)) — the current project starts disclosed, and thereafter the reader's arrangement stands;
 - activating a project row makes it the current project and changes no disclosure;
@@ -902,7 +902,7 @@ While the app is connected, the sidebar shall present navigation as surface entr
 - a project whose sessions need a human carries a dot in the most severe of their colors on its own row, disclosed or not [[run-view-73](#run-view-73)];
 - the Projects section heading and its plus control each provide a target at least 24px high; the plus control opens the local-project add form [[projects-42](projects.md#projects-42)], where projects are added and created;
 - the surface entries are a navigation list publishing the current surface, and the projects and their sessions are one tree publishing disclosure, selection, and a single focus stop;
-- the tree's selection follows the surface: the current project's row and the session row whose tab is shown are selected only while Projects is the surface — on the Dashboard, Playbooks, Space, or Settings no row is selected and that surface's entry alone reads as current — and choosing Projects again selects the remembered project once more.
+- the tree's selection follows the surface: the current project's row and the session row whose tab is shown are selected only while Projects is the surface — on the Dashboard, Playbooks, Records, or Settings no row is selected and that surface's entry alone reads as current — and choosing Projects again selects the remembered project once more.
 - the surface the reader stands on is remembered across launches ([DR-030](../decisions/030-workspace-chrome.md)), so reopening the app — or reloading the page after a failure — returns them to it rather than to Projects ([DR-176](../decisions/176-global-playbooks-and-a-placed-playbook-runs.md)).
 
 #### run-view-73
@@ -962,11 +962,11 @@ While a session's tab is shown, the run view shall lay the Captain column and th
 
 #### run-view-200
 
-While a personal Space project is opening here [[space-63](space.md#space-63)] and has yet to appear in the core's project list, the sidebar shall show a selectable row with the project's name and "Opening…", and its project page shall show the name and current opening step.
+While a project is opening on this computer from the records repository [[space-63](space.md#space-63)] and has yet to appear in the core's project list, the sidebar shall show a selectable row with the project's name and "Opening…", and its project page shall show the name and current opening step.
 
 #### run-view-201
 
-While a selected personal Space project's opening has stopped [[space-63](space.md#space-63)], its project page shall show the failed step and its cause with an action to open Space.
+While a selected project's opening from the records repository has stopped [[space-63](space.md#space-63)], its project page shall show the failed step and its cause with an action to open Records.
 
 ### Keyboard and Guardrails (DR-010 §4/§6)
 
@@ -975,6 +975,7 @@ While a selected personal Space project's opening has stopped [[space-63](space.
 The project palette shall be fully keyboard-operable ([DR-011](../decisions/011-project-workspace.md)):
 
 - its searchable switcher opens from Cmd/Ctrl+P or submitting a composer with no project chosen, while the sidebar's Projects plus — in the expanded tree and the collapsed rail alike [[run-view-71](#run-view-71)] — and the welcome page's local-project action [[run-view-172](#run-view-172)] open its add form [[projects-42](projects.md#projects-42)];
+- while the palette is open no field behind it takes focus, one mounted as the page still loads included;
 - the switcher's filter input holds focus — or, where no project is registered, the folder choice when a native picker exists and the path field otherwise [[projects-22](projects.md#projects-22)] — while the add form focuses the folder choice or its existing-path fallback [[projects-42](projects.md#projects-42)];
 - arrow keys move the highlight over the Academy row where it leads the list, the project rows, and "Open folder…";
 - Enter picks, in an empty path field too, while a typed path adds;
@@ -1341,8 +1342,8 @@ Where a fixture machine holds a neighbour edge, a same-rank pair, a rank-skippin
 
 When the integration suite exercises sidebar navigation, it shall assert:
 
-- with a fixture store holding two projects — the current one with a titled session awaiting a Boss reply, more idle sessions than the recent window holds (one of them with a failure still standing), and a session with no turns; the other with a session awaiting a reply and an idle session — Dashboard stands first carrying the attention count [[run-view-34](#run-view-34)], the current project's rows carry their titles, compact ages spanning `now`, minutes, hours, days and weeks with exact-moment tooltips, and attention-first marks, while their accessible descriptions carry `just now` or the same rounded unit followed by `ago`, their turn counts, and the standing failure as history rather than attention while an idle session with none reads idle [[run-view-73](#run-view-73)], and the other project's row carries its own attention signal [[run-view-67](#run-view-67)]; disclosing that project leaves the current project unchanged [[run-view-67](#run-view-67)]; activating its session shows that project and opens the session as a read-only tab, and activating it again focuses rather than duplicates [[run-view-68](#run-view-68)]; a turn settling keeps its transcript on screen with the composer ready and no ended word on its tab or row [[run-view-69](#run-view-69)]; closing that tab leaves the session listed and running nothing [[run-view-68](#run-view-68)]; the rest-revealing control lists the sessions the recent window omitted [[run-view-67](#run-view-67)]; the other project's Specs control shows that project with its Specs tab [[run-view-67](#run-view-67)]; and, with Projects showing the waiting session's tab, the current project's row and that session's row are selected, showing Space leaves no row selected with its own entry current, and Projects selects the remembered project again [[run-view-67](#run-view-67)];
-- with local folder tasks and no registered projects, neither expanded nor collapsed navigation contains a folder-task entry, and Space remains keyboard-reachable in both states [[run-view-67](#run-view-67)].
+- with a fixture store holding two projects — the current one with a titled session awaiting a Boss reply, more idle sessions than the recent window holds (one of them with a failure still standing), and a session with no turns; the other with a session awaiting a reply and an idle session — Dashboard stands first carrying the attention count [[run-view-34](#run-view-34)], the current project's rows carry their titles, compact ages spanning `now`, minutes, hours, days and weeks with exact-moment tooltips, and attention-first marks, while their accessible descriptions carry `just now` or the same rounded unit followed by `ago`, their turn counts, and the standing failure as history rather than attention while an idle session with none reads idle [[run-view-73](#run-view-73)], and the other project's row carries its own attention signal [[run-view-67](#run-view-67)]; disclosing that project leaves the current project unchanged [[run-view-67](#run-view-67)]; activating its session shows that project and opens the session as a read-only tab, and activating it again focuses rather than duplicates [[run-view-68](#run-view-68)]; a turn settling keeps its transcript on screen with the composer ready and no ended word on its tab or row [[run-view-69](#run-view-69)]; closing that tab leaves the session listed and running nothing [[run-view-68](#run-view-68)]; the rest-revealing control lists the sessions the recent window omitted [[run-view-67](#run-view-67)]; the other project's Specs control shows that project with its Specs tab [[run-view-67](#run-view-67)]; and, with Projects showing the waiting session's tab, the current project's row and that session's row are selected, showing Records leaves no row selected with its own entry current, and Projects selects the remembered project again [[run-view-67](#run-view-67)];
+- with local folder tasks and no registered projects, neither expanded nor collapsed navigation contains a folder-task entry, and Records remains keyboard-reachable in both states [[run-view-67](#run-view-67)].
 
 #### run-view-84
 
@@ -1364,7 +1365,7 @@ When the app receives successive connection and attention updates, the integrati
 
 #### run-view-203
 
-When the app displays a personal Space project opening here and its operation stops, the integration suite shall assert the selectable sidebar row and current step while opening [[run-view-200](#run-view-200)] and the stop's cause with a working Space action on the selected page [[run-view-201](#run-view-201)].
+When the app displays a project opening from the records repository and its operation stops, the integration suite shall assert the selectable sidebar row and current step while opening [[run-view-200](#run-view-200)] and the stop's cause with a working Records action on the selected page [[run-view-201](#run-view-201)].
 
 #### run-view-22
 
@@ -1392,9 +1393,10 @@ When fixture turn and question states, real record-folded turns and deferred sub
 Where no session is live, when the Projects surface renders with a fixture config of one project and one playbook, the test suite shall assert the Captain home's one-motion start:
 
 - in English and Chinese, the Captain home names the current project, presents one task composer, invites a goal, explains how AI helps write specs for system behavior, and describes playbooks as workflows written in plain language [[run-view-25](#run-view-25)];
-- with no project current but projects registered, the greeting offers picking one [[run-view-25](#run-view-25)]; with no local project registered, the local welcome page explains specs and playbooks in English and Chinese and offers the Academy example and own-project paths without a composer, and beside them, in English and Chinese, "Open a project from Space" while the Space state shows a signed-in account or "Sign in to your Space" when it shows none. The page requests that state before offering either action. Both open Space, where the signed-in person can choose a project and the signed-out person can sign in [[run-view-172](#run-view-172)];
+- with no project current but projects registered, the greeting offers picking one [[run-view-25](#run-view-25)]; with no local project registered, the local welcome page explains specs and playbooks in English and Chinese and offers the Academy example and own-project paths without a composer, and beside them, in English and Chinese, "Open from another computer", which opens Records [[run-view-172](#run-view-172)];
 - when text is submitted with a current project, a session is created for that project and the text is dispatched as its first Boss turn [[run-view-26](#run-view-26)];
-- when text is submitted with no project chosen, the palette opens and the draft survives [[run-view-26](#run-view-26)].
+- when text is submitted with no project chosen, the palette opens and the draft survives [[run-view-26](#run-view-26)];
+- a field mounted behind the open palette takes no focus from it and has the focus once it closes [[run-view-42](#run-view-42)].
 
 #### run-view-31
 
@@ -1411,7 +1413,7 @@ When the captain editor popover is opened from the Captain home's agent chip wit
 
 #### run-view-36
 
-Where a fixture holds one history-only session with a stored transcript and one session awaiting a Boss reply, the test suite shall assert that opening the history session shows a loading note and then its transcript with the history notice and a start-a-new-session affordance, that an idle continuable session shows its composer with no notice, that a failed load offers a retry instead of an empty run and an unpaired saved conversation opens even with no registered project, without project setup, permits retry after a failed first read, names Space → Files & history as its folder-recovery path and returns to the open review with dismissed folder tasks revealed and focus on Files & history, closing review returning focus there without starting work [[run-view-33](#run-view-33)], that a session assigned to another runtime shows its reason "Runs on <label>" as the history notice with no composer, Restore or Discard [[run-view-33](#run-view-33)], and that the Dashboard navigation badge shows the count 1 [[run-view-34](#run-view-34)].
+Where a fixture holds one history-only session with a stored transcript and one session awaiting a Boss reply, the test suite shall assert that opening the history session shows a loading note and then its transcript with the history notice and a start-a-new-session affordance, that an idle continuable session shows its composer with no notice, that a failed load offers a retry instead of an empty run and an unpaired saved conversation opens even with no registered project, without project setup, permits retry after a failed first read, names Records → Files & history as its folder-recovery path and returns to the open review with dismissed folder tasks revealed and focus on Files & history, closing review returning focus there without starting work [[run-view-33](#run-view-33)], that a session assigned to another runtime shows its reason "Runs on <label>" as the history notice with no composer, Restore or Discard [[run-view-33](#run-view-33)], and that the Dashboard navigation badge shows the count 1 [[run-view-34](#run-view-34)].
 
 #### run-view-52
 
@@ -1618,7 +1620,7 @@ Where the run view and real core serve failed parks with a separately advertised
 
 #### run-view-124
 
-When an integration suite reconnects the app store and delivers a history-replacement notification over its protocol boundary, it shall verify reloading from sequence zero with drafts and queued input preserved, initial-session-list races preserving newer settlement, creation and removal announcements and newer readings without canceling independent project-key migration [[run-view-123](#run-view-123)].
+When an integration suite reconnects the app store and delivers a history-replacement notification over its protocol boundary, it shall verify reloading from sequence zero with drafts and queued input preserved, initial-session-list races preserving newer settlement, creation and removal announcements and newer readings [[run-view-123](#run-view-123)].
 
 #### run-view-126
 
@@ -1664,7 +1666,7 @@ When the integration suite reveals earlier entries of a long player transcript t
 
 Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-journeys.md)) boots the served shell on an empty state root with no config and opens its token URL, the test suite shall assert the first run through the page alone:
 
-- the welcome page offers adding a local project and opening the Academy example without a composer, and, the home signed in to no instance, "Sign in to your Space", which shows the Space surface's sign-in card [[run-view-172](#run-view-172)];
+- the welcome page offers adding a local project, opening the Academy example and "Open from another computer", which shows the Records surface, without a composer [[run-view-172](#run-view-172)];
 - once the Academy example seeds, the project task start names that project and the sidebar lists it [[run-view-25](#run-view-25)] [[run-view-67](#run-view-67)];
 - typing `/` lists the configured playbooks, Escape hides the menu with the draft intact, and typing reopens it [[run-view-27](#run-view-27)] [[run-view-43](#run-view-43)].
 
@@ -1702,7 +1704,7 @@ Where the harness boots the served shell, the test suite shall assert the page f
 Where the harness boots with the demo project registered, the test suite shall assert the keyboard journey [[run-view-49](#run-view-49)]:
 
 - the platform modifier with P opens the palette, arrow keys move its selection, Enter picks, Escape closes [[run-view-42](#run-view-42)];
-- the modifier with 1 through 5 switches surfaces in the sidebar's order, the modifier with 3 opening the Playbooks surface and with 4 Space [[run-view-67](#run-view-67)] [[run-view-49](#run-view-49)], and the modifier with B collapses and restores the sidebar [[run-view-71](#run-view-71)];
+- the modifier with 1 through 5 switches surfaces in the sidebar's order, the modifier with 3 opening the Playbooks surface and with 4 Records [[run-view-67](#run-view-67)] [[run-view-49](#run-view-49)], and the modifier with B collapses and restores the sidebar [[run-view-71](#run-view-71)];
 - after the modifier with 1, 3, 4, 5 or comma, focus stands inside the surface opened, and after the modifier with 2 it stands in the Boss composer [[run-view-49](#run-view-49)];
 - after the modifier with B, focus stands on the sidebar's collapse control in both of its states [[run-view-49](#run-view-49)];
 - in the composer Enter sends while Shift+Enter inserts a line break [[run-view-8](#run-view-8)];
@@ -1710,7 +1712,7 @@ Where the harness boots with the demo project registered, the test suite shall a
 
 #### run-view-102
 
-Where the harness boots with the demo project registered, a finished session, and the authoring fake with a stub `slc` that fails once, when each surface — Captain home, a session, a session with a player's settings editor open [[run-view-138](#run-view-138)], a session whose playbook run stands in its recoverable failure state [[run-view-128](#run-view-128)], the Dashboard with an unread turn's entry standing in its attention queue, the Overview, the Specs tab, the Playbooks tab, the Packages tab, the Playbooks surface, a playbook draft's workspace in each of its states (no source, paste mode, a turn with the source appearing, compiling, failed, compiled with each tab open, the editor, the agent picker), Space, Settings, and Settings with an agent editor's model list open — is scanned by axe-core at WCAG 2.1 AA in the light and the dark theme, and Settings is scanned again in a 360 by 640 viewport where its shortcut sheet scrolls sideways, the test suite shall assert no serious or critical violation [[run-view-50](#run-view-50)] [[run-view-12](#run-view-12)]:
+Where the harness boots with the demo project registered, a finished session, and the authoring fake with a stub `slc` that fails once, when each surface — Captain home, a session, a session with a player's settings editor open [[run-view-138](#run-view-138)], a session whose playbook run stands in its recoverable failure state [[run-view-128](#run-view-128)], the Dashboard with an unread turn's entry standing in its attention queue, the Overview, the Specs tab, the Playbooks tab, the Packages tab, the Playbooks surface, a playbook draft's workspace in each of its states (no source, paste mode, a turn with the source appearing, compiling, failed, compiled with each tab open, the editor, the agent picker), Records, Settings, and Settings with an agent editor's model list open — is scanned by axe-core at WCAG 2.1 AA in the light and the dark theme, and Settings is scanned again in a 360 by 640 viewport where its shortcut sheet scrolls sideways, the test suite shall assert no serious or critical violation [[run-view-50](#run-view-50)] [[run-view-12](#run-view-12)]:
 
 - in the narrow viewport the shortcut sheet is a keyboard stop named "Keyboard shortcuts" [[run-view-50](#run-view-50)].
 
@@ -1805,7 +1807,7 @@ Where a served Chinese session holds delivered player transcripts and a long dra
 
 #### run-view-122
 
-Where the harness boots with the demo project registered, when the journey leaves Projects for the Dashboard, the Playbooks surface and Space and then returns, the test suite shall assert through the page that the sidebar names one place at a time [[run-view-67](#run-view-67)]: the project's row is selected on Projects, no other surface leaves any row in the tree selected while its own entry reads as current, Projects selects the remembered project's row again, and reloading the page while a surface stands returns to that surface rather than to Projects, a remembered Playbooks surface returning to the Playbooks surface itself and not to a project's Playbooks tab [[run-view-67](#run-view-67)].
+Where the harness boots with the demo project registered, when the journey leaves Projects for the Dashboard, the Playbooks surface and Records and then returns, the test suite shall assert through the page that the sidebar names one place at a time [[run-view-67](#run-view-67)]: the project's row is selected on Projects, no other surface leaves any row in the tree selected while its own entry reads as current, Projects selects the remembered project's row again, and reloading the page while a surface stands returns to that surface rather than to Projects, a remembered Playbooks surface returning to the Playbooks surface itself and not to a project's Playbooks tab [[run-view-67](#run-view-67)].
 
 #### run-view-132
 

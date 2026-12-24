@@ -58,164 +58,87 @@ test("parseCommand rejects empty submission text", () => {
   assert.ok(!parsed.ok);
 });
 
-test("parseCommand accepts the space commands and their optional fields", () => {
+test("space-29: parseCommand accepts the records commands and their optional fields", () => {
   const repository = "alice/a-spex";
-  const ok = [
-    { type: "space.get", id: "s1" },
-    { type: "space.remote.set", id: "s3", repository, url: null },
-    { type: "space.fetch", id: "s4", repository },
-    { type: "space.sync", id: "s5", repository, placement: null, choices: { "sessions/a": "remote" }, join: true },
-    { type: "space.cancel", id: "s6", repository },
-    { type: "space.diff", id: "s7", repository, unit: ".gitignore", path: ".gitignore", side: "mine" },
-    { type: "space.tree", id: "s8", repository: "acme/platform/a-spex" },
-    { type: "space.read", id: "s9", repository, path: "project.json" },
-  ];
-  for (const command of ok) {
+  for (const command of [
+    { type: "records.get", id: "r1" },
+    { type: "records.connect", id: "r2", url: "git@example.com:ada/records.git" },
+    { type: "records.connect", id: "r3", url: "https://example.com/ada/records.git", confirmed: true },
+    { type: "records.disconnect", id: "r4" },
+    { type: "records.refresh", id: "r5" },
+    { type: "records.sync", id: "r6", repository },
+    { type: "records.sync", id: "r7", repository, branch: { name: "project/a", existing: false } },
+    { type: "records.sync", id: "r8", repository, choices: { "sessions/a": "remote" }, join: true, pushAgain: true },
+    { type: "records.syncAll", id: "r9" },
+    { type: "records.stop", id: "r10", repository },
+    { type: "records.open", id: "r11", branch: "project/a", folder: "~/code/a" },
+    { type: "records.cancel", id: "r12", repository },
+    { type: "records.diff", id: "r13", repository, unit: ".gitignore", path: ".gitignore", side: "mine" },
+    { type: "records.tree", id: "r14", repository: "acme/platform/a-spex" },
+    { type: "records.read", id: "r15", repository, path: "project.json" },
+    { type: "records.repair.decline", id: "r16", repair: "pair:x", declined: true },
+  ]) {
     const parsed = parseCommand(command);
     assert.ok(parsed.ok, `${command.type}: ${parsed.ok ? "" : parsed.error}`);
   }
-  // Every clone is a repository from creation; Initialize is gone.
-  assert.ok(!parseCommand({ type: "space.init", id: "s2" }).ok);
 });
 
-test("space-29, space-82, space-98, space-99: a space command names the instance it acts at by its origin, a placement left or attached by its instance and a sign-in the URL as the reader gave it", () => {
-  const instance = "https://spex.pub";
-  const repository = "@spex.pub/acme/a-spex";
-  const named = [
-    { type: "space.signin.start", id: "i1", url: "HTTPS://Spex.pub/" },
-    { type: "space.signout", id: "i2", instance },
-    { type: "space.pick", id: "i3", repository: "ada/a-spex", choice: { kind: "join", instance, hostId: "42" } },
-    { type: "space.pick", id: "i4", repository: "ada/a-spex", choice: { kind: "create", instance, name: "a" } },
-    { type: "space.join", id: "i5", instance, hostId: "42", folder: "~/code/a" },
-    { type: "space.forget", id: "i13", instance },
-    { type: "space.place", id: "i14", repository, choice: { kind: "join", instance: "https://second.example", hostId: "7" } },
-    { type: "space.place", id: "i15", repository, choice: { kind: "create", instance: "https://second.example", name: "a" } },
-    { type: "space.leave", id: "i16", repository, instance: "https://second.example" },
-    { type: "space.leave", id: "i17", repository, instance, confirmed: true },
-    { type: "space.attach", id: "i18", repository, instance: "https://second.example" },
-    { type: "space.attach", id: "i19", repository, instance },
-    { type: "space.sync", id: "i20", repository },
-  ];
-  for (const command of named) {
-    const parsed = parseCommand(command);
-    assert.ok(parsed.ok, `${command.type}: ${parsed.ok ? "" : parsed.error}`);
-  }
-  // A command acting at an instance names it, and a sign-in its URL:
-  // none stands in for a default.
+test("space-29: a records command missing what it names, or naming more, is refused by its id", () => {
+  const repository = "alice/a-spex";
   for (const command of [
-    { type: "space.signin.start", id: "d1" },
-    { type: "space.signin.start", id: "d2", url: "" },
-    { type: "space.signout", id: "d3" },
-    { type: "space.pick", id: "d4", repository: "ada/a-spex", choice: { kind: "join", hostId: "42" } },
-    { type: "space.pick", id: "d5", repository: "ada/a-spex", choice: { kind: "create", name: "a" } },
-    { type: "space.place", id: "d10", repository, choice: { kind: "join", hostId: "42" } },
-    { type: "space.place", id: "d11", repository, choice: { kind: "create", name: "a" } },
-    { type: "space.leave", id: "d12", repository },
-    { type: "space.leave", id: "d13", repository, instance: "", confirmed: true },
-    { type: "space.attach", id: "d14", repository },
-    { type: "space.join", id: "d6", hostId: "42" },
+    { type: "records.get", id: "x1", verbose: true },
+    { type: "records.connect", id: "x2" },
+    { type: "records.connect", id: "x3", url: "" },
+    { type: "records.disconnect", id: "x4", repository },
+    { type: "records.sync", id: "x5" },
+    { type: "records.sync", id: "x6", repository, branch: "project/a" },
+    { type: "records.sync", id: "x7", repository, branch: { name: "", existing: false } },
+    { type: "records.sync", id: "x8", repository, branch: { name: "project/a" } },
+    { type: "records.sync", id: "x9", repository, choices: { "sessions/a": "theirs" } },
+    { type: "records.open", id: "x10", folder: "~/code/a" },
+    { type: "records.diff", id: "x11", repository, unit: ".gitignore", path: ".gitignore", side: "theirs" },
+    { type: "records.read", id: "x12", repository },
+    { type: "records.repair.decline", id: "x13", repair: "pair:x" },
   ]) {
     const parsed = parseCommand(command);
     assert.ok(!parsed.ok, JSON.stringify(command));
     if (!parsed.ok) assert.equal(parsed.id, command.id);
   }
-  // An instance is named by a string, never blank; nothing else names it.
-  for (const command of [
-    { type: "space.signout", id: "r1", instance: "" },
-    { type: "space.join", id: "r2", instance: 7, hostId: "42" },
-    { type: "space.signin.start", id: "r3", url: null },
-    { type: "space.refresh", id: "r4", instance },
-    // Forget names the instance it removes, always (space-82).
-    { type: "space.forget", id: "r6" },
-    { type: "space.forget", id: "r7", instance: "" },
-    { type: "space.forget", id: "r8", instance, repository },
-  ]) {
-    assert.ok(!parseCommand(command).ok, JSON.stringify(command));
-  }
 });
 
-test("space-29: a sync and a diff name the placement they are for, an instance's origin or null for the path placement, or omit it", () => {
-  const instance = "https://spex.pub";
-  const repository = "@spex.pub/acme/a-spex";
-  for (const command of [
-    { type: "space.sync", id: "p1", repository, placement: instance },
-    { type: "space.sync", id: "p2", repository, placement: null, choices: { "sessions/a": "remote" } },
-    { type: "space.sync", id: "p3", repository, placement: instance, join: true },
-    { type: "space.sync", id: "p4", repository },
-    { type: "space.diff", id: "p5", repository, unit: ".gitignore", path: ".gitignore", side: "remote", placement: instance },
-    { type: "space.diff", id: "p6", repository, unit: ".gitignore", path: ".gitignore", side: "remote", placement: null },
-  ]) {
-    const parsed = parseCommand(command);
-    assert.ok(parsed.ok, `${command.type}: ${parsed.ok ? "" : parsed.error}`);
-    if (parsed.ok && "placement" in command) assert.equal((parsed.command as { placement?: unknown }).placement, command.placement, "the placement reaches the core as sent");
-    if (parsed.ok && "instance" in command) assert.equal((parsed.command as { instance?: unknown }).instance, command.instance, "the placement's instance reaches the core as sent");
-  }
-  // A placement is an origin, never blank, never another kind.
-  for (const command of [
-    { type: "space.sync", id: "q1", repository, placement: "" },
-    { type: "space.sync", id: "q2", repository, placement: 7 },
-    { type: "space.diff", id: "q3", repository, unit: ".gitignore", path: ".gitignore", side: "remote", placement: "" },
-  ]) {
-    assert.ok(!parseCommand(command).ok, JSON.stringify(command));
-  }
-});
-
-test("space-29: `space.sync` naming choices or join without a placement is refused", () => {
-  const instance = "https://spex.pub";
-  const repository = "@spex.pub/acme/a-spex";
-  const choices = { "sessions/a": "remote" };
-  // Each is for one placement, which the sync names.
-  for (const fields of [{ choices }, { join: true }, { join: false }, { choices, join: true }]) {
-    const parsed = parseCommand({ type: "space.sync", id: "n1", repository, ...fields });
-    assert.ok(!parsed.ok, JSON.stringify(fields));
-    if (!parsed.ok) {
-      assert.equal(parsed.id, "n1", "the refusal names the command");
-      assert.equal(parsed.error, "placement: required with choices or join");
-    }
-    for (const placement of [instance, null]) {
-      const named = parseCommand({ type: "space.sync", id: "n2", repository, placement, ...fields });
-      assert.ok(named.ok, `${JSON.stringify({ placement, ...fields })}: ${named.ok ? "" : named.error}`);
-    }
-  }
-  // A sync asking none of them names none, or one.
-  assert.ok(parseCommand({ type: "space.sync", id: "n3", repository }).ok);
-  assert.ok(parseCommand({ type: "space.sync", id: "n4", repository, placement: instance }).ok);
-});
-
-test("space-29: a space command names its repository by key", () => {
+test("space-29: a records command names its clone by key", () => {
   for (const repository of [undefined, "a-spex/", "alice/a", "../a-spex", ""]) {
-    const parsed = parseCommand({ type: "space.fetch", id: "k1", ...(repository !== undefined ? { repository } : {}) });
+    const parsed = parseCommand({ type: "records.sync", id: "k1", ...(repository !== undefined ? { repository } : {}) });
     assert.ok(!parsed.ok, String(repository));
   }
 });
 
-test("storage: a key's segments are spelled as the host spells its paths", () => {
-  // Letters of either case, digits, `.`, `_` and `-`: a host's group or
-  // repository name stands as a segment unchanged.
+test("storage: a key's segments are of letters, digits, `.`, `_` and `-`", () => {
+  // Letters of either case: a segment stands as an earlier Spex spelled it.
   for (const key of ["alice/a-spex", "a-spex", "Alice/a-spex", "Acme.Corp/platform_team/web.app-spex", "_ops/x_y-spex", "acme/sub.group/a..b-spex"]) {
     assert.ok(REPOSITORY_KEY_PATTERN.test(key), key);
-    assert.ok(parseCommand({ type: "space.fetch", id: "k1", repository: key }).ok, key);
+    assert.ok(parseCommand({ type: "records.sync", id: "k1", repository: key }).ok, key);
   }
   // Never a segment starting with a dot or a hyphen, never an empty
   // segment, never a name without `-spex`, nothing outside the set.
   for (const key of [".hidden/a-spex", "alice/.a-spex", "alice/..-spex", "-x/a-spex", "alice/-spex", "alice//a-spex", "/alice/a-spex", "alice/a b-spex", "alice/a+b-spex", "alice/a-spex.git", "alice/a-Spex", "-spex"]) {
     assert.ok(!REPOSITORY_KEY_PATTERN.test(key), key);
-    assert.ok(!parseCommand({ type: "space.fetch", id: "k1", repository: key }).ok, key);
+    assert.ok(!parseCommand({ type: "records.sync", id: "k1", repository: key }).ok, key);
   }
 });
 
-test("storage: a key may begin with its instance's folder, and only there may a segment begin with @", () => {
-  // DR-127: `@<host>` in lowercase with `_<port>` where the origin
-  // names one, as the key's first segment alone.
+test("storage: a key may begin with the folder of the service an earlier Spex synced with, and only there may a segment begin with @", () => {
+  // `@<host>` in lowercase with `_<port>` where its origin named one, as
+  // the key's first segment alone.
   for (const key of ["@spex.pub/acme/a-spex", "@127.0.0.1_4100/ada/x-spex", "@internal.spex.pub/acme/platform/web-spex", "@a-b.example_65535/ada/x-spex", "@h_1/acme/a-spex"]) {
     assert.ok(REPOSITORY_KEY_PATTERN.test(key), key);
-    assert.ok(parseCommand({ type: "space.fetch", id: "k1", repository: key }).ok, key);
+    assert.ok(parseCommand({ type: "records.sync", id: "k1", repository: key }).ok, key);
   }
   // Never a host with capitals, `@` past the first segment, an empty
   // host or port, `_` in the host, two ports, or the folder alone; never
   // a host with an empty, leading or trailing label or one starting or
   // ending with `-`, a port of 0, above 65535 or with a leading zero;
-  // never a name directly under the instance's folder, with no group or
+  // never a name directly under that folder, with no group or
   // login before it.
   for (const key of [
     "@Spex.pub/a-spex", "acme/@h/a-spex", "@/a-spex", "@h_/a-spex", "@spex_pub/a-spex", "@h_80_1/a-spex", "@h/@g/a-spex", "@spex.pub-spex", "@spex.pub/", "@spex.pub//a-spex",
@@ -224,24 +147,8 @@ test("storage: a key may begin with its instance's folder, and only there may a 
     "@spex.pub/a-spex", "@127.0.0.1_4100/x-spex",
   ]) {
     assert.ok(!REPOSITORY_KEY_PATTERN.test(key), key);
-    assert.ok(!parseCommand({ type: "space.fetch", id: "k1", repository: key }).ok, key);
+    assert.ok(!parseCommand({ type: "records.sync", id: "k1", repository: key }).ok, key);
   }
-});
-
-test("parseCommand rejects a space command with an unknown field or side", () => {
-  const extra = parseCommand({ type: "space.get", id: "s1", verbose: true });
-  assert.ok(!extra.ok);
-  const side = parseCommand({
-    type: "space.sync",
-    id: "s2",
-    repository: "alice/a-spex",
-    placement: null,
-    choices: { "sessions/a": "theirs" },
-  });
-  assert.ok(!side.ok);
-  const missing = parseCommand({ type: "space.read", id: "s3", repository: "alice/a-spex" });
-  assert.ok(!missing.ok);
-  if (!missing.ok) assert.match(missing.error, /path/);
 });
 
 test("core-service-42: an intent is queued with no place of its own; move and link are gone", () => {
@@ -268,16 +175,6 @@ test("environments-17: a search names the spex repository whose environment's re
   for (const fields of [{ query: "lint" }, { repository: "alice/a", query: "lint" }, { repository: "alice/a-spex" }, { repository: "alice/a-spex", query: "x".repeat(201) }]) {
     assert.ok(!parseCommand({ type: "environment.search", id: "e3", ...fields }).ok, JSON.stringify(fields));
   }
-});
-
-test("the protocol refuses retired group, server and seat operations", () => {
-  const commands = [
-    { type: "server.list" }, { type: "server.open", instance: "https://space.test", serverId: "1", consented: true },
-    { type: "space.members", repository: "ada/a-spex" },
-    { type: "space.group.create", instance: "https://space.test", name: "Team", path: "team", parent: null },
-    { type: "space.signin.start", url: "https://space.test", ticket: "unused" }, { type: "credential.list" },
-  ];
-  for (const command of commands) assert.equal(parseCommand({ ...command, id: "retired" }).ok, false);
 });
 
 test("projects-9: removal takes an optional confirmation; rebind names a key and no revision", () => {

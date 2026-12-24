@@ -159,11 +159,11 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("drafts-section")).toBeVisible();
     found.push(...(await scan(page, "Playbooks tab (with a draft)")));
 
-    // Space: personal project rows (space-30);
+    // Records: the repository form and the project rows (space-30);
     // the picker and the tree are scanned by space-44.
-    await nav(page, "Space").click();
-    await expect(page.getByTestId("space-projects")).toBeVisible();
-    found.push(...(await scan(page, "Space")));
+    await nav(page, "Records").click();
+    await expect(page.getByTestId("records-projects")).toBeVisible();
+    found.push(...(await scan(page, "Records")));
 
     await nav(page, "Settings").click();
     await expect(page.getByTestId("captain-section")).toBeVisible();

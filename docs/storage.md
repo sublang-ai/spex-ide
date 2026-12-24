@@ -7,10 +7,11 @@
 It defaults to `~/.spex`; `SPEX_HOME` selects another directory.
 All paths below are relative to Spex home.
 A **spex repository** holds the records of one project or your personal settings and sessions on its `spex` branch; its clone lives under `workspace/`, and its **key** is the clone's path relative to `workspace/`.
-A spex repository at an instance lies under that instance's folder, `@<host>` with `_<port>` after it where the instance's origin names a port or is `http`, at its path there: `workspace/@spex.sublang.ai/alice/a-spex/`, key `@spex.sublang.ai/alice/a-spex`.
-Your personal folder, `workspace/<own>/`, holds your personal records and local project clones. When you sync a project to a Space, its clone moves under the instance folder, once any active session releases it.
+Your personal folder, `workspace/<own>/`, holds your global records and each project's clone, such as `workspace/alice/a-spex/`, key `alice/a-spex`; syncing never moves or renames one.
+A clone an earlier version synced with a Space stays under that Space's folder, such as `workspace/@spex.sublang.ai/alice/a-spex/`, and works the same.
 A **project** is a working folder on this device paired with a spex repository; your global records repository, `workspace/<own>/<own>-spex/`, holds your settings and the sessions that belong to no project.
 The home itself is not a Git repository; only clones are.
+**Do not copy the home to another computer**: both would carry the same device id and write the same sessions. [Connect a records repository](records.md) there instead.
 
 ## File catalog
 
@@ -22,9 +23,9 @@ Ignored files can contain durable local state.
 
 | Path | Contents | Git |
 | --- | --- | --- |
-| `home.yaml` | This device's id, the instance it was created with, every instance it has signed in to with its account (the first is the default), your personal folder name, and each working folder with its spex repository and recorded `cwd` aliases. | Outside any clone |
+| `home.yaml` | This device's id, your personal folder name, and each working folder with its spex repository and recorded `cwd` aliases. The Spaces an earlier version signed in to stay listed and are ignored. | Outside any clone |
 | `<clone>/project.json` | The project's name and its code's remote URL. | Tracked |
-| `<clone>/placements/<folder>.yaml` | One placement of the spex repository at an instance, named by that instance's folder: the instance's origin and the host's id for the repository there. | Tracked |
+| `<clone>/placements/<folder>.yaml` | Left by an earlier version for the Space; ignored. | Tracked |
 | `<clone>/config/playbook.config.yaml` | In your global records repository, the global config: the Captain, your players and the playbook entries every project uses; in a project's clone, only playbook entries, naming each role's player by name. | Tracked |
 | `<clone>/spex.yaml`, `<clone>/spex.lock` | The global environment's requests and lock. A project's stand at its working folder's root, committed with its code; the app moves them there from a project's clone once. | Tracked, one unit |
 | `<clone>/intents/<id>.json` | One intent: text, capture time, attachments, source, dispatch and close. | Tracked |
@@ -37,10 +38,11 @@ Ignored files can contain durable local state.
 | `<clone>/.legacy-sessions/` | The earlier-format files of sessions Playbook's conversion command converted. | Ignored |
 | `<clone>/.spex/` | The global environment's installed spec packages, generated skills and install record, rebuilt from `spex.lock`. A project's stand under its working folder's `.spex/`, which Git ignores. | Ignored |
 | `<clone>/.spex-apply.json`, `<clone>/.spex-uploads/` | An interrupted in-app sync's marker; private upload staging. | Ignored |
+| `<clone>/.git/config` | In your global records clone, the records repository's address, `remote.records.url`; in a project's clone, its branch there, `spex.recordsBranch`. | Never leaves the device |
 | `store/`, `cache/` | A cache of verified spec package files by content digest, which every environment on the device copies its installed files from, and rebuildable caches such as fetched Git sources. | Outside any clone |
 | `playbooks/<id>/` | A former home's library, kept until spec packages replace it. | Outside any clone |
 | `local/prefs.json` | Core preferences, including the last viewed turn per session. | Never leaves the device |
-| `local/credentials.yaml` | The app token each instance issued to this device, by the instance's origin, owner-only; removed at sign-out. | Never leaves the device |
+| `local/credentials.yaml` | The app token each package registry issued to this device, by the registry's origin, owner-only; removed at sign-out. The records repository's sign-in is Git's own and is not here. | Never leaves the device |
 | `local/forge-cache.json` | Rebuildable issue and pull-request cache. | Never leaves the device |
 | `local/migrations/<id>/` | Migration receipts and original inputs. | Never leaves the device |
 | `local/environment-reset/<time>/` | The global `spex.yaml` and `spex.lock` that **Reset to default playbooks** replaced. Add your own packages again from what they name. | Never leaves the device |
@@ -104,11 +106,13 @@ Agent-written Markdown paths and remote URLs are not imported as assets.
 Each clone tracks portable files only; provider tokens never enter recovery fields that Git sees.
 Tracked `.gitignore` rules exclude local data; `.gitattributes` disables line-ending conversion for JSON/JSONL files, every file under `sessions/` and asset directories.
 
-The app's Space surface syncs each spex repository's `spex` branch with the remote of each of its placements in turn, one spex repository at a time, without stopping the core, and never text-merges a file.
-Signed in, Spex asks the Git host for a short-lived Git credential before each transport to the host's Git origin and hands it to Git through its own credential helper, run on the app's runtime, in a file only you can read that is removed when Git ends; it never enters a remote URL.
-A transport to any other remote, and a fetch of a spec package from a Git repository elsewhere, uses this device's own Git and its credentials.
+The app's **Records** surface syncs each clone's local `spex` branch with its own branch of the one records repository you connect: `spex` for your global records, `project/<name>` for a project.
+It takes one clone at a time, never stops the core, never text-merges a file, never forces a push and writes no other branch.
+Each transport uses this device's own Git and its credentials; Spex stores none for it.
+A record holding a file over 50,000,000 bytes stays out of the commit whole, at its last committed state if it had one, until the file is smaller; files Git LFS handles are not counted.
+[Keep your records in a Git repository](records.md) says how to connect one, what syncs and when.
 The command-line path stops local writers of that spex repository during its commit, checkout and merge; the [Git workflow](storage-git.md) gives the selection and validation commands.
-Run each session on at most one device at a time; leases are local.
+A session runs only on the device that made it; every other device holds it as a record to read.
 
 Compare each unit in both pre-merge revisions with the common ancestor:
 
@@ -129,11 +133,13 @@ Git selection cannot undo actions recorded only in the unselected history.
 Reopening tightens verified user-owned session directories to `0700` and files to `0600` before strict validation; unsafe paths are rejected.
 Use `umask 077` for Git writes to prevent exposure before reopening.
 
-## Cross-device continuation
+## Several devices
 
 Pair each spex repository with its working folder on this device in `home.yaml`, with aliases for the working directories its sessions recorded elsewhere.
+Each session and queued intent belongs to the device that made it, by the device id in `home.yaml`, and no other device continues it.
+The Playbook CLI does not read that owner: do not point its `--continue` or `--session` at a session synced from another device.
 A clone no folder pairs and a folder whose clone is missing are reported as repairs, never deleted.
-A session continues only in the folder it ran in, or one aliased to it; elsewhere its history stays readable.
+On its own device a session continues only in the folder it ran in, or one aliased to it; elsewhere its history stays readable.
 
 Aliases associate history with a folder; they do not authorize checkpoint relocation.
 **Schema 7 does not relocate checkpoint paths.**
@@ -148,7 +154,7 @@ Deletion fails if another writer is active or exclusive ownership cannot be prov
 Retired lease directories remain so delayed stale-lock recovery cannot affect a new owner.
 If one side deletes a session and another modifies it, synchronization requires an explicit choice between deletion and the complete modified bundle.
 
-Removing a project forgets its pair and deletes its clone, asking a second confirmation while the clone holds records that no placement holds, as the clone last fetched or pushed it or at their last shared commit; the working folder is left untouched.
+Removing a project forgets its pair and deletes its clone, asking a second confirmation while the clone holds records the records repository did not hold when last fetched or pushed; the working folder is left untouched.
 Replacing session history resets its last-viewed turn.
 Local preferences and migration records never leave the device; caches are rebuildable.
 
@@ -204,7 +210,7 @@ Before allowing the first new writer to run, coordinate everyone sharing the hom
 2. Snapshot each complete home while its writers are stopped, including ignored hints, local state and migration receipts. Snapshot any explicitly configured session stores too. Keep these private copies outside the live home.
 3. If the home still holds records older than schema 7, desktop sidecars or former CLI-store inputs, use the earlier release that imports or migrates them before upgrading. Keep all other writers stopped. The 20-to-21 transition itself keeps schema 9.
 4. Upgrade every writer on every device to the compatible release set. Keep older installations stopped. Before resuming work, check that the new hosts can reopen copies of the sessions whose definitions and locations stayed unchanged.
-5. Before restarting, convert any schema 7 or 8 sessions with the procedure below. Restart only after every shared writer is upgraded and conversion is complete. Sync complete session bundles and run each session on one device at a time.
+5. Before restarting, convert any schema 7 or 8 sessions with the procedure below. Restart only after every shared writer is upgraded and conversion is complete. Sync complete session bundles.
 
 Playbook's session store owns checkpoints, session leases and private provider hints.
 In Playbook 21, the Captain hint belongs to the session and player hints belong to a root call and player.
@@ -250,7 +256,7 @@ To get such a session's history back, convert it, on each device that shares the
    The second verifies each session's manifest and replay and moves the old files to `.legacy-sessions/` beside its `sessions/` directory, outside sync.
    If another writer holds a session, the converter skips it. Run the command again once it is free.
    A schema 2–6 record is skipped and stays hidden.
-3. Once every shared writer is upgraded and every device has completed conversion, start the upgraded hosts and sync complete session bundles. Run each session on one device at a time.
+3. Once every shared writer is upgraded and every device has completed conversion, start the upgraded hosts and sync.
 
 Conversion does not rewrite old Git commits or remove oversized blobs from prior history.
 
@@ -260,16 +266,14 @@ your global records repository receives the settings, with every `playbooks.<id>
 preferences move to `local/prefs.json`, and the former home's `.git` moves to `local/former-home.git`, keeping the old remote aside.
 Original bytes stay under `local/migrations/<id>/inputs/` with a receipt; an interrupted migration resumes on the next start.
 Sessions the Playbook CLI saves in the home's root `sessions/`, its default, are retained by a separate receipt-backed stage and transferred whole into the matching clone, or your global records repository when no working folder matches, before writers are admitted.
-The first write that saves a Space's reported Git address changes `home.yaml` from format 2 to format 3.
-Spex uses the saved address after restart, including while the Space is signed out.
 
-A home whose `home.yaml` names one instance in format 1 takes format 2 once at startup under the home lease, its instance written as its origin and its app token re-keyed to that origin in the same step, with a receipt beside the earlier layout receipt; an older Spex refuses the migrated home.
-In the same migration every clone at that instance moves under its folder, each by one rename with its pair, sync preferences and forge cache entry following: one recording the host's id at its path there with its remote renamed to the folder, any other outside your personal folder at its key keeping its remote; your global records repository renames its remote and keeps its folder, and the projects never shared stay.
-A clone a live session's lease holds keeps its key and remote, named in the receipt, until its next sync or the next start moves it.
+A `home.yaml` in format 1 takes format 2 once at startup, in place; formats 2 and 3 stay as they are.
+The remotes, `placements/` files and listed Spaces that earlier versions left are kept and ignored, and every clone stays where it is.
 This release no longer imports the former CLI session directory, `$XDG_STATE_HOME/playbook/sessions`, or desktop session sidecars, and leaves their files unchanged; open a home still holding them once with an earlier release, which imports them, then convert it.
 Legacy provider tokens cannot become usable hints because their checkpoint binding is unproven.
 
 [DR-103](../specs/decisions/103-the-home-and-its-groups.md) records the layout;
+[DR-275](../specs/decisions/275-records-in-the-readers-git-repository.md) records their sync with one Git repository;
 [DR-104](../specs/decisions/104-spec-package-format-and-client-environments.md) records spec packages and environments;
 [DR-045](../specs/decisions/045-unified-session-storage.md) records the shared session store, and [DR-254](../specs/decisions/254-sessions-are-a-manifest-and-a-replay-log.md) its current layout and conversion.
 Exact formats and behavior are defined by their owning packages:
@@ -278,6 +282,6 @@ Exact formats and behavior are defined by their owning packages:
 | --- | --- |
 | Spex | [Home files, spex repositories, migration and Git selection](../specs/packages/storage.md) |
 | Spex | [Environments: requests, locks, the store and installs](../specs/packages/environments.md) |
-| Spex | [Sign-in, the app token and the Git credential helper](../specs/packages/git-host.md) |
+| Spex | [Registry sign-in and its app token](../specs/packages/git-host.md) |
 | Playbook | [Session format, context, hints and recovery](https://github.com/sublang-ai/playbook/blob/main/specs/packages/session-storage.md) |
 | Cligent | [Definite provider session rejection](https://github.com/sublang-ai/cligent/blob/main/specs/packages/engine.md#engine-84) |

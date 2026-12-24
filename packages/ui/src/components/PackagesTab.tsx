@@ -17,11 +17,9 @@ import { EnvironmentSection } from "./EnvironmentSection.js";
 
 export function PackagesTab({
   project,
-  onNavigate,
 }: {
   /** The project whose Packages tab is open. */
   project: ProjectInfo;
-  onNavigate?: (surface: "Settings" | "Space") => void;
 }) {
   const store = useAppStore;
   const connection = store((state) => state.connection);
@@ -45,7 +43,7 @@ export function PackagesTab({
       className="@container relative mx-auto flex w-full min-h-0 max-w-3xl flex-1 flex-col gap-5 overflow-y-auto p-6"
     >
       <div data-testid="packages-project" className="flex flex-col gap-3">
-        <EnvironmentSection repository={projectId} projectId={projectId} onNavigate={onNavigate} />
+        <EnvironmentSection repository={projectId} projectId={projectId} />
       </div>
     </div>
   );

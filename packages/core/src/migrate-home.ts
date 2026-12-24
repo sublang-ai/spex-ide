@@ -152,7 +152,7 @@ function copyAssets(fromDir: string, toDir: string, assetIds: string[]): void {
  * interrupted run resumes from its receipt, verifying what it already
  * wrote and never overwriting a destination that diverged.
  */
-export async function migrateFormerHome(root: string, options: { env?: NodeJS.ProcessEnv; own?: string; libraryDir?: string; prepareRepository?: (dir: string, key: string, space: string | null, global: boolean) => void } = {}): Promise<GroupsReceipt> {
+export async function migrateFormerHome(root: string, options: { env?: NodeJS.ProcessEnv; own?: string; libraryDir?: string; prepareRepository?: (dir: string, key: string, global: boolean) => void } = {}): Promise<GroupsReceipt> {
   const migrations = prepareMigrationsDir(root);
 
   // 1 — the receipt, with every input's original bytes kept.
@@ -401,16 +401,15 @@ export async function migrateFormerHome(root: string, options: { env?: NodeJS.Pr
   parsePrefs(readJsonFile(join(root, "local", "prefs.json")), join(root, "local", "prefs.json"));
   const keys = [...new Set([...Object.values(plan!), home.own()])];
   // The global environment requests the default playbooks before the
-  // first commit, independently of Space. Each project's working folder holding
-  // neither environment file gets its own at its root, requesting
-  // nothing, never in the clone (storage-9, environments-11,
+  // first commit. Each project's working folder holding neither environment
+  // file gets its own at its root, requesting nothing, never in the clone (storage-9, environments-11,
   // environments-26).
   for (const key of keys) {
-    if (key === home.own()) { options.prepareRepository?.(home.clonePath(key), key, null, true); continue; }
+    if (key === home.own()) { options.prepareRepository?.(home.clonePath(key), key, true); continue; }
     const folder = home.folderOf(key)?.path;
     if (!folder || !existsSync(folder) || !statSync(folder).isDirectory()) continue;
     if (existsSync(join(folder, "spex.yaml")) || existsSync(join(folder, "spex.lock"))) continue;
-    options.prepareRepository?.(folder, key, null, false);
+    options.prepareRepository?.(folder, key, false);
   }
   for (const key of keys) {
     await validateStorageTree(home.clonePath(key), { own: key === home.own(), ...(options.libraryDir ? { libraryDir: options.libraryDir } : {}) });

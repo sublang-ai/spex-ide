@@ -571,6 +571,9 @@ export class SessionManager {
     control?: TurnControlKind,
   ) => void = () => {};
 
+  /** A local turn ended and its runtime was released, however it ended. */
+  onTurnReleased: (projectId: string) => void = () => {};
+
   constructor(private readonly options: SessionManagerOptions) {
     this.store = options.store;
     this.loadModule = options.loadModule ?? ((specifier) => import(specifier));
@@ -601,6 +604,14 @@ export class SessionManager {
     return lanes;
   }
   getLive(sessionId: string): LiveSession | undefined { return this.live.get(sessionId); }
+  /** Whether a session of the project is opening, held or being released
+   * here, or held by another program on this computer. */
+  projectHeld(projectId: string): boolean {
+    return this.opening.has(projectId) || [...this.recovering.values()].includes(projectId)
+      || [...this.live.values()].some(({info}) => info.projectId === projectId)
+      || [...this.settling.values()].some((entry) => entry.projectId === projectId)
+      || this.store.listSessions().some((session) => session.projectId === projectId && session.externalWriter === "active");
+  }
   activeRecovery(sessionId: string) {
     const control = this.activeControls.get(sessionId);
     return control?.kind === "recovery" && control.runId
@@ -756,6 +767,7 @@ export class SessionManager {
     let controller: SessionHostController | undefined;
     let constructingHost = false;
     let cleanupUnconfirmed = false;
+    let endKeep: (() => Promise<void>) | undefined;
     try {
       for (const session of this.store.listSessions()) {
         if (session.projectId === project.id && session.externalWriter) await this.refreshOwnership(session.id);
@@ -801,6 +813,8 @@ export class SessionManager {
       }))) : undefined;
       const initialVisible = composed ? composed.initialVisible.filter((id) => !members || members.playerIds.includes(id)) : undefined;
       const fixture = composed && this.options.captainFactory ? await this.options.captainFactory(composed, sessionId) : undefined;
+      // Until the host stands: only its construction takes work over.
+      if (mode === "new") endKeep = await this.store.keepFromTakeover(project.id, project.path);
       // Nothing awaited between: a clone gone meanwhile is refused here,
       // as one gone before the open is.
       assertCurrent?.();
@@ -814,6 +828,13 @@ export class SessionManager {
       constructingHost = true;
       controller = await openSessionHost({
         store: this.store.sessionStore(project.id), sessionId, mode, cwd: project.path,
+        // A fresh session takes up the parked work of an earlier one only
+        // where that one runs here: another computer's session, synced
+        // into this clone, is its own to continue (DR-275). A session the
+        // store does not know stays with whoever wrote it. Playbook asks
+        // from the release after 21.0.0; `keepFromTakeover` serves until
+        // its floor rises there.
+        mayAdoptFrom: (id: string) => this.store.runsHere(id),
         ...(this.options.approvalHandler ? {approvalHandler: this.options.approvalHandler(sessionId)} : {}),
         ...(config ? {config} : {}), loadModule: this.loadModule,
         ...(graphs ? {graphs} : {}),
@@ -879,6 +900,7 @@ export class SessionManager {
         },
       });
       constructingHost = false;
+      await endKeep?.();
       this.assertAdmission();
       await this.store.refreshSession(sessionId, true);
       const info = this.store.describeSession(sessionId);
@@ -925,7 +947,10 @@ export class SessionManager {
         throw cleanupError;
       }
       throw this.failure(error, mode === "new" ? "invalid_config" : "invalid_request");
-    } finally { if (!cleanupUnconfirmed) this.opening.delete(project.id); }
+    } finally {
+      await endKeep?.();
+      if (!cleanupUnconfirmed) this.opening.delete(project.id);
+    }
   }
 
   /** The stored structural projection of a schema-7 checkpoint, when it has one. */
@@ -1444,6 +1469,7 @@ export class SessionManager {
           this.settling.delete(entry.info.id);
           this.intentionalStops.delete(entry.info.id);
           if (recovery && !this.abandoned) this.onLedgerChange(entry.info.projectId, "settled");
+          if (!this.abandoned) this.onTurnReleased(entry.info.projectId);
         }
         // A restore only reports: what runs next is the Boss's choice,
         // so it hands no queued intent on (core-service-82, DR-088).

@@ -5,8 +5,9 @@
 
 ## Status
 
-Accepted (2026-12-22); revised (2026-12-22).
+Accepted (2026-12-22); revised (2026-12-24).
 Amends [DR-014](014-released-toolchain.md), [DR-015](015-reference-content.md), [DR-032](032-session-players.md), [DR-037](037-playbook-12-adoption.md), [DR-059](059-issue-delivery-through-dev.md), [DR-103](103-the-home-and-its-groups.md), [DR-104](104-spec-package-format-and-client-environments.md), [DR-105](105-playbook-17-5-0-adoption.md), [DR-165](165-one-package-manager-hosted-by-the-cli-and-the-app.md), [DR-172](172-surfaces-a-fresh-user-reads.md), [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md), [DR-241](241-reviewable-builtin-gears.md), [DR-251](251-installs-copy-from-the-store.md), [DR-254](254-sessions-are-a-manifest-and-a-replay-log.md), [DR-262](262-qualify-playbook-21-before-adoption.md), [DR-267](267-adopting-spec-package-format-3.md).
+Amended by [DR-275](275-records-in-the-readers-git-repository.md).
 
 ## Context
 
@@ -18,7 +19,7 @@ Amends [DR-014](014-released-toolchain.md), [DR-015](015-reference-content.md), 
 - The registry client sets no time limit on a request.
 - Resolving and downloading the published seven took about 19 seconds with requests one at a time and 3.5 to 5 seconds side by side, measured from the owner's network on 2026-12-22.
 - Replacing the installed old package while clients are connected ends every conversation using it, and resolving the whole environment to do so can advance unrelated packages or fail on one of them.
-- A new home's first sign-in moves its records folder, so it meets a home whose playbooks are still arriving.
+- A new home can connect its records repository while its playbooks are still arriving.
 - A playbook's module imports files beside it, and a running process keeps those it has loaded, so a newer release on disk runs mixed with the old one or not at all.
 
 ## Decision
@@ -27,12 +28,11 @@ The seven are the default playbooks: ordinary packages that a new home's global 
 Playbook remains a dependency for its engine — the runtime, the Captain, the session host and the stores — and the documents the authoring agent reads ([DR-058](058-chat-assisted-playbook-authoring.md)); Spex installs no playbook from it.
 
 - **A new home requests them once**, by a caret on their first release and with no lock, so removing one stands [[environments-11](../packages/environments.md#environments-11)].
-- **No start and no sign-in waits for a registry to install packages.**
+- **No start and no sync waits for a registry to install packages.**
   But for the bounded move below, a start admits clients first, reports which packages are missing and why, and repeats an attempt that could not reach the registry until it succeeds [[environments-60](../packages/environments.md#environments-60)] [[environments-101](../packages/environments.md#environments-101)].
   It collects the store before that, over the locks then standing, so no collection meets an operation of the core's own [[environments-52](../packages/environments.md#environments-52)].
-  A sign-in starts what is still missing where the records then lie, and goes on [[space-4](../packages/space.md#space-4)].
-- **An untouched home joins its account without a choice, whenever its playbooks arrive.**
-  Neither the lock Spex resolves nor a file already the Space's own copy counts as the reader's change [[space-59](../packages/space.md#space-59)].
+- **An untouched home takes the repository's records without a choice, whenever its playbooks arrive.**
+  Neither the lock Spex resolves nor a file already the repository's own copy counts as the reader's change [[space-59](../packages/space.md#space-59)].
 - **One Update brings newer releases.**
   It stands beside "Add…" for each environment, takes every package to the newest release its request allows, and says what moved or that nothing did [[playbook-library-92](../packages/playbook-library.md#playbook-library-92)].
   Being always there, it replaces the Update a chip or a failure carried.
@@ -78,7 +78,7 @@ Considered and declined:
 - The first start after the upgrade may take up to ten seconds longer, and so does each later one while the registry answers too slowly.
 - A home whose chosen registry lacks one of the seven keeps the installed `sublang/playbooks` and shows why.
 - An app left running moves only at its next start or Update, and so does a home whose old request arrives by a sync, whose failed installation names Update.
-- A sign-in can send the global records before their lock exists; the lock follows with the next sync, and another new device resolves its own until then.
+- A first sync can send the global records before their lock exists; the lock follows with the next sync, and another new device resolves its own until then.
   Where a release appears between the two resolutions, a later sync can ask which lock to keep.
 - Where no release of a package goes without `sublang/playbooks` or fits beside the seven, the home keeps the old package until the reader removes or changes that one.
 - Adding or removing a global package before the move also moves the home: the changed requests already stop its playbooks until a resolution succeeds, and none can while they include `sublang/playbooks`.

@@ -55,7 +55,7 @@ It carries its tests, its English and Simplified Chinese catalog entries, any sp
 5. **Request the seven and delete the seed.**
    A new home and a reset use one list of requests [[environments-11](../packages/environments.md#environments-11)] [[playbook-library-129](../packages/playbook-library.md#playbook-library-129)] [[playbook-library-130](../packages/playbook-library.md#playbook-library-130)].
    Delete the staging script and its build steps, the shipped package's offline serving, upgrades and catalog command, and their tests. Remove the ignored `packages/core/assets/builtins/` from the checkout too, since the core's package carries `assets/`.
-   Recognize an untouched new home by its requests alone, before and after it resolves a lock [[space-59](../packages/space.md#space-59)] [[space-83](../packages/space.md#space-83)].
+   Recognize an untouched new home by its requests alone, before and after it resolves a lock [[space-59](../packages/space.md#space-59)] `space-83`.
    Cover the fresh-home and removal cases of [[environments-23](../packages/environments.md#environments-23)], [[playbook-library-37](../packages/playbook-library.md#playbook-library-37)] and [[playbook-library-44](../packages/playbook-library.md#playbook-library-44)] for all seven, and move the affected journeys [[playbook-library-41](../packages/playbook-library.md#playbook-library-41)] [[playbook-library-123](../packages/playbook-library.md#playbook-library-123)] [[run-view-193](../packages/run-view.md#run-view-193)].
 6. **Move an existing home.**
    Beside a current lock, replace the request for `sublang/playbooks` before a start admits clients and at the start of Update [[environments-102](../packages/environments.md#environments-102)].

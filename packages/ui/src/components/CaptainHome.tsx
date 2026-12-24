@@ -19,8 +19,7 @@ import { keyLabel } from "../lib/shortcuts.js";
 import { playbookIntent, playbookIntentPreview } from "../lib/playbook-intent.js";
 import { treeCounts } from "../lib/spec-view-model.js";
 import { useAppStore, type StagedIntent } from "../state/store.js";
-import { anySignedIn } from "../lib/instances.js";
-import { STEP_LINES, stoppedPhrase, type OpeningProject } from "../lib/space.js";
+import { STEP_LINES, stoppedPhrase, type OpeningProject } from "../lib/records.js";
 import { SlashMenuList, slashMatches } from "./SlashMenu.js";
 import { AgentChip, useAgentChipText, fastModeWord, readinessWord, unconfirmedNote } from "./AgentChip.js";
 import { agentName, faultGuidance, faultsOf } from "../lib/agent-cards.js";
@@ -74,11 +73,10 @@ export interface CaptainHomeProps {
   /** The welcome page's own-project path opens the palette without
    * repeating the Academy choice. */
   onOpenOwnProject?: () => void;
-  /** Go to a surface in this IDE,
-   * and the local form's "Sign in to your Space" the Space surface's
-   * sign-in (run-view-172); "Playbooks" opens the project's Playbooks
-   * tab (DR-172). */
-  onNavigate: (surface: "Settings" | "Playbooks" | "Space") => void;
+  /** Go to a surface in this IDE: "Records" is where a project of
+   * another computer opens (run-view-172); "Playbooks" opens the
+   * project's Playbooks tab (DR-172). */
+  onNavigate: (surface: "Settings" | "Playbooks" | "Records") => void;
   /** Apply a merge patch to the Captain's block (captain.set). */
   onSaveCaptain: (patch: AgentPatch) => Promise<unknown>;
   onStart: (text: string) => Promise<void>;
@@ -232,18 +230,7 @@ export function CaptainHome(props: CaptainHomeProps) {
   // With nothing registered the greeting itself carries the ways in
   // (run-view-25), including the palette's Academy example action (projects-27).
   const openAcademyExample = store((state) => state.openAcademyExample);
-  const personalSpace = useAppStore((state) => state.space);
-  const loadLocalSpace = useAppStore((state) => state.loadSpace);
   const [seeding, setSeeding] = useState(false);
-  // The welcome page offers the personal projects while the home is
-  // signed in to an instance and the sign-in while it is not
-  // (run-view-172): this computer's Space state is read where nothing
-  // has read it yet, the action waiting on that read.
-  const localWelcome = !props.hasProject && !props.hasProjects;
-  const spaceUnread = personalSpace === undefined;
-  useEffect(() => {
-    if (localWelcome && connected && spaceUnread) void loadLocalSpace().catch(() => {});
-  }, [localWelcome, connected, spaceUnread, loadLocalSpace]);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const chipRef = useRef<HTMLButtonElement>(null);
 
@@ -387,7 +374,7 @@ export function CaptainHome(props: CaptainHomeProps) {
   const emptyCanvas = !configBroken && !error;
 
   // Show the selected opening until the core lists its project (run-view-200).
-  // A stopped opening keeps its cause and a way back to Space (run-view-201).
+  // A stopped opening keeps its cause and a way back to Records (run-view-201).
   if (!props.hasProject && props.opening) {
     const { name, step, stopped } = props.opening;
     return (
@@ -397,7 +384,7 @@ export function CaptainHome(props: CaptainHomeProps) {
       >
         {stopped === undefined ? (
           <p className="text-sm text-neutral-500 dark:text-neutral-400">
-            {i18n._({ id: "Opening…", comment: "a project's row while it is opened here: its records and code clone" })}
+            {i18n._({ id: "Opening…", comment: "a project's row while it is opened here: its records are downloaded" })}
           </p>
         ) : null}
         <h1 className="mt-1 text-2xl font-semibold leading-tight tracking-tight text-neutral-900 dark:text-neutral-100">
@@ -414,11 +401,11 @@ export function CaptainHome(props: CaptainHomeProps) {
           <div className="mt-6">
             <button
               type="button"
-              data-testid="project-opening-space"
-              onClick={() => props.onNavigate("Space")}
+              data-testid="project-opening-records"
+              onClick={() => props.onNavigate("Records")}
               className={WELCOME_SECONDARY}
             >
-              {i18n._("Open Space")}
+              {i18n._({ id: "Open Records", comment: "go to the Records surface, where a project that could not open says what to do" })}
             </button>
           </div>
         ) : null}
@@ -460,31 +447,17 @@ export function CaptainHome(props: CaptainHomeProps) {
                 ? i18n._("Opening…")
                 : i18n._("Open the Academy example")}
             </button>
-            {personalSpace === undefined ? null : anySignedIn(personalSpace) ? (
-              <button
-                type="button"
-                data-testid="home-open-from-space"
-                onClick={() => props.onNavigate("Space")}
-                className={WELCOME_SECONDARY}
-              >
-                {i18n._({
-                  id: "Open a project from Space",
-                  comment: "welcome page action: opens the Space surface to show projects available from a Space",
-                })}
-              </button>
-            ) : (
-              <button
-                type="button"
-                data-testid="home-sign-in"
-                onClick={() => props.onNavigate("Space")}
-                className={WELCOME_SECONDARY}
-              >
-                {i18n._({
-                  id: "Sign in to your Space",
-                  comment: "welcome page action while this computer is signed in to no Space: shows the Space surface, where the sign-in is",
-                })}
-              </button>
-            )}
+            <button
+              type="button"
+              data-testid="home-open-records"
+              onClick={() => props.onNavigate("Records")}
+              className={WELCOME_SECONDARY}
+            >
+              {i18n._({
+                id: "Open from another computer",
+                comment: "welcome page action: goes to Records, where the records repository is connected and its projects are opened on this computer",
+              })}
+            </button>
           </>
         }
       >

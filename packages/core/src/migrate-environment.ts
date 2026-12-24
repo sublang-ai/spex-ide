@@ -7,9 +7,8 @@
 // the former installed trees under the clone — `packages/` with its
 // install record and `skills/` — move under the environment's root's
 // `.spex/` where the record matches the lock, else are deleted for the
-// lock to install from the store. A file moved or standing without
-// `space` gains it naming the clone's placement's instance. The global records
-// repository keeps its two files. It runs under the root lease at
+// lock to install from the store. The global records repository keeps
+// its two files. It runs under the root lease at
 // the core's start and at each pairing, leaving one receipt of kind
 // `environment` under `local/migrations/`, as the groups migration does
 // (storage-9); a restart repeats nothing, since a clone it moved holds
@@ -18,7 +17,6 @@
 import { randomUUID } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join, relative, isAbsolute } from "node:path";
-import { parseDocument } from "yaml";
 
 import { isObject, readJsonFile, readVersioned, removeTree, sha256, writeApplicationBytes, writeApplicationFile, writeVersionedBytes, type FileVersion } from "@sublang/spex/files";
 import {
@@ -26,16 +24,10 @@ import {
   installedDir,
   installedPackages,
   isPathSource,
-  LockError,
   parseLock,
-  parseRequests,
-  requestsDigest,
-  serializeLock,
-  setSpaceIn,
   skillsDir,
   type Lock,
 } from "@sublang/spex/environment";
-import { canonicalOrigin } from "@sublang/spex/instance";
 import { migrationsDir, prepareMigrationsDir } from "./app-storage.js";
 
 export interface EnvironmentReceipt {
@@ -79,10 +71,6 @@ export interface MigratedRepository {
   /** A project's working folder on this device; null where none is
    * paired. */
   folder: string | null;
-  /** The instance its clone is placed at (storage-31) — for the global records
-   * repository, the one its remote names; null for one
-   * local only. */
-  instance: string | null;
 }
 
 const FILES = ["spex.yaml", "spex.lock"] as const;
@@ -147,44 +135,9 @@ function holdsTrees(dir: string): boolean {
 }
 
 /** Whether a repository has work the migration does. */
-function pending(repository: MigratedRepository, receipt: EnvironmentReceipt | undefined): boolean {
-  if (repository.own) {
-    return holdsTrees(repository.clone)
-      || (repository.instance !== null && !receipt?.steps.some((entry) => entry.step === "own" && entry.key === repository.key) && lacksSpace(repository.clone));
-  }
+function pending(repository: MigratedRepository): boolean {
+  if (repository.own) return holdsTrees(repository.clone);
   return repository.folder !== null && isFolder(repository.folder) && holdsFiles(repository.clone);
-}
-
-/** Whether a root's `spex.yaml` stands and names no `space`. */
-function lacksSpace(root: string): boolean {
-  const { bytes } = readVersioned(join(root, "spex.yaml"));
-  if (bytes === null) return false;
-  try { return parseRequests(bytes.toString("utf8")).space === undefined; } catch { return false; }
-}
-
-/** `spex.yaml`'s text naming `space` as `instance`, and the lock following
- * its bytes where the lock matched the text before (environments-2): an
- * collaboration follows its placement without changing package sources
- * or registry selection. Null where nothing changes. */
-function withSpace(requests: string, lock: string | null, instance: string): { requests: string; lock: string | null } | null {
-  let space: string | undefined;
-  try { space = parseRequests(requests).space; } catch { return null; }
-  if (space !== undefined) return null;
-  const doc = parseDocument(requests);
-  setSpaceIn(doc, canonicalOrigin(instance));
-  const next = doc.toString({ lineWidth: 0 });
-  try { parseRequests(next); } catch { return null; }
-  let nextLock = lock;
-  if (lock !== null) {
-    try {
-      const parsed = parseLock(lock);
-      if (parsed.requests === requestsDigest(requests)) nextLock = serializeLock({ ...parsed, requests: requestsDigest(next) });
-    } catch (error) {
-      // Startup must leave both inputs alone on a format refusal (environments-60).
-      if (error instanceof LockError && error.incompatibleFormat !== undefined) return null;
-    }
-  }
-  return { requests: next, lock: nextLock };
 }
 
 /** Move a folder, across file systems by a copy keeping links as they are. */
@@ -238,7 +191,7 @@ export function migrateEnvironments(home: string, repositories: readonly Migrate
   let found = findReceipt(home);
   const planFor = (repository: MigratedRepository): EnvironmentPlan | undefined => found?.receipt.pending?.find((plan) =>
     plan.key === repository.key || plan.root === (repository.own ? repository.clone : repository.folder));
-  const todo = repositories.filter((repository) => planFor(repository) || pending(repository, found?.receipt));
+  const todo = repositories.filter((repository) => planFor(repository) || pending(repository));
   for (const repository of repositories) if (!todo.includes(repository)) options.report?.(repository.key, false);
   if (todo.length === 0) return [];
   if (!found) {
@@ -268,7 +221,7 @@ export function migrateEnvironments(home: string, repositories: readonly Migrate
     try {
       let plan = planFor(repository);
       if (!plan) {
-        plan = planRepository(repository, receipt, keep);
+        plan = planRepository(repository, keep);
         receipt.pending.push(plan);
         save(); // All planned bytes and versions stand before any publication.
         options.checkpoint?.("planned", repository.key);
@@ -298,17 +251,12 @@ const read = (file: string): { bytes: Buffer | null; version: FileVersion } => r
 
 /** Capture both files, even an unchanged or absent one, so a retry cannot
  * mistake our partial publication for the reader's existing environment. */
-function planRepository(repository: MigratedRepository, receipt: EnvironmentReceipt, keep: Keep): EnvironmentPlan {
+function planRepository(repository: MigratedRepository, keep: Keep): EnvironmentPlan {
   const root = repository.own ? repository.clone : repository.folder!;
   const source = FILES.map((name) => ({ path: join(repository.clone, name), ...read(join(repository.clone, name)) }));
   const outcome = repository.own ? "own" : holdsFiles(root) ? "folder" : "moved";
   const destination = FILES.map((name) => ({ path: join(root, name), ...read(join(root, name)) }));
-  let texts = (outcome === "moved" ? source : destination).map((file) => file.bytes?.toString("utf8") ?? null);
-  const done = receipt.steps.some((entry) => entry.step === "own" && entry.key === repository.key);
-  if (texts[0] !== null && repository.instance !== null && !(repository.own && done)) {
-    const named = withSpace(texts[0]!, texts[1]!, repository.instance);
-    if (named) texts = [named.requests, named.lock];
-  }
+  const texts = (outcome === "moved" ? source : destination).map((file) => file.bytes?.toString("utf8") ?? null);
   for (const file of [...source, ...destination]) if (file.bytes !== null) keep(file.path, file.bytes);
   return {
     key: repository.key, clone: repository.clone, root, outcome, phase: "writing",

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
 // The sidebar marks one surface current (run-view-122): leaving
-// Projects — for the Dashboard, the Playbooks surface or Space — leaves
+// Projects — for the Dashboard, the Playbooks surface or Records — leaves
 // no project row lit beside the surface's own entry, and coming back
 // lights the remembered project again; a project's Playbooks tab stands
 // on Projects, and a remembered Playbooks surface returns to the
@@ -37,9 +37,9 @@ test("run-view-122: the sidebar's selection follows the surface", async ({
   await expect(nav(page, "Playbooks")).toHaveAttribute("aria-current", "page");
   await expect(selectedRows).toHaveCount(0);
 
-  await nav(page, "Space").click();
-  await expect(page.getByTestId("space-surface")).toBeVisible();
-  await expect(nav(page, "Space")).toHaveAttribute("aria-current", "page");
+  await nav(page, "Records").click();
+  await expect(page.getByTestId("records-surface")).toBeVisible();
+  await expect(nav(page, "Records")).toHaveAttribute("aria-current", "page");
   await expect(selectedRows).toHaveCount(0);
   await expect(projectRow).not.toHaveAttribute("aria-selected", "true");
 
@@ -57,11 +57,11 @@ test("run-view-122: the sidebar's selection follows the surface", async ({
 
   // The surface itself is remembered across launches (run-view-67):
   // reloading returns the reader where they stood, not to Projects.
-  await nav(page, "Space").click();
-  await expect(page.getByTestId("space-surface")).toBeVisible();
+  await nav(page, "Records").click();
+  await expect(page.getByTestId("records-surface")).toBeVisible();
   await page.reload();
-  await expect(nav(page, "Space")).toHaveAttribute("aria-current", "page");
-  await expect(page.getByTestId("space-surface")).toBeVisible();
+  await expect(nav(page, "Records")).toHaveAttribute("aria-current", "page");
+  await expect(page.getByTestId("records-surface")).toBeVisible();
 
   // A remembered Playbooks surface — stood on, or stored before the
   // surface returned — returns to the Playbooks surface itself, not to
@@ -73,8 +73,8 @@ test("run-view-122: the sidebar's selection follows the surface", async ({
   await expect(page.getByTestId("playbooks-surface")).toBeVisible();
   await expect(page.getByTestId("playbooks-tab")).toHaveCount(0);
   await expect(selectedRows).toHaveCount(0);
-  await nav(page, "Space").click();
-  await expect(page.getByTestId("space-surface")).toBeVisible();
+  await nav(page, "Records").click();
+  await expect(page.getByTestId("records-surface")).toBeVisible();
   await page.evaluate((key) => window.localStorage.setItem(key, "Playbooks"), SURFACE_KEY);
   await page.reload();
   await expect(nav(page, "Playbooks")).toHaveAttribute("aria-current", "page");

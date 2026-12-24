@@ -8,15 +8,13 @@
 //
 // On Windows a watch holds every folder above it where it lies: no rename
 // or removal of a folder holding a watched one is admitted there. A step
-// moving or removing clones lets go of what is watched within them first
-// and takes it up again after, wherever the clones then lie (`release`),
-// on every platform alike, so nothing above asks which one it runs on
-// (projects-10, space-59, space-60, storage-35, storage-38).
+// removing a clone lets go of what is watched within it first and takes
+// it up again after (`release`), on every platform alike, so nothing
+// above asks which one it runs on (projects-10).
 
 import { existsSync, realpathSync, watch, type FSWatcher } from "node:fs";
-import { basename, dirname, resolve } from "node:path";
+import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 
-import { liesBeneath } from "./clone-moves.js";
 import type { SpexRepository } from "./store.js";
 
 export interface CloneWatchesOptions {
@@ -27,8 +25,7 @@ export interface CloneWatchesOptions {
   repositories: () => SpexRepository[];
   /** The global records repository's key. */
   own: () => string;
-  /** The global config file as the core reads it now, which follows
-   * the global records repository when it moves (space-59). */
+  /** The global config file. */
   configPath: () => string;
   /** Something changed in a clone's `sessions/`: the file it names, where
    * the platform names one. */
@@ -45,9 +42,12 @@ interface Watched {
   watcher: FSWatcher;
 }
 
-/** Whether `path` is `folder` or lies beneath it. */
+/** Whether `path` is `folder` or lies beneath it, by the platform's own
+ * path segments — `\` on Windows — so a folder named `..config` beneath
+ * it does. */
 function within(path: string, folder: string): boolean {
-  return resolve(path) === resolve(folder) || liesBeneath(path, folder);
+  const rel = relative(resolve(folder), resolve(path));
+  return rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
 }
 
 export class CloneWatches {
@@ -62,10 +62,9 @@ export class CloneWatches {
 
   constructor(private readonly options: CloneWatchesOptions) {}
 
-  /** Watch the clones as the store lists them now: a clone that appeared,
-   * or moved, is watched where it lies, one that left loses its watches,
-   * the global config folder is watched where it now stands; what
-   * a release holds stays let go of. */
+  /** Watch the clones as the store lists them now: a clone that appeared
+   * is watched, one that left loses its watches; what a release holds
+   * stays let go of. */
   update(): void {
     if (this.closed || !this.options.active()) return;
     this.updateOwn();

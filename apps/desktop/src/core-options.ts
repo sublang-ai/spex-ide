@@ -5,8 +5,8 @@
 // app-shell-29, app-shell-33): the shared state root with the legacy
 // userData store beside it for the one-time import, the operating
 // system's languages, this Electron run as Node as the runtime of the
-// compiler, the scaffold CLI and the Git credential helper, and the
-// browser sign-in flow — this device's browser is the reader's.
+// compiler and the scaffold CLI, and the browser sign-in flow for
+// registries — this device's browser is the reader's.
 
 import { join } from "node:path";
 import {
@@ -50,13 +50,10 @@ export function desktopCoreOptions(input: DesktopCoreInput): CoreServiceOptions 
     compileRuntime: runtime,
     // The shell runs its installed @sublang/spex executable on that runtime.
     ...(suppliedScaffold(runtime) ?? {}),
-    // Sign-in opens the host's page in this device's browser, which
+    // Sign-in opens the registry's page in this device's browser, which
     // returns to the core's loopback listener (app-shell-15,
-    // git-host-2); Git's credential helper runs on this Electron as
-    // Node, so a clone, fetch or push needs no Node beyond the app's
-    // (git-host-9).
+    // git-host-2).
     signIn: "browser",
-    hostRuntime: { execPath: input.execPath, electron: true },
     // This process's descendants are Electron's helpers as well as the
     // agents, so the core's stop signals none; the shell bounds its own
     // exit instead (app-shell-39).

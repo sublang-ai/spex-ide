@@ -42,11 +42,9 @@ source; run source with `npm ci` and `npm start` (desktop) or
   official model and sets them to Provider default. While the Workshop
   switch is on, adapter choices are Claude and Codex. Protocol 33.
 - Independent package registries ([DR-168](specs/decisions/168-independent-package-registry.md)).
-  Library offers a registry setting and separate registry sign-in; the
-  public registry lists available Spaces beside the custom Space URL.
+  Library offers a registry setting and separate registry sign-in.
   Package namespaces are chosen from every organization the registry
-  account may publish to, independently of the project's Space. Registry
-  and Space sign-out do not affect each other, including at one origin.
+  account may publish to.
   Existing manifests and lock sources remain preserved until explicitly
   changed.
 - App tags build a macOS Apple Silicon DMG and a Windows x64 per-user
@@ -76,8 +74,8 @@ source; run source with `npm ci` and `npm start` (desktop) or
   ([DR-165](specs/decisions/165-one-package-manager-hosted-by-the-cli-and-the-app.md)).
   `spex add`, `remove`, `install`, `update`, `list`, `search` and `publish`
   work in an environment's folder without a running app or an IDE project
-  registration. `login`, `logout` and `whoami` use separate registry and
-  Space grants; publishing's dry run names the destination and files.
+  registration. `login`, `logout` and `whoami` act on the registry
+  account; publishing's dry run names the destination and files.
 - `spex export <org>/<pkg>` builds a package from existing skill folders or
   a spec file at `spex-packages/<org>/<pkg>/`, with its manifest, README and
   the project's license, and leaves `spex.yaml` alone. The
@@ -98,11 +96,6 @@ source; run source with `npm ci` and `npm start` (desktop) or
   its row in Settings for new sessions; a cause outside Spex keeps its
   words of what to do there.
 
-- A second device can join your account's records without choices when
-  its global records clone is proven to be an unchanged generated bootstrap,
-  also after a restart. Settings or environment edits made before sign-in,
-  preexisting or migrated state and missing proof use ordinary comparison,
-  with the choices that differing shared units require.
 - Each selected spec reaches the agents as a generated skill ([DR-174](specs/decisions/174-what-a-package-provides-is-placed.md)).
   The lock holds one export per selected spec, named `<org>-<pkg>`, or
   `<pkg>` past 64 characters, or its alias; the exporter writes the
@@ -136,14 +129,9 @@ source; run source with `npm ci` and `npm start` (desktop) or
   before the first new writer runs, after the home snapshot; an older
   binary reads the new lease as a foreign host's and refuses it.
 
-- Sign in to Spex Space in the browser to sync personal records
-  ([DR-103](specs/decisions/103-the-home-and-its-groups.md), [DR-246](specs/decisions/246-remove-groups-and-team-servers-from-the-clients.md)).
-  New homes default to `spex.sublang.ai`, or the address named by `SPEX_HOST_URL`.
-  The desktop opens the browser and the standalone browser shell links to sign-in.
-  A project the Space stops listing turns unreachable and its local records stay.
-  Git uses Spex's credential helper, and the device token stays in the
-  owner-only `local/credentials.yaml`. When you open Space after restarting while signed in, it loads your projects. If the Space signs this device out,
-  Space offers to sign in again as the same account.
+- Keep your records in a private Git repository of your own, at any host this computer's Git can reach ([DR-275](specs/decisions/275-records-in-the-readers-git-repository.md)). Connect it once by its address: your settings and global playbooks go to its `spex` branch, and each project you sync to a branch of its own, `project/<name>`. On another computer, connect the same repository and open a project from it with its code. Conversations made on another computer can be read there and continue only where they began; a new conversation never takes up the work one of them left stopped. Spex stores no Git password, and refuses a repository anyone can read, a project's code repository and an `http://` or `git://` address.
+- Once a project syncs, Spex syncs it by itself at start and 30 seconds after a turn ends. It leaves what another computer deleted, conflicts and failures for you to settle, and never makes again a branch that was deleted at the host.
+- A record holding a file over 50 MB stays on this computer and is listed, since many Git hosts refuse such a file and every sync after it. It syncs once the file is smaller.
 - Playbooks come in spec packages
   ([DR-104](specs/decisions/104-spec-package-format-and-client-environments.md)).
   Each project and the global records repository has an environment:
@@ -177,7 +165,7 @@ source; run source with `npm ci` and `npm start` (desktop) or
   follow-up, queued intent, or playbook authoring draft. File-only messages,
   interrupted-upload retry, intent editing and Undo preserve exact content.
   Accepted sessions own verified copies, and figures and deferred tool details
-  remain readable after reopening and whole-bundle Space selection
+  remain readable after reopening and in a session chosen whole at a sync
   ([DR-097](specs/decisions/097-media-and-browser-tools-across-hosts.md)).
 - Browser setup and explicit agent controls prepare an isolated headless browser
   on the execution host, with progress, cancellation and actionable failures.
@@ -200,11 +188,11 @@ source; run source with `npm ci` and `npm start` (desktop) or
   incomplete, so no page mixes two.
 - The core's own messages speak the chosen language too ([DR-079](specs/decisions/079-the-core-speaks-the-homes-language.md)):
   refusals, configuration errors, readiness requirements, storage
-  diagnostics, Space guidance and unit labels, compile lines and draft
+  diagnostics, sync guidance and unit labels, compile lines and draft
   diagnostics. Changing the language re-reads them in place, keeping an
   unsaved draft, a form under edit and the composer's text. A record
   already written keeps its language, and what a finished operation
-  composed — a Space stop, a diagnostic raised at load — keeps its
+  composed — a stopped sync, a diagnostic raised at load — keeps its
   language until that operation runs again ([DR-083](specs/decisions/083-a-finished-operations-words-keep-their-language.md)).
   Text relayed from an agent, a tool or Git stays as it came. A served
   page whose browser prefers Chinese, on a host whose system does not,
@@ -305,21 +293,15 @@ source; run source with `npm ci` and `npm start` (desktop) or
   appears once a call finishes, reads the same after a restart, and is
   the first header detail to yield in a narrow pane. The player header's
   token count is gone; each call's usage stays on its result line.
-- Space repairs a project in place
-  ([DR-065](specs/decisions/065-repairs-the-reader-answers.md)). Where
-  synced sessions ran in a folder that is not a project on this device,
-  the issues list holds one repair per project, named by the project and
-  resolving all its sessions, rather than a row per diagnostic. The app
-  checks the folders the repair names, and the same name in the folder
-  holding most of your projects, and proposes one only when exactly one
-  is an unclaimed Git repository; it never searches the disk. **Add
-  project** takes it and keeps the synced project's identity, so its
-  sessions, queue and history attach; **Choose folder…** names another;
-  **Don't add** records, on this device alone, that the project does not
-  belong here — the row stays, with its controls, and stops counting.
-  Adding keeps you on Space. Before, the only remedy was the project
-  palette, which registered a duplicate project and synced it to every
-  other device.
+- Saved conversations whose project folder is not known here are reviewed
+  in place, under **Files & history** on **Records**
+  ([DR-065](specs/decisions/065-repairs-the-reader-answers.md)): one entry
+  per project, not a row per diagnostic. Spex checks the folders the
+  conversations name and never searches the disk. **Use ⟨folder⟩** or
+  **Locate folder…** keeps the project's identity, so its sessions, queue
+  and history attach; **Dismiss** sets the entry aside on this device
+  alone. Before, the only remedy was the project palette, which
+  registered a duplicate project.
 - Each project's group on the Dashboard folds to its header from its
   Collapse control and stays folded across launches. A folded group
   keeps its most severe attention mark; the project's Overview always
@@ -331,7 +313,7 @@ source; run source with `npm ci` and `npm start` (desktop) or
 
 - Spex asks an agent to delegate only when you choose a subagent model or a subagent effort ([DR-272](specs/decisions/272-a-subagent-model-is-the-readers-choice.md)). After this upgrade, a Claude agent with neither a subagent model nor a subagent effort set is no longer told to delegate, and its subagents run at the agent's own effort. To restore the earlier behavior, set its **Subagent model** to **Same as agent**, or choose a model. The unset field now reads **Agent chooses** on Claude, as on Codex. A subagent model already in a config you have edited stays, and a starter config you never changed loses its preset subagent models. The `playbook` CLI (Playbook 21) still tells a Claude agent with nothing chosen on the shared config to delegate until Playbook is upgraded.
 
-- **Breaking** — The default playbooks are now seven ordinary packages from the registry: `sublang/branch`, `code`, `decide`, `dev`, `inspect`, `pr` and `review`. A new home requests them once, and you can remove and add them like any other package. If it first starts without a network, the app still opens, says what is missing on **Playbooks**, where a project's empty tab leads, and installs them once the registry answers. Signing in to a Space does not wait for them, and a home you have not changed joins your account without a choice. A home whose global playbooks were set up by a 0.9.0 beta up to beta.31 starts no conversation until you choose **Reset to default playbooks** on **Playbooks**, which needs the network and keeps your role assignments. Conversations begun on the old package stay readable but cannot continue, so finish or end parked runs before upgrading and go on in a new conversation. An earlier Spex refuses the new packages, so upgrade every device that syncs your global records together. If a project's `spex.yaml` requests `sublang/playbooks`, remove that request ([DR-271](specs/decisions/271-playbooks-come-from-the-registry.md)).
+- **Breaking** — The default playbooks are now seven ordinary packages from the registry: `sublang/branch`, `code`, `decide`, `dev`, `inspect`, `pr` and `review`. A new home requests them once, and you can remove and add them like any other package. If it first starts without a network, the app still opens, says what is missing on **Playbooks**, where a project's empty tab leads, and installs them once the registry answers. Connecting a records repository does not wait for them, and a home you have not changed takes the repository's records without a choice. A home whose global playbooks were set up by a 0.9.0 beta up to beta.31 starts no conversation until you choose **Reset to default playbooks** on **Playbooks**, which needs the network and keeps your role assignments. Conversations begun on the old package stay readable but cannot continue, so finish or end parked runs before upgrading and go on in a new conversation. An earlier Spex refuses the new packages, so upgrade every device that syncs your global records together. If a project's `spex.yaml` requests `sublang/playbooks`, remove that request ([DR-271](specs/decisions/271-playbooks-come-from-the-registry.md)).
 
 - App releases start by dispatching the release workflow on `main`. The full checks and both installers pass on that commit before its tag is created, and the release carries the exact installers checked. Pull requests run the gates, script tests and affected suites on Linux with Node 22 only; the other platforms and the browser checks run in full validation ([DR-270](specs/decisions/270-release-from-a-dispatch.md)).
 
@@ -347,7 +329,7 @@ source; run source with `npm ci` and `npm start` (desktop) or
 
 - Installing a package copies its files into `.spex/packages/` instead of hard-linking them from the Spex home, as npm does; the home's `store/` stays a cache of verified files, checked again each time one is copied out. Installed files are ordinary writable files and share nothing between projects. The first start after this update reinstalls each project's packages once as copies, downloading nothing it already holds ([DR-251](specs/decisions/251-installs-copy-from-the-store.md)).
 
-- Space lists your own projects. Choose a Space to sync a project's records, then sign in on another device to open it there. Each IDE uses one core. [DR-246](specs/decisions/246-remove-groups-and-team-servers-from-the-clients.md)
+- **Breaking** — Records sync with your own Git repository instead of a Space ([DR-275](specs/decisions/275-records-in-the-readers-git-repository.md)). Records already on this computer need no conversion: connect a repository and choose each project's branch at its first sync. [Keep your records in a Git repository](docs/records.md) says how. Before upgrading, sync every project held only at a Space, so that its records are on this computer. Repositories a Space made stay with their owners, and Spex neither reads nor changes them. The client protocol is now version 37.
 
 - Resuming a Claude conversation without choosing a model leaves the choice to Claude Code: it keeps the conversation's model unless `ANTHROPIC_MODEL` is set.
 
@@ -422,10 +404,6 @@ source; run source with `npm ci` and `npm start` (desktop) or
   work, with review of the exact commit still required. Finish saved CODE deliveries with their original Playbook version,
   or start a new run after upgrading.
 
-- The collaboration destination is **Space**, and the public server product is
-  **Spex Space** at `spex.sublang.ai`. New homes use that address; existing
-  accounts and personal placements keep their identities.
-
 - First-run guidance now explains specs and playbooks in plain language,
   invites a goal, and makes local project setup and task start clearer in
   English and Chinese ([DR-143](specs/decisions/143-start-with-a-goal-and-explain-specs-plainly.md)).
@@ -469,14 +447,8 @@ source; run source with `npm ci` and `npm start` (desktop) or
   offers the switch but cannot apply it where it runs fails with an error.
   The folders Spex exports into now come from Cligent's published table.
 
-- A home can sign in to several instances, with each instance's account,
-  personal project listings and repository operations kept separate ([DR-127](specs/decisions/127-a-home-signed-in-to-several-instances.md)).
-  Existing homes and clones migrate to the instance-aware layout; a
-  refused credential signs out only its instance.
-  Sync runs placement by placement, each with its own incoming changes,
-  choices and outcome ([DR-128](specs/decisions/128-a-spex-repository-placed-at-several-instances.md)).
 - Each environment searches, resolves and publishes at its selected
-  registry; Git sources use its selected Space's broker. Independent
+  registry; Git sources use this device's own credentials. Independent
   installs use the lock's recorded registry or an explicitly trusted
   equivalent, preserving the locked version and checksum.
   `environment.search` requires `repository`.
@@ -500,10 +472,6 @@ source; run source with `npm ci` and `npm start` (desktop) or
   rounds, the hand-over between roles and the ending belong to the
   behaviors' prose, so a compiled run no longer parks on a reply that
   waited for a later round.
-- Spex names only the Space, including in records errors, keys and
-  folders under the Spex home ([DR-120](specs/decisions/120-the-instance-is-the-space.md)).
-  A stopped sync identifies the project's Git destination by its path in
-  the Space, and another repository at the Space by the Space's name.
 - A failed workflow's notice folds its earlier steps behind one control ([DR-117](specs/decisions/117-the-earlier-steps-fold-behind-one-control.md)).
   The retry and Drop stand in the notice's row as before; every "Resume
   from: …" action waits behind "Resume from an earlier step…", which
@@ -511,13 +479,11 @@ source; run source with `npm ci` and `npm start` (desktop) or
   under a long machine no longer reads as a wall of near-identical rows.
 
 - The core coordinates its writers as Git does ([DR-111](specs/decisions/111-the-core-coordinates-as-git-does.md)).
-  A command is no longer refused merely because a sync, check, join,
-  move, removal, compile, install or enabling runs. A write whose file
+  A command is no longer refused merely because a sync, refresh, opening,
+  removal, compile, install or enabling runs. A write whose file
   changed since it was read is refused "changed meanwhile; retry", and
-  you retry it; a session's lease still refuses removing its project,
-  and now also a sign-in's or the host's rename of its clone. A
-  repeated Sync or Check joins the one running, and a Sync asked during
-  a Check follows it. A playbook can compile while its authoring
+  you retry it; a session's lease still refuses removing its project. A
+  repeated Sync joins the one running. A playbook can compile while its authoring
   conversation's turn runs, but a second compile or packaging job for
   the same artifact folder is refused while the first runs, a canceled
   one until its compiler has exited; a failed or canceled compile's
@@ -531,20 +497,21 @@ source; run source with `npm ci` and `npm start` (desktop) or
   session's recorded instance (an unreadable session's Delete its file
   version instead), as do its records, source, compile progress, media
   and approval owners.
-- Every record lives in a spex repository ([DR-103](specs/decisions/103-the-home-and-its-groups.md)).
-  Each project's sessions, intents and authoring sessions live in its own
-  clone, `<name>-spex` under `workspace/`, within the local records folder or a Space's
-  account folder, synced on its `spex` branch. Your settings and sessions
-  without a project live in the global records repository,
-  `workspace/<you>/<you>-spex/`. `home.yaml` pairs each working folder with
-  its spex repository, and the home itself is no longer a Git repository.
-  A former home migrates once at startup, keeping its original bytes and its
-  old Git history under `local/`. Each intent is one file; Up next runs the
-  oldest queued intent first, so rows no longer move or link, and every
-  queued row's menu offers Start. Removing a project deletes its clone,
-  asking again while it holds records the host has not received, and never
-  touches the working folder. Space syncs each spex repository on its own,
-  and `scripts/storage-git.mjs` takes `--repository <key>`.
+- Every record lives in a spex repository
+  ([DR-103](specs/decisions/103-the-home-and-its-groups.md)). Each project's
+  sessions, intents and authoring sessions live in its own clone,
+  `<name>-spex` in your folder under `workspace/`, on its local `spex`
+  branch. Your settings and sessions without a project live in the global
+  records repository, `workspace/<you>/<you>-spex/`. `home.yaml` pairs each
+  working folder with its spex repository, and the home itself is no longer
+  a Git repository. A former home migrates once at startup, keeping its
+  original bytes and its old Git history under `local/`. Each intent is one
+  file; Up next runs the oldest queued intent first, so rows no longer move
+  or link, and every queued row's menu offers Start. Removing a project
+  deletes its clone, asking again while it holds records your repository has
+  not received, and never touches the working folder. Each spex repository
+  syncs on its own, and `scripts/storage-git.mjs` takes `--repository
+  <key>`.
 - The app previously adopted Playbook 17.9.0, slc 0.16.1 and Cligent 0.33.5 ([DR-241](specs/decisions/241-reviewable-builtin-gears.md), [DR-111](specs/decisions/111-the-core-coordinates-as-git-does.md), [DR-108](specs/decisions/108-the-root-lease-names-the-machine.md), [DR-105](specs/decisions/105-playbook-17-5-0-adoption.md), [DR-088](specs/decisions/088-playbook-17-slc-0-12-cligent-0-27-adoption.md),
   [DR-241](specs/decisions/241-reviewable-builtin-gears.md),
   [DR-093](specs/decisions/093-a-players-subagent-model.md),
@@ -565,7 +532,7 @@ source; run source with `npm ci` and `npm start` (desktop) or
   **Upgrade every host that shares your Spex home together, and snapshot
   the home first** ([DR-144](specs/decisions/144-bounded-session-storage.md)):
   once this build saves a session, an older host — a `playbook` CLI
-  sharing the home, or another device syncing it through Space — may
+  sharing the home, or another device syncing with it — may
   not open it. Playbook 16 or older opens none of this build's
   sessions. Playbook 17.1 or earlier cannot open a session whose record
   carries a subagent model, and Playbook 17.2 or earlier cannot open
@@ -692,30 +659,19 @@ source; run source with `npm ci` and `npm start` (desktop) or
   registers on its defaults.
 - Long inline explanations read as key phrases, the detail moving into
   the control's tooltip ([DR-069](specs/decisions/069-key-phrases-not-sentences.md)):
-  the Specs tab's legacy-layout notice, the Space's setup,
-  unrelated-history and first-meeting cards, the terminal pane theme
+  the Specs tab's legacy-layout notice, the terminal pane theme
   and the config path in Settings, the agent editors' scope ("This
   conversation only"), and the session start, which drops its tip.
-- Space sets up by naming its remote.
-  **Set up space** takes a required remote URL, makes the home a
-  repository, sets the remote and runs the first sync: an empty remote
-  is filled from this device, and a space already there is joined, any
-  differences asked. Initialize and the separate Join a space are gone,
-  and the app no longer makes a repository without a remote, which could
-  commit only once. Until a newly set remote has been checked, the Sync
-  tab offers Join by name, so joining another machine's space no longer
-  waits for an "Unrelated history" failure. A home that is already a
-  repository gets a remote added, never a second setup.
-- A Space sync that the host answers with "not found" no longer claims
-  the repository is absent ([DR-064](specs/decisions/064-honest-remote-failure.md)):
-  GitHub answers the same for a private repository this machine cannot
-  see. The stop reads "No repository this machine can see at ⟨URL⟩",
-  offers Retry, and names the remedies — check the URL, create the
-  repository, or give this machine access, in the remote's own terms:
-  `gh auth status` and `gh auth login` in a terminal for GitHub over
-  HTTPS, the SSH key an account must carry, a local folder you can read.
-  A host refusing with 401 or 403 reads as refused access rather than
-  as Git's own words.
+- A sync that the host answers with "not found" no longer claims the
+  repository is absent
+  ([DR-064](specs/decisions/064-honest-remote-failure.md)): GitHub answers
+  the same for a private repository this machine cannot see. The stop reads
+  "No repository this computer can see at ⟨URL⟩", offers Retry, and names
+  the remedies — check the URL, create the repository, or give this machine
+  access, in the remote's own terms: `gh auth status` and `gh auth login` in
+  a terminal for GitHub over HTTPS, the SSH key an account must carry, a
+  local folder you can read. A host refusing with 401 or 403 reads as
+  refused access rather than as Git's own words.
 - Every Dashboard summons names what ends it and offers a way to end it
   that works whatever the session's runtime is doing ([DR-066](specs/decisions/066-every-summons-has-a-door.md)).
   An unread turn's row carries **Reviewed**, and an interrupted intent's
@@ -793,38 +749,35 @@ source; run source with `npm ci` and `npm start` (desktop) or
   where they started on `claude-opus-5`.
 - Protocol changes, in full in `packages/core/src/protocol.ts`:
   `session.restore` replaces `session.retry`; `session.agent.set`,
-  `language.get`, `language.set` and `space.repair.decline` join, with
-  the `language.state` message; `session.control` may name the action
-  it runs by `actionId`; a session gains `parked`, `agentActiveMs`,
+  `language.get`, `language.set` and `records.repair.decline` join, with the
+  `language.state` message; `session.control` may name the action it runs by
+  `actionId`; a session gains `parked`, `agentActiveMs`,
   `agentReportedModels` and `agentSettings`, and its `recovery` gains
   `discardable`; an agent block, a role binding and a session's agent
-  settings take a `subagentModel` and a `subagentEffort`, an agent
-  block's `subagentModel` admitting `false`, and `agent.options` and
-  readiness report `subagentModelSupported`, `agent.options` its
-  `subagentEffortValues` too; each model `agent.options` lists may
-  carry its `description`, and an available catalog its `defaultModel`; an open
-  intent gains its queue standing, `next`, and loses the `permission`
-  reason; durable ledger attention entries are questions, failures, finishes and
+  settings take a `subagentModel` and a `subagentEffort`, an agent block's
+  `subagentModel` admitting `false`, and `agent.options` and readiness
+  report `subagentModelSupported`, `agent.options` its
+  `subagentEffortValues` too; each model `agent.options` lists may carry its
+  `description`, and an available catalog its `defaultModel`; an open intent
+  gains its queue standing, `next`, and loses the `permission` reason;
+  durable ledger attention entries are questions, failures, finishes and
   reviews only, a failure carrying `parked` and its `cause`; a draft's
   failed compile names its `relay`; a storage diagnostic may carry a
-  structured repair, and the Space state its `issues` count, its
-  Settings unit named `config/playbook.config.yaml`; and an error reply
-  may carry `details`. Structured attachments accompany conversation,
-  intent and authoring submissions; `media.begin`, `media.chunk`,
-  `media.finish`, `media.cancel` and `media.read` transfer their bytes.
-  Agent settings admit `browser`; `agent.capabilities`, `browser.prepare`
-  and `browser.cancel` expose host readiness with `browser.progress`.
-  `approval.list` and `approval.respond` operate on live requests from
-  `approval.state`, independently of durable ledger attention.
-  Since then `space.signin.start`, `space.signin.cancel`,
-  `space.signout`, `space.refresh`, `space.pick` and `space.join` join,
-  with `draft.defaults` and the `environment.*` family.
-  `intent.move`, `intent.link` and `space.init`
-  leave; and a draft's `malformedDirectives` entries carry `text` and
-  `reason`. Registry account commands, directory discovery and
-  `environment.registry.set` join independently of Space commands, with
-  `registry.state` and a separate registry selection in environment
-  state.
+  structured repair, and the records state its `issues` count, its Settings
+  unit named `config/playbook.config.yaml`; and an error reply may carry
+  `details`. Structured attachments accompany conversation, intent and
+  authoring submissions; `media.begin`, `media.chunk`, `media.finish`,
+  `media.cancel` and `media.read` transfer their bytes. Agent settings admit
+  `browser`; `agent.capabilities`, `browser.prepare` and `browser.cancel`
+  expose host readiness with `browser.progress`. `approval.list` and
+  `approval.respond` operate on live requests from `approval.state`,
+  independently of durable ledger attention. `draft.defaults` and the
+  `environment.*` family join, and the `records.*` family with
+  `records.state` replaces `space.*`. `intent.move` and `intent.link` leave;
+  and a draft's `malformedDirectives` entries carry `text` and `reason`.
+  Registry account commands, directory discovery and
+  `environment.registry.set` join too, with `registry.state` and a separate
+  registry selection in environment state.
 
 - The dependency lock previously took Playbook 17.8.1 — the Captain ends a relayed question with the question's own words and reports a step's ending with the facts the step gave — and cligent 0.33.4 — the Claude Code adapter withholds the structured-question tool it cannot serve, so no refused call shows in the Captain's pane. That adoption left the floors of DR-241 unchanged.
 - The app previously adopted Playbook 17.9.0 and Cligent 0.33.5 ([DR-241](specs/decisions/241-reviewable-builtin-gears.md)). Claude Code runs with its own commit and pull-request attribution off, so a player's commits carry only the trailers the project asks for, and every player prompt opens with `Role: <role> · Model: <model>`, so such a trailer can name both. Every role after a Boss answer hears the run's questions and answers, whatever the playbook retains; a question and a reply reach a player behind `? ⟶` and `Boss ⟶` lines, and the lines the Captain appends to a reply read as marks — `✓`, `✕ <code>`, `▸ <label>` — not English sentences. The closing reply names each commit's hash and branch, and a judge's reply the machine admits is no longer forced into a string where the runtime could not read the field's shape. **Upgrade together:** stop every Playbook CLI and Spex shell sharing the home before the first new writer runs; an earlier Playbook rejects the run snapshots and ledgers this one writes.
@@ -836,6 +789,8 @@ source; run source with `npm ci` and `npm start` (desktop) or
 ### Removed
 
 - The startup import of the former Playbook CLI session directory, `$XDG_STATE_HOME/playbook/sessions`, and of desktop session sidecars; their files stay unchanged. Open a home still holding them once with an earlier release, then convert it.
+
+- Spex Space: its sign-in, project list, repositories and stored Git credentials. Signing in to a package registry is unaffected. `space` in a `spex.yaml` is ignored.
 
 - Groups, membership, invitations, project sharing and team servers have been retired, including the hub, seats and IDE relay. The client protocol is now version 35. Development homes that relied on those features require a fresh start.
 
@@ -863,13 +818,9 @@ source; run source with `npm ci` and `npm start` (desktop) or
 
 - Projects created in the Chinese interface now have Chinese specs free of translation hash comments, including `meta.md`.
 
-- Native Windows moves records at first sign-in, at a project's first sync to a Space, when a Space renames or moves the records, and when a placement is left or followed. Spex's file watcher previously blocked these moves. A move blocked by another program leaves the records in place and names the project with Retry.
-
 - Native Windows reloads a changed configuration where the folder holding it is reached through a short 8.3 name, as a temporary folder often is; the change was read as a file of another name and ignored before.
 
-- Native Windows reaches a Space's Git with the credential the Space brokers, so a personal project opens, its records sync and a Git source at a Space installs there; the app's own path, holding backslashes, was refused before. The credential's temporary file is created readable by you alone, whatever its folder grants others.
-
-- Native Windows removes a project's records, cleans up after a join or a new project's first commit fails, and keeps one mirror when two of its own fetches of a Git source meet; Git's read-only files, and Spex's own watching of a project's records, refused these before. A removal refused, such as while another program holds a file of the project's records open, leaves the project as it was. Replacing or removing installed packages no longer empties the folders their links point to, such as the app's own playbook engine.
+- Native Windows removes a project's records, cleans up after an opening or a new project's first commit fails, and keeps one mirror when two of its own fetches of a Git source meet; Git's read-only files, and Spex's own watching of a project's records, refused these before. A removal refused, such as while another program holds a file of the project's records open, leaves the project as it was. Replacing or removing installed packages no longer empties the folders their links point to, such as the app's own playbook engine.
 
 - Native Windows adds packages in any project folder, and starts and keeps writing after another tool, such as the Codex sandbox, grants itself read access to the Spex home; Spex still creates its storage owner-only, as on macOS ([DR-223](specs/decisions/223-windows-storage-checks-what-macos-checks.md)). Playbook 18.1.4 applies the same rule to its sessions and machine identity ([DR-241](specs/decisions/241-reviewable-builtin-gears.md)).
 
@@ -879,16 +830,16 @@ source; run source with `npm ci` and `npm start` (desktop) or
 
 - Browser setup keeps Retry visible when long diagnostics expand, and narrow spec outlines leave room for their package identifiers beside item counts.
 
-- Opening Space during a long run no longer stalls the run or freezes the
-  window. Reading Space now fetches each saved conversation's files in one
+- Opening Records during a long run no longer stalls the run or freezes the
+  window. Reading it now fetches each saved conversation's files in one
   Git read and reuses summaries of unchanged conversations, and reads that
   overlap share one recomputation instead of restarting one another
   ([#331](https://github.com/sublang-ai/spex/issues/331)).
 
-- Space left open during a run no longer re-reads after every saved record.
-  It re-reads when a conversation starts, a turn starts or settles, or this
-  window changes an intent; an intent changed elsewhere during a turn shows
-  when that turn settles, on window focus or on Refresh
+- Records left open during a run no longer re-reads after every saved
+  record. It re-reads when a conversation starts, a turn starts or settles,
+  or this window changes an intent; an intent changed elsewhere during a
+  turn shows when that turn settles, on window focus or on Refresh
   ([#331](https://github.com/sublang-ai/spex/issues/331)).
 
 - Desktop packaging hooks load from either the workspace command or the
@@ -902,22 +853,17 @@ source; run source with `npm ci` and `npm start` (desktop) or
   and invalid FSM types and imports an actually bundled registry module before
   it can become an installer. See [the beta.25 preparation record](docs/releases/0.9.0-beta.25-preparation.md).
 
-- Registry sign-in opens the browser on a home with no Space account.
-  The manual sign-in link stays usable when automatic opening is refused
-  or fails, preserving the complete sign-in URL.
+- Registry sign-in opens the browser, and the manual sign-in link stays
+  usable when automatic opening is refused or fails, preserving the complete
+  sign-in URL.
 
 - Published playbooks omit slc's generated verification tests and the
   compile-time FSM bundle, retaining the files needed to run, inspect
   and rebuild them.
 
-- Sync downloads incoming LFS content during authenticated, stoppable Check.
+- Sync downloads incoming LFS content during its Check, which Stop ends.
   Apply and local merge selection write the validated filtered bytes and refuse
-  missing or corrupt cached content before changing files. Brokered Git
-  credentials are confined to the permitted origin, including LFS requests.
-
-- Space Refresh keeps completed work through repeated rate limits within
-  a fixed two-minute recovery deadline for each eligible read, and stays
-  busy until started requests settle.
+  missing or corrupt cached content before changing files.
 
 - A narrow player pane no longer spills its header and transcript past
   its border: a long agent reading such as `claude-opus-5-5 @ xhigh` ends
@@ -925,9 +871,10 @@ source; run source with `npm ci` and `npm start` (desktop) or
 
 - Publishing previews now show the destination registry before confirmation,
   for both local packages and authored playbooks.
-- Preserve the actual Git failure and affected ref alongside bounded advice in Space errors.
+- Preserve the actual Git failure and affected ref alongside bounded advice
+  in a stopped sync.
 
-- Space status reads keep completed checks, incoming files and comparison
+- Sync status reads keep completed checks, incoming files and comparison
   plans consistent. An older read cannot overwrite newer results, and
   branch counts use the same captured commits as their comparison.
 
@@ -976,47 +923,23 @@ source; run source with `npm ci` and `npm start` (desktop) or
   ownership evidence.
 
 - A push rejected specifically for content size keeps saved commits and
-  existing access, and reports instance-only guidance with the reported
-  limit when unambiguous. Explicit access denials retain priority. This
-  correction does not raise the storage limit.
+  existing access, and reports the host with the limit it states when
+  unambiguous. Explicit access denials retain priority. This correction does
+  not raise the storage limit.
 
 - A path source in the global records repository reports the unreadable path
   and stops when a nonignored subtree cannot be inspected. Git-ignored
   subtrees and genuinely missing folders retain their existing behavior.
-
-- Space keeps Refresh busy through account setup and the complete read,
-  then shows its outcome with a sanitized failure and Retry where needed.
-  After signing out and back in, a new refresh waits for the older work
-  and reads the current account; an older completion cannot clear it.
-
-- Package-source labels, tooltips and generated environment reports use
-  the instance's name for its repositories, keeping internal storage
-  addresses out of the interface while preserving installation inputs.
 
 - A project's config reading and edits now reject invalid custom playbook
   options before starting a session, naming the playbook and its validator's
   reason. Validation uses the paired folder for injected working directories
   and preserves explicitly configured options and working directories.
 
-- Synchronizing one records repository no longer waits for unrelated
-  repository details. Each check reads the complete namespace catalog and
-  only its destination's details, retaining collision, access and account-change checks.
-
-- Joining private code at the instance's reported Git origin now uses
-  the app's brokered credential helper, as records do. Code at another
-  origin continues to use the device's own credentials.
-- Code addresses hosted by the instance no longer expose its backing
-  host in Space, project status or cached forge guidance. After a restart,
-  a remote reads neutrally until the instance's description arrives; its
-  actual transport URL stays stored for Git.
 - A session whose current folder or stored-member configuration prevents
   continuation shows the reason beside its history and offers a new
   session before a message is attempted. Listings follow configuration
   and folder changes without opening a runtime or changing the session.
-- A creation keeps owing its default branch through a read-only check: a
-  spex repository the core created, found archived or below the pushing
-  role while still empty, keeps its recorded creation, so a later sync
-  pushes `main`, then `spex`, once it can be written again.
 - A session lists failed only while its failure stands: a later turn
   that settles clean clears an earlier turn's failure, while a parked
   failure stands until its run leaves that state.
@@ -1027,7 +950,6 @@ source; run source with `npm ci` and `npm start` (desktop) or
 - The default playbooks' intents read in the reader's language,
   on the quick-start card, the slash menu and Playbooks, translated in
   the Chinese catalog.
-- A host's rate limit is its own cause, no longer a network failure: a sync stops "⟨host⟩ asks to wait N seconds" (or "a moment") with "Retry waits, then runs the step."; a sync's calls and the host read wait out the time asked, 120 s at most, a Stop ending the wait, and any other act meanwhile is refused at once with the seconds that remain.
 - The authoring agent learns before its first compile that a prompt's
   text stands where its instruction stands, in the source's order: text
   two instructions need, such as a checklist, is written out at both,
@@ -1051,32 +973,9 @@ source; run source with `npm ci` and `npm start` (desktop) or
 - The Dashboard's Running band titles a session with the turn that opened the work it is doing, the summary's `workTitle` the Now band reads, no longer its first Boss turn, so the two bands agree in a conversation that has done several pieces of work (dashboard-50).
 - A project's History band, empty while the project holds a finished conversation serving no intent, reads "Nothing done here yet · finished conversations are in the sidebar; work queued as an intent lands here", so work sent as chat turns no longer reads as nothing done (dashboard-8).
 - A finished session's last activity is the latest time its own records carry, no longer the time the runtime's release last rewrote its manifest, which could be an hour after its last turn or even before that turn started, so the sidebar's order and a project's current conversation follow when work was done (core-service-32).
-- A spex repository the core created whose first sync stopped before the default branch was found or pushed — the host not answering, the push refused, the core stopping — keeps the creation recorded, so a Retry owes the branch still and pushes it, no longer waiting forever for a README the host never writes (git-host-7).
 - An installed playbook folder gone by the time its engine links are provisioned — its clone moved by a sync meanwhile — takes no link and is not made again, so a sync's move leaves nothing of the old place behind (playbook-library-46).
 - The new-playbook form's Org and License keep what the person typed: a project default arriving after the typing, or read again on a reconnect, fills only a field the person has not edited since the project was chosen (playbook-library-51).
 - A run view status line that is only a machine's name reads as its words — `START_PROPOSE` as "start propose", `→ needsBossReply` as "→ needs boss reply" — with the name as written in its tooltip, so the room no longer reads the machine shouting (run-view-1).
-- A records repository Spex creates at a Space
-  no longer stops its first sync at Check with "<host> holds no default
-  branch for it yet": the host answers a creation before the commit that
-  makes its default branch lands, so that first sync reads the new
-  repository again every 2 s, five times at most, before stopping, and a
-  later sync, a Retry among them, reads it again while the clone still
-  records the creation (git-host-7).
-- A spex repository Spex creates on the host for a person whose role
-  there is Developer no longer stops its first sync at Check for good:
-  GitLab's protected default branch refuses the README it would write,
-  leaving the repository empty, so once those re-reads still find it
-  empty, that first sync pushes `main` itself — one commit of the README
-  titled with the repository's name — and goes on to push `spex` beside
-  it. Where the host refuses that push too, the sync stops with the
-  host's words (git-host-7).
-- A spex repository Spex creates on the host keeps those re-reads and
-  that push of `main` across a restart of Spex: the creation is now
-  recorded in the clone's Git configuration (`spex.created`) instead of
-  in the running core alone, so quitting Spex — or a crash — before that
-  first sync is done with the default branch no longer leaves it stopped
-  for good with "<host> holds no default branch for it yet"; the next
-  sync finishes it (git-host-7).
 - A playbook's exported skill no longer takes over the players Spex
   launches in the same working folder: its description says it starts
   the playbook through Spex and is not for an agent already playing a
@@ -1188,7 +1087,7 @@ source; run source with `npm ci` and `npm start` (desktop) or
 - The Specs tab's empty state told you to run `npx @sublang/spex`, which
   only prints usage; it now offers `npx @sublang/spex scaffold`.
 - A turn that finished where this app was not watching — on another
-  device, synced through Space, or in the `playbook` CLI — asked for
+  computer, synced here, or in the `playbook` CLI — asked for
   review on the Dashboard forever, since opening the session never
   marked it viewed. A conversation on screen now marks its finished
   turns viewed, on every device sharing the home ([DR-066](specs/decisions/066-every-summons-has-a-door.md)).
@@ -1266,16 +1165,10 @@ source; run source with `npm ci` and `npm start` (desktop) or
   moment. An undated record now dates by the last commit touching its
   file, and by the file's last change only where Git tracks none
   (dashboard-27, spec-view-14).
-- Space's Join card never came back on a home that had synced once:
-  changing the remote cleared the last check, but the card was gated on
-  the last sync, so joining another occupied space meant syncing into
-  "Unrelated history" first. The card now stands when the home has neither
-  checked nor synced with that remote; changing the remote clears both,
-  while restarting after a successful sync does not show it again
-  (space-45).
-- Space's Explore tab read an empty `sessions/` or `intents/` as "Stays
-  here", the mark reserved for the families that never sync; a tracked
-  kind with nothing committed yet now reads "Not yet shared" (space-23).
+- A project's records under Explore read an empty `sessions/` or `intents/`
+  as "Stays here", the mark reserved for the families that never sync; a
+  tracked kind with nothing committed yet now reads "Not yet shared"
+  (space-23).
 - Creating a project from the palette scaffolds with the app's own
   CLI — the installed `@sublang/spex` on the app's own Node — instead
   of fetching it from the npm registry through `npx`, so
@@ -1299,7 +1192,7 @@ source; run source with `npm ci` and `npm start` (desktop) or
 
 - A remote URL carrying a bare token before the host, such as
   `https://<token>@github.com/…`, was accepted, written to the home's
-  Git configuration and printed in Space's failure reports. Anything
+  Git configuration and printed in a failed sync's report. Anything
   before the host of an `http(s)` remote is now refused, and a printed
   remote drops an `http(s)` user ([DR-064](specs/decisions/064-honest-remote-failure.md)).
 

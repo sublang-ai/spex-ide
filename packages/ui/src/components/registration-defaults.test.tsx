@@ -16,7 +16,7 @@ import { PROJECT, home } from "../fixtures/playbooks.js";
 
 afterEach(() => {
   cleanup();
-  useAppStore.setState({ projects: [], space: undefined, playbookLists: undefined });
+  useAppStore.setState({ projects: [], records: undefined, playbookLists: undefined });
 });
 const agent = { adapter: "codex", model: "gpt-6.1-sol", effort: "xhigh" } as const;
 
@@ -189,7 +189,7 @@ test("explicit equal existing-lane choices preserve deliberate sharing", async (
 });
 
 test("the Add form asks no destination, and its typed command names none", async () => {
-  useAppStore.setState({ projects: [PROJECT], space: home() });
+  useAppStore.setState({ projects: [PROJECT], records: home() });
   const form = renderForm(["Coder"], { roster: ["dev.coder"] });
   // "Enable for" and "Personal (every project of yours)" are retired.
   expect(screen.queryByTestId("register-repository")).toBeNull();

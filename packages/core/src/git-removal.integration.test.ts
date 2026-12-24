@@ -23,10 +23,10 @@ import { parse as parseYaml } from "yaml";
 import type { MediaAsset } from "./protocol.js";
 import { initializeClone } from "./storage-git.js";
 import { scratchDir } from "./testing/scratch.js";
-import { clonePath, createSpaceHarness, hostKey, repositoryOf } from "./testing/space-harness.js";
+import { clonePath, createRecordsHarness } from "./testing/records-harness.js";
 
-const fixture = createSpaceHarness();
-const { git, gitFolder, bareRepo, holdingGit, sleep, snapshot, startHome, startHost, signIn, addFolder, writeForeignSession: writeSession, announced: listed } = fixture;
+const fixture = createRecordsHarness();
+const { git, gitFolder, bareRepo, holdingGit, sleep, snapshot, startHome, connect, firstSync, addFolder, writeForeignSession: writeSession, announced: listed } = fixture;
 test.after(() => fixture.dispose());
 
 /** The environment a set-up's Git runs with: no configuration of the
@@ -169,11 +169,9 @@ test("projects-46: on Windows a record a removal's tries let in before its clone
   if (process.platform !== "win32") { t.skip("no folder held open refuses a rename here"); return; }
   const { home, key, clone } = await watchedProject("git-removal-new-record", { withSession: false });
   t.after(() => home.stop());
-  // Every record reached a placement: the first confirm alone removes.
-  await home.client.expectOk("space.remote.set", { repository: key, url: pathToFileURL(bareRepo()).href });
-  const from = home.client.mark();
-  await home.client.expectOk("space.sync", { repository: key });
-  await home.client.waitRepository(from, key, (repository) => repository.sync.phase === "done");
+  // Every record reached the records repository: the first confirm alone removes.
+  await connect(home, pathToFileURL(bareRepo()).href);
+  assert.equal((await firstSync(home, key)).sync.phase, "done");
   const held = watch(join(clone, "sessions"), () => {});
   let released = false;
   const release = (): void => { if (!released) { released = true; held.close(); } };
@@ -181,7 +179,7 @@ test("projects-46: on Windows a record a removal's tries let in before its clone
   try {
     const removal = home.client.command("project.remove", { projectId: key });
     // Its first tries refused while the clone stays held, work queued
-    // meanwhile writes a record no placement holds.
+    // meanwhile writes a record this computer alone holds.
     await sleep(400);
     intent = (await home.client.expectOk("intent.queue", { projectId: key, text: "Queued while the removal waits" })).id;
     assert.ok(existsSync(join(clone, "intents", `${intent}.json`)), "the intent's record is written");
@@ -200,11 +198,9 @@ test("projects-46: a record written after the count read the clone, before the r
   t.after(() => shim.release());
   const { home, key, clone } = await watchedProject("git-removal-recount", { withSession: false, watching: false, env: { PATH: shim.path } });
   t.after(() => home.stop());
-  // Every record reached a placement: the first confirm alone removes.
-  await home.client.expectOk("space.remote.set", { repository: key, url: bareRepo() });
-  const from = home.client.mark();
-  await home.client.expectOk("space.sync", { repository: key });
-  await home.client.waitRepository(from, key, (repository) => repository.sync.phase === "done");
+  // Every record reached the records repository: the first confirm alone removes.
+  await connect(home, bareRepo());
+  assert.equal((await firstSync(home, key)).sync.phase, "done");
   await sleep(500);
   // The count before the leasing runs; the try's own is held after Git
   // staged the clone, while an intent writes its record.
@@ -223,38 +219,36 @@ test("projects-46: a record written after the count read the clone, before the r
 });
 
 /** A home whose project's records — an intent, where `withIntent` — all
- * reached a path placement, its core's Git run through `shim`,
+ * reached the records repository, its core's Git run through `shim`,
  * unwatched: what a count of unsent records reads stands still but for
  * the test's own acts. */
 async function syncedProject(name: string, shim: { path: string }, withIntent = false): Promise<{ home: StartedHome; key: string; clone: string }> {
   const { home, key, clone } = await watchedProject(name, { withSession: false, watching: false, env: { PATH: shim.path } });
   if (withIntent) await home.client.expectOk("intent.queue", { projectId: key, text: "Synced before the removal" });
-  await home.client.expectOk("space.remote.set", { repository: key, url: bareRepo() });
-  const from = home.client.mark();
-  await home.client.expectOk("space.sync", { repository: key });
-  await home.client.waitRepository(from, key, (repository) => repository.sync.phase === "done");
+  await connect(home, bareRepo());
+  assert.equal((await firstSync(home, key)).sync.phase, "done");
   await sleep(500);
   return { home, key, clone };
 }
 
-test("projects-46: a placement detached while the count reads the clone is counted again, asking the second confirmation", async (t) => {
+test("projects-46: a project whose sync stops while the count reads the clone is counted again, asking the second confirmation", async (t) => {
   if (process.platform === "win32") { t.skip("the held Git is a POSIX shell script"); return; }
   const shim = holdingGit("write-tree", { skipFirst: true });
   t.after(() => shim.release());
   const { home, key, clone } = await syncedProject("git-removal-detached", shim, true);
   t.after(() => home.stop());
-  // The try's count held after it read the sole placement, which is
-  // then detached: every record is this computer's alone.
+  // The try's count held after it read the project's branch, which the
+  // project then stops syncing with: nothing shows its records elsewhere.
   shim.hold();
   const removal = home.client.command("project.remove", { projectId: key });
   await shim.held();
-  await home.client.expectOk("space.remote.set", { repository: key, url: null });
+  await home.client.expectOk("records.stop", { repository: key });
   shim.release();
   const refused = await removal;
   assert.ok(!refused.ok, "[projects-10] the removal is refused");
   assert.equal(refused.error.code, "conflict", "[projects-9] asking the second confirmation");
   const units = ((refused.error as { details?: { units?: unknown } }).details)?.units;
-  assert.ok(typeof units === "number" && units > 0, `[projects-9] counting the records no placement holds now: ${String(units)}`);
+  assert.ok(typeof units === "number" && units > 0, `[projects-9] counting every record, none known to stand elsewhere: ${String(units)}`);
   assert.deepEqual(leftBeside(clone), [basename(clone)], "[projects-10] the clone stands");
   assert.equal(paired(home.dataDir, key), true, "[projects-10] the pair stands");
 });
@@ -375,31 +369,6 @@ test("projects-46: a removal whose write of home.yaml fails puts the clone back 
   assert.deepEqual(leftBeside(clone), [basename(clone)], "[projects-10] the clone is put back, nothing set aside");
   assert.deepEqual(standing(clone), before, "[projects-10] its files and Git as they were");
   assert.equal(paired(home.dataDir, key), true, "[projects-10] the pair stands");
-});
-
-test("space-76: a join whose place is taken while its clone runs stops, leaving what stands there, and no private folder of it remains", async (t) => {
-  const host = await startHost();
-  // A name of 250 characters, near the longest a folder takes: the
-  // join's private folder is named apart from it. Git for Windows takes
-  // no path so long without core.longpaths, so a short one stands there.
-  const name = process.platform === "win32" ? "taken-spex" : `${"t".repeat(245)}-spex`;
-  const listing = host.script.addRepository({ group: "ada", name });
-  const key = hostKey(host, `ada/${name}`);
-  const home = await startHome("join-taken", { host, project: false, extra: { signIn: "browser" } });
-  t.after(() => home.stop());
-  await signIn(home, host);
-  const place = clonePath(home.dataDir, key);
-  const from = home.client.mark();
-  assert.deepEqual(await home.client.expectOk("space.join", { instance: host.url, hostId: listing.id }), { accepted: true });
-  // The join made its private folder beside its place before replying;
-  // its clone from the host still runs.
-  writeFileSync(place, "taken while the join ran\n");
-  const stopped = await home.client.waitRepository(from, key, (repository) => repository.sync.phase === "stopped");
-  assert.ok(stopped.sync.phase === "stopped" && stopped.sync.op === "join", "[space-63] the join stops");
-  assert.match(stopped.sync.phase === "stopped" ? stopped.sync.message : "", /already/, "[space-63] reading the place taken");
-  assert.equal(readFileSync(place, "utf8"), "taken while the join ran\n", "[space-63] what stands at the place stays as it is");
-  assert.deepEqual(readdirSync(dirname(place)).filter((name) => name.includes(".join-")), [], "[space-63] no private folder of the join remains, its clone's read-only objects removed with it");
-  assert.equal(repositoryOf(await home.client.expectOk("space.get", {}), key).sync.phase, "stopped");
 });
 
 test("storage-59: a set-up whose first commit fails after Git stored its files leaves the clone a plain folder and reports the commit's own failure", () => {

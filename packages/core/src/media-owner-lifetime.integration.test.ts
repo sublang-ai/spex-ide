@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdtemp, mkdir, rename, rm, readdir, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, readdir, stat, writeFile } from "node:fs/promises";
 import { existsSync, type BigIntStats } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,24 +17,21 @@ import { mediaOwnerKey, mediaOwnerRepository, type MediaUploadOwner } from "./pr
 // as it stands at its own instant.
 const PROJECT = "tester/proj-spex";
 const draft = (id: string) => ({kind: "draft" as const, projectId: PROJECT, id, instance: "72000000-0000-4000-8000-000000000001"});
-const cloneOf = (home: string, moved = false) => join(home, "workspace", "tester", moved ? "moved-spex" : "proj-spex");
-const assetsDir = (home: string, id: string, moved = false) => join(cloneOf(home, moved), "authoring", `${id}.assets`);
+const cloneOf = (home: string) => join(home, "workspace", "tester", "proj-spex");
+const assetsDir = (home: string, id: string) => join(cloneOf(home), "authoring", `${id}.assets`);
 
-/** A fixture whose clone the test may remove or move: `place.moved`
- * names where the core's index now finds it. */
+/** A fixture whose clone the test may remove or replace. */
 function fixture(home: string) {
-  const place = {moved: false};
   return {
-    place,
     options: {
       home,
       directoryOf: (owner: MediaUploadOwner): string => {
-        if (owner.kind === "draft") return assetsDir(home, owner.id, place.moved);
-        if (owner.kind === "intent") return join(cloneOf(home, place.moved), "intents", `${owner.intentId}.assets`);
-        if (owner.kind === "project") return join(cloneOf(home, place.moved), "assets");
+        if (owner.kind === "draft") return assetsDir(home, owner.id);
+        if (owner.kind === "intent") return join(cloneOf(home), "intents", `${owner.intentId}.assets`);
+        if (owner.kind === "project") return join(cloneOf(home), "assets");
         throw new Error("Only project, authoring and intent owners in this fixture");
       },
-      rootOf: () => cloneOf(home, place.moved),
+      rootOf: () => cloneOf(home),
     },
   };
 }
@@ -138,46 +135,36 @@ test("media-18: removal waits for no publication; a publication finding its owne
   } finally { releaseAll(); await media.close(); await rm(home, {recursive: true, force: true}); }
 });
 
-test("media-18: a publication prepared privately lands where its clone now lies, is refused where the clone went or was replaced, and never recreates a former clone or touches a successor", {timeout: 10_000}, async () => {
-  const home = await mkdtemp(join(tmpdir(), "spex-media-moved-"));
+test("media-18: a publication prepared privately is refused where its clone went or was replaced, and never recreates a clone or touches a successor", {timeout: 10_000}, async () => {
+  const home = await mkdtemp(join(tmpdir(), "spex-media-replaced-"));
   await mkdir(cloneOf(home), {recursive: true});
-  const owner = draft("moving");
+  const owner = draft("replaced");
   const {PausedMedia, arm, releaseAll} = pausing();
-  const {options, place} = fixture(home);
+  const {options} = fixture(home);
   const media = new PausedMedia({...options, assertOwner() {}, async openSessionAsset() { throw new Error("No session"); }});
-  const moving = request(owner), replaced = request(owner), gone = request(owner);
+  const replaced = request(owner), gone = request(owner);
   try {
     await media.prepare();
-    for (const input of [moving, replaced, gone]) {
+    for (const input of [replaced, gone]) {
       await media.begin(input);
       await media.uploads.chunk(input.uploadId, 0, Buffer.from("kept").toString("base64"));
     }
-    const moved = arm();
-    const finished = media.uploads.finish(moving.uploadId);
-    await moved.reached;
-    // Nothing reached the owner while the content was prepared.
-    assert.equal(existsSync(assetsDir(home, owner.id)), false, "preparation writes only its private stage");
-    // The clone moves at its instant, the index following it.
-    await rename(cloneOf(home), cloneOf(home, true));
-    place.moved = true;
-    moved.release();
-    const landed = await finished;
-    assert.ok(existsSync(join(assetsDir(home, owner.id, true), landed.asset.assetId.slice("sha256:".length))), "resolved where the clone lies now");
-    assert.equal(existsSync(cloneOf(home)), false, "the former clone is not recreated");
     // A clone replaced by a successor at its place while the content was
     // prepared: the publication is refused and the successor untouched.
     const held = arm();
     const refused = media.uploads.finish(replaced.uploadId);
     await held.reached;
-    const {original, successor} = await replace(cloneOf(home, true));
+    // Nothing reached the owner while the content was prepared.
+    assert.equal(existsSync(assetsDir(home, owner.id)), false, "preparation writes only its private stage");
+    const {original, successor} = await replace(cloneOf(home));
     assert.notEqual(successor, original, "the clone the upload began in stays held, so its successor is another folder");
     held.release();
     await assert.rejects(refused, /unavailable/);
-    assert.deepEqual(await readdir(cloneOf(home, true)), ["successor"], "the successor is untouched");
+    assert.deepEqual(await readdir(cloneOf(home)), ["successor"], "the successor is untouched");
     // A clone removed outright: the publication finds no clone to write in.
-    await rm(cloneOf(home, true), {recursive: true, force: true});
+    await rm(cloneOf(home), {recursive: true, force: true});
     await assert.rejects(media.uploads.finish(gone.uploadId), /unavailable/);
-    assert.equal(existsSync(cloneOf(home, true)), false, "nor is the removed one");
+    assert.equal(existsSync(cloneOf(home)), false, "the removed clone is not recreated");
   } finally { releaseAll(); await media.close(); await rm(home, {recursive: true, force: true}); }
 });
 
@@ -383,17 +370,12 @@ test("media-23: a project's removal opens no reader within its clone until it en
   } finally { await media.close(); await rm(home, {recursive: true, force: true}); }
 });
 
-test("media-23: a clone's move closes the cached readers within it and opens none there until it ends, a session's waiting read then answered from where the clone now lies and one naming the former key refused", {timeout: 10_000}, async () => {
-  const home = await mkdtemp(join(tmpdir(), "spex-media-moved-reader-"));
+test("media-23: a removal closes the readers within its clone alone, and one that fails answers the reads that waited for it", {timeout: 10_000}, async () => {
+  const home = await mkdtemp(join(tmpdir(), "spex-media-failed-reader-"));
   await mkdir(cloneOf(home), {recursive: true});
-  // The clone's key now, as the store names it: a move gives it another
-  // (storage-1), so an owner naming the former key stands no more, while
-  // a session, named by its own id, follows its clone.
-  const MOVED = "tester/moved-spex";
-  let key = PROJECT;
   const nested = draft("nested");
-  // The session's files lie in its clone, wherever that lies now.
-  const sessionFiles = (): MediaUploadOwner => ({...draft("session-files"), projectId: key});
+  // A session's files lie in its clone; the reader names the session.
+  const sessionFiles = draft("session-files");
   const closed: string[] = [];
   class WatchedClose extends ApplicationMedia {
     override ownerStore(owner: MediaUploadOwner, write = false) {
@@ -404,46 +386,37 @@ test("media-23: a clone's move closes the cached readers within it and opens non
       }};
     }
   }
-  const {options, place} = fixture(home);
+  const {options} = fixture(home);
   const media: ApplicationMedia = new WatchedClose({
     ...options,
-    assertOwner(owner) {
-      if (owner.kind !== "session" && mediaOwnerRepository(owner) !== key) throw new Error(`No project ${mediaOwnerRepository(owner)}`);
-    },
-    openSessionAsset: (_id, assetId) => media.ownerStore(sessionFiles()).openAsset(assetId),
-    repositoryOfSession: () => key,
+    assertOwner() {},
+    openSessionAsset: (_id, assetId) => media.ownerStore(sessionFiles).openAsset(assetId),
+    repositoryOfSession: () => PROJECT,
   });
   const session = {kind: "session" as const, id: "s1"};
   const text = (data: string) => Buffer.from(data, "base64").toString();
   try {
     await media.prepare();
     const asset = await media.ownerStore(nested, true).importAsset({bytes: Buffer.from("nested"), mimeType: "text/plain", name: "nested.txt"});
-    const shot = await media.ownerStore(sessionFiles(), true).importAsset({bytes: Buffer.from("session"), mimeType: "text/plain", name: "session.txt"});
+    const shot = await media.ownerStore(sessionFiles, true).importAsset({bytes: Buffer.from("session"), mimeType: "text/plain", name: "session.txt"});
     await media.read(nested, asset.assetId, 0, 1);
     await media.read(session, shot.assetId, 0, 1);
-    // Another clone's move closes nothing here.
+    // Another clone's removal closes nothing here.
     const other = media.releaseRepositories(["tester/other-spex"]);
     await new Promise((resolve) => setTimeout(resolve, 50));
-    assert.deepEqual(closed, [], "[media-22] another clone's move leaves the readers open");
+    assert.deepEqual(closed, [], "[media-20] another clone's removal leaves the readers open");
     other();
-    // The move lets go of the readers within the moving clone first: on
-    // Windows an open one holds the clone where it lies.
+    // On Windows an open reader holds the clone where it lies.
     const resume = media.releaseRepositories([PROJECT]);
     for (let i = 0; i < 100 && closed.length < 2; i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
-    assert.deepEqual(closed.sort(), [mediaOwnerKey(draft("session-files")), mediaOwnerKey(nested)].sort(), "[media-22] the readers within the moving clone close");
-    // Reads arriving while the move holds the clone open nothing there —
-    // on Windows one would hold the clone again through the move's every
-    // try — until the move ends.
+    assert.deepEqual(closed.sort(), [mediaOwnerKey(nested), mediaOwnerKey(sessionFiles)].sort(), "[media-20] the readers within the clone close");
     const sessionRead = media.read(session, shot.assetId, 1, 6);
-    const formerRead = media.read(nested, asset.assetId, 1, 5);
-    assert.ok(await stillPending(sessionRead) && await stillPending(formerRead), "[media-22] a read arriving while the move holds the clone waits for its end");
-    await rename(cloneOf(home), cloneOf(home, true));
-    place.moved = true;
-    key = MOVED;
+    const nestedRead = media.read(nested, asset.assetId, 1, 5);
+    assert.ok(await stillPending(sessionRead) && await stillPending(nestedRead), "[media-20] a read arriving while the removal holds the clone waits for its end");
+    // The step failed and the clone stands.
     resume();
-    assert.equal(text((await sessionRead).data), "ession", "[media-22] then a session's opens its file where the clone now lies");
-    await assert.rejects(formerRead, /No project tester\/proj-spex/, "[media-22] and one naming the clone's former key is refused, as any read of an owner no longer standing");
-    assert.equal(text((await media.read({...nested, projectId: MOVED}, asset.assetId, 1, 5)).data), "ested", "[media-22] the owner's read under its key now opens the file where the clone now lies");
+    assert.equal(text((await sessionRead).data), "ession", "[media-20] then a session's is answered");
+    assert.equal(text((await nestedRead).data), "ested", "[media-20] and so is the authoring session's");
   } finally { await media.close(); await rm(home, {recursive: true, force: true}); }
 });
 

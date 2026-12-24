@@ -59,6 +59,16 @@ msgstr "; unknown {roles}"
 msgid "\"{id}\" is not a playbook id: lowercase letters, digits and single hyphens, at most 64 characters"
 msgstr "\"{id}\" is not a playbook id: lowercase letters, digits and single hyphens, at most 64 characters"
 
+#. A stopped sync's message: a file over the size limit keeps this change on this computer, while another computer's change of the same record arrived; {label} names the record
+#: src/records-sync.ts
+msgid "“{label}” is too large to sync, and it changed at the records repository too"
+msgstr "“{label}” is too large to sync, and it changed at the records repository too"
+
+#. Refusal: the folder chosen for an opened project's code is neither its Git folder nor empty; {path} is the folder
+#: src/records.ts
+msgid "“{path}” holds other files — choose the project's Git folder or an empty one"
+msgstr "“{path}” holds other files — choose the project's Git folder or an empty one"
+
 #. Refusal when Add is given a subdirectory; {top} is the folder to select with Add
 #: src/service.ts
 msgid "“{path}” is inside a Git work tree. Add its top-level folder instead: “{top}”."
@@ -74,13 +84,23 @@ msgstr "“{path}” is not a Git project folder. Choose an existing project fol
 msgid "“{path}” is outside a Git work tree. Use Create to start a repository there."
 msgstr "“{path}” is outside a Git work tree. Use Create to start a repository there."
 
+#. Refusal: the folder chosen for an opened project belongs to another project; {path} is the folder, {name} that project
+#: src/records.ts
+msgid "“{path}” is the folder of {name} already"
+msgstr "“{path}” is the folder of {name} already"
+
+#. Refusal: the folder chosen for an opened project belongs to a project here that syncs with no branch; {path} is the folder, {name} that project; Sync… is its control, One already there the choice of a branch the repository holds
+#: src/records.ts
+msgid "“{path}” is the folder of {name} already — if these are its records, choose Sync… on it, then One already there"
+msgstr "“{path}” is the folder of {name} already — if these are its records, choose Sync… on it, then One already there"
+
 #. A session's own title, quoted
 #: src/session.ts
 msgid "“{title}”"
 msgstr "“{title}”"
 
 #. A stopped sync's message: a session is held elsewhere, named by its title
-#: src/space.ts
+#: src/records-sync.ts
 msgid "“{title}” is in use"
 msgstr "“{title}” is in use"
 
@@ -88,6 +108,16 @@ msgstr "“{title}” is in use"
 #: src/forge.ts
 msgid "(unknown)"
 msgstr "(unknown)"
+
+#. Opening a project stopped: the branch of the records repository holds something else, or damaged records; {branch} is the Git branch, {reason} names the file and what is wrong with it
+#: src/records-open.ts
+msgid "{branch} holds no project records Spex can read: {reason}"
+msgstr "{branch} holds no project records Spex can read: {reason}"
+
+#. Refusal: the name typed for a project's branch in the records repository is no valid Git branch name, or does not begin with project/; {branch} is what was typed
+#: src/records-sync.ts
+msgid "{branch} is not a branch name Spex can use — type another"
+msgstr "{branch} is not a branch name Spex can use — type another"
 
 #. A project lock needs an explicit update. Keep the command in English.
 #: src/environments.ts
@@ -124,18 +154,13 @@ msgstr "{changes} — Update first"
 msgid "{command} failed: {output}"
 msgstr "{command} failed: {output}"
 
-#. A stopped removal of a project's records from one Space: that many records, of that Space or of this computer, reached none of the other Spaces the project syncs with, as this computer last saw them; a second confirmation removes them anyway
-#: src/space.ts
-msgid "{count, plural, one {# record has} other {# records have}} reached no other Space"
-msgstr "{count, plural, one {# record has} other {# records have}} reached no other Space"
-
-#. Refusal asking a second confirmation of removing a project, which the Overview reads before its own "Remove anyway?": removing it deletes its records from this computer, and that many were never sent to any Space
+#. Refusal asking a second confirmation of removing a project, which the Overview reads before its own "Remove anyway?": removing it deletes its records from this computer, and that many were never sent to the records repository
 #: src/service.ts
-msgid "{count, plural, one {# record never reached a Space.} other {# records never reached a Space.}}"
-msgstr "{count, plural, one {# record never reached a Space.} other {# records never reached a Space.}}"
+msgid "{count, plural, one {# record is only on this computer.} other {# records are only on this computer.}}"
+msgstr "{count, plural, one {# record is only on this computer.} other {# records are only on this computer.}}"
 
 #. A session unit's detail: how many turns it holds
-#: src/space.ts
+#: src/records-units.ts
 msgid "{count, plural, one {# turn} other {# turns}}"
 msgstr "{count, plural, one {# turn} other {# turns}}"
 
@@ -177,78 +202,47 @@ msgstr "{file}: {reason}"
 msgid "{file}: damaged transcript after record {seq}"
 msgstr "{file}: damaged transcript after record {seq}"
 
+#. Storage diagnostic: two services home.yaml lists, or one listed twice, name one folder under workspace/; {first} and {second} are their addresses
+#: src/i18n.ts
+msgid "{first} and {second} share the folder {folder}"
+msgstr "{first} and {second} share the folder {folder}"
+
 #. Keep the CLI command spex migrate unchanged. The folder contains an older authoring package.
 #: src/drafts.ts
 msgid "{folder} uses format 2. Run spex migrate SOURCE DESTINATION with this folder as SOURCE and a new folder outside it as DESTINATION."
 msgstr "{folder} uses format 2. Run spex migrate SOURCE DESTINATION with this folder as SOURCE and a new folder outside it as DESTINATION."
 
-#. A package Git source failed without a recognized status; raw backing-host or unclassified stderr stays inside the core
-#: src/space.ts
-msgid "{host} answered with an error"
-msgstr "{host} answered with an error"
-
-#. A stopped transfer: the Space answered with an HTTP error no other message reads; {host} is its display name, {status} the HTTP status Git printed
-#: src/space-git.ts
-#: src/space.ts
-msgid "{host} answered with an error (HTTP {status})"
-msgstr "{host} answered with an error (HTTP {status})"
-
-#. The Space's rate limit; {host} is its display name, {seconds} how long it asks to wait, read from its Retry-After
-#: src/space-catalog.ts
-msgid "{host} asks to wait {seconds, plural, one {# second} other {# seconds}}"
-msgstr "{host} asks to wait {seconds, plural, one {# second} other {# seconds}}"
-
-#. The Space's rate limit, with no time of its own to wait; {host} is its display name
-#: src/space-catalog.ts
-msgid "{host} asks to wait a moment"
-msgstr "{host} asks to wait a moment"
-
-#. A stopped sync's message: the Space's records moved again while this computer was sending; {host} is the Space's display name, or the remote the reader named as a report reads it
 #. A stopped sync's message: the records moved again at the remote while this computer was sending; {host} is the remote's host name, or a local remote as written
-#: src/space-git.ts
-#: src/space.ts
+#. A stopped sync's message: the records moved again at the remote while this computer was sending; {host} is the remote's host name, or a local remote as written
+#: src/records-git.ts
+#: src/records-sync.ts
 msgid "{host} changed again"
 msgstr "{host} changed again"
 
-#. A stopped sync: the project's records at the Space are empty, so their spex branch waits for the default branch; {host} is the Space's display name
-#: src/space.ts
-msgid "{host} holds no default branch for it yet"
-msgstr "{host} holds no default branch for it yet"
-
-#. A stopped sync: the project's records stop syncing with one Space and move to where the next Space it syncs with keeps them, at {host} (its display name), which Spex has not read since it started
-#: src/space.ts
-msgid "{host} is not read yet, so these records cannot move there"
-msgstr "{host} is not read yet, so these records cannot move there"
-
-#. A refusal relayed from the Space that carried no words; {host} is its display name
-#: src/space-git.ts
-msgid "{host} refused"
-msgstr "{host} refused"
-
-#. An explicit content-size rejection whose numeric limit is absent or ambiguous; host is the Space's display name
-#: src/space-git.ts
+#. A stopped send: the records repository refused a file above its size limit without saying the limit; {host} is its host name
+#: src/records-git.ts
 msgid "{host} refused content above its size limit"
 msgstr "{host} refused content above its size limit"
 
-#. A content-size rejection, naming only the Space and its reported limit, not the storage system or raw transport words
-#: src/space-git.ts
+#. A stopped send: the records repository refused a file above its size limit; {host} is its host name, {limit} the limit it reported
+#: src/records-git.ts
 msgid "{host} refused content above its size limit ({limit})"
 msgstr "{host} refused content above its size limit ({limit})"
 
+#. A stopped send: the records repository's host refused it by a rule of its own and gave no words; {host} is its host name
+#: src/records-git.ts
+msgid "{host} refused the send"
+msgstr "{host} refused the send"
+
 #. A stopped transfer's message; {host} is the remote's host name
-#: src/space-git.ts
+#: src/records-git.ts
 msgid "{host} refused this computer's access"
 msgstr "{host} refused this computer's access"
 
-#. A refusal relayed from the Space; {host} is its display name, {words} its own words, kept whole
-#: src/space-git.ts
+#. A stopped send: the records repository's host refused it by a rule of its own; {host} is its host name, {words} its own words, kept whole
+#: src/records-git.ts
 msgid "{host} refused: {words}"
 msgstr "{host} refused: {words}"
-
-#. A sign-in refused, nothing stored: the person signed in at a Space this computer already signs in to as another account; {host} is the Space's display name, {login} the login this computer signs in with there
-#: src/space-catalog.ts
-msgid "{host} signed you in as another account — sign in as @{login}"
-msgstr "{host} signed you in as another account — sign in as @{login}"
 
 #. Refusal: the authoring session's file changed, or another session took its id, since the page read it
 #: src/authoring.ts
@@ -265,10 +259,10 @@ msgstr "{id} is already a playbook of this project or of your global packages �
 msgid "{id} is already an authoring session of another project; pick another id"
 msgstr "{id} is already an authoring session of another project; pick another id"
 
-#. Refusal: a choice was sent for a change both sides agree on; {label} is the change's own label; Check is the Sync tab's control
-#: src/space.ts
-msgid "{label} needs no choice — Check, then choose again"
-msgstr "{label} needs no choice — Check, then choose again"
+#. Refusal: a choice was sent for a change both sides agree on; {label} is the change's own label; Sync is the row's control
+#: src/records-sync.ts
+msgid "{label} needs no choice — Sync again"
+msgstr "{label} needs no choice — Sync again"
 
 #. Refusal of Publish: the registry holds this version already and never takes it twice; {registry} is the registry's display name
 #: src/environments.ts
@@ -285,61 +279,31 @@ msgstr "{name} {version} is too large for {registry} — leave out what it does 
 msgid "{name} added to spex.yaml"
 msgstr "{name} added to spex.yaml"
 
-#. Refusal when the project already has a Space placement; {name} is the project
-#: src/space.ts
-msgid "{name} already syncs with a Space"
-msgstr "{name} already syncs with a Space"
-
-#. Refusal when the reader chooses a different Space from the one that holds the project
-#: src/space.ts
-msgid "{name} belongs to {host} — choose that Space to sync"
-msgstr "{name} belongs to {host} — choose that Space to sync"
-
-#. Refusal of Open here: a file of the project {project}, on this computer, names the records {name} a Space lists as records of {project}, so they open with it and not on their own
-#: src/space.ts
-msgid "{name} belongs to {project} on this computer — open {project} instead"
-msgstr "{name} belongs to {project} on this computer — open {project} instead"
-
 #. The stale report: a package added from a folder changed its meta.yaml since spex.lock was written; {path} is that folder. Shown as the tooltip of the Packages tab's chip spex.yaml changed
 #: src/environments.ts
 msgid "{name} changed in {path}"
 msgstr "{name} changed in {path}"
-
-#. Refusal: the command names a Space, or a remote the reader named, that the project's records {name} do not sync with
-#: src/space.ts
-msgid "{name} does not sync there"
-msgstr "{name} does not sync there"
 
 #. Repair row: the project's records are here, but no project folder on this computer holds it
 #: src/store.ts
 msgid "{name} has no folder on this computer"
 msgstr "{name} has no folder on this computer"
 
-#. Refusal: package work in a project not opened on this computer, so its spex.yaml has no folder here; 'Open here' is the project's control on the Space surface
-#. Refusal: package work in a project not opened on this computer, so its spex.yaml has no folder here; 'Open here' is the project's control on the Space surface
-#. Refusal: package work in a project not opened on this computer, so its spex.yaml has no folder here; 'Open here' is the project's control on the Space surface
-#. Refusal: package work in a project not opened on this computer, so its spex.yaml has no folder here; 'Open here' is the project's control on the Space surface
-#. Refusal: package work in a project not opened on this computer, so its spex.yaml has no folder here; 'Open here' is the project's control on the Space surface
+#. Refusal: package work in a project whose working folder this computer does not know, so its spex.yaml has no folder here; the Records surface's Choose folder… names it
+#. Refusal: package work in a project whose working folder this computer does not know, so its spex.yaml has no folder here; the Records surface's Choose folder… names it
+#. Refusal: package work in a project whose working folder this computer does not know, so its spex.yaml has no folder here; the Records surface's Choose folder… names it
+#. Refusal: package work in a project whose working folder this computer does not know, so its spex.yaml has no folder here; the Records surface's Choose folder… names it
+#. Refusal: package work in a project whose working folder this computer does not know, so its spex.yaml has no folder here; the Records surface's Choose folder… names it
 #: src/drafts.ts
 #: src/environments.ts
 #: src/service.ts
-msgid "{name} has no project folder on this computer — Open here first"
-msgstr "{name} has no project folder on this computer — Open here first"
+msgid "{name} has no project folder on this computer — choose its folder first"
+msgstr "{name} has no project folder on this computer — choose its folder first"
 
-#. Refusal of attaching a project's records at a Space: no file of the project names records that Space lists for this account; {name} is the project, {host} the Space's display name
-#: src/space.ts
-msgid "{name} has no records at {host} to attach — Refresh, then Retry"
-msgstr "{name} has no records at {host} to attach — Refresh, then Retry"
-
-#. Refusal of a project name already used in the account at this Space
-#: src/space-catalog.ts
-msgid "{name} is already used at {space}. Choose another name."
-msgstr "{name} is already used at {space}. Choose another name."
-
-#. Refusal of sharing a project's records at a Space they already sync with; {name} is the project, {host} the Space's display name
-#: src/space.ts
-msgid "{name} is at {host} already"
-msgstr "{name} is at {host} already"
+#. Opening a project of the records repository, or syncing another project with its branch, stopped: a project here holds the same conversations or intents; {name} is that project
+#: src/records-sync.ts
+msgid "{name} holds these records on this computer already"
+msgstr "{name} holds these records on this computer already"
 
 #. Refusal: another host holds this project's conversation
 #: src/session.ts
@@ -351,10 +315,10 @@ msgstr "{name} is in use elsewhere in {project}"
 msgid "{name} is not a package name — name it like acme/triage"
 msgstr "{name} is not a package name — name it like acme/triage"
 
-#. Refusal: the act names a change the current comparison does not hold; {name} is the change's file or folder; Check is the Sync tab's control
-#: src/space.ts
-msgid "{name} is not among the changes — Check, then choose again"
-msgstr "{name} is not among the changes — Check, then choose again"
+#. Refusal: the act names a change the current comparison does not hold; {name} is the change's file or folder; Sync is the row's control
+#: src/records-sync.ts
+msgid "{name} is not among the changes — Sync again"
+msgstr "{name} is not among the changes — Sync again"
 
 #. A package the registry does not show this signed-in account, either never published or private to others; {registry} is the registry's display name
 #: src/environments.ts
@@ -371,8 +335,8 @@ msgstr "{name} is not at {registry}, or private — check the name and your sign
 msgid "{name} is not in spex.yaml here"
 msgstr "{name} is not in spex.yaml here"
 
-#. Refusal: the command names the project's records that this computer does not hold; {name} names them; Refresh is the Space surface's control
-#: src/space.ts
+#. Refusal: the command names the project's records that this computer does not hold; {name} names them; Refresh is the Records surface's control
+#: src/records.ts
 msgid "{name} is not on this computer — Refresh, then Retry"
 msgstr "{name} is not on this computer — Refresh, then Retry"
 
@@ -381,15 +345,10 @@ msgstr "{name} is not on this computer — Refresh, then Retry"
 msgid "{name} is not shared with you at {registry} — ask its owner"
 msgstr "{name} is not shared with you at {registry} — ask its owner"
 
-#. Refusal of Open here: the project's records are on this computer already; {name} is the project; Show is the row's control once a project is open here
-#: src/space.ts
-msgid "{name} is on this computer already — Show it instead"
-msgstr "{name} is on this computer already — Show it instead"
-
-#. Refusal of joining records a Space lists, {name}, that this computer already holds: the project {project} syncs with them
-#: src/space.ts
-msgid "{name} is on this computer already, syncing with {project}"
-msgstr "{name} is on this computer already, syncing with {project}"
+#. Refusal: opening a project of the records repository whose records are here; {name} is the project
+#: src/records.ts
+msgid "{name} is on this computer already"
+msgstr "{name} is on this computer already"
 
 #. A package the registry keeps private, asked while signed out there; {registry} is the registry's display name. 'Sign in to' names the Packages tab's sign-in control
 #: src/environments.ts
@@ -410,6 +369,21 @@ msgstr "{name} is still working in {project} — wait for it to finish, or abort
 #: src/environments.ts
 msgid "{name} is withdrawn at {registry} — Update picks another version"
 msgstr "{name} is withdrawn at {registry} — Update picks another version"
+
+#. Refusal: the branch named for a project's first sync is another project's on this computer; {name} is that other project, {branch} the Git branch
+#: src/records-sync.ts
+msgid "{name} syncs with {branch} already — choose another branch"
+msgstr "{name} syncs with {branch} already — choose another branch"
+
+#. Refusal: a sync named another branch for a project that syncs already; {name} is the project, {branch} the Git branch it syncs with
+#: src/records-sync.ts
+msgid "{name} syncs with {branch} already — stop syncing it first"
+msgstr "{name} syncs with {branch} already — stop syncing it first"
+
+#. Guidance where the project a branch holds is on this computer already and syncs with another branch; Stop syncing and Sync… are that project's controls, One already there the choice of a branch the repository holds; {other} and {branch} are Git branches
+#: src/records-sync.ts
+msgid "{name} syncs with {other}. Choose Stop syncing on it, then Sync…, One already there and {branch}"
+msgstr "{name} syncs with {other}. Choose Stop syncing on it, then Sync…, One already there and {branch}"
 
 #. A package added from a folder that holds no meta.yaml; {path} is that folder in the project. Remove is the package row's control
 #: src/environments.ts
@@ -461,30 +435,20 @@ msgstr "{org} is not yours to publish to at {registry} — claim it at {url}, or
 msgid "{package} places {id}, but its files are not on this computer"
 msgstr "{package} places {id}, but its files are not on this computer"
 
-#. A stopped sync: the Space renamed or moved the project's records, and the folder on this computer they would move to is taken; {path} is that folder
-#: src/space.ts
-msgid "{path} already exists, so these records cannot move there"
-msgstr "{path} already exists, so these records cannot move there"
-
-#. Refusal of Open here: the names the Space gives the records hold characters a folder on this computer cannot; {path} is their path at the Space
-#: src/space.ts
-msgid "{path} cannot be a folder on this computer — rename it at its Space"
-msgstr "{path} cannot be a folder on this computer — rename it at its Space"
-
 #. Refusal of Publish: the package's meta.yaml lacks a field the registry requires, such as description or license; {issues} name each field in the checks' own words
 #: src/environments.ts
 msgid "{path} cannot be published: {issues} — add them to meta.yaml, then Retry"
 msgstr "{path} cannot be published: {issues} — add them to meta.yaml, then Retry"
 
-#. Refusal: a Personal package's folder holds a file the records' Git ignores; {file} is that file's path in the records
+#. Refusal: a global package's folder holds a file the records' Git ignores; {file} is that file's path in the records
 #: src/environments.ts
-msgid "{path} holds {file}, which Git ignores in your Personal records, so it would not sync — remove it, or pick another folder"
-msgstr "{path} holds {file}, which Git ignores in your Personal records, so it would not sync — remove it, or pick another folder"
+msgid "{path} holds {file}, which Git ignores in your global records, so it would not sync — remove it, or pick another folder"
+msgstr "{path} holds {file}, which Git ignores in your global records, so it would not sync — remove it, or pick another folder"
 
-#. Refusal: a Personal package's folder holds a tracked file of a kind that stays on this computer, such as a *.tmp file forced into Git; {file} is that file's path in the records
+#. Refusal: a global package's folder holds a tracked file of a kind that stays on this computer, such as a *.tmp file forced into Git; {file} is that file's path in the records
 #: src/environments.ts
-msgid "{path} holds {file}, which your Personal records never share — remove it, or pick another folder"
-msgstr "{path} holds {file}, which your Personal records never share — remove it, or pick another folder"
+msgid "{path} holds {file}, which your global records never share — remove it, or pick another folder"
+msgstr "{path} holds {file}, which your global records never share — remove it, or pick another folder"
 
 #. Refusal of Publish: the folder a publish of {name} reads holds another package, {held}, by its meta.yaml
 #: src/environments.ts
@@ -496,30 +460,20 @@ msgstr "{path} holds {held}, not {name} — fix its meta.yaml, or publish {held}
 msgid "{path} holds no meta.yaml naming a package"
 msgstr "{path} holds no meta.yaml naming a package"
 
-#. Refusal: a Personal package's folder is one Spex itself keeps, such as sessions/ or skills/
+#. Refusal: a global package's folder is one Spex itself keeps, such as sessions/ or skills/
 #: src/environments.ts
-msgid "{path} is a folder Spex keeps in your Personal records — pick another folder"
-msgstr "{path} is a folder Spex keeps in your Personal records — pick another folder"
+msgid "{path} is a folder Spex keeps in your global records — pick another folder"
+msgstr "{path} is a folder Spex keeps in your global records — pick another folder"
 
 #. Refusal: a project already holds this folder
 #: src/service.ts
 msgid "{path} is already registered"
 msgstr "{path} is already registered"
 
-#. Refusal of Open here: the folder chosen is another project's already; {path} is the folder
-#: src/space.ts
-msgid "{path} is another project's folder — choose another"
-msgstr "{path} is another project's folder — choose another"
-
-#. Refusal: a Personal package's folder is one the records' Git ignores, such as one named *.tmp
+#. Refusal: a global package's folder is one the records' Git ignores, such as one named *.tmp
 #: src/environments.ts
-msgid "{path} is ignored by Git in your Personal records, so it would not sync — pick another folder"
-msgstr "{path} is ignored by Git in your Personal records, so it would not sync — pick another folder"
-
-#. A stopped sync: the folder the project's records move to, after the Space renamed or moved them, is where the records of the project {other}, left at their former place by an upgrade, move at their own next sync; {path} is that folder
-#: src/space.ts
-msgid "{path} is kept for {other}, so these records cannot move there"
-msgstr "{path} is kept for {other}, so these records cannot move there"
+msgid "{path} is ignored by Git in your global records, so it would not sync — pick another folder"
+msgstr "{path} is ignored by Git in your global records, so it would not sync — pick another folder"
 
 #. Config error: a role is bound to a malformed player id
 #: src/config.ts
@@ -542,20 +496,20 @@ msgstr "{path} is not a directory"
 #. Refusal: the explorer was asked to read something that is no file
 #. Refusal: the path offered as a draft's source is no file on this device
 #: src/authoring.ts
-#: src/space.ts
+#: src/records-explorer.ts
 #: src/storage-git.ts
 msgid "{path} is not a file"
 msgstr "{path} is not a file"
 
 #. Refusal: the explorer was asked to list something that is no folder
-#: src/space.ts
+#: src/records-explorer.ts
 msgid "{path} is not a folder"
 msgstr "{path} is not a folder"
 
-#. Refusal: a Personal package's folder is the Personal records' own top folder; 'Personal records' are what Spex keeps for you alone
+#. Refusal: a global package's folder is the global records' own top folder; the global records are the ones of no single project
 #: src/environments.ts
-msgid "{path} is not a folder inside your Personal records — pick a folder inside them"
-msgstr "{path} is not a folder inside your Personal records — pick a folder inside them"
+msgid "{path} is not a folder inside your global records — pick a folder inside them"
+msgstr "{path} is not a folder inside your global records — pick a folder inside them"
 
 #. Refusal of Publish: the folder fails the checks a package's meta.yaml and files must pass; {issues} are the checks' own words
 #: src/environments.ts
@@ -568,7 +522,7 @@ msgid "{path} is not allowed: skills reach agents from the packages spex.yaml ad
 msgstr "{path} is not allowed: skills reach agents from the packages spex.yaml adds"
 
 #. Refusal: the diff names a path the change does not hold; {name} is the change's file or folder
-#: src/space.ts
+#: src/records-sync.ts
 msgid "{path} is not part of {name}"
 msgstr "{path} is not part of {name}"
 
@@ -577,15 +531,15 @@ msgstr "{path} is not part of {name}"
 msgid "{path} is outside the project folder — pick a folder inside it"
 msgstr "{path} is outside the project folder — pick a folder inside it"
 
-#. Refusal: a Personal package added or published from a folder names one outside what Spex keeps for you alone
+#. Refusal: a global package added or published from a folder names one outside the global records
 #: src/environments.ts
-msgid "{path} is outside your Personal records — pick a folder inside them"
-msgstr "{path} is outside your Personal records — pick a folder inside them"
+msgid "{path} is outside your global records — pick a folder inside them"
+msgstr "{path} is outside your global records — pick a folder inside them"
 
-#. Refusal: a Personal package's folder is, or lies under, a link
+#. Refusal: a global package's folder is, or lies under, a link
 #: src/environments.ts
-msgid "{path} is reached through a link, which your Personal records do not sync — pick the folder itself"
-msgstr "{path} is reached through a link, which your Personal records do not sync — pick the folder itself"
+msgid "{path} is reached through a link, which your global records do not sync — pick the folder itself"
+msgstr "{path} is reached through a link, which your global records do not sync — pick the folder itself"
 
 #. Spec notice; `intents/` is a directory name and stays as it is
 #: src/specs.ts
@@ -653,25 +607,25 @@ msgstr "{path} must not set both effort and its legacy alias reasoningEffort"
 msgid "{path} must resolve an adapter"
 msgstr "{path} must resolve an adapter"
 
-#. Refusal: a folder inside a Personal package's folder, which Git does not ignore, cannot be read; {entry} is its path in the records
+#. Refusal: a folder inside a global package's folder, which Git does not ignore, cannot be read; {entry} is its path in the records
 #: src/environments.ts
-msgid "{path}: {entry} cannot be read to confirm it syncs with your Personal records — check its permissions, then Retry"
-msgstr "{path}: {entry} cannot be read to confirm it syncs with your Personal records — check its permissions, then Retry"
+msgid "{path}: {entry} cannot be read to confirm it syncs with your global records — check its permissions, then Retry"
+msgstr "{path}: {entry} cannot be read to confirm it syncs with your global records — check its permissions, then Retry"
 
-#. Refusal: a Personal package's folder is, lies in or holds a folder holding .git; {entry} is that folder's path in the records
+#. Refusal: a global package's folder is, lies in or holds a folder holding .git; {entry} is that folder's path in the records
 #: src/environments.ts
-msgid "{path}: {entry} is a Git repository of its own, which your Personal records do not sync — move it out, or pick another folder"
-msgstr "{path}: {entry} is a Git repository of its own, which your Personal records do not sync — move it out, or pick another folder"
+msgid "{path}: {entry} is a Git repository of its own, which your global records do not sync — move it out, or pick another folder"
+msgstr "{path}: {entry} is a Git repository of its own, which your global records do not sync — move it out, or pick another folder"
 
-#. Refusal: a Personal package's folder holds a link Git does not ignore; {entry} is the link's path in the records
+#. Refusal: a global package's folder holds a link Git does not ignore; {entry} is the link's path in the records
 #: src/environments.ts
-msgid "{path}: {entry} is a link, which your Personal records do not sync — replace it with what it links to, or pick another folder"
-msgstr "{path}: {entry} is a link, which your Personal records do not sync — replace it with what it links to, or pick another folder"
+msgid "{path}: {entry} is a link, which your global records do not sync — replace it with what it links to, or pick another folder"
+msgstr "{path}: {entry} is a link, which your global records do not sync — replace it with what it links to, or pick another folder"
 
-#. Refusal: a Personal package's folder holds a special file, such as a pipe or a socket; {entry} is its path in the records
+#. Refusal: a global package's folder holds a special file, such as a pipe or a socket; {entry} is its path in the records
 #: src/environments.ts
-msgid "{path}: {entry} is no regular file or folder, so your Personal records do not sync it — remove it, or pick another folder"
-msgstr "{path}: {entry} is no regular file or folder, so your Personal records do not sync it — remove it, or pick another folder"
+msgid "{path}: {entry} is no regular file or folder, so your global records do not sync it — remove it, or pick another folder"
+msgstr "{path}: {entry} is no regular file or folder, so your global records do not sync it — remove it, or pick another folder"
 
 #. Config error; the key and `adapter`/`permissions`/`instruction`/`workspace` are the config file's own field names
 #: src/config.ts
@@ -817,15 +771,20 @@ msgstr "{runtime} is missing or unavailable."
 msgid "{runtime} is unsupported."
 msgstr "{runtime} is unsupported."
 
+#. Refusal of a records repository's address whose transport is unprotected; {scheme} is http:// or git://
+#: src/records-git.ts
+msgid "{scheme} sends your records unprotected — use the https:// or SSH address"
+msgstr "{scheme} sends your records unprotected — use the https:// or SSH address"
+
 #. Refusal where the folder chosen for the example already holds files
 #: src/forge.ts
 msgid "{target} is not empty; the example seeds only a new or empty directory"
 msgstr "{target} is not empty; the example seeds only a new or empty directory"
 
-#. Storage diagnostic: a URL is not a Space's address written canonically — http or https (http on localhost or 127.x alone), a lowercase host of DNS labels (letters, digits and inner hyphens) joined by single dots, and a port from 1 to 65535 other than the scheme's default, nothing else; the URL is shown with any user info as …
+#. Storage diagnostic: a URL home.yaml names is not a service's address written canonically — http or https (http on localhost or 127.x alone), a lowercase host of DNS labels (letters, digits and inner hyphens) joined by single dots, and a port from 1 to 65535 other than the scheme's default, nothing else; the URL is shown with any user info as …
 #: src/i18n.ts
-msgid "{url} is not a Space's address"
-msgstr "{url} is not a Space's address"
+msgid "{url} is not a service's address"
+msgstr "{url} is not a service's address"
 
 #. Refusal of a write: the file it would replace changed since it was read; {what} names the file or folder
 #: src/service.ts
@@ -938,7 +897,7 @@ msgid "a dispatched intent's text is history"
 msgstr "a dispatched intent's text is history"
 
 #. A diagnostic's reason, read after the file it names
-#: src/space.ts
+#: src/records-sync.ts
 msgid "a Git merge is pending; finish or abort it in a terminal before syncing"
 msgstr "a Git merge is pending; finish or abort it in a terminal before syncing"
 
@@ -968,14 +927,9 @@ msgid "a session is starting in {project} — wait a moment"
 msgstr "a session is starting in {project} — wait a moment"
 
 #. Refusal: a diff was asked of a unit that is read as a summary, not as text
-#: src/space.ts
+#: src/records-sync.ts
 msgid "a session, an intent or an authoring session offers no text diff"
 msgstr "a session, an intent or an authoring session offers no text diff"
-
-#. Refusal of a second sign-in while one runs
-#: src/space.ts
-msgid "A sign-in is already running"
-msgstr "A sign-in is already running"
 
 #. Refusal: a second sign-in at the registry while one waits for the browser; {registry} is the registry's display name
 #: src/registry.ts
@@ -1009,7 +963,7 @@ msgid "act targets unknown intent {intentId}"
 msgstr "act targets unknown intent {intentId}"
 
 #. Guidance where an SSH remote refused access; the host key is SSH's own term for the server's key, asked on a first connection
-#: src/space-git.ts
+#: src/records-git.ts
 msgid "Add this computer's SSH key to your account, accept a new host key in a terminal, then Retry"
 msgstr "Add this computer's SSH key to your account, accept a new host key in a terminal, then Retry"
 
@@ -1018,18 +972,13 @@ msgstr "Add this computer's SSH key to your account, accept a new host key in a 
 msgid "adding stopped after {done}: {error}"
 msgstr "adding stopped after {done}: {error}"
 
-#. Refusal of a sign-in: the address names the host and port of a Space this computer already signs in to, under another scheme; {listed} is that Space's address
-#: src/space.ts
-msgid "Already signed in to {listed} — sign in at that address"
-msgstr "Already signed in to {listed} — sign in at that address"
-
 #. Migration diagnostic: a stored intent references an attachment whose bytes are gone
 #: src/migrate-home.ts
 msgid "an attachment the intent names is missing"
 msgstr "an attachment the intent names is missing"
 
 #. A diagnostic's reason, read after the file it names; {cause} is the failure's own text, relayed
-#: src/space.ts
+#: src/records-sync.ts
 msgid "an interrupted sync could not be repaired: {cause}"
 msgstr "an interrupted sync could not be repaired: {cause}"
 
@@ -1043,8 +992,13 @@ msgstr "an open intent already holds this source: \"{title}\""
 msgid "an unknown runtime"
 msgstr "an unknown runtime"
 
+#. Guidance under a sync that would bring records another project here holds; Stop syncing is the row's control; {name} is that other project
+#: src/records-sync.ts
+msgid "Another computer combined the two projects. Choose Stop syncing on this one to keep them apart here, or remove {name} from this computer, then Retry"
+msgstr "Another computer combined the two projects. Choose Stop syncing on this one to keep them apart here, or remove {name} from this computer, then Retry"
+
 #. Guidance under a sync another writer — another Spex, or the command line — keeps restarting
-#: src/space.ts
+#: src/records-sync.ts
 msgid "Another Spex is writing these files — wait, then Retry"
 msgstr "Another Spex is writing these files — wait, then Retry"
 
@@ -1053,10 +1007,10 @@ msgstr "Another Spex is writing these files — wait, then Retry"
 msgid "another writer published while this one was retrying"
 msgstr "another writer published while this one was retrying"
 
-#. Why a project's records are read-only where the Space gave no words for its archive; read after 'Read-only: '
-#: src/space.ts
-msgid "Archived"
-msgstr "Archived"
+#. Refusal of a records repository that is public: conversations would be open to all; Connect is the button that repeats the act
+#: src/records.ts
+msgid "Anyone can read this repository — make it private, then Connect"
+msgstr "Anyone can read this repository — make it private, then Connect"
 
 #. Storage diagnostic: an intent's attachment folder stands without the intent's file
 #: src/storage-git.ts
@@ -1098,103 +1052,65 @@ msgstr "Cannot scaffold this project because the installed @sublang/spex executa
 msgid "captain must resolve an adapter"
 msgstr "captain must resolve an adapter"
 
-#. Guidance for a path placement whose configured Git remote named origin belongs to a known Space
-#: src/space.ts
-msgid "Change or remove this project's records remote in Git, then retry."
-msgstr "Change or remove this project's records remote in Git, then retry."
-
-#. Guidance after a Space refused a records write
-#: src/space-git.ts
-msgid "Check access in your Space, then retry."
-msgstr "Check access in your Space, then retry."
-
-#. Refusal: the Space's side of a change was asked for before Check read it; Check is the Sync tab's control
-#: src/space.ts
-msgid "Check first, then view the diff"
-msgstr "Check first, then view the diff"
-
-#. Guidance after a transfer to the Space ran past its time limit
-#: src/space-git.ts
-#: src/space.ts
-msgid "Check the connection, then Retry."
-msgstr "Check the connection, then Retry."
-
 #. Guidance where the remote's host could not be reached
-#: src/space-git.ts
+#: src/records-git.ts
 msgid "Check the network or the remote URL, then try again."
 msgstr "Check the network or the remote URL, then try again."
 
-#. Guidance where the Space could not be reached
-#. Guidance where the Space could not be reached
-#: src/space-git.ts
-#: src/space.ts
-msgid "Check the network, then Retry."
-msgstr "Check the network, then Retry."
-
 #. Guidance where a local-path remote holds no repository this computer can see: it may be absent or unreadable
-#: src/space-git.ts
+#: src/records-git.ts
 msgid "Check the path, create the repository, or let this user read the folder, then Retry"
 msgstr "Check the path, create the repository, or let this user read the folder, then Retry"
 
+#. Guidance under a send the records repository's host refused by a rule of its own, such as a protected branch
+#: src/records-git.ts
+msgid "Check the repository's rules at its host, then Retry"
+msgstr "Check the repository's rules at its host, then Retry"
+
 #. Guidance where an SSH remote holds no repository this computer can see: it may be absent or private
-#: src/space-git.ts
+#: src/records-git.ts
 msgid "Check the URL, create the repository, or add this computer's SSH key to your account, then Retry"
 msgstr "Check the URL, create the repository, or add this computer's SSH key to your account, then Retry"
 
 #. Guidance where a GitHub remote holds no repository this computer can see: it may be absent or private; gh auth status is a terminal command and stays as it is
-#: src/space-git.ts
+#: src/records-git.ts
 msgid "Check the URL, create the repository, or check your GitHub account with gh auth status, then Retry"
 msgstr "Check the URL, create the repository, or check your GitHub account with gh auth status, then Retry"
 
 #. Guidance where a remote of an unread form holds no repository this computer can see: it may be absent or private
-#: src/space-git.ts
+#: src/records-git.ts
 msgid "Check the URL, create the repository, or give this computer access, then Retry"
 msgstr "Check the URL, create the repository, or give this computer access, then Retry"
 
-#. Guidance where an http(s) remote holds no repository this computer can see: it may be absent or private; {host} is the remote's host name, such as gitlab.example.com
-#: src/space-git.ts
+#. Guidance where an http(s) remote holds no repository this computer can see: it may be absent or private; {host} is the remote's host name, such as git.example.com
+#: src/records-git.ts
 msgid "Check the URL, create the repository, or sign this computer in at {host}, then Retry"
 msgstr "Check the URL, create the repository, or sign this computer in at {host}, then Retry"
 
 #. Guidance where a GitHub remote refused access; gh auth status and gh auth login are terminal commands and stay as they are
-#: src/space-git.ts
+#: src/records-git.ts
 msgid "Check your GitHub account with gh auth status, switch with gh auth login, then Retry"
 msgstr "Check your GitHub account with gh auth status, switch with gh auth login, then Retry"
 
-#. Refusal when the project's records have no sync destination
-#: src/space.ts
-msgid "Choose a Space to sync first"
-msgstr "Choose a Space to sync first"
+#. Refusal: a sync was asked of a project that syncs with no branch of the records repository yet; {name} is the project
+#: src/records-sync.ts
+msgid "Choose a branch for {name} first"
+msgstr "Choose a branch for {name} first"
 
-#. Refusal of a remote the reader named for a project's records that lies at a Space, which supplies its own records addresses
-#: src/space.ts
-msgid "Choose that Space as a sync destination"
-msgstr "Choose that Space as a sync destination"
+#. Guidance where the project a branch holds is on this computer already; Sync… is that project's control, One already there the choice of a branch the repository holds; {branch} is the Git branch
+#: src/records-sync.ts
+msgid "Choose Sync… on {name}, then One already there and {branch}"
+msgstr "Choose Sync… on {name}, then One already there and {branch}"
 
 #. Guidance where the side chosen for a change failed validation
-#: src/space.ts
+#: src/records-sync.ts
 msgid "Choose the other side or fix the file, then Retry."
 msgstr "Choose the other side or fix the file, then Retry."
 
-#. Guidance where another program, a terminal or a folder window holds a project's records open, so Spex cannot move them
-#: src/space.ts
-msgid "Close what holds them open, then Retry."
-msgstr "Close what holds them open, then Retry."
-
 #. The project file's unit label: the remote of the code changed
-#: src/space.ts
+#: src/records-plan.ts
 msgid "Code remote changed"
 msgstr "Code remote changed"
-
-#. A project's code status: Spex has no recorded Git remote address for the code; this says nothing about whether its folder is a Git repository, its backups, or access to its records
-#: src/space.ts
-msgid "Code remote not configured"
-msgstr "Code remote not configured"
-
-#. The title of a project's code glyph on its row: where its code is — {where} is a Space's display name, or the host of the code's remote as the reader set it (such as github.com), or a local remote as written
-#: src/space.ts
-msgid "Code: {where}"
-msgstr "Code: {where}"
 
 #. Refusal: the compile the Boss awaited was canceled
 #. The outcome of a compile the reader stopped
@@ -1262,23 +1178,15 @@ msgstr "config is invalid: {errors}"
 msgid "config must be a YAML mapping"
 msgstr "config must be a YAML mapping"
 
-#. Guidance under a stopped removal of a project's records from one Space: confirming again removes them there whatever they hold
-#: src/space.ts
-msgid "Confirm to remove it anyway."
-msgstr "Confirm to remove it anyway."
+#. Refusal: a sync was asked while the reader has named no Git repository for the records
+#: src/records-sync.ts
+msgid "Connect a records repository first"
+msgstr "Connect a records repository first"
 
-#. A stopped transfer's message; {host} is the Space's display name, or the remote's host
 #. A stopped transfer's message; {host} is the remote's host
-#. A stopped transfer's message; {host} is the remote's host
-#: src/space-catalog.ts
-#: src/space-git.ts
+#: src/records-git.ts
 msgid "Could not reach {host}"
 msgstr "Could not reach {host}"
-
-#. An unexpected local failure stopped Refresh; technical details stay in diagnostics
-#: src/space.ts
-msgid "Could not refresh Space projects; try again"
-msgstr "Could not refresh Space projects; try again"
 
 #. The global reset failed before installation. The cause comes from the library or filesystem.
 #: src/environments.ts
@@ -1291,14 +1199,9 @@ msgid "damaged transcript after record {seq}; the draft refuses everything but D
 msgstr "damaged transcript after record {seq}; the draft refuses everything but Delete"
 
 #. A unit's detail: this side removed it
-#: src/space.ts
+#: src/records-units.ts
 msgid "deleted"
 msgstr "deleted"
-
-#. Storage diagnostic: a placement file under placements/ holds something other than its three lines, so it names no placement
-#: src/placements.ts
-msgid "does not read as format: 1, instance and id, one line each"
-msgstr "does not read as format: 1, instance and id, one line each"
 
 #. Refusal: a draft with that id is already on this device
 #: src/authoring.ts
@@ -1350,11 +1253,6 @@ msgstr "duplicate record id {id}: {first} and {second}"
 msgid "edit rejected"
 msgstr "edit rejected"
 
-#. Refusal of a sign-in: what the reader entered is not a Space's address alone — not a URL, a scheme other than https (or http on this computer), a user or password, a path, a query, a fragment, a host outside letters, digits, hyphens and dots, or port 0; https://spex.sublang.ai is an example address and stays as it is
-#: src/space.ts
-msgid "Enter just the Space's address, like https://spex.sublang.ai"
-msgstr "Enter just the Space's address, like https://spex.sublang.ai"
-
 #. Diagnostic for a damaged file: its top level is not an object
 #. Storage diagnostic: a record in the file is not an object
 #. Storage diagnostic: a record in the file is not an object
@@ -1387,7 +1285,7 @@ msgid "filename must be an intent UUID"
 msgstr "filename must be an intent UUID"
 
 #. Refusal: a Git merge is pending in the project's records
-#: src/space.ts
+#: src/records-sync.ts
 msgid "Finish or abort the merge in your terminal"
 msgstr "Finish or abort the merge in your terminal"
 
@@ -1400,25 +1298,20 @@ msgstr "folder {path} belongs to two projects"
 msgid "Follow the manual instructions for {location}."
 msgstr "Follow the manual instructions for {location}."
 
-#. Storage diagnostic: home.yaml is still in the layout before it listed several Spaces, which a one-time migration rewrites; the file is left as it is
+#. Storage diagnostic: home.yaml is in its first layout, and starting Spex could not bring it up to date; the file is left as it is
 #: src/i18n.ts
-msgid "format 1: the migration to several Spaces has not run; preserved unchanged"
-msgstr "format 1: the migration to several Spaces has not run; preserved unchanged"
+msgid "format 1 is no longer read; preserved unchanged"
+msgstr "format 1 is no longer read; preserved unchanged"
 
 #. A stopped save's message where git failed and printed nothing
-#: src/space.ts
+#: src/records-sync.ts
 msgid "Git could not commit"
 msgstr "Git could not commit"
 
 #. Refusal where git failed to diff and printed nothing
-#: src/space.ts
+#: src/records-sync.ts
 msgid "Git could not diff"
 msgstr "Git could not diff"
-
-#. Open here stopped where git failed to clone the project's code and printed nothing
-#: src/space.ts
-msgid "Git could not download the code"
-msgstr "Git could not download the code"
 
 #. Refusal when Git cannot inspect a directory as a work tree, such as a bare repository
 #: src/service.ts
@@ -1446,44 +1339,34 @@ msgid "Git could not make the first commit. The generated files stay in the fold
 msgstr "Git could not make the first commit. The generated files stay in the folder: finish the initial commit in your terminal, then use Add."
 
 #. Guidance where git exists but failed to run; {detail} is the failure's own text, relayed
-#: src/space-git.ts
+#: src/records-git.ts
 msgid "Git could not run: {detail}"
 msgstr "Git could not run: {detail}"
 
 #. Refusal: the explorer offers no view of the repository's own files
-#: src/space.ts
+#: src/records-explorer.ts
 msgid "Git data is not browsed"
 msgstr "Git data is not browsed"
 
 #. A stopped step's message where git failed and printed nothing; {code} is its exit code
-#: src/space-git.ts
+#: src/records-git.ts
 msgid "git exited with {code}"
 msgstr "git exited with {code}"
 
 #. A stopped step's message where git failed and printed nothing, ended by a signal
-#: src/space-git.ts
+#: src/records-git.ts
 msgid "git exited with a signal"
 msgstr "git exited with a signal"
 
 #. Guidance where the git command cannot be run at all
-#: src/space-git.ts
-msgid "Git is not installed. Install Git, then reopen Space."
-msgstr "Git is not installed. Install Git, then reopen Space."
+#: src/records-git.ts
+msgid "Git is not installed. Install Git, then reopen Spex."
+msgstr "Git is not installed. Install Git, then reopen Spex."
 
 #. Guidance after a transfer ran past its time limit
-#: src/space-git.ts
+#: src/records-git.ts
 msgid "Git runs without prompts, so a helper that prompts fails instead of hanging. Check the connection, then try again."
 msgstr "Git runs without prompts, so a helper that prompts fails instead of hanging. Check the connection, then try again."
-
-#. An external records transfer stopped because Git would use a known Space address
-#: src/space.ts
-msgid "Git settings direct this external records transfer to a Space. Check the URL rewrite rules, push URL, and Git LFS settings, then retry."
-msgstr "Git settings direct this external records transfer to a Space. Check the URL rewrite rules, push URL, and Git LFS settings, then retry."
-
-#. A records transfer stopped because Git configuration could change the Space-approved destination
-#: src/space.ts
-msgid "Git settings prevent using the records address from this Space. Check the URL rewrite rules and Git LFS settings, then retry."
-msgstr "Git settings prevent using the records address from this Space. Check the URL rewrite rules and Git LFS settings, then retry."
 
 #. Forge guidance where the gh command is absent; the command stays as it is
 #: src/forge.ts
@@ -1496,7 +1379,7 @@ msgid "GitHub CLI is not authenticated. Run `gh auth login`."
 msgstr "GitHub CLI is not authenticated. Run `gh auth login`."
 
 #. Guidance where a remote of an unread form refused access
-#: src/space-git.ts
+#: src/records-git.ts
 msgid "Give this computer access, then Retry"
 msgstr "Give this computer access, then Retry"
 
@@ -1621,9 +1504,7 @@ msgid "invalid migration receipt or input"
 msgstr "invalid migration receipt or input"
 
 #. Migration diagnostic: the kept original no longer matches its receipt
-#. Migration diagnostic: the kept original no longer matches its receipt
 #: src/migrate-home.ts
-#: src/migrate-instances.ts
 msgid "invalid migration receipt or retained input"
 msgstr "invalid migration receipt or retained input"
 
@@ -1703,25 +1584,10 @@ msgstr "invalid viewed marker {key}"
 msgid "invalid working folder pair"
 msgstr "invalid working folder pair"
 
-#. Forge setup guidance before every Space has reported where it keeps code, or for code at another Space; the actual remote and hostname stay internal
-#: src/service.ts
-msgid "Issues and PRs come from GitHub"
-msgstr "Issues and PRs come from GitHub"
-
 #. Forge guidance where the project's code remote is not on GitHub; {host} is that remote's host name, such as gitlab.com, or a local remote as written
 #: src/forge.ts
 msgid "Issues and PRs come from GitHub · Code: {host}"
 msgstr "Issues and PRs come from GitHub · Code: {host}"
-
-#. Forge setup guidance for code at the project's own Space, whose underlying Git system is never named; {space} is that Space's display name; the · separates two key phrases
-#: src/service.ts
-msgid "Issues and PRs come from GitHub · Code: {space}"
-msgstr "Issues and PRs come from GitHub · Code: {space}"
-
-#. Guidance for a records step waiting at a Space. The core tries the step again at the next sync.
-#: src/space.ts
-msgid "It is asked again at the next sync."
-msgstr "It is asked again at the next sync."
 
 #. Spec notice; `##` is the markdown heading level and stays as it is
 #: src/specs.ts
@@ -1737,11 +1603,6 @@ msgstr "item-ID prefix \"{prefix}\" disagrees with basename \"{basename}\""
 #: src/specs.ts
 msgid "items under unexpected section \"{section}\""
 msgstr "items under unexpected section \"{section}\""
-
-#. Storage diagnostic on a file under placements/ in a project's records: it is named for another Space than the one it records, so it is not read
-#: src/placements.ts
-msgid "its name is not the folder of the Space it names"
-msgstr "its name is not the folder of the Space it names"
 
 #. Why a state-root lock cannot be verified; the path stays as it is
 #: src/root-lease.ts
@@ -1774,7 +1635,7 @@ msgid "legacy specs/iterations/ records coexist with specs/intents/; run `spex s
 msgstr "legacy specs/iterations/ records coexist with specs/intents/; run `spex scaffold --update` for the migration prompt an agent applies"
 
 #. Guidance where a local-path remote refused access
-#: src/space-git.ts
+#: src/records-git.ts
 msgid "Let this user read the folder, then Retry"
 msgstr "Let this user read the folder, then Retry"
 
@@ -1788,8 +1649,13 @@ msgstr "Link"
 msgid "Machine"
 msgstr "Machine"
 
+#. Guidance under a sync stopped because a record changed on both sides and is too large to send
+#: src/records-sync.ts
+msgid "Make its large file smaller or remove it, then Retry."
+msgstr "Make its large file smaller or remove it, then Retry."
+
 #. Why the explorer offers no preview of a file that may hold a provider's secret
-#: src/space.ts
+#: src/records-explorer.ts
 msgid "May hold provider tokens — not shown"
 msgstr "May hold provider tokens — not shown"
 
@@ -1807,10 +1673,8 @@ msgstr "Media storage has stopped."
 
 #. Migration diagnostic: the file changed under the migration, which wrote nothing
 #. Migration diagnostic: the file changed under the migration, which wrote nothing
-#. Migration diagnostic: the file changed under the migration, which wrote nothing
 #: src/app-storage.ts
 #: src/migrate-home.ts
-#: src/migrate-instances.ts
 msgid "migration destination diverged; preserved unchanged"
 msgstr "migration destination diverged; preserved unchanged"
 
@@ -1818,11 +1682,6 @@ msgstr "migration destination diverged; preserved unchanged"
 #: src/app-storage.ts
 msgid "migration output verification failed"
 msgstr "migration output verification failed"
-
-#. Guidance where the folder a project's records move to is taken
-#: src/space.ts
-msgid "Move that folder aside, then Retry."
-msgstr "Move that folder aside, then Retry."
 
 #. Package work refused while the one-time move of a project's spex.yaml and spex.lock from its records into its project folder stopped part way; restoring them as they were before, or as the move planned, and restarting Spex finishes it
 #: src/environments.ts
@@ -1840,8 +1699,7 @@ msgid "Name the package to add"
 msgstr "Name the package to add"
 
 #. A stopped transfer's message; {host} is the remote's host
-#. A stopped transfer's message; {host} is the remote's host
-#: src/space-git.ts
+#: src/records-git.ts
 msgid "No answer from {host}"
 msgstr "No answer from {host}"
 
@@ -1856,12 +1714,12 @@ msgid "no configured playbook {playbookId}"
 msgstr "no configured playbook {playbookId}"
 
 #. Refusal of a remote URL carrying a user and a secret
-#: src/space-git.ts
+#: src/records-git.ts
 msgid "No credential in the URL — remove the user and secret, then use an SSH key or this computer's credential helper"
 msgstr "No credential in the URL — remove the user and secret, then use an SSH key or this computer's credential helper"
 
 #. Refusal of a remote URL carrying a user before its host name
-#: src/space-git.ts
+#: src/records-git.ts
 msgid "No credential in the URL — remove the user, then use an SSH key or this computer's credential helper"
 msgstr "No credential in the URL — remove the user, then use an SSH key or this computer's credential helper"
 
@@ -1878,12 +1736,12 @@ msgid "no draft {id}"
 msgstr "no draft {id}"
 
 #. Refusal: nothing to read at the path the explorer was given
-#: src/space.ts
+#: src/records-explorer.ts
 msgid "no file at {path}"
 msgstr "no file at {path}"
 
 #. Refusal: nothing to list at the path the explorer was given
-#: src/space.ts
+#: src/records-explorer.ts
 msgid "no folder at {path}"
 msgstr "no folder at {path}"
 
@@ -1939,12 +1797,12 @@ msgid "no records {key} on this computer"
 msgstr "no records {key} on this computer"
 
 #. Refusal: the answer names a repair the core does not report; {repair} is its key
-#: src/space.ts
+#: src/records.ts
 msgid "no repair named {repair} stands"
 msgstr "no repair named {repair} stands"
 
 #. A stopped transfer's message; {target} is the remote URL, or its host name where no URL is known
-#: src/space-git.ts
+#: src/records-git.ts
 msgid "No repository this computer can see at {target}"
 msgstr "No repository this computer can see at {target}"
 
@@ -1984,41 +1842,34 @@ msgstr "Node.js {running} does not meet the requirement {required}."
 msgid "Normalize"
 msgstr "Normalize"
 
-#. Storage diagnostic on placements/ in a project's records: it is a file or a link, so none of the files naming the Spaces the records are kept at is read
-#: src/placements.ts
-msgid "not a folder, so no file in it is read"
-msgstr "not a folder, so no file in it is read"
-
 #. Refusal: the project's records name no Git branch; spex is the branch's own name
-#: src/space.ts
+#: src/records-sync.ts
 msgid "Not on a branch; check out spex in a terminal"
 msgstr "Not on a branch; check out spex in a terminal"
 
-#. The browser page's title once a sign-in failed
-#: src/space-catalog.ts
-msgid "Not signed in"
-msgstr "Not signed in"
-
-#. Guidance where the Space no longer lists a project's records for this account
-#. Guidance where the Space no longer lists a project's records for this account
-#: src/space-git.ts
-#: src/space.ts
-msgid "Nothing on this computer was deleted."
-msgstr "Nothing on this computer was deleted."
+#. Guidance after the reader stopped opening a project
+#: src/records-open.ts
+msgid "Nothing was kept on this computer — Retry to open it"
+msgstr "Nothing was kept on this computer — Retry to open it"
 
 #. Guidance where a file under the home failed validation before the save
 #. Guidance where a file under the home failed validation before the save
-#: src/space.ts
+#: src/records-sync.ts
 msgid "Nothing was saved. Fix or remove the file, then sync again."
 msgstr "Nothing was saved. Fix or remove the file, then sync again."
 
 #. Guidance where the sync rules file could not be refreshed
-#: src/space.ts
+#: src/records-sync.ts
 msgid "Nothing was saved. Fix the sync rules file, then sync again."
 msgstr "Nothing was saved. Fix the sync rules file, then sync again."
 
+#. Guidance where a project's code turned out to be in the records repository; Change… and Sync are controls of the Records surface
+#: src/records-sync.ts
+msgid "Nothing was sent. Choose Change… and name another repository, then Sync"
+msgstr "Nothing was sent. Choose Change… and name another repository, then Sync"
+
 #. Refusal: the project's records sit on another Git branch; spex is the branch's own name
-#: src/space.ts
+#: src/records-sync.ts
 msgid "On {branch}; check out spex in a terminal"
 msgstr "On {branch}; check out spex in a terminal"
 
@@ -2046,6 +1897,11 @@ msgstr "Only an earlier-format global environment can be reset."
 #: src/guards.ts
 msgid "only files under guards/ can be read"
 msgstr "only files under guards/ can be read"
+
+#. A stopped opening's message: the reader stopped a project of the records repository from being opened here; {name} is the project's name there
+#: src/records-open.ts
+msgid "Opening {name} was stopped"
+msgstr "Opening {name} was stopped"
 
 #. compile phase: slc optimizes the spec items
 #: src/authoring.ts
@@ -2112,16 +1968,6 @@ msgstr "path resolves outside guards/"
 #: src/specs.ts
 msgid "path resolves outside the project"
 msgstr "path resolves outside the project"
-
-#. The description of the personal records repository created at sign-in
-#: src/space-catalog.ts
-msgid "Personal settings and conversation records"
-msgstr "Personal settings and conversation records"
-
-#. Refusal of manually adding a Space for personal settings, which sign-in handles automatically
-#: src/space.ts
-msgid "Personal settings sync with each Space when you sign in"
-msgstr "Personal settings sync with each Space when you sign in"
 
 #. One settings drift: a stored playbook left the config
 #: src/session.ts
@@ -2303,22 +2149,17 @@ msgid "records {key} belong to two project folders"
 msgstr "records {key} belong to two project folders"
 
 #. A stopped sync's message: the project's records were written to twice under the sync
-#: src/space.ts
+#: src/records-sync.ts
 msgid "Records changed twice while syncing"
 msgstr "Records changed twice while syncing"
 
-#. A stopped removal of a project's records from the Space {host} (its display name), which could not be read: records others sent there since this computer's last sync would not reach this computer; a second confirmation removes them anyway
-#: src/space.ts
-msgid "Records sent to {host} since the last sync may be left behind"
-msgstr "Records sent to {host} since the last sync may be left behind"
-
-#. Guidance where Spex must read a Space before a project's records can move to where that Space keeps them; Refresh is the Space surface's control
-#: src/space.ts
-msgid "Refresh, then Retry"
-msgstr "Refresh, then Retry"
+#. Guidance under a first sync whose branch was not as the reader saw it; Refresh is the Records surface's control
+#: src/records-sync.ts
+msgid "Refresh, then choose the project's branch again"
+msgstr "Refresh, then choose the project's branch again"
 
 #. A stopped save's message: a staged file belongs to a family the home never shares; {leak} is its path
-#: src/space.ts
+#: src/records-sync.ts
 msgid "Refusing to share {leak}"
 msgstr "Refusing to share {leak}"
 
@@ -2341,32 +2182,22 @@ msgid "Restore the interrupted turn first"
 msgstr "Restore the interrupted turn first"
 
 #. Sync guidance after an unsafe destination refuses Apply or partial refresh
-#: src/space.ts
+#: src/records-sync.ts
 msgid "Restore the reported path to its expected file or folder, then Retry. Refresh is deferred; written records and existing repair evidence are kept."
 msgstr "Restore the reported path to its expected file or folder, then Retry. Refresh is deferred; written records and existing repair evidence are kept."
 
-#. Guidance under a transfer the Space answered with an error no other message reads: the error is the Space's, so a later retry may pass
-#: src/space-git.ts
-msgid "Retry later"
-msgstr "Retry later"
-
-#. Guidance where the Space asked to wait: Retry waits out the time it asked for before running the step
-#: src/space.ts
-msgid "Retry waits, then runs the step."
-msgstr "Retry waits, then runs the step."
-
 #. Guidance under a commit git failed; git commit is the command's own name
-#: src/space.ts
+#: src/records-sync.ts
 msgid "Retry; if it fails again, run git commit in a terminal for detail."
 msgstr "Retry; if it fails again, run git commit in a terminal for detail."
 
 #. Guidance under a step git failed for a reason the app does not classify
-#: src/space-git.ts
+#: src/records-git.ts
 msgid "Retry; if it fails again, run the same step in a terminal for detail."
 msgstr "Retry; if it fails again, run the same step in a terminal for detail."
 
 #. Guidance under a step that stopped for a reason the app does not classify
-#: src/space.ts
+#: src/records-sync.ts
 msgid "Retry; if it fails again, run the step in a terminal for detail."
 msgstr "Retry; if it fails again, run the step in a terminal for detail."
 
@@ -2399,13 +2230,8 @@ msgstr "Select both the failed run and its investigation."
 msgid "send either the source text or a file path"
 msgstr "send either the source text or a file path"
 
-#. A session with no title, named by the head of its identifier, as one name in a list
-#: src/space.ts
-msgid "Session {id}"
-msgstr "Session {id}"
-
 #. A stopped sync's message: a session is held elsewhere, named by the head of its identifier
-#: src/space.ts
+#: src/records-sync.ts
 msgid "Session {id} is in use"
 msgstr "Session {id} is in use"
 
@@ -2435,7 +2261,7 @@ msgid "session working directory is missing or invalid"
 msgstr "session working directory is missing or invalid"
 
 #. The settings unit's label
-#: src/space.ts
+#: src/records-plan.ts
 msgid "Settings changed"
 msgstr "Settings changed"
 
@@ -2443,18 +2269,6 @@ msgstr "Settings changed"
 #: src/session.ts
 msgid "Settings changed since this session started: {changes}. Start a new session for the new settings, or change them back."
 msgstr "Settings changed since this session started: {changes}. Start a new session for the new settings, or change them back."
-
-#. A state or a stopped transfer: the Space asks this computer to sign in again
-#: src/space-git.ts
-msgid "Sign in again"
-msgstr "Sign in again"
-
-#. Guidance where the Space asked this computer to sign in again; Sign in again is the control on the Space's heading
-#. Guidance where the Space asked this computer to sign in again; Sign in again is the control on the Space's heading
-#: src/space-git.ts
-#: src/space.ts
-msgid "Sign in again, then Retry."
-msgstr "Sign in again, then Retry."
 
 #: src/config.ts
 msgid "sign in by running claude in a terminal, or set ANTHROPIC_API_KEY"
@@ -2464,11 +2278,6 @@ msgstr "sign in by running claude in a terminal, or set ANTHROPIC_API_KEY"
 #: src/config.ts
 msgid "sign in by running codex in a terminal, or set OPENAI_API_KEY"
 msgstr "sign in by running codex in a terminal, or set OPENAI_API_KEY"
-
-#. Refusal of a sync: the Space holding the project's records is signed out; {host} is that Space's display name, or its host name before any read
-#: src/space.ts
-msgid "Sign in to {host} first"
-msgstr "Sign in to {host} first"
 
 #. Refusal of Publish: publishing needs a sign-in at the registry the package goes to; {registry} is its display name as last read, else its host name
 #: src/environments.ts
@@ -2485,18 +2294,8 @@ msgstr "Sign in to {registry} to see private versions"
 msgid "Sign in to {registry} to see your orgs"
 msgstr "Sign in to {registry} to see your orgs"
 
-#. Refusal: the act needs a Space, and this computer is signed in to none it names; Sign in is the Space surface's control
-#: src/space.ts
-msgid "Sign in to a Space first"
-msgstr "Sign in to a Space first"
-
-#. Refusal of Remove from this list: the Space is still signed in; {host} is its display name, or its host name before any read
-#: src/space.ts
-msgid "Sign out of {host} first"
-msgstr "Sign out of {host} first"
-
-#. Guidance where an http(s) remote refused access; {host} is the remote's host name, such as gitlab.example.com
-#: src/space-git.ts
+#. Guidance where an http(s) remote refused access; {host} is the remote's host name, such as git.example.com
+#: src/records-git.ts
 msgid "Sign this computer in at {host} with an account that can see it, then Retry"
 msgstr "Sign this computer in at {host} with an account that can see it, then Retry"
 
@@ -2515,11 +2314,6 @@ msgstr "Sign-in to {registry} expired — Sign in again"
 msgid "Sign-out at {registry} did not finish — check the connection, then Sign out again"
 msgstr "Sign-out at {registry} did not finish — check the connection, then Sign out again"
 
-#. The browser page's title once a sign-in completed
-#: src/space-catalog.ts
-msgid "Signed in"
-msgstr "Signed in"
-
 #. Spec notice: a link under specs/ pointed outside the project and was not read
 #: src/specs.ts
 msgid "skipped symlink escaping the project: {path}"
@@ -2530,18 +2324,13 @@ msgstr "skipped symlink escaping the project: {path}"
 msgid "Some forge data could not be loaded from gh."
 msgstr "Some forge data could not be loaded from gh."
 
-#. Storage diagnostic: two Spaces home.yaml lists, or one listed twice, would hold their records in one folder under workspace/; {first} and {second} are their addresses
-#: src/i18n.ts
-msgid "Spaces {first} and {second} share the folder {folder}"
-msgstr "Spaces {first} and {second} share the folder {folder}"
-
 #. compile phase: slc derives the spec items
 #: src/authoring.ts
 msgid "Spec items"
 msgstr "Spec items"
 
 #. The environment unit's label: spex.yaml or spex.lock changed
-#: src/space.ts
+#: src/records-plan.ts
 msgid "Spec packages changed"
 msgstr "Spec packages changed"
 
@@ -2555,20 +2344,10 @@ msgstr "Spex cannot identify this computer: {reason}"
 msgid "Spex desktop and server require macOS, Linux, or Windows with verified private storage permissions."
 msgstr "Spex desktop and server require macOS, Linux, or Windows with verified private storage permissions."
 
-#. The browser page once a sign-in failed
-#: src/space-catalog.ts
-msgid "Spex did not sign in. You may close this browser window and return to Spex."
-msgstr "Spex did not sign in. You may close this browser window and return to Spex."
-
 #. Refusal: an enabling of this core packages the playbook's artifact folder
 #: src/compile.ts
 msgid "Spex is packaging {folder}; retry once it ends"
 msgstr "Spex is packaging {folder}; retry once it ends"
-
-#. The browser page once a sign-in completed
-#: src/space-catalog.ts
-msgid "Spex is signed in. You may close this browser window."
-msgstr "Spex is signed in. You may close this browser window."
 
 #. Refusal of a new session: no playbook runs yet, because the packages of the Playbooks page are still being installed
 #: src/environments.ts
@@ -2579,11 +2358,6 @@ msgstr "Spex is still installing the global packages — wait, then Retry"
 #: src/environments.ts
 msgid "Spex is stopping"
 msgstr "Spex is stopping"
-
-#. The description of the project's records at the Space
-#: src/space-catalog.ts
-msgid "Spex records of {name}"
-msgstr "Spex records of {name}"
 
 #. Draft thread line for a turn Spex started; {kind} is the directive's code word (compile, register or spex), and keep the `Spex: ` opening
 #: src/authoring.ts
@@ -2656,35 +2430,20 @@ msgstr "state root {dir} is held by pid {pid} on this machine at {lock}; one cor
 msgid "state root {dir} lock at {lock} cannot be verified: {reason}; stop every Spex writer before removing it (DR-108)"
 msgstr "state root {dir} lock at {lock} cannot be verified: {reason}; stop every Spex writer before removing it (DR-108)"
 
-#. Refusal of Remove from this list on a Space's heading: these projects' records still sync with that Space, no other signed-in Space holding them, or a session beneath them is in use; {projects} names each project, or a session by its title, as a list
-#: src/space.ts
-msgid "Still syncing: {projects} — stop them first"
-msgstr "Still syncing: {projects} — stop them first"
-
-#. A stopped step's message: the reader stopped it while the Space's rate limit held its call; {host} is the Space's display name
-#: src/space.ts
-msgid "Stopped while waiting for {host}"
-msgstr "Stopped while waiting for {host}"
-
-#. Guidance where the folder a project's records move to is kept for the project {other}'s records
-#: src/space.ts
-msgid "Sync {other} first, then Retry."
-msgstr "Sync {other} first, then Retry."
-
 #. Guidance where the remote rejected the push; {host} is the remote's host name, or a local remote as written
-#: src/space-git.ts
+#: src/records-git.ts
 msgid "Sync again to merge what {host} received meanwhile."
 msgstr "Sync again to merge what {host} received meanwhile."
 
 #. The sync-rules unit's label
-#: src/space.ts
+#: src/records-plan.ts
 msgid "Sync rules updated"
 msgstr "Sync rules updated"
 
-#. Storage diagnostic on a folder under workspace/: the records {key} wait to move to this path under their Space's folder, which something else holds; they stay where they are until the folder is moved aside
-#: src/store.ts
-msgid "taken, so {key} cannot move here under its Space's folder; move it aside"
-msgstr "taken, so {key} cannot move here under its Space's folder; move it aside"
+#. Guidance where a project's records at the records repository could not be read
+#: src/records-open.ts
+msgid "Sync the project again on the computer that sent it, or update Spex here, then Retry."
+msgstr "Sync the project again on the computer that sent it, or update Spex here, then Retry."
 
 #. Attachment transfer or storage diagnostic
 #. Attachment transfer or storage diagnostic
@@ -2701,6 +2460,16 @@ msgstr "That turn has not ended, so it cannot be marked as read."
 #: src/root-lease.ts
 msgid "the active lock is empty"
 msgstr "the active lock is empty"
+
+#. Refusal of a records repository's web address with a query or a fragment, which may hold a token
+#: src/records-git.ts
+msgid "The address carries more than the repository — remove everything from the ? or # on"
+msgstr "The address carries more than the repository — remove everything from the ? or # on"
+
+#. Refusal of a records repository's address of no accepted form; the forms themselves stay as they are
+#: src/records-git.ts
+msgid "The address is malformed: use https://, ssh://, git@host:path or an absolute local path"
+msgstr "The address is malformed: use https://, ssh://, git@host:path or an absolute local path"
 
 #. A failed authoring turn that carried no message; {status} is the runtime's own status word and stays as it is
 #: src/authoring.ts
@@ -2785,6 +2554,11 @@ msgstr "The folder of {name} is missing at {path} — choose its folder, then Re
 msgid "The global packages are not installed: {cause}"
 msgstr "The global packages are not installed: {cause}"
 
+#. Refusal: stopping the sync of the global records alone; Disconnect is the Records surface's control
+#: src/records.ts
+msgid "The global records sync while a records repository is connected — Disconnect to stop"
+msgstr "The global records sync while a records repository is connected — Disconnect to stop"
+
 #. Refusal: the work named is not this session's project's
 #: src/service.ts
 msgid "the intent belongs to another project"
@@ -2809,16 +2583,6 @@ msgstr "the lock cannot be inspected ({code})"
 #: src/root-lease.ts
 msgid "the moved owner's token changed"
 msgstr "the moved owner's token changed"
-
-#. The Space reports the name of new records taken
-#: src/space-catalog.ts
-msgid "The name is taken"
-msgstr "The name is taken"
-
-#. Refusal of a name for new records with nothing of a name in it
-#: src/space.ts
-msgid "The name must hold a letter or a digit"
-msgstr "The name must hold a letter or a digit"
 
 #. Live tool approval refusal
 #: src/approvals.ts
@@ -2847,18 +2611,18 @@ msgstr "the owner's machine identity {value} is unverifiable"
 
 #. Refusal: a storage validation read would follow a link
 #. Refusal: the explorer follows no symbolic link
-#: src/space.ts
+#: src/records-explorer.ts
 #: src/storage-git.ts
 msgid "the path goes through a symbolic link"
 msgstr "the path goes through a symbolic link"
 
 #. Refusal: the explorer was given a path leading outside the records it shows
-#: src/space.ts
+#: src/records-explorer.ts
 msgid "the path leads outside these records"
 msgstr "the path leads outside these records"
 
 #. Refusal: the explorer was given an absolute path
-#: src/space.ts
+#: src/records-explorer.ts
 msgid "the path must be relative to these records"
 msgstr "the path must be relative to these records"
 
@@ -2872,30 +2636,23 @@ msgstr "The playbooks this conversation started with were replaced: {playbooks}.
 msgid "The record does not identify the waiting run, so this intent stays open."
 msgstr "The record does not identify the waiting run, so this intent stays open."
 
-#. Guidance after Open here downloaded a project's records but not its code; Choose folder… is the row's control that pairs the records with a folder holding the code
-#: src/space.ts
+#. Guidance after opening a project brought its records but not its code; Choose folder… is the row's control that pairs the records with a folder holding the code
+#: src/records-sync.ts
 msgid "The records are here — Choose folder… for the code"
 msgstr "The records are here — Choose folder… for the code"
 
-#. Refusal: package work asked of a project whose records Spex does not hold here; {name} is the project's name. 'Open here' is the project's control on the Space surface
+#. Opening a project stopped: its code was on another computer alone, with no Git remote to clone it from
+#: src/records-sync.ts
+msgid "The records name no address for the code"
+msgstr "The records name no address for the code"
+
+#. Refusal: package work asked of a project whose records Spex does not hold here; {name} is the project's name. Records is the surface listing the projects the reader's Git repository holds, each with Open
 #: src/environments.ts
-msgid "The records of {name} are not on this computer — Open here first"
-msgstr "The records of {name} are not on this computer — Open here first"
+msgid "The records of {name} are not on this computer — open it from Records first"
+msgstr "The records of {name} are not on this computer — open it from Records first"
 
-#. A stopped sync: Spex could not move the project's records to their new folder because another program, a terminal or a folder window holds a file or folder of them open, which Windows refuses; {name} is the project
-#: src/space.ts
-msgid "The records of {name} are open in another program"
-msgstr "The records of {name} are open in another program"
-
-#. A stopped step: the project's records changed between Spex's read and its write — moved, or their remote set from a terminal; {name} is the project; its guidance says Retry
-#: src/space.ts
-msgid "The records of {name} changed meanwhile"
-msgstr "The records of {name} changed meanwhile"
-
-#. Refusal: the project's records changed between Spex's read and its write — moved, or their remote set from a terminal; {name} is the project
-#. Refusal: the project's records changed between Spex's read and its write — moved, or their remote set from a terminal; {name} is the project
+#. Refusal: the project's records changed between Spex's read and its write; {name} is the project
 #: src/service.ts
-#: src/space.ts
 msgid "The records of {name} changed meanwhile — Retry"
 msgstr "The records of {name} changed meanwhile — Retry"
 
@@ -2904,23 +2661,33 @@ msgstr "The records of {name} changed meanwhile — Retry"
 msgid "the records of {path} are missing on this computer"
 msgstr "the records of {path} are missing on this computer"
 
+#. A stopped first sync: the branch the reader named as new exists there; {branch} is the Git branch
+#: src/records-sync.ts
+msgid "The records repository has {branch} already"
+msgstr "The records repository has {branch} already"
+
+#. A stopped first sync: the branch the reader picked was removed meanwhile; {branch} is the Git branch
+#: src/records-sync.ts
+msgid "The records repository no longer has {branch}"
+msgstr "The records repository no longer has {branch}"
+
 #. Stands where a message names the remote's host and no URL says which
-#: src/space-git.ts
+#: src/records-git.ts
 msgid "the remote"
 msgstr "the remote"
 
 #. Refusal of a remote URL
-#: src/space-git.ts
+#: src/records-git.ts
 msgid "The remote URL is malformed: it must be one word with no spaces or control characters."
 msgstr "The remote URL is malformed: it must be one word with no spaces or control characters."
 
 #. Refusal of a remote URL of no accepted form; the forms themselves stay as they are
-#: src/space-git.ts
+#: src/records-git.ts
 msgid "The remote URL is malformed: use ssh://, git@host:path, https://, http:// or an absolute local path."
 msgstr "The remote URL is malformed: use ssh://, git@host:path, https://, http:// or an absolute local path."
 
 #. Why an interrupted sync's repair failed: the marker file it left cannot be read
-#: src/space.ts
+#: src/records-sync.ts
 msgid "the repair marker is malformed"
 msgstr "the repair marker is malformed"
 
@@ -2959,29 +2726,14 @@ msgid "the session's structure no longer matches its stored one"
 msgstr "the session's structure no longer matches its stored one"
 
 #. A step refused because a sign-in, a token refresh or a sign-out replaced the stored credential while it ran
-#: src/space-catalog.ts
+#: src/registry.ts
 msgid "The sign-in changed meanwhile; try again"
 msgstr "The sign-in changed meanwhile; try again"
-
-#. A sign-in that ended because nobody approved it in time
-#: src/space-catalog.ts
-msgid "The sign-in expired before it was approved"
-msgstr "The sign-in expired before it was approved"
-
-#. A sign-in that ended because the person denied it at the Space; {host} is its display name
-#: src/space-catalog.ts
-msgid "The sign-in was denied at {host}"
-msgstr "The sign-in was denied at {host}"
 
 #. Refusal: the draft's source would have been emptied
 #: src/authoring.ts
 msgid "the source is empty; nothing was written"
 msgstr "the source is empty; nothing was written"
-
-#. The registry's list of Spaces to sign in to did not answer or did not read; {registry} is the registry's display name
-#: src/registry.ts
-msgid "The Spaces {registry} lists could not be read — check the connection, then Retry"
-msgstr "The Spaces {registry} lists could not be read — check the connection, then Retry"
 
 #. Refusal: the authoring session's spec package folder is not on this device
 #. Refusal: the authoring session's spec package folder is not on this device
@@ -3020,23 +2772,18 @@ msgstr "The upload chunk exceeds the declared file length."
 msgid "The upload service has stopped."
 msgstr "The upload service has stopped."
 
-#. A spex repository's state or a stopped transfer: the Space no longer lists it for this account
-#: src/space-git.ts
-msgid "These records are no longer available in your Space account"
-msgstr "These records are no longer available in your Space account"
-
 #. Refusal: the records the explorer shows are no folder
-#: src/space.ts
+#: src/records-explorer.ts
 msgid "these records are not a folder"
 msgstr "these records are not a folder"
 
-#. Refusal: the folder holding the project's records holds no Git repository of its own, or it was removed meanwhile; Refresh is the Space surface's control
-#: src/space.ts
+#. Refusal: the folder holding the project's records holds no Git repository of its own, or it was removed meanwhile; Refresh is the Records surface's control
+#: src/records-sync.ts
 msgid "These records are not a Git repository — Refresh, then Retry"
 msgstr "These records are not a Git repository — Refresh, then Retry"
 
-#. Refusal: the Git repository holding the project's records has no commit to sync; Refresh is the Space surface's control
-#: src/space.ts
+#. Refusal: the Git repository holding the project's records has no commit to sync; Refresh is the Records surface's control
+#: src/records-sync.ts
 msgid "These records hold no commit yet — Refresh, then Retry"
 msgstr "These records hold no commit yet — Refresh, then Retry"
 
@@ -3050,11 +2797,6 @@ msgstr "This approval belongs to a previous core connection."
 msgid "This approval has already received a different answer."
 msgstr "This approval has already received a different answer."
 
-#. Refusal: a command names a Space, by its address, that this computer lists no sign-in for — never signed in to there, or removed from the list since
-#: src/space.ts
-msgid "This computer has not signed in to {address} — sign in there first"
-msgstr "This computer has not signed in to {address} — sign in there first"
-
 #. Refusal: queued work cannot start while a run of this conversation waits on the Boss's answer to its question
 #: src/service.ts
 msgid "this conversation is waiting for your reply; answer it first"
@@ -3066,7 +2808,7 @@ msgid "This decision was not offered by the agent."
 msgstr "This decision was not offered by the agent."
 
 #. Guidance under a save that refused to share a file of a kind that never leaves this computer; the sync rules say which
-#: src/space.ts
+#: src/records-sync.ts
 msgid "This file never syncs — nothing was saved"
 msgstr "This file never syncs — nothing was saved"
 
@@ -3098,6 +2840,11 @@ msgstr "This package's folder is outside your global records — add it in the p
 #: src/installation-readiness.ts
 msgid "This platform is unsupported ({platform}-{arch})."
 msgstr "This platform is unsupported ({platform}-{arch})."
+
+#. Refusal of a records repository that is a project's code repository; {name} is the project
+#: src/records.ts
+msgid "This repository holds the code of {name} — create one for your records alone"
+msgstr "This repository holds the code of {name} — create one for your records alone"
 
 #. Refusal: the opened run is not parked on that failure or no longer offers the diagnosis
 #: src/session.ts
@@ -3236,12 +2983,12 @@ msgid "unsupported registry version or projects array"
 msgstr "unsupported registry version or projects array"
 
 #. An authoring session unit's label where it carries no first message
-#: src/space.ts
+#: src/records-plan.ts
 msgid "untitled authoring session"
 msgstr "untitled authoring session"
 
 #. A session unit's label where the session carries no title
-#: src/space.ts
+#: src/records-plan.ts
 msgid "untitled session"
 msgstr "untitled session"
 
@@ -3287,37 +3034,12 @@ msgid "wait for the running turn to finish, or abort it, before deleting"
 msgstr "wait for the running turn to finish, or abort it, before deleting"
 
 #. Guidance under a sync a held session stopped
-#: src/space.ts
+#: src/records-sync.ts
 msgid "Wait for the session to finish, then Retry."
 msgstr "Wait for the session to finish, then Retry."
 
-#. A step the Space left waiting, with no words of its own
-#: src/space-catalog.ts
-msgid "Waiting"
-msgstr "Waiting"
-
-#. A Space has yet to prepare the records branch.
-#: src/space-catalog.ts
-msgid "Waiting for the records branch"
-msgstr "Waiting for the records branch"
-
-#. A Space has yet to prepare the records branch. {words} is its answer.
-#: src/space-catalog.ts
-msgid "Waiting for the records branch: {words}"
-msgstr "Waiting for the records branch: {words}"
-
-#. A step the Space left waiting; {words} are its own words
-#: src/space-catalog.ts
-msgid "Waiting: {words}"
-msgstr "Waiting: {words}"
-
-#. Guidance after the reader stopped a transfer to the Space
-#: src/space-git.ts
-msgid "You stopped the transfer; your commits stand."
-msgstr "You stopped the transfer; your commits stand."
-
 #. Guidance after the reader stopped a transfer
-#: src/space-git.ts
+#: src/records-git.ts
 msgid "You stopped the transfer; your commits stand. Git runs without prompts, so a helper that prompts fails instead of hanging."
 msgstr "You stopped the transfer; your commits stand. Git runs without prompts, so a helper that prompts fails instead of hanging."
 
@@ -3331,8 +3053,8 @@ msgstr "Your global packages' folder is not on this computer"
 msgid "Your global playbooks were set up by an earlier version of Spex. “Reset to default playbooks” on the Playbooks page restores the default playbooks and replaces every other global package request."
 msgstr "Your global playbooks were set up by an earlier version of Spex. “Reset to default playbooks” on the Playbooks page restores the default playbooks and replaces every other global package request."
 
-#. Guidance under a send the Space refused twice because its records moved meanwhile
-#: src/space.ts
+#. Guidance under a send the records repository refused twice because its records moved meanwhile
+#: src/records-sync.ts
 msgid "Your merge is saved on this computer — Retry to send it"
 msgstr "Your merge is saved on this computer — Retry to send it"
 
@@ -3342,7 +3064,12 @@ msgstr "Your merge is saved on this computer — Retry to send it"
 msgid "Your orgs at {registry} could not be read — check the connection, then Retry"
 msgstr "Your orgs at {registry} could not be read — check the connection, then Retry"
 
-#. A content-size rejection keeps access unchanged; no membership, sign-in, deletion or history-rewrite advice is implied
-#: src/space-git.ts
+#. Refusal of a project whose code is in the repository connected for records; {name} is the project
+#: src/records-sync.ts
+msgid "Your records repository holds the code of {name} — connect another one for your records alone"
+msgstr "Your records repository holds the code of {name} — connect another one for your records alone"
+
+#. Guidance under a send refused for a file's size: nothing here is lost
+#: src/records-git.ts
 msgid "Your saved commits remain on this computer. Address the content limit, then Retry."
 msgstr "Your saved commits remain on this computer. Address the content limit, then Retry."

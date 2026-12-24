@@ -11,7 +11,6 @@ import { test as base, expect, type Locator, type Page } from "@playwright/test"
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
-  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -23,7 +22,7 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join, sep } from "node:path";
+import { basename, dirname, join, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import WebSocket from "ws";
 import { parseDocument } from "yaml";
@@ -32,13 +31,12 @@ import type {
   AgentOptions,
   Command,
   CommandResults,
-  SpaceState,
+  RecordsState,
   RepositoryState,
   ServerMessage,
 } from "@sublang/spex-core";
 import { ARTIFACT_SCHEMAS, MIN_NODE_MAJOR, MIN_NODE_MINOR, suppliedCompiler, templatePath } from "@sublang/spex-core";
 import { defaultRunCommand } from "../../packages/core/dist/forge.js";
-import { canonicalOrigin, instanceFolder, instanceSegmentOf } from "@sublang/spex/instance";
 import {
   DEMO_CONFIG,
   authoringScript,
@@ -64,8 +62,8 @@ import {
   developRunScript,
   DEVELOP_CONFIG,
   type DevelopRunOptions,
-  prepareStorageGitFiles,
   STUB_SLC_RELEASE_FILE,
+  startGitHttpHost,
   startStandinHost,
   startStandinRegistry,
   stubSlcScriptedSource,
@@ -81,7 +79,7 @@ import {
   type ServerShellOptions,
 } from "spex-server/dist/server.js";
 
-export { canonicalOrigin, expect, GUARD_CHECK_VERSIONS, GUARD_FIXTURE };
+export { expect, GUARD_CHECK_VERSIONS, GUARD_FIXTURE };
 
 /** The live lane: the machine's real adapters and Captain (DR-020). */
 export const LIVE = process.env.SPEX_E2E_LIVE === "1";
@@ -121,9 +119,8 @@ export interface AppOptions {
    * With `project`: a bare clone of the demo project in the scratch
    * root, `code/demo-project.git`, set as its `origin` before it is
    * registered, so its `project.json` names the code by a path this
-   * machine serves (space-36, space-83) — one a second home's Join
-   * clones, reading as the reader set it on the row (space-1), with
-   * neither "remote" nor "space" in it.
+   * machine serves — one a second home's Open clones, reading as the
+   * reader set it on the row (DR-275).
    */
   codeRemote?: boolean;
   /**
@@ -184,49 +181,39 @@ export interface AppOptions {
    * Write the configuration inside the Spex home's global records
    * repository at `workspace/<own>/<own>-spex/config/`, where it
    * syncs with that repository (storage-1, DR-103); the scratch default
-   * lies outside the home. Implied by `remote` and `host`.
+   * lies outside the home. Implied by `records` and `host`.
    */
   homeConfig?: boolean;
   /**
-   * A bare Git repository in the scratch root, exposed as
-   * `app.remotePath`, that a spex repository may name as a path remote
-   * with no host (space-11) — the exploring journey's (space-42). It
-   * sets the core's Git environment: an isolated Git configuration with
-   * no identity. Journeys against a host use `host` instead.
+   * The Git repository this home's records sync with (DR-275), exposed
+   * as `app.recordsUrl`: `bare` makes an empty one in the scratch root,
+   * and `share` names one another home syncs with. Nothing is connected
+   * until the page or `connectRecords` does. It sets the core's Git
+   * environment: an isolated configuration with no identity.
    */
-  remote?: "bare";
+  records?: "bare" | { share: string };
+  /** With `records`: serve that repository to anyone over HTTP as its
+   * public address, as a host serves a public repository, so what a
+   * stranger may read is read for real. */
+  publicRecords?: boolean;
+  /** The wait before the core syncs by itself (space-31): none unless
+   * named, so a journey's own acts are the only syncs. */
+  recordsQuietMs?: number;
   /**
-   * A stand-in Git host (git-host-12) for the Space journeys, started
-   * before the shell with its URL in `SPEX_HOST_URL`, so the new home
-   * records it and signs in there by the device flow the served shell
-   * runs (space-3). `registry` also starts a stand-in registry
-   * (environments-18) the host fronts at its own origin, as Spex Space
-   * serves both (DR-104); `share` points a second home at a host
-   * another app started, and its `second` at that app's second instance
-   * (space-83), which this home reaches only by a sign-in naming it,
-   * both left to their owner to close. The home's configuration lies in
-   * the global records repository and follows it when sign-in
-   * renames it (space-59), and the core's Git is the isolated one of
-   * `remote`.
-   * `second` starts a second stand-in instance after it (DR-127), at an
-   * origin of its own that the home reaches only by a sign-in naming it:
-   * on a Git backend of its own (`separate`, the default) or over the
-   * first's (`shared`), with its own display name, the person it signs
-   * in; its `registry`
-   * starts a stand-in registry of its own that the second fronts at its
-   * origin, as each instance serves its own (environments-18).
+   * A stand-in for a registry's account service (git-host-12), its URL
+   * the default registry's where `independentRegistry` is asked.
+   * `registry` also starts a stand-in registry (environments-18) the
+   * host fronts at its own origin; `share` points a second home at a
+   * host another app started, left to its owner to close, and `second`
+   * starts a second one with its own display name and registry.
    */
   host?: boolean | {
-    /** Friendly Space name for journeys and visual evidence. */
+    /** The service's friendly name for journeys and visual evidence. */
     displayName?: string;
     registry?: boolean;
     share?: { host: StandinHost; registry?: StandinRegistry };
     second?: { displayName?: string; registry?: boolean };
   };
-  /** Signed in at the stand-in before the page opens: the device flow
-   * started over the protocol, its code approved through the script,
-   * and the account's set-up awaited (space-4). Needs `host`. */
-  signedIn?: boolean;
   /**
    * Playbook authoring (DR-058): a stub `slc` on the toolchain path
    * — passing, failing once at gears2fsm and then passing, asking for
@@ -287,15 +274,14 @@ export interface AppOptions {
  * the paths under `workspace/` are known before the shell boots. */
 export const E2E_OWN = "e2e";
 
-/** The stand-in's account (git-host-12): sign-in renames the global records folder
- * after its login (space-59). */
+/** The stand-in's account (git-host-12). */
 export const HOST_LOGIN = "ada";
-/** The second stand-in instance's display name unless one is named
- * (`host.second`, DR-127). */
+/** The second stand-in's display name unless one is named
+ * (`host.second`). */
 export const SECOND_HOST_NAME = "Second stand-in";
 
 /** The global records folder's name: the one `home.yaml` records once
- * the home has written it — a sign-in renames it (space-59). */
+ * the home has written it. */
 export function ownName(dataDir: string): string {
   try {
     return /^own: (\S+)$/m.exec(readFileSync(join(dataDir, "home.yaml"), "utf8"))?.[1] ?? E2E_OWN;
@@ -315,21 +301,9 @@ export function clonePath(dataDir: string, key: string): string {
   return join(dataDir, "workspace", ...key.split("/"));
 }
 
-/** Every project and records row in the personal Space state (space-30). */
-export function rowsOf(state: SpaceState): RepositoryState[] {
-  return state.repositories;
-}
-
-/** The entry the Space state lists for the instance at `origin`, in any
- * spelling of it (space-30). */
-export function instanceOf(state: SpaceState, origin: string): SpaceState["instances"][number] | undefined {
-  const canonical = canonicalOrigin(origin);
-  return state.instances.find((instance) => instance.origin === canonical);
-}
-
-/** One repository in the flat Space state (space-30). */
-export function repositoryOf(state: SpaceState, key: string): RepositoryState {
-  const found = rowsOf(state).find((repository) => repository.key === key);
+/** One repository of the records state (space-30). */
+export function repositoryOf(state: RecordsState, key: string): RepositoryState {
+  const found = state.repositories.find((repository) => repository.key === key);
   if (found) return found;
   throw new Error(`no repository ${key}`);
 }
@@ -601,29 +575,29 @@ export class CoreClient {
     }
   }
 
-  /** How many messages have arrived — a mark for `waitSpace`. */
+  /** How many messages have arrived — a mark for `waitRecords`. */
   mark(): number {
     return this.messages.length;
   }
 
-  /** The first `space.state` at or after `from` that `check` accepts. */
-  async waitSpace(
+  /** The first `records.state` at or after `from` that `check` accepts. */
+  async waitRecords(
     from: number,
-    check: (state: SpaceState) => boolean,
+    check: (state: RecordsState) => boolean,
     timeoutMs = 30_000,
-  ): Promise<SpaceState> {
+  ): Promise<RecordsState> {
     const start = Date.now();
     for (;;) {
       for (let i = from; i < this.messages.length; i += 1) {
         const message = this.messages[i];
-        if (message.type === "space.state" && check(message.state)) return message.state;
+        if (message.type === "records.state" && check(message.state)) return message.state;
       }
       if (Date.now() - start > timeoutMs) {
         const seen = this.messages
           .slice(from)
-          .filter((m) => m.type === "space.state")
-          .map((m) => (m.type === "space.state" ? JSON.stringify(rowsOf(m.state).map((repository) => [repository.key, repository.sync])) : ""));
-        throw new Error(`timeout waiting for space state; saw ${seen.join(" | ")}`);
+          .filter((m) => m.type === "records.state")
+          .map((m) => (m.type === "records.state" ? JSON.stringify(m.state.repositories.map((repository) => [repository.key, repository.sync])) : ""));
+        throw new Error(`timeout waiting for records state; saw ${seen.join(" | ")}`);
       }
       await new Promise((r) => setTimeout(r, 10));
     }
@@ -631,7 +605,7 @@ export class CoreClient {
 }
 
 // ---------------------------------------------------------------------------
-// Git for the Space journeys: the test's own, isolated from the machine
+// Git for the records journeys: the test's own, isolated from the machine
 // ---------------------------------------------------------------------------
 
 /** The journey's Git: an isolated configuration and a fixed identity,
@@ -656,16 +630,12 @@ export function git(cwd: string, ...args: string[]): string {
   }).trim();
 }
 
-/** The model this device sets in the global config before the
- * daily sync (space-41). */
-export const LOCAL_MODEL = "claude-opus-5-local";
 /** The peer's prompt in the shared session (space-41). */
 export const PEER_TURN = "Tighten the expiry tests";
 /** This device's own prompt in the shared session. */
 export const LOCAL_TURN = "Add the expiry test";
 /** The shared session's title: its first turn. */
 export const SESSION_TITLE = "Fix the login redirect";
-/** The peer's own session in the project it pushed (space-36). */
 
 // ---------------------------------------------------------------------------
 // The app under test
@@ -679,8 +649,8 @@ export interface App {
   /** Scratch home (hermetic) — readiness and `~` resolve here. */
   home: string;
   dataDir: string;
-  /** The global config file (with `host`, at the path sign-in chose). */
-  readonly configPath: string;
+  /** The global config file  */
+  configPath: string;
   /** The demo project's path — registered when `project` was asked. */
   projectDir: string;
   projectId?: string;
@@ -693,17 +663,16 @@ export interface App {
   server: RunningServer;
   /** Arrange-only protocol client on the running shell. */
   core: CoreClient;
-  /** The stand-in Git host (with `host`): its `script` approves device
-   * codes and holds the fixture (git-host-12). The home's default
-   * instance, from `SPEX_HOST_URL`. */
+  /** The stand-in account service (with `host`): its `script` approves
+   * device codes and holds the fixture (git-host-12). */
   host?: StandinHost;
-  /** The journey's Space stand-ins in order, empty without `host`. */
+  /** The journey's stand-ins in order, empty without `host`. */
   hosts: StandinHost[];
   /** The stand-in registry the host fronts (with `host.registry`):
    * `registries[0]`. */
   registry?: StandinRegistry;
   /** The stand-in registry each of `hosts` fronts, index for index,
-   * undefined where that instance fronts none (`host.registry`,
+   * undefined where that one fronts none (`host.registry`,
    * `host.second.registry`, environments-18). */
   registries: (StandinRegistry | undefined)[];
   /** The global records repository's key, as `home.yaml` now names it (storage-1). */
@@ -713,37 +682,23 @@ export interface App {
   /** Publish a later version of a default playbook at the registry a
    * home without `independentRegistry` asks. */
   releasePlaybook(id: string, version: string): Promise<void>;
-  /** The bare repository standing in for `origin` (with `remote`), or
-   * the stand-in's bare repository of the project once it is there. */
-  remotePath?: string;
+  /** The records repository's address (with `records`). */
+  recordsUrl?: string;
   /** The bare repository the demo project's code names as its
    * `origin` (with `codeRemote`). */
   codeOrigin?: string;
-  /** The peer home's working copy (with `remote: "peer"`). */
-  peerDir?: string;
-  /** The session both homes changed (with `remote: "peer"`). */
+  /** The session both sides changed (`arrangeRecordsPeer`). */
   sessionId?: string;
-  /** Run a long command on one spex repository and wait until its
-   * machine leaves `running`, returning the repository's state (arrange
-   * only). */
-  settleSpace<T extends "space.sync" | "space.fetch">(
-    type: T,
-    fields: Omit<Extract<Command, { type: T }>, "type" | "id">,
-  ): Promise<RepositoryState>;
-  /** The peer changes its working copy of `remotePath` and pushes there
-   * as plain Git — the host's copy "moved". */
-  peerPush(mutate: (dir: string) => void | Promise<void>): Promise<string>;
-  /**
-   * The remote's `spex` moves under the next `times` pushes: an
-   * `update` hook on the bare repository commits a peer note on `spex`
-   * and declines each of those pushes as not fast-forward, so a sync
-   * meets a remote that changed after its check — once for the
-   * automatic re-check, twice for "The host changed again". Not a
-   * `pre-receive` hook: Git reports that hook's decline as "pre-receive
-   * hook declined", which is a host refusing by its rule (space-15),
-   * not a race.
-   */
-  rejectPushes(times: number): void;
+  /** Sync one repository and wait until it settles (arrange only). */
+  settleSync(fields?: Omit<Extract<Command, { type: "records.sync" }>, "type" | "id">): Promise<RepositoryState>;
+  /** Connect this home to its records repository, its global records
+   * synced (arrange only). */
+  connectRecords(): Promise<RepositoryState>;
+  /** Give the demo project its branch, created with a first sync
+   * (arrange only). */
+  firstSync(name?: string): Promise<RepositoryState>;
+  /** Another computer changes a branch and pushes it, as plain Git. */
+  peerPush(branch: string, mutate: (dir: string) => void | Promise<void>): Promise<string>;
   /** An authoring session's playbook artifact in its spec package under
    * development, in the project's working folder, where the agent
    * writes `<id>.md` (environments-10, playbook-library-70). */
@@ -849,16 +804,14 @@ async function arrangeApp(
     git(projectDir, "remote", "add", "origin", codeOrigin);
   }
   const hostMode = options.host !== undefined && options.host !== false;
-  if (options.signedIn && !hostMode) throw new Error("signedIn needs host");
-  const homeConfig = options.homeConfig || options.remote !== undefined || hostMode;
+  const homeConfig = options.homeConfig || options.records !== undefined || hostMode;
   // The home config is in the global records repository (storage-1).
   const configPath = homeConfig
     ? join(clonePath(dataDir, `${E2E_OWN}/${E2E_OWN}-spex`), "config", "playbook.config.yaml")
     : join(scratch, "config", "playbook.config.yaml");
   mkdirSync(dirname(configPath), { recursive: true });
-  // The stand-in Git host and, with it, the stand-in registry it fronts
-  // (git-host-12, environments-18): started before the shell, so the
-  // new home records the host from `SPEX_HOST_URL` (git-host-1).
+  // The stand-in account service and, with it, the stand-in registry it
+  // fronts (git-host-12, environments-18), started before the shell.
   let host: StandinHost | undefined;
   let registry: StandinRegistry | undefined;
   const hosts: StandinHost[] = [];
@@ -874,12 +827,12 @@ async function arrangeApp(
         registry = await startStandinRegistry({ dir: join(scratch, "registry") });
         owned.push(registry);
       }
-      host = await startStandinHost({ dir: join(scratch, "host"), ...(spec.displayName ? { displayName: spec.displayName } : {}), ...(registry ? { registry: registry.url } : {}) });
+      host = await startStandinHost({ ...(spec.displayName ? { displayName: spec.displayName } : {}), ...(registry ? { registry: registry.url } : {}) });
       owned.push(host);
     }
     hosts.push(host);
     registries.push(registry);
-    // The second Space has its own Git backend and optional registry.
+    // The second has an optional registry of its own.
     if (spec.second) {
       const { displayName } = spec.second;
       let fronted: StandinRegistry | undefined;
@@ -888,7 +841,6 @@ async function arrangeApp(
         owned.push(fronted);
       }
       const second = await startStandinHost({
-        dir: join(scratch, "host-2"),
         displayName: displayName ?? SECOND_HOST_NAME,
         ...(fronted ? { registry: fronted.url } : {}),
       });
@@ -939,19 +891,26 @@ async function arrangeApp(
   const token = `e2e-${Math.random().toString(36).slice(2, 10)}`;
   // Both hosts use this explicit isolated Spex home.
 
-  // The Space journeys' Git environment (space-32, space-37): Git found
+  // The records journeys' Git environment (space-32, space-37): Git found
   // on the PATH, configured only through this environment — no identity,
   // so the committer fallback engages.
-  let remotePath: string | undefined;
-  if (options.remote) {
-    remotePath = join(scratch, "remote.git");
-    git(scratch, "init", "-q", "--bare", "-b", "spex", remotePath);
+  let recordsUrl: string | undefined;
+  if (options.records === "bare") {
+    recordsUrl = join(scratch, "records.git");
+    git(scratch, "init", "-q", "--bare", recordsUrl);
+  } else if (options.records) recordsUrl = options.records.share;
+  let recordsPublicAddress: ((url: string) => string | null) | undefined;
+  if (options.publicRecords) {
+    if (!recordsUrl) throw new Error("publicRecords needs records");
+    const strangers = await startGitHttpHost({ root: dirname(recordsUrl), username: "reader", password: "unused", anonymous: true });
+    owned.push(strangers);
+    recordsPublicAddress = (url) => (url === recordsUrl ? `${strangers.url}/${basename(url)}` : null);
   }
   const baseEnv = options.env ?? {
     ANTHROPIC_API_KEY: "e2e-fake",
     OPENAI_API_KEY: "e2e-fake",
     SPEX_HOME: dataDir,
-    ...(options.remote || hostMode
+    ...(options.records || hostMode
       ? {
           PATH: process.env.PATH ?? "",
           HOME: home,
@@ -959,7 +918,6 @@ async function arrangeApp(
           GIT_CONFIG_NOSYSTEM: "1",
         }
       : {}),
-    ...(host ? { SPEX_HOST_URL: host.url } : {}),
   };
   // The stub slc rides the toolchain path the core resolves
   // (playbook-library-8): the running Node runs it, and stands in for
@@ -996,10 +954,7 @@ async function arrangeApp(
     host: "127.0.0.1",
     port: 0,
     token,
-    // Sign-in renames the global records folder after the account
-    // (space-59): the core reads its config where it then lies only
-    // when no path was named for it.
-    ...(hostMode ? {} : { configPath }),
+    configPath,
     dataDir,
     legacyDb: join(scratch, "no-legacy.db"),
     insecure: false,
@@ -1033,6 +988,8 @@ async function arrangeApp(
           ...(options.registryDown ? { registryRepeatMs: 500 } : {}),
           home,
           own: E2E_OWN,
+          recordsQuietMs: options.recordsQuietMs ?? null,
+          ...(recordsPublicAddress ? { recordsPublicAddress } : {}),
           // New projects must have a real baseline, independent of the
           // test host's identity and signing policy.
           runCommand: async (command, args, cwd, commandEnv) => {
@@ -1065,12 +1022,7 @@ async function arrangeApp(
     token,
     home,
     dataDir,
-    // The global config, where a sign-in may have moved it.
-    get configPath() {
-      return hostMode
-        ? join(clonePath(dataDir, ownKey(dataDir)), "config", "playbook.config.yaml")
-        : configPath;
-    },
+    configPath,
     projectDir,
     host,
     hosts,
@@ -1098,65 +1050,48 @@ async function arrangeApp(
     get core() {
       return live().core;
     },
-    remotePath,
+    recordsUrl,
     codeOrigin,
-    async settleSpace(type, fields) {
+    async settleSync(fields = { repository: app.projectId! }) {
       const core = live().core;
       const from = core.mark();
-      await core.command(type, fields);
-      const key = (fields as { repository: string }).repository;
-      const state = await core.waitSpace(from, (candidate) => {
-        try { return repositoryOf(candidate, key).sync.phase !== "running"; } catch { return false; }
+      await core.command("records.sync", fields);
+      const state = await core.waitRecords(from, (candidate) => {
+        try { return repositoryOf(candidate, fields.repository).sync.phase !== "running"; } catch { return false; }
       });
-      return repositoryOf(state, key);
+      return repositoryOf(state, fields.repository);
     },
-    async peerPush(mutate) {
-      const dir = app.peerDir ?? clonePeer(app);
+    async connectRecords() {
+      if (!recordsUrl) throw new Error("connecting needs records");
+      const core = live().core;
+      const from = core.mark();
+      const answer = await core.command("records.connect", { url: recordsUrl, confirmed: true });
+      if (answer.status !== "connected") throw new Error(`the arranged connect answered ${JSON.stringify(answer)}`);
+      const state = await core.waitRecords(from, (candidate) => {
+        const own = candidate.repositories.find((repository) => repository.own);
+        return own !== undefined && own.sync.phase !== "running" && own.sync.phase !== "idle";
+      });
+      return repositoryOf(state, ownKey(dataDir));
+    },
+    async firstSync(name = "project/demo-project") {
+      const state = await app.settleSync({ repository: app.projectId!, branch: { name, existing: false } });
+      if (state.sync.phase !== "done") throw new Error(`the arranged first sync ended ${JSON.stringify(state.sync)}`);
+      return state;
+    },
+    async peerPush(branch, mutate) {
+      if (!recordsUrl) throw new Error("the peer needs records");
+      const dir = join(scratch, "peer", branch);
+      if (!existsSync(dir)) {
+        mkdirSync(dirname(dir), { recursive: true });
+        git(scratch, "clone", "-q", "--single-branch", "--branch", branch, recordsUrl, dir);
+      }
       git(dir, "fetch", "-q", "origin");
-      git(dir, "reset", "-q", "--hard", "origin/spex");
+      git(dir, "reset", "-q", "--hard", `origin/${branch}`);
       await mutate(dir);
       git(dir, "add", "-A", "--", ".");
       git(dir, "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "peer change");
-      git(dir, "push", "-q", "origin", "HEAD:spex");
+      git(dir, "push", "-q", "origin", `HEAD:${branch}`);
       return git(dir, "rev-parse", "HEAD");
-    },
-    rejectPushes(times) {
-      // The bare repository the core pushes to: the scratch remote, or
-      // the stand-in's copy of the project (git-host-12).
-      const bare = app.remotePath;
-      if (!bare) throw new Error("rejectPushes needs a remote");
-      const counter = join(scratch, "rejected-pushes");
-      writeFileSync(counter, "0\n");
-      const hook = join(bare, "hooks", "update");
-      // The hook runs inside the bare repository during the core's
-      // push, before its ref moves: it advances spex by one real peer
-      // commit — a note file over the current tree — and declines the
-      // push as the remote would have, had the peer pushed first.
-      writeFileSync(
-        hook,
-        [
-          "#!/bin/sh",
-          "unset GIT_QUARANTINE_PATH GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_INDEX_FILE",
-          'export GIT_DIR="$(pwd)"',
-          `count=$(cat "${counter}")`,
-          "count=$((count + 1))",
-          `echo "$count" > "${counter}"`,
-          `if [ "$count" -le ${times} ]; then`,
-          `  export GIT_INDEX_FILE="${scratch}/peer-index-$count"`,
-          "  git read-tree spex",
-          '  blob=$(printf "peer note %s\\n" "$count" | git hash-object -w --stdin)',
-          '  git update-index --add --cacheinfo 100644 "$blob" "peer-note-$count.txt"',
-          "  tree=$(git write-tree)",
-          '  commit=$(git -c user.name=Peer -c user.email=peer@example.test commit-tree "$tree" -p spex -m "peer moved $count")',
-          '  git update-ref refs/heads/spex "$commit"',
-          '  echo "the peer pushed first: non-fast-forward, fetch first" >&2',
-          "  exit 1",
-          "fi",
-          "exit 0",
-          "",
-        ].join("\n"),
-      );
-      chmodSync(hook, 0o755);
     },
     async stop() {
       if (!running) return;
@@ -1237,13 +1172,7 @@ async function arrangeApp(
     const info = await app.core.command("project.register", { path: projectDir });
     app.projectId = info.id;
   }
-  if (options.signedIn) await signInCore(app);
   return app;
-}
-
-/** Whether a Git command succeeds in a directory. */
-function spawnGit(cwd: string, ...args: string[]): boolean {
-  try { execFileSync("git", ["-C", cwd, ...args], { env: peerGitEnv, stdio: "ignore" }); return true; } catch { return false; }
 }
 
 /** One intent as a peer's spex repository holds it (storage-4). */
@@ -1259,18 +1188,6 @@ function writeIntentFile(dir: string, text: string): string {
  * Settings is one whole-file choice (space-17). */
 export const PEER_PROJECT_CONFIG = "playbooks:\n  review:\n    roles:\n      coder: dev.coder\n      reviewer: dev.coder\n";
 export const LOCAL_PROJECT_CONFIG = "playbooks:\n  review:\n    roles:\n      coder: dev.coder\n      reviewer: dev.reviewer\n";
-
-/** Clone the bare remote as the peer's working copy. */
-function clonePeer(app: App): string {
-  if (!app.remotePath) throw new Error("the peer needs a remote");
-  const dir = join(dirname(app.dataDir), "peer");
-  git(dirname(app.dataDir), "clone", "-q", app.remotePath, dir);
-  // A fresh remote holds no spex yet; the peer starts it.
-  if (spawnGit(dir, "rev-parse", "-q", "--verify", "origin/spex")) git(dir, "checkout", "-q", "-B", "spex", "origin/spex");
-  else git(dir, "checkout", "-q", "--orphan", "spex");
-  app.peerDir = dir;
-  return dir;
-}
 
 /** Run one turn through the core and wait for the runtime's release. */
 export async function runTurn(app: App, sessionId: string, text: string): Promise<void> {
@@ -1290,7 +1207,7 @@ export async function runTurn(app: App, sessionId: string, text: string): Promis
 /**
  * Wait until no session holds the runtime or a turn (DR-051): the
  * Captain's last line shows before the turn settles and the runtime is
- * released, and a Space operation is refused by name while either
+ * released, and a sync is refused by name while either
  * stands (space-11) — a journey that sent a turn through the page
  * waits here before it syncs.
  */
@@ -1307,64 +1224,10 @@ export async function settled(app: App): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// The stand-in host: sign-in, picks and a peer (git-host-12, DR-103)
+// Registry sign-in and records from another computer
 // ---------------------------------------------------------------------------
 
-/** The stand-in's folder under `workspace/` (DR-127):
- * `@127.0.0.1_<port>`. */
-export function hostFolder(host: StandinHost): string {
-  return instanceFolder(host.url);
-}
-
-/** The key of a spex repository the stand-in holds at `path`, its path
- * in the instance (`acme/<name>-spex`): under the stand-in's folder, as
- * its clone lies (DR-127). */
-export function hostKey(host: StandinHost, path: string): string {
-  return `${hostFolder(host)}/${path}`;
-}
-
-/** The stand-in's bare repository of a spex repository, by its key
- * (`<folder>/<group>/<name>-spex`) or its path in the instance, as a
- * peer reaches it on disk. */
-export function bareOf(host: StandinHost, key: string): string {
-  const folder = instanceSegmentOf(key);
-  const path = folder === null ? key : key.slice(folder.length + 1);
-  const found = host.script.repositories.find((repo) => `${repo.group.fullPath}/${repo.path}` === path);
-  if (!found) throw new Error(`the stand-in holds no ${path}`);
-  return found.bare;
-}
-
-/** The demo project's key as the core reads it now: a sign-in renames
- * the local records folder (space-59), and explicit placement moves
- * the clone under its Space's folder (space-97, storage-35). */
-export async function refreshProjectKey(app: App): Promise<string | undefined> {
-  const projects = await app.core.command("project.list", {});
-  const found = projects.find((project) => project.path === app.projectDir);
-  app.projectId = found?.id;
-  return found?.id;
-}
-
-/**
- * Sign the home in at a stand-in instance over the protocol (arrange
- * only), by its origin — the home's default instance unless another
- * of `app.hosts` is named (DR-127): the device flow the served core
- * runs (space-3), its user code approved through the script, and the
- * account's setup awaited. The global records folder is renamed after
- * the login and its repository is created at the Space and pushed
- * (space-4, space-59, space-65).
- */
-export async function signInCore(app: App, host: StandinHost | undefined = app.host): Promise<SpaceState> {
-  if (!host) throw new Error("signing in needs a host");
-  const from = app.core.mark();
-  const started = await app.core.command("space.signin.start", { url: host.url });
-  if (started.flow !== "device") throw new Error(`the served core started the ${started.flow} flow`);
-  host.script.approveDevice(started.userCode);
-  const state = await app.core.waitSpace(from, (candidate) => ownSetUp(candidate, host.url), 60_000);
-  await refreshProjectKey(app);
-  return state;
-}
-
-/** Arrange an independent registry grant, without changing Space state. */
+/** Arrange a registry sign-in (playbook-library-120). */
 export async function signInRegistryCore(app: App, host: StandinHost = app.host!): Promise<void> {
   const from = app.core.mark();
   const started = await app.core.command("registry.signin.start", { origin: host.url });
@@ -1373,66 +1236,29 @@ export async function signInRegistryCore(app: App, host: StandinHost = app.host!
   await app.core.waitFor((message) => app.core.messages.indexOf(message) >= from && message.type === "registry.state" && message.state.origin === host.url && message.state.account !== null && message.state.signIn.phase === "idle", 60_000);
 }
 
-/** A fixture explicitly chooses its package destination; joining a Space
- * never makes that choice for the product. */
+/** Name the registry a repository's packages come from (arrange only). */
 export async function selectRegistryCore(app: App, origin: string, repository: string = app.projectId!): Promise<void> {
   await app.core.command("environment.registry.set", { repository, origin });
   await app.core.command("environment.resolve", { repository, wait: true });
 }
 
-/** Whether a sign-in's set-up has ended: signed in at the instance at
- * `origin` (the default instance unless named), nothing in flight, and
- * a settled placement of the global records repository (space-4). */
-export function ownSetUp(state: SpaceState, origin: string = state.defaultInstance): boolean {
-  if (!instanceOf(state, origin)?.signedIn || state.signIn.phase !== "idle") return false;
-  const own = state.repositories.find((repository) => repository.own);
-  return own !== undefined && own.state !== "local-only" && own.sync.phase !== "running";
-}
-
-/** Create and sync the demo project's records in the signed-in account's
- * namespace at the selected stand-in Space, moving the clone under
- * that Space's folder (space-97, storage-35). */
-export async function pickPersonalSpace(
-  app: App,
-  options: { host?: StandinHost; name?: string } = {},
-): Promise<RepositoryState> {
-  const host = options.host ?? app.host;
-  if (!host || !app.projectId) throw new Error("a pick needs a host and the project");
-  const name = options.name ?? "demo-project";
-  const path = host.script.person.login;
-  const key = hostKey(host, `${path}/${name}-spex`);
-  const from = app.core.mark();
-  await app.core.command("space.pick", {
-    repository: app.projectId,
-    choice: { kind: "create", instance: host.url, name },
-  });
-  const state = await app.core.waitSpace(from, (candidate) => {
-    try { return repositoryOf(candidate, key).sync.phase === "done"; } catch { return false; }
-  }, 60_000);
-  app.projectId = key;
-  app.remotePath = bareOf(host, key);
-  return repositoryOf(state, key);
-}
-
 /**
- * The two-laptop arrangement against the stand-in (space-41, space-43,
- * space-44): this home signed in, its project picked into the person's Space
- * and pushed with one titled session; a peer pushing to the
- * stand-in's copy a differing configuration, a second turn in that
- * session and one queued intent; this device then running its own
- * second turn and changing Settings — two conflicts and one incoming
- * intent.
+ * The two-laptop arrangement (space-41, space-43, space-44): this home
+ * connected, its project synced to a branch with one titled session;
+ * another computer pushing a differing project configuration, a second
+ * turn in that session and one queued intent; this home then running its
+ * own second turn and changing the project's configuration — two
+ * conflicts and one incoming intent.
  */
-export async function arrangeHostPeer(app: App): Promise<void> {
-  if (!app.projectId || !app.host) throw new Error("the host peer needs project and host");
-  if (app.core.messages.every((m) => m.type !== "space.state" || m.state.instances.every((instance) => !instance.signedIn))) {
-    await signInCore(app);
-  }
+export async function arrangeRecordsPeer(app: App, branch = "project/demo-project"): Promise<void> {
+  if (!app.projectId) throw new Error("the peer needs a project");
   const session = await app.core.command("session.create", { projectId: app.projectId });
   app.sessionId = session.id;
   await runTurn(app, session.id, SESSION_TITLE);
-  await pickPersonalSpace(app);
-  await app.peerPush(async (dir) => {
+  const own = await app.connectRecords();
+  if (own.sync.phase !== "done") throw new Error(`the arranged connect ended ${JSON.stringify(own.sync)}`);
+  await app.firstSync(branch);
+  await app.peerPush(branch, async (dir) => {
     mkdirSync(join(dir, "config"), { recursive: true });
     writeFileSync(join(dir, "config", "playbook.config.yaml"), PEER_PROJECT_CONFIG);
     await appendHistorySession(join(dir, "sessions"), session.id, [
@@ -1443,60 +1269,14 @@ export async function arrangeHostPeer(app: App): Promise<void> {
     writeIntentFile(dir, "Queued on the other laptop");
   });
   await runTurn(app, session.id, LOCAL_TURN);
-  await app.core.command("config.edit", {
-    op: { kind: "captain.set", patch: { model: LOCAL_MODEL } },
-  });
   const local = join(clonePath(app.dataDir, app.projectId), "config");
   mkdirSync(local, { recursive: true });
   writeFileSync(join(local, "playbook.config.yaml"), LOCAL_PROJECT_CONFIG);
 }
 
-
-
-/** The sign-in card's chooser of Spaces (space-115): each Space of the
- * public registry's directory by its display name, then "Other
- * Space…", which reveals the field captioned "Space address". Where the
- * directory cannot be read the field stands alone and no chooser does. */
-export function spaceChooser(card: Locator): Locator {
-  return card.getByTestId("space-signin-chooser");
-}
-
-/** The field captioned "Space address" of a sign-in card (space-115):
- * standing behind "Other Space…", or alone where no directory reads. */
-export function spaceAddress(card: Locator): Locator {
-  return card.getByTestId("space-signin-address");
-}
-
-/** How the chooser's chosen entry reads (space-115): a native select's
- * chosen option, a listbox's selected option, or its trigger's text;
- * empty where no chooser stands. */
-export async function chosenSpace(card: Locator): Promise<string> {
-  return chosenEntry(spaceChooser(card));
-}
-
-/** Choose an entry of a sign-in card's chooser by the name it reads — a
- * Space's display name, or "Other Space…" (space-115) — whether the
- * chooser is a native select or a listbox. */
-export async function chooseSpace(card: Locator, entry: string): Promise<void> {
-  const chooser = spaceChooser(card).first();
-  const native = await chooser.evaluate((root) => root instanceof HTMLSelectElement);
-  const select = native ? chooser : chooser.locator("select");
-  if (native || (await select.count()) > 0) {
-    const value = await select.locator("option", { hasText: entry }).first().getAttribute("value");
-    await select.selectOption(value !== null ? value : { label: entry });
-    return;
-  }
-  const option = chooser.getByRole("option", { name: entry }).first();
-  if (!(await option.isVisible())) {
-    await chooser.locator('[role="combobox"], [aria-haspopup="listbox"]').first().click();
-  }
-  await option.click();
-}
-
 /** How a chooser's chosen entry reads — a native select's chosen
  * option, a listbox's selected option, or its trigger's text — empty
- * where no chooser stands; the chooser of Spaces (space-115) and of
- * registries (playbook-library-119) alike. */
+ * where no chooser stands (playbook-library-119). */
 export async function chosenEntry(chooser: Locator): Promise<string> {
   if ((await chooser.count()) === 0) return "";
   return chooser.first().evaluate((root) => {
@@ -1507,93 +1287,6 @@ export async function chosenEntry(chooser: Locator): Promise<string> {
     const trigger = root.querySelector('[role="combobox"], [aria-haspopup="listbox"], button');
     return (trigger?.textContent ?? root.textContent ?? "").trim();
   });
-}
-
-/**
- * Sign in through the page (space-3): while the home lists no instance,
- * the header card titled "Sign in to a Space"; where the home lists the
- * stand-in, signed out, its heading's "Sign in again"; where it lists
- * others alone, the card "Add a Space…" opens at the list's foot,
- * unless it stands open already. In a card, the chooser preselects the
- * default instance where the directory lists it (space-115) — the first
- * stand-in, whose directory a journey routing the public registry to
- * it reads — so another stand-in is chosen under "Other Space…" and its
- * origin typed in the field captioned "Space address", as it is where
- * the field stands alone and holds another. The card reads "Continue
- * in your browser" with the link "Open <Space>" to the page that
- * carries the code while the control reads "Signing in…" and no code
- * shows, `during` then asserting what holds while the flow runs; the
- * code the link carries is approved at the stand-in — `app.host`
- * unless another of `app.hosts` is named — as its page would, and the
- * stand-in's heading then reads the account's login beside Sign out.
- * Space must be shown.
- */
-export async function signInThroughPage(
-  page: Page,
-  app: App,
-  host: StandinHost | undefined = app.host,
-  via?: "card" | "again" | "add",
-  during?: () => Promise<void>,
-): Promise<void> {
-  if (!host) throw new Error("signing in needs a host");
-  const section = page.getByTestId(`space-instance-${host.url}`);
-  const listed = page.locator('[data-testid^="space-instance-http"]');
-  const how = via ?? ((await section.count()) > 0 ? "again" : (await listed.count()) > 0 ? "add" : "card");
-  // The card "Add a Space…" opens stands in its place until closed, as
-  // after a start the core refused (space-3).
-  const projects = page.getByTestId("space-projects");
-  if (how === "add" && (await projects.getByTestId("space-add-card").count()) === 0) {
-    await projects.getByTestId("space-add-space").click();
-  }
-  const where =
-    how === "card"
-      ? page.getByTestId("space-header").getByTestId("space-signin-card")
-      : how === "add"
-        ? projects.getByTestId("space-add-card")
-        : section.getByTestId("space-instance-heading");
-  const control = where.getByTestId(how === "again" ? "space-signin-again" : "space-signin");
-  if (how !== "again") {
-    const field = spaceAddress(where);
-    if (!(await field.isVisible()) && host !== app.hosts[0]) await chooseSpace(where, "Other Space…");
-    if ((await field.isVisible()) && (await field.inputValue()) !== host.url) await field.fill(host.url);
-  }
-  // The control's title names the Space it opens, as the link then does:
-  // its display name as the home or the directory reads it, else its
-  // host name (space-3).
-  const title = (await control.getAttribute("title")) ?? "";
-  const named = /^Opens (.+) in your browser$/.exec(title)?.[1];
-  expect(named, title).toBeTruthy();
-  await control.click();
-  await expect(where).toContainText("Continue in your browser");
-  const link = where.getByTestId("space-signin-link");
-  await expect(link).toHaveText(`Open ${named}`);
-  await expect(control).toHaveText("Signing in…");
-  await expect(control).toBeDisabled();
-  const href = new URL((await link.getAttribute("href")) ?? "");
-  expect(`${href.origin}${href.pathname}`).toBe(`${host.url}/login/device`);
-  const code = href.searchParams.get("user_code") ?? "";
-  expect(code).not.toBe("");
-  await expect(page.getByTestId("space-surface")).not.toContainText(code);
-  await during?.();
-  host.script.approveDevice(code);
-  const heading = section.getByTestId("space-instance-heading");
-  await expect(heading.getByTestId("space-signout")).toBeVisible();
-  await expect(heading.getByRole("heading", { level: 2 })).toHaveText(new RegExp(` · @${host.script.person.login}$`));
-}
-
-/** A Space's section of the project list (space-1): its heading and
- * what it lists. Stand-ins share their host name, so a journey finds an
- * instance by its origin, never by its words. */
-export function instanceSection(page: Page, host: StandinHost) {
-  return page.getByTestId("space-projects").getByTestId(`space-instance-${host.url}`);
-}
-
-/** A spex repository's line for its placement at a stand-in instance,
- * or its path placement's for null, in its Sync tab (space-87, DR-172):
- * found by the instance's origin, as stand-ins share their host name.
- * The lines stand only while the row's name has opened its tabs. */
-export function placementLine(page: Page, key: string, host: StandinHost | null) {
-  return page.getByTestId(`space-lines-${key}`).getByTestId(`space-line-${host?.url ?? "path"}`);
 }
 
 /**
@@ -1736,19 +1429,19 @@ async function load(page: Page, app: App, path: string): Promise<void> {
 }
 
 /** The surfaces as the rail names them in its own attributes: the rail
- * holds Dashboard, Projects, Playbooks, Space and Settings
+ * holds Dashboard, Projects, Playbooks, Records and Settings
  * (run-view-67, DR-176). */
 export type SurfaceName =
   | "Dashboard"
   | "Workspace"
   | "Playbooks"
-  | "Space"
+  | "Records"
   | "Settings";
 
 /** The sidebar entry for a surface, by its English name. */
 export function nav(
   page: Page,
-  name: "Dashboard" | "Projects" | "Playbooks" | "Space" | "Settings",
+  name: "Dashboard" | "Projects" | "Playbooks" | "Records" | "Settings",
 ) {
   return page.getByTestId("sidebar").getByRole("button", { name, exact: true });
 }

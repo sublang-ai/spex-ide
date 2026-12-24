@@ -71,12 +71,8 @@ msgstr ", unsaved changes"
 msgid "… and {count} more"
 msgstr "… and {count} more"
 
-#: src/components/SpaceSync.tsx
-msgid "· checked {age}"
-msgstr "· checked {age}"
-
 #. follows the record count on a session's record file
-#: src/components/SpaceExplorer.tsx
+#: src/components/RecordsExplorer.tsx
 msgid "· reads better as a conversation"
 msgstr "· reads better as a conversation"
 
@@ -111,12 +107,8 @@ msgstr "{actor} · Turn {turn}"
 msgid "{adapter} is not ready — check Settings"
 msgstr "{adapter} is not ready — check Settings"
 
-#: src/lib/space.ts
-msgid "{ahead, plural, one {# commit} other {# commits}} ahead, {behind, plural, one {# commit} other {# commits}} behind · checked {at}"
-msgstr "{ahead, plural, one {# commit} other {# commits}} ahead, {behind, plural, one {# commit} other {# commits}} behind · checked {at}"
-
 #. {annotation} is the core's word for the directory
-#: src/components/SpaceExplorer.tsx
+#: src/components/RecordsExplorer.tsx
 msgid "{annotation} · {count, plural, one {# entry} other {# entries}}"
 msgstr "{annotation} · {count, plural, one {# entry} other {# entries}}"
 
@@ -127,7 +119,7 @@ msgstr "{annotation} · {count, plural, one {# entry} other {# entries}}"
 msgid "{choice} ({value})"
 msgstr "{choice} ({value})"
 
-#: src/components/SpaceSync.tsx
+#: src/components/RecordsSync.tsx
 msgid "{chosen} of {total} chosen"
 msgstr "{chosen} of {total} chosen"
 
@@ -160,6 +152,11 @@ msgstr "{command} needs <0>/review</0> to run"
 msgid "{command} timed out"
 msgstr "{command} timed out"
 
+#. a reason to confirm before changing the records repository: what already syncs goes to the new one
+#: src/components/RecordsConnect.tsx
+msgid "{count, plural, =0 {Your global records will be sent to it.} one {Your global records and # synced project will be sent to it.} other {Your global records and # synced projects will be sent to it.}}"
+msgstr "{count, plural, =0 {Your global records will be sent to it.} one {Your global records and # synced project will be sent to it.} other {Your global records and # synced projects will be sent to it.}}"
+
 #. follows the ×N mark, for a screen reader: how many times
 #. follows the ×N mark, for a screen reader: how many times
 #. follows the ×N mark, for a screen reader: how many times
@@ -178,7 +175,7 @@ msgstr "{count, plural, one {# applet} other {# applets}}"
 msgid "{count, plural, one {# citation names an item} other {# citations name items}} absent from the tree"
 msgstr "{count, plural, one {# citation names an item} other {# citations name items}} absent from the tree"
 
-#: src/components/SpaceExplorer.tsx
+#: src/components/RecordsExplorer.tsx
 msgid "{count, plural, one {# entry} other {# entries}}"
 msgstr "{count, plural, one {# entry} other {# entries}}"
 
@@ -188,7 +185,7 @@ msgid "{count, plural, one {# file} other {# files}}"
 msgstr "{count, plural, one {# file} other {# files}}"
 
 #. a session's node in the Explore tab: the files it holds
-#: src/components/SpaceExplorer.tsx
+#: src/components/RecordsExplorer.tsx
 msgid "{count, plural, one {# file} other {# files}} · the session's file, its transcript and, where this computer ran it, provider hints"
 msgstr "{count, plural, one {# file} other {# files}} · the session's file, its transcript and, where this computer ran it, provider hints"
 
@@ -233,17 +230,22 @@ msgstr "{count, plural, one {# package} other {# packages}} sharing citations wi
 msgid "{count, plural, one {# playbook} other {# playbooks}}"
 msgstr "{count, plural, one {# playbook} other {# playbooks}}"
 
-#. the Overview's second confirm of a removal: how many of the project's records were never sent to any Space
+#. the Overview's second confirm of a removal: how many of the project's records never reached the records repository
 #: src/components/ProjectsSurface.tsx
-msgid "{count, plural, one {# record never reached a Space. Remove anyway?} other {# records never reached a Space. Remove anyway?}}"
-msgstr "{count, plural, one {# record never reached a Space. Remove anyway?} other {# records never reached a Space. Remove anyway?}}"
+msgid "{count, plural, one {# record is only on this computer. Remove anyway?} other {# records are only on this computer. Remove anyway?}}"
+msgstr "{count, plural, one {# record is only on this computer. Remove anyway?} other {# records are only on this computer. Remove anyway?}}"
 
-#. a project's row: how many Spex records this computer changed that are not sent yet, not code files or Git commits; the sync action in its overflow sends and receives records
-#: src/lib/space.ts
+#. a project's row: how many Spex records this computer changed that are not sent yet, not code files or Git commits; Sync stands beside it
+#: src/lib/records.ts
 msgid "{count, plural, one {# record to sync} other {# records to sync}}"
 msgstr "{count, plural, one {# record to sync} other {# records to sync}}"
 
-#: src/components/SpaceExplorer.tsx
+#. a project's row or card: records holding a file over the size limit, which stay on this computer
+#: src/lib/records.ts
+msgid "{count, plural, one {# record too large to sync} other {# records too large to sync}}"
+msgstr "{count, plural, one {# record too large to sync} other {# records too large to sync}}"
+
+#: src/components/RecordsExplorer.tsx
 #: src/components/SpecView.tsx
 msgid "{count, plural, one {# record} other {# records}}"
 msgstr "{count, plural, one {# record} other {# records}}"
@@ -258,7 +260,7 @@ msgid "{count, plural, one {# running session} other {# running sessions}}"
 msgstr "{count, plural, one {# running session} other {# running sessions}}"
 
 #. number of conversations belonging to this project or unnamed saved-work group
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "{count, plural, one {# saved conversation} other {# saved conversations}}"
 msgstr "{count, plural, one {# saved conversation} other {# saved conversations}}"
 
@@ -296,10 +298,10 @@ msgstr "{count, plural, one {Cited by # item in other packages} other {Cited by 
 msgid "{count, plural, one {Cites # item in other packages} other {Cites # items in other packages}}"
 msgstr "{count, plural, one {Cites # item in other packages} other {Cites # items in other packages}}"
 
-#. Apply's confirm, every choice keeping this computer's side; {name} is the Space's display name
-#: src/components/SpaceSync.tsx
-msgid "{count, plural, one {Keep this computer's version? {name}'s stays in Git history} other {Keep this computer's version of all #? {name}'s stays in Git history}}"
-msgstr "{count, plural, one {Keep this computer's version? {name}'s stays in Git history} other {Keep this computer's version of all #? {name}'s stays in Git history}}"
+#. Apply's confirm, every choice keeping this computer's side
+#: src/components/RecordsSync.tsx
+msgid "{count, plural, one {Keep this computer's version? The repository's stays in Git history} other {Keep this computer's version of all #? The repository's stays in Git history}}"
+msgstr "{count, plural, one {Keep this computer's version? The repository's stays in Git history} other {Keep this computer's version of all #? The repository's stays in Git history}}"
 
 #. a package's skills line on the Packages tab: its skills, by id, are not in the agents' folders; {ids} lists them
 #: src/components/PackageArtifacts.tsx
@@ -311,10 +313,10 @@ msgstr "{count, plural, one {skill: {ids} · not placed} other {skills: {ids} ·
 msgid "{count, plural, one {skill: {ids} · placed for your agents} other {skills: {ids} · placed for your agents}}"
 msgstr "{count, plural, one {skill: {ids} · placed for your agents} other {skills: {ids} · placed for your agents}}"
 
-#. Apply's confirm where some choices take the Space's side; {name} is the Space's display name, {count} how many records it replaces
-#: src/components/SpaceSync.tsx
-msgid "{count, plural, one {Take {name}'s version of # record?} other {Take {name}'s version of # records?}} The other stays in Git history; a replaced session loses its resume hints and where you stopped reading"
-msgstr "{count, plural, one {Take {name}'s version of # record?} other {Take {name}'s version of # records?}} The other stays in Git history; a replaced session loses its resume hints and where you stopped reading"
+#. Apply's confirm where some choices take the repository's side; {count} how many records it replaces
+#: src/components/RecordsSync.tsx
+msgid "{count, plural, one {Take the repository's version of # record?} other {Take the repository's version of # records?}} The other stays in Git history; a replaced session loses its resume hints and where you stopped reading"
+msgstr "{count, plural, one {Take the repository's version of # record?} other {Take the repository's version of # records?}} The other stays in Git history; a replaced session loses its resume hints and where you stopped reading"
 
 #: src/components/PlayerPane.tsx
 msgid "{count, plural, one {The same failure # time in this call} other {The same failure # times in this call}}"
@@ -425,7 +427,7 @@ msgid "{input}→{output} token"
 msgstr "{input}→{output} token"
 
 #. one kind of records waiting to be sent, in a project's title: {kind} is the kind's heading, as Sessions; {count} how many
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "{kind} ({count})"
 msgstr "{kind} ({count})"
 
@@ -444,6 +446,11 @@ msgstr "{label} — {count, plural, one {# needs your attention} other {# need y
 #: src/components/CompileBand.tsx
 msgid "{label} — the compiler's {id} phase, {status}"
 msgstr "{label} — the compiler's {id} phase, {status}"
+
+#. accessible name and title of the Records entry while a sync needs the reader's choice or repair
+#: src/components/NavRail.tsx
+msgid "{label} — waiting for you"
+msgstr "{label} — waiting for you"
 
 #: src/components/SettingsSurface.tsx
 msgid "{label} — where to notify"
@@ -485,11 +492,6 @@ msgstr "{name} ({requirements})"
 #: src/components/DraftRegisterTab.tsx
 msgid "{name} agent"
 msgstr "{name} agent"
-
-#. a Sync tab's incoming section: the Space holds none of this project's records yet; {name} is the Space's display name
-#: src/components/SpaceSync.tsx
-msgid "{name} holds no records yet; Sync will send these"
-msgstr "{name} holds no records yet; Sync will send these"
 
 #: src/components/AgentSettings.tsx
 msgid "{name} settings for this conversation"
@@ -536,7 +538,7 @@ msgid "{path} — needs you"
 msgstr "{path} — needs you"
 
 #. the project was removed from the list; its folder's files remain
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "{path} · removed"
 msgstr "{path} · removed"
 
@@ -580,13 +582,6 @@ msgstr "{player} stays on {adapter} in this session. New sessions use {configure
 msgid "{reason} — {said}"
 msgstr "{reason} — {said}"
 
-#. a read-only placement's line after a sync: how many records came back; nothing was sent, the Space letting this account only read
-#. a read-only project's Sync tab after a sync: how many records came back; nothing was sent, the Space letting this account only read
-#: src/components/SpaceSync.tsx
-#: src/lib/space.ts
-msgid "{received} received; nothing sent"
-msgstr "{received} received; nothing sent"
-
 #. one requirement in the list beneath spex.yaml changed: a version requirement and the package or file asking for it, such as ^0.4.0 by acme/triage
 #: src/components/EnvironmentSection.tsx
 msgid "{requirement} by {requirer}"
@@ -610,7 +605,7 @@ msgid "{sentence}."
 msgstr "{sentence}."
 
 #. a file size in bytes
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "{size} B"
 msgstr "{size} B"
 
@@ -619,17 +614,17 @@ msgid "{size} bytes"
 msgstr "{size} bytes"
 
 #. a file size in gigabytes
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "{size} GB"
 msgstr "{size} GB"
 
 #. a file size in kilobytes
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "{size} KB"
 msgstr "{size} KB"
 
 #. a file size in megabytes
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "{size} MB"
 msgstr "{size} MB"
 
@@ -646,19 +641,8 @@ msgstr "{stage} not found beside this playbook's module"
 msgid "{standing}, {check}"
 msgstr "{standing}, {check}"
 
-#: src/lib/space.ts
-msgid "{state} · last synced {at}"
-msgstr "{state} · last synced {at}"
-
-#. a read-only project's title: the sessions started from now on are not sent
-#: src/lib/space.ts
-msgid "{state} · new sessions stay on this computer"
-msgstr "{state} · new sessions stay on this computer"
-
-#. {step} is the sync step's name, as Sending; {message} is the cause, in the Space's words where it gave any
-#. {step} is the sync step's name; {message} is the cause the host gave
-#: src/components/SpaceSurface.tsx
-#: src/lib/space.ts
+#. {step} is the sync step's name, as Sending; {message} is the cause, in Git's or the host's words where it gave any
+#: src/lib/records.ts
 msgid "{step} stopped — {message}"
 msgstr "{step} stopped — {message}"
 
@@ -868,6 +852,11 @@ msgstr "A follow-up message continues this intent."
 msgid "A nested workflow failed"
 msgstr "A nested workflow failed"
 
+#. a first sync's choice: make a branch for this project
+#: src/components/RecordsProjects.tsx
+msgid "A new branch"
+msgstr "A new branch"
+
 #: src/components/CaptainHome.tsx
 msgid "A playbook is a workflow written in plain language. Spex turns it into steps for AI to follow."
 msgstr "A playbook is a workflow written in plain language. Spex turns it into steps for AI to follow."
@@ -960,11 +949,6 @@ msgstr "Aborted at {step}"
 msgid "Aborting…"
 msgstr "Aborting…"
 
-#. the title of a sign-in provider's icon beside a Space in the sign-in card's chooser, an icon and not a button: the Space takes accounts of that provider; {provider} is its name, such as GitHub
-#: src/components/SpaceDirectory.tsx
-msgid "Accepts {provider} accounts"
-msgstr "Accepts {provider} accounts"
-
 #: src/components/ProjectGroup.tsx
 msgid "Actions for {title}"
 msgstr "Actions for {title}"
@@ -1031,11 +1015,6 @@ msgstr "Add a project first"
 #: src/components/CaptainHome.tsx
 msgid "Add a project first ({keys})"
 msgstr "Add a project first ({keys})"
-
-#. at the project list's foot: opens the card "Sign in to a Space" for another Space
-#: src/components/SpaceInstance.tsx
-msgid "Add a Space…"
-msgstr "Add a Space…"
 
 #: src/components/ProjectPalette.tsx
 msgid "Add an existing Git repository or create a new project."
@@ -1222,11 +1201,6 @@ msgstr "AI builds and reviews changes, with a record of each step"
 msgid "all {count}…"
 msgstr "all {count}…"
 
-#. choose the Space's version for every record changed on both sides; {name} is the Space's display name
-#: src/components/SpaceSync.tsx
-msgid "All {name}'s"
-msgstr "All {name}'s"
-
 #: src/components/DashboardSurface.tsx
 msgid "All clear — nothing waiting, nothing queued to start."
 msgstr "All clear — nothing waiting, nothing queued to start."
@@ -1244,13 +1218,18 @@ msgid "All clear. Next up: <0>{title}</0> <1>({project})</1>"
 msgstr "All clear. Next up: <0>{title}</0> <1>({project})</1>"
 
 #. choose this computer's version for every record changed on both sides
-#: src/components/SpaceSync.tsx
+#: src/components/RecordsSync.tsx
 msgid "All here"
 msgstr "All here"
 
 #: src/components/DashboardSurface.tsx
 msgid "All projects"
 msgstr "All projects"
+
+#. choose the records repository's version for every record changed on both sides
+#: src/components/RecordsSync.tsx
+msgid "All there"
+msgstr "All there"
 
 #: src/components/ApprovalInbox.tsx
 msgid "Allow this tool operation?"
@@ -1282,12 +1261,12 @@ msgid "An agent failed"
 msgstr "An agent failed"
 
 #. the historical folder was checked as an existing Git project root
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "An existing project was found in this folder."
 msgstr "An existing project was found in this folder."
 
 #. additional saved conversations beyond the preview; every conversation is included in the folder choice
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "and {count} more"
 msgstr "and {count} more"
 
@@ -1327,11 +1306,6 @@ msgstr "any {series}"
 msgid "any letter"
 msgstr "any letter"
 
-#. the confirm of Combine…: records changed on both sides ask which to keep
-#: src/components/SpacePlacements.tsx
-msgid "Anything that differs asks you to choose"
-msgstr "Anything that differs asks you to choose"
-
 #: src/App.tsx
 #: src/state/store.ts
 msgid "app state failed to load: {reason}"
@@ -1356,12 +1330,12 @@ msgstr "Applet from {name} {version}"
 #. confirm: apply the chosen versions
 #. give every agent of the adapter the chosen model
 #: src/components/AgentCards.tsx
-#: src/components/SpaceSync.tsx
+#: src/components/RecordsSync.tsx
 msgid "Apply"
 msgstr "Apply"
 
 #. sync step running: applying the chosen versions
-#: src/components/SpaceSync.tsx
+#: src/components/RecordsSync.tsx
 msgid "Applying…"
 msgstr "Applying…"
 
@@ -1459,32 +1433,32 @@ msgstr "Attachments"
 #. heading over a project's changed authoring sessions
 #. section heading: playbooks being written here
 #: src/components/PlaybookAuthoring.tsx
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "Authoring"
 msgstr "Authoring"
 
 #. what a folder is, in the records' tree: the files attached to one playbook being written
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "authoring attachments"
 msgstr "authoring attachments"
 
 #. what a file is, in the records' tree: one playbook being written
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "authoring session"
 msgstr "authoring session"
 
 #. one unit's kind: an authoring session
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "Authoring session"
 msgstr "Authoring session"
 
 #. what a folder is, in the records' tree: every playbook being written
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "authoring sessions"
 msgstr "authoring sessions"
 
 #. what a file is, in the records' tree: the transcript of one playbook being written
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "authoring transcript"
 msgstr "authoring transcript"
 
@@ -1506,17 +1480,12 @@ msgstr "back to {name}'s intent"
 
 #. return from a saved conversation to locate files or read other saved work
 #: src/App.tsx
-msgid "Back to Space"
-msgstr "Back to Space"
+msgid "Back to Records"
+msgstr "Back to Records"
 
 #: src/components/AuthoringWorkspace.tsx
 msgid "Back to the playbook list — the session stays as it is"
 msgstr "Back to the playbook list — the session stays as it is"
-
-#. a placement's line: the sync left the Space's copy behind this computer's; another Sync carries it
-#: src/lib/space.ts
-msgid "Behind — Sync again"
-msgstr "Behind — Sync again"
 
 #: src/components/ProjectsSurface.tsx
 msgid "behind upstream"
@@ -1527,11 +1496,11 @@ msgstr "behind upstream"
 msgid "bell"
 msgstr "bell"
 
-#: src/components/SpaceExplorer.tsx
+#: src/components/RecordsExplorer.tsx
 msgid "binary file"
 msgstr "binary file"
 
-#: src/components/SpaceExplorer.tsx
+#: src/components/RecordsExplorer.tsx
 msgid "binary file · {size}"
 msgstr "binary file · {size}"
 
@@ -1545,9 +1514,19 @@ msgstr "Bind {role}"
 msgid "binding"
 msgstr "binding"
 
+#. title of a project's Stop syncing
+#: src/components/RecordsProjects.tsx
+msgid "Both copies stay; new records stay on this computer"
+msgstr "Both copies stay; new records stay on this computer"
+
 #: src/components/SettingsSurface.tsx
 msgid "bound to no role yet"
 msgstr "bound to no role yet"
+
+#. field: the Git branch a project's records will use
+#: src/components/RecordsProjects.tsx
+msgid "Branch in the records repository"
+msgstr "Branch in the records repository"
 
 #. a field of Add…'s Git tab: the branch or tag to add the package at
 #: src/components/EnvironmentSection.tsx
@@ -1558,12 +1537,8 @@ msgstr "Branch or tag"
 msgid "Brings a file in as the source, then asks to adapt it"
 msgstr "Brings a file in as the source, then asks to adapt it"
 
-#: src/components/SpaceProjects.tsx
-msgid "Brings back anything new; sends nothing"
-msgstr "Brings back anything new; sends nothing"
-
 #. open the system picker for an existing project folder
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Browse…"
 msgstr "Browse…"
 
@@ -1663,7 +1638,6 @@ msgstr "Can't reach the Spex core at {endpoint} — retrying every second. On a 
 #. leave the editor without changing anything
 #. leave the editor without changing anything
 #. leave the editor without changing anything
-#. leave the editor without changing anything
 #. stop the running compile
 #: src/components/AgentCards.tsx
 #: src/components/AgentEditor.tsx
@@ -1676,11 +1650,10 @@ msgstr "Can't reach the Spex core at {endpoint} — retrying every second. On a 
 #: src/components/ProjectGroup.tsx
 #: src/components/PublishControl.tsx
 #: src/components/PublishSetup.tsx
+#: src/components/RecordsConnect.tsx
+#: src/components/RecordsProjects.tsx
+#: src/components/RecordsRepairs.tsx
 #: src/components/RegistryAccount.tsx
-#: src/components/SpaceInstance.tsx
-#: src/components/SpaceProjects.tsx
-#: src/components/SpaceRepairs.tsx
-#: src/components/SpaceSignIn.tsx
 #: src/components/SpecEditor.tsx
 msgid "Cancel"
 msgstr "Cancel"
@@ -1747,6 +1720,11 @@ msgstr "carry a development request through any needed design decision, verified
 msgid "cases"
 msgstr "cases"
 
+#. use the records repository entered instead of the current one
+#: src/components/RecordsConnect.tsx
+msgid "Change"
+msgstr "Change"
+
 #. a failure's way back: open this agent's row in Settings
 #: src/components/RunView.tsx
 msgid "Change {agent} in Settings"
@@ -1756,6 +1734,11 @@ msgstr "Change {agent} in Settings"
 #: src/components/AgentCards.tsx
 msgid "Change model"
 msgstr "Change model"
+
+#. use another records repository; asks for its address
+#: src/components/RecordsConnect.tsx
+msgid "Change…"
+msgstr "Change…"
 
 #. an input of a guard changed since its approval
 #: src/components/SpecItemRows.tsx
@@ -1776,25 +1759,23 @@ msgstr "changed for this conversation"
 msgid "Changed for this conversation"
 msgstr "Changed for this conversation"
 
-#. a project's row or placement line: a sync found records changed both on this computer and at that Space, choices owed; {name} is the Space's display name; Resolve stands beside it
-#. a project's row or placement line: a sync found records changed both on this computer and at that Space, choices owed; {name} is the Space's display name; Resolve stands beside it
-#: src/components/SpaceSync.tsx
-#: src/lib/space.ts
-msgid "Changed here and at {name}"
-msgstr "Changed here and at {name}"
+#. a project's row or card: a sync found records changed both on this computer and in the records repository, choices owed; Resolve stands beside it
+#: src/lib/records.ts
+msgid "Changed here and in the repository"
+msgstr "Changed here and in the repository"
 
 #. a guard's standing: an input changed, was added or is gone since its approval
 #: src/lib/spec-view-model.ts
 msgid "changed since approval"
 msgstr "changed since approval"
 
-#. a diff's heading: the Space's version against the last version both sides shared; {name} is the Space's display name
-#: src/components/SpaceSync.tsx
-msgid "Changes at {name}"
-msgstr "Changes at {name}"
+#. a diff's heading: the records repository's version against the last version both sides shared
+#: src/components/RecordsSync.tsx
+msgid "Changes in the repository"
+msgstr "Changes in the repository"
 
 #. a diff's heading: this computer's version against the last version both sides shared
-#: src/components/SpaceSync.tsx
+#: src/components/RecordsSync.tsx
 msgid "Changes on this computer"
 msgstr "Changes on this computer"
 
@@ -1802,11 +1783,6 @@ msgstr "Changes on this computer"
 #: src/components/DeliveryCard.tsx
 msgid "chat"
 msgstr "chat"
-
-#. a Sync tab's control: read what each Space holds that this computer lacks, bringing nothing in yet
-#: src/components/SpaceSync.tsx
-msgid "Check"
-msgstr "Check"
 
 #: src/components/CaptainPane.tsx
 msgid "Check agent readiness"
@@ -1826,15 +1802,10 @@ msgstr "checked"
 msgid "checked.json cannot be read:"
 msgstr "checked.json cannot be read:"
 
-#. sync step's name: reading what the Space holds
-#: src/lib/space.ts
+#. sync step's name: reading what the records repository holds
+#: src/lib/records.ts
 msgid "Checking"
 msgstr "Checking"
-
-#. sync step running: reading what the Space holds; {name} is the Space's display name
-#: src/lib/space.ts
-msgid "Checking {name}…"
-msgstr "Checking {name}…"
 
 #: src/lib/useBrowserTools.ts
 msgid "Checking browser launch and screenshot…"
@@ -1848,20 +1819,23 @@ msgstr "Checking browser runtime…"
 msgid "Checking browser support…"
 msgstr "Checking browser support…"
 
-#. sync step running: reading what the Space holds
-#. sync step running: reading what the Space holds
+#. sync step running: reading what the records repository holds
 #. the checks a publish makes are running, nothing uploads yet
 #: src/components/CaptainHome.tsx
 #: src/components/PublishControl.tsx
-#: src/components/SpaceSync.tsx
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "Checking…"
 msgstr "Checking…"
 
 #. mark on a unit changed on both sides
-#: src/components/SpaceSync.tsx
+#: src/components/RecordsSync.tsx
 msgid "choose"
 msgstr "choose"
+
+#. a first sync's list of branches before one is chosen
+#: src/components/RecordsProjects.tsx
+msgid "Choose a branch"
+msgstr "Choose a branch"
 
 #. Add…'s Folder tab: the folder chosen lies outside the project's folder; {folder} is that folder's path
 #: src/components/EnvironmentSection.tsx
@@ -1909,12 +1883,8 @@ msgstr "Choose a publishing name and license. Your local files stay as they are.
 msgid "Choose a recovery option or End run."
 msgstr "Choose a recovery option or End run."
 
-#: src/components/SpaceProjects.tsx
-msgid "Choose a Space"
-msgstr "Choose a Space"
-
 #. the folder-choice form needs a path before it can save
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Choose an existing project folder"
 msgstr "Choose an existing project folder"
 
@@ -1923,13 +1893,14 @@ msgstr "Choose an existing project folder"
 msgid "Choose effort…"
 msgstr "Choose effort…"
 
+#. a project whose records are here and whose files are not paired: name the folder
 #. open the system's folder picker
 #: src/components/EnvironmentSection.tsx
-#: src/components/SpaceProjects.tsx
+#: src/components/RecordsProjects.tsx
 msgid "Choose folder…"
 msgstr "Choose folder…"
 
-#: src/components/SpaceSync.tsx
+#: src/components/RecordsSync.tsx
 msgid "Choose for {count, plural, one {# conflict} other {# conflicts}}"
 msgstr "Choose for {count, plural, one {# conflict} other {# conflicts}}"
 
@@ -2107,7 +2078,7 @@ msgid "Closing cancels browser setup"
 msgstr "Closing cancels browser setup"
 
 #. heading over the file naming where a project's code lives
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "Code"
 msgstr "Code"
 
@@ -2115,6 +2086,11 @@ msgstr "Code"
 #: src/lib/spec-view-model.ts
 msgid "code changed since check"
 msgstr "code changed since check"
+
+#. a project's row: the Git address its code is at
+#: src/components/RecordsProjects.tsx
+msgid "Code: {where}"
+msgstr "Code: {where}"
 
 #: src/components/AgentCards.tsx
 msgid "Codex needs an official OpenAI key."
@@ -2164,23 +2140,23 @@ msgstr "Collapse the sidebar"
 msgid "Collapse the sidebar ({keys})"
 msgstr "Collapse the sidebar ({keys})"
 
-#. confirm: bring both sets of records into one
-#: src/components/SpacePlacements.tsx
+#. confirm: make one set of records out of both sides
+#: src/components/RecordsSync.tsx
 msgid "Combine"
 msgstr "Combine"
 
-#. the confirm of Combine… on records started separately at a Space
-#: src/components/SpacePlacements.tsx
-msgid "Combine both sets of records into one?"
-msgstr "Combine both sets of records into one?"
+#. confirm combining records started separately on this computer and in the repository
+#: src/components/RecordsSync.tsx
+msgid "Combine both into one? Records that differ will ask for a choice"
+msgstr "Combine both into one? Records that differ will ask for a choice"
 
-#. beside "Started separately at <display name>": asks to bring both sets of records into one; its confirm follows
-#: src/components/SpacePlacements.tsx
+#. make one set of records out of two started separately; asks before it does
+#: src/components/RecordsSync.tsx
 msgid "Combine…"
 msgstr "Combine…"
 
-#. the Combine… control while both sets of records are brought into one
-#: src/components/SpacePlacements.tsx
+#. the Combine… control, while the sync it asked for starts
+#: src/components/RecordsSync.tsx
 msgid "Combining…"
 msgstr "Combining…"
 
@@ -2231,12 +2207,12 @@ msgid "committed the last task"
 msgstr "committed the last task"
 
 #. sync step's name: comparing both sides
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "Comparing"
 msgstr "Comparing"
 
 #. sync step running: comparing both sides
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "Comparing…"
 msgstr "Comparing…"
 
@@ -2357,6 +2333,11 @@ msgstr "confirm the pull-request destination and check out a new branch for the 
 msgid "Confirming…"
 msgstr "Confirming…"
 
+#. connect the records repository
+#: src/components/RecordsConnect.tsx
+msgid "Connect"
+msgstr "Connect"
+
 #. The route on the Claude card in the Workshop, over the button opening the setup guide
 #: src/lib/agent-cards.ts
 msgid "Connect Claude with a Claude subscription, or an Anthropic-compatible API key such as DeepSeek's: the setup guide walks you through it."
@@ -2371,14 +2352,22 @@ msgstr "Connect Codex with a ChatGPT subscription or an official OpenAI API key:
 msgid "Connect to read project specs"
 msgstr "Connect to read project specs"
 
+#. the live note once the records repository is connected
+#: src/components/RecordsConnect.tsx
+msgid "Connected"
+msgstr "Connected"
+
 #: src/App.tsx
 msgid "Connected, but {reason}"
 msgstr "Connected, but {reason}"
 
+#. the Connect control while the repository is checked
+#. the Connect control while the repository is checked
 #. the page is reaching for the core
 #: src/components/CaptainHome.tsx
 #: src/components/Composer.tsx
 #: src/components/DraftConversation.tsx
+#: src/components/RecordsConnect.tsx
 msgid "Connecting…"
 msgstr "Connecting…"
 
@@ -2394,23 +2383,23 @@ msgstr "Connection restored."
 msgid "Connection to the Spex core lost — reconnecting."
 msgstr "Connection to the Spex core lost — reconnecting."
 
-#. a sign-in in flight: it continues on the Space's page in the browser
-#: src/components/SpaceSignIn.tsx
+#. a sign-in in flight: it continues on the registry's page in the browser
+#: src/components/RegistrySignIn.tsx
 msgid "Continue in your browser"
 msgstr "Continue in your browser"
 
 #. older cores without readable conversation links still explain why project files are needed
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Conversation history is saved on this computer. To work on a project again, locate its files."
 msgstr "Conversation history is saved on this computer. To work on a project again, locate its files."
 
 #. one explanation for all project-folder choices, without claiming the files are absent
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Conversation history is saved on this computer. You can read the conversations now. To work on a project again, locate its files."
 msgstr "Conversation history is saved on this computer. You can read the conversations now. To work on a project again, locate its files."
 
 #. an untitled conversation identified by its actual saved date
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Conversation saved {date}"
 msgstr "Conversation saved {date}"
 
@@ -2425,13 +2414,14 @@ msgstr "copied"
 
 #. the copy control, just after it copied
 #. the copy control, just after it copied
+#. the copy control, just after it copied
 #. the path went to the clipboard
+#: src/components/RecordsControls.tsx
 #: src/components/SettingsSurface.tsx
-#: src/components/SpaceSurface.tsx
 msgid "Copied"
 msgstr "Copied"
 
-#: src/components/SpaceSurface.tsx
+#: src/components/RecordsControls.tsx
 #: src/components/SpecView.tsx
 msgid "Copied {what}"
 msgstr "Copied {what}"
@@ -2443,11 +2433,11 @@ msgstr "Copied {what}"
 msgid "Copied ✓"
 msgstr "Copied ✓"
 
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "copies installed from spex.lock; every computer installs its own"
 msgstr "copies installed from spex.lock; every computer installs its own"
 
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "copies made while writing"
 msgstr "copies made while writing"
 
@@ -2457,6 +2447,8 @@ msgstr "Copies the Captain's adapter, model, effort, subagent model, subagent ef
 
 #. copy the command to the clipboard
 #. copy the command to the clipboard
+#. copy the command to the clipboard
+#: src/components/RecordsControls.tsx
 #: src/components/SpecItemRows.tsx
 #: src/components/SpecView.tsx
 msgid "Copy"
@@ -2465,6 +2457,11 @@ msgstr "Copy"
 #: src/components/SpecItemRows.tsx
 msgid "Copy {id}"
 msgstr "Copy {id}"
+
+#. copy the terminal command beside it
+#: src/components/RecordsControls.tsx
+msgid "Copy command"
+msgstr "Copy command"
 
 #: src/components/SpecItemRows.tsx
 #: src/components/SpecView.tsx
@@ -2487,13 +2484,18 @@ msgstr "Copy failed"
 msgid "Copy failed for {what}"
 msgstr "Copy failed for {what}"
 
+#: src/components/RecordsControls.tsx
 #: src/components/SettingsSurface.tsx
-#: src/components/SpaceSurface.tsx
 msgid "Copy path"
 msgstr "Copy path"
 
+#. the live note where the page has no clipboard access: the terminal command stands beside the control to select
+#: src/components/RecordsControls.tsx
+msgid "Copy unavailable — select the command"
+msgstr "Copy unavailable — select the command"
+
 #. the live note where the page has no clipboard access: the path stands in a field to select
-#: src/components/SpaceSurface.tsx
+#: src/components/RecordsControls.tsx
 msgid "Copy unavailable — select the path"
 msgstr "Copy unavailable — select the path"
 
@@ -2511,7 +2513,7 @@ msgid "Could not open {path}"
 msgstr "Could not open {path}"
 
 #. the native picker failed; the typed-path alternative remains available
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Could not open the folder picker. Enter the folder path instead."
 msgstr "Could not open the folder picker. Enter the folder path instead."
 
@@ -2539,7 +2541,7 @@ msgstr "Couldn’t end the run. {reason}"
 msgid "Couldn't load GitHub data: {reason}"
 msgstr "Couldn't load GitHub data: {reason}"
 
-#: src/components/SpaceSync.tsx
+#: src/components/RecordsSync.tsx
 msgid "Couldn't load the diff: {reason}"
 msgstr "Couldn't load the diff: {reason}"
 
@@ -2547,7 +2549,7 @@ msgstr "Couldn't load the diff: {reason}"
 msgid "Couldn't mark it reviewed: {reason}"
 msgstr "Couldn't mark it reviewed: {reason}"
 
-#: src/components/SpaceExplorer.tsx
+#: src/components/RecordsExplorer.tsx
 msgid "Couldn't read it: {reason}"
 msgstr "Couldn't read it: {reason}"
 
@@ -2555,13 +2557,14 @@ msgstr "Couldn't read it: {reason}"
 msgid "Couldn't read project specs"
 msgstr "Couldn't read project specs"
 
-#: src/components/SpaceSurface.tsx
-msgid "Couldn't read Space: {reason}"
-msgstr "Couldn't read Space: {reason}"
-
-#: src/components/SpaceExplorer.tsx
+#: src/components/RecordsExplorer.tsx
 msgid "Couldn't read the files: {reason}"
 msgstr "Couldn't read the files: {reason}"
+
+#. the Records surface could not read the core's state
+#: src/components/RecordsSurface.tsx
+msgid "Couldn't read the records: {reason}"
+msgstr "Couldn't read the records: {reason}"
 
 #: src/lib/labels.ts
 msgid "Couldn't reconcile the repository: {detail}"
@@ -2576,7 +2579,7 @@ msgstr "Couldn't record the verdict: {reason}"
 msgid "Couldn't remove “{title}”: {reason}"
 msgstr "Couldn't remove “{title}”: {reason}"
 
-#: src/components/SpaceSurface.tsx
+#: src/components/RecordsControls.tsx
 msgid "Couldn't show it in the file manager"
 msgstr "Couldn't show it in the file manager"
 
@@ -2595,10 +2598,6 @@ msgstr "Create"
 msgid "Create a branch"
 msgstr "Create a branch"
 
-#: src/components/SpaceProjects.tsx
-msgid "Create a new copy"
-msgstr "Create a new copy"
-
 #: src/components/ProjectPalette.tsx
 msgid "Create a new project…"
 msgstr "Create a new project…"
@@ -2606,6 +2605,11 @@ msgstr "Create a new project…"
 #: src/components/ProjectPalette.tsx
 msgid "Create a new repository at this path"
 msgstr "Create a new repository at this path"
+
+#. before connecting the records repository
+#: src/components/RecordsConnect.tsx
+msgid "Create an empty private repository first, then enter its address."
+msgstr "Create an empty private repository first, then enter its address."
 
 #: src/components/ProjectPalette.tsx
 msgid "Create project"
@@ -2621,7 +2625,7 @@ msgid "created the branch"
 msgstr "created the branch"
 
 #. a file family that stays on this computer
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "credentials"
 msgstr "credentials"
 
@@ -2704,7 +2708,7 @@ msgid "Delete this session? It was run from the terminal; its history goes too. 
 msgstr "Delete this session? It was run from the terminal; its history goes too. Its unsent draft goes with it."
 
 #. a sync unit's change: it is gone on this side
-#: src/components/SpaceSync.tsx
+#: src/components/RecordsSync.tsx
 msgid "deleted"
 msgstr "deleted"
 
@@ -2726,6 +2730,11 @@ msgstr "deleting…"
 #: src/components/PlaybookAuthoring.tsx
 msgid "Deleting…"
 msgstr "Deleting…"
+
+#. a project's row or card: a quiet sync found records deleted on one side and applied none; the reader's own Sync applies them
+#: src/lib/records.ts
+msgid "Deletions waiting"
+msgstr "Deletions waiting"
 
 #: src/components/CaptainHome.tsx
 msgid "Delivery"
@@ -2760,6 +2769,11 @@ msgstr "Describe your goal. AI helps write specs for how the system should work 
 #: src/components/SettingsSurface.tsx
 msgid "desktop"
 msgstr "desktop"
+
+#. a row's control: open what stopped, stayed behind or waits to be deleted
+#: src/components/RecordsProjects.tsx
+msgid "Details"
+msgstr "Details"
 
 #. a step: the coder diagnoses the pull request's failed checks
 #: src/lib/step-words.ts
@@ -2797,16 +2811,19 @@ msgstr "Discard unsaved changes?"
 msgid "Discarding…"
 msgstr "Discarding…"
 
+#. stop using the records repository
+#. stop using the records repository
+#: src/components/RecordsConnect.tsx
+msgid "Disconnect"
+msgstr "Disconnect"
+
 #. act: close the error strip
 #. close the error strip above the composer
 #. move this folder task to Dismissed without deleting saved work
-#. put this outcome card away
-#. put this outcome card away
 #: src/components/ApprovalInbox.tsx
 #: src/components/Composer.tsx
 #: src/components/DraftConversation.tsx
-#: src/components/SpaceRepairs.tsx
-#: src/components/SpaceSync.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Dismiss"
 msgstr "Dismiss"
 
@@ -2816,7 +2833,7 @@ msgid "Dismiss error"
 msgstr "Dismiss error"
 
 #. collapsed folder choices that no longer contribute to the warning count
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Dismissed ({count})"
 msgstr "Dismissed ({count})"
 
@@ -2846,12 +2863,12 @@ msgid "Download {name}"
 msgstr "Download {name}"
 
 #. a project's open, step's name: downloading the project's code into its folder
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "Downloading code"
 msgstr "Downloading code"
 
 #. a project's open, step running: downloading the project's code into its folder
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "Downloading code…"
 msgstr "Downloading code…"
 
@@ -2950,7 +2967,7 @@ msgid "Each role of a playbook is played by a player; add one to tune its agent"
 msgstr "Each role of a playbook is played by a player; add one to tune its agent"
 
 #. saved conversations whose actual project name is unknown
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Earlier conversations"
 msgstr "Earlier conversations"
 
@@ -2959,7 +2976,7 @@ msgid "Earlier output was not kept."
 msgstr "Earlier output was not kept."
 
 #. saved work with no known project name or indexed conversations
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Earlier saved work"
 msgstr "Earlier saved work"
 
@@ -3085,14 +3102,12 @@ msgstr "Enter to send · Shift+Enter for a new line"
 msgid "error"
 msgstr "error"
 
-#. the title of "Remove from this list": nothing is deleted
-#: src/components/SpaceInstance.tsx
-msgid "Every record stays on this computer"
-msgstr "Every record stays on this computer"
+#. on the Records surface, beside the records repository's address
+#: src/components/RecordsConnect.tsx
+msgid "Everyone with access to this repository can read every conversation."
+msgstr "Everyone with access to this repository can read every conversation."
 
-#: src/components/SpaceSurface.tsx
-#: src/components/SpaceSync.tsx
-#: src/lib/space.ts
+#: src/components/RecordsSurface.tsx
 msgid "Everything is in sync"
 msgstr "Everything is in sync"
 
@@ -3155,11 +3170,12 @@ msgid "Expand image {name}"
 msgstr "Expand image {name}"
 
 #. tab: browse the files of a project's records
-#: src/components/SpaceSurface.tsx
+#: src/components/RecordsPanel.tsx
 msgid "Explore"
 msgstr "Explore"
 
-#: src/components/SpaceProjects.tsx
+#. a row's menu: browse the files of its records
+#: src/components/RecordsProjects.tsx
 msgid "Explore records"
 msgstr "Explore records"
 
@@ -3251,26 +3267,26 @@ msgid "Fast mode <0/> (unsupported)"
 msgstr "Fast mode <0/> (unsupported)"
 
 #. a session's part, under its node in the records' tree: the session's own file
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "file"
 msgstr "file"
 
 #. project-folder choices and saved-file notices, including dismissed reminders
-#: src/components/SpaceSurface.tsx
+#: src/components/RecordsSurface.tsx
 msgid "Files & history"
 msgstr "Files & history"
 
 #. accessible name for project-folder choices and saved-file notices
-#: src/components/SpaceSurface.tsx
+#: src/components/RecordsSurface.tsx
 msgid "Files & history — {count, plural, one {# notice} other {# notices}}"
 msgstr "Files & history — {count, plural, one {# notice} other {# notices}}"
 
 #. project-folder choices and saved-file notices; dismissed items do not count
-#: src/components/SpaceSurface.tsx
+#: src/components/RecordsSurface.tsx
 msgid "Files & history ({count})"
 msgstr "Files & history ({count})"
 
-#: src/components/SpaceExplorer.tsx
+#: src/components/RecordsExplorer.tsx
 msgid "Files in {name}"
 msgstr "Files in {name}"
 
@@ -3313,9 +3329,10 @@ msgstr "Filter projects"
 
 #. a Git merge started in a terminal is pending in a project's records
 #. a Git merge started in a terminal is pending in a project's records
-#: src/components/SpaceRepairs.tsx
-#: src/components/SpaceSurface.tsx
-#: src/components/SpaceSync.tsx
+#. a Git merge started in a terminal is pending in a project's records
+#: src/components/RecordsProjects.tsx
+#: src/components/RecordsRepairs.tsx
+#: src/components/RecordsSync.tsx
 msgid "Finish or abort the merge in your terminal"
 msgstr "Finish or abort the merge in your terminal"
 
@@ -3342,9 +3359,14 @@ msgid "finished the inspection"
 msgstr "finished the inspection"
 
 #. the Explore tab's preview of a long file: only its first lines stand
-#: src/components/SpaceExplorer.tsx
+#: src/components/RecordsExplorer.tsx
 msgid "First {lines} lines shown"
 msgstr "First {lines} lines shown"
+
+#. accessible name of the form asking which branch a project's records use
+#: src/components/RecordsProjects.tsx
+msgid "First sync of {name}"
+msgstr "First sync of {name}"
 
 #. control: show the whole graph at once
 #: src/components/SpecGraph.tsx
@@ -3430,11 +3452,6 @@ msgstr "from {credit}"
 #: src/components/AppletTab.tsx
 msgid "from {name}"
 msgstr "from {name}"
-
-#. a Sync tab's heading over what one Space holds that this computer lacks; {name} is the Space's display name, {count} how many
-#: src/components/SpaceSync.tsx
-msgid "From {name} ({count})"
-msgstr "From {name} ({count})"
 
 #. the line above an applet's page: the package and version it comes from; it opens the package's row on the Packages tab
 #: src/components/AppletTab.tsx
@@ -3522,17 +3539,17 @@ msgstr "Git"
 #. entry mark: the repository's own files
 #. entry mark: the repository's own files
 #. entry mark: the repository's own files
-#: src/components/SpaceExplorer.tsx
-#: src/lib/space.ts
+#: src/components/RecordsExplorer.tsx
+#: src/lib/records.ts
 msgid "Git data"
 msgstr "Git data"
 
 #. the Explore tab's preview of the records' own Git folder, which it never opens
-#: src/components/SpaceExplorer.tsx
+#: src/components/RecordsExplorer.tsx
 msgid "Git data · not shown"
 msgstr "Git data · not shown"
 
-#: src/components/SpaceSurface.tsx
+#: src/components/RecordsSurface.tsx
 msgid "Git is not installed"
 msgstr "Git is not installed"
 
@@ -3553,9 +3570,14 @@ msgstr "Give the player an id first."
 msgid "Global"
 msgstr "Global"
 
+#. the first row of the Records surface: the records that belong to no project — settings, global packages and playbook drafts
+#: src/lib/records.ts
+msgid "Global records"
+msgstr "Global records"
+
 #: src/lib/shortcuts.ts
-msgid "Go to Dashboard, Projects, Playbooks, Space, Settings"
-msgstr "Go to Dashboard, Projects, Playbooks, Space, Settings"
+msgid "Go to Dashboard, Projects, Playbooks, Records, Settings"
+msgstr "Go to Dashboard, Projects, Playbooks, Records, Settings"
 
 #. an input of a guard is gone since its approval
 #: src/components/SpecItemRows.tsx
@@ -3634,7 +3656,7 @@ msgstr "Handed to {player}"
 msgid "Hidden: {groups}"
 msgstr "Hidden: {groups}"
 
-#: src/components/SpaceSync.tsx
+#: src/components/RecordsSync.tsx
 msgid "Hide diff"
 msgstr "Hide diff"
 
@@ -3727,19 +3749,14 @@ msgid "in use elsewhere"
 msgstr "in use elsewhere"
 
 #. what a file is, in the records' tree: it marks which Spex is writing the records right now
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "in-use file"
 msgstr "in-use file"
 
 #. a file family that stays on this computer: the files marking which Spex is writing now
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "in-use files"
 msgstr "in-use files"
-
-#. the Sync tab's part listing what each Space holds that this computer lacks
-#: src/components/SpaceSync.tsx
-msgid "Incoming"
-msgstr "Incoming"
 
 #. tuning choice: take whatever the player lane resolves
 #: src/components/TuningField.tsx
@@ -3784,12 +3801,12 @@ msgid "Installed"
 msgstr "Installed"
 
 #. what a folder is, in the records' tree: packages installed on this computer from spex.lock
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "installed packages"
 msgstr "installed packages"
 
 #. a file family that stays on this computer
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "installed packages and skills for agents"
 msgstr "installed packages and skills for agents"
 
@@ -3822,12 +3839,12 @@ msgstr "Int"
 #. chip on a queued message: it carries a queued intent
 #. what a file is, in the records' tree: one intent's file
 #: src/components/Composer.tsx
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "intent"
 msgstr "intent"
 
 #. one unit's kind: an intent with its attachments
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "Intent"
 msgstr "Intent"
 
@@ -3836,17 +3853,17 @@ msgid "Intent (one line; the Captain routes free text with it)"
 msgstr "Intent (one line; the Captain routes free text with it)"
 
 #. what a folder is, in the records' tree: the files attached to one intent
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "intent attachments"
 msgstr "intent attachments"
 
 #. what a folder is, in the records' tree: every intent's file
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "intents"
 msgstr "intents"
 
 #. heading over a project's changed intents
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "Intents"
 msgstr "Intents"
 
@@ -3879,7 +3896,7 @@ msgid "Interrupted {age} — Spex closed while it compiled"
 msgstr "Interrupted {age} — Spex closed while it compiled"
 
 #. what a file is, in the records' tree: it marks a sync that stopped midway, which the next sync finishes
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "interrupted sync"
 msgstr "interrupted sync"
 
@@ -4006,14 +4023,19 @@ msgid "Keep"
 msgstr "Keep"
 
 #. a choice on records changed on both sides: keep this computer's version
-#: src/components/SpaceSync.tsx
+#: src/components/RecordsSync.tsx
 msgid "Keep this computer's"
 msgstr "Keep this computer's"
 
-#. the Explore tab's annotation of a file naming a Space these records are kept at; {space} is its display name
-#: src/components/SpaceExplorer.tsx
-msgid "kept at {space}"
-msgstr "kept at {space}"
+#. title of All here
+#: src/components/RecordsSync.tsx
+msgid "Keep this computer's version of every record"
+msgstr "Keep this computer's version of every record"
+
+#. heading of the form that connects the records repository
+#: src/components/RecordsConnect.tsx
+msgid "Keep your records in a Git repository of yours"
+msgstr "Keep your records in a Git repository of yours"
 
 #. guard block row label: the defects kept as patches the guard must catch
 #: src/components/SpecItemRows.tsx
@@ -4056,8 +4078,8 @@ msgstr "last check"
 msgid "last output {age}"
 msgstr "last output {age}"
 
-#. Refresh's title: when the signed-in Spaces were last read; {age} is relative, such as '5m ago'
-#: src/components/SpaceSurface.tsx
+#. Refresh's title: when the records repository's branches were last read; {age} is relative, such as '5m ago'
+#: src/components/RecordsConnect.tsx
 msgid "Last refreshed {age}"
 msgstr "Last refreshed {age}"
 
@@ -4080,7 +4102,7 @@ msgstr "Link"
 msgid "loading config…"
 msgstr "loading config…"
 
-#: src/components/SpaceSync.tsx
+#: src/components/RecordsSync.tsx
 msgid "Loading diff…"
 msgstr "Loading diff…"
 
@@ -4136,17 +4158,17 @@ msgstr "loading…"
 #: src/components/DashboardSurface.tsx
 #: src/components/ProjectGroup.tsx
 #: src/components/PublishSetup.tsx
-#: src/components/SpaceExplorer.tsx
+#: src/components/RecordsExplorer.tsx
 msgid "Loading…"
 msgstr "Loading…"
 
 #. locate the existing project files for this saved conversation group
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Locate folder…"
 msgstr "Locate folder…"
 
 #. review the project folders needed for saved conversations
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Locate project files"
 msgstr "Locate project files"
 
@@ -4190,7 +4212,7 @@ msgstr "Mark {title} reviewed"
 msgid "Marking…"
 msgstr "Marking…"
 
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "May hold provider tokens — not shown"
 msgstr "May hold provider tokens — not shown"
 
@@ -4204,12 +4226,12 @@ msgid "Merge the proposals"
 msgstr "Merge the proposals"
 
 #. sync step's name: bringing both sides' records together
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "Merging"
 msgstr "Merging"
 
 #. sync step running: bringing both sides' records together
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "Merging…"
 msgstr "Merging…"
 
@@ -4224,7 +4246,7 @@ msgid "meta.md spec format"
 msgstr "meta.md spec format"
 
 #. a file family that stays on this computer
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "migration receipts and inputs"
 msgstr "migration receipts and inputs"
 
@@ -4276,8 +4298,8 @@ msgstr "model not checked"
 msgid "Models reported by the installed runtime."
 msgstr "Models reported by the installed runtime."
 
-#. the overflow control for a Space or project row
-#: src/components/SpaceMenu.tsx
+#. the overflow control for a row
+#: src/components/MoreMenu.tsx
 msgid "More"
 msgstr "More"
 
@@ -4286,8 +4308,8 @@ msgstr "More"
 msgid "More details"
 msgstr "More details"
 
-#. the accessible name of the overflow control "More" on a Space or project row; {name} identifies the row
-#: src/components/SpaceMenu.tsx
+#. the accessible name of the overflow control "More" on a row; {name} identifies the row
+#: src/components/MoreMenu.tsx
 msgid "More for {name}"
 msgstr "More for {name}"
 
@@ -4300,12 +4322,12 @@ msgid "Move the focused Up next row"
 msgstr "Move the focused Up next row"
 
 #. confirms preservation and names the return path for a dismissed folder task
-#: src/components/SpaceRepairs.tsx
-msgid "Moved to Dismissed in Space → Files & history. Your conversations are kept."
-msgstr "Moved to Dismissed in Space → Files & history. Your conversations are kept."
+#: src/components/RecordsRepairs.tsx
+msgid "Moved to Dismissed in Records → Files & history. Your conversations are kept."
+msgstr "Moved to Dismissed in Records → Files & history. Your conversations are kept."
 
 #. the folder field's refusal of an empty path
-#: src/components/SpaceProjects.tsx
+#: src/components/RecordsProjects.tsx
 msgid "Name a folder"
 msgstr "Name a folder"
 
@@ -4326,18 +4348,13 @@ msgstr "Needed by {first} and {count, plural, one {# more role} other {# more ro
 #. saved data currently blocks an operation
 #. saved data currently blocks an operation
 #: src/components/DashboardSurface.tsx
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Needs attention"
 msgstr "Needs attention"
 
 #: src/App.tsx
 msgid "needs recovery"
 msgstr "needs recovery"
-
-#: src/components/SpaceSurface.tsx
-#: src/components/SpaceSync.tsx
-msgid "Needs your choice"
-msgstr "Needs your choice"
 
 #. attention row: the run parked on a question
 #. captured artifact's state: parked on a question
@@ -4353,12 +4370,15 @@ msgstr "needs your reply"
 msgid "needs your verdict"
 msgstr "needs your verdict"
 
-#: src/lib/space.ts
+#. a project's row: it has a branch, and no sync of it has completed here
+#. a project's row: it has a branch, and no sync of it has completed here
+#: src/components/RecordsSync.tsx
+#: src/lib/records.ts
 msgid "Never synced"
 msgstr "Never synced"
 
 #. a sync unit's change: it is new on this side
-#: src/components/SpaceSync.tsx
+#: src/components/RecordsSync.tsx
 msgid "new"
 msgstr "new"
 
@@ -4399,11 +4419,6 @@ msgstr "new session"
 msgid "New session"
 msgstr "New session"
 
-#. read-only records' note: sessions started now are not sent to that Space
-#: src/components/SpaceSurface.tsx
-msgid "New sessions stay on this computer"
-msgstr "New sessions stay on this computer"
-
 #: src/App.tsx
 #: src/components/NavRail.tsx
 msgid "New task"
@@ -4416,6 +4431,11 @@ msgstr "New task ({keys})"
 #: src/components/NavRail.tsx
 msgid "New task in {project}"
 msgstr "New task in {project}"
+
+#. a project's row: the records repository holds changes this computer has not received; Sync stands beside it
+#: src/lib/records.ts
+msgid "Newer in the repository"
+msgstr "Newer in the repository"
 
 #: src/components/SourcesTabs.tsx
 msgid "Next page"
@@ -4454,7 +4474,7 @@ msgstr "No config file"
 msgid "No decision record matches."
 msgstr "No decision record matches."
 
-#: src/components/SpaceSync.tsx
+#: src/components/RecordsSync.tsx
 msgid "No difference"
 msgstr "No difference"
 
@@ -4526,7 +4546,7 @@ msgid "No players yet"
 msgstr "No players yet"
 
 #. the Explore tab's preview of a file it does not show
-#: src/components/SpaceExplorer.tsx
+#: src/components/RecordsExplorer.tsx
 msgid "No preview"
 msgstr "No preview"
 
@@ -4629,12 +4649,12 @@ msgid "Normalized text: the prose as workflow markdown, in slc's normalized form
 msgstr "Normalized text: the prose as workflow markdown, in slc's normalized form"
 
 #. what a file is, in the records' tree: Spex did not write it
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "Not a Spex file"
 msgstr "Not a Spex file"
 
 #. what a folder is, in the records' tree: Spex did not write it
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "Not a Spex folder"
 msgstr "Not a Spex folder"
 
@@ -4652,12 +4672,6 @@ msgstr "Not approved"
 #: src/lib/spec-view-model.ts
 msgid "not checked"
 msgstr "not checked"
-
-#. a Sync tab's incoming section before any check
-#. a Sync tab's incoming section before any check
-#: src/components/SpaceSync.tsx
-msgid "Not checked yet"
-msgstr "Not checked yet"
 
 #: src/components/SpecGraph.tsx
 msgid "not cited by other packages"
@@ -4709,8 +4723,8 @@ msgstr "Not installed"
 msgid "Not installed · private"
 msgstr "Not installed · private"
 
-#. a project's records, or a copy of them at a Space, not on this computer
-#: src/lib/space.ts
+#. heading over the projects the records repository holds that this computer lacks
+#: src/components/RecordsProjects.tsx
 msgid "Not on this computer"
 msgstr "Not on this computer"
 
@@ -4737,12 +4751,7 @@ msgstr "Not signed in on this computer, and no key set."
 msgid "Not supported by this model"
 msgstr "Not supported by this model"
 
-#. a project's row: this computer and the Space have differed since that moment, when they last agreed
-#: src/lib/space.ts
-msgid "Not synced since {moment}"
-msgstr "Not synced since {moment}"
-
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "Not yet shared"
 msgstr "Not yet shared"
 
@@ -4774,11 +4783,6 @@ msgstr "Nothing in {project} needs attention."
 msgid "Nothing is repeated"
 msgstr "Nothing is repeated"
 
-#. a Sync tab's incoming section after a check: the Space holds nothing this computer lacks; {name} is its display name
-#: src/components/SpaceSync.tsx
-msgid "Nothing new at {name}"
-msgstr "Nothing new at {name}"
-
 #: src/components/DashboardSurface.tsx
 msgid "Nothing owed — open it, or mark it reviewed."
 msgstr "Nothing owed — open it, or mark it reviewed."
@@ -4795,12 +4799,7 @@ msgstr "Nothing queued — name the next intent…"
 msgid "Nothing running."
 msgstr "Nothing running."
 
-#. a Sync tab's To send list with nothing in it
-#: src/components/SpaceSync.tsx
-msgid "Nothing to send from this computer"
-msgstr "Nothing to send from this computer"
-
-#: src/components/SpaceSync.tsx
+#: src/components/RecordsSync.tsx
 msgid "Nothing to stop"
 msgstr "Nothing to stop"
 
@@ -4849,7 +4848,7 @@ msgid "ok"
 msgstr "ok"
 
 #. what a file is, in the records' tree: a session file an earlier release wrote
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "older session file"
 msgstr "older session file"
 
@@ -4877,9 +4876,20 @@ msgstr "On (current)"
 msgid "On (unsupported)"
 msgstr "On (unsupported)"
 
+#. a project's row: its records sync nowhere; Sync… stands beside it
+#. a project's row: its records sync nowhere; Sync… stands beside it
+#: src/lib/records.ts
+msgid "On this computer only"
+msgstr "On this computer only"
+
 #: src/components/AgentCards.tsx
 msgid "Once connected, press Re-check; if nothing changes, quit Spex completely and open it again."
 msgstr "Once connected, press Re-check; if nothing changes, quit Spex completely and open it again."
+
+#. a first sync's choice: use a branch the records repository already holds
+#: src/components/RecordsProjects.tsx
+msgid "One already there"
+msgstr "One already there"
 
 #: src/components/PlaybooksTab.tsx
 #: src/components/PlaybookStages.tsx
@@ -4895,8 +4905,10 @@ msgstr "One spec item per state behavior, from the last compile"
 msgid "Only pairs with ≥ {field} {count, plural, one {citation} other {citations}}"
 msgstr "Only pairs with ≥ {field} {count, plural, one {citation} other {citations}}"
 
+#. open a project from the records repository on this computer
 #. open this authoring session's workspace
 #: src/components/PlaybookAuthoring.tsx
+#: src/components/RecordsProjects.tsx
 msgid "Open"
 msgstr "Open"
 
@@ -4917,14 +4929,16 @@ msgstr "Open {id} in Specs"
 msgid "Open {id}: {title}"
 msgstr "Open {id}: {title}"
 
+#. accessible name of Open on a project the records repository holds
+#: src/components/RecordsProjects.tsx
 #: src/components/TrustedMedia.tsx
 msgid "Open {name}"
 msgstr "Open {name}"
 
-#. a sign-in in flight: the link to the Space's page where the sign-in continues; {space} is the Space's display name
-#: src/components/SpaceSignIn.tsx
-msgid "Open {space}"
-msgstr "Open {space}"
+#. a sign-in in flight: the link to the registry's page where the sign-in continues; {registry} is its display name
+#: src/components/RegistrySignIn.tsx
+msgid "Open {registry}"
+msgstr "Open {registry}"
 
 #: src/components/DashboardSurface.tsx
 msgid "Open {title} — {reason}"
@@ -4933,11 +4947,6 @@ msgstr "Open {title} — {reason}"
 #: src/components/DashboardSurface.tsx
 msgid "Open {title} — running in {project}"
 msgstr "Open {title} — running in {project}"
-
-#. welcome page action: opens the Space surface to show projects available from a Space
-#: src/components/CaptainHome.tsx
-msgid "Open a project from Space"
-msgstr "Open a project from Space"
 
 #. a step: the coder opens the pull request
 #: src/lib/step-words.ts
@@ -4957,9 +4966,10 @@ msgstr "Open and send a message to pick it up."
 msgid "Open folder…"
 msgstr "Open folder…"
 
-#: src/components/SpaceProjects.tsx
-msgid "Open here"
-msgstr "Open here"
+#. welcome page action: goes to Records, where the records repository is connected and its projects are opened on this computer
+#: src/components/CaptainHome.tsx
+msgid "Open from another computer"
+msgstr "Open from another computer"
 
 #. tooltip of an applet's from-line: shows the package's row on the Packages tab, or on the Playbooks page for a global package
 #: src/components/AppletTab.tsx
@@ -4974,8 +4984,8 @@ msgid "Open Playbooks"
 msgstr "Open Playbooks"
 
 #. a resolved repair's control: shows the project it made
-#: src/components/SpaceProjects.tsx
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsProjects.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Open project"
 msgstr "Open project"
 
@@ -4984,8 +4994,18 @@ msgstr "Open project"
 msgid "Open records"
 msgstr "Open records"
 
-#: src/components/SpaceExplorer.tsx
-#: src/components/SpaceSync.tsx
+#. go to the Records surface, where a project that could not open says what to do
+#: src/components/CaptainHome.tsx
+msgid "Open Records"
+msgstr "Open Records"
+
+#. saved history can be read before its project folder is located
+#: src/App.tsx
+msgid "Open Records → Files & history to locate these project files and continue work."
+msgstr "Open Records → Files & history to locate these project files and continue work."
+
+#: src/components/RecordsExplorer.tsx
+#: src/components/RecordsSync.tsx
 msgid "Open session"
 msgstr "Open session"
 
@@ -5000,15 +5020,6 @@ msgstr "Open Settings →"
 #: src/App.tsx
 msgid "Open Settings to see what's wrong"
 msgstr "Open Settings to see what's wrong"
-
-#: src/components/CaptainHome.tsx
-msgid "Open Space"
-msgstr "Open Space"
-
-#. saved history can be read before its project folder is located
-#: src/App.tsx
-msgid "Open Space → Files & history to locate these project files and continue work."
-msgstr "Open Space → Files & history to locate these project files and continue work."
 
 #: src/components/CaptainHome.tsx
 msgid "Open the Academy example"
@@ -5069,24 +5080,20 @@ msgstr "opened the pull request"
 msgid "Opening the applet…"
 msgstr "Opening the applet…"
 
-#. a project's row while it is opened here: its records and code are downloaded
 #. a project's row while it is opened here: its records and code clone
-#. a project's row while it is opened here: its records and code clone
+#. a project's row while it is opened here: its records are downloaded
+#. a project's row while it is opened here: its records are downloaded
+#. a project's row while it is opened here: its records are downloaded
 #. an authoring session is being opened
 #. an authoring session is being opened
 #: src/components/CaptainHome.tsx
 #: src/components/NavRail.tsx
 #: src/components/PlaybookAuthoring.tsx
 #: src/components/PlaybooksTab.tsx
-#: src/components/SpaceProjects.tsx
-#: src/lib/space.ts
+#: src/components/RecordsProjects.tsx
+#: src/lib/records.ts
 msgid "Opening…"
 msgstr "Opening…"
-
-#. the title of Sign in and Sign in again: the sign-in continues in the browser; {space} is the Space's display name
-#: src/components/SpaceSignIn.tsx
-msgid "Opens {space} in your browser"
-msgstr "Opens {space} in your browser"
 
 #: src/components/PlaybooksTab.tsx
 msgid "Opens a playbook named {id} with the normalized text ready to paste — nothing is written or compiled"
@@ -5110,7 +5117,7 @@ msgstr "Org not checked — sign in to {registry} to check publishing rights"
 msgid "Org: lowercase letters and digits in words joined by single hyphens, at most 64 characters"
 msgstr "Org: lowercase letters and digits in words joined by single hyphens, at most 64 characters"
 
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "original files kept from an upgrade"
 msgstr "original files kept from an upgrade"
 
@@ -5121,14 +5128,9 @@ msgstr "Original text"
 
 #. heading over units of no named kind
 #. heading over units of no named kind
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "Other"
 msgstr "Other"
-
-#. the sign-in card chooser's last entry: reveals the field for a Space the directory does not list
-#: src/components/SpaceDirectory.tsx
-msgid "Other Space…"
-msgstr "Other Space…"
 
 #. a registry chooser's last entry: reveals a field for a registry the list does not hold
 #: src/components/RegistryAccount.tsx
@@ -5162,7 +5164,7 @@ msgid "ownership unknown"
 msgstr "ownership unknown"
 
 #. what a folder or file is, in the records' tree: a package kept in the records, or a file in it
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "package"
 msgstr "package"
 
@@ -5186,7 +5188,7 @@ msgstr "Package name"
 #. tab name: the spec packages this project installs
 #: src/App.tsx
 #: src/components/EnvironmentSection.tsx
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "Packages"
 msgstr "Packages"
 
@@ -5205,7 +5207,7 @@ msgid "Paste the playbook source — prose, a SKILL.md, or workflow markdown…"
 msgstr "Paste the playbook source — prose, a SKILL.md, or workflow markdown…"
 
 #. field holding a path to select and copy
-#: src/components/SpaceSurface.tsx
+#: src/components/RecordsControls.tsx
 msgid "Path"
 msgstr "Path"
 
@@ -5315,7 +5317,7 @@ msgid "Prefer your own?"
 msgstr "Prefer your own?"
 
 #. a file family that stays on this computer
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "preferences"
 msgstr "preferences"
 
@@ -5366,33 +5368,30 @@ msgid "Previous tab in Projects"
 msgstr "Previous tab in Projects"
 
 #. the historical folder below is evidence, not the new folder selection
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Previously used folder"
 msgstr "Previously used folder"
 
 #. all historical working folders for this saved conversation group
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Previously used folders"
 msgstr "Previously used folders"
 
 #. the local folder containing the project files, separate from saved conversation history
-#: src/components/SpaceProjects.tsx
-#: src/components/SpaceRepairs.tsx
+#. the local folder containing the project files, separate from saved conversation history
+#: src/components/RecordsProjects.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Project folder on this computer"
 msgstr "Project folder on this computer"
 
 #. the folder choice succeeded; an older conversation may still have a separate import problem
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Project folder saved: {path}"
 msgstr "Project folder saved: {path}"
 
 #: src/components/ProjectPalette.tsx
 msgid "Project path"
 msgstr "Project path"
-
-#: src/components/SpaceProjects.tsx
-msgid "Project records"
-msgstr "Project records"
 
 #. Dashboard band heading: one group per project
 #: src/components/DashboardSurface.tsx
@@ -5448,7 +5447,7 @@ msgstr "Provider default"
 #. a file family that stays on this computer
 #. a file family that stays on this computer
 #. a file family that stays on this computer
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "provider hints"
 msgstr "provider hints"
 
@@ -5465,7 +5464,7 @@ msgstr "PRs"
 msgid "Publish"
 msgstr "Publish"
 
-#. Publish's preview: the spec package, its version and the registry it goes to by its display name, such as Publish acme/triage 0.1.0 to Spex Space
+#. Publish's preview: the spec package, its version and the registry it goes to by its display name, such as Publish acme/triage 0.1.0 to Example Registry
 #: src/components/PublishControl.tsx
 msgid "Publish {name} {version} to {registry}"
 msgstr "Publish {name} {version} to {registry}"
@@ -5606,15 +5605,6 @@ msgstr "read again"
 msgid "Read again"
 msgstr "Read again"
 
-#. a project's records: the Space lets this account only read them
-#: src/lib/space.ts
-msgid "Read-only"
-msgstr "Read-only"
-
-#: src/lib/space.ts
-msgid "Read-only: {reason}"
-msgstr "Read-only: {reason}"
-
 #. no automatic check exists for this adapter
 #: src/components/AgentChip.tsx
 msgid "readiness unknown"
@@ -5633,9 +5623,10 @@ msgstr "Reading meta.yaml…"
 msgid "Reading project specs…"
 msgstr "Reading project specs…"
 
-#: src/components/SpaceSurface.tsx
-msgid "Reading Space…"
-msgstr "Reading Space…"
+#. the Records surface before the core's state arrives
+#: src/components/RecordsSurface.tsx
+msgid "Reading records…"
+msgstr "Reading records…"
 
 #: src/components/SpecView.tsx
 msgid "reading specs…"
@@ -5646,21 +5637,18 @@ msgstr "reading specs…"
 msgid "reading…"
 msgstr "reading…"
 
-#. Refresh while a read of the Spaces still runs
+#. Refresh while the records repository's branches are read
+#. Refresh while the records repository's branches are read
 #. the tree is being read
-#: src/components/SpaceExplorer.tsx
-#: src/components/SpaceSurface.tsx
+#: src/components/RecordsConnect.tsx
+#: src/components/RecordsExplorer.tsx
+#: src/components/RecordsSurface.tsx
 msgid "Reading…"
 msgstr "Reading…"
 
 #: src/components/AgentCards.tsx
 msgid "Reads each agent's sign-in and Claude Code's settings again; a key set as an environment variable needs Spex quit and opened again."
 msgstr "Reads each agent's sign-in and Claude Code's settings again; a key set as an environment variable needs Spex quit and opened again."
-
-#. the title of Retry on records a Space could not be read for
-#: src/components/SpacePlacements.tsx
-msgid "Reads every signed-in Space again"
-msgstr "Reads every signed-in Space again"
 
 #. session status: ready to be told what to do
 #. the adapter is signed in and usable
@@ -5706,10 +5694,32 @@ msgstr "Reconnecting to the Spex core… actions are paused until the connection
 msgid "Reconnecting…"
 msgstr "Reconnecting…"
 
-#. the Overview's field naming where the project's records are: the Space name and sync state follow
-#: src/components/ProjectsSurface.tsx
+#. the Records destination: the records repository and every project's records
+#. the Records destination: the records repository and every project's records
+#: src/components/NavRail.tsx
+#: src/components/RecordsSurface.tsx
 msgid "Records"
 msgstr "Records"
+
+#. under Deletions waiting: what the Sync control beside it does to the records listed as deleted; earlier versions stay in Git history
+#: src/components/RecordsSync.tsx
+msgid "Records marked deleted below go from both sides"
+msgstr "Records marked deleted below go from both sides"
+
+#. accessible name of the list of the global records and every project here
+#: src/components/RecordsProjects.tsx
+msgid "Records on this computer"
+msgstr "Records on this computer"
+
+#. accessible name of the connected repository's card
+#: src/components/RecordsConnect.tsx
+msgid "Records repository"
+msgstr "Records repository"
+
+#. the Overview's line on whether the project's records sync and when they last did
+#: src/components/ProjectsSurface.tsx
+msgid "Records: {state}"
+msgstr "Records: {state}"
 
 #: src/lib/failure-catalogue.ts
 msgid "Recover the changes from your editor's history, if available."
@@ -5720,8 +5730,10 @@ msgstr "Recover the changes from your editor's history, if available."
 msgid "Reference:"
 msgstr "Reference:"
 
-#. read the signed-in Spaces again
-#: src/components/SpaceSurface.tsx
+#. read the records repository's branches again
+#. read the records repository's branches again
+#: src/components/RecordsConnect.tsx
+#: src/components/RecordsSurface.tsx
 msgid "Refresh"
 msgstr "Refresh"
 
@@ -5792,12 +5804,12 @@ msgid "Reload the page"
 msgstr "Reload the page"
 
 #. sync step's name: reading the records again
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "Reloading"
 msgstr "Reloading"
 
 #. sync step running: reading the records again
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "Reloading…"
 msgstr "Reloading…"
 
@@ -5816,8 +5828,8 @@ msgstr "Reloading…"
 #: src/components/PlaybookCard.tsx
 #: src/components/ProjectGroup.tsx
 #: src/components/ProjectsSurface.tsx
+#: src/components/RecordsRepairs.tsx
 #: src/components/SettingsSurface.tsx
-#: src/components/SpaceRepairs.tsx
 msgid "Remove"
 msgstr "Remove"
 
@@ -5849,14 +5861,9 @@ msgstr "Remove from Spex (repo stays on disk)"
 msgid "Remove from Spex? The repo stays on disk."
 msgstr "Remove from Spex? The repo stays on disk."
 
-#. a Space heading's overflow entry: removes a signed-out Space from this list; nothing at the Space changes and every record stays
-#: src/components/SpaceInstance.tsx
-msgid "Remove from this list"
-msgstr "Remove from this list"
-
 #. remove a project whose saved work is missing; its project files stay
 #: src/components/ProjectsSurface.tsx
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Remove project"
 msgstr "Remove project"
 
@@ -5882,7 +5889,7 @@ msgid "Remove this player from the roster"
 msgstr "Remove this player from the roster"
 
 #. confirm removing a project whose saved work is missing
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Remove this project? Its files stay."
 msgstr "Remove this project? Its files stay."
 
@@ -5895,10 +5902,10 @@ msgstr "Remove this queued message"
 msgid "Removed “{title}”"
 msgstr "Removed “{title}”"
 
-#. the live note once "Remove from this list" removed a signed-out Space; {space} is its display name, or its host name before any read
-#: src/components/SpaceInstance.tsx
-msgid "Removed {space} from this list"
-msgstr "Removed {space} from this list"
+#. a project's row or card: the branch that held its records is no longer in the records repository
+#: src/lib/records.ts
+msgid "Removed from the repository"
+msgstr "Removed from the repository"
 
 #. the title of a package row's Remove: its consequence; {name} is the package
 #: src/components/EnvironmentSection.tsx
@@ -5958,6 +5965,11 @@ msgstr "reported the pull request merged"
 msgid "Repository"
 msgstr "Repository"
 
+#. field: the Git address of the reader's records repository
+#: src/components/RecordsConnect.tsx
+msgid "Repository address"
+msgstr "Repository address"
+
 #: src/components/ApprovalInbox.tsx
 msgid "Requested action"
 msgstr "Requested action"
@@ -6008,11 +6020,12 @@ msgstr "Resize the conversation pane"
 msgid "Resize the graph pane"
 msgstr "Resize the graph pane"
 
-#: src/components/SpaceExplorer.tsx
+#: src/components/RecordsExplorer.tsx
 msgid "Resize the tree pane"
 msgstr "Resize the tree pane"
 
-#: src/components/SpaceProjects.tsx
+#. a row's control: open what waits for the reader's choice
+#: src/components/RecordsProjects.tsx
 msgid "Resolve"
 msgstr "Resolve"
 
@@ -6037,7 +6050,7 @@ msgstr "Restore the previous branch history."
 msgid "Restoring…"
 msgstr "Restoring…"
 
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "resume tokens for this computer's agent conversations; they work nowhere else"
 msgstr "resume tokens for this computer's agent conversations; they work nowhere else"
 
@@ -6062,11 +6075,10 @@ msgstr "resume tokens for this computer's agent conversations; they work nowhere
 #: src/components/FailureCard.tsx
 #: src/components/ParkedActions.tsx
 #: src/components/PublishSetup.tsx
+#: src/components/RecordsProjects.tsx
+#: src/components/RecordsSync.tsx
 #: src/components/RunView.tsx
 #: src/components/SettingsSurface.tsx
-#: src/components/SpacePlacements.tsx
-#: src/components/SpaceProjects.tsx
-#: src/components/SpaceSync.tsx
 #: src/components/SpecEditor.tsx
 #: src/components/SpecView.tsx
 #: src/components/StoredMedia.tsx
@@ -6095,11 +6107,9 @@ msgstr "Retry…"
 
 #. a retry is in flight
 #. the Retry control, while the retry is in flight
-#. the Retry control, while the retry is in flight
 #: src/components/ParkedActions.tsx
+#: src/components/RecordsSync.tsx
 #: src/components/SettingsSurface.tsx
-#: src/components/SpacePlacements.tsx
-#: src/components/SpaceSync.tsx
 msgid "Retrying…"
 msgstr "Retrying…"
 
@@ -6123,7 +6133,7 @@ msgstr "review committed changes"
 
 #. stored-data notices that do not offer a project folder choice
 #. stored-data notices that do not offer a project folder choice
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Review notices"
 msgstr "Review notices"
 
@@ -6149,6 +6159,11 @@ msgstr "Run codex login, or set <0>OPENAI_API_KEY</0> (an official OpenAI key)."
 #: src/components/EndRun.tsx
 msgid "Run ended. Dropped “{title}”."
 msgstr "Run ended. Dropped “{title}”."
+
+#. above the one terminal command that shows or mends why Git could not reach the records repository
+#: src/components/RecordsControls.tsx
+msgid "Run this in a terminal, then retry"
+msgstr "Run this in a terminal, then retry"
 
 #. a status word: at work now
 #. a status word: at work now
@@ -6224,12 +6239,12 @@ msgid "Save ({key})"
 msgstr "Save ({key})"
 
 #. the requested folder choice was saved
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Saved"
 msgstr "Saved"
 
 #. the conversation's actual saved date
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Saved {date}"
 msgstr "Saved {date}"
 
@@ -6243,12 +6258,12 @@ msgid "Saved ✓"
 msgstr "Saved ✓"
 
 #. preview list of conversations in this saved-work group
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Saved conversations"
 msgstr "Saved conversations"
 
 #. a stored file could not be used; the technical cause is in Details
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Saved data needs attention"
 msgstr "Saved data needs attention"
 
@@ -6256,18 +6271,13 @@ msgstr "Saved data needs attention"
 msgid "Saved input"
 msgstr "Saved input"
 
-#. a stopped send's card: the records are saved here and wait to be sent
-#: src/components/SpaceSync.tsx
-msgid "Saved on this computer, not sent yet"
-msgstr "Saved on this computer, not sent yet"
-
 #. the project's saved conversations are no longer present
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Saved work is missing"
 msgstr "Saved work is missing"
 
 #. sync step's name: saving this computer's changes to the records
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "Saving"
 msgstr "Saving"
 
@@ -6281,9 +6291,9 @@ msgstr "Saving"
 #: src/components/AgentEditor.tsx
 #: src/components/AgentSettings.tsx
 #: src/components/BindingEditor.tsx
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 #: src/components/SpecEditor.tsx
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "Saving…"
 msgstr "Saving…"
 
@@ -6323,12 +6333,12 @@ msgid "Seeding…"
 msgstr "Seeding…"
 
 #. the Explore tab's preview pane before an entry is selected
-#: src/components/SpaceExplorer.tsx
+#: src/components/RecordsExplorer.tsx
 msgid "Select an entry to preview"
 msgstr "Select an entry to preview"
 
 #. folder selection uses files already present on this computer
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Select the existing folder used for this work. This does not create or download a project."
 msgstr "Select the existing folder used for this work. This does not create or download a project."
 
@@ -6350,6 +6360,11 @@ msgstr "Send"
 msgid "Send a message to continue."
 msgstr "Send a message to continue."
 
+#. create the removed branch again from the records on this computer
+#: src/components/RecordsSync.tsx
+msgid "Send again"
+msgstr "Send again"
+
 #. queue this message behind the work in flight
 #: src/components/DraftConversation.tsx
 msgid "Send next"
@@ -6359,16 +6374,18 @@ msgstr "Send next"
 msgid "Send the message; Shift+Enter adds a line"
 msgstr "Send the message; Shift+Enter adds a line"
 
-#. sync step's name: sending the records to the Space
-#: src/lib/space.ts
+#. sync step's name: sending the records to the repository
+#: src/lib/records.ts
 msgid "Sending"
 msgstr "Sending"
 
-#. sync step running: sending the records to the Space
+#. sync step running: sending the records to the repository
+#. sync step running: sending the records to the repository
 #. the message is going out
 #: src/components/Composer.tsx
 #: src/components/DraftConversation.tsx
-#: src/lib/space.ts
+#: src/components/RecordsSync.tsx
+#: src/lib/records.ts
 msgid "Sending…"
 msgstr "Sending…"
 
@@ -6396,7 +6413,8 @@ msgstr "Sends after the reply · {keys}"
 msgid "Sends after the reply…"
 msgstr "Sends after the reply…"
 
-#: src/components/SpaceProjects.tsx
+#. title of a row's Sync
+#: src/components/RecordsProjects.tsx
 msgid "Sends what is here and brings back anything new"
 msgstr "Sends what is here and brings back anything new"
 
@@ -6412,13 +6430,13 @@ msgstr "sent to the agent"
 #. one unit's kind: a session
 #. row menu item: open the session this intent came from
 #: src/components/ProjectGroup.tsx
-#: src/components/SpaceExplorer.tsx
-#: src/lib/space.ts
+#: src/components/RecordsExplorer.tsx
+#: src/lib/records.ts
 msgid "Session"
 msgstr "Session"
 
 #. what a folder is, in the records' tree: the files attached to one session's turns
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "session attachments"
 msgstr "session attachments"
 
@@ -6428,12 +6446,12 @@ msgid "session default"
 msgstr "session default"
 
 #. what a file is, in the records' tree: one session's own file
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "session file"
 msgstr "session file"
 
 #. what a folder is, in the records' tree: the saved pieces of one session's history
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "session history"
 msgstr "session history"
 
@@ -6466,16 +6484,16 @@ msgid "session shut down"
 msgstr "session shut down"
 
 #. what a file is, in the records' tree: one session's transcript, every turn as it happened
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "session transcript"
 msgstr "session transcript"
 
 #. what a folder is, in the records' tree: every session's files
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "sessions"
 msgstr "sessions"
 
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "Sessions"
 msgstr "Sessions"
 
@@ -6515,19 +6533,19 @@ msgid "Set up browser"
 msgstr "Set up browser"
 
 #. one unit's kind: the settings file
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "Setting"
 msgstr "Setting"
 
 #. what a file is, in the records' tree: the shared settings the Settings surface edits
 #: src/components/NavRail.tsx
 #: src/components/SettingsSurface.tsx
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "Settings"
 msgstr "Settings"
 
 #. what a file is, in the records' tree: a copy of the settings kept before a write
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "Settings backup"
 msgstr "Settings backup"
 
@@ -6541,7 +6559,7 @@ msgid "Several models"
 msgstr "Several models"
 
 #. entry mark: this file syncs and is already sent
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "Shared"
 msgstr "Shared"
 
@@ -6558,7 +6576,7 @@ msgid "Show {shown} of {total} earlier entries"
 msgstr "Show {shown} of {total} earlier entries"
 
 #. restore a dismissed folder task to active review
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Show again"
 msgstr "Show again"
 
@@ -6572,12 +6590,12 @@ msgid "Show all {count} sessions in {project}"
 msgstr "Show all {count} sessions in {project}"
 
 #. reveal a path in macOS Finder
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "Show in Finder"
 msgstr "Show in Finder"
 
 #. reveal a path in the file manager
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "Show in folder"
 msgstr "Show in folder"
 
@@ -6619,7 +6637,7 @@ msgid "Show which roles"
 msgstr "Show which roles"
 
 #. a dismissed folder task is active and counted again
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Shown again."
 msgstr "Shown again."
 
@@ -6631,17 +6649,12 @@ msgstr "shown despite filter"
 msgid "shown despite search"
 msgstr "shown despite search"
 
-#. sign in to a Space or a registry
-#. sign in to the Space chosen, or to a registry
+#. sign in to a registry
+#. sign in to a registry
 #: src/components/EnvironmentSection.tsx
-#: src/components/SpaceSignIn.tsx
+#: src/components/RegistrySignIn.tsx
 msgid "Sign in"
 msgstr "Sign in"
-
-#. the sign-in control on a signed-out Space's heading, and the card's after a sign-in failed
-#: src/components/SpaceSignIn.tsx
-msgid "Sign in again"
-msgstr "Sign in again"
 
 #: src/lib/labels.ts
 msgid "Sign in again with that agent's CLI"
@@ -6656,15 +6669,6 @@ msgstr "Sign in by running claude in a terminal, or set <0>ANTHROPIC_API_KEY</0>
 msgid "Sign in to {who} again with its CLI."
 msgstr "Sign in to {who} again with its CLI."
 
-#. the sign-in card's title: its act, wherever the card stands
-#: src/components/SpaceSignIn.tsx
-msgid "Sign in to a Space"
-msgstr "Sign in to a Space"
-
-#: src/components/SpaceProjects.tsx
-msgid "Sign in to a Space first"
-msgstr "Sign in to a Space first"
-
 #. in place of Publish while the person is not signed in to the registry: starts the registry sign-in
 #. in place of Publish while the person is not signed in to the registry: starts the registry sign-in
 #: src/components/EnvironmentSection.tsx
@@ -6672,22 +6676,10 @@ msgstr "Sign in to a Space first"
 msgid "Sign in to publish"
 msgstr "Sign in to publish"
 
-#. welcome page action while this computer is signed in to no Space: shows the Space surface, where the sign-in is
-#: src/components/CaptainHome.tsx
-msgid "Sign in to your Space"
-msgstr "Sign in to your Space"
-
-#. sign out of a Space or a registry
-#. sign this computer out of the Space whose heading carries it
+#. sign out of a registry
 #: src/components/RegistryAccount.tsx
-#: src/components/SpaceInstance.tsx
 msgid "Sign out"
 msgstr "Sign out"
-
-#. why "Remove from this list" is not offered while signed in to that Space
-#: src/components/SpaceInstance.tsx
-msgid "Sign out first"
-msgstr "Sign out first"
 
 #. readiness: the agent's sign-in could not be checked; `reason` is the core's phrase, such as "its status command did not answer in time"; Re-check is the button's name
 #: src/components/AgentChip.tsx
@@ -6699,35 +6691,13 @@ msgstr "Sign-in could not be confirmed just now: {reason}. Re-check to try again
 msgid "sign-in unconfirmed"
 msgstr "sign-in unconfirmed"
 
-#. on a Space's heading, after its name: the Space signed this computer out; {login} is the account to sign in again as
-#: src/components/SpaceInstance.tsx
-msgid "signed out · @{login}"
-msgstr "signed out · @{login}"
-
-#. a project's row or placement line: this computer is signed out of the Space its records are at; {name} is the Space's display name
-#. the live note once Sign out signed this computer out of one Space; {name} is its display name, or its host name before any read
-#: src/components/SpaceInstance.tsx
-#: src/lib/space.ts
-msgid "Signed out of {name}"
-msgstr "Signed out of {name}"
-
 #. the Sign in control, while the sign-in runs
-#: src/components/SpaceSignIn.tsx
+#: src/components/RegistrySignIn.tsx
 msgid "Signing in…"
 msgstr "Signing in…"
 
-#. the Sign out control, while signing out
-#: src/components/SpaceInstance.tsx
-msgid "Signing out…"
-msgstr "Signing out…"
-
-#. Sign out's title on a Space's heading; {space} is its display name
-#: src/components/SpaceInstance.tsx
-msgid "Signs this computer out of {space}; every record stays here"
-msgstr "Signs this computer out of {space}; every record stays here"
-
 #. what a folder is, in the records' tree: the installed packages' skills, placed where the agents read them
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "skills for agents"
 msgstr "skills for agents"
 
@@ -6774,21 +6744,6 @@ msgstr "Sources: GitHub not connected · {records, plural, one {# open record} o
 #: src/components/SourcesTabs.tsx
 msgid "Sources: Loading GitHub… · {records, plural, one {# open record} other {# open records}}"
 msgstr "Sources: Loading GitHub… · {records, plural, one {# open record} other {# open records}}"
-
-#. the Space destination: personal projects and records
-#. the Space surface for personal projects and records
-#. the accessible name of the sign-in card's chooser of Spaces
-#: src/components/NavRail.tsx
-#: src/components/SpaceDirectory.tsx
-#: src/components/SpaceProjects.tsx
-#: src/components/SpaceSurface.tsx
-msgid "Space"
-msgstr "Space"
-
-#. the sign-in card's field caption: the address of the Space to sign in to, such as https://spex.sublang.ai
-#: src/components/SpaceDirectory.tsx
-msgid "Space address"
-msgstr "Space address"
 
 #. a package's spec line on the Packages tab: its placed copy in specs/ was edited, so installs leave it as the project's own; keep specs/ as it is
 #: src/components/PackageArtifacts.tsx
@@ -6873,7 +6828,7 @@ msgid "Spex could not read what this would publish."
 msgstr "Spex could not read what this would publish."
 
 #. generic storage failure without guessing a remedy from technical text
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Spex could not use this saved file."
 msgstr "Spex could not use this saved file."
 
@@ -6970,12 +6925,10 @@ msgstr "started {age}"
 msgid "started {started}"
 msgstr "started {started}"
 
-#. a project's row, placement line or card: this computer's records and the Space's were started apart and share no history; {name} is the Space's display name; Combine… stands beside it
-#. the live note when a sync finds records started separately at a Space; {name} is its display name
-#: src/components/SpaceSurface.tsx
-#: src/lib/space.ts
-msgid "Started separately at {name}"
-msgstr "Started separately at {name}"
+#. a project's row or card: its records here and the ones on the repository's branch were started apart and share no history; Combine… stands in the card
+#: src/lib/records.ts
+msgid "Started separately"
+msgstr "Started separately"
 
 #. a run that has entered no state yet
 #. a run that has entered no state yet
@@ -7020,12 +6973,12 @@ msgid "states"
 msgstr "states"
 
 #. entry mark: this file never leaves this computer
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "Stays here"
 msgstr "Stays here"
 
 #. the Explore tab's panel of what never syncs
-#: src/components/SpaceExplorer.tsx
+#: src/components/RecordsExplorer.tsx
 msgid "Stays on this computer"
 msgstr "Stays on this computer"
 
@@ -7035,12 +6988,24 @@ msgid "step: {state}"
 msgstr "step: {state}"
 
 #. stop the running sync
-#: src/components/SpaceSync.tsx
+#: src/components/RecordsSync.tsx
 msgid "Stop"
 msgstr "Stop"
 
+#. keep a project's records on this computer only from now on; both copies stay
+#. keep a project's records on this computer only from now on; both copies stay
+#: src/components/RecordsProjects.tsx
+#: src/components/RecordsSync.tsx
+msgid "Stop syncing"
+msgstr "Stop syncing"
+
+#. confirm disconnecting the records repository
+#: src/components/RecordsConnect.tsx
+msgid "Stop syncing? Nothing is deleted here or in the repository"
+msgstr "Stop syncing? Nothing is deleted here or in the repository"
+
 #. the Stop control, while the stop is in flight
-#: src/components/SpaceSync.tsx
+#: src/components/RecordsSync.tsx
 msgid "Stopping…"
 msgstr "Stopping…"
 
@@ -7088,57 +7053,82 @@ msgid "Switch to a ready agent"
 msgstr "Switch to a ready agent"
 
 #. tab and control: send and bring back changes
-#: src/components/SpaceSurface.tsx
+#. tab and control: send and bring back changes
+#. tab and control: send and bring back changes
+#: src/components/RecordsPanel.tsx
+#: src/components/RecordsProjects.tsx
+#: src/components/RecordsSync.tsx
 msgid "Sync"
 msgstr "Sync"
 
-#: src/components/SpaceProjects.tsx
-msgid "Sync records"
-msgstr "Sync records"
+#. sync the global records and every project that has a branch
+#: src/components/RecordsConnect.tsx
+msgid "Sync all"
+msgstr "Sync all"
 
 #. one unit's kind: a sync rule file
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "Sync rule"
 msgstr "Sync rule"
 
 #. what a file is, in the records' tree: it says what syncs
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "sync rules"
 msgstr "sync rules"
 
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "Sync rules"
 msgstr "Sync rules"
 
-#: src/components/SpaceSync.tsx
+#: src/components/RecordsSync.tsx
 msgid "Sync steps"
 msgstr "Sync steps"
 
-#: src/components/SpaceProjects.tsx
-msgid "Sync to a Space"
-msgstr "Sync to a Space"
+#. a first sync's choice between a new branch and one the repository already holds
+#: src/components/RecordsProjects.tsx
+msgid "Sync with"
+msgstr "Sync with"
 
-#: src/components/SpaceProjects.tsx
-msgid "Sync to a Space…"
-msgstr "Sync to a Space…"
+#. a project's first sync: asks for its branch before it starts
+#: src/components/RecordsProjects.tsx
+msgid "Sync…"
+msgstr "Sync…"
 
-#: src/components/SpaceSurface.tsx
+#: src/components/RecordsSurface.tsx
 msgid "Synced · {sent} sent · {received} received"
 msgstr "Synced · {sent} sent · {received} received"
 
 #. a project's row: when its records last synced
-#: src/lib/space.ts
+#. a project's row: when its records last synced
+#: src/components/RecordsSync.tsx
+#: src/lib/records.ts
 msgid "Synced {age}"
 msgstr "Synced {age}"
 
-#: src/components/SpaceSync.tsx
-#: src/lib/space.ts
+#: src/components/RecordsSync.tsx
 msgid "Synced {age} · {sent} sent · {received} received"
 msgstr "Synced {age} · {sent} sent · {received} received"
 
-#: src/components/SpaceProjects.tsx
+#. the small mark on a row while a quiet sync runs
+#. the small mark on a row while a quiet sync runs
+#: src/components/RecordsProjects.tsx
+msgid "Syncing in the background"
+msgstr "Syncing in the background"
+
+#. the Sync control, while the sync it asked for starts
+#. the Sync control, while the sync it asked for starts
+#. the Sync control, while the sync it asked for starts
+#. the Sync control, while the sync it asked for starts
+#: src/components/RecordsConnect.tsx
+#: src/components/RecordsProjects.tsx
+#: src/components/RecordsSync.tsx
 msgid "Syncing…"
 msgstr "Syncing…"
+
+#. title of Sync all
+#: src/components/RecordsConnect.tsx
+msgid "Syncs the global records and every project that has a branch"
+msgstr "Syncs the global records and every project that has a branch"
 
 #. the default /decide playbook's intent, as its registry entry states it
 #: src/lib/playbook-intent.ts
@@ -7153,10 +7143,15 @@ msgstr "System"
 msgid "System follows your device"
 msgstr "System follows your device"
 
-#. a choice on records changed on both sides: take the Space's version; {name} is the Space's display name
-#: src/components/SpaceSync.tsx
-msgid "Take {name}'s"
-msgstr "Take {name}'s"
+#. a choice on records changed on both sides: take the version in the records repository
+#: src/components/RecordsSync.tsx
+msgid "Take the repository's"
+msgstr "Take the repository's"
+
+#. title of All there
+#: src/components/RecordsSync.tsx
+msgid "Take the repository's version of every record"
+msgstr "Take the repository's version of every record"
 
 #: src/components/Composer.tsx
 msgid "Take the task out of the message"
@@ -7171,7 +7166,7 @@ msgid "Tasks can start, but {first} uses {other}, which is not ready, so its ste
 msgstr "Tasks can start, but {first} uses {other}, which is not ready, so its steps fail until it is set up."
 
 #. expand the evidence behind a saved-work problem
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Technical details"
 msgstr "Technical details"
 
@@ -7180,12 +7175,12 @@ msgid "Tell the agent what the playbook does, who does what, and when it is done
 msgstr "Tell the agent what the playbook does, who does what, and when it is done"
 
 #. what a file is, in the records' tree: a copy made while writing
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "temporary copy"
 msgstr "temporary copy"
 
 #. a file family that stays on this computer
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "temporary files"
 msgstr "temporary files"
 
@@ -7306,7 +7301,7 @@ msgstr "The default model can't be read right now: retry, or choose a specific m
 msgid "The default model can't be read right now."
 msgstr "The default model can't be read right now."
 
-#: src/components/SpaceSync.tsx
+#: src/components/RecordsSync.tsx
 msgid "The diff is cut here; the file is longer."
 msgstr "The diff is cut here; the file is longer."
 
@@ -7370,6 +7365,11 @@ msgstr "The queue could not be loaded. <0>Retry</0>"
 msgid "The raw prose the example starts from"
 msgstr "The raw prose the example starts from"
 
+#. under Removed from the repository: the project's branch is gone there, and nothing was lost here
+#: src/components/RecordsSync.tsx
+msgid "The records are still on this computer"
+msgstr "The records are still on this computer"
+
 #: src/components/SpecEditor.tsx
 msgid "the reload failed"
 msgstr "the reload failed"
@@ -7399,14 +7399,9 @@ msgid "the save failed"
 msgstr "the save failed"
 
 #. a project whose saved records disappeared, without claiming its project files are gone
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "The saved work for this folder is no longer on this computer."
 msgstr "The saved work for this folder is no longer on this computer."
-
-#. the sign-in card: the core answered the start with no flow
-#: src/components/SpaceSignIn.tsx
-msgid "The sign-in did not start"
-msgstr "The sign-in did not start"
 
 #: src/App.tsx
 msgid "The Spex window and its core speak different protocol versions — restart the app (or update Spex) to fix this."
@@ -7497,6 +7492,11 @@ msgstr "These roles name a model of their own and are left as they are:"
 msgid "These roles still name a model of their own:"
 msgstr "These roles still name a model of their own:"
 
+#. under the records too large to sync
+#: src/components/RecordsSync.tsx
+msgid "They stay on this computer; everything else syncs"
+msgstr "They stay on this computer; everything else syncs"
+
 #. collapsed card: the agent's own reasoning summary
 #: src/components/PlayerPane.tsx
 msgid "Thinking"
@@ -7532,21 +7532,22 @@ msgstr "This changes the model of every Captain and player on {name} at once. To
 msgid "This command refreshes the spec law and prints a migration prompt for an AI agent to apply:"
 msgstr "This command refreshes the spec law and prints a migration prompt for an AI agent to apply:"
 
-#. the heading of the projects kept on this computer alone
-#: src/lib/space.ts
-msgid "This computer"
-msgstr "This computer"
+#. under Started separately: why this project cannot sync until the reader combines both sides
+#: src/components/RecordsSync.tsx
+msgid "This computer's records and the repository's share no history"
+msgstr "This computer's records and the repository's share no history"
 
-#: src/lib/space.ts
-msgid "this computer's sign-in to each Space"
-msgstr "this computer's sign-in to each Space"
+#. why the credentials stay on this computer
+#: src/lib/records.ts
+msgid "this computer's sign-in to package registries"
+msgstr "this computer's sign-in to package registries"
 
 #: src/components/AgentSettings.tsx
 msgid "This conversation is in use elsewhere — its settings read only."
 msgstr "This conversation is in use elsewhere — its settings read only."
 
 #. the saved-work preview is older than the current session list; this does not assert that any file was deleted
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "This conversation is no longer listed. Refresh this list and try again."
 msgstr "This conversation is no longer listed. Refresh this list and try again."
 
@@ -7567,22 +7568,22 @@ msgid "This file is too large to preview."
 msgstr "This file is too large to preview."
 
 #. the historical folder has no completed check
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "This folder could not be checked."
 msgstr "This folder could not be checked."
 
 #. the exact historical path displayed above belongs to another saved project
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "This folder is already used by another project."
 msgstr "This folder is already used by another project."
 
 #. the exact historical path displayed above was checked and is absent
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "This folder was not found."
 msgstr "This folder was not found."
 
 #. the folder choice affects only this saved conversation group, including previews not shown
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "This folder will be used for {count, plural, one {the conversation} other {all # conversations}} listed here."
 msgstr "This folder will be used for {count, plural, one {the conversation} other {all # conversations}} listed here."
 
@@ -7595,12 +7596,12 @@ msgid "This IDE can’t close the run as delivered. End run stops it without rec
 msgstr "This IDE can’t close the run as delivered. End run stops it without recording delivery."
 
 #. the exact historical path displayed above is not a Git worktree root
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "This is not the main folder of a Git project."
 msgstr "This is not the main folder of a Git project."
 
 #. the problem blocks operations depending on this data, not all work
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "This must be resolved before using the affected data."
 msgstr "This must be resolved before using the affected data."
 
@@ -7624,6 +7625,16 @@ msgstr "This project's packages"
 #: src/components/ProjectGroup.tsx
 msgid "This record is not in the project's specs tree"
 msgstr "This record is not in the project's specs tree"
+
+#. a reason to confirm before connecting: the repository was not made for Spex; {branches} names the first ones
+#: src/components/RecordsConnect.tsx
+msgid "This repository already holds other branches: {branches} and {count} more. Spex leaves them alone."
+msgstr "This repository already holds other branches: {branches} and {count} more. Spex leaves them alone."
+
+#. a reason to confirm before connecting: the repository was not made for Spex
+#: src/components/RecordsConnect.tsx
+msgid "This repository already holds other branches: {branches}. Spex leaves them alone."
+msgstr "This repository already holds other branches: {branches}. Spex leaves them alone."
 
 #: src/components/EndRun.tsx
 msgid "This run cannot resume."
@@ -7654,13 +7665,18 @@ msgstr "three in a row — tell the agent how to proceed"
 msgid "To publish, use an org you can claim at this registry."
 msgstr "To publish, use an org you can claim at this registry."
 
-#. a Sync tab's heading over the records this computer changed that no Space holds yet; {count} how many
-#: src/components/SpaceSync.tsx
+#. a Sync tab's heading over the records the repository holds that this computer lacks; {count} how many
+#: src/components/RecordsSync.tsx
+msgid "To receive ({count})"
+msgstr "To receive ({count})"
+
+#. a Sync tab's heading over the records this computer changed that the repository does not hold yet; {count} how many
+#: src/components/RecordsSync.tsx
 msgid "To send ({count})"
 msgstr "To send ({count})"
 
 #. folder tasks contain no saved conversations, so explain only the need for project files
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "To work on a project, locate its files."
 msgstr "To work on a project, locate its files."
 
@@ -7717,7 +7733,7 @@ msgid "Tool: {tool}"
 msgstr "Tool: {tool}"
 
 #. a session's part, under its node in the records' tree: its transcript, every turn as it happened
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "transcript"
 msgstr "transcript"
 
@@ -7804,23 +7820,14 @@ msgid "Undo"
 msgstr "Undo"
 
 #. one unit's kind: the file naming where the code lives
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "unit.code"
 msgstr "Code"
 
 #. one record's kind: the project's spex.yaml and spex.lock, the packages it adds
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "unit.packages"
 msgstr "Packages"
-
-#. a project's records: the Space cannot be read for them
-#: src/lib/space.ts
-msgid "Unreachable"
-msgstr "Unreachable"
-
-#: src/lib/space.ts
-msgid "Unreachable: {reason}"
-msgstr "Unreachable: {reason}"
 
 #. attention row: a turn nobody has read
 #. session row: a turn nobody has read
@@ -7848,12 +7855,12 @@ msgid "unresolved"
 msgstr "unresolved"
 
 #. no saved title or date is available
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Untitled conversation"
 msgstr "Untitled conversation"
 
 #. a session with no title of its own
-#: src/components/SpaceExplorer.tsx
+#: src/components/RecordsExplorer.tsx
 msgid "untitled session"
 msgstr "untitled session"
 
@@ -7884,7 +7891,7 @@ msgid "Update"
 msgstr "Update"
 
 #. a sync unit's change: it changed on this side
-#: src/components/SpaceSync.tsx
+#: src/components/RecordsSync.tsx
 msgid "updated"
 msgstr "updated"
 
@@ -7938,7 +7945,7 @@ msgid "Uploading…"
 msgstr "Uploading…"
 
 #. what a folder is, in the records' tree: files uploaded and not yet attached to a turn
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "uploads not yet attached"
 msgstr "uploads not yet attached"
 
@@ -7948,7 +7955,7 @@ msgid "Use"
 msgstr "Use"
 
 #. use the existing project folder the core checked for these conversations
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Use {folder}"
 msgstr "Use {folder}"
 
@@ -7970,16 +7977,28 @@ msgstr "Use browser setting from Settings"
 msgid "Use default"
 msgstr "Use default"
 
+#. confirm: connect this records repository
+#: src/components/RecordsConnect.tsx
+msgid "Use it"
+msgstr "Use it"
+
 #. a package name typed in Add… breaks the rule; keep org/name as it is
 #: src/components/EnvironmentSection.tsx
 msgid "Use org/name: lowercase words joined by hyphens"
 msgstr "Use org/name: lowercase words joined by hyphens"
 
 #. confirm the existing folder for this saved work
-#: src/components/SpaceProjects.tsx
-#: src/components/SpaceRepairs.tsx
+#. confirm the existing folder for this saved work
+#: src/components/RecordsProjects.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Use this folder"
 msgstr "Use this folder"
+
+#. the question before connecting a repository that gives a reason to ask
+#. the question before connecting a repository that gives a reason to ask
+#: src/components/RecordsConnect.tsx
+msgid "Use this repository?"
+msgstr "Use this repository?"
 
 #. the positions an agent card's adapter serves follow
 #: src/components/AgentCards.tsx
@@ -8011,7 +8030,7 @@ msgstr "Version of {name}"
 msgid "View details"
 msgstr "View details"
 
-#: src/components/SpaceSync.tsx
+#: src/components/RecordsSync.tsx
 msgid "View diff"
 msgstr "View diff"
 
@@ -8019,7 +8038,7 @@ msgstr "View diff"
 msgid "View specs"
 msgstr "View specs"
 
-#: src/components/SpaceSurface.tsx
+#: src/components/RecordsPanel.tsx
 msgid "Views of {name}"
 msgstr "Views of {name}"
 
@@ -8073,14 +8092,6 @@ msgstr "Waiting for an update…"
 msgid "Waiting for an update… · {span}"
 msgstr "Waiting for an update… · {span}"
 
-#: src/lib/space.ts
-msgid "Waiting for the Space to create the records"
-msgstr "Waiting for the Space to create the records"
-
-#: src/lib/space.ts
-msgid "Waiting for the Space to prepare the records branch"
-msgstr "Waiting for the Space to prepare the records branch"
-
 #. a status word: it waits for the Boss to act
 #. a status word: it waits for the Boss to act
 #: src/lib/labels.ts
@@ -8125,44 +8136,34 @@ msgid "What would you change in {project}?"
 msgstr "What would you change in {project}?"
 
 #. locate the original files for saved conversations without a known project name
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Where are the files used in these conversations?"
 msgstr "Where are the files used in these conversations?"
 
 #. locate the files belonging to the named project above
-#: src/components/SpaceRepairs.tsx
+#: src/components/RecordsRepairs.tsx
 msgid "Where are this project’s files?"
 msgstr "Where are this project’s files?"
 
 #. a file family that stays on this computer
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "where projects live"
 msgstr "where projects live"
 
 #. what a file is, in the records' tree: it names where a project's code is
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "where the code is"
 msgstr "where the code is"
 
-#. what a file is, in the records' tree: it names a Space these records sync with
-#: src/lib/space.ts
-msgid "where the records sync"
-msgstr "where the records sync"
-
-#. the Explore tab's annotation of the folder naming each Space these records are kept at
-#: src/components/SpaceExplorer.tsx
-msgid "where these records are kept"
-msgstr "where these records are kept"
-
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "where you last stopped reading in each session"
 msgstr "where you last stopped reading in each session"
 
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "where your project folders are on this computer, in the home file"
 msgstr "where your project folders are on this computer, in the home file"
 
-#: src/lib/space.ts
+#: src/lib/records.ts
 msgid "which process is writing right now"
 msgstr "which process is writing right now"
 
@@ -8239,11 +8240,6 @@ msgstr "Written by Spex from {name} {version} — an edit makes it yours"
 msgid "Written, but these roles still name an official model:"
 msgstr "Written, but these roles still name an official model:"
 
-#. the choices note; {name} is that placement's Space's display name, or the path placement's remote
-#: src/components/SpaceSync.tsx
-msgid "Your changes are saved; nothing is sent to {name} yet"
-msgstr "Your changes are saved; nothing is sent to {name} yet"
-
 #: src/components/EndRun.tsx
 msgid "Your commits, branch and conversation stay. Ending the run won't close pull requests or cancel auto-merge."
 msgstr "Your commits, branch and conversation stay. Ending the run won't close pull requests or cancel auto-merge."
@@ -8257,10 +8253,11 @@ msgstr "Your config file has errors — playbooks are unavailable."
 msgid "Your orgs could not be read"
 msgstr "Your orgs could not be read"
 
+#. what connecting a records repository does
+#: src/components/RecordsConnect.tsx
+msgid "Your other computers can then read these conversations."
+msgstr "Your other computers can then read these conversations."
+
 #: src/components/CaptainHome.tsx
 msgid "your project"
 msgstr "your project"
-
-#: src/lib/space.ts
-msgid "Your sessions"
-msgstr "Your sessions"

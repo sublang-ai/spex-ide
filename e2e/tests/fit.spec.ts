@@ -9,7 +9,7 @@
 // content, no two siblings in a row overlap, every child stays inside
 // its parent, and every control keeps its accessible name; a window
 // made short and tall again re-fits without a reload. Simulated
-// documents cannot measure layout, so this journey and the Space fit
+// documents cannot measure layout, so this journey and the Records fit
 // journey (space-43) are the home of that evidence; the measurement
 // itself lives in ../src/fit.
 
@@ -1676,6 +1676,8 @@ test("run-view-106: the field keeps one row without viewport height and refits o
 }) => {
   await page.setViewportSize({ width: 1024, height: 1 });
   await open(page, app);
+  // The project's own composer, which replaces the loading page's.
+  await expect(page.getByLabel("Describe a project task")).toBeVisible();
   const field = page.getByTestId("start-composer");
   const line = await field.evaluate((el) =>
     parseFloat(getComputedStyle(el).lineHeight),

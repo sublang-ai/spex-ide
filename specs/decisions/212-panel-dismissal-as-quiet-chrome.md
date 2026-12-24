@@ -26,7 +26,7 @@ The refinement needs evaluation with the owning row and neighboring content visi
   Browser setup has a named, fixed header; only its body scrolls.
 - A dismissed-only review places its cross inside the Dismissed card, outside that disclosure's summary control.
 - Visual review covers the complete containing surface at a wide viewport and the 320-pixel floor in English and Chinese, in light and dark themes.
-  Space evidence includes the owning project row and its neighboring rows so header alignment and expansion width can be assessed in context.
+  Records evidence includes the owning project row and its neighboring rows so header alignment and expansion width can be assessed in context.
 
 ## Consequences
 

@@ -5,9 +5,9 @@
 
 ## Status
 
-Accepted (2026-09-14) on the owner's report of a private repository reported as absent.
+Accepted (2026-09-14) on the owner's report of a private repository reported as absent; revised (2026-12-24).
 Amends [DR-057](057-space-surface.md).
-Amended by [DR-103](103-the-home-and-its-groups.md), [DR-120](120-the-instance-is-the-space.md), [DR-129](129-content-size-is-not-permission.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md).
+Amended by [DR-103](103-the-home-and-its-groups.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-275](275-records-in-the-readers-git-repository.md).
 
 ## Context
 
@@ -15,13 +15,14 @@ A host that answers "not found" has not said the repository is absent.
 GitHub returns that answer both for a repository that does not exist and for a private one the presented identity cannot see, so that no one can test private names by asking.
 A filesystem remote is as ambiguous: an unreadable directory, an unreadable repository, a missing path and a directory that is no repository answer alike.
 
-The app nevertheless reports "No repository at <URL>", tells the reader to check the URL or create the repository, and marks the stop unretryable [[space-15](../packages/space.md#space-15)].
+The app nevertheless reported "No repository at <URL>", told the reader to check the URL or create the repository, and marked the stop unretryable.
 Every part of that is an invention: it converts silence about a cause into a claim about the world, recommends the remedy for the less likely cause, and withdraws the control for the more likely one.
-The stop is also inconsistent, withdrawing Retry while Sync and Check remain able to run the same transport again.
 
 Reporting less than the host said is one failure; reporting more than the app may is another.
-The message interpolates the remote as given, though the header has redacted an embedded user since [DR-057](057-space-surface.md), and the guard that refuses a credential in a URL recognizes only the form carrying a colon.
-So a URL bearing a bare token is accepted, written to the repository's configuration, and printed into the interface and its live region — the outcome [DR-057](057-space-surface.md) forbade.
+A URL bearing a bare token was accepted, written to the repository's configuration, and printed into the interface and its live region.
+
+A host's content-size limit is a server decision before the branch is updated, unrelated to the reader's access.
+A generic pre-receive decline says neither, and quoting the host's trailer can hide the only useful cause.
 
 What the app can say without probing is read from the URL it already holds, such as that a local remote answers by its folder's permissions.
 
@@ -30,13 +31,17 @@ It reports whether an account is signed in, which stays true when the signed-in 
 
 ## Decision
 
-- Amends [DR-057](057-space-surface.md) §"A sync run by the core": the app still stores no credential for a remote outside a Space and prompts for none, and a failure still says what the answer meant.
+- Amends [DR-057](057-space-surface.md) §"A sync run by the core": the app stores no credential for a remote and prompts for none, and a failure says what the answer meant.
 - A transport failure states what the answer supports and no more; where an answer cannot distinguish absence from denied access, the report names both and claims neither.
 - A stop whose remedy lies outside the app is retryable, because no event tells the app that a key, an account or a permission changed.
-- A Space's refusal is reported in the Space's own sanitized words with the next action its cause supports, reading no role name or cached list for guidance ([DR-103](103-the-home-and-its-groups.md)); an explicit content-size rejection keeps its own cause ([DR-129](129-content-size-is-not-permission.md)).
+- Where the way forward is a terminal command, the report shows it beside the cause, for the reader to copy.
+- An explicit content-size rejection is a cause of its own: it claims no lost permission, and it says that the selected records were not sent, naming only the size cause and the limit the host stated where every such statement agrees.
+  It is recognized only from an entire rejection sentence, never from a file name, an address, a commit subject or a bare hook decline, and a limit is never presented as an available quota.
+  Retry repeats the same send and never discards history or changes the host's limit.
 - A remote that is a local path names the folder's permissions rather than an account.
 - The app consults no second tool to explain a transport failure: the transport it already ran is the only thing that answered the question asked.
-- A report never prints a URL under a Space's Git origin, a records remote reading as its repository path in that Space ([DR-120](120-the-instance-is-the-space.md)); any other remote URL is printed only with its embedded user removed, and a URL embedding a credential in any form is refused.
+- A report prints a remote URL only with its embedded user removed, and a URL embedding a credential in any form is refused.
+- A package registry's refusal is shown in its own words under its display name, with the next action its cause supports.
 - A host-shaped answer that reaches no rule is classified as the host's error, not shown as the tool's own words.
 
 ### Considered and declined

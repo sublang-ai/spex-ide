@@ -9,7 +9,6 @@
 // boundary (CORE-8/14).
 
 import { prepareWindowsStorageDirectory } from "@sublang/spex/files";
-import { canonicalOrigin } from "@sublang/spex/instance";
 import { AppletServer, isAppletPath } from "./applets.js";
 import { ApprovalBroker } from "./approvals.js";
 import {
@@ -71,7 +70,6 @@ import {
   type Channel,
   type Command,
   type ConfigState,
-  type ForgeState,
   type MediaUploadOwner,
   type ReadinessEntry,
   type ServerMessage,
@@ -135,7 +133,7 @@ import {
   readManifest,
   writeExcludeBlock,
 } from "@sublang/spex/environment";
-import { splitKey } from "./home.js";
+import { projectNameOf } from "./home.js";
 import type { AssignedRuntime, CommandResults, IntentInfo, InvalidPlaybookEntry, PlaybookAvailability, ProjectInfo, PublishPreview, RoleBindingSummary } from "./protocol.js";
 import {
   parseSpecTree,
@@ -153,11 +151,9 @@ import { isUltracodeSupported } from "./config.js";
 import { readAgentOptions, type AgentModelDiscovery } from "./agent-options.js";
 import { DEFAULT_ADAPTER_IMPORTS, withRunSettings } from "./agent-runtime.js";
 import { RegistryManager } from "./registry.js";
-import { SpaceManager, type SpaceHost, type SpaceStepEvent } from "./space.js";
-import { CredentialChanged, GitHostClient, fileCredentialStore } from "@sublang/spex/git-host";
-import { relayHostError } from "./space-catalog.js";
-import { currentRuntime, withGitCredential } from "./git-credential.js";
-import { displayRemote, validateRemoteUrl } from "./space-git.js";
+import { RecordsManager, type RecordsHost, type RecordsStepEvent } from "./records.js";
+import { CredentialChanged } from "@sublang/spex/git-host";
+import { displayRemote, validateRemoteUrl } from "./records-git.js";
 import { defaultAgentModels, isFastModeSupported, isSubagentModelSupported } from "@sublang/cligent";
 import type { PlayerAdapterImports } from "@sublang/cligent/tmux-play";
 
@@ -240,17 +236,21 @@ export interface CoreServiceOptions {
    * sit elsewhere — the core reads its own process locale.
    */
   systemLanguages?: readonly string[];
-  /** Test seam (space-32): the Space transport limit; 120 s by default. */
-  spaceTransportTimeoutMs?: number;
-  /** Test seam (git-host-21): the longest the Git host's rate limit
-   * holds its calls; 120 s by default. */
-  hostHoldMaxMs?: number;
-  /** Test seam: awaited before each Space step runs, and inside Save
-   * between its validation and its commit (`at: "commit"`), so a suite can
-   * act between them deterministically; a placement's step names that
-   * placement, and the catch-up's push is marked `at: "catch-up"`
+  /** Test seam (space-32): the records transport limit; 120 s by
+   * default. */
+  recordsTransportTimeoutMs?: number;
+  /** Test seam: how long after a turn's end the quiet sync runs, 30 s by
+   * default; null for no quiet sync at all. */
+  recordsQuietMs?: number | null;
+  /** Test seam: the HTTPS address strangers would read a records
+   * repository at, null for none. */
+  recordsPublicAddress?: (url: string) => string | null;
+  /** Test seam: awaited before each step of a sync or an opening runs,
+   * and inside Save between its validation and its commit (`at:
+   * "commit"`) or an opening between its validation and its clone's place
+   * (`at: "publish"`), so a suite can act between them deterministically
    * (space-12). */
-  spaceBeforeStep?: (event: SpaceStepEvent) => void | Promise<void>;
+  recordsBeforeStep?: (event: RecordsStepEvent) => void | Promise<void>;
   /** Test seam: awaited as a session's own lifecycle publishes its state
    * — at a turn's acceptance and at the checkpoint that marks the turn
    * begun, before the runtime has begun it — so a suite can hold a turn
@@ -259,14 +259,9 @@ export interface CoreServiceOptions {
   /** The personal records folder name for a new home; this device's user
    * name by default (storage-2). */
   own?: string;
-  /** The Git host's sign-in flow this deployment runs: `browser` on the
-   * desktop (git-host-2), `device` on the server shell (git-host-3), the
-   * default. */
+  /** The registry sign-in flow this deployment runs: `browser` on the
+   * desktop, `device` on the server shell, the default. */
   signIn?: "browser" | "device";
-  /** The runtime the Git credential helper runs on (git-host-9): the
-   * shell's own executable, Electron's run as Node; this process's by
-   * default. */
-  hostRuntime?: { execPath: string; electron: boolean };
   /** Your agents' home folders' root, where the global environment’s skills are
    * exported (environments-8); null writes none. By default the given
    * `home`, or this user's home for the default Spex home at `~/.spex`;
@@ -491,11 +486,8 @@ class RecordsChangedError extends Error {
 
 export class CoreService {
   private readonly options: CoreServiceOptions;
-  /** The global config, which follows its clone when the personal records folder is renamed
-   * at sign-in (space-59); an explicit path stays. */
-  private configPath: string;
-  /** The runtime the Git credential helper runs on (git-host-9). */
-  private readonly hostRuntime: { execPath: string; electron: boolean };
+  /** The global config. */
+  private readonly configPath: string;
   /** Claude Code's user-settings variables, in the environment every run
    * inherits (core-service-155). */
   private readonly adapterImports: PlayerAdapterImports;
@@ -569,8 +561,8 @@ export class CoreService {
   private readonly handoffs = new Map<string, string>();
   /** Manual and automatic sends share one admission per conversation. */
   private readonly submitting = new Map<string, Promise<void>>();
-  /** Space sync runs one machine per spex repository. */
-  private readonly space: SpaceManager;
+  /** The records repository, and one sync machine per spex repository. */
+  private readonly records: RecordsManager;
   private readonly registry: RegistryManager;
   /** Every spex repository's environment (DR-104). */
   private readonly environments: EnvironmentManager;
@@ -641,7 +633,6 @@ export class CoreService {
     this.forge =
       options.forgeAdapter ?? new GitHubForgeAdapter(this.runCommand);
     this.configState = { status: "missing", path: this.configPath };
-    this.hostRuntime = options.hostRuntime ?? currentRuntime();
     this.sessions = new SessionManager({
       approvalHandler: (sessionId) => this.approvals.handler({kind: "session", id: sessionId}, () => {
         const session = this.store.describeSession(sessionId);
@@ -701,6 +692,7 @@ export class CoreService {
         this.queueLedgerChange([handoff.projectId]);
       });
     };
+    this.sessions.onTurnReleased = (projectId) => this.records.turnEnded(projectId);
     this.registry = new RegistryManager({ home: this.store.dir, label: `Spex on ${this.runtimeLabel}`, flow: options.signIn ?? "device", ...(options.registryFetch ? { fetch: options.registryFetch } : {}), broadcast: (state) => this.broadcast({ type: "registry.state", state }) });
     this.environments = new EnvironmentManager({
       store: this.store,
@@ -710,9 +702,8 @@ export class CoreService {
       ...(options.registryFetch ? { fetch: options.registryFetch } : {}),
       ...(options.replacementWaitMs !== undefined ? { replacementWaitMs: options.replacementWaitMs } : {}),
       ...(options.registryRepeatMs !== undefined ? { repeatMs: options.registryRepeatMs } : {}),
-      placedAt: (key) => this.space.instanceOriginOf(key),
       // Only the registry pair used by this request can be signed out
-      // on its refusal, even at a shared Space origin (git-host-4, DR-168).
+      // on its refusal (git-host-4, DR-168).
       tokenFor: async (origin) => {
         try {
           const client = this.registry.client(origin);
@@ -724,24 +715,9 @@ export class CoreService {
               if (!(await client.signOutRefused(pair))) throw new CredentialChanged();
             },
           };
-        } catch (error) { throw new Error(relayHostError(error, this.registry.name(origin)), { cause: error }); }
+        } catch (error) { throw new Error(this.registry.refusal(origin, error), { cause: error }); }
       },
-      // The instance a publish goes to, named by its display name as last
-      // read, else its host name (environments-10, playbook-library-93).
-      instanceName: (origin) => this.registry.name(origin),
-      // A Git source at a signed-in instance's Git origin takes the
-      // credential that instance brokers, through the app's helper, and
-      // reads as an instance's name, the environment's own instance
-      // preferred (environments-13, environments-29, git-host-9, DR-127).
-      gitCredential: (repo, preferred) => this.space.sourceCredential(repo, preferred),
-      gitLabel: (repo, preferred) => this.space.packageSourceAsShown(repo, preferred),
-      gitFailure: (repo, run, preferred) => this.space.packageSourceFailure(repo, run, preferred),
-      credentialArgs: async (credential) => {
-        const handle = await withGitCredential(credential, this.hostRuntime);
-        const env: Record<string, string> = {};
-        for (const [name, value] of Object.entries(handle.env)) if (value !== undefined) env[name] = value;
-        return { env, configArgs: handle.configArgs, dispose: handle.dispose };
-      },
+      registryName: (origin) => this.registry.name(origin),
       broadcast: (repository, state) => this.broadcast({ type: "environment.state", repository, state }),
       changed: (repository) => this.environmentChanged(repository),
     });
@@ -758,13 +734,7 @@ export class CoreService {
     // A working folder unpaired from its project keeps nothing the
     // exports wrote there (environments-8).
     this.store.onProjectRemoving = (key, folder) => this.environments.removeExportsFor(key, folder);
-    const spaceHost: SpaceHost = {
-      // A clone a join paired is written an environment naming its
-      // instance and requesting nothing where its folder holds none, then
-      // installs and exports; one a pick placed at an instance names it
-      // (storage-6, environments-11, environments-31).
-      environmentPaired: (key: string) => { void this.environments.paired(key).catch(() => {}); },
-      environmentPlaced: (key: string, origin: string) => { void this.environments.placed(key, origin).catch(() => {}); },
+    const recordsHost: RecordsHost = {
       home: this.store.dir,
       env: this.env,
       store: this.store,
@@ -775,7 +745,7 @@ export class CoreService {
         this.store.listProjects().map((project) => ({ id: project.id, name: project.name, path: project.path })),
         this.runCommand,
       ),
-      broadcast: (state) => this.broadcast({ type: "space.state", state }),
+      broadcast: (state) => this.broadcast({ type: "records.state", state }),
       reloadConfig: () => this.reloadConfig(),
       rescanSessions: async (repository) => {
         await this.media.reset();
@@ -783,7 +753,7 @@ export class CoreService {
         // Its authoring sessions are read from their files again by the
         // clients showing them (core-service-118).
         this.authors.applied(repository);
-        // A sync applied what the host holds, its lock among it: the
+        // A sync applied what the records repository holds, its lock among it: the
         // environment installs from it and exports (environments-8,
         // environments-17), its state broadcast.
         void this.environments.applied(repository).catch(() => {});
@@ -792,16 +762,16 @@ export class CoreService {
       // An apply replaces no authoring session's files under a turn this
       // core runs for it (space-19).
       assertAuthoringWritable: (key, id) => this.authors.assertTurnWritable(id, key),
-      ...(options.spaceTransportTimeoutMs !== undefined ? { transportTimeoutMs: options.spaceTransportTimeoutMs } : {}),
-      ...(options.spaceBeforeStep ? { beforeStep: options.spaceBeforeStep } : {}),
-      clientFor: (origin: string) => this.hostClientFor(origin),
-      signInFlow: options.signIn ?? "device",
-      hostRuntime: this.hostRuntime,
+      isWorkTreeRoot: (folder) => isWorkTreeRoot(folder, this.runCommand),
+      turnRunning: (repository) => this.sessions.projectHeld(repository) || this.authors.turnRunning(repository),
       repositoriesChanged: () => this.afterRepositoriesChanged(),
-      repositoriesMoved: (moves) => this.repositoriesMoved(moves),
-      releaseClones: (keys) => this.letGoOfClones(keys),
+      environmentPaired: (repository) => { void this.environments.paired(repository).catch(() => {}); },
+      ...(options.recordsQuietMs !== undefined ? { quietMs: options.recordsQuietMs } : {}),
+      ...(options.recordsPublicAddress ? { publicAddress: options.recordsPublicAddress } : {}),
+      ...(options.recordsTransportTimeoutMs !== undefined ? { transportTimeoutMs: options.recordsTransportTimeoutMs } : {}),
+      ...(options.recordsBeforeStep ? { beforeStep: options.recordsBeforeStep } : {}),
     };
-    this.space = new SpaceManager(spaceHost);
+    this.records = new RecordsManager(recordsHost);
     // Authoring sessions live in the spex repository of their project
     // (storage-23); their spec packages in its working folder
     // (environments-10). The global environment's sessions live with
@@ -852,6 +822,7 @@ export class CoreService {
     this.authors.events.onSource = (message) => this.broadcast(message);
     this.authors.events.onProgress = (draftId, instance, line) => this.broadcast({ type: "compile.progress", playbookId: draftId, instance, line });
     this.authors.events.onHistory = (draftId, instance) => this.broadcast({ type: "draft.history-replaced", draftId, instance });
+    this.authors.events.onTurnEnded = (repository) => this.records.turnEnded(repository);
     this.authors.events.onRemoved = (draftId, projectId, instance) => this.broadcast({ type: "draft.removed", draftId, projectId, ...(instance ? { instance } : {}) });
     this.media = new ApplicationMedia({
       home: this.store.dir,
@@ -937,23 +908,6 @@ export class CoreService {
   private requireOwnIntent(intent: IntentInfo): void {
     const runsOn = intent.runtime ? runsElsewhere(intent.runtime, this.store.home.device) : undefined;
     if (runsOn !== undefined) throw runsElsewhereRefusal("conflict", runsOn);
-  }
-
-  /** A client of the instance at an origin (git-host-1..11, DR-127),
-   * which the space keeps one of per instance: its app token under that
-   * origin in `local/credentials.yaml`, this device and app as its label,
-   * a refusal that signs the device out of that instance alone, its
-   * entry marked so (git-host-4), and a rate limit holding that
-   * instance’s calls (git-host-21). */
-  private hostClientFor(origin: string): GitHostClient {
-    return new GitHostClient({
-      url: origin,
-      label: `Spex on ${this.runtimeLabel}`,
-      credentials: fileCredentialStore(this.store.dir, origin),
-      onSignedOut: () => this.space.signedOutByHost(origin),
-      onHold: () => this.space.holdBegan(origin),
-      ...(this.options.hostHoldMaxMs !== undefined ? { holdMaxMs: this.options.hostHoldMaxMs } : {}),
-    });
   }
 
   /** Playbook ids a new authoring session of a project may not take:
@@ -1107,10 +1061,6 @@ export class CoreService {
     return resolveLanguage(this.store.interfaceLanguage(), this.preferredLanguages());
   }
 
-  private requireSpace(): SpaceManager {
-    return this.space;
-  }
-
   /**
    * Every session of a clone a removal deletes, held under Playbook's
    * management lease (projects-10): a lease another writer holds — a
@@ -1124,8 +1074,8 @@ export class CoreService {
     const repository = this.store.repository(key);
     const changed = (): CoreError => new CoreError("conflict", i18n._({
       id: "The records of {name} changed meanwhile — Retry",
-      values: { name: splitKey(key).name.replace(/-spex$/i, "") || splitKey(key).name },
-      comment: "Refusal: the project's records changed between Spex's read and its write — moved, or their remote set from a terminal; {name} is the project",
+      values: { name: projectNameOf(key) },
+      comment: "Refusal: the project's records changed between Spex's read and its write; {name} is the project",
     }));
     if (!repository || key === this.store.home.own()) return { leases: [], check: () => undefined, changed };
     const identity = (): string | undefined => {
@@ -1297,9 +1247,9 @@ export class CoreService {
       ...(options.home !== undefined ? { home: options.home } : {}),
       ...(options.dataDir ? { libraryDir: options.libraryDir ?? join(options.dataDir, "playbooks") } : {}),
       ...(relocateConfig ? { relocateConfig } : {}),
-      prepareRepository: (dir, _key, space, global) => {
-        if (global) prepareGlobalEnvironment(dir, space);
-        else prepareProjectEnvironment(dir, space);
+      prepareRepository: (dir, _key, global) => {
+        if (global) prepareGlobalEnvironment(dir);
+        else prepareProjectEnvironment(dir, null);
       },
     });
     let service: CoreService;
@@ -1326,7 +1276,7 @@ export class CoreService {
     if (service.options.dataDir) migrateManagedLibraryConfig(service.configPath, service.libraryDir(), service.options.dataDir);
     // An apply a crash interrupted is repaired from its marker before the
     // clone reopens (space-31); a failure stands as a blocking issue.
-    await service.space.repairAtStartup();
+    await service.records.repairAtStartup();
     // The global environment is made, the store collected and a request
     // for `sublang/playbooks` replaced before any client is admitted; the
     // config then composes from the environments as they stand installed
@@ -1352,6 +1302,8 @@ export class CoreService {
     // Installing waits for a registry, which no start does
     // (environments-60): each environment reports as it settles.
     service.environments.startup();
+    // Nor does the first quiet sync hold anything up (DR-275).
+    service.records.syncQuietly();
     return service;
     } catch (error) {
       await service.stop();
@@ -1427,10 +1379,10 @@ export class CoreService {
 
   /** Let go of what this core holds open within the clones at `keys` —
    * its watches of their sessions and config, and the attachments it
-   * reads there — for a step that moves or removes them, across its
-   * every try, until the function returned takes them up again wherever
-   * the clones then lie: on Windows each one holds its clone where it
-   * lies (projects-10, space-59, space-60, media-22). */
+   * reads there — for a step that removes them, across its every try,
+   * until the function returned takes up again what still stands: on
+   * Windows each one holds its clone where it lies (projects-10,
+   * media-20). */
   private letGoOfClones(keys: readonly string[]): () => void {
     const watches = this.watches.release(keys);
     const media = this.media.releaseRepositories(keys);
@@ -1563,8 +1515,8 @@ export class CoreService {
       if (this.reloadTimer) clearTimeout(this.reloadTimer);
       this.sessionScans.stop();
       this.replayTails.stop();
-      // A Space transport in flight is stopped; a local step finishes.
-      await bound.within(this.space.stop());
+      // A records transport in flight is stopped; a local step finishes.
+      await bound.within(this.records.stop());
       // A request a registry holds is ended; an environment's local step
       // finishes, and nothing new starts.
       await bound.within(this.environments.stop());
@@ -2142,17 +2094,10 @@ export class CoreService {
     return this.authToken;
   }
 
-  /** The origins of every Space the home lists and of the one a
-   * running Space sign-in names. Registry sign-ins create no Space. */
-  instanceOrigins(): string[] {
-    return this.space.instanceOrigins();
-  }
-
-  /** The shell's sign-in origins, read at each open request: listed
-   * Spaces and running Space or registry flows (app-shell-37). Each
-   * flow contributes only while it runs, without changing Space state. */
+  /** The shell's sign-in origins, read at each open request: the
+   * registries a sign-in runs at (app-shell-37). */
   externalSignInOrigins(): string[] {
-    return [...new Set([...this.instanceOrigins(), ...this.registry.signInOrigins()])];
+    return this.registry.signInOrigins();
   }
 
   private async listen(port: number): Promise<void> {
@@ -2287,13 +2232,8 @@ export class CoreService {
       return;
     }
     const command = parsed.command;
-    // Only reported sign-in needs a second message; fence it behind its
-    // start reply even when a controlled provider settles immediately.
-    let releaseReply: (() => void) | undefined;
-    const replySent = command.type === "space.signin.start" && command.reportCompletion
-      ? new Promise<void>((resolve) => { releaseReply = resolve; }) : undefined;
     try {
-      const result = await this.execute(client, command, replySent);
+      const result = await this.execute(client, command);
       this.send(client.socket, {
         type: "reply",
         id: command.id,
@@ -2312,8 +2252,6 @@ export class CoreService {
           ...(failure.details ? { details: failure.details } : {}),
         },
       });
-    } finally {
-      releaseReply?.();
     }
   }
 
@@ -2339,7 +2277,6 @@ export class CoreService {
   private async execute(
     client: ClientState,
     command: Command,
-    replySent?: Promise<void>,
   ): Promise<unknown> {
     if (this.stopping && ["session.create", "turn.submit", "session.restore", "session.control"].includes(command.type)) {
       throw new CoreError("busy", i18n._({id: "The core is stopping.", comment: "Refusal during core shutdown"}));
@@ -2479,9 +2416,10 @@ export class CoreService {
           const checked = validateRemoteUrl(remote);
           if (!checked.ok) throw new CoreError("invalid_request", checked.reason);
         }
-        // The folder pairs with a local spex repository under the personal records folder
-        // until its first Space placement (storage-6).
+        // The folder pairs with a spex repository of its own under the
+        // personal records folder (storage-6).
         const pairedAlready = this.store.home.keyForFolder(resolve(path)) !== undefined;
+        if (!pairedAlready) this.records.refuseCodeFolder(path, basename(path));
         const registered = this.store.registerProject(path, basename(path), Date.now());
         // A folder newly paired: its environment — the one it holds, or
         // the one the store just wrote at its root — installs and exports
@@ -2490,7 +2428,7 @@ export class CoreService {
         if (!pairedAlready) void this.environments.paired(registered.id).catch(() => {});
         this.afterRepositoriesChanged();
         await this.syncForeignSessions();
-        this.announceSpace();
+        this.announceRecords();
         return registered;
       }
       case "project.rebind": {
@@ -2508,6 +2446,7 @@ export class CoreService {
             comment: "Refusal: a turn is running in the project being rebound",
           }));
         }
+        this.records.refuseCodeFolder(path, projectNameOf(command.projectId));
         const project = this.store.rebindProject({ id: command.projectId, path,
           ...(command.aliases ? { aliases: command.aliases } : {}) });
         // The folder now paired is exported into, its state broadcast
@@ -2520,11 +2459,11 @@ export class CoreService {
           this.broadcast({type: "session.state", session});
           this.events.onSessionState?.(session);
         }
-        this.announceSpace();
+        this.announceRecords();
         return project;
       }
       case "storage.diagnostics":
-        return this.space.markDiagnostics(foldDiagnostics([...this.store.storageDiagnostics(), ...this.store.sessionDiagnostics(), ...this.authors.diagnostics()]));
+        return this.records.markDiagnostics(foldDiagnostics([...this.store.storageDiagnostics(), ...this.store.sessionDiagnostics(), ...this.authors.diagnostics()]));
       case "project.create": {
         const path = expandPath(command.path, this.home);
         const registered = this.store.getProjectByPath(path);
@@ -2582,7 +2521,7 @@ export class CoreService {
         const created = this.store.registerProject(path, basename(path), Date.now());
         void this.environments.paired(created.id).catch(() => {});
         this.afterRepositoriesChanged();
-        this.announceSpace();
+        this.announceRecords();
         return created;
       }
       case "project.status": {
@@ -2591,12 +2530,10 @@ export class CoreService {
           throw noProject(command.projectId);
         }
         const { originUrl, ...status } = await repoStatus(project.path, this.runCommand);
-        // Only a remote outside the default instance's and every listed
-        // instance's reported Git origin is named, with no user in it
-        // (projects-36).
+        // The code's remote is named with no user in it (projects-36).
         return {
           ...status,
-          ...(originUrl && this.space.codeRemoteKind(originUrl, this.space.instanceOriginOf(project.id)) === "external" ? { originUrl: displayRemote(originUrl) } : {}),
+          ...(originUrl ? { originUrl: displayRemote(originUrl) } : {}),
         };
       }
       case "forge.items": {
@@ -2604,21 +2541,7 @@ export class CoreService {
         if (!project) {
           throw noProject(command.projectId);
         }
-        // The real origin stays internal for binding. A response's
-        // guidance follows the origins known now, even from an older
-        // cache, read against the project's instance first — its spex
-        // repository's, the default instance where it has none; local
-        // status never asks any instance (projects-7, -11).
         const status = await repoStatus(project.path, this.runCommand);
-        const shown = (state: ForgeState): ForgeState => {
-          if (!status.originUrl || state.repo) return state;
-          const origin = this.space.instanceOriginOf(project.id);
-          const kind = this.space.codeRemoteKind(status.originUrl, origin);
-          if (kind === "external") return state;
-          return { ...state, guidance: kind === "instance"
-            ? i18n._({ id: "Issues and PRs come from GitHub · Code: {space}", values: { space: this.space.instanceNameOrDefault(origin) }, comment: "Forge setup guidance for code at the project's own Space, whose underlying Git system is never named; {space} is that Space's display name; the · separates two key phrases" })
-            : i18n._({ id: "Issues and PRs come from GitHub", comment: "Forge setup guidance before every Space has reported where it keeps code, or for code at another Space; the actual remote and hostname stay internal" }) };
-        };
         // The cache is persisted in the app store (dashboard-14), so a
         // restart serves the last lists rather than a blank.
         const cached = this.store.getForgeCache(project.id);
@@ -2629,11 +2552,11 @@ export class CoreService {
         ) {
           // The lists travel with their fetch moment, so a client reading
           // the cache shows the data's age, not its own read's.
-          return { ...shown(cached.state), at: cached.at };
+          return { ...cached.state, at: cached.at };
         }
         const at = Date.now();
         const state = {
-          ...shown(await this.forge.state(project.path, status.originUrl)),
+          ...(await this.forge.state(project.path, status.originUrl)),
           at,
         };
         this.store.setForgeCache(project.id, { at, state });
@@ -2649,7 +2572,7 @@ export class CoreService {
           if (key === this.store.home.own() && !this.store.home.folderOf(key)) throw noProject(key);
         };
         assertProject();
-        // What no placement's `spex` holds asks a second confirmation
+        // What the records repository does not hold asks a second confirmation
         // naming the count (projects-9): read before the leasing, and
         // again at each try of the removal, as work a try's wait admitted
         // counts (projects-10).
@@ -2658,14 +2581,14 @@ export class CoreService {
           if (command.confirm === true) return;
           // A count whose inputs changed while it read them is taken
           // again before it is shown or relied on.
-          let pending = await this.space.pendingUnits(key);
-          for (let recounts = 0; !pending.stands() && recounts < IN_USE_RETRIES; recounts += 1) pending = await this.space.pendingUnits(key);
+          let pending = await this.records.pendingUnits(key);
+          for (let recounts = 0; !pending.stands() && recounts < IN_USE_RETRIES; recounts += 1) pending = await this.records.pendingUnits(key);
           const { units, stands } = pending;
           counted = stands;
           if (units > 0) {
             throw new CoreError("conflict", i18n._({
-              id: "{count, plural, one {# record never reached a Space.} other {# records never reached a Space.}}",
-              comment: "Refusal asking a second confirmation of removing a project, which the Overview reads before its own \"Remove anyway?\": removing it deletes its records from this computer, and that many were never sent to any Space",
+              id: "{count, plural, one {# record is only on this computer.} other {# records are only on this computer.}}",
+              comment: "Refusal asking a second confirmation of removing a project, which the Overview reads before its own \"Remove anyway?\": removing it deletes its records from this computer, and that many were never sent to the records repository",
               values: { count: units },
             }), { units });
           }
@@ -2716,9 +2639,11 @@ export class CoreService {
           await Promise.allSettled(leases.map((lease) => lease.release()));
         }
         for (const sessionId of removed) this.broadcast({ type: "session.removed", sessionId, projectId: key });
+        // One another clone holds too is that project's from here on.
+        await this.syncForeignSessions();
         this.afterRepositoriesChanged();
         this.queueLedgerChange([key]);
-        this.announceSpace();
+        this.announceRecords();
         return null;
       }
       case "session.list":
@@ -3219,18 +3144,12 @@ export class CoreService {
         // An intent holds no place of its own: the queue is its project's
         // queued intents oldest first (core-service-42, core-service-107).
         const id = randomUUID();
-        // The account signed in at the instance of the project's spex
-        // repository, none where it has none (core-service-42).
-        const at = this.space.instanceOriginOf(project.id);
-        const account = at === null ? null : this.store.home.account(at);
-        const author = account ? { login: account.login, displayName: account.login } : undefined;
         const intent = {
           id,
           projectId: project.id,
           text: command.text,
           ...(command.attachments?.length ? {attachments: command.attachments} : {}),
           ...(command.source ? { source: command.source } : {}),
-          ...(author ? { author } : {}),
           createdAt: Date.now(),
         };
         // Its attachments move from the staging owner into the intent's
@@ -3431,7 +3350,7 @@ export class CoreService {
         // re-derives; a forge cache entry that carries guidance rather
         // than lists is dropped, so the page's re-read composes the
         // guidance afresh (dashboard-14 keeps every entry with lists);
-        // the Space, the storage diagnostics and every reply are
+        // the records state, the storage diagnostics and every reply are
         // composed at the moment they are read.
         if (this.spoken !== before) {
           this.store.dropForgeGuidance();
@@ -3449,76 +3368,39 @@ export class CoreService {
         return this.registry.signOut(command.origin);
       case "registry.orgs":
         return { orgs: await this.environments.registryOrgs(command.repository) };
-      case "registry.directory":
-        return this.registry.directory(command.origin);
       case "environment.registry.set":
         return this.environments.setRegistry(command.repository, command.origin);
-      case "space.get":
-        return this.requireSpace().get();
-      // The Git host (git-host-2..10, space-3..6, space-63, space-64, space-65, space-97): sign-in
-      // and its setup, the Space read, and personal repository selection and joins.
-      case "space.refresh":
-        return this.requireSpace().refresh();
-      case "space.signin.start":
-        return this.requireSpace().signInStart(command.url, command.reportCompletion ? {
-          owner: client,
-          id: command.id,
-          complete: (outcome) => {
-            void (replySent ?? Promise.resolve()).then(() => {
-              const identity = { type: "space.signin.completed" as const, id: command.id, instance: canonicalOrigin(command.url) };
-              if ("account" in outcome) this.send(client.socket, { ...identity, ok: true, account: outcome.account });
-              else {
-                const failure = coreErrorOf(outcome.error);
-                this.send(client.socket, { ...identity, ok: false, error: { code: failure.code, message: failure.message,
-                  ...(failure.details ? { details: failure.details } : {}) } });
-              }
-            });
-          },
-        } : undefined);
-      case "space.signin.cancel":
-        return { stopped: this.requireSpace().signInCancel(client, command.startId) };
-      // Each command names the instance it acts at by its origin
-      // (space-29, DR-127).
-      case "space.signout":
-        return this.requireSpace().signOut(command.instance);
-      case "space.forget":
-        return this.requireSpace().forget(command.instance);
-      case "space.pick":
-        return this.requireSpace().pick(command.repository, command.choice);
-      // A placement at another instance, an operation of the clone's
-      // machine (space-97, DR-128).
-      case "space.place":
-        return this.requireSpace().place(command.repository, command.choice);
-      // A placement left, an operation of the clone's machine (space-98,
-      // DR-128).
-      case "space.leave":
-        return this.requireSpace().leave(command.repository, command.instance, command.confirmed === true);
-      // A placement a file names, attached as an operation of the clone's
-      // machine (space-99, DR-128).
-      case "space.attach":
-        return this.requireSpace().attach(command.repository, command.instance);
-      case "space.join":
-        return this.requireSpace().join(command.instance, command.hostId, command.folder === undefined ? undefined : expandPath(command.folder, this.home));
-      case "space.remote.set":
-        return this.requireSpace().setRemote(command.repository, command.url);
-      case "space.fetch":
-        return this.requireSpace().fetch(command.repository);
-      case "space.sync":
-        return this.requireSpace().sync(command.repository, {
-          ...(command.placement !== undefined ? { placement: command.placement } : {}),
+      case "records.get":
+        return this.records.state();
+      case "records.refresh":
+        return this.records.refresh();
+      case "records.connect":
+        return this.records.connect(command.url, command.confirmed === true);
+      case "records.disconnect":
+        return this.records.disconnect();
+      case "records.sync":
+        return this.records.sync(command.repository, {
+          ...(command.branch ? { branch: command.branch } : {}),
           ...(command.choices ? { choices: command.choices } : {}),
           ...(command.join !== undefined ? { join: command.join } : {}),
+          ...(command.pushAgain !== undefined ? { pushAgain: command.pushAgain } : {}),
         });
-      case "space.cancel":
-        return { stopped: this.requireSpace().cancel(command.repository) };
-      case "space.diff":
-        return this.requireSpace().diff(command.repository, command.unit, command.path, command.side, command.placement);
-      case "space.tree":
-        return this.requireSpace().tree(command.repository, command.path);
-      case "space.read":
-        return this.requireSpace().read(command.repository, command.path);
-      case "space.repair.decline":
-        return this.requireSpace().decline(command.repair, command.declined);
+      case "records.syncAll":
+        return this.records.syncAll();
+      case "records.open":
+        return this.records.open(command.branch, command.folder === undefined ? undefined : resolve(expandPath(command.folder, this.home)));
+      case "records.stop":
+        return this.records.stopSyncing(command.repository);
+      case "records.cancel":
+        return { stopped: this.records.cancel(command.repository) };
+      case "records.diff":
+        return this.records.diff(command.repository, command.unit, command.path, command.side);
+      case "records.tree":
+        return this.records.tree(command.repository, command.path);
+      case "records.read":
+        return this.records.read(command.repository, command.path);
+      case "records.repair.decline":
+        return this.records.decline(command.repair, command.declined);
       // Authoring sessions (DR-058, core-service-96): each in its
       // project's spex repository, one activity per session, Boss
       // messages queue, the manager holds the matrix.
@@ -3736,9 +3618,9 @@ export class CoreService {
     }
     if (!this.store.repository(project) || this.environments.workingFolder(project) === null) {
       throw new CoreError("not_found", i18n._({
-        id: "{name} has no project folder on this computer — Open here first",
-        comment: "Refusal: package work in a project not opened on this computer, so its spex.yaml has no folder here; 'Open here' is the project's control on the Space surface",
-        values: { name: splitKey(project).name.replace(/-spex$/, "") },
+        id: "{name} has no project folder on this computer — choose its folder first",
+        comment: "Refusal: package work in a project whose working folder this computer does not know, so its spex.yaml has no folder here; the Records surface's Choose folder… names it",
+        values: { name: projectNameOf(project) },
       }));
     }
     if (!installed.present) {
@@ -4146,9 +4028,9 @@ export class CoreService {
     const repository = this.store.repository(key);
     if (!project || !repository) {
       throw new CoreError("invalid_request", i18n._({
-        id: "{name} has no project folder on this computer — Open here first",
-        comment: "Refusal: package work in a project not opened on this computer, so its spex.yaml has no folder here; 'Open here' is the project's control on the Space surface",
-        values: { name: splitKey(key).name.replace(/-spex$/, "") },
+        id: "{name} has no project folder on this computer — choose its folder first",
+        comment: "Refusal: package work in a project whose working folder this computer does not know, so its spex.yaml has no folder here; the Records surface's Choose folder… names it",
+        values: { name: projectNameOf(key) },
       }));
     }
     return { repository, workingFolder: project.path };
@@ -4160,38 +4042,11 @@ export class CoreService {
     if (!this.authors.has(draftId) || this.drafts.projectOf(draftId) !== projectId) throw noDraft(draftId);
   }
 
-  /**
-   * Clones moved under `workspace/` — the personal records folder renamed at sign-in
-   * (space-59), a rename or transfer followed (space-60) — the store
-   * already re-keyed: the global config is read where it now lies,
-   * every moved clone's sessions are watched there, and each moved
-   * session and ledger is announced under its new key.
-   */
-  private async repositoriesMoved(moves: { from: string; to: string }[]): Promise<void> {
-    // First, so each environment's one operation starts and reports at
-    // its new address; nothing here waits for it (environments-60).
-    for (const { from, to } of moves) void this.environments.moved(from, to).catch(() => {});
-    if (this.options.configPath === undefined) {
-      const configPath = this.store.ownRepository().configPath;
-      if (configPath !== this.configPath) {
-        this.configPath = configPath;
-        await this.reloadConfig();
-      }
-    }
-    this.watches.update();
-    this.authors.republish();
-    const moved = new Set(moves.map((move) => move.to));
-    for (const session of this.sessions.listSessions()) {
-      if (moved.has(session.projectId)) this.broadcast({ type: "session.state", session });
-    }
-    this.queueLedgerChange(moves.flatMap((move) => [move.from, move.to]));
-  }
-
-  /** A project was added, paired or removed: the Space surface re-reads
+  /** A project was added, paired or removed: the Records surface re-reads
    * on its announcement (space-2). */
-  private announceSpace(): void {
-    this.space.publish().catch((error: unknown) => {
-      console.error(`spex: Space state failed: ${error instanceof Error ? error.message : String(error)}`);
+  private announceRecords(): void {
+    this.records.publish().catch((error: unknown) => {
+      console.error(`spex: records state failed: ${error instanceof Error ? error.message : String(error)}`);
     });
   }
 

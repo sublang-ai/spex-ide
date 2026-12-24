@@ -4,9 +4,9 @@
 // What the desktop starts its core with (app-shell-15, app-shell-29,
 // app-shell-33): the shared state root and the legacy store beside
 // userData, the system's languages, this Electron as the runtime of
-// the compiler, the scaffold CLI and the Git credential helper, and
-// the browser sign-in flow; and main.ts starts the core with exactly
-// these, its smoke redirect (app-shell-24) unchanged.
+// the compiler and the scaffold CLI, and the browser sign-in flow; and
+// main.ts starts the core with exactly these, its smoke redirect
+// (app-shell-24) unchanged.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -20,7 +20,7 @@ import { installedSpexBin } from "@sublang/spex-core/testing";
 
 import { desktopCoreOptions } from "./core-options.js";
 
-test("the desktop's core signs in through the browser and runs Git's helper on the app's Electron", () => {
+test("the desktop's core signs in to a registry through the browser and shares the state root", () => {
   const electron = "/Applications/Spex.app/Contents/MacOS/Spex";
   const options = desktopCoreOptions({
     dataDir: "/home/ada/.spex",
@@ -29,9 +29,8 @@ test("the desktop's core signs in through the browser and runs Git's helper on t
     execPath: electron,
     moduleUrl: import.meta.url,
   });
-  // app-shell-15: the browser flow and this Electron as the helper's runtime.
+  // app-shell-15: the browser flow.
   assert.equal(options.signIn, "browser");
-  assert.deepEqual(options.hostRuntime, { execPath: electron, electron: true });
   // The shared state root, the legacy store handed over, an OS port.
   assert.equal(options.dataDir, "/home/ada/.spex");
   assert.equal(options.legacyDbPath, join("/home/ada/Library/Application Support/Spex", "spex.db"));

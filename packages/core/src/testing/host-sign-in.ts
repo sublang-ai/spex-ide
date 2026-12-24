@@ -1,20 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// Signing in at a stand-in instance as the core's own client does
-// (git-host-2), for suites that need an instance's app token: a client
-// keeping its token in a scratch home, and the browser flow completed as
-// the system browser completes it. Not re-exported from `./index.ts`.
+// Signing in at a stand-in registry as the system browser completes it
+// (git-host-2). Not re-exported from `./index.ts`.
 
 import assert from "node:assert/strict";
 
-import { GitHostClient, fileCredentialStore, type HostAccount } from "@sublang/spex/git-host";
-import type { StandinHost } from "./standin-host.js";
-
-/** A client of one stand-in instance, its token kept in `home`. */
-export function instanceClient(home: string, host: Pick<StandinHost, "url">): GitHostClient {
-  return new GitHostClient({ url: host.url, label: "Spex on test", credentials: fileCredentialStore(home, host.url) });
-}
+import type { GitHostClient, HostAccount } from "@sublang/spex/git-host";
 
 /** Complete a browser sign-in as the system browser would: open the URL,
  * follow the host's redirect to the loopback. */

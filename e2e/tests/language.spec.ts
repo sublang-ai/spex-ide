@@ -32,7 +32,7 @@ const RAIL_ZH: [SurfaceName, string][] = [
   ["Dashboard", "仪表盘"],
   ["Workspace", "项目"],
   ["Playbooks", "规程"],
-  ["Space", "Space"],
+  ["Records", "记录"],
   ["Settings", "设置"],
 ];
 
@@ -41,7 +41,7 @@ const RAIL_EN: [SurfaceName, string][] = [
   ["Dashboard", "Dashboard"],
   ["Workspace", "Projects"],
   ["Playbooks", "Playbooks"],
-  ["Space", "Space"],
+  ["Records", "Records"],
   ["Settings", "Settings"],
 ];
 
@@ -306,7 +306,7 @@ test.describe("the Chinese interface at the floor", () => {
     const surfaces: [SurfaceName, string, string][] = [
       ["Dashboard", "dashboard", "dashboard-scroll"],
       ["Settings", "settings", "captain-section"],
-      ["Space", "space", "space-header"],
+      ["Records", "records", "records-content"],
       ["Playbooks", "playbooks-surface", "playbooks-surface"],
       ["Workspace", "projects", "captain-home"],
     ];

@@ -50,7 +50,7 @@ Spex
 │   ├── Dashboard  — attention queue and per-project intent ledger
 │   ├── Projects   — local Git repo + forge binding; a project is the run environment (cwd)
 │   ├── Playbooks  — browse, bind roles to players, author and compile
-│   ├── Space      — sign-in and sync of the person's project records
+│   ├── Records    — the records repository and sync of the person's project records
 │   └── Settings   — Captain agent, adapter readiness, language, config
 ├── Project session (one working turn per project at a time)
 │   ├── Captain pane   — status, engagement state, captain chat

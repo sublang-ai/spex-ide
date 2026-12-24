@@ -37,8 +37,8 @@ function defaultReply(type: string): object {
       ? { repository: "p1", language: null, requests: {}, packages: [], stale: null, conflicts: null, busy: null, error: null }
       : type === "environment.playbooks"
         ? { project: [], own: [] }
-        : type === "space.get"
-          ? spaceState()
+        : type === "records.get"
+          ? recordsState()
           : type === "draft.list"
             ? []
             : type === "draft.defaults"
@@ -57,7 +57,7 @@ import { applyRecords, initialSessionView, type SessionView } from "./state/redu
 import { SHORTCUTS, keyLabel } from "./lib/shortcuts.js";
 import type { SessionInfo, TmuxPlayRecord } from "@sublang/spex-core/protocol";
 import { currentLocale } from "./i18n.js";
-import { spaceState, instanceState, repositoryRow } from "./fixtures/space-state.js";
+import { connectedTo, recordsState, repositoryRow } from "./fixtures/records-state.js";
 
 // A live clock: the rows print ages relative to now.
 const NOW = Date.now();
@@ -171,7 +171,7 @@ function seed(): void {
       { id: "p2", name: "beta", path: "/tmp/beta", registeredAt: 1, repository: { key: "p2", name: "beta-spex" } },
     ] as never,
     projectMeta: {},
-    space: undefined,
+    records: undefined,
     sessions: SESSIONS,
     views: {
       "a-live": view("Which migration should I run first?"),
@@ -439,10 +439,10 @@ describe("run-view-70: the sidebar navigates, the tabs hold what is open", () =>
       screen.getByTestId("sidebar-session-a-live").getAttribute("aria-selected"),
     ).toBe("true");
 
-    // Space is a place of its own: its entry is the only current one,
+    // Records is a place of its own: its entry is the only current one,
     // and no row in the tree still reads as where the reader is.
-    fireEvent.click(entry("Space"));
-    expect(entry("Space").getAttribute("aria-current")).toBe("page");
+    fireEvent.click(entry("Records"));
+    expect(entry("Records").getAttribute("aria-current")).toBe("page");
     expect(selectedRows().length).toBe(0);
 
     // The store still remembers the project, so choosing Projects
@@ -559,9 +559,9 @@ describe("run-view-70: the sidebar navigates, the tabs hold what is open", () =>
   });
 });
 
-describe("dismissed folder choices remain reachable through Space (DR-214)", () => {
-  test.each([false, true])("Space review preserves zero-count choices across visits and reload (collapsed: %s)", async (collapsed) => {
-    let space = spaceState({ diagnostics: ["Atlas", "Website", "Notes"].map((name, index) => ({
+describe("dismissed folder choices remain reachable through Records (DR-214)", () => {
+  test.each([false, true])("the review preserves zero-count choices across visits and reload (collapsed: %s)", async (collapsed) => {
+    let records = recordsState({ diagnostics: ["Atlas", "Website", "Notes"].map((name, index) => ({
       file: `workspace/personal/${name}`, reason: "No project folder registered", blocking: false,
       repair: { kind: "repository" as const, repository: `personal/${name}`, projectName: name,
         key: `${name}|/old/${name}`, directories: [`/old/${name}`], sessions: 1,
@@ -569,17 +569,17 @@ describe("dismissed folder choices remain reachable through Space (DR-214)", () 
     })), issues: 3 });
     const ledger = { intents: [], attention: [], badge: 0 };
     commandMock.mockImplementation(async (type: string, fields: Record<string, unknown> = {}) => {
-      if (type === "space.get") return space;
+      if (type === "records.get") return records;
       if (type === "ledger.get") return ledger;
-      if (type === "space.repair.decline") {
-        const diagnostics = space.diagnostics.map((entry) => entry.repair && entry.repair.key === fields.repair
+      if (type === "records.repair.decline") {
+        const diagnostics = records.diagnostics.map((entry) => entry.repair && entry.repair.key === fields.repair
           ? { ...entry, repair: { ...entry.repair, declined: NOW } } : entry);
-        space = { ...space, diagnostics, issues: diagnostics.filter((entry) => !entry.repair?.declined).length };
-        return space;
+        records = { ...records, diagnostics, issues: diagnostics.filter((entry) => !entry.repair?.declined).length };
+        return records;
       }
       return defaultReply(type);
     });
-    useAppStore.setState({ projects: [], sessions: [], views: {}, space: undefined, spaceError: undefined,
+    useAppStore.setState({ projects: [], sessions: [], views: {}, records: undefined, recordsError: undefined,
       currentProjectId: undefined, activeSessionId: undefined, openTabs: {}, workspaceTabs: {},
       railCollapsed: collapsed, ledger: ledger as never });
     const mounted = render(<App />);
@@ -589,52 +589,52 @@ describe("dismissed folder choices remain reachable through Space (DR-214)", () 
     const tree = within(screen.getByRole("navigation", { name: "Spex navigation" })).queryByRole("tree", { name: "Projects and sessions" });
     if (collapsed) expect(tree).toBeNull();
     else expect(within(tree!).queryAllByRole("treeitem")).toEqual([]);
-    const openSpace = async () => {
-      const entry = screen.getByRole("button", { name: "Space" });
+    const openRecords = async () => {
+      const entry = screen.getByRole("button", { name: "Records" });
       entry.focus();
       await act(async () => {
         if (collapsed) fireEvent.click(entry);
         else fireEvent.keyDown(window, { key: "4", metaKey: true });
       });
     };
-    await openSpace();
-    expect(screen.queryByTestId("space-issues-list")).toBeNull();
+    await openRecords();
+    expect(screen.queryByTestId("records-issues-list")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Files & history — 3 notices" }));
-    expect(screen.getByTestId("space-issues-list")).toBeTruthy();
+    expect(screen.getByTestId("records-issues-list")).toBeTruthy();
     for (const remaining of [2, 1, 0]) {
       await act(async () => fireEvent.click(screen.getAllByRole("button", { name: "Dismiss" })[0]!));
-      expect(useAppStore.getState().space?.issues).toBe(remaining);
+      expect(useAppStore.getState().records?.issues).toBe(remaining);
     }
-    expect(screen.getByTestId("space-issues").textContent).toBe("Files & history");
-    expect(screen.getByTestId("space-issues").className).not.toContain("amber");
-    expect(screen.getByTestId("space-deferred-notice").textContent).toContain("Space");
-    expect(screen.getByTestId("space-deferred-notice").textContent).toContain("Files & history");
+    expect(screen.getByTestId("records-issues").textContent).toBe("Files & history");
+    expect(screen.getByTestId("records-issues").className).not.toContain("amber");
+    expect(screen.getByTestId("records-deferred-notice").textContent).toContain("Records");
+    expect(screen.getByTestId("records-deferred-notice").textContent).toContain("Files & history");
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Dashboard" })));
-    await openSpace();
+    await openRecords();
     fireEvent.click(screen.getByRole("button", { name: "Files & history" }));
-    const dismissed = screen.getByTestId("space-dismissed") as HTMLDetailsElement;
+    const dismissed = screen.getByTestId("records-dismissed") as HTMLDetailsElement;
     expect(dismissed.open).toBe(false);
     fireEvent.click(dismissed.querySelector("summary")!);
     expect(dismissed.open).toBe(true);
-    expect(screen.getAllByTestId("space-repair-declined")).toHaveLength(3);
+    expect(screen.getAllByTestId("records-repair-declined")).toHaveLength(3);
     expect(screen.getAllByRole("button", { name: "Locate folder…" })).toHaveLength(3);
-    expect(useAppStore.getState().space?.issues).toBe(0);
-    // Reload reads the persisted dismissal when Space opens again.
+    expect(useAppStore.getState().records?.issues).toBe(0);
+    // Reload reads the persisted dismissal when Records opens again.
     mounted.unmount();
-    useAppStore.setState({ space: undefined, spaceError: undefined });
+    useAppStore.setState({ records: undefined, recordsError: undefined });
     render(<App />);
-    await openSpace();
+    await openRecords();
     fireEvent.click(screen.getByRole("button", { name: "Files & history" }));
-    const reloaded = screen.getByTestId("space-dismissed") as HTMLDetailsElement;
+    const reloaded = screen.getByTestId("records-dismissed") as HTMLDetailsElement;
     expect(reloaded.open).toBe(false);
     fireEvent.click(reloaded.querySelector("summary")!);
-    expect(screen.getAllByTestId("space-repair-declined")).toHaveLength(3);
+    expect(screen.getAllByTestId("records-repair-declined")).toHaveLength(3);
     expect(useAppStore.getState().projects).toEqual([]);
-    expect(commandMock.mock.calls.filter(([type]) => type === "space.repair.decline")).toHaveLength(3);
+    expect(commandMock.mock.calls.filter(([type]) => type === "records.repair.decline")).toHaveLength(3);
     expect(commandMock).not.toHaveBeenCalledWith("project.rebind", expect.anything());
     // Resolved tasks remove Review, without leaving a navigation row.
-    act(() => useAppStore.setState({ space: { ...space, diagnostics: [], issues: 0 } }));
-    expect(screen.queryByTestId("space-issues")).toBeNull();
+    act(() => useAppStore.setState({ records: { ...records, diagnostics: [], issues: 0 } }));
+    expect(screen.queryByTestId("records-issues")).toBeNull();
     expect(screen.queryByTestId("sidebar-locate-files")).toBeNull();
   });
 });
@@ -647,7 +647,7 @@ describe("saved conversations without project files (DR-195)", () => {
       id: "saved-unpaired", projectId: "personal/notes-spex", projectPath: "/old/notes",
       title: "Plan the launch", players: [], initialVisible: [], continuable: undefined,
     });
-    const space = spaceState({ diagnostics: [{
+    const records = recordsState({ diagnostics: [{
       file: "workspace/personal/notes-spex", reason: "No project folder is registered", blocking: false,
       repair: {
         kind: "repository", repository: saved.projectId, key: "notes|/old/notes",
@@ -660,7 +660,7 @@ describe("saved conversations without project files (DR-195)", () => {
     let reads = 0;
     commandMock.mockImplementation(async (type: string) => {
       if (type === "history.get" && ++reads === 1 && failFirstRead) throw new Error("Temporary history read failure");
-      if (type === "space.get") return space;
+      if (type === "records.get") return records;
       if (type === "ledger.get") return ledger;
       if (type === "history.get") return { records: [
         { seq: 1, record: { type: "turn_started", turnId: 1, timestamp: NOW - 1000,
@@ -673,16 +673,16 @@ describe("saved conversations without project files (DR-195)", () => {
     });
     useAppStore.setState({
       projects: [], sessions: [saved], views: {}, currentProjectId: undefined,
-      activeSessionId: undefined, workspaceTabs: {}, openTabs: {}, space, ledger: ledger as never,
+      activeSessionId: undefined, workspaceTabs: {}, openTabs: {}, records, ledger: ledger as never,
     });
     render(<App />);
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Space" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Records" })));
     fireEvent.click(screen.getByRole("button", { name: dismissed ? "Files & history" : "Files & history — 1 notice" }));
-    if (dismissed) fireEvent.click(screen.getByTestId("space-dismissed").querySelector("summary")!);
+    if (dismissed) fireEvent.click(screen.getByTestId("records-dismissed").querySelector("summary")!);
     if (scenario === "removed") act(() => useAppStore.setState({ sessions: [] }));
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Plan the launch" })));
     if (scenario === "removed") {
-      expect(screen.getByTestId("space-surface")).toBeTruthy();
+      expect(screen.getByTestId("records-surface")).toBeTruthy();
       expect(screen.queryByTestId("saved-conversation-reader")).toBeNull();
       expect(screen.getByRole("alert").textContent).toContain("Refresh this list and try again.");
       expect(commandMock).not.toHaveBeenCalledWith("history.get", expect.anything());
@@ -705,11 +705,11 @@ describe("saved conversations without project files (DR-195)", () => {
     for (const [type] of commandMock.mock.calls) {
       expect(["project.rebind", "session.open", "turn.start", "session.restore"]).not.toContain(type);
     }
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Back to Space" })));
-    expect(screen.getByTestId("space-surface")).toBeTruthy();
-    expect(screen.getByTestId("space-issues-list")).toBeTruthy();
-    expect(document.activeElement).toBe(screen.getByTestId("space-issues"));
-    if (dismissed) expect((screen.getByTestId("space-dismissed") as HTMLDetailsElement).open).toBe(true);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Back to Records" })));
+    expect(screen.getByTestId("records-surface")).toBeTruthy();
+    expect(screen.getByTestId("records-issues-list")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByTestId("records-issues"));
+    if (dismissed) expect((screen.getByTestId("records-dismissed") as HTMLDetailsElement).open).toBe(true);
     expect(useAppStore.getState().projects).toEqual([]);
   });
 });
@@ -779,7 +779,7 @@ describe("run-view-72: the chrome folds without dropping a duty", () => {
     // collapsing never strands it (run-view-71).
     expect(document.activeElement).toBe(screen.getByTestId("sidebar-collapse"));
     // Collapsed entries keep their names and the count survives.
-    expect(screen.getByLabelText(/^Space$/)).toBeTruthy();
+    expect(screen.getByLabelText(/^Records$/)).toBeTruthy();
     expect(screen.getByTestId("nav-attention-badge").textContent).toBe("2");
     // Sessions stop listing, but the open tab is still the reach.
     expect(screen.queryByTestId("sidebar-session-a-live")).toBeNull();
@@ -813,13 +813,13 @@ describe("run-view-72: the chrome folds without dropping a duty", () => {
     expect(main.getAttribute("aria-label")).toBe("Dashboard");
     expect(main.contains(document.activeElement)).toBe(true);
     expect(document.activeElement).not.toBe(document.body);
-    // Playbooks and Space by number, from the Dashboard's region
+    // Playbooks and Records by number, from the Dashboard's region
     // (run-view-49).
     fireEvent.keyDown(window, { key: "3", metaKey: true });
     expect(main.getAttribute("aria-label")).toBe("Playbooks");
     expect(main.contains(document.activeElement)).toBe(true);
     fireEvent.keyDown(window, { key: "4", metaKey: true });
-    expect(main.getAttribute("aria-label")).toBe("Space");
+    expect(main.getAttribute("aria-label")).toBe("Records");
     expect(main.contains(document.activeElement)).toBe(true);
     // Back to Projects by number: the composer is the stop.
     fireEvent.keyDown(window, { key: "2", metaKey: true });
@@ -995,15 +995,16 @@ describe("run-view-202: one app-wide region announces changes", () => {
   });
 });
 
-test("run-view-203: choose an opening project and recover a stopped opening in Space", async () => {
+test("run-view-203: choose an opening project and recover a stopped opening in Records", async () => {
   const key = "ada/incoming-spex";
   const incoming = repositoryRow(key, {
-    name: "incoming-spex",
-    sync: { phase: "running", op: "join", step: "check", since: NOW, cancelable: false },
+    name: "incoming",
+    branch: "project/incoming",
+    sync: { phase: "running", op: "open", step: "check", since: NOW, cancelable: false, quiet: false },
   });
-  const space = spaceState({ repositories: [incoming] });
-  commandMock.mockImplementation(async (type: string) => type === "space.get" ? space : defaultReply(type));
-  useAppStore.setState({ space });
+  const records = recordsState({ repository: connectedTo(), repositories: [incoming] });
+  commandMock.mockImplementation(async (type: string) => type === "records.get" ? records : defaultReply(type));
+  useAppStore.setState({ records });
   render(<App />);
   const row = screen.getByRole("treeitem", { name: "incoming, Opening…" });
   expect(row.getAttribute("aria-selected")).toBe("false");
@@ -1014,18 +1015,39 @@ test("run-view-203: choose an opening project and recover a stopped opening in S
   expect(row.getAttribute("title")).toBe("Checking…");
   expect(within(opening).getByRole("status").textContent).toBe("Checking…");
   act(() => useAppStore.setState({
-    space: { ...space, repositories: [{
+    records: { ...records, repositories: [{
       ...incoming,
       sync: {
-        phase: "stopped", op: "join", step: "check", cause: "unreachable",
-        message: "Space is unavailable", guidance: "", retry: true,
+        phase: "stopped", op: "open", step: "check", cause: "unreachable",
+        message: "The repository could not be reached", guidance: "", retry: true,
       },
     }] },
   }));
   expect(screen.queryByRole("treeitem", { name: "incoming, Opening…" })).toBeNull();
-  expect(within(opening).getByRole("status").textContent).toBe("Checking stopped — Space is unavailable");
-  fireEvent.click(within(opening).getByRole("button", { name: "Open Space" }));
-  expect(await screen.findByTestId("space-surface")).toBeTruthy();
+  expect(within(opening).getByRole("status").textContent).toBe("Checking stopped — The repository could not be reached");
+  fireEvent.click(within(opening).getByRole("button", { name: "Open Records" }));
+  expect(await screen.findByTestId("records-surface")).toBeTruthy();
+});
+
+test("the Records entry carries a mark while a row waits for the reader, which opens and focuses nothing", () => {
+  const records = recordsState({ repository: connectedTo(), repositories: [repositoryRow("p1", { branch: "project/alpha", folder: "/tmp/alpha" })] });
+  useAppStore.setState({ records });
+  render(<App />);
+  const composer = screen.getByTestId("boss-composer");
+  composer.focus();
+  expect(screen.getByRole("button", { name: "Records" })).toBeTruthy();
+  const at = (sync: (typeof records)["repositories"][number]["sync"]) =>
+    act(() => deliverServerMessageForTests({ type: "records.state", state: { ...records, repositories: [{ ...records.repositories[0]!, sync }] } }));
+  // A quiet sync at work asks nothing of the reader.
+  at({ phase: "running", op: "sync", step: "check", since: NOW, cancelable: true, quiet: true });
+  expect(screen.queryByTestId("nav-records-mark")).toBeNull();
+  at({ phase: "choices" });
+  expect(screen.getByTestId("nav-records-mark")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Records — waiting for you" })).toBeTruthy();
+  expect(screen.queryByTestId("records-surface")).toBeNull();
+  expect(document.activeElement).toBe(composer);
+  at({ phase: "done", at: NOW, sent: 1, received: 0, pushed: true });
+  expect(screen.queryByTestId("nav-records-mark")).toBeNull();
 });
 
 describe("run-view-81: the reader sets the Captain/players split", () => {
@@ -1181,68 +1203,33 @@ describe("playbook-library-34, core-service-2: the slash menus offer the project
   });
 });
 
-describe("space-59, space-60, space-63: the page follows a project a move re-keys or a join adds", () => {
+describe("space-63: the page lists a project an open adds", () => {
   const repo = (key: string, folder: string | null) => repositoryRow(key, { folder });
-  const groups = (...repositories: ReturnType<typeof repo>[]) => spaceState({ repositories });
-  const ALPHA = { id: "acme/alpha-spex", name: "alpha", path: "/tmp/alpha", registeredAt: 0, repository: { key: "acme/alpha-spex", name: "alpha-spex" } };
+  const holding = (...repositories: ReturnType<typeof repo>[]) => recordsState({ repositories });
+  const ALPHA = { id: "p1", name: "alpha", path: "/tmp/alpha", registeredAt: 0, repository: { key: "p1", name: "alpha-spex" } };
   const BETA = { id: "p2", name: "beta", path: "/tmp/beta", registeredAt: 1, repository: { key: "p2", name: "beta-spex" } };
   const GAMMA = { id: "acme/gamma-spex", name: "gamma", path: "/tmp/gamma", registeredAt: 2, repository: { key: "acme/gamma-spex", name: "gamma-spex" } };
 
-  test("a Space state naming the projects the page holds re-reads nothing", () => {
+  test("a records state naming the projects the page holds re-reads nothing", () => {
     render(<App />);
     act(() => {
-      deliverServerMessageForTests({ type: "space.state", state: groups(repo("p1", "/tmp/alpha"), repo("p2", "/tmp/beta"), repo("acme/team-spex", null)) });
+      deliverServerMessageForTests({ type: "records.state", state: holding(repo("p1", "/tmp/alpha"), repo("p2", "/tmp/beta"), repo("acme/team-spex", null)) });
     });
     expect(commandMock).not.toHaveBeenCalledWith("project.list", {});
   });
 
-  test("space-59, space-60, space-63: a Space state whose project row stands under a second instance re-reads nothing", () => {
-    render(<App />);
-    // Space lists alpha under the second instance and beta under This
-    // computer. Both are already registered locally (space-1, DR-127).
-    const state = spaceState({
-      repositories: [repo("p2", "/tmp/beta"), repositoryRow("p1", { instance: "https://second.test", folder: "/tmp/alpha", state: "reachable" })],
-      instances: [instanceState("https://host.test"), instanceState("https://second.test")],
-    });
-    act(() => {
-      deliverServerMessageForTests({ type: "space.state", state });
-    });
-    expect(commandMock).not.toHaveBeenCalledWith("project.list", {});
-  });
-
-  test("a moved project is followed to its new key, current and open; a joined one lists", async () => {
+  test("a project opened from the records repository lists, the current one staying", async () => {
     let listed = [ALPHA, BETA];
     commandMock.mockImplementation(async (type: string) =>
-      type === "project.list"
-        ? listed
-        : type === "session.list"
-          ? SESSIONS.map((entry) => (entry.projectId === "p1" ? { ...entry, projectId: ALPHA.id } : entry))
-          : type === "ledger.get"
-            ? LEDGER
-            : defaultReply(type),
+      type === "project.list" ? listed : type === "session.list" ? SESSIONS : type === "ledger.get" ? LEDGER : defaultReply(type),
     );
     render(<App />);
-    // The sync moved alpha's clone after the host (space-60).
-    act(() => {
-      deliverServerMessageForTests({ type: "space.state", state: groups(repo(ALPHA.id, "/tmp/alpha"), repo("p2", "/tmp/beta")) });
-    });
-    await vi.waitFor(() => expect(useAppStore.getState().currentProjectId).toBe(ALPHA.id));
-    const state = useAppStore.getState();
-    expect(state.projects.map((project) => project.id)).toEqual([ALPHA.id, "p2"]);
-    expect(state.openTabs[ALPHA.id]).toEqual(["a-live"]);
-    expect(state.openTabs.p1).toBeUndefined();
-    expect(state.workspaceTabs[ALPHA.id]).toBe("a-live");
-    expect(state.sessions.find((entry) => entry.id === "a-live")?.projectId).toBe(ALPHA.id);
-    await screen.findByTestId(`sidebar-project-${ALPHA.id}`);
-    expect(screen.queryByTestId("sidebar-project-p1")).toBeNull();
-
-    // A join paired another (space-63): it lists in the sidebar.
     listed = [ALPHA, BETA, GAMMA];
     act(() => {
-      deliverServerMessageForTests({ type: "space.state", state: groups(repo(ALPHA.id, "/tmp/alpha"), repo("p2", "/tmp/beta"), repo(GAMMA.id, "/tmp/gamma")) });
+      deliverServerMessageForTests({ type: "records.state", state: holding(repo("p1", "/tmp/alpha"), repo("p2", "/tmp/beta"), repo(GAMMA.id, "/tmp/gamma")) });
     });
     await screen.findByTestId(`sidebar-project-${GAMMA.id}`);
-    expect(useAppStore.getState().currentProjectId).toBe(ALPHA.id);
+    expect(useAppStore.getState().currentProjectId).toBe("p1");
   });
 });
 
@@ -1311,24 +1298,26 @@ describe("run-view-58, projects-4: the Overview tab pins the project's group", (
     ).toContain("No GitHub remote");
   });
 
-  test("projects-4: the records field names the Space", async () => {
-    const origin = "https://host.test";
-    const space = spaceState({
-      repositories: [repositoryRow("p1", { instance: origin, name: "alpha-spex", folder: "/tmp/alpha", state: "reachable" })],
-      instances: [instanceState(origin, { displayName: "My Space" })],
+  test.each([
+    { branch: null, repository: true, reads: "Records: On this computer only" },
+    { branch: "project/alpha", repository: true, reads: "Records: Never synced" },
+    { branch: "project/alpha", repository: false, reads: "Records: On this computer only" },
+  ])("projects-4: the records field reads $reads (branch $branch, connected $repository)", async ({ branch, repository, reads }) => {
+    const records = recordsState({
+      repository: repository ? connectedTo() : null,
+      repositories: [repositoryRow("p1", { name: "alpha", folder: "/tmp/alpha", branch })],
     });
-    commandMock.mockImplementation(async (type: string) => type === "space.get" ? space : type === "ledger.get" ? LEDGER : type === "ledger.history" ? { intents: [], more: false } : defaultReply(type));
-    useAppStore.setState({ workspaceTabs: { p1: "overview" } });
+    commandMock.mockImplementation(async (type: string) => type === "ledger.get" ? LEDGER : type === "ledger.history" ? { intents: [], more: false } : defaultReply(type));
+    useAppStore.setState({ records, workspaceTabs: { p1: "overview" } });
     render(<App />);
-    const records = await screen.findByTestId("overview-records-space");
-    expect(records.textContent).toBe("My Space");
+    await vi.waitFor(() => expect(screen.getByTestId("overview-records").textContent).toBe(reads));
   });
 
-  test("projects-9: records that never reached a Space ask a second confirmation counting them", async () => {
+  test("projects-9: records only on this computer ask a second confirmation counting them", async () => {
     const { SpexCommandError } = await import("./lib/client.js");
     commandMock.mockImplementation(async (type: string, fields?: { confirm?: boolean }) => {
       if (type === "project.remove" && !fields?.confirm) {
-        throw new SpexCommandError("conflict", "2 records have not reached a Space", { units: 2 });
+        throw new SpexCommandError("conflict", "2 records were never synced", { units: 2 });
       }
       return type === "ledger.get"
         ? LEDGER
@@ -1346,8 +1335,8 @@ describe("run-view-58, projects-4: the Overview tab pins the project's group", (
     });
     // The count rides the question, in the reader's words (projects-9).
     const second = await screen.findByTestId("remove-project-unsent");
-    expect(second.textContent).toContain("2 records never reached a Space. Remove anyway?");
-    expect(second.textContent).not.toContain("have not reached");
+    expect(second.textContent).toContain("2 records are only on this computer. Remove anyway?");
+    expect(second.textContent).not.toContain("never synced");
   });
 
   test("a remembered 'repo' tab lands on the Overview, and the cycle walks it", () => {
@@ -2121,7 +2110,7 @@ describe("DR-176: the rail of five, and the project's Playbooks and Packages tab
     return { kept, restore: () => { if (real) Object.defineProperty(window, "localStorage", real); } };
   }
 
-  test("[run-view-67] [run-view-49] the rail reads Dashboard, Projects, Playbooks, Space and Settings, Cmd/Ctrl+1..5 in its order", () => {
+  test("[run-view-67] [run-view-49] the rail reads Dashboard, Projects, Playbooks, Records and Settings, Cmd/Ctrl+1..5 in its order", () => {
     // A config Settings can draw without a Captain.
     useAppStore.setState({ configState: { status: "missing", path: "/tmp/config.yaml" } as never });
     render(<App />);
@@ -2129,13 +2118,13 @@ describe("DR-176: the rail of five, and the project's Playbooks and Packages tab
     expect([...rail.querySelectorAll<HTMLElement>("[data-surface]")].map((entry) => entry.dataset.surface)).toEqual([
       "Dashboard",
       "Playbooks",
-      "Space",
+      "Records",
       "Settings",
     ]);
     expect(within(rail).getByTestId("sidebar-workspace").textContent).toBe("Projects");
     expect(rail.querySelector('[data-surface="Playbooks"]')!.textContent).toBe("Playbooks");
     const main = screen.getByRole("main");
-    for (const [key, label] of [["1", "Dashboard"], ["2", "Projects"], ["3", "Playbooks"], ["4", "Space"], ["5", "Settings"]] as const) {
+    for (const [key, label] of [["1", "Dashboard"], ["2", "Projects"], ["3", "Playbooks"], ["4", "Records"], ["5", "Settings"]] as const) {
       fireEvent.keyDown(window, { key, metaKey: true });
       expect(main.getAttribute("aria-label")).toBe(label);
     }
@@ -2143,7 +2132,7 @@ describe("DR-176: the rail of five, and the project's Playbooks and Packages tab
     fireEvent.keyDown(window, { key: "6", metaKey: true });
     expect(main.getAttribute("aria-label")).toBe("Settings");
     // The shortcut sheet names the five in the rail's order.
-    expect(SHORTCUTS.find((entry) => entry.keys === "1–5")?.does).toBe("Go to Dashboard, Projects, Playbooks, Space, Settings");
+    expect(SHORTCUTS.find((entry) => entry.keys === "1–5")?.does).toBe("Go to Dashboard, Projects, Playbooks, Records, Settings");
   });
 
   test("[run-view-67] [playbook-library-122] the rail's Playbooks entry opens the Playbooks surface, its own entry current and no project row selected", async () => {

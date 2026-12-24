@@ -139,6 +139,8 @@ export interface AuthorManagerEvents {
   onSource: (message: DraftSourceMessage) => void;
   onProgress: (draftId: string, instance: string, line: string) => void;
   onRemoved: (draftId: string, projectId: string, instance?: string) => void;
+  /** A turn of an authoring session in the repository ended. */
+  onTurnEnded: (repository: string) => void;
   /** The core rescanned the session's spex repository: its files may
    * hold another history now (core-service-118). */
   onHistory: (draftId: string, instance: string) => void;
@@ -156,7 +158,7 @@ type TurnOrigin =
  * prompt's bookkeeping, never a copy of its files (DR-111). */
 interface LiveDraft {
   /** Set before the runner starts, so a message arriving next queues. */
-  turn?: { controller: AbortController; done?: Promise<void> };
+  turn?: { controller: AbortController; repository?: string; done?: Promise<void> };
   /** Each compile of this instance in flight, an ordinary process
    * removed by its own end; one per artifact folder runs at a time
    * (core-service-96, playbook-library-99). */
@@ -431,6 +433,7 @@ export class AuthorManager {
     onSource: () => {},
     onProgress: () => {},
     onRemoved: () => {},
+    onTurnEnded: () => {},
     onHistory: () => {},
   };
   /** Keyed by the session's instance: a session made again under its
@@ -607,6 +610,11 @@ export class AuthorManager {
       values: { id },
       comment: "Refusal of a sync's write: this core's turn is appending to the authoring session's transcript",
     }));
+  }
+
+  /** Whether a turn of an authoring session in the repository runs. */
+  turnRunning(repository: string): boolean {
+    return [...this.live.values()].some((live) => live.turn?.repository === repository);
   }
 
   describe(id: string): DraftInfo {
@@ -1267,11 +1275,12 @@ export class AuthorManager {
 
   private startTurn(id: string, instance: string, live: LiveDraft, origin: TurnOrigin): void {
     const controller = new AbortController();
-    const entry: NonNullable<LiveDraft["turn"]> = { controller };
+    const repository = this.drafts.projectOf(id);
+    const entry: NonNullable<LiveDraft["turn"]> = { controller, ...(repository !== undefined ? { repository } : {}) };
     live.turn = entry;
     entry.done = this.runTurn(id, instance, live, origin, controller).catch((error) => {
       console.error(`spex: authoring turn failed: ${String(error)}`);
-    });
+    }).finally(() => { if (repository !== undefined && !this.stopping) this.events.onTurnEnded(repository); });
     this.publish(id);
   }
 
@@ -1440,9 +1449,8 @@ export class AuthorManager {
       const nativeAttachments = attachments?.length ? await Promise.all(attachments.map((asset) => assets.resolveAttachment(asset, {signal: controller.signal}))) : undefined;
       // Each record's assets are prepared privately and published where
       // the session's file stands at the publication's instant, only
-      // while it is still this session's (media-4): a moved clone is
-      // followed, a session gone or replaced refuses and nothing is
-      // recreated. The run itself goes on, its own affair (DR-111).
+      // while it is still this session's (media-4): a session gone or
+      // replaced refuses and nothing is recreated. The run itself goes on, its own affair (DR-111).
       const place = (): AssetPlace => {
         const current = this.drafts.instanceOf(id);
         if (current !== instance) throw new DraftChangedError(current === undefined);

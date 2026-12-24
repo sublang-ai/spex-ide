@@ -18,7 +18,6 @@ import { parseIntentFile, parsePrefs, parseProjectFile, type IntentFile, type St
 import { assertPlainDirectory, portable, readJsonFile, StorageFormatError, UUID, writeApplicationFile } from "@sublang/spex/files";
 import { Home } from "./home.js";
 import { i18n } from "./i18n.js";
-import { readPlacementFiles } from "./placements.js";
 import { acquireRootLease } from "./root-lease.js";
 
 export type StorageChoice = "ours" | "theirs";
@@ -56,7 +55,6 @@ const AUTHORING_UNIT = /^authoring\/[a-z0-9][a-z0-9_-]*$/;
 const git = (dir: string, args: string[], env?: NodeJS.ProcessEnv, input?: string | Buffer): Buffer =>
   execFileSync("git", ["-C", dir, ...args], { maxBuffer: 256 * 1024 * 1024, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"], ...(env ? { env } : {}), ...(input === undefined ? {} : { input }) });
 const revision = (dir: string, ref: string): string => git(dir, ["rev-parse", "--verify", `${ref}^{commit}`]).toString().trim();
-
 
 /** The session storage version of Playbook this release reads: Spex
  * knows Playbook's formats by number alone (Playbook DR-111, DR-254). */
@@ -275,9 +273,6 @@ export async function validateStorageTree(dir_: string, options: ValidateStorage
   const diagnostics: StorageDiagnostic[] = [];
   const projectFile = join(dir, "project.json");
   if (validationPath(dir, "project.json", "file")) parseProjectFile(readJsonFile(projectFile), projectFile);
-  // A placement file that will not read names no placement and blocks
-  // nothing else (storage-12, storage-41).
-  for (const problem of readPlacementFiles(dir).problems) diagnostics.push({ file: problem.file, reason: problem.reason, blocking: false });
 
   const { createAssetStore } = await import("@sublang/playbook/session-assets");
   const intentsDir = join(dir, "intents");

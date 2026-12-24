@@ -5,15 +5,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createSpaceHarness } from "./testing/space-harness.js";
+import { createRecordsHarness } from "./testing/records-harness.js";
 
-const fixture = createSpaceHarness();
-const { git, gitFolder, addFolder, startHome, startHost } = fixture;
+const fixture = createRecordsHarness();
+const { git, gitFolder, addFolder, startHome } = fixture;
 test.after(() => fixture.dispose());
 
 test("storage-55: registering real Git folders records portable GitHub identity and preserves their origin", async (t) => {
-  const host = await startHost();
-  const home = await startHome("portable-identities", { host, project: false });
+  const home = await startHome("portable-identities", { project: false });
   t.after(() => home.stop());
   const canonical = "https://github.com/owner/project.git";
   const cases: [string, string][] = [

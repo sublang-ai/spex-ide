@@ -462,10 +462,10 @@ describe("SET: the session-player roster", () => {
 });
 
 describe("settings-46: your personal file, and the players to set up", () => {
-  afterEach(() => useAppStore.setState({ projects: [], space: undefined }));
+  afterEach(() => useAppStore.setState({ projects: [], records: undefined }));
 
   test("a player a binding names and the roster lacks plays on the Captain's agent, and Add creates it from the Captain's block", async () => {
-    useAppStore.setState({ projects: [PROJECT], space: home() });
+    useAppStore.setState({ projects: [PROJECT], records: home() });
     useAppStore.setState({
       configState: {
         ...CONFIG,
@@ -526,7 +526,7 @@ describe("settings-46: your personal file, and the players to set up", () => {
     const toSetUp = (id: string, boundBy: string[]) => ({ id, agent: captain, display: "claude-opus-4-8", boundBy, toSetUp: true });
     useAppStore.setState({
       projects: [PROJECT],
-      space: home(),
+      records: home(),
       configState: {
         ...CONFIG,
         summary: { ...CONFIG.summary!, players: [...CONFIG.summary!.players, toSetUp("dev.host", ["review.host"])] },
@@ -570,14 +570,14 @@ describe("settings-46: your personal file, and the players to set up", () => {
   });
 
   test("Settings reads each project's composition the broadcasts have not brought", async () => {
-    useAppStore.setState({ projects: [PROJECT], space: home(), projectConfigs: {}, connection: "open" });
+    useAppStore.setState({ projects: [PROJECT], records: home(), projectConfigs: {}, connection: "open" });
     renderSettings();
     await vi.waitFor(() => expect(commandMock).toHaveBeenCalledWith("config.get", { projectId: PROJECT.id }));
     useAppStore.setState({ projectConfigs: {} });
   });
 
   test("the surface names the file it writes by its path alone, offering no project's file as editable here", () => {
-    useAppStore.setState({ space: home() });
+    useAppStore.setState({ records: home() });
     renderSettings();
     // No spex repository named, and no sentence about a project's file:
     // a project's playbooks and bindings are its Playbooks tab's.

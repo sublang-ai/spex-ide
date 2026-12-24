@@ -21,9 +21,8 @@
 // environment requests the default playbooks once, ordinary packages of
 // the public registry (DR-271), and a project's at its pairing requests
 // nothing (DR-176). An
-// environment's explicit registry is independent of its Space. Legacy
-// manifests retain their former routing, while independent installations
-// use only the selected registry and its registry grant (DR-168).
+// environment uses only the registry it names, with that registry's own
+// sign-in (DR-168).
 
 import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
@@ -34,10 +33,8 @@ import {
   AGENT_FOLDERS,
   BUILTIN_PACKAGE_NAME,
   ContentStore,
-  environmentInstance,
   environmentRegistry,
   setRegistryIn,
-  setSpaceIn,
   installRegistryOrder,
   exportEnvironment,
   FormatError,
@@ -95,9 +92,7 @@ import {
   unpackRelease,
   writeLock,
   type Conflict,
-  type CredentialArgs,
   type ExportReport,
-  type GitCredential,
   type GitRun,
   type GitSource,
   type Lock,
@@ -116,10 +111,11 @@ import { Document, parseDocument, type Scalar } from "yaml";
 import { installEngine } from "./compile.js";
 import { i18n } from "./i18n.js";
 import { CredentialChanged, HostError } from "@sublang/spex/git-host";
-import { relayHostError } from "./space-catalog.js";
+import { classifyTransportFailure, remoteHost } from "./records-git.js";
+import { signInChanged } from "./registry.js";
 import { migrateEnvironments, type MigratedRepository } from "./migrate-environment.js";
 import { gitEnvironment } from "./storage-git.js";
-import { splitKey } from "./home.js";
+import { projectNameOf } from "./home.js";
 import { canonicalOrigin } from "@sublang/spex/instance";
 import type { PlacedPlaybook, PlaybookModule, PlaybookModules } from "./config.js";
 import type { EnvironmentPackage, EnvironmentRequest, EnvironmentRequestSummary, EnvironmentState, PublishedPackage, PublishPreview } from "./protocol.js";
@@ -160,38 +156,14 @@ export interface EnvironmentManagerOptions {
   /** How long until an attempt that reached no registry is repeated
    * (environments-101); 30 seconds by default. A test seam. */
   repeatMs?: number;
-  /** The origin of the instance a spex repository is placed at
-   * (storage-31): a project's by its key or remote, the global records
-   * repository's by its remote, and null for a local-only repository
-   * (DR-127). Read only to name it as `space` where the core writes a new
-   * environment (environments-11); the environment's
-   * instance itself is the `space` its `spex.yaml` names, else the home's
-   * default instance (environments-2, DR-165). */
-  placedAt: (key: string) => string | null;
   /** The registry grant's access secret and a refusal bound to the
    * pair that supplied it (environments-12, git-host-4). */
   tokenFor: (origin: string) => Promise<{ access: string; refused: () => Promise<void> } | null>;
   /** A registry's name in what the core says of it: the display name
-   * its descriptor gave when last read, else its host name, never a
-   * Space's — the registry every package phrase and a publish's
-   * preview name (environments-10, playbook-library-93, core-service-145,
-   * DR-172). */
-  instanceName: (origin: string) => string;
-  /** The brokered credential for a Git source (environments-13): the
-   * one an instance the home is signed in to brokers at whose Git origin
-   * the source lies, the environment's own instance — `preferred` —
-   * asked first where it is one; undefined at the Git origin of none,
-   * where this device's own Git fetches it. */
-  gitCredential: (repo: string, preferred: string | null) => Promise<GitCredential | undefined>;
-  /** How that credential reaches Git: the app's own credential helper
-   * (git-host-9). */
-  credentialArgs: CredentialArgs;
-  /** Read-only labels and reports from the instance facts already read
-   * (environments-29): a source under an instance's reported Git origin
-   * reads as that instance's name, the environment's own — `preferred` —
-   * where it is one. */
-  gitLabel: (repo: string, preferred: string | null) => string;
-  gitFailure: (repo: string, run: GitRun, preferred: string | null) => string;
+   * its descriptor gave when last read, else its host name — the registry
+   * every package phrase and a publish's preview name (environments-10,
+   * playbook-library-93, core-service-145, DR-172). */
+  registryName: (origin: string) => string;
   broadcast: (repository: string, state: EnvironmentState) => void;
   /** An environment's installed files or exports changed. */
   changed?: (repository: string) => void;
@@ -250,20 +222,6 @@ export interface SettleProgress {
  * and export. The one at start is as needed too, and announces a change
  * only where it made one, the configuration being read already. */
 type SettleMode = "start" | "auto" | "resolve" | "install";
-
-/** An environment's Git sources as the core fetches and shows them
- * (environments-13, environments-29), by the environment's instance. */
-interface EnvironmentGit {
-  /** The environment's instance (environments-2), read at its first use. */
-  instance: () => string;
-  credential: (repo: string) => Promise<GitCredential | undefined>;
-  label: (repo: string) => string;
-  failure: (repo: string, run: GitRun) => string;
-}
-
-/** A project's name as every surface shows it: its key's last segment
- * without the records' `-spex` suffix (DR-172). */
-const shownName = (key: string): string => splitKey(key).name.replace(/-spex$/, "");
 
 const listed = (items: readonly string[]): string =>
   items.join(i18n._({ id: "; ", comment: "Separates reasons listed in one message" }));
@@ -480,26 +438,39 @@ function folderManifest(folder: string): { name: string | null; version: string 
 function confinedPhrase(path: string, issue: OwnPathIssue): string {
   switch (issue.reason) {
     case "root":
-      return i18n._({ id: "{path} is not a folder inside your Personal records — pick a folder inside them", comment: "Refusal: a Personal package's folder is the Personal records' own top folder; 'Personal records' are what Spex keeps for you alone", values: { path } });
+      return i18n._({ id: "{path} is not a folder inside your global records — pick a folder inside them", comment: "Refusal: a global package's folder is the global records' own top folder; the global records are the ones of no single project", values: { path } });
     case "spex":
-      return i18n._({ id: "{path} is a folder Spex keeps in your Personal records — pick another folder", comment: "Refusal: a Personal package's folder is one Spex itself keeps, such as sessions/ or skills/", values: { path } });
+      return i18n._({ id: "{path} is a folder Spex keeps in your global records — pick another folder", comment: "Refusal: a global package's folder is one Spex itself keeps, such as sessions/ or skills/", values: { path } });
     case "ignored":
-      return i18n._({ id: "{path} is ignored by Git in your Personal records, so it would not sync — pick another folder", comment: "Refusal: a Personal package's folder is one the records' Git ignores, such as one named *.tmp", values: { path } });
+      return i18n._({ id: "{path} is ignored by Git in your global records, so it would not sync — pick another folder", comment: "Refusal: a global package's folder is one the records' Git ignores, such as one named *.tmp", values: { path } });
     case "link":
-      return i18n._({ id: "{path} is reached through a link, which your Personal records do not sync — pick the folder itself", comment: "Refusal: a Personal package's folder is, or lies under, a link", values: { path } });
+      return i18n._({ id: "{path} is reached through a link, which your global records do not sync — pick the folder itself", comment: "Refusal: a global package's folder is, or lies under, a link", values: { path } });
     case "repository":
-      return i18n._({ id: "{path}: {entry} is a Git repository of its own, which your Personal records do not sync — move it out, or pick another folder", comment: "Refusal: a Personal package's folder is, lies in or holds a folder holding .git; {entry} is that folder's path in the records", values: { path, entry: issue.entry } });
+      return i18n._({ id: "{path}: {entry} is a Git repository of its own, which your global records do not sync — move it out, or pick another folder", comment: "Refusal: a global package's folder is, lies in or holds a folder holding .git; {entry} is that folder's path in the records", values: { path, entry: issue.entry } });
     case "ignored_file":
-      return i18n._({ id: "{path} holds {file}, which Git ignores in your Personal records, so it would not sync — remove it, or pick another folder", comment: "Refusal: a Personal package's folder holds a file the records' Git ignores; {file} is that file's path in the records", values: { path, file: issue.file } });
+      return i18n._({ id: "{path} holds {file}, which Git ignores in your global records, so it would not sync — remove it, or pick another folder", comment: "Refusal: a global package's folder holds a file the records' Git ignores; {file} is that file's path in the records", values: { path, file: issue.file } });
     case "unshared_file":
-      return i18n._({ id: "{path} holds {file}, which your Personal records never share — remove it, or pick another folder", comment: "Refusal: a Personal package's folder holds a tracked file of a kind that stays on this computer, such as a *.tmp file forced into Git; {file} is that file's path in the records", values: { path, file: issue.file } });
+      return i18n._({ id: "{path} holds {file}, which your global records never share — remove it, or pick another folder", comment: "Refusal: a global package's folder holds a tracked file of a kind that stays on this computer, such as a *.tmp file forced into Git; {file} is that file's path in the records", values: { path, file: issue.file } });
     case "link_entry":
-      return i18n._({ id: "{path}: {entry} is a link, which your Personal records do not sync — replace it with what it links to, or pick another folder", comment: "Refusal: a Personal package's folder holds a link Git does not ignore; {entry} is the link's path in the records", values: { path, entry: issue.entry } });
+      return i18n._({ id: "{path}: {entry} is a link, which your global records do not sync — replace it with what it links to, or pick another folder", comment: "Refusal: a global package's folder holds a link Git does not ignore; {entry} is the link's path in the records", values: { path, entry: issue.entry } });
     case "special":
-      return i18n._({ id: "{path}: {entry} is no regular file or folder, so your Personal records do not sync it — remove it, or pick another folder", comment: "Refusal: a Personal package's folder holds a special file, such as a pipe or a socket; {entry} is its path in the records", values: { path, entry: issue.entry } });
+      return i18n._({ id: "{path}: {entry} is no regular file or folder, so your global records do not sync it — remove it, or pick another folder", comment: "Refusal: a global package's folder holds a special file, such as a pipe or a socket; {entry} is its path in the records", values: { path, entry: issue.entry } });
     case "unreadable":
-      return i18n._({ id: "{path}: {entry} cannot be read to confirm it syncs with your Personal records — check its permissions, then Retry", comment: "Refusal: a folder inside a Personal package's folder, which Git does not ignore, cannot be read; {entry} is its path in the records", values: { path, entry: issue.entry } });
+      return i18n._({ id: "{path}: {entry} cannot be read to confirm it syncs with your global records — check its permissions, then Retry", comment: "Refusal: a folder inside a global package's folder, which Git does not ignore, cannot be read; {entry} is its path in the records", values: { path, entry: issue.entry } });
   }
+}
+
+/** A Git source as the reader sees it (environments-29): an `http(s)` URL
+ * without the user and password it carries, none of it where it does not
+ * parse, and any other form as given. */
+function shownSource(repo: string): string {
+  if (!/^https?:\/\//i.test(repo)) return repo;
+  try {
+    const url = new URL(repo);
+    url.username = "";
+    url.password = "";
+    return url.href;
+  } catch { return remoteHost(null); }
 }
 
 /** The reader's words for a package added from a folder of this computer
@@ -523,11 +494,11 @@ function folderPhrase(error: ResolveError): string | null {
   }
 }
 
-function requestOf(request: Request, label: (repo: string) => string): EnvironmentRequestSummary {
+function requestOf(request: Request): EnvironmentRequestSummary {
   const extras = request.alias ? { alias: { ...request.alias } } : {};
   if (isRegistryRequest(request)) return { kind: "registry", version: request.version, ...extras };
   if (isPathRequest(request)) return { kind: "path", path: request.path, ...extras };
-  return { kind: "git", repository: label(request.git), rev: request.rev, ...(request.path !== undefined ? { path: request.path } : {}), ...extras };
+  return { kind: "git", repository: shownSource(request.git), rev: request.rev, ...(request.path !== undefined ? { path: request.path } : {}), ...extras };
 }
 
 /** A protocol request as `spex.yaml` holds it (environments-2). */
@@ -620,38 +591,28 @@ function reformatEmpty(root: string): boolean {
   return true;
 }
 
-/** Neither origin changes package requests. Advance only a lock that
- * was current before this edit (core-service-143, space-117). */
-function editOrigin(root: string, field: "space" | "registry", origin: string): boolean {
+/** Name the environment's registry in its `spex.yaml`, which changes no
+ * package request: only a lock that was current before this edit follows
+ * it (core-service-143). */
+function writeRegistry(root: string, origin: string): void {
   const path = join(root, "spex.yaml");
   const read = readRequestsAt(path);
-  if (field === "space" && (!read || read.requests.space === origin)) return false;
   const doc = read ? parseDocument(read.text) : new Document({ format: 2, packages: {} });
-  if (field === "space") setSpaceIn(doc, origin);
-  else setRegistryIn(doc, origin);
+  setRegistryIn(doc, origin);
   const next = doc.toString({ lineWidth: 0 });
   parseRequests(next);
-  const digest = requestsDigest(next);
-
   const lockPath = join(root, "spex.lock");
-  let held: ReturnType<typeof readLockAt> | undefined;
-  try { held = readLockAt(lockPath); }
-  catch (error) {
-    // A damaged or unreadable package lock cannot block collaboration.
-    if (field === "registry") throw error;
-    if (error instanceof LockError && error.incompatibleFormat !== undefined) return false;
-  }
+  const held = readLockAt(lockPath);
   if (held && read && !stalePhrases(held.lock, read.text, root)) {
     const lockDoc = parseDocument(held.text);
-    lockDoc.set("requests", digest);
+    lockDoc.set("requests", requestsDigest(next));
     const nextLock = lockDoc.toString({ lineWidth: 0 });
     parseLock(nextLock);
     writePair(root, read, next, held, nextLock);
   } else {
-    if (held !== undefined && fileVersion(lockPath) !== (held?.version ?? null)) throw new VersionConflictError(lockPath);
+    if (fileVersion(lockPath) !== (held?.version ?? null)) throw new VersionConflictError(lockPath);
     writeVersionedBytes(path, next, read?.version ?? null);
   }
-  return true;
 }
 
 /** The refusal of work asked of a stopped manager. */
@@ -662,12 +623,10 @@ const conflictError = (error: VersionConflictError): CoreError => new CoreError(
 
 /** What a new home's global environment requests, in `spex.yaml`'s own
  * text (environments-11, DR-271): the default playbooks, each by a caret
- * on its first release at the public registry, `space` naming the Space
- * the records are placed at, if any. */
-function defaultRequests(space: string | null): string {
+ * on its first release at the public registry. */
+function defaultRequests(): string {
   return new Document({
     format: 2,
-    ...(space !== null ? { space } : {}),
     registry: PUBLIC_REGISTRY_ORIGIN,
     packages: Object.fromEntries(DEFAULT_PLAYBOOKS.map((name) => [name, { ...DEFAULT_REQUEST }])),
   }).toString({ lineWidth: 0 });
@@ -719,9 +678,9 @@ class KeptPackageError extends Error {
 /** Write a new home's requests at `root` where it holds neither file; an
  * environment that stands gains none, so a removal stands
  * (environments-11). The first resolution writes the lock. */
-export function prepareGlobalEnvironment(root: string, space: string | null): void {
+export function prepareGlobalEnvironment(root: string): void {
   if (existsSync(join(root, "spex.yaml")) || existsSync(join(root, "spex.lock"))) return;
-  writeVersionedBytes(join(root, "spex.yaml"), defaultRequests(space), null);
+  writeVersionedBytes(join(root, "spex.yaml"), defaultRequests(), null);
 }
 
 export class EnvironmentManager {
@@ -737,38 +696,28 @@ export class EnvironmentManager {
   constructor(private readonly options: EnvironmentManagerOptions) {
     this.contentStore = new ContentStore(options.store.dir);
     this.cacheDir = join(options.store.dir, "cache");
-    // A source at a signed-in instance's Git origin is fetched with the
-    // credential that instance brokers through the app's helper; any
-    // other with this device's own Git (environments-13).
-    this.git = gitSource(this.cacheDir, { credentialArgs: options.credentialArgs });
-  }
-
-  /** An environment's Git sources (environments-13, environments-29):
-   * each fetched with the credential an instance the home is signed in
-   * to brokers at its Git origin, and read as an instance's name, the
-   * environment's own instance preferred — read at the first source
-   * asking for it from the requests given, else from `spex.yaml`. */
-  private gitOf(key: string, requests?: Requests | null): EnvironmentGit {
-    let own: string | undefined;
-    const instance = (): string => (own === undefined ? (own = requests !== undefined ? this.instanceOfRequests(requests) : this.labelInstanceOf(key)) : own);
-    return {
-      instance,
-      credential: (repo) => this.options.gitCredential(repo, instance()),
-      label: (repo) => this.options.gitLabel(repo, instance()),
-      failure: (repo, run) => this.options.gitFailure(repo, run, instance()),
-    };
+    // Every source is fetched with this computer's own Git
+    // (environments-13).
+    this.git = gitSource(this.cacheDir);
   }
 
   /** Only generated source fields are projected; authored documents and
    * request/lock bytes never pass through this presentation boundary. */
-  private sourceText(text: string, repo: string, git: EnvironmentGit): string {
-    return text.split(repo).join(git.label(repo));
+  private sourceText(text: string, repo: string): string {
+    return text.split(repo).join(shownSource(repo)).replace(/https?:\/\/[^\s'"<>]+/gi, shownSource);
+  }
+
+  /** A Git source's failure as the reader sees it (environments-29): no
+   * credential its address carries is said. */
+  private sourceFailure(repo: string, run: GitRun): string {
+    const failure = classifyTransportFailure(run, shownSource(repo));
+    return this.sourceText(`${failure.message} ${failure.guidance}`, repo);
   }
 
   /** A registry by its name (core-service-145, DR-172): the display
    * name its descriptor gave when last read, else its host. */
   private registryName(origin: string): string {
-    return this.options.instanceName(origin);
+    return this.options.registryName(origin);
   }
 
   /** Whether this computer holds a registry grant at `origin`, the
@@ -786,8 +735,8 @@ export class EnvironmentManager {
    * environment names its registry, a sign-in that expired, a registry
    * not reached or down; else the stage's phrase carrying the library's
    * words. */
-  private async failure(stage: "resolve" | "install", error: unknown, git: EnvironmentGit, requests: Requests | undefined, origin: string, repeats = false): Promise<string> {
-    // A Personal package's folder your Personal records refuse, said as
+  private async failure(stage: "resolve" | "install", error: unknown, requests: Requests | undefined, origin: string, repeats = false): Promise<string> {
+    // A global package's folder your global records refuse, said as
     // when it was added (environments-32).
     const confined = error instanceof ResolveError && error.detail.confined && error.detail.path !== undefined
       ? { path: error.detail.path, issue: error.detail.confined }
@@ -796,10 +745,10 @@ export class EnvironmentManager {
     const folder = error instanceof ResolveError ? folderPhrase(error) : null;
     if (folder !== null) return folder;
     if (error instanceof GitSourceError) {
-      error = new Error(error.run ? git.failure(error.repo, error.run) : this.sourceText(error.message, error.repo, git));
+      error = new Error(error.run ? this.sourceFailure(error.repo, error.run) : this.sourceText(error.message, error.repo));
     } else if (error instanceof ResolveError && error.packageName) {
       const request = requests?.packages[error.packageName];
-      if (request && isGitRequest(request)) error = new Error(this.sourceText(error.message, request.git, git));
+      if (request && isGitRequest(request)) error = new Error(this.sourceText(error.message, request.git));
     }
     const refusal = registryAnswer(error);
     if (refusal === null) return failurePhrase(stage, error);
@@ -893,7 +842,7 @@ export class EnvironmentManager {
    * own; a registry not reached; one down, each after the package it was
    * asked for where it was asked for one; null for any other. */
   private registryPhrase(refusal: RegistryError, registry: string, name = refusal.packageName): string | null {
-    if (refusal.cause instanceof CredentialChanged) return relayHostError(refusal.cause, registry);
+    if (refusal.cause instanceof CredentialChanged) return signInChanged();
     const status = (refusal as { status?: unknown }).status;
     if (refusal.kind === "unauthenticated") {
       return i18n._({ id: "Sign-in to {registry} expired — Sign in again", comment: "The registry no longer accepts this computer's sign-in, so Spex signed out there; {registry} is the registry's display name", values: { registry } });
@@ -944,12 +893,12 @@ export class EnvironmentManager {
     return this.registryPhrase(error, registry) ?? failurePhrase("publish", error);
   }
 
-  private shownConflicts(conflicts: readonly Conflict[], requests: Requests | null, git: EnvironmentGit): Conflict[] {
+  private shownConflicts(conflicts: readonly Conflict[], requests: Requests | null): Conflict[] {
     return conflicts.map((conflict) => {
       const request = requests?.packages[conflict.name];
       return { ...conflict, requirements: conflict.requirements.map((entry) => ({ ...entry,
         requirement: request && isGitRequest(request) && entry.by === "spex.yaml" && entry.requirement.startsWith(`git ${request.git} at `)
-          ? this.sourceText(entry.requirement, request.git, git) : entry.requirement,
+          ? this.sourceText(entry.requirement, request.git) : entry.requirement,
       })) };
     });
   }
@@ -969,9 +918,9 @@ export class EnvironmentManager {
       .map(([agent]) => agent);
   }
 
-  /** Every namespace the selected registry account may publish to,
-   * independent of Space membership (DR-168); null without its registry
-   * grant or where the registry gives no answer. */
+  /** Every namespace the environment's registry account may publish to
+   * (DR-168); null without a sign-in there or where the registry gives no
+   * answer. */
   async publishableOrgs(key: string): Promise<RegistryOrg[] | null> {
     // A damaged manifest names no trusted registry; no service is asked.
     let target: ReturnType<typeof environmentRegistry>;
@@ -996,29 +945,10 @@ export class EnvironmentManager {
     return orgs;
   }
 
-  /** The instance of an environment of these requests (environments-2,
-   * DR-165): the `space` they name, else the home's default instance. */
-  private instanceOfRequests(requests: Requests | null): string {
-    return environmentInstance(requests, { origin: this.store.home.defaultInstance().origin, instances: this.store.home.instances() });
-  }
-
-  /** The instance a spex repository's environment shows its Git
-   * sources' labels by (environments-29), read from `spex.yaml` as it
-   * stands — the default instance where it names none or does not read,
-   * for presentation alone: no registry, credential or publish follows
-   * it. */
-  private labelInstanceOf(key: string): string {
-    const root = this.rootOf(key);
-    let requests: Requests | null = null;
-    try { requests = root !== null ? readRequestsAt(join(root, "spex.yaml"))?.requests ?? null : null; } catch { requests = null; }
-    return this.instanceOfRequests(requests);
-  }
-
   /** The requests of a spex repository's environment as `spex.yaml`
-   * stands, null where absent; one that does not read — a `space` that
-   * is no instance origin among its reasons (environments-2) — refuses
-   * the command asking, never read as naming no instance; none while
-   * this device holds no root for it (environments-26). */
+   * stands, null where absent; one that does not read refuses the
+   * command asking; none while this device holds no root for it
+   * (environments-26). */
   private requestsOf(key: string): Requests | null {
     this.assertMigrated(key);
     this.cloneDir(key);
@@ -1031,8 +961,14 @@ export class EnvironmentManager {
     }
   }
 
+  /** The registry requests name; the pairing with a home the library
+   * also takes says nothing here (environments-2, DR-168). */
+  private registryIn(requests: Requests | null): ReturnType<typeof environmentRegistry> {
+    return environmentRegistry(requests, this.store.home.file);
+  }
+
   registryOf(key: string): ReturnType<typeof environmentRegistry> {
-    return environmentRegistry(this.requestsOf(key), { origin: this.store.home.defaultInstance().origin, instances: this.store.home.instances() });
+    return this.registryIn(this.requestsOf(key));
   }
 
   async setRegistry(key: string, origin: string): Promise<EnvironmentState> {
@@ -1040,7 +976,7 @@ export class EnvironmentManager {
     const { root } = this.environmentOf(key);
     await this.run(key, async () => {
       this.reformat(key);
-      try { editOrigin(root, "registry", origin); }
+      try { writeRegistry(root, origin); }
       catch (error) {
         if (error instanceof RequestsError) throw new CoreError("invalid_request", unreadablePhrase("spex.yaml", error));
         if (error instanceof LockError) throw new CoreError("invalid_request", unreadablePhrase("spex.lock", error));
@@ -1050,14 +986,6 @@ export class EnvironmentManager {
     });
     this.announce(key);
     return this.state(key);
-  }
-
-  /** The `space` a new environment names where the core writes it
-   * (environments-11): its placed instance's origin, independent
-   * of each device's default; null for a local-only environment. */
-  private spaceOf(placed: string | null): string | null {
-    if (placed === null) return null;
-    return canonicalOrigin(placed);
   }
 
   /** The library's client sets no time limit, so a stop ends every read
@@ -1092,7 +1020,7 @@ export class EnvironmentManager {
   private readonly registries = new Map<string, { origin: string; remote: RegistryClient }>();
 
   /** The registry account's access secret, kept current by its scoped
-   * client (environments-12), independent of Space membership. */
+   * client (environments-12). */
   private async tokenAt(origin: string) {
     try {
       const token = await this.options.tokenFor(origin);
@@ -1135,9 +1063,9 @@ export class EnvironmentManager {
 
   private unavailable(key: string): CoreError {
     return new CoreError("not_found", i18n._({
-      id: "The records of {name} are not on this computer — Open here first",
-      comment: "Refusal: package work asked of a project whose records Spex does not hold here; {name} is the project's name. 'Open here' is the project's control on the Space surface",
-      values: { name: shownName(key) },
+      id: "The records of {name} are not on this computer — open it from Records first",
+      comment: "Refusal: package work asked of a project whose records Spex does not hold here; {name} is the project's name. Records is the surface listing the projects the reader's Git repository holds, each with Open",
+      values: { name: projectNameOf(key) },
     }));
   }
 
@@ -1179,11 +1107,11 @@ export class EnvironmentManager {
    * not hold (core-service-145): the folder it had, gone, chosen again;
    * none yet, the project opened here first. */
   private noFolderPhrase(key: string): string {
-    const name = shownName(key);
+    const name = projectNameOf(key);
     const path = this.workingFolder(key);
     return path !== null
       ? i18n._({ id: "The folder of {name} is missing at {path} — choose its folder, then Retry", comment: "Refusal: package work in a project whose project folder is gone from where Spex last found it; {name} is the project's name, {path} that folder", values: { name, path } })
-      : i18n._({ id: "{name} has no project folder on this computer — Open here first", comment: "Refusal: package work in a project not opened on this computer, so its spex.yaml has no folder here; 'Open here' is the project's control on the Space surface", values: { name } });
+      : i18n._({ id: "{name} has no project folder on this computer — choose its folder first", comment: "Refusal: package work in a project whose working folder this computer does not know, so its spex.yaml has no folder here; the Records surface's Choose folder… names it", values: { name } });
   }
 
   /** A command's environment: its clone, refused `not_found` where the
@@ -1214,13 +1142,11 @@ export class EnvironmentManager {
   // -- a new environment (environments-11) ------------------------------------
 
   /** A project's environment at its pairing where the working folder
-   * holds no `spex.yaml` (storage-6): one naming the instance the spex
-   * repository is placed at as `space`, wherever it has one, and
-   * requesting nothing — the default playbooks are global, requested
-   * once when the home is made (environments-11, environments-2,
-   * DR-170, DR-176). */
-  prepareProject(root: string, key: string): boolean {
-    return prepareProjectEnvironment(root, this.spaceOf(this.options.placedAt(key)));
+   * holds no `spex.yaml` (storage-6): one requesting nothing — the
+   * default playbooks are global, requested once when the home is made
+   * (environments-11, DR-176). */
+  prepareProject(root: string): boolean {
+    return prepareProjectEnvironment(root, null);
   }
 
   /** A legacy input permits reset only if the other file is absent,
@@ -1264,7 +1190,7 @@ export class EnvironmentManager {
       id: "Only an earlier-format global environment can be reset.",
       comment: "The reader requested a reset after the global environment changed, or for a project.",
     }));
-    const text = defaultRequests(this.spaceOf(this.options.placedAt(key)));
+    const text = defaultRequests();
     const requests = parseRequests(text);
     await this.run(key, async (step) => {
       step("resolving");
@@ -1281,7 +1207,7 @@ export class EnvironmentManager {
         throw new CoreError("invalid_request", i18n._({
           id: "Could not reset to default playbooks: {cause}",
           comment: "The global reset failed before installation. The cause comes from the library or filesystem.",
-          values: { cause: error instanceof RegistryError ? await this.failure("resolve", error, this.gitOf(key, requests), requests, PUBLIC_REGISTRY_ORIGIN) : error instanceof Error ? error.message : String(error) },
+          values: { cause: error instanceof RegistryError ? await this.failure("resolve", error, requests, PUBLIC_REGISTRY_ORIGIN) : error instanceof Error ? error.message : String(error) },
         }));
       }
     });
@@ -1313,7 +1239,7 @@ export class EnvironmentManager {
     const own = this.store.home.own();
     const root = this.rootOf(own);
     if (root !== null && !this.migrationBlocked.has(own)) {
-      try { prepareGlobalEnvironment(root, this.spaceOf(this.options.placedAt(own))); }
+      try { prepareGlobalEnvironment(root); }
       catch (error) {
         this.cloneState(own).unresolved = {
           requests: fileVersion(join(root, "spex.yaml")), lock: fileVersion(join(root, "spex.lock")),
@@ -1366,7 +1292,7 @@ export class EnvironmentManager {
       if (replaced) await Promise.race([ended, this.settle(key, "start", false)]);
       else this.keptOld(key, root, replacement, late());
     } catch (error) {
-      this.keptOld(key, root, replacement, limit.signal.aborted ? late() : await this.replacementFailure(key, replacement, error, origin), error);
+      this.keptOld(key, root, replacement, limit.signal.aborted ? late() : await this.replacementFailure(replacement, error, origin), error);
     } finally { clearTimeout(timer); }
   }
 
@@ -1401,9 +1327,7 @@ export class EnvironmentManager {
     for (const repository of this.store.listRepositories()) {
       if (key !== null && repository.key !== key) continue;
       const isOwn = repository.key === own;
-      let instance: string | null = null;
-      try { instance = this.options.placedAt(repository.key); } catch { instance = null; }
-      repositories.push({ key: repository.key, clone: repository.dir, own: isOwn, folder: isOwn ? null : this.workingFolder(repository.key), instance });
+      repositories.push({ key: repository.key, clone: repository.dir, own: isOwn, folder: isOwn ? null : this.workingFolder(repository.key) });
     }
     const report = (repository: string, blocked: boolean): void => {
       const message = this.migrationError().message;
@@ -1545,9 +1469,8 @@ export class EnvironmentManager {
       const source = kept[name]?.source;
       return [name, source && isGitSource(source) ? { ...request, rev: source.commit } : request] as const;
     });
-    const git = this.gitOf(key, next.requests);
     const resolved = (packages: Requests["packages"]) => resolve({
-      requests: { ...next.requests, packages }, registry, pathRoot: this.pathRoot(key), confined: true, git: this.git, gitCredential: git.credential, previous: locked.lock,
+      requests: { ...next.requests, packages }, registry, pathRoot: this.pathRoot(key), confined: true, git: this.git, previous: locked.lock,
     });
     // Each alone first: the resolution of all then finds every answer here.
     await Promise.allSettled(wanted.map(([name, request]) => resolved({ [name]: request })));
@@ -1585,8 +1508,8 @@ export class EnvironmentManager {
   }
 
   /** The reader's words for why a replacement failed. */
-  private replacementFailure(key: string, { next }: Replacement, error: unknown, origin: string): Promise<string> | string {
-    return error instanceof KeptPackageError ? error.message : this.failure("resolve", error, this.gitOf(key, next.requests), next.requests, origin);
+  private replacementFailure({ next }: Replacement, error: unknown, origin: string): Promise<string> | string {
+    return error instanceof KeptPackageError ? error.message : this.failure("resolve", error, next.requests, origin);
   }
 
   /** Record a replacement that failed as a failed resolution while both
@@ -1619,7 +1542,6 @@ export class EnvironmentManager {
       return;
     }
     const state = this.cloneState(key);
-    let envGit = this.gitOf(key);
     const pathRoot = this.pathRoot(key);
     const requestsPath = join(root, "spex.yaml");
     const lockPath = join(root, "spex.lock");
@@ -1645,10 +1567,7 @@ export class EnvironmentManager {
     }
     let lock = locked?.lock ?? null;
     let lockVersion: FileVersion = locked?.version ?? null;
-    // Package service follows registry alone, with the public default;
-    // collaboration is retained only for Git-source brokerage.
-    envGit = this.gitOf(key, read?.requests ?? null);
-    const target = environmentRegistry(read?.requests ?? null, { origin: this.store.home.defaultInstance().origin, instances: this.store.home.instances() });
+    const target = this.registryIn(read?.requests ?? null);
     const registry = this.registryAt(target.origin).remote;
     const needsResolve = mode === "resolve" || (mode !== "install" && lock === null && read !== null);
     // Update replaces the retired package first and by itself, so another
@@ -1661,7 +1580,7 @@ export class EnvironmentManager {
       } catch (error) {
         if (this.stopped) return this.interrupted(strict);
         if (this.unreached(error, target.origin) && this.needsSettle(key)) this.repeat(state, true);
-        const cause = await this.replacementFailure(key, replacement, error, target.origin);
+        const cause = await this.replacementFailure(replacement, error, target.origin);
         const changed = this.changedSince(requestsPath, replacement.read.version, lockPath, lockVersion);
         if (changed) return this.overtaken(changed, strict);
         // One a kept package prevents is left to the resolution below.
@@ -1689,7 +1608,7 @@ export class EnvironmentManager {
       let result: Awaited<ReturnType<typeof resolve>>;
       try {
         result = await resolve({
-          requests: asked.requests, requestsText: asked.text, registry: noteRefusals(registry, (name, refusal) => { if (grantRefusal(refusal) && !lacksRetired(refusal)) unread.add(name); }), pathRoot, confined: this.isOwn(key), git: this.git, gitCredential: envGit.credential,
+          requests: asked.requests, requestsText: asked.text, registry: noteRefusals(registry, (name, refusal) => { if (grantRefusal(refusal) && !lacksRetired(refusal)) unread.add(name); }), pathRoot, confined: this.isOwn(key), git: this.git,
           // A package resolving to the release its lock records keeps the
           // registry recorded there (environments-5).
           ...(locked ? { previous: locked.lock } : {}),
@@ -1699,7 +1618,7 @@ export class EnvironmentManager {
         const unreached = this.unreached(error, target.origin);
         // Beside a lock the repeated attempt installs, and resolves nothing.
         if (unreached && this.needsSettle(state.key)) this.repeat(state, true);
-        const phrase = await this.failure("resolve", error, envGit, asked.requests, target.origin, unreached && locked === null);
+        const phrase = await this.failure("resolve", error, asked.requests, target.origin, unreached && locked === null);
         const changed = this.changedSince(requestsPath, read.version, lockPath, lockVersion);
         if (changed) return this.overtaken(changed, strict);
         if (!unreached && locked === null) this.repeat(state, false);
@@ -1717,7 +1636,7 @@ export class EnvironmentManager {
           : null;
         const refused = result.conflicts.map((conflict) => conflict.name).filter((name) => unread.has(name));
         state.unresolved = { requests: read.version, lock: lockVersion, conflicts: result.conflicts, error: hint, refused: hint !== null && refused.length > 0 ? refused : null };
-        if (strict) throw new CoreError("invalid_request", this.conflictPhrase(this.shownConflicts(result.conflicts, asked.requests, envGit)));
+        if (strict) throw new CoreError("invalid_request", this.conflictPhrase(this.shownConflicts(result.conflicts, asked.requests)));
         return;
       }
       // The lock is written only while `spex.yaml` stands as resolved and
@@ -1734,7 +1653,7 @@ export class EnvironmentManager {
         }
       } catch (error) {
         if (error instanceof VersionConflictError) return this.overtaken(error, strict);
-        const phrase = await this.failure("resolve", error, envGit, asked.requests, target.origin);
+        const phrase = await this.failure("resolve", error, asked.requests, target.origin);
         if (locked === null) this.repeat(state, false);
         state.unresolved = { requests: read.version, lock: lockVersion, conflicts: null, error: phrase, refused: null };
         if (strict) throw new CoreError("invalid_request", phrase);
@@ -1765,7 +1684,6 @@ export class EnvironmentManager {
         registries: (source) => this.installRegistries(target, source)
           .map((remote) => noteRefusals(remote, (name, refusal) => { if (name === BUILTIN_PACKAGE_NAME) unserved ??= refusal; })),
         git: this.git,
-        gitCredential: envGit.credential,
         pathRoot,
         confined: this.isOwn(key),
         requestsText: read?.text ?? null,
@@ -1800,8 +1718,6 @@ export class EnvironmentManager {
       // mixes two locks (environments-8).
       if (fileVersion(lockPath) !== lockVersion) throw new VersionConflictError(lockPath);
       if (this.notInstalled(root, lock).some((name) => !report.left?.includes(name))) throw new VersionConflictError(installedDir(root));
-      // Its clone may have moved meanwhile, a project's files staying in
-      // its working folder (environments-60).
       const exportedTo = this.workingFolder(state.key);
       const exported = await this.exportNow(root, state.key, lock, exportedTo);
       this.removeFormerTrees(dir, root);
@@ -1818,7 +1734,7 @@ export class EnvironmentManager {
       if (unreached) this.repeat(state, true);
       const phrase = left === undefined ? null
         : lacking ? this.retired(requiredBy, own, this.registryName(unserved ? this.refusedAt(unserved, target.origin) : target.origin), `${left} ${resolutionVersion(lock.packages[left]!)}`)
-          : await this.failure("install", unserved, envGit, read?.requests, target.origin, unreached);
+          : await this.failure("install", unserved, read?.requests, target.origin, unreached);
       obsolete = this.changedSince(requestsPath, read?.version ?? null, lockPath, lockVersion);
       if (!obsolete) {
         if (!unreached) this.repeat(state, false);
@@ -1833,7 +1749,7 @@ export class EnvironmentManager {
       if (this.stopped) return this.interrupted(strict);
       const unreached = this.unreached(error, target.origin);
       if (unreached) this.repeat(state, true);
-      const phrase = await this.failure("install", error, envGit, read?.requests, target.origin, unreached);
+      const phrase = await this.failure("install", error, read?.requests, target.origin, unreached);
       const changed = this.changedSince(requestsPath, read?.version ?? null, lockPath, lockVersion);
       if (changed) return this.overtaken(changed, strict);
       if (!unreached) this.repeat(state, false);
@@ -1915,8 +1831,8 @@ export class EnvironmentManager {
   private outside(path: string, own: boolean): CoreError {
     return new CoreError("invalid_request", own
       ? i18n._({
-        id: "{path} is outside your Personal records — pick a folder inside them",
-        comment: "Refusal: a Personal package added or published from a folder names one outside what Spex keeps for you alone",
+        id: "{path} is outside your global records — pick a folder inside them",
+        comment: "Refusal: a global package added or published from a folder names one outside the global records",
         values: { path },
       })
       : i18n._({
@@ -2196,8 +2112,8 @@ export class EnvironmentManager {
   /** A working folder was paired with a clone this device holds
    * (environments-31, storage-6): the environment the clone still holds
    * moves into the folder (storage-24); a folder then holding no
-   * `spex.yaml` is written a new environment naming its `space` and
-   * requesting nothing, resolved where no lock stands, a stray lock left
+   * `spex.yaml` is written a new environment requesting
+   * nothing, resolved where no lock stands, a stray lock left
    * to the reader — stale, resolved again on request; unreadable, refused
    * until removed (environments-11), while one holding its own is
    * installed from it, nothing but `.spex/` written (environments-26);
@@ -2212,43 +2128,10 @@ export class EnvironmentManager {
     this.reformat(key);
     let wrote = false;
     if (!existsSync(join(root, "spex.yaml"))) {
-      try { wrote = this.prepareProject(root, key); }
+      try { wrote = this.prepareProject(root); }
       catch (error) { console.error(`spex: ${key} was written no spex.yaml: ${error instanceof Error ? error.message : String(error)}`); }
     }
     return this.settle(key, wrote && !existsSync(join(root, "spex.lock")) ? "resolve" : "auto", false);
-  }
-
-  /** A placement changes collaboration alone: the manifest's Space
-   * binding and a current lock's request digest, never its package
-   * source or registry selection (environments-38). */
-  placed(key: string, origin: string): Promise<void> {
-    if (this.migrationBlocked.has(key)) return Promise.resolve();
-    const dir = this.rootOf(key);
-    if (!this.store.repository(key) || dir === null || this.stopped) return Promise.resolve();
-    const reformatted = this.reformat(key);
-    try {
-      if (!editOrigin(dir, "space", canonicalOrigin(origin)) && !reformatted) return Promise.resolve();
-    } catch (error) {
-      if (!(error instanceof VersionConflictError)) console.error(`spex: ${key} could not finish updating its Space binding: ${error instanceof Error ? error.message : String(error)}`);
-    }
-    this.announce(key);
-    return Promise.resolve();
-  }
-
-  /** A clone moved: its report follows, and one operation at the new
-   * address resolves, installs and exports what it lacks
-   * (environments-60). An operation still running at the old address
-   * finds the global environment's files gone and writes nothing there;
-   * a project's stay in its working folder, and it goes on. */
-  moved(oldKey: string, newKey: string): Promise<void> {
-    if (this.migrationBlocked.delete(oldKey)) this.migrationBlocked.add(newKey);
-    const state = this.clones.get(oldKey);
-    if (state) {
-      this.clones.delete(oldKey);
-      state.key = newKey;
-      this.clones.set(newKey, state);
-    }
-    return this.applied(newKey);
   }
 
   /** A working folder stops being paired: what exports wrote there goes. */
@@ -2270,9 +2153,9 @@ export class EnvironmentManager {
    * environment's request by path for that name, else
    * `spex-packages/<org>/<pkg>/` — read and checked as a release of that
    * name and the sign-in at its target confirmed before the reply; the
-   * upload runs after it. The target is the registry of the
-   * environment's instance, uploaded to as that instance's account
-   * (environments-10, environments-17, DR-127, DR-165). */
+   * upload runs after it. The target is the environment's registry,
+   * uploaded to as this computer's account there (environments-10,
+   * environments-17, DR-165). */
   async publish(key: string, name: string, dryRun = false, strict = false, options: { publication?: PublicationFields; authoringPath?: string; expectedChecksum?: string } = {}): Promise<{ done: Promise<PublishedPackage | undefined>; preview: PublishPreview }> {
     if (strict && this.stopped) throw stoppingError();
     this.cloneDir(key);
@@ -2285,7 +2168,7 @@ export class EnvironmentManager {
         values: { name },
       }));
     }
-    // The environment's requests name the folder and the instance, read
+    // The environment's requests name the folder and the registry, read
     // once; a `spex.yaml` that does not read refuses the publish
     // (environments-2, environments-10).
     const requests = this.requestsOf(key);
@@ -2397,10 +2280,9 @@ export class EnvironmentManager {
   }
 
   /** `environment.search` through the registry of the named spex
-   * repository's environment: its instance's, else the default
-   * instance's, with that instance's token where the home is signed in
-   * there (environments-17, environments-5, environments-12); a key
-   * naming no clone on this device is refused first. */
+   * repository's environment, with this computer's sign-in there where
+   * it holds one (environments-17, environments-5, environments-12); a
+   * key naming no clone on this device is refused first. */
   async search(key: string, query: string): Promise<{ name: string; description: string | null; versions: string[] }[]> {
     const target = this.registryOf(key);
     try {
@@ -2552,23 +2434,18 @@ export class EnvironmentManager {
     let requestsVersion: FileVersion | undefined;
     let error = clone.error;
     let refusal: unknown;
-    let instance: string | null = null;
     let registry: EnvironmentState["registry"];
     try {
       const read = envRoot === null ? null : readRequestsAt(join(envRoot, "spex.yaml"));
       requests = read?.requests ?? null;
       requestsText = read?.text ?? null;
       requestsVersion = read?.version ?? null;
-      instance = envRoot === null ? null : this.instanceOfRequests(requests);
-      const selected = environmentRegistry(requests, { origin: this.store.home.defaultInstance().origin, instances: this.store.home.instances() });
+      const selected = this.registryIn(requests);
       registry = { origin: selected.origin, legacy: selected.legacy };
     } catch (cause) {
       refusal = cause;
       error = unreadablePhrase("spex.yaml", cause);
     }
-    // A Git source's labels name an instance, the environment's own
-    // preferred, read only where one is shown (environments-29).
-    const envGit = this.gitOf(key, requests);
     let lock: Lock | null = null;
     try { if (envRoot !== null && requestsVersion !== undefined) lock = readLockSync(join(envRoot, "spex.lock")); }
     catch (cause) {
@@ -2629,7 +2506,7 @@ export class EnvironmentManager {
         source: isRegistrySource(source)
           ? { kind: "registry", detail: source.registry }
           : isGitSource(source)
-            ? { kind: "git", detail: `${envGit.label(source.git)} ${source.commit.slice(0, 12)}${source.path ? ` ${source.path}` : ""}` }
+            ? { kind: "git", detail: `${shownSource(source.git)} ${source.commit.slice(0, 12)}${source.path ? ` ${source.path}` : ""}` }
             : { kind: "path", detail: source.path },
         direct: requests?.packages[name] !== undefined,
         requiredBy: [...resolution.requiredBy],
@@ -2641,7 +2518,7 @@ export class EnvironmentManager {
       });
     }
     const requestMap: Record<string, EnvironmentRequestSummary> = {};
-    for (const [name, request] of Object.entries(requests?.packages ?? {})) requestMap[name] = requestOf(request, envGit.label);
+    for (const [name, request] of Object.entries(requests?.packages ?? {})) requestMap[name] = requestOf(request);
     // What an export left out describes the folder it exported into, so
     // a folder paired since lists none of it (environments-14).
     const unexported = clone.unexported !== null && clone.unexported.folder === this.workingFolder(key)
@@ -2653,7 +2530,7 @@ export class EnvironmentManager {
       requests: requestMap,
       packages,
       stale,
-      conflicts: conflicts ? this.shownConflicts(conflicts, requests, envGit) : null,
+      conflicts: conflicts ? this.shownConflicts(conflicts, requests) : null,
       busy: this.busyOf(key),
       error,
       ...(resetAvailable ? { resetAvailable: true } : {}),
@@ -2665,7 +2542,6 @@ export class EnvironmentManager {
       ...(clone.publishError !== null ? { publishError: clone.publishError } : {}),
       published: clone.published ? { ...clone.published } : null,
       pathRoot,
-      instance,
       ...(registry ? { registry } : {}),
       // A project's files travel with the code once both are committed;
       // null for the global environment or when this device has no

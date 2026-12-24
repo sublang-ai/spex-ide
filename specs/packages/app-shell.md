@@ -57,14 +57,14 @@ When a UI flow requests a file or directory selection (for example, choosing a p
 
 #### app-shell-28
 
-When a UI flow asks to reveal a path lying inside the state root, the app shall show that path in the operating system's file manager and change no state ([DR-057](../decisions/057-space-surface.md)): a path outside the state root is ignored, and a deployment without the bridge offers the path itself instead.
+When a UI flow asks to reveal a path lying inside the state root, the app shall show that path in the operating system's file manager and change no state ([DR-008](../decisions/008-native-shell-bridge.md)): a path outside the state root is ignored, and a deployment without the bridge offers the path itself instead.
 
 #### app-shell-37
 
-When a UI flow asks the native bridge to open a sign-in URL, the app shall open that URL in the operating system's default browser and return success only under this policy, changing no state ([DR-127](../decisions/127-a-home-signed-in-to-several-instances.md), [DR-188](../decisions/188-registry-sign-in-opens-the-browser.md)):
+When a UI flow asks the native bridge to open a sign-in URL, the app shall open that URL in the operating system's default browser and return success only under this policy, changing no state ([DR-188](../decisions/188-registry-sign-in-opens-the-browser.md)):
 
-- the URL's exact origin is one the home lists for a Space [[5]], one being signed in to through the Space's browser flow [[git-host-2](git-host.md#git-host-2)], or one at which the core runs an independent registry sign-in [[core-service-143](core-service.md#core-service-143)];
-- a registry's permission lasts only while its flow runs, independently of other flows and listed Spaces; its configuration, cached metadata or saved account alone permits nothing;
+- the URL's exact origin is one at which the core runs a registry's browser sign-in [[core-service-143](core-service.md#core-service-143)];
+- the permission lasts only while that flow runs, independently of other flows; a registry's configuration, cached metadata or saved account alone permits nothing;
 - the URL uses HTTPS, or HTTP on loopback, and carries no username or password;
 - a refused URL opens nothing and returns false, as does a URL the operating system fails to open.
 
@@ -210,7 +210,7 @@ The shell shall start the core against the shared state root of [DR-036](../deci
 
 - The shell writes no app-only state to the shared config file or into project working trees ([DR-004](../decisions/004-config-and-persistence.md)).
 - The shell hands the core the legacy `userData` store path, so the core's one-time import [[core-service-64](core-service.md#core-service-64)] finds a store an earlier release left there.
-- The shell starts the core with the browser sign-in flow [[git-host-2](git-host.md#git-host-2)] and names its own executable as the runtime of the Git credential helper [[git-host-9](git-host.md#git-host-9)], so a clone, fetch or push to the Git host runs with no Node beyond the app's.
+- The shell starts the core with the browser sign-in flow for registries [[git-host-2](git-host.md#git-host-2)].
 
 ### Native Bridge
 
@@ -239,7 +239,7 @@ Where the live-smoke handshake variable names a file ([DR-020](../decisions/020-
 
 Where a packaged macOS arm64 build is installed with a profile backed by a fake adapter that spawns a child process, when the test suite launches the packaged app, the test suite shall assert that a single main window opens with the UI connected to the in-app core [[app-shell-1](#app-shell-1)] over WebSocket [[app-shell-10](#app-shell-10)], and that a Boss turn through the fake adapter's spawned child completes [[app-shell-13](#app-shell-13)] with its records rendered in the session's run view, so packaged spawning and the protocol seam are proven together:
 
-- the Space surface's reveal control shows a state-root path in the operating system's file manager, and a path outside the state root changes nothing [[app-shell-28](#app-shell-28)].
+- the Records surface's reveal control shows a state-root path in the operating system's file manager, and a path outside the state root changes nothing [[app-shell-28](#app-shell-28)].
 
 #### app-shell-17
 
@@ -326,12 +326,11 @@ Where the fresh-install smoke ([DR-086](../decisions/086-tests-in-tiers.md)) has
 
 #### app-shell-38
 
-When the desktop's integration suite starts a real core through the shell's own option builder on a home with no listed instances and drives registry and Space sign-in against two stand-in origins, the suite shall assert:
+When the desktop's integration suite starts a real core through the shell's own option builder and drives registry sign-in against two stand-in registries, the suite shall assert:
 
-- the core starts with the browser sign-in flow and the Electron binary as the helper's runtime [[app-shell-15](#app-shell-15)];
-- reading a registry's metadata permits no opening, starting registry browser flows at both origins permits their complete sign-in URLs, and cancelling one leaves the other's URL permitted [[app-shell-37](#app-shell-37)];
-- completing a registry flow leaves its saved account but removes its opening permission, a denied flow also removes its permission, and opening registry sign-in URLs adds no Space entry [[app-shell-37](#app-shell-37)];
-- a completed Space sign-in leaves its listed origin permitted, a running Space sign-in permits the second origin until cancellation, and cancelling a registry flow at the listed Space's origin leaves that Space's permission intact [[app-shell-37](#app-shell-37)];
+- the core starts with the browser sign-in flow [[app-shell-15](#app-shell-15)];
+- reading a registry's metadata permits no opening, starting browser flows at both permits their complete sign-in URLs, and cancelling one leaves the other's URL permitted [[app-shell-37](#app-shell-37)];
+- completing a flow leaves its saved account but removes its opening permission, a denied flow also removes its permission, and opening sign-in URLs leaves `home.yaml` unchanged [[app-shell-37](#app-shell-37)];
 - an unpermitted origin, including another port on the same host, and a URL carrying a username or password return false without reaching the browser [[app-shell-37](#app-shell-37)] [[app-shell-20](#app-shell-20)].
 
 #### app-shell-42
@@ -354,4 +353,3 @@ When the app release workflow's notes assembly runs over an isolated checkout wi
 [2]: https://www.electronjs.org/docs/latest/tutorial/asar-archives "Electron ASAR archives"
 [3]: https://www.electron.build/ "electron-builder documentation"
 [4]: https://www.electronjs.org/docs/latest/api/app "Electron app API"
-[5]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/storage.md#storage-2 "Spex storage-2"

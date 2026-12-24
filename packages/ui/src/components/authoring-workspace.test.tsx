@@ -17,7 +17,7 @@
 // with its success line (playbook-library-61, playbook-library-10) and
 // its role defaults (playbook-library-88), Publish beneath it
 // (playbook-library-93) or "Sign in to publish at <name>" by the
-// project's instance and the home's (playbook-library-111), Delete's
+// project's registry (playbook-library-111), Delete's
 // confirm (playbook-library-63), the example prefill
 // (playbook-library-35), and the 14-character budget on every workspace
 // control (DR-041).
@@ -28,11 +28,9 @@ import type {
   CommandResults,
   ConfigState,
   DraftInfo,
-  SpaceState,
   ReadinessEntry,
   TmuxPlayRecord,
 } from "@sublang/spex-core/protocol";
-import { spaceState, instanceState, repositoryRow } from "../fixtures/space-state.js";
 import { OWN_KEY, available, home } from "../fixtures/playbooks.js";
 
 afterEach(cleanup);
@@ -280,7 +278,7 @@ function seed(overrides: Partial<ReturnType<typeof useAppStore.getState>> = {}) 
     connection: "open",
     configState: CONFIG_STATE,
     readiness: READINESS,
-    space: home(),
+    records: home(),
     registryAccounts: { "https://spex.example": { origin: "https://spex.example", displayName: "Spex Example", account: { id: "registry", login: "me" }, signIn: { phase: "idle" }, error: null } },
     playbookLists: undefined,
     environments: {},
@@ -331,13 +329,13 @@ function tab(name: string): HTMLButtonElement {
   return screen.getByRole("tab", { name }) as HTMLButtonElement;
 }
 
-/** The instance the scripted core reports for an environment
- * (environments-2): absent, the home's default instance is meant. */
-let environmentInstance: string | undefined;
+/** The registry the scripted core reports for an environment
+ * (environments-2) where it is not the default. */
+let environmentRegistry: string | undefined;
 let missingRegistry = false;
 
 beforeEach(() => {
-  environmentInstance = undefined;
+  environmentRegistry = undefined;
   missingRegistry = false;
   useAppStore.setState({
     loadAgentOptions: async (adapter) => ({
@@ -359,7 +357,7 @@ beforeEach(() => {
         return lists;
       case "environment.get":
         return { repository: String(params?.repository), language: null, requests: {}, packages: [], stale: null, conflicts: null, busy: null, error: null,
-          ...(missingRegistry ? {} : { registry: { origin: environmentInstance ?? "https://spex.example", legacy: false } }), ...(environmentInstance !== undefined ? { instance: environmentInstance } : {}) };
+          ...(missingRegistry ? {} : { registry: { origin: environmentRegistry ?? "https://spex.example", legacy: false } }) };
       case "registry.orgs":
         return { orgs: [{ name: "me", path: "me", role: "Owner" }] };
       case "registry.get": {
@@ -1904,81 +1902,22 @@ describe("playbook-library-93: Its package beside Publish", () => {
   });
 });
 
-describe("playbook-library-111: what stands beneath the Add form by the project's instance and the home's", () => {
+describe("playbook-library-111: what stands beneath the Add form by the project's registry", () => {
   const ONE = "https://one.test";
   const TWO = "https://two.test";
 
-  /** The Space state the core would send: the home's instances in its
-   * list's order, the first its default, else the origin it was created
-   * with; the session's project in your namespace at Two, or local-only
-   * in the global records repository. */
-  function groups(project: "two" | "local", instances: { origin: string; name: string; signedIn: boolean }[], created = ONE): SpaceState {
-    const row = repositoryRow(PROJECT_ID, project === "two" ? { instance: TWO, state: "reachable" } : {});
-    const own = repositoryRow(OWN_KEY, { own: true, instance: instances[0]?.origin ?? null });
-    return spaceState({
-      defaultInstance: instances[0]?.origin ?? created,
-      repositories: [own, row],
-      instances: instances.map(({ origin, name, signedIn }) =>
-        instanceState(origin, {
-          displayName: name,
-          signedIn,
-        }),
-      ),
-    });
-  }
-
+  // The environment's registry as the core reads it from spex.yaml, else
+  // the public one (environments-2).
   test.each([
-    {
-      project: "at Two",
-      instances: "One and Two, both signed in",
-      space: groups("two", [{ origin: ONE, name: "One", signedIn: true }, { origin: TWO, name: "Two", signedIn: true }]),
-      beneath: "Publish",
-      // The environment's instance as the core reads it from spex.yaml:
-      // its space, else the home's default (environments-2).
-      instance: TWO,
-    },
-    {
-      project: "at Two",
-      instances: "One signed in, Two signed out",
-      space: groups("two", [{ origin: ONE, name: "One", signedIn: true }, { origin: TWO, name: "Two", signedIn: false }]),
-      beneath: "Sign in to publish",
-      // The environment's instance as the core reads it from spex.yaml:
-      // its space, else the home's default (environments-2).
-      instance: TWO,
-    },
-    {
-      project: "local-only",
-      instances: "One signed in, Two signed out",
-      space: groups("local", [{ origin: ONE, name: "One", signedIn: true }, { origin: TWO, name: "Two", signedIn: false }]),
-      beneath: "Publish",
-      // The environment's instance as the core reads it from spex.yaml:
-      // its space, else the home's default (environments-2).
-      instance: ONE,
-    },
-    {
-      project: "local-only",
-      instances: "One signed out, Two signed in",
-      space: groups("local", [{ origin: ONE, name: "One", signedIn: false }, { origin: TWO, name: "Two", signedIn: true }]),
-      beneath: "Sign in to publish",
-      // The environment's instance as the core reads it from spex.yaml:
-      // its space, else the home's default (environments-2).
-      instance: ONE,
-    },
-    {
-      project: "local-only",
-      instances: "none, the home created with https://spex.pub",
-      space: groups("local", [], "https://spex.pub"),
-      beneath: "Sign in to publish",
-      // The environment's instance as the core reads it from spex.yaml:
-      // its space, else the home's default (environments-2).
-      instance: "https://spex.pub",
-    },
-  ])("the session's project $project, the home's instances $instances: $beneath", async ({ space, beneath, instance }) => {
-    environmentInstance = instance;
+    { registry: "Two, signed in", origin: TWO, signedIn: true, beneath: "Publish" },
+    { registry: "Two, signed out", origin: TWO, signedIn: false, beneath: "Sign in to publish" },
+    { registry: "One, signed in", origin: ONE, signedIn: true, beneath: "Publish" },
+    { registry: "the public one, signed out", origin: "https://spex.pub", signedIn: false, beneath: "Sign in to publish" },
+  ])("the session's project publishes to $registry: $beneath", async ({ origin, signedIn, beneath }) => {
+    environmentRegistry = origin;
     const onNavigate = vi.fn();
     seed({
-      space,
-      registryAccounts: { [instance]: { origin: instance, displayName: instance === TWO ? "Two" : instance === ONE ? "One" : new URL(instance).host, account: beneath === "Publish" ? { id: "registry", login: "me" } : null, signIn: { phase: "idle" }, error: null } },
+      registryAccounts: { [origin]: { origin, displayName: new URL(origin).host, account: signedIn ? { id: "registry", login: "me" } : null, signIn: { phase: "idle" }, error: null } },
       drafts: { triage: COMPILED },
       openDraftId: "triage",
       draftViews: { triage: foldView(THREAD) },
@@ -2005,11 +1944,11 @@ describe("playbook-library-111: what stands beneath the Add form by the project'
     expect(signIn.textContent).toBe(beneath);
     expect(signIn.title).toBe("For publishing and private packages");
     fireEvent.click(signIn);
-    await vi.waitFor(() => expect(commandMock).toHaveBeenCalledWith("registry.signin.start", { origin: instance }));
+    await vi.waitFor(() => expect(commandMock).toHaveBeenCalledWith("registry.signin.start", { origin }));
     expect(onNavigate).not.toHaveBeenCalled();
   });
 
-  test("missing registry state never borrows a signed-in Space account", async () => {
+  test("a missing registry state offers neither Publish nor a sign-in", async () => {
     missingRegistry = true;
     seed({ drafts: { triage: COMPILED }, openDraftId: "triage", draftViews: { triage: foldView(THREAD) }, draftSources: { triage: SOURCE } });
     render(<PlaybooksTab project={PROJECT} />);
@@ -2017,7 +1956,7 @@ describe("playbook-library-111: what stands beneath the Add form by the project'
     fireEvent.click(tab("Add"));
     expect((await screen.findByTestId("publish")).textContent).toBe("Loading registry…");
     expect(screen.queryByTestId("publish-button")).toBeNull();
-    expect(commandMock).not.toHaveBeenCalledWith("space.signin.start", expect.anything());
+    expect(screen.queryByTestId("publish-signin")).toBeNull();
   });
 
   test.each([
@@ -2063,13 +2002,11 @@ describe("playbook-library-111: what stands beneath the Add form by the project'
     expect(commandMock).not.toHaveBeenCalledWith("registry.signin.start", expect.anything());
   });
 
-  test("the target is the environment's instance, not the repository's placement (playbook-library-93)", async () => {
-    // Placed at Two, its spex.yaml naming no space, so the environment is
-    // the default instance's, One's, where the home is signed in.
-    environmentInstance = ONE;
+  test("an account at another registry does not stand for the project's (playbook-library-93)", async () => {
+    environmentRegistry = ONE;
+    const at = (origin: string, account: { id: string; login: string } | null) => ({ origin, displayName: new URL(origin).host, account, signIn: { phase: "idle" as const }, error: null });
     seed({
-      space: groups("two", [{ origin: ONE, name: "One", signedIn: false }, { origin: TWO, name: "Two", signedIn: true }]),
-      registryAccounts: { [ONE]: { origin: ONE, displayName: "One", account: { id: "registry", login: "me" }, signIn: { phase: "idle" }, error: null } },
+      registryAccounts: { [ONE]: at(ONE, null), [TWO]: at(TWO, { id: "registry", login: "me" }) },
       drafts: { triage: COMPILED },
       openDraftId: "triage",
       draftViews: { triage: foldView(THREAD) },
@@ -2078,10 +2015,8 @@ describe("playbook-library-111: what stands beneath the Add form by the project'
     render(<PlaybooksTab project={PROJECT} />);
     await vi.waitFor(() => expect(tab("Add").disabled).toBe(false));
     fireEvent.click(tab("Add"));
-    await screen.findByTestId("publish-button");
-    const publish = screen.getByTestId("publish");
-    expect(within(publish).getByTestId("publish-button").textContent).toBe("Publish");
-    expect(within(publish).queryByTestId("publish-signin")).toBeNull();
+    expect((await screen.findByTestId("publish-signin")).textContent).toBe("Sign in to publish");
+    expect(screen.queryByTestId("publish-button")).toBeNull();
   });
 
   test("a page opened after the registry sign-in reads the account there and offers Publish, never Sign in to publish first (playbook-library-93)", async () => {
@@ -2126,47 +2061,41 @@ describe("playbook-library-121: publication setup owns publishing names and lice
     });
   }
 
-  test("an older core's Space-derived default cannot replace the publishing registry's first authorized namespace", async () => {
+  test("a drafted default outside the publishing registry's grant yields to its first authorized namespace", async () => {
     const registry = "https://spex.sublang.ai";
-    const space = "https://spex.sublang.xyz";
     const original = commandMock.getMockImplementation()!;
     commandMock.mockImplementation((type, ...args) => {
-      if (type === "environment.get") return Promise.resolve({ repository: PROJECT_ID, language: null, requests: {}, packages: [], stale: null, conflicts: null, busy: null, error: null, registry: { origin: registry, legacy: false }, instance: space });
+      if (type === "environment.get") return Promise.resolve({ repository: PROJECT_ID, language: null, requests: {}, packages: [], stale: null, conflicts: null, busy: null, error: null, registry: { origin: registry, legacy: false } });
       if (type === "registry.get") return Promise.resolve({ origin: registry, displayName: "Package Registry", account: { id: "registry-person", login: "registry-person" }, signIn: { phase: "idle" }, error: null });
       if (type === "registry.orgs") return Promise.resolve({ orgs: [{ name: "zeta", path: "zeta", role: "Owner" }, { name: "registry-owned", path: "registry-owned", role: "Owner" }] });
-      if (type === "draft.defaults") return Promise.resolve({ org: "space-group", license: "MIT" });
+      if (type === "draft.defaults") return Promise.resolve({ org: "other-group", license: "MIT" });
       return original(type, ...args);
     });
-    await openSetup({ space: spaceState({ defaultInstance: space, instances: [instanceState(space, { account: { id: "space-person", login: "space-person", displayName: null } })] }), registryAccounts: {} });
+    await openSetup({ registryAccounts: {} });
     await publicationDefaults("registry-owned", "MIT");
     expect(suggestions()).toEqual(["registry-owned", "zeta"]);
     expect(commandMock).toHaveBeenCalledWith("registry.get", { origin: registry });
-    expect(commandMock).not.toHaveBeenCalledWith("registry.get", { origin: space });
-    const dialog = screen.getByRole("dialog", { name: "Publish playbook" });
-    expect(dialog.textContent).not.toContain(space);
-    expect(dialog.textContent).not.toContain("space-person");
-    expect(screen.getByTestId("publish-org")).not.toHaveProperty("value", "space-group");
+    expect(screen.getByTestId("publish-org")).not.toHaveProperty("value", "other-group");
   });
 
-  test("without a registry grant, a Space-derived default supplies no creation or publishing identity", async () => {
+  test("without a registry grant, a drafted default supplies no creation or publishing identity", async () => {
     const registry = "https://spex.sublang.ai";
-    const space = "https://spex.sublang.xyz";
     const original = commandMock.getMockImplementation()!;
     commandMock.mockImplementation((type, ...args) => {
-      if (type === "environment.get") return Promise.resolve({ repository: PROJECT_ID, language: null, requests: {}, packages: [], stale: null, conflicts: null, busy: null, error: null, registry: { origin: registry, legacy: false }, instance: space });
-      if (type === "draft.defaults") return Promise.resolve({ org: "space-group", license: "MIT" });
+      if (type === "environment.get") return Promise.resolve({ repository: PROJECT_ID, language: null, requests: {}, packages: [], stale: null, conflicts: null, busy: null, error: null, registry: { origin: registry, legacy: false } });
+      if (type === "draft.defaults") return Promise.resolve({ org: "other-group", license: "MIT" });
       return original(type, ...args);
     });
-    seed({ space: spaceState({ defaultInstance: space, instances: [instanceState(space)] }), registryAccounts: { [registry]: { origin: registry, displayName: "Package Registry", account: null, signIn: { phase: "idle" }, error: null } } });
+    seed({ registryAccounts: { [registry]: { origin: registry, displayName: "Package Registry", account: null, signIn: { phase: "idle" }, error: null } } });
     render(<PlaybooksTab project={PROJECT} />);
     expect(screen.queryByTestId("new-playbook-org")).toBeNull();
-    expect(screen.getByTestId("new-playbook").textContent).not.toContain(space);
+    expect(screen.getByTestId("new-playbook").textContent).not.toContain("other-group");
     fireEvent.change(screen.getByTestId("new-playbook-id"), { target: { value: "local-tool" } });
     expect(screen.getByTestId("new-playbook-button")).toHaveProperty("disabled", false);
     expect(screen.getByTestId("example-prefill")).toHaveProperty("disabled", false);
     fireEvent.keyDown(screen.getByTestId("new-playbook-id"), { key: "Enter" });
     await vi.waitFor(() => expect(commandMock).toHaveBeenCalledWith("draft.create", { projectId: PROJECT_ID, draftId: "local-tool" }));
-    expect(commandMock.mock.calls.filter(([type]) => type === "draft.defaults" || type === "registry.orgs" || type === "space.signin.start")).toEqual([]);
+    expect(commandMock.mock.calls.filter(([type]) => type === "draft.defaults" || type === "registry.orgs" || type === "registry.signin.start")).toEqual([]);
   });
 
   test("clearing an automatic registry publishing name remains explicitly empty through an account refresh", async () => {
@@ -2413,7 +2342,7 @@ describe("playbook-library-121: publication setup owns publishing names and lice
     "the claim link keeps its ordinary native action when the opener %s",
     async (bridge) => {
       const origin = "https://registry.example:8443";
-      environmentInstance = origin;
+      environmentRegistry = origin;
       const nativeWindow = window as { spexNative?: unknown };
       const previous = nativeWindow.spexNative;
       const openExternal = vi.fn<(url: string) => Promise<boolean>>().mockImplementation(async () => {
@@ -2426,7 +2355,6 @@ describe("playbook-library-121: publication setup owns publishing names and lice
         const original = commandMock.getMockImplementation()!;
         commandMock.mockImplementation((type, ...args) => type === "registry.orgs" ? Promise.resolve({ orgs: [] }) : original(type, ...args));
         await openSetup({
-          space: spaceState({ instances: [] }),
           registryAccounts: { [origin]: { origin, displayName: "Registry", account: { id: "registry", login: "me" }, signIn: { phase: "idle" }, error: null } },
         });
         await publicationDefaults("");

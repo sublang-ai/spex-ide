@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// Publishing at the project's instance and installing elsewhere
-// (playbook-library-95, DR-104, DR-127): a home signed in to two
-// stand-in instances, each fronting a stand-in registry of its own at
-// its own origin as spex.pub serves both, the first its default
-// instance, holds a compiled authoring session added to a project
-// picked into its namespace at the second; Publish uploads its spec
-// package under development to the second's registry alone, as the
-// account there, and a second scratch home signed in to the second
-// instance alone finds it by search and adds it, its playbook running
-// at once on its default players (DR-176); the first home, signed out
-// of the second Space, still publishes, and signed out of the second's
-// registry offers "Sign in to publish" in Publish's place (DR-172).
+// Publishing at the project's registry and installing elsewhere
+// (playbook-library-95, DR-104, DR-168): a home whose project names the
+// second of two stand-in registries holds a compiled authoring session
+// added to it; Publish uploads its spec package under development to
+// that registry alone, as the account there, and a second scratch home
+// whose project names the same registry finds it by search and adds it,
+// its playbook running at once on its default players (DR-176); the
+// first home, signed out of the registry, offers "Sign in to publish"
+// in Publish's place (DR-172).
 
 import type { Locator, Page } from "@playwright/test";
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -25,20 +22,16 @@ import {
   SECOND_HOST_NAME,
   addPackages,
   expect,
-  instanceSection,
-  nav,
   open,
   packageRow,
   packageSource,
   packagesSection,
-  pickPersonalSpace,
   playbookCard,
   projectTab,
   publishFromRow,
   rowAct,
   rowMenu,
   rowSignInToPublish,
-  signInCore,
   signInRegistryCore,
   selectRegistryCore,
   startApp,
@@ -116,28 +109,23 @@ test.use({
   appOptions: {
     project: true,
     host: { registry: true, second: { registry: true } },
-    signedIn: true,
     authoring: { slc: "ok", phaseDelayMs: 50, script: { fallback: { deltas: ["Compiled."], result: "Compiled." } } },
   },
 });
 
-test("playbook-library-95: Publish from a project at the second instance reads the version with its link to the second's registry, the first's holding no such release; a home signed in to the second alone installs it, its playbook running at once; Space sign-out preserves publication while registry sign-out asks for its own grant", async ({
+test("playbook-library-95: Publish from a project at the second registry reads the version with its link there, the first's holding no such release; a second home installs it, its playbook running at once; registry sign-out asks for a grant", async ({
   page,
   app,
 }) => {
   test.setTimeout(240_000);
   const [first, second] = app.hosts;
   const [firstRegistry, secondRegistry] = app.registries;
-  if (!first || !second || !firstRegistry || !secondRegistry) throw new Error("two instances, each fronting a registry");
-  // Signed in to the second as well, the first staying the default
-  // instance, and the project picked into the account's namespace at
-  // the second, so a publish from it goes to the second (arrange only).
-  await signInCore(app, second);
-  const project = await pickPersonalSpace(app, { host: second });
-  await selectRegistryCore(app, second.url, project.key);
+  if (!first || !second || !firstRegistry || !secondRegistry) throw new Error("two registries");
+  // The project names the second registry, so a publish from it goes
+  // there (arrange only).
+  await selectRegistryCore(app, second.url);
   await signInRegistryCore(app, second);
   secondRegistry.script.setOrgs(second.url, [{ name: HOST_LOGIN, path: HOST_LOGIN, role: "Owner" }]);
-  expect(project.instance).toBe(second.url);
   await arrangeAdded(app);
   await open(page, app);
   await openAddTab(page);
@@ -171,17 +159,15 @@ test("playbook-library-95: Publish from a project at the second instance reads t
   expect((await fetch(`${firstRegistry.url}/api/v1/packages/${PACKAGE}/0.1.0`)).status).toBe(404);
   expect(firstRegistry.script.received.filter((request) => request.method === "PUT")).toEqual([]);
 
-  // A second scratch home signed in to the second instance alone finds
+  // A second scratch home whose project names the same registry finds
   // it by search in its project's Add…, Add adds it with the receipt
   // naming what arrived and no further act, its row reads its version,
   // its source glyph and its standing, its playbook's line carries no
   // act, and the playbook lists at once on the Playbooks tab under the
   // project's name from the registry source, on its default players
   // (playbook-library-92, playbook-library-1, core-service-2).
-  const other = await startApp({ project: true, host: { share: { host: second, registry: secondRegistry } }, signedIn: true });
+  const other = await startApp({ project: true, host: { share: { host: second, registry: secondRegistry } } });
   try {
-    const listed = (await other.core.command("space.get", {})).instances;
-    expect(listed.map((instance) => [instance.origin, instance.signedIn])).toEqual([[second.url, true]]);
     await selectRegistryCore(other, second.url);
     await open(page, other);
     await projectTab(page, "Packages");
@@ -228,16 +214,10 @@ test("playbook-library-95: Publish from a project at the second instance reads t
     await other.close();
   }
 
-  // Signed out of the second Space alone, the first instance still
-  // signed in and the default, the first home still publishes; signed
-  // out of the second's registry, one button "Sign in to publish" stands
-  // in Publish's place (playbook-library-93).
+  // The first home still publishes; signed out of the registry, one
+  // button "Sign in to publish" stands in Publish's place
+  // (playbook-library-93).
   await open(page, app);
-  await nav(page, "Space").click();
-  const secondSection = instanceSection(page, second);
-  await secondSection.getByTestId("space-signout").click();
-  await expect(secondSection.getByTestId("space-signin-again")).toHaveText("Sign in again");
-  await expect(instanceSection(page, first).getByTestId("space-account")).toContainText(`@${HOST_LOGIN}`);
   await openAddTab(page);
   await expect(page.getByTestId("publish-button")).toBeVisible();
   await app.core.command("registry.signout", { origin: second.url });
@@ -250,10 +230,8 @@ test("playbook-library-114: a local spec-and-skill package publishes without a p
   test.setTimeout(180_000);
   const [first, second] = app.hosts;
   const [firstRegistry, registry] = app.registries;
-  if (!first || !second || !firstRegistry || !registry) throw new Error("two configured instances and registries");
-  await signInCore(app, second);
-  const project = await pickPersonalSpace(app, { host: second });
-  await selectRegistryCore(app, second.url, project.key);
+  if (!first || !second || !firstRegistry || !registry) throw new Error("two registries");
+  await selectRegistryCore(app, second.url);
   await signInRegistryCore(app, second);
   registry.script.setOrgs(second.url, [{ name: HOST_LOGIN, path: HOST_LOGIN, role: "Owner" }]);
   const id = "notes-tools";
@@ -267,7 +245,7 @@ test("playbook-library-114: a local spec-and-skill package publishes without a p
   writeFileSync(join(folder, "spec", `${id}.md`), spec);
   writeFileSync(join(folder, "skills", "notes-summary", "SKILL.md"), skill);
   writeFileSync(join(folder, "meta.yaml"), `format: 3\norg: ${HOST_LOGIN}\nname: ${id}\nversion: 0.1.0\ndescription: Reusable notes requirements and a summary skill\nlicense: Apache-2.0\nmain: [spec, skills/notes-summary]\n`);
-  await app.core.command("environment.request", { repository: project.key, name, request: { kind: "path", path } });
+  await app.core.command("environment.request", { repository: app.projectId!, name, request: { kind: "path", path } });
   expect(await app.core.command("draft.list", {})).toEqual([]);
   await open(page, app);
   await projectTab(page, "Packages");
@@ -299,13 +277,13 @@ test("playbook-library-114: a local spec-and-skill package publishes without a p
   publish = await publishFromRow(row);
   const replacement = `spex-packages/${HOST_LOGIN}/${id}-copy`;
   cpSync(folder, join(app.projectDir, replacement), { recursive: true });
-  await app.core.command("environment.request", { repository: project.key, name, request: { kind: "path", path: replacement } });
+  await app.core.command("environment.request", { repository: app.projectId!, name, request: { kind: "path", path: replacement } });
   await expect(packageSource(row, name)).toHaveAttribute("title", `From folder ${replacement}`);
   await expect(publish.getByTestId("publish-summary")).toHaveCount(0);
-  await app.core.command("environment.request", { repository: project.key, name, request: { kind: "path", path } });
+  await app.core.command("environment.request", { repository: app.projectId!, name, request: { kind: "path", path } });
   await expect(packageSource(row, name)).toHaveAttribute("title", `From folder ${path}`);
 
-  // Confirmed, it publishes at the environment's instance, the version
+  // Confirmed, it publishes at the environment's registry, the version
   // reading with its link (playbook-library-113).
   publish = await publishFromRow(row);
   await expect(publish.getByTestId("publish-target")).toHaveText(`Publish ${name} 0.1.0 to ${SECOND_HOST_NAME}`);
@@ -324,7 +302,7 @@ test("playbook-library-114: a local spec-and-skill package publishes without a p
     await expect(publish.getByTestId("publish-done")).toHaveCount(0);
   }
 
-  const other = await startApp({ project: true, host: { share: { host: second, registry } }, signedIn: true });
+  const other = await startApp({ project: true, host: { share: { host: second, registry } } });
   try {
     await selectRegistryCore(other, second.url);
     await open(page, other);
@@ -362,14 +340,10 @@ test("playbook-library-114: a local spec-and-skill package publishes without a p
     expect(existsSync(join(other.projectDir, ".agents", "skills", `${HOST_LOGIN}-${id}`))).toBe(false);
   } finally { await other.close(); }
 
-  // Signed out of the second Space, the row still publishes; signed out
-  // of its registry, "Sign in to publish" stands in Publish's place
-  // (playbook-library-113, playbook-library-93).
+  // The row still publishes; signed out of its registry, "Sign in to
+  // publish" stands in Publish's place (playbook-library-113,
+  // playbook-library-93).
   await open(page, app);
-  await nav(page, "Space").click();
-  const atSecond = instanceSection(page, second);
-  await atSecond.getByTestId("space-signout").click();
-  await expect(atSecond.getByTestId("space-signin-again")).toBeVisible();
   await projectTab(page, "Packages");
   await expect(await rowAct(row, "Publish")).toBeVisible();
   await page.keyboard.press("Escape");

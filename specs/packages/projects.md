@@ -20,6 +20,7 @@ When the user confirms a directory in the project palette, the palette shall res
 - The top level of a git work tree: the palette pairs the directory with a spex repository [[storage-6](storage.md#storage-6)] locally, the environment the directory holds at its root installed, or one written there [[storage-6](storage.md#storage-6)], and makes it the workspace's current project.
 - Inside a work tree below its top level: the palette registers nothing and directs the user to add the work tree's top-level folder by its path.
 - Git reports no repository: the palette registers nothing and points at the Create action [[projects-22](#projects-22)], which initializes the repository on the same path.
+- The connected records repository holds the directory's code: the palette registers nothing and shows the core's refusal [[space-144](space.md#space-144)].
 - Git cannot inspect the directory or the directory belongs to Git metadata without a work tree: the palette registers nothing, directs the user to select a work tree's top-level folder, and shows Git's diagnostic when available, carried in the refusal's `output` detail.
 
 #### projects-2
@@ -75,10 +76,6 @@ When the user invokes an Academy-example action ([DR-015](../decisions/015-refer
 
 When the core clones a project's code, it shall use the canonical HTTPS equivalent of a recognized GitHub SSH or HTTPS URL [[storage-3](storage.md#storage-3)], including a URL held by older project records, as the clone's URL and its new `origin`, and use any other code remote as given, leaving existing working folders' remotes unchanged ([DR-213](../decisions/213-public-github-code-opens-over-https.md)).
 
-#### projects-37
-
-When the core clones a project's code using its canonical remote URL [[projects-44](#projects-44)], it shall hand Git the credential that a signed-in instance of one of its spex repository's placements — one its clone holds [[storage-34](storage.md#storage-34)] or its placement files name [[storage-36](storage.md#storage-36)] — brokers [[git-host-9](git-host.md#git-host-9)] only where that remote lies under that instance's reported Git origin [[git-host-5](git-host.md#git-host-5)], the project's own instance [[storage-31](storage.md#storage-31)] first where several do, and name no helper of the app's for any other remote, one under the Git origin of an instance no placement is at included, so this device's own credentials serve it.
-
 ### The Overview Tab
 
 #### projects-4
@@ -89,14 +86,14 @@ While a project is the workspace's current project, the Overview tab shall show 
 | --- | --- |
 | name | the project name |
 | path | the absolute repository path |
-| records | "Records", followed by the Space’s display name when the project has a Space and the current standing when available, separated by " · " [[space-61](space.md#space-61)] |
+| records | "Records: " followed by its row's phrase on the Records surface, "On this computer only" while no records repository is connected [[space-120](space.md#space-120)] [[space-61](space.md#space-61)] |
 | branch | the current branch name, or a detached-HEAD indicator |
 | dirty | an indicator shown while the work tree has uncommitted changes, and hidden while it is clean |
 | ahead/behind | commit counts relative to the upstream branch, hidden while no upstream is configured |
 
 #### projects-36
 
-When a client sends `project.status`, the core shall reply with the project's locally collected repository state [[projects-11](#projects-11)], carrying `originUrl` only once the home's default instance [[5]] and each instance it lists have reported Git origins, including those saved from earlier reads [[git-host-5](git-host.md#git-host-5)], and the code's remote lies outside every one of them, with any HTTP(S) user removed ([DR-120](../decisions/120-the-instance-is-the-space.md), [DR-127](../decisions/127-a-home-signed-in-to-several-instances.md)).
+When a client sends `project.status`, the core shall reply with the project's locally collected repository state [[projects-11](#projects-11)], carrying `originUrl`, the code's remote with any HTTP(S) user removed, where the folder has one.
 
 ### Forge Binding
 
@@ -118,15 +115,13 @@ Where a project has no GitHub binding, or the gh CLI is not installed or not aut
 | Unmet condition | Guidance |
 | --- | --- |
 | no `origin` remote | "No GitHub remote — run git remote add origin … to see issues and PRs", the command a value the catalog never translates [[core-service-145](core-service.md#core-service-145)] |
-| an unbound `origin` remote under the reported Git origin [[git-host-5](git-host.md#git-host-5)] of the project's instance — its spex repository's [[storage-31](storage.md#storage-31)], or the home's default instance [[5]] where it has none | "Issues and PRs come from GitHub · Code: ⟨Space⟩", ⟨Space⟩ being that instance's display name |
-| any other unbound `origin` remote while the home's default instance or a listed instance lacks a current or saved report of its Git origin [[git-host-5](git-host.md#git-host-5)], or under another instance's reported Git origin | "Issues and PRs come from GitHub" |
-| any other `origin` remote not on GitHub | "Issues and PRs come from GitHub · Code: ⟨host⟩", ⟨host⟩ being the remote's host name in its URL or scp-like form, or a local remote as written, and never a credential its URL carries |
+| an `origin` remote not on GitHub | "Issues and PRs come from GitHub · Code: ⟨host⟩", ⟨host⟩ being the remote's host name in its URL or scp-like form, or a local remote as written, and never a credential its URL carries |
 | gh not installed | names that gh is not installed |
 | gh not authenticated | names that gh is not authenticated |
 
 - While the panel shows setup guidance, the Overview tab keeps showing repository state [[projects-4](#projects-4)] and its remove control remains functional.
 - While the Sources band is folded, the Overview's header names the guidance beside the repository state, so the reason GitHub is empty is read without opening the band; an open band carries the guidance itself and the header repeats nothing ([DR-069](../decisions/069-key-phrases-not-sentences.md)).
-- The guidance follows the current origin classification on every reply, a cached reply included, and names nothing behind any instance ([DR-120](../decisions/120-the-instance-is-the-space.md), [DR-127](../decisions/127-a-home-signed-in-to-several-instances.md)).
+- The guidance follows the current origin classification on every reply, a cached reply included.
 
 ### Session and Removal
 
@@ -136,9 +131,9 @@ When the user picks a project from the palette or opens one of its sessions from
 
 #### projects-9
 
-When the user confirms removal in the Overview tab, the workspace shall forget the working folder, delete its spex repository's clone and clear it from the sidebar, leaving the working folder, its files — its `spex.yaml`, `spex.lock`, `.gitattributes` and the specs an install placed among them, the code's own [[6]] — and its git state on disk unmodified apart from the placed skills Spex removes with their exclude entries [[7]], and nothing at any instance changed ([DR-103](../decisions/103-the-home-and-its-groups.md), [DR-128](../decisions/128-a-spex-repository-placed-at-several-instances.md), [DR-172](../decisions/172-surfaces-a-fresh-user-reads.md)):
+When the user confirms removal in the Overview tab, the workspace shall forget the working folder, delete its spex repository's clone and clear it from the sidebar, leaving the working folder, its files — its `spex.yaml`, `spex.lock`, `.gitattributes` and the specs an install placed among them, the code's own [[6]] — and its git state on disk unmodified apart from the placed skills Spex removes with their exclude entries [[7]], and the records repository and what it holds of the project unchanged ([DR-103](../decisions/103-the-home-and-its-groups.md), [DR-275](../decisions/275-records-in-the-readers-git-repository.md), [DR-172](../decisions/172-surfaces-a-fresh-user-reads.md)):
 
-- While anything in the clone has reached no placement — a local-only spex repository, or a unit no placement's `spex` holds, as the clone last fetched or pushed it or at their last shared commit [[space-12](space.md#space-12)] — a second confirmation reads "⟨count⟩ records never reached a Space. Remove anyway?", counting those units; a removal refused for any other conflict, as when the records changed meanwhile, states the refusal for a retry and asks no second confirmation.
+- While the clone holds a unit that the project's branch, as the clone last fetched or pushed it, or their last shared commit does not hold as it is here [[space-7](space.md#space-7)] — every unit where the project has no branch, one too large to sync [[space-151](space.md#space-151)] always — a second confirmation reads "⟨count⟩ records are only on this computer. Remove anyway?", counting those units; a removal refused for any other conflict, as when the records changed meanwhile, states the refusal for a retry and asks no second confirmation.
 
 - While a session of the project has a turn in flight, the Overview tab disables removal, stating that the running turn must finish or be aborted first ([DR-051](../decisions/051-runtime-held-for-a-turn.md)).
 - Removal confirms inline with Remove and Keep ([DR-010](../decisions/010-interface-craft.md) §4); Keep returns focus to the Remove control, and a completed removal moves focus to the sidebar's Dashboard entry — never to the page body.
@@ -151,7 +146,7 @@ The local project palette shall distinguish adding an existing project from crea
 
 - Without a native picker, the switcher offers Add and Create on the typed path, both disabled until a path is entered; with a native picker, it offers the folder action for adding and leaves creation to the add form.
 - With no project registered there is nothing to filter: the palette drops its filter and names itself an add flow; its ordinary entry focuses the folder action where available, or the path field otherwise, and leads the list with the Academy-example action [[projects-27](#projects-27)], while the welcome page's "Add a local project" entry omits that repeated choice and separates an existing repository from creating a new one [[run-view-172](run-view.md#run-view-172)] ([DR-136](../decisions/136-the-first-project-picker-leads-with-a-folder.md));
-- the palette is where projects are browsed, chosen and created; it is not the only place one is added, a Space repair adding the project it already names from the folder it has checked ([DR-065](../decisions/065-repairs-the-reader-answers.md)).
+- the palette is where projects are browsed, chosen and created; it is not the only place one is added, a folder repair adding the project it already names from the folder it has checked ([DR-065](../decisions/065-repairs-the-reader-answers.md)).
 - every palette mode integrates a borderless cross labelled Close at the trailing edge of its existing title or search row, without a separate close-only strip ([DR-212](../decisions/212-panel-dismissal-as-quiet-chrome.md)), with the same dismissal and opener-focus return as Escape or clicking the backdrop.
 
 #### projects-42
@@ -196,8 +191,8 @@ Where the core manages projects, the home file shall pair each working folder wi
 
 - removing a project forgets the pair and deletes the clone; the working folder remains;
 - the removal is one step at its instant: every session of the clone held under Playbook's management lease — a lease another writer holds refusing it `busy` — then, with nothing awaited, a session that appeared meanwhile or a clone moved or replaced since refusing it as changed meanwhile, as a home file that no longer reads does [[5]], the clone set aside and the pair forgotten; it waits for no other work ([DR-111](../decisions/111-the-core-coordinates-as-git-does.md));
-- the clone is set aside by one rename to a sibling `.removed-<uuid>`, named apart from the clone's own name so that a clone of the longest name a folder takes still moves, and which, beginning with `.`, workspace scans skip, the core's own reading of the clone's sessions [[core-service-60](core-service.md#core-service-60)] and config [[core-service-2](core-service.md#core-service-2)] paused across the rename and each of its tries and resumed where the clone stays, and the attachments it reads within the clone closed, none opened there across its tries [[media-20](media.md#media-20)]; a rename refused — on Windows, while a file or folder of the clone is held open, the removal tried again, whole, up to twenty times 50 ms apart first, what no placement holds read again for the second confirmation [[projects-9](#projects-9)], and counted again, before its count is shown or the removal commits, where what that count read — the records, the placements and what they hold — changed since — refuses the removal with its cause and changes nothing, the pair, the clone and its sessions standing as they were, and a write of the home file failing, or finding the file changed since the core read it [[5]], puts the clone back the same way and refuses the removal, a changed file as a conflict to retry, tried no more;
-- the set-aside clone is then deleted on every platform, Windows included, Git's read-only objects among its files; this deletion, and the clearing of the removed sessions' preferences, failing records a diagnostic naming its cause, the project removed and its sessions' removal announced;
+- the clone is set aside by one rename to a sibling `.removed-<uuid>`, named apart from the clone's own name so that a clone of the longest name a folder takes still moves, and which, beginning with `.`, workspace scans skip, the core's own reading of the clone's sessions [[core-service-60](core-service.md#core-service-60)] and config [[core-service-2](core-service.md#core-service-2)] paused across the rename and each of its tries and resumed where the clone stays, and the attachments it reads within the clone closed, none opened there across its tries [[media-20](media.md#media-20)]; a rename refused — on Windows, while a file or folder of the clone is held open, the removal tried again, whole, up to twenty times 50 ms apart first, what the project's branch does not hold read again for the second confirmation [[projects-9](#projects-9)], and counted again, before its count is shown or the removal commits, where what that count read — the records, the branch and what it holds — changed since — refuses the removal with its cause and changes nothing, the pair, the clone and its sessions standing as they were, and a write of the home file failing, or finding the file changed since the core read it [[5]], puts the clone back the same way and refuses the removal, a changed file as a conflict to retry, tried no more;
+- the set-aside clone is then deleted on every platform, Windows included, Git's read-only objects among its files; this deletion, and the clearing of the removed sessions' preferences, failing records a diagnostic naming its cause, the project removed and its sessions' removal announced, one that another clone holds too then listed under that clone's project;
 - a clone no pair names, and a pair whose clone is missing, are reported as repairs without automatic pairing.
 
 ### Repository State
@@ -207,10 +202,6 @@ Where the core manages projects, the home file shall pair each working folder wi
 Where project repository state is collected — current branch or detached HEAD, dirty flag, ahead/behind counts, and `origin` remote URL — the repo-state provider shall obtain it exclusively by running local git commands against the project work tree:
 
 - The repo-state provider performs no network operation while collecting state, so ahead/behind counts reflect the locally recorded upstream ref.
-
-#### projects-48
-
-When a client sends `project.status` or `forge.items`, the core shall answer without requesting a Space read.
 
 #### projects-12
 
@@ -294,48 +285,25 @@ Where a registered fixture repository's `origin` remote points at a GitHub repos
 Where the stub `gh` reports a not-authenticated state, or `gh` is absent from `PATH`, or the registered repository has no `origin` remote or one not on GitHub, when the project's forge panel is loaded, the test suite shall assert that setup guidance naming the specific unmet condition is shown instead of issue and pull-request lists [[projects-7](#projects-7)], that the project card still shows repository state, and that the core keeps serving subsequent commands [[projects-16](#projects-16)]:
 
 - No `origin` remote: the guidance is the no-remote sentence exactly [[projects-7](#projects-7)].
-- An `origin` remote while the instance has no current or saved Git origin: the guidance is the generic remote sentence, carrying no URL or hostname [[projects-7](#projects-7)].
-- Code cloned from the instance's reported Git origin: fresh and cached guidance are the instance sentence [[projects-7](#projects-7)], `project.status` omits `originUrl` while retaining its local branch state [[projects-36](#projects-36)], and a restarted core awaiting its first Space read serves the instance sentence from the same cache using the saved Git address [[projects-7](#projects-7)], exposes no origin in initial metadata [[projects-36](#projects-36)], and triggers no Space read for either local command [[projects-48](#projects-48)].
-- Code outside the instance's reported Git origin: the guidance names that remote's host [[projects-7](#projects-7)] and `project.status` carries its credential-free URL [[projects-36](#projects-36)].
-
-#### projects-38
-
-Where a real core on a scratch home is signed in to two stand-in instances over distinct Git backends, the first being the home's default instance, with three projects at the first whose code is at the first's Git origin, at the second's, and at another origin, and a local-only project whose code is at the first's Git origin, when each project's forge panel and `project.status` are read once both instances have reported their Git origins, and again before and after the first Space read following a restart with the second signed out, the test suite shall assert the cases below:
-
-| The project's code | Both reported | After the restart |
-| --- | --- | --- |
-| at the first's Git origin | the instance sentence [[projects-7](#projects-7)], no `originUrl` [[projects-36](#projects-36)] | the same |
-| at the second's Git origin | the generic remote sentence [[projects-7](#projects-7)], no `originUrl` [[projects-36](#projects-36)] | the same |
-| at another origin | that origin's host named [[projects-7](#projects-7)], its credential-free URL as `originUrl` [[projects-36](#projects-36)] | the same |
-| the local-only project's, at the first's Git origin | the instance sentence [[projects-7](#projects-7)], no `originUrl` [[projects-36](#projects-36)] | the same |
+- An `origin` remote not on GitHub: fresh and cached guidance name that remote's host [[projects-7](#projects-7)] and `project.status` carries its credential-free URL [[projects-36](#projects-36)].
 
 #### projects-29
 
 Where the Overview tab renders a project whose GitHub binding names an unmet condition, when the reader folds its Sources band and opens it again, the test suite shall assert that the header names the guidance beside the repository state only while the band is folded, and that the open band carries the guidance while the header repeats nothing [[projects-7](#projects-7)].
 
-### Code Clone Coverage
-
 #### projects-45
 
-Where a real core joins project records whose recognized GitHub SSH and HTTPS code URLs address public repositories served by the suite's real Git transport, the integration suite shall verify that new code clones use the equivalent HTTPS URL as `origin`, including a legacy SSH URL still held in the records, and an already-present working folder keeps its remote [[projects-44](#projects-44)].
-
-#### projects-39
-
-Where a real core on a scratch home is signed in to two stand-in instances over distinct Git backends, each serving private code through its real HTTP Git transport and recording each credential it brokers, and the first lists two projects' spex repositories whose `project.json` names code at the first's Git origin and at the second's respectively, when the test suite joins each over the protocol with this device's Git holding no credential of its own, the test suite shall assert that the first's code clones with a credential the first instance brokered [[projects-37](#projects-37)], and that the second's is brokered by neither instance and fails, leaving no code cloned [[projects-37](#projects-37)].
-
-#### projects-41
-
-Where a real core on a scratch home is signed in to two stand-in instances over distinct Git backends, each serving private code and recording each credential it brokers, and the first lists a project's spex repository whose placement file names a placement at the second and whose `project.json` names code at the second's Git origin, when the test suite joins it at the first with this device's Git holding no credential of its own, the test suite shall assert that the code clones with a credential the second brokered [[projects-37](#projects-37)].
+Where a real core opens projects from a records repository, their records naming recognized GitHub SSH and HTTPS code URLs of public repositories served by the suite's real Git transport, the integration suite shall verify that new code clones use the equivalent HTTPS URL as `origin`, including a legacy SSH URL still held in the records, and an already-present working folder keeps its remote [[projects-44](#projects-44)].
 
 ### Removal Coverage
 
 #### projects-21
 
-Where a fixture repository is registered with a local-only spex repository holding one session, when the project is removed — the first confirm answered, the second counting the session among the records that never reached a Space — and the core service is restarted, the test suite shall assert that no project card or pair for it remains, the clone is gone [[projects-10](#projects-10)], and the repository directory's files, its `spex.yaml`, `spex.lock` and `.gitattributes` at its root among them, and git state are identical to their state before removal [[projects-9](#projects-9)]; and that a project whose clone has reached the stand-in host is removed on the first confirm alone.
+Where a fixture repository is registered with a local-only spex repository holding one session, when the project is removed — the first confirm answered, the second counting the session among the records only on this computer — and the core service is restarted, the test suite shall assert that no project card or pair for it remains, the clone is gone [[projects-10](#projects-10)], and the repository directory's files, its `spex.yaml`, `spex.lock` and `.gitattributes` at its root among them, and git state are identical to their state before removal [[projects-9](#projects-9)].
 
 #### projects-40
 
-Where a fixture repository is registered with a spex repository placed at two stand-in instances, when the project is removed once with every unit held by one placement or the other and once with a unit neither holds, the test suite shall assert that the first is removed on the first confirm alone and that the second asks the second confirmation, which reads that 1 record never reached a Space [[projects-9](#projects-9)].
+Where a fixture repository's project syncs with a records repository, when the project is removed with a session its branch does not hold and again once synced, the test suite shall assert that the first asks the second confirmation counting 1 record and deletes nothing, a unit only a peer changed since the last shared commit counting as held, and that the second is removed on the first confirm alone with the records repository unchanged [[projects-9](#projects-9)].
 
 #### projects-33
 
@@ -354,13 +322,14 @@ When the integration suite starts a real core on a scratch home reading its clon
 - a removal whose clearing of a session's preferences fails after it committed completes, announcing the session's removal, with no clone, nothing set aside and no pair left [[projects-10](#projects-10)];
 - on POSIX, a removal on the first confirm whose count is held after Git staged the clone, an intent queued meanwhile, is refused with the second confirmation counting 1 record, the intent's record standing [[projects-10](#projects-10)] [[projects-9](#projects-9)];
 - a removal whose `home.yaml` another writer changes as the clone is set aside is refused as a `conflict`, the clone put back, the pair standing and that change kept [[projects-10](#projects-10)];
-- on POSIX, a removal on the first confirm whose count is held after it read the sole placement, which is then detached, is refused with the second confirmation counting the records no placement holds now, the clone and the pair standing [[projects-10](#projects-10)] [[projects-9](#projects-9)];
+- on POSIX, a removal on the first confirm whose count is held after it read the project's branch, whose sync is then stopped, is refused with the second confirmation counting the records only on this computer now, the clone and the pair standing [[projects-10](#projects-10)] [[projects-9](#projects-9)];
 - on POSIX, a removal on the first confirm whose first count is held after it staged one unsent record, a second queued meanwhile, asks the second confirmation counting 2 [[projects-10](#projects-10)] [[projects-9](#projects-9)];
-- on Windows, a removal of a project whose intent's attachment a client has read completes [[projects-10](#projects-10)].
+- on Windows, a removal of a project whose intent's attachment a client has read completes [[projects-10](#projects-10)];
+- a conversation that another project's clone holds too is listed under that project once the first is removed, and continues there [[projects-10](#projects-10)].
 
 #### projects-47
 
-Where the Overview tab's removal of a project is refused on the first confirm, the test suite shall assert that a `conflict` counting the records that never reached a Space asks the second confirmation naming that count, and that a `conflict` counting none states its refusal and asks no second confirmation, nothing removed [[projects-9](#projects-9)].
+Where the Overview tab's removal of a project is refused on the first confirm, the test suite shall assert that a `conflict` counting the records only on this computer asks the second confirmation naming that count, and that a `conflict` counting none states its refusal and asks no second confirmation, nothing removed [[projects-9](#projects-9)].
 
 ### Label Coverage
 
@@ -391,8 +360,8 @@ Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-
 - creating with scaffolding from a Chinese browser against an English core produces a Chinese spec tree and authoring-language declaration through the real bundled scaffold [[projects-3](#projects-3)] [[projects-31](#projects-31)];
 - confirming a path that is no git work tree shows the guidance and registers nothing [[projects-1](#projects-1)];
 - confirming an existing repository's path adds it and makes it current, its root holding `spex.yaml` and `spex.lock` afterwards, and confirming the same path again switches to it without a duplicate [[projects-1](#projects-1)] [[projects-2](#projects-2)];
-- the Overview tab shows the repository's branch, a records line reading "Records" with its standing and no `-spex` name [[projects-4](#projects-4)], and, for a project with no `origin` remote, the setup guidance naming that condition in GitHub terms [[projects-4](#projects-4)] [[projects-7](#projects-7)] [[projects-25](#projects-25)];
-- confirming removal in the Overview, its second confirmation reading "⟨count⟩ records never reached a Space. Remove anyway?", forgets the project, clears it from the sidebar, and leaves the directory in place [[projects-9](#projects-9)];
+- the Overview tab shows the repository's branch, a records line reading "Records: On this computer only" [[projects-4](#projects-4)], and, for a project with no `origin` remote, the setup guidance naming that condition in GitHub terms [[projects-4](#projects-4)] [[projects-7](#projects-7)] [[projects-25](#projects-25)];
+- confirming removal in the Overview, its second confirmation reading "⟨count⟩ records are only on this computer. Remove anyway?", forgets the project, clears it from the sidebar, and leaves the directory in place [[projects-9](#projects-9)];
 - in a 400-pixel-tall window, a path the palette refuses shows its message inside the window, the palette's own box ending inside it [[projects-30](#projects-30)].
 
 #### projects-49

@@ -46,7 +46,7 @@ export interface AssetPlace { root: string; directory: string }
 
 /** An owner's clone held open from an upload's begin, or for an
  * adoption, until it ends: while held its folder is not freed, so no
- * successor at its place can take its identity, while a move or removal
+ * successor at its place can take its identity, while a removal
  * proceeds as ever (media-17). */
 interface ClonePin extends UploadHold { id: string }
 
@@ -116,9 +116,9 @@ export class ApplicationMedia {
    * own, private, emptied at start under the home lease. */
   private readonly assetStaging: string;
   private readonly readers = new Map<string, ReaderEntry>();
-  /** The clones a step moving or removing them holds let go of, by
+  /** The clones a step removing them holds let go of, by
    * spex repository: how many steps hold each, and the end the reads
-   * arriving meanwhile wait for (media-20, media-22). */
+   * arriving meanwhile wait for (media-20). */
   private readonly held = new Map<string, { steps: number; ended: Promise<void>; end: () => void }>();
   private readonly timer: ReturnType<typeof setInterval>;
   private readonly prepared = new Map<string, Promise<void>>();
@@ -224,7 +224,7 @@ export class ApplicationMedia {
   }
 
   /** Where an owner standing now publishes — in the clone `clone`
-   * holds, wherever it now lies — or `unavailable`. */
+   * holds — or `unavailable`. */
   private placeFor(owner: MediaUploadOwner, clone: ClonePin): AssetPlace {
     let store: OwnerAssetStore, root: string;
     try { store = this.ownerStore(owner, true); root = this.options.rootOf(owner); } catch { throw unavailableUpload(); }
@@ -243,8 +243,7 @@ export class ApplicationMedia {
 
   /** Publish a staged upload into its owner (media-2, media-17): the
    * owner resolved and checked at the publication's own instant — still
-   * standing, in the clone held since the begin — so a publication
-   * follows a moved clone to where it lies now, and one whose owner or
+   * standing, in the clone held since the begin — so one whose owner or
    * clone was removed or replaced is refused and recreates nothing. */
   private async publish(request: UploadRequest, path: string, clone: ClonePin | undefined): Promise<MediaAsset> {
     if (!clone) throw unavailableUpload();
@@ -295,13 +294,13 @@ export class ApplicationMedia {
 
   /**
    * Let go of the clones of the spex repositories `keys` for a step
-   * moving or removing them, until the function returned is called
-   * (media-20, media-22): the cached readers of every owner within them
-   * closed now, and none opened there meanwhile — on Windows an open
-   * reader holds its clone where it lies, refusing its move or removal,
-   * so one opened between the step's tries would refuse every later one.
-   * A read in flight ends its chunk first; one arriving meanwhile waits
-   * for that call, then opens its file wherever its clone then lies.
+   * removing them, until the function returned is called (media-20):
+   * the cached readers of every owner within them closed now, and none
+   * opened there meanwhile — on Windows an open reader holds its clone
+   * where it lies, refusing its removal, so one opened between the
+   * step's tries would refuse every later one. A read in flight ends its
+   * chunk first; one arriving meanwhile waits for that call, then opens
+   * its file where its owner still stands.
    */
   releaseRepositories(keys: readonly string[]): () => void {
     for (const key of keys) {
@@ -407,7 +406,7 @@ export class ApplicationMedia {
     let entry = this.readers.get(key);
     if (!entry) {
       // No reader opens within a clone a step holds let go of until the
-      // step ends (media-22), and no more than 32 verified file handles
+      // step ends (media-20), and no more than 32 verified file handles
       // remain open between chunks.
       for (;;) {
         const repository = this.repositoryOf(owner);

@@ -18,7 +18,7 @@ import { prepareStorageGitFiles } from "./storage-git.js";
 import { DraftChangedError, DraftStore, legacyInstance, sessionLanguage, type StoredDraft } from "./drafts.js";
 import { StorageFormatError } from "./app-storage.js";
 import { ownConfigPath } from "./config.js";
-import { Home, InstanceRefused, remoteNamesIn, remoteSectionOrder } from "./home.js";
+import { Home } from "./home.js";
 import type { ParkedRun, SessionInfo, TmuxPlayRecord } from "./protocol.js";
 import { scratchDir } from "./testing/scratch.js";
 
@@ -155,146 +155,6 @@ test("liveness comes from the host while shared recovery survives restart", asyn
   reopened.close();
 });
 
-for (const scenario of ["old-path failure", "delayed success", "old directory scan"] as const) {
-  test(`storage-48: relocation fences a session refresh after ${scenario}`, async (t) => {
-    const dir = tempRoot();
-    const store = new Store({ machineIdentity, dir, own: "tester" });
-    t.after(() => store.close());
-    const ids = [SESSION, "71000000-0000-4000-8000-000000000002"];
-    for (const id of ids) {
-      const lease = await sharedSession(store, id);
-      await lease.release();
-    }
-    await store.initializeSessions();
-    const from = store.sessionRepository(SESSION)!;
-    const repository = store.repository(from)!;
-    const oldDirectory = repository.dir;
-    const real = repository.store;
-    const saved = new Map<string, Buffer>();
-    const collect = (directory: string, prefix = "") => {
-      for (const entry of readdirSync(directory, { withFileTypes: true })) {
-        const path = prefix ? `${prefix}/${entry.name}` : entry.name;
-        if (entry.isDirectory()) {
-          if (ids.some((id) => path === `${id}.replay` || path === `${id}.blobs`)) collect(join(directory, entry.name), path);
-        } else if (ids.some((id) => path === `${id}.json` || path.startsWith(`${id}.replay/`) || path.startsWith(`${id}.blobs/`))) {
-          saved.set(path, readFileSync(join(directory, entry.name)));
-        }
-      }
-    };
-    collect(repository.sessionsDir);
-    let resume!: () => void;
-    let entered!: () => void;
-    const gate = new Promise<void>((resolve) => { resume = resolve; });
-    const waiting = new Promise<void>((resolve) => { entered = resolve; });
-    let oldPathFailed = false;
-    repository.store = {
-      ...real,
-      async validate(id: string) {
-        if (id !== SESSION) return real.validate(id);
-        if (scenario === "delayed success") {
-          const result = await real.validate(id);
-          entered();
-          await gate;
-          return result;
-        }
-        entered();
-        await gate;
-        try { return await real.validate(id); }
-        catch (error) {
-          oldPathFailed = true;
-          throw error;
-        }
-      },
-    };
-    // Another host rewrote the record since it was read, so the refresh
-    // validates it again rather than standing on that read
-    // (core-service-159).
-    const record = join(repository.sessionsDir, `${SESSION}.json`);
-    utimesSync(record, new Date(), new Date(Date.now() + 1000));
-    const pending = scenario === "old directory scan"
-      ? store.adoptForeignSessions(from) : store.refreshSession(SESSION, false);
-    await waiting;
-    const to = "@spex.pub/acme/proj-spex";
-    const destination = join(dir, "workspace", ...to.split("/"));
-    try {
-      mkdirSync(dirname(destination), { recursive: true });
-      renameSync(oldDirectory, destination);
-      store.moveRepositories([{ from, to }]);
-    } finally { resume(); }
-    await pending;
-    if (scenario !== "delayed success") assert.equal(oldPathFailed, true, "the suspended real reader fails at its retired path");
-    assert.equal(existsSync(oldDirectory), false);
-    for (const [path, bytes] of saved) assert.deepEqual(readFileSync(join(destination, "sessions", path)), bytes, `relocation preserves ${path}`);
-    const diagnostics = store.sessionDiagnostics();
-    const excluded = store.untrackedSessionPaths(to);
-    prepareStorageGitFiles(destination, excluded);
-    execFileSync("git", ["-C", destination, "add", "-A", "--", "."]);
-    const staged = execFileSync("git", ["-C", destination, "ls-files", "-z", "--", "sessions"], { encoding: "utf8" }).split("\0").filter(Boolean);
-    assert.deepEqual({
-      diagnostics,
-      locations: ids.map((id) => store.sessionRepository(id)),
-      projects: ids.map((id) => store.describeSession(id)?.projectId),
-      excluded,
-      portableFiles: [...saved.keys()].filter((path) => !staged.includes(`sessions/${path}`)),
-    }, {
-      diagnostics: [],
-      locations: ids.map(() => to),
-      projects: ids.map(() => to),
-      excluded: [],
-      portableFiles: [],
-    }, "an old read cannot reassign sessions or hide their valid families from Save");
-    for (const id of ids) assert.equal((await store.sessionStore(to).validate(id)).integrityValid, true);
-  });
-}
-
-test("storage-48: relocation fences a delayed old lease observation", async (t) => {
-  const dir = tempRoot();
-  const store = new Store({ machineIdentity, dir, own: "tester" });
-  t.after(() => store.close());
-  const initial = await sharedSession(store);
-  await initial.release();
-  await store.initializeSessions();
-  const from = store.sessionRepository(SESSION)!;
-  const repository = store.repository(from)!;
-  const real = repository.store;
-  const root = readFileSync(join(repository.sessionsDir, `${SESSION}.json`));
-  const holder = await real.acquireManagement(SESSION);
-  t.after(() => holder.release());
-  let resume!: () => void;
-  let entered!: () => void;
-  const gate = new Promise<void>((resolve) => { resume = resolve; });
-  const waiting = new Promise<void>((resolve) => { entered = resolve; });
-  let observed: string | undefined;
-  repository.store = {
-    ...real,
-    async readLeaseState(id: string) {
-      const result = await real.readLeaseState(id);
-      observed = result;
-      entered();
-      await gate;
-      return result;
-    },
-  };
-  const pending = store.refreshSessionOwnership(SESSION);
-  await waiting;
-  const to = "@spex.pub/acme/proj-spex";
-  const destination = join(dir, "workspace", ...to.split("/"));
-  try {
-    await holder.release();
-    mkdirSync(dirname(destination), { recursive: true });
-    renameSync(repository.dir, destination);
-    store.moveRepositories([{ from, to }]);
-  } finally { resume(); }
-  await pending;
-  assert.equal(observed, "active", "the delayed result really observed the former owner");
-  assert.equal(await store.sessionStore(to).readLeaseState(SESSION), "idle");
-  assert.equal(store.sessionRepository(SESSION), to);
-  assert.equal(store.describeSession(SESSION)?.projectId, to);
-  assert.equal(store.describeSession(SESSION)?.externalWriter, undefined, "retired ownership cannot replace the current idle observation");
-  assert.deepEqual(store.sessionDiagnostics(), []);
-  assert.deepEqual(readFileSync(join(destination, "sessions", `${SESSION}.json`)), root);
-});
-
 test("usage totals aggregate per session", () => {
   const store = new Store({ own: "tester" });
   sampleSession(store);
@@ -342,10 +202,9 @@ test("storage-2: a change to home.yaml applies to the file as it stands; a delet
   const edited = parseYaml(readFileSync(file, "utf8")) as { folders: { path: string; repository: string; aliases?: string[] }[] };
   edited.folders[0].aliases = ["/elsewhere/recorded"];
   writeFileSync(file, stringifyYaml(edited));
-  store.signIn(store.home.defaultInstance().origin, { id: "1", login: "ada", displayName: null });
-  const after = parseYaml(readFileSync(file, "utf8")) as { folders: { aliases?: string[] }[]; origin: string; instances: { origin: string; account?: { login: string } }[] };
-  assert.deepEqual(after.folders[0].aliases, ["/elsewhere/recorded"], "the editor's change stands");
-  assert.deepEqual(after.instances.map((entry) => [entry.origin, entry.account?.login]), [[after.origin, "ada"]]);
+  const second = store.registerProject(join(tmpdir(), "spex-store-second"), "second", 2);
+  const after = parseYaml(readFileSync(file, "utf8")) as { folders: { repository: string; aliases?: string[] }[] };
+  assert.deepEqual(after.folders.map((entry) => [entry.repository, entry.aliases]), [[project.id, ["/elsewhere/recorded"]], [second.id, undefined]], "the editor's change stands");
   // Deleted once read, the file is not written back from memory.
   rmSync(file);
   assert.throws(() => store.rebindProject({ id: project.id, path: join(tmpdir(), "spex-store-home") }), (error: unknown) => error instanceof StorageFormatError && /changed meanwhile/.test(error.reason));
@@ -1010,16 +869,15 @@ test("storage-14: a live core of the former layout holding .lock keeps this one 
   new Store({ machineIdentity, dir, own: "tester" }).close();
 });
 
-test("storage-2: a new home writes home.yaml with this device, the origin it was created with, no instance and the local records folder name", () => {
+test("storage-2: a new home writes home.yaml with this device and the local records folder name, naming no service", () => {
   const dir = tempRoot();
-  const store = new Store({ machineIdentity, dir, own: "tester", env: { ...process.env, SPEX_HOST_URL: "HTTPS://Host.test:443/" } });
+  const store = new Store({ machineIdentity, dir, own: "tester" });
   const project = store.registerProject(join(tmpdir(), "spex-home-file"), "Home File", 1);
   store.close();
   const file = parseYaml(readFileSync(join(dir, "home.yaml"), "utf8")) as Record<string, unknown>;
   assert.deepEqual(Object.keys(file), ["format", "device", "origin", "instances", "own", "folders"]);
   assert.equal(file.format, 2);
   assert.match(String(file.device), /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
-  assert.equal(file.origin, "https://host.test", "the environment's URL, as its canonical origin");
   assert.deepEqual(file.instances, []);
   assert.equal(file.own, "tester");
   assert.equal(project.id, "tester/home-file-spex");
@@ -1040,102 +898,55 @@ test("storage-2: a new home writes home.yaml with this device, the origin it was
   assert.ok(damaged.storageDiagnostics().some((entry) => entry.blocking && /home\.yaml/.test(entry.file)));
   assert.throws(() => damaged.registerProject(join(tmpdir(), "spex-other"), "other", 1), /home\.yaml/);
   damaged.close();
-  // A URL the environment names that is no instance's origin creates no home.
-  const refused = tempRoot();
-  assert.throws(() => new Store({ machineIdentity, dir: refused, own: "tester", env: { ...process.env, SPEX_HOST_URL: "http://host.test" } }),
-    (error: unknown) => error instanceof StorageFormatError && error.reason === "http://host.test is not a Space's address");
-  assert.equal(existsSync(join(refused, "home.yaml")), false);
 });
 
-test("storage-2: home.yaml lists every instance by its origin, the first the default; a sign-in lists its instance, as another account is refused; Forget takes a signed-out one", () => {
-  const dir = scratchDir("spex-home-instances-");
-  const home = Home.create(dir, { own: "tester", env: { SPEX_HOST_URL: "https://spex.pub" } });
-  assert.deepEqual(home.instances(), []);
-  assert.deepEqual(home.defaultInstance(), { origin: "https://spex.pub", clientId: "spex" }, "the recorded origin, while none is listed");
-  assert.equal(home.account(), null);
-  assert.deepEqual(home.instanceByFolder("@spex.pub"), { origin: "https://spex.pub", clientId: "spex" });
-  // A sign-in lists the instance it names, in any spelling; the first listed is the default.
-  const ada = { id: "1", login: "ada", displayName: "Ada" };
-  home.signIn("http://127.0.0.1:4100/", ada);
-  assert.deepEqual(home.instances(), [{ origin: "http://127.0.0.1:4100", clientId: "spex", account: ada }]);
-  assert.equal(home.defaultInstance().origin, "http://127.0.0.1:4100");
-  assert.deepEqual(home.account(), ada);
-  assert.equal(home.account("https://spex.pub"), null);
-  // The origin-less sign-in signs the default in; a second instance follows the first.
-  home.signIn({ ...ada, displayName: "Ada L." });
-  assert.deepEqual(home.instances(), [{ origin: "http://127.0.0.1:4100", clientId: "spex", account: { ...ada, displayName: "Ada L." } }]);
-  home.signIn("HTTPS://Spex.pub", { id: "77", login: "lovelace", displayName: null });
-  assert.equal(home.setDisplayName("https://spex.pub", "spex.pub"), true);
-  assert.equal(home.setDisplayName("https://elsewhere.test", "Elsewhere"), false);
-  assert.deepEqual(home.instances().map((entry) => [entry.origin, entry.account?.login, entry.displayName]),
-    [["http://127.0.0.1:4100", "ada", undefined], ["https://spex.pub", "lovelace", "spex.pub"]]);
-  // Clones keyed under an instance's folder find it; a key outside every one finds none.
-  assert.equal(home.instanceByFolder("@127.0.0.1_4100")?.origin, "http://127.0.0.1:4100");
-  assert.equal(home.instanceOfKey("@spex.pub/acme/a-spex")?.account?.login, "lovelace");
-  assert.equal(home.instanceOfKey("tester/tester-spex"), undefined);
-  assert.equal(home.instanceOfKey("@other.test/acme/a-spex"), undefined);
-  assert.equal(home.instance("https://SPEX.pub/")?.origin, "https://spex.pub");
-  // Another account at a listed instance is refused, its entry unchanged.
-  assert.throws(() => home.signIn("https://spex.pub", ada), (error: unknown) => error instanceof InstanceRefused && error.reason === "another-account" && error.origin === "https://spex.pub");
-  assert.equal(home.account("https://spex.pub")?.login, "lovelace");
-  // An origin that is none, or whose folder a listed one's equals, is refused.
-  assert.throws(() => home.signIn("http://spex.pub", ada), (error: unknown) => error instanceof StorageFormatError && /is not a Space's address/.test(error.reason));
-  assert.throws(() => home.signIn("https://127.0.0.1:4100", ada), (error: unknown) => error instanceof StorageFormatError &&
-    error.reason === "Spaces http://127.0.0.1:4100 and https://127.0.0.1:4100 share the folder @127.0.0.1_4100");
-  assert.equal(home.instances().length, 2);
-  // Sign out keeps the entry; Forget refuses one signed in and takes one signed out.
-  assert.throws(() => home.forget("https://spex.pub"), (error: unknown) => error instanceof InstanceRefused && error.reason === "signed-in");
-  home.signOut("https://spex.pub");
-  assert.equal(home.account("https://spex.pub"), null);
-  assert.equal(home.instance("https://spex.pub")?.signedOut, true);
-  assert.equal(home.account()?.login, "ada", "the other instance stays signed in");
-  home.signIn("https://spex.pub", { id: "77", login: "lovelace", displayName: null });
-  assert.equal(home.instance("https://spex.pub")?.signedOut, undefined, "signed in again as the same account");
-  assert.equal(home.instance("https://spex.pub")?.displayName, "spex.pub", "its display name kept");
-  home.signOut("https://spex.pub");
-  assert.equal(home.forget("https://spex.pub"), true);
-  assert.equal(home.forget("https://spex.pub"), false);
-  home.signOut();
-  assert.equal(home.forget("http://127.0.0.1:4100"), true);
-  assert.deepEqual(home.instances(), []);
-  assert.deepEqual(home.defaultInstance(), { origin: "https://spex.pub", clientId: "spex" }, "a home with no entry is as before any sign-in");
-  home.save();
-  assert.deepEqual(Home.load(dir).file, home.file);
-});
-
-test("storage-1, storage-2: home.yaml in format 1 is refused until the instances migration rewrites it; a listed instance stands once, canonical, at a folder of its own", () => {
+test("storage-2: home.yaml in formats 2 and 3 reads, another format is refused unchanged, and format 1 becomes format 2 with its device, folder names and pairs", () => {
   const dir = scratchDir("spex-home-format-");
   const file = join(dir, "home.yaml");
   const device = "71000000-0000-4000-8000-0000000000ff";
   const account = { id: "1", login: "ada", displayName: null };
-  const valid = { format: 2, device, origin: "https://spex.pub", instances: [{ origin: "https://spex.pub", clientId: "spex", account }], own: "tester", folders: [] };
-  const write = (value: unknown): void => writeFileSync(file, stringifyYaml(value));
+  const instance = { origin: "https://spex.pub", clientId: "spex", account };
+  const folders = [{ path: join(tmpdir(), "code"), repository: "@spex.pub/ada/code-spex" }];
+  const valid = { format: 2, device, origin: "https://spex.pub", instances: [instance], own: "tester", folders };
+  const write = (value: unknown): string => { const text = stringifyYaml(value); writeFileSync(file, text); return text; };
   const refusal = (value: unknown): string => {
-    write(value);
-    try { Home.load(dir); } catch (error) { assert.ok(error instanceof StorageFormatError); return error.reason; }
+    const text = write(value);
+    Home.upgrade(dir);
+    try { Home.load(dir); } catch (error) {
+      assert.ok(error instanceof StorageFormatError);
+      assert.equal(readFileSync(file, "utf8"), text, "a refused file stays as it was");
+      return error.reason;
+    }
     return "accepted";
   };
+  // What an earlier Spex recorded of its service is read past.
   assert.equal(refusal(valid), "accepted");
-  assert.equal(refusal({ format: 1, device, host: { url: "https://spex.pub", clientId: "spex" }, own: "tester", folders: [] }),
-    "format 1: the migration to several Spaces has not run; preserved unchanged");
-  const instances = [{ ...valid.instances[0], gitOrigin: "https://git.spex.pub/repos" }];
-  assert.equal(refusal({ ...valid, format: 3, instances }), "accepted");
-  assert.equal(ownConfigPath(dir), join(dir, "workspace", "tester", "tester-spex", "config", "playbook.config.yaml"));
-  assert.match(refusal({ ...valid, instances }), /^expected fields /, "format 2 does not allow a Git address");
+  assert.equal(refusal({ ...valid, format: 3, instances: [{ ...instance, gitOrigin: "https://git.spex.pub/repos" }] }), "accepted");
+  assert.equal(refusal({ ...valid, instances: [] }), "accepted");
   assert.equal(refusal({ ...valid, format: 4 }), "unsupported format 4; preserved unchanged");
-  assert.equal(refusal({ ...valid, origin: "https://spex.pub/" }), "https://spex.pub/ is not a Space's address");
-  assert.equal(refusal({ ...valid, instances: [{ origin: "https://Spex.pub", clientId: "spex", account }] }), "https://Spex.pub is not a Space's address");
-  assert.equal(refusal({ ...valid, instances: [{ origin: "https://ada:secret@spex.pub", clientId: "spex", account }] }), "https://…@spex.pub is not a Space's address");
-  assert.equal(refusal({ ...valid, instances: [valid.instances[0], valid.instances[0]] }), "Spaces https://spex.pub and https://spex.pub share the folder @spex.pub");
-  assert.equal(refusal({ ...valid, instances: [{ origin: "http://localhost:8443", clientId: "spex", account }, { origin: "https://localhost:8443", clientId: "spex", account }] }),
-    "Spaces http://localhost:8443 and https://localhost:8443 share the folder @localhost_8443");
-  assert.equal(refusal({ ...valid, instances: [{ origin: "https://spex.pub", clientId: "spex", account, signedOut: "yes" }] }), "invalid fields");
-  assert.match(refusal({ ...valid, instances: [{ url: "https://spex.pub", clientId: "spex", account }] }), /^expected fields /, "an entry names its origin as origin");
-  assert.match(refusal({ ...valid, instances: [{ origin: "https://spex.pub", clientId: "spex" }] }), /^expected fields /, "an entry carries its account");
-  assert.match(refusal({ ...valid, host: valid.instances[0] }), /^expected fields /);
-  // The global config also resolves from a home awaiting migration.
-  write({ format: 1, device, host: { url: "https://spex.pub", clientId: "spex" }, own: "bob", folders: [] });
-  assert.equal(ownConfigPath(dir), join(dir, "workspace", "bob", "bob-spex", "config", "playbook.config.yaml"));
+
+  // Format 1, with and without an account, signed out or naming no
+  // service the library reads: one home either way, its clones where
+  // they lie.
+  for (const host of [
+    { url: "https://spex.pub", clientId: "spex" },
+    { url: "HTTPS://Spex.pub/", clientId: "spex", account },
+    { url: "https://spex.pub", clientId: "spex", account, signedOut: true },
+    { url: "http://spex.pub/app", clientId: "spex", account },
+  ]) {
+    write({ format: 1, device, host, own: "bob", folders });
+    assert.equal(ownConfigPath(dir), join(dir, "workspace", "bob", "bob-spex", "config", "playbook.config.yaml"), "the global config resolves before the rewrite");
+    Home.upgrade(dir);
+    const home = Home.load(dir);
+    assert.deepEqual([home.file.format, home.device, home.ownName, home.folders()], [2, device, "bob", folders], JSON.stringify(host));
+    const text = readFileSync(file, "utf8");
+    Home.upgrade(dir);
+    assert.equal(readFileSync(file, "utf8"), text, "rewritten once");
+  }
+  // A malformed one is refused, its bytes standing.
+  const damaged = write({ format: 1, device, own: "bob", folders });
+  assert.throws(() => Home.upgrade(dir), (error: unknown) => error instanceof StorageFormatError);
+  assert.equal(readFileSync(file, "utf8"), damaged);
 });
 
 test("projects-10: removal forgets the pair and deletes the clone; the working folder stays", () => {
@@ -1434,22 +1245,4 @@ test("storage-23: authoring session encodings are written and read back exactly"
   assert.ok(existsSync(source));
   assert.ok(existsSync(join(packageDir, "meta.yaml")));
   rmSync(dir, { recursive: true, force: true });
-});
-
-test("storage-34: a clone's remotes stand in the order of their sections in its Git configuration, whatever order Git lists their keys", () => {
-  const config = [
-    "[core]", "\trepositoryformatversion = 0",
-    "[remote \"@127.0.0.1_39003\"]", "\turl = http://127.0.0.1:39003/git/a-spex.git", "\tspexId = 3001",
-    "[branch \"spex\"]", "\tremote = @127.0.0.1_39003",
-    "[remote \"@127.0.0.1_34023\"]", "\turl = http://127.0.0.1:34023/git/a-spex.git",
-    "[remote \"origin\"]", "\turl = /tmp/bare.git",
-    "[remote \"with \\\"quote\\\"\"]", "\turl = /tmp/q.git",
-  ].join("\n");
-  assert.deepEqual(remoteSectionOrder(config), ["@127.0.0.1_39003", "@127.0.0.1_34023", "origin", 'with "quote"']);
-  // Git's listing sorted by key, as some versions give it, is put back in the file's order.
-  const sorted = ["remote.@127.0.0.1_34023.url\nhttp://127.0.0.1:34023/git/a-spex.git", "remote.@127.0.0.1_39003.url\nhttp://127.0.0.1:39003/git/a-spex.git", "remote.origin.url\n/tmp/bare.git"].join("\0");
-  assert.deepEqual(remoteNamesIn(sorted, remoteSectionOrder(config)), ["@127.0.0.1_39003", "@127.0.0.1_34023", "origin"]);
-  // A name the file does not list keeps its place after the listed ones, and no order leaves the listing as it is.
-  assert.deepEqual(remoteNamesIn(sorted + "\0remote.extra.url\n/tmp/x.git", ["origin"]), ["origin", "@127.0.0.1_34023", "@127.0.0.1_39003", "extra"]);
-  assert.deepEqual(remoteNamesIn(sorted), ["@127.0.0.1_34023", "@127.0.0.1_39003", "origin"]);
 });

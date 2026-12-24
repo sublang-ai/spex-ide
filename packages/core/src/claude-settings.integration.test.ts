@@ -16,9 +16,9 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AgentOptions } from "./protocol.js";
 import { fakeAdapterImports, type FakeAdapterStats } from "./testing/fake-adapter.js";
-import { createSpaceHarness } from "./testing/space-harness.js";
+import { createRecordsHarness } from "./testing/records-harness.js";
 
-const fixture = createSpaceHarness();
+const fixture = createRecordsHarness();
 const { scratch, startHome, runTurn, gitFolder } = fixture;
 
 // The runs inherit this process's environment: the names the settings

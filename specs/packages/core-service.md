@@ -127,11 +127,21 @@ Where a project is registered ([DR-006](../decisions/006-projects-and-forge.md))
 
 - After waiting for any settlement in progress [[core-service-91](#core-service-91)], while a session of the project remains live or another host holds one, a further session request for the same project is rejected `busy` naming that session, and creates no session ([DR-051](../decisions/051-runtime-held-for-a-turn.md)).
 - Local admission and recovery reservations keep the project exclusive while ownership is revalidated [[core-service-73](#core-service-73)] or a recovery's released ownership is published [[core-service-83](#core-service-83)]; a refused request releases only its own reservation.
-- A Space operation running on the project's spex repository refuses no request [[space-21](space.md#space-21)].
+- A sync running on the project's spex repository refuses no request [[space-21](space.md#space-21)].
 - Live sessions for distinct projects run concurrently.
 - A session is assigned to this runtime at creation: the core appends its runtime record [[storage-43](storage.md#storage-43)] before its first turn is admitted, with this runtime's label — the host name ([DR-134](../decisions/134-execution-ownership.md)).
 - While a session is live, a client's disposal request aborts its turn, persists the session's Captain snapshot [[core-service-72](#core-service-72)], disposes the session's runtime, and reports the session as no longer live; a Boss message continues it [[core-service-73](#core-service-73)].
 - Where disposal fails, the core reports the error and retains the session's lease and project reservation until cleanup is confirmed; stopping the owning process allows later recovery through the shared lease checks ([DR-048](../decisions/048-failed-session-cleanup.md)).
+
+#### core-service-172
+
+When a client's request creates a session, the core service shall keep from Playbook, which would give the new session anyone's work, the stopped sessions whose work it may not take up [[space-155](space.md#space-155)] ([DR-275](../decisions/275-records-in-the-readers-git-repository.md)):
+
+- only the newest settled session of the same working directory gives its work to a new one, and none does while a session of the clone cannot be read or that newest one is held elsewhere [[13]], so where that one is another runtime's [[storage-43](storage.md#storage-43)], the new session starts empty and an older stopped session of this runtime keeps its work for its own continuation;
+- a sync's writes to the project's sessions [[space-19](space.md#space-19)] and their deletion wait until the session has started or failed to, and a start waits for theirs, so an arriving session is another runtime's here before the core lists it;
+- meanwhile the other runtime's session reads and lists as before, and a start that fails leaves it so;
+- permissions of `sessions/` that others may read are tightened and refuse no request; where the core cannot keep the other runtime's session from the new one, the request is refused and no session is created;
+- these cases hold while the core admits a Playbook release that does not ask the host's `mayAdoptFrom` whose work a new session may take up, as 21.0.0 does not.
 
 #### core-service-91
 
@@ -303,6 +313,7 @@ When a rescan replaces an indexed session's history, the core shall publish `ses
 When a client sends `project.rebind` with `projectId`, local `path`, optional recorded `aliases` and optional Git `revision`, the core shall apply the existing-identity binding rules [[storage-6](storage.md#storage-6)] after verifying that the path is a repository root and the project has no live session — no turn in flight ([DR-051](../decisions/051-runtime-held-for-a-turn.md)):
 
 - an invalid folder refusal names the exact candidate and explains that an existing Git project folder is required and none is created;
+- a folder whose code the connected records repository holds is refused naming the project, the pair unchanged [[space-144](space.md#space-144)];
 - after pairing, the serialized session rescan publishes that repository's sessions [[core-service-60](#core-service-60)], an earlier-format session staying ignored with its source files [[storage-12](storage.md#storage-12)] ([DR-194](../decisions/194-saved-work-is-a-choice-not-setup-debt.md), [DR-254](../decisions/254-sessions-are-a-manifest-and-a-replay-log.md)).
 
 #### core-service-86
@@ -426,19 +437,14 @@ The core service shall accept the authoring command family — `draft.list`, `dr
 
 #### core-service-118
 
-When the core rescans a spex repository — after a sync's apply wrote to it, merged or not, or after it was joined or its working folder paired — the core shall announce each authoring session that repository holds to every client as `draft.history-replaced` naming the session's recorded instance, then its state, whether or not the history changed under the same instance, allowing a client showing one to read it again as its files now stand instead of combining histories [[core-service-96](#core-service-96)] ([DR-111](../decisions/111-the-core-coordinates-as-git-does.md)).
-
-#### core-service-119
-
-When the core follows a spex repository's clone to a new address, the core shall announce each authoring session that repository holds to every client by its state under the project now holding it, so a client showing one addresses it there [[core-service-96](#core-service-96)] ([DR-111](../decisions/111-the-core-coordinates-as-git-does.md)).
+When the core rescans a spex repository — after a sync's apply wrote to it, merged or not, or after it was opened on this computer or its working folder paired — the core shall announce each authoring session that repository holds to every client as `draft.history-replaced` naming the session's recorded instance, then its state, whether or not the history changed under the same instance, allowing a client showing one to read it again as its files now stand instead of combining histories [[core-service-96](#core-service-96)] ([DR-111](../decisions/111-the-core-coordinates-as-git-does.md)).
 
 ### Intent Ledger
 
 #### core-service-42
 
-When a client sends `intent.queue` for a registered project ([DR-006](../decisions/006-projects-and-forge.md)), the core service shall store a new open intent as one file of its project's spex repository [[storage-4](storage.md#storage-4)] — the request's exact text and optional ordered attachment references [[media-5](media.md#media-5)], its optional source (kind, reference, URL, and labels), its optional author, and its capture time — reply with the stored intent, and announce the write [[core-service-51](#core-service-51)] ([DR-035](../decisions/035-intent-ledger.md), [DR-103](../decisions/103-the-home-and-its-groups.md)):
+When a client sends `intent.queue` for a registered project ([DR-006](../decisions/006-projects-and-forge.md)), the core service shall store a new open intent as one file of its project's spex repository [[storage-4](storage.md#storage-4)] — the request's exact text and optional ordered attachment references [[media-5](media.md#media-5)], its optional source (kind, reference, URL, and labels), and its capture time — reply with the stored intent, and announce the write [[core-service-51](#core-service-51)] ([DR-035](../decisions/035-intent-ledger.md), [DR-103](../decisions/103-the-home-and-its-groups.md)):
 
-- its author records the login as both `login` and `displayName` of the account the home is signed in as [[6]] at the instance of its project's spex repository [[storage-31](storage.md#storage-31)], and none where that repository has no instance or the home is not signed in there ([DR-127](../decisions/127-a-home-signed-in-to-several-instances.md), [DR-171](../decisions/171-personal-names-are-space-logins.md));
 - its runtime is this one, written at capture [[storage-4](storage.md#storage-4)] with this runtime's label, so the intent runs here and nowhere else ([DR-134](../decisions/134-execution-ownership.md));
 - an intent holds no place of its own: the project's queue is its queued intents oldest first, and the next to run is the oldest;
 - where the source kind is issue, PR, or record and the project already holds an open intent with the same source kind and reference, the request is rejected with a `conflict` error naming that intent and stores nothing — at most one open intent per source artifact per project;
@@ -585,7 +591,7 @@ The core package shall hold each intent as one file of its project's spex reposi
 | `text` | the exact staged Boss turn text; the display title uses its trimmed first line when nonblank, otherwise the trimmed text, falling back to attachment names when the text is blank [[media-5](media.md#media-5)] |
 | `attachments` | optional ordered project-owned immutable file references [[media-4](media.md#media-4)] |
 | `source` (`kind`, `ref`, `url`) | provenance — issue, PR, record, or chat, with reference and URL — absent when unsourced |
-| `author` | optional: the account that captured it at its project's instance [[core-service-42](#core-service-42)] |
+| `author` | optional: the account named in a file an earlier Spex wrote, kept as read; none is written |
 | `runtime` | the runtime that captured it and alone runs it [[core-service-42](#core-service-42)], absent in a file written before runtimes were recorded |
 | `createdAt` | the capture time, which orders the queue |
 | `dispatched` (`sessionId`, `turnId`, `at`) | the dispatch stamp, re-written by a later dispatch |
@@ -732,33 +738,32 @@ When a client sends `language.set` naming an offered language code [[localizatio
 
 #### core-service-111
 
-When the core service composes text for the reader — a refusal's message, a config error, a readiness requirement, a diagnostic's reason, the Space's messages and guidance, a unit's label and detail, a compile step's line and the toolchain's guidance, a draft's diagnostic, an authoring thread's status line, a specs notice — the core service shall phrase it in the home's interface language from its own catalog [[localization-6](localization.md#localization-6)], resolved from the stored choice or the system languages its host passes at start [[localization-2](localization.md#localization-2)], and on a change of the choice [[core-service-109](#core-service-109)] re-derive and broadcast the states it caches so they read in the new language ([DR-079](../decisions/079-the-core-speaks-the-homes-language.md)):
+When the core service composes text for the reader — a refusal's message, a config error, a readiness requirement, a diagnostic's reason, a sync's messages and guidance, a unit's label and detail, a compile step's line and the toolchain's guidance, a draft's diagnostic, an authoring thread's status line, a specs notice — the core service shall phrase it in the home's interface language from its own catalog [[localization-6](localization.md#localization-6)], resolved from the stored choice or the system languages its host passes at start [[localization-2](localization.md#localization-2)], and on a change of the choice [[core-service-109](#core-service-109)] re-derive and broadcast the states it caches so they read in the new language ([DR-079](../decisions/079-the-core-speaks-the-homes-language.md)):
 
 - a message that names an internal failure for a developer, text relayed from a runtime, a tool, a file or a library, and a wire text the page matches to phrase itself stay as they are;
 - a record already written keeps the language it was written in;
-- what a finished operation composed — a storage diagnostic its store raised at load, a Space stop's message and guidance — keeps its language until that operation runs again, and a start speaks the stored choice, read from the preference file, before the store loads, so nothing it composes begins in another language than the home's ([DR-083](../decisions/083-a-finished-operations-words-keep-their-language.md));
+- what a finished operation composed — a storage diagnostic its store raised at load, a stopped sync's message and guidance — keeps its language until that operation runs again, and a start speaks the stored choice, read from the preference file, before the store loads, so nothing it composes begins in another language than the home's ([DR-083](../decisions/083-a-finished-operations-words-keep-their-language.md));
 - a fact a page acts on travels beside the words, never in them: a refusal carries it as a detail of its reply, a state as a field of its own.
 
 #### core-service-145
 
 When the core service composes text for the reader [[core-service-111](#core-service-111)], it shall say each case as one whole phrase in the person's words, one name per thing as every surface names it ([DR-172](../decisions/172-surfaces-a-fresh-user-reads.md)):
 
-- a Space is named by its display name wherever the phrase would say the host or the instance, this computer wherever it would say the device or the machine, and records wherever it would say the spex repository or the clone;
-- no phrase says home, placement, origin or unit;
+- the Git repository the reader connected is the records repository, a registry is named by its display name, this computer stands wherever the phrase would say the device or the machine, and records wherever it would say the spex repository or the clone;
+- no phrase says home, placement, origin, unit or Space;
 - a step to take is named as its control is, as in "Open here again";
 - a failure says what happened and what to do, as in "spex.yaml cannot be read: <cause> — fix the file, then Retry" and "Another Spex is writing these files — wait, then Retry", what a tool or a file said travelling beside the phrase as its detail;
-- a Space's address the sign-in refuses by the origin rule [[git-host-2](git-host.md#git-host-2)] is answered "Enter just the Space's address, like https://spex.sublang.ai";
 - each case is one message of the catalog, never assembled from fragments, so its word order follows each language.
 
 ### core-service-143
 
-The core service shall expose independent registry commands `registry.get`, `registry.signin.start`, `registry.signin.cancel`, `registry.signout`, `registry.directory` and `registry.orgs`, plus `environment.registry.set`, using the shared protocol [[core-service-12](#core-service-12)] and broadcasting `registry.state` for account changes ([DR-168](../decisions/168-independent-package-registry.md)):
+The core service shall expose independent registry commands `registry.get`, `registry.signin.start`, `registry.signin.cancel`, `registry.signout` and `registry.orgs`, plus `environment.registry.set`, using the shared protocol [[core-service-12](#core-service-12)] and broadcasting `registry.state` for account changes ([DR-168](../decisions/168-independent-package-registry.md)):
 
-- `registry.get` names an origin or an environment, defaulting to the public registry, and reports its origin, display name, account without credentials, sign-in progress and read error;
-- sign-in uses the shell's existing browser or device flow with registry purpose, and stores no Space entry or placement;
-- sign-out, refresh and a refused registry grant affect only its registry slot, even when a Space shares its origin; a start cancelled before its first reply stores no grant, and an old read or sign-in completion cannot restore an account after cancellation or sign-out;
-- `registry.orgs` reports every namespace the environment's registry account may publish to, with provider metadata, and directory discovery returns only public names, origins and sign-in kinds [[9]];
-- an explicit registry choice updates `registry` in format 2 `spex.yaml` under the version read, preserving comments, Space, package requests and locked provenance [[10]];
+- `registry.get` names an origin or an environment, defaulting to the public registry, and reports its origin, display name [[9]], account without credentials, sign-in progress and read error;
+- sign-in uses the shell's browser or device flow and changes neither `home.yaml` nor any records;
+- sign-out, refresh and a refused registry grant affect only that registry's account; a start cancelled before its first reply stores no grant, and an old read or sign-in completion cannot restore an account after cancellation or sign-out;
+- `registry.orgs` reports every namespace the environment's registry account may publish to, with provider metadata [[12]];
+- an explicit registry choice updates `registry` in format 2 `spex.yaml` under the version read, preserving comments, every other field, package requests and locked provenance [[10]];
 - only a current lock advances its `requests` digest to match the exact saved bytes, keeping installed playbooks usable and all other lock fields intact;
 - a stale lock stays byte-identical, and incompatible inputs [[environments-60](environments.md#environments-60)] or an unreadable file cause refusal without changing either file.
 
@@ -780,7 +785,7 @@ The `packages/core` workspace package shall build as a headless Node package tha
 
 The core package shall define the WebSocket protocol — message schemas, protocol version, and TypeScript message types — in one module and export it from a dedicated entry point free of Node-only runtime imports, so the UI package consumes the protocol from that one entry point and never redefines it:
 
-- When the protocol changes incompatibly, the version carried by the hello message [[core-service-1](#core-service-1)] is bumped; the protocol without older-conversation notices is version 36 ([DR-254](../decisions/254-sessions-are-a-manifest-and-a-replay-log.md)).
+- When the protocol changes incompatibly, the version carried by the hello message [[core-service-1](#core-service-1)] is bumped; the protocol whose records sync with one Git repository of the reader's is version 37 ([DR-275](../decisions/275-records-in-the-readers-git-repository.md)).
 - A closed vocabulary a client must hold against the runtime's own — the embedded runtime's failure-code list — is re-exported here unchanged rather than copied into a client ([DR-241](../decisions/241-reviewable-builtin-gears.md)).
 
 #### core-service-13
@@ -911,7 +916,7 @@ When the core suite inspects its manifest and sources against the installed libr
 
 ### core-service-144
 
-When a real-core integration suite drives registry and Space accounts at one origin, it shall verify separate sign-in, refresh and sign-out, a registry sign-in creating no Space entry, registry status discovering a CLI-created credential, public package reads before registry sign-in and private refusal until registry sign-in, cancellation during the initial device request, directory and namespace replies without backend metadata, and explicit registry selection retaining comments, format 2 requests, Space and locked provenance with only a current lock’s `requests` digest updated and its playbooks still runnable, a stale lock byte-identical and, in the global environment, format 1 requests, requests retaining `select`, a format 1 lock, a newer lock format and an unreadable lock each refused with both files unchanged [[core-service-143](#core-service-143)].
+When a real-core integration suite drives registry accounts, it shall verify sign-in, refresh, sign-out and restart, `home.yaml` and the records state unchanged by a sign-in, registry status discovering a CLI-created credential, public package reads before sign-in and private refusal until sign-in, cancellation during the initial device request, namespace replies, and explicit registry selection retaining comments, a `space` an earlier Spex wrote, format 2 requests and locked provenance with only a current lock’s `requests` digest updated and its playbooks still runnable, a stale lock byte-identical and, in the global environment, format 1 requests, requests retaining `select`, a format 1 lock, a newer lock format and an unreadable lock each refused with both files unchanged [[core-service-143](#core-service-143)].
 
 ### Session Coverage
 
@@ -1207,7 +1212,7 @@ Where a core service runs with a config carrying an error and an adapter that is
 
 #### core-service-146
 
-When the core's test suite runs, the test suite shall assert that no message of the core's English catalog says home, placement, origin, unit, device or spex repository as a word, and that `space.signin.start` naming `https://spex.sublang.ai/path` is refused with "Enter just the Space's address, like https://spex.sublang.ai", writing nothing [[core-service-145](#core-service-145)].
+When the core's test suite runs, the test suite shall assert that no message of the core's English catalog says home, placement, origin, unit, device, Space or spex repository as a word [[core-service-145](#core-service-145)].
 
 ### Intent Ledger Coverage
 
@@ -1320,10 +1325,6 @@ Where a project holds an open issue-sourced intent, the test suite shall send a 
 
 Where two intents are captured a moment apart and a third arrives through a sync with an older capture time, the test suite shall assert the order of [[core-service-42](#core-service-42)]: the queue reads the synced one first, then the two by capture time, and `ledger.get` names the oldest as next [[core-service-49](#core-service-49)] [[core-service-107](#core-service-107)].
 
-#### core-service-123
-
-Where a real core on a scratch home is signed in to two stand-in instances as two accounts and pairs a project at each and a local-only project, the test suite shall queue an intent in each project over the protocol and assert that each stored intent file carries as its author [[core-service-52](#core-service-52)] the login in both author fields of the account signed in at its project's instance despite a stored personal display name, the local-only project's carrying none, and that once one instance signs out a further intent of its project carries none while the other's still carries its login in both author fields [[core-service-42](#core-service-42)].
-
 #### core-service-57
 
 Where a session is live on the fake adapter, the test suite shall submit Boss text carrying an intent id and assert the stamping contract of [[core-service-47](#core-service-47)]:
@@ -1430,7 +1431,7 @@ Where the core service runs with an injected compile spawner whose toolchain run
 
 #### core-service-97
 
-Where the core service runs with the scripted fake adapter and a compile spawner that blocks until canceled, the test suite shall drive the authoring command family over the protocol and assert each reply of the activity table, the `not_found`, `invalid_request` and `conflict` refusals, a `draft.create` naming the org `Acme` or an explicitly empty license and a `draft.defaults` for a project with no working folder on this device among the `invalid_request` ones with nothing made, a command naming a replaced session's former instance among the conflicts, a `compile.abort` naming a former instance refused while its successor's compile runs and the progress lines naming the compile's instance, a second compile of an instance refused `busy` while its first runs and one `compile.abort` naming it canceling the first, a turn and a compile running at once each reported in the session's state, that `draft.record` messages arrive in sequence on the draft channel only, that `draft.state` follows every transition, that the session's files land in the project's clone, and that an id-only creation uses the local namespace with no license or registry request, and that a malformed command is rejected with no state change [[core-service-96](#core-service-96)]; that a `compile.abort` naming no instance is refused `not_found` while the session's compile runs [[core-service-25](#core-service-25)]; that a moved clone's session is announced under its new project with its instance [[core-service-119](#core-service-119)]; that a sync receiving a session's transcript announces it as `draft.history-replaced` with its instance [[core-service-118](#core-service-118)]; and that `draft.compile`, and `draft.register` after a successful compile, are refused `busy` naming the folder while a one-shot compile of the session's id runs, once with the session idle and once with its `activity` read as `turn` before the refusals [[core-service-96](#core-service-96)].
+Where the core service runs with the scripted fake adapter and a compile spawner that blocks until canceled, the test suite shall drive the authoring command family over the protocol and assert each reply of the activity table, the `not_found`, `invalid_request` and `conflict` refusals, a `draft.create` naming the org `Acme` or an explicitly empty license and a `draft.defaults` for a project with no working folder on this device among the `invalid_request` ones with nothing made, a command naming a replaced session's former instance among the conflicts, a `compile.abort` naming a former instance refused while its successor's compile runs and the progress lines naming the compile's instance, a second compile of an instance refused `busy` while its first runs and one `compile.abort` naming it canceling the first, a turn and a compile running at once each reported in the session's state, that `draft.record` messages arrive in sequence on the draft channel only, that `draft.state` follows every transition, that the session's files land in the project's clone, and that an id-only creation uses the local namespace with no license or registry request, and that a malformed command is rejected with no state change [[core-service-96](#core-service-96)]; that a `compile.abort` naming no instance is refused `not_found` while the session's compile runs [[core-service-25](#core-service-25)]; that a sync receiving a session's transcript announces it as `draft.history-replaced` with its instance [[core-service-118](#core-service-118)]; and that `draft.compile`, and `draft.register` after a successful compile, are refused `busy` naming the folder while a one-shot compile of the session's id runs, once with the session idle and once with its `activity` read as `turn` before the refusals [[core-service-96](#core-service-96)].
 
 ### Endpoint Coverage
 
@@ -1564,6 +1565,23 @@ Where two homes pair one project at the same working-folder path and sync its re
 - after a CLI writer stops mid-step in a project with a baseline commit, both homes list its unassigned session as interrupted with the saved input and no Discard [[core-service-32](#core-service-32)], and both mark the unassigned intent next [[core-service-107](#core-service-107)];
 - deleting the first's session from the second succeeds as any deletion does.
 
+#### core-service-173
+
+Where a CODE run stopped at a failing step in a project's clone, when a client creates a session there on the real core and Playbook store, the integration suite shall assert whose work the new session takes up [[core-service-172](#core-service-172)]:
+
+| Stopped session | Assertion |
+| --- | --- |
+| This runtime's, the newest | The new session holds the work and the earlier one no longer does |
+| Another runtime's, the newest | The new session starts empty; the other's files are byte-identical, no lease of it stands and Git reports none; while the start runs, its list entry equals that before and its history reads |
+| This runtime's, behind another's newer one | The new session starts empty, and both keep their files byte-identical |
+| Another runtime's, the start failing in construction | No lease stands; where a lease cannot be had, the request is refused and the files are byte-identical |
+| Another runtime's, arriving by a sync during the start | Nothing is written until the start ends; then the session arrives whole and the new one is empty |
+| Another runtime's, held by another program | The new session starts empty; the other's files are byte-identical and that program still holds it |
+| Another runtime's, `sessions/` or its file readable by others | The new session starts empty, the other's files are byte-identical and no lease of it stands |
+| Another runtime's, its lease not released at the first try | The next request's turn comes, and the next try leaves no lease |
+| This runtime's, its deletion requested during the start | Its files stand until the start ends; the new session then holds the work and the deletion succeeds |
+| Another runtime's, just arrived and not yet listed | The new session starts empty and the arrived files are byte-identical |
+
 #### core-service-141
 
 When a protocol integration client connects to the real core, the suite shall assert the hello names the current protocol version and no client before any other message [[core-service-1](#core-service-1)].
@@ -1581,3 +1599,5 @@ When a protocol integration client connects to the real core, the suite shall as
 [9]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-39 "Spex environments-39"
 [10]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-38 "Spex environments-38"
 [11]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-8 "Spex environments-8"
+[12]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-27 "Spex environments-27"
+[13]: https://github.com/sublang-ai/playbook/blob/v21.0.0/specs/packages/playbook-cli.md#playbook-cli-53 "Playbook 21.0.0 playbook-cli-53: whose stopped work a new session takes up"

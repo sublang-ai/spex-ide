@@ -15,7 +15,7 @@ import type { ToolchainRuntime } from "./compile.js";
 import { i18n } from "./i18n.js";
 import type { Language } from "./language.js";
 import type { ForgeItem, ForgeState, RepoStatusInfo } from "./protocol.js";
-import { remoteHost } from "./space-git.js";
+import { remoteHost } from "./records-git.js";
 
 export type { ForgeItem, ForgeState };
 export type RepoStatus = RepoStatusInfo;

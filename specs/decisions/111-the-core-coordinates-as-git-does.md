@@ -7,7 +7,7 @@
 
 Accepted (2026-10-10).
 Amends [DR-010](010-interface-craft.md), [DR-045](045-unified-session-storage.md), [DR-057](057-space-surface.md), [DR-058](058-chat-assisted-playbook-authoring.md), [DR-103](103-the-home-and-its-groups.md).
-Amended by [DR-128](128-a-spex-repository-placed-at-several-instances.md), [DR-144](144-bounded-session-storage.md).
+Amended by [DR-144](144-bounded-session-storage.md).
 
 ## Context
 
@@ -52,7 +52,7 @@ The core coordinates shared state through filesystem and Git operations, leases 
 
 - A sync commits what is on disk, merges, and refuses a replacement whose pre-write check finds the file changed since Save, honoring a session's lease.
   An independent process keeps ordinary filesystem behavior: the check is the core's own, made at the instant before its rename, and no lock holds another process off the file.
-  The apply step writes each unit under the version its Save step committed — for each placement, against the clone's `spex` as the previous placement's merge left it ([DR-128](128-a-spex-repository-placed-at-several-instances.md)) — taking a session's lease for that instant as any writer of its records does ([DR-108](108-the-root-lease-names-the-machine.md)).
+  The apply step writes each unit under the version its Save step committed taking a session's lease for that instant as any writer of its records does ([DR-108](108-the-root-lease-names-the-machine.md)).
   Where any such write is refused, Apply records no merge commit and the Save commit stands.
   A unit changed since Save makes the selection obsolete: the units already written are local changes equal to the host's side, and the sync saves and merges again or stops for a retry.
   A session's lease held elsewhere interrupts the apply instead: its repair record stays, and the retry finishes the recorded selection once the lease is free, since units written apart can name one another.
@@ -88,7 +88,6 @@ The core coordinates shared state through filesystem and Git operations, leases 
 
 ## Consequences
 
-- These items state a refusal while an operation runs and change: space-11's admission table loses its rows for running work, keeping its sign-in, reachability, pending-merge, diagnostic and Git rows, and the privacy notice standing `space-57`; space-21's sole-writer rule and every `busy` it lists; space-31's gate bullets; space-14 and space-60 where they wait for nothing running beneath a clone; projects-10's removal gate; core-service-96's refusals of a command while the session's spex repository syncs; environments-15 where a request waits for a sync; the interface items that render `busy` (space-61's controls, the Settings and Playbooks surfaces' refusals).
 - These items state the two admissions: [[playbook-library-99](../packages/playbook-library.md#playbook-library-99)] the one job per artifact destination, followed by the `busy` case of [[core-service-96](../packages/core-service.md#core-service-96)], the shown refusal of [[playbook-library-57](../packages/playbook-library.md#playbook-library-57)] and the skipped directive of [[playbook-library-66](../packages/playbook-library.md#playbook-library-66)]; [[space-19](../packages/space.md#space-19)] and [[space-67](../packages/space.md#space-67)] the apply refused under this core's own authoring turn.
 - The code loses the sync machine's write gate, the dispatch gate and `spaceBlocker`, the reservations and host claims, the environment queue's blocking of repository operations, and the authoring manager's live mirror; the inventory in `docs/gatekeeper-inventory.md` lists every holder with its disposition.
 - The order of change: the sync's apply first, since it is the one writer that rewrites files others hold; then the authoring mirror; then the gates, whose removal is safe once every write beneath them is versioned; then the environment's writes.
