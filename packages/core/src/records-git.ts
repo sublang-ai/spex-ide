@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// The Space surface's Git child runner (space-32, DR-057): one child
-// per step, never a shell, from the home, non-interactive, with the
+// The records engine's Git child runner (space-32, DR-057): one child
+// per step, never a shell, from the clone, non-interactive, with the
 // transport limit and Stop, and stderr classified into the causes the
-// surface explains in plain words (space-15).
+// interface explains in plain words (space-15). Every transport uses
+// the computer's own Git access (DR-273).
 
 import { spawn, spawnSync } from "node:child_process";
 import { hostname } from "node:os";
@@ -29,17 +30,13 @@ export interface GitRunOptions {
   input?: string;
   /** Extra environment for this child only (a temporary index file). */
   env?: Record<string, string>;
-  /** The brokered credential for a transport to the Git host's origin
-   * (git-host-9): its `-c` prefix goes before the subcommand and its
-   * environment joins the child's; any other origin carries none. */
-  credential?: { configArgs: string[]; env: NodeJS.ProcessEnv };
 }
 
 /** `git` itself is not runnable: absent from PATH or not executable. */
 export class GitMissingError extends Error {
   constructor(cause: unknown) {
     super(i18n._({
-      id: "Git is not installed. Install Git, then reopen Space.",
+      id: "Git is not installed. Install Git, then reopen Spex.",
       comment: "Guidance where the git command cannot be run at all",
     }));
     this.name = "GitMissingError";
@@ -60,6 +57,8 @@ export interface GitFailure {
   cause: SyncCause;
   message: string;
   guidance: string;
+  /** The one terminal command that shows the cause, where there is one. */
+  command?: string;
   retry: boolean;
 }
 
@@ -186,7 +185,7 @@ function goneGuidance(remote: string | null): string {
  * (space-1): an SSH form's user is the transport's own (space-5), so it
  * stays and the printed URL is the one the reader can compare and fix. */
 export function displayRemote(url: string): string {
-  return url.replace(/^(https?:\/\/)[^/@]*@/i, "$1");
+  return url.replace(/^(https?:\/\/)[^/]*@/i, "$1");
 }
 
 /** Validate a remote URL per space-5: the accepted forms, no
@@ -210,7 +209,7 @@ export function validateRemoteUrl(url: string): { ok: true } | { ok: false; reas
       comment: "Refusal of a remote URL carrying a user and a secret",
     }) };
   }
-  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(url) && !/^[^@/:\s]+@[^/:\s]+:/.test(url) && !url.startsWith("/")) {
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(url) && !/^[^-@/:\s][^@/:\s]*@[^/:\s]+:/.test(url) && !url.startsWith("/")) {
     return { ok: false, reason: i18n._({
       id: "The remote URL is malformed: use ssh://, git@host:path, https://, http:// or an absolute local path.",
       comment: "Refusal of a remote URL of no accepted form; the forms themselves stay as they are",
@@ -219,9 +218,24 @@ export function validateRemoteUrl(url: string): { ok: true } | { ok: false; reas
   return { ok: true };
 }
 
+/** `value` as one word of a terminal command. */
+const word = (value: string): string => (/^[\w./:@%+=~-]+$/.test(value) ? value : `"${value.replace(/(["\\$`])/g, "\\$1")}"`);
+
+/** A Git command as the reader would type it in a terminal. */
+export const gitCommand = (args: readonly string[]): string => ["git", ...args].map(word).join(" ");
+
 /** Classify a failed transport child's stderr under LC_ALL=C (space-32)
- * into the stopped states of space-15. */
-export function classifyTransportFailure(run: GitRun, remote: string | null): GitFailure {
+ * into the stopped states of space-15; `command` is the terminal command
+ * that repeats the step, carried where running it shows the cause. */
+export function classifyTransportFailure(run: GitRun, remote: string | null, command?: string): GitFailure {
+  const failure = classified(run, remote);
+  return command === undefined || SETTLED_HERE.has(failure.cause) ? failure : { ...failure, command };
+}
+
+/** Causes a terminal command would add nothing to. */
+const SETTLED_HERE = new Set<SyncCause>(["stopped", "rejected", "size_limit"]);
+
+function classified(run: GitRun, remote: string | null): GitFailure {
   const host = remoteHost(remote);
   if (run.killed) {
     return {
@@ -244,7 +258,7 @@ export function classifyTransportFailure(run: GitRun, remote: string | null): Gi
     };
   }
   const text = run.stderr;
-  if (/Could not resolve host|Connection refused|Network is unreachable|Connection timed out|No route to host|Could not resolve hostname/i.test(text)) {
+  if (/Could not resolve host|Connection refused|Network is unreachable|Connection timed out|No route to host|Could not resolve hostname|Failed to connect|returned error: 50[234]/i.test(text)) {
     return {
       cause: "unreachable",
       message: i18n._({
@@ -259,8 +273,32 @@ export function classifyTransportFailure(run: GitRun, remote: string | null): Gi
       retry: true,
     };
   }
-  const refused = /Permission denied|protected branch|pre-receive hook declined|You are not allowed|returned error: 403|HTTP 403/i.test(text);
-  if (refused || /Authentication failed|could not read Username|terminal prompts disabled|Host key verification failed|returned error: 401|HTTP 401/i.test(text)) {
+  const size = contentSizeFailure(text, host);
+  if (size) return size;
+  if (/\[remote rejected\]|protected branch|pre-receive hook declined/i.test(text)) {
+    const words = hostWords(text);
+    return {
+      cause: "refused",
+      message: words
+        ? i18n._({
+            id: "{host} refused: {words}",
+            values: { host, words },
+            comment: "A stopped send: the records repository's host refused it by a rule of its own; {host} is its host name, {words} its own words, kept whole",
+          })
+        : i18n._({
+            id: "{host} refused the send",
+            values: { host },
+            comment: "A stopped send: the records repository's host refused it by a rule of its own and gave no words; {host} is its host name",
+          }),
+      guidance: i18n._({
+        id: "Check the repository's rules at its host, then Retry",
+        comment: "Guidance under a send the records repository's host refused by a rule of its own, such as a protected branch",
+      }),
+      retry: true,
+    };
+  }
+  const refused = /Permission denied|You are not allowed|returned error: 403|HTTP 403/i.test(text);
+  if (refused || /Authentication failed|could not read Username|could not read Password|terminal prompts disabled|Host key verification failed|returned error: 401|HTTP 401/i.test(text)) {
     return {
       cause: refused ? "refused" : "reauth",
       message: i18n._({
@@ -272,7 +310,7 @@ export function classifyTransportFailure(run: GitRun, remote: string | null): Gi
       retry: true,
     };
   }
-  if (/Repository not found|does not appear to be a git repository|repository '[^']*' not found/i.test(text)) {
+  if (/Repository not found|does not appear to be a git repository|repository '[^']*' not found|returned error: 404/i.test(text)) {
     // The remote answers alike for a repository that is absent and for a
     // private one this computer may not see (space-15), so the guidance
     // is the remedies for both — every one outside the app, hence Retry —
@@ -326,46 +364,14 @@ export function classifyTransportFailure(run: GitRun, remote: string | null): Gi
 
 /** The words the host itself sent back, which Git prints as `remote:`
  * lines (space-50): kept whole, never paraphrased. */
-export function hostWords(stderr: string): string | null {
-  const lines = stderr.split("\n")
+function hostWords(stderr: string): string {
+  return stderr.split("\n")
     .map((line) => /^remote:\s?(.*)$/.exec(line.trimEnd())?.[1]?.trim() ?? "")
-    .filter((line) => line.length > 0);
-  return lines.length > 0 ? lines.join(" ") : null;
+    .filter((line) => line.length > 0)
+    .join(" ");
 }
 
-/** A spex repository the host no longer lists for this account
- * (space-15, git-host-11). */
-export function noLongerShared(): string {
-  return i18n._({
-    id: "These records are no longer available in your Space account",
-    comment: "A spex repository's state or a stopped transfer: the Space no longer lists it for this account",
-  });
-}
-
-/** The host's refusal in its own words (space-15, git-host-11). */
-export function hostRefused(host: string, words: string | null): string {
-  return words
-    ? i18n._({
-        id: "{host} refused: {words}",
-        values: { host, words },
-        comment: "A refusal relayed from the Space; {host} is its display name, {words} its own words, kept whole",
-      })
-    : i18n._({
-        id: "{host} refused",
-        values: { host },
-        comment: "A refusal relayed from the Space that carried no words; {host} is its display name",
-      });
-}
-
-/** Guidance when the Space refuses a records write. */
-export function spaceWriteRefused(): string {
-  return i18n._({
-    id: "Check access in your Space, then retry.",
-    comment: "Guidance after a Space refused a records write",
-  });
-}
-
-/** Read the instance's complete size-rejection sentence, not a size-
+/** Read the host's complete size-rejection sentence, not a size-
  * looking filename, URL or quoted commit subject (space-15, DR-129).
  * The numeric capture belongs to "the ... limit", never a blob's size.
  * Raw transport words remain in GitRun, not in the public failure. */
@@ -386,178 +392,44 @@ function contentSizeFailure(stderr: string, host: string): GitFailure | null {
       ? i18n._({
           id: "{host} refused content above its size limit ({limit})",
           values: { host, limit },
-          comment: "A content-size rejection, naming only the Space and its reported limit, not the storage system or raw transport words",
+          comment: "A stopped send: the records repository refused a file above its size limit; {host} is its host name, {limit} the limit it reported",
         })
       : i18n._({
           id: "{host} refused content above its size limit",
           values: { host },
-          comment: "An explicit content-size rejection whose numeric limit is absent or ambiguous; host is the Space's display name",
+          comment: "A stopped send: the records repository refused a file above its size limit without saying the limit; {host} is its host name",
         }),
     guidance: i18n._({
       id: "Your saved commits remain on this computer. Address the content limit, then Retry.",
-      comment: "A content-size rejection keeps access unchanged; no membership, sign-in, deletion or history-rewrite advice is implied",
+      comment: "Guidance under a send refused for a file's size: nothing here is lost",
     }),
     retry: true,
   };
 }
 
-/** The host asks this device to sign in again (space-15, git-host-11). */
-export function signInAgain(): string {
-  return i18n._({
-    id: "Sign in again",
-    comment: "A state or a stopped transfer: the Space asks this computer to sign in again",
-  });
-}
-
 /**
- * The HTTP status Git printed for a transport the host answered with an
- * error, where it names one and the push was not rejected as behind:
- * read by the rows of space-15 that come after the host's own refusals,
- * where it marks the host's error rather than Git's own — the one stopping
- * its placement alone, the other the whole sync.
- */
-export function hostErrorStatus(text: string): string | undefined {
-  const status = /returned error: (\d{3})|RPC failed; HTTP (\d{3})|HTTP (\d{3})/i.exec(text);
-  if (!status || /\[rejected\]|non-fast-forward|fetch first/i.test(text)) return undefined;
-  return status[1] ?? status[2] ?? status[3];
-}
-
-/**
- * Classify a failed transport to the Git host's own origin (space-15,
- * space-50): the host's display name in each message, a refusal carried
- * in the host's own words with nothing claimed beyond them, a failed
- * authentication asking for a sign-in, a missing repository read as no
- * longer shared. Its credential is the app's (git-host-9), so no act on
- * this machine's keys or helpers is offered.
- */
-export function classifyHostTransportFailure(run: GitRun, host: string): GitFailure {
-  const text = run.stderr;
-  if (run.killed) {
-    return {
-      cause: run.killed,
-      message: i18n._({ id: "No answer from {host}", values: { host }, comment: "A stopped transfer's message; {host} is the remote's host" }),
-      guidance: run.killed === "stopped"
-        ? i18n._({ id: "You stopped the transfer; your commits stand.", comment: "Guidance after the reader stopped a transfer to the Space" })
-        : i18n._({ id: "Check the connection, then Retry.", comment: "Guidance after a transfer to the Space ran past its time limit" }),
-      retry: true,
-    };
-  }
-  if (/Could not resolve host|Connection refused|Network is unreachable|Connection timed out|No route to host|Failed to connect|returned error: 50[234]/i.test(text)) {
-    return {
-      cause: "unreachable",
-      message: i18n._({ id: "Could not reach {host}", values: { host }, comment: "A stopped transfer's message; {host} is the remote's host" }),
-      guidance: i18n._({ id: "Check the network, then Retry.", comment: "Guidance where the Space could not be reached" }),
-      retry: true,
-    };
-  }
-  if (/returned error: 401|HTTP 401|Authentication failed|could not read Username|could not read Password|terminal prompts disabled/i.test(text)) {
-    return {
-      cause: "reauth",
-      message: signInAgain(),
-      guidance: i18n._({ id: "Sign in again, then Retry.", comment: "Guidance where the Space asked this computer to sign in again; Sign in again is the control on the Space's heading" }),
-      retry: true,
-    };
-  }
-  if (/returned error: 404|Repository not found|repository '[^']*' not found|does not appear to be a git repository/i.test(text)) {
-    return {
-      cause: "gone",
-      message: noLongerShared(),
-      guidance: i18n._({ id: "Nothing on this computer was deleted.", comment: "Guidance where the Space no longer lists a project's records for this account" }),
-      retry: true,
-    };
-  }
-  if (/returned error: 403|HTTP 403|Permission denied|protected branch|You are not allowed/i.test(text)) {
-    return { cause: "refused", message: hostRefused(host, hostWords(text)), guidance: spaceWriteRefused(), retry: true };
-  }
-  const size = contentSizeFailure(text, host);
-  if (size) return size;
-  if (/pre-receive hook declined/i.test(text)) {
-    return { cause: "refused", message: hostRefused(host, hostWords(text)), guidance: spaceWriteRefused(), retry: true };
-  }
-  // An HTTP status no rule above reads is the host's own error, never
-  // Git's words (space-15, DR-064); Git's own failures keep their lines.
-  const status = hostErrorStatus(text);
-  if (status !== undefined) {
-    return {
-      cause: "git",
-      message: i18n._({
-        id: "{host} answered with an error (HTTP {status})",
-        values: { host, status },
-        comment: "A stopped transfer: the Space answered with an HTTP error no other message reads; {host} is its display name, {status} the HTTP status Git printed",
-      }),
-      guidance: i18n._({
-        id: "Retry later",
-        comment: "Guidance under a transfer the Space answered with an error no other message reads: the error is the Space's, so a later retry may pass",
-      }),
-      retry: true,
-    };
-  }
-  return classifyTransportFailure(run, null);
-}
-
-/**
- * The URL rule of space-15 (DR-120) over text a report carries: the
- * clone's own remote — with or without `.git`, a trailing `/` and a
- * user before its host — reads as `own.path`, its path in the instance;
- * any other URL under the host's Git origin reads as `host`, its display
- * name; and, where the origin's host is not the instance's own, that
- * host's bare name reads as `host` too. Applied before any report
- * carries Git's lines; idempotent.
- */
-export function withoutHostUrls(
-  text: string,
-  rule: { origin?: string | null; host: string; instance?: string | null; own?: { remote: string; path: string } | null },
-): string {
-  let out = text;
-  const parsed = (url: string): { scheme: string; authority: string; path: string } | null => {
-    const match = /^([a-z][a-z0-9+.-]*):\/\/(?:[^/@\s]*@)?([^/\s]+)(\/[^\s]*)?$/i.exec(url.trim());
-    return match ? { scheme: match[1], authority: match[2], path: (match[3] ?? "").replace(/\/+$/, "") } : null;
-  };
-  const escape = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const prefix = (url: { scheme: string; authority: string }): string => `${escape(url.scheme)}:\\/\\/(?:[^/@\\s'"]*@)?${escape(url.authority)}`;
-  const own = rule.own ? parsed(rule.own.remote) : null;
-  if (own && rule.own) {
-    const path = own.path.replace(/\.git$/i, "");
-    const instancePath = rule.own.path;
-    out = out.replace(new RegExp(`${prefix(own)}${escape(path)}(?:\\.git)?\\/?(?![\\w.-])`, "gi"), () => instancePath);
-  }
-  const origin = rule.origin ? parsed(rule.origin) : null;
-  if (origin) {
-    out = out.replace(new RegExp(`${prefix(origin)}${escape(origin.path)}(?:\\/[^\\s'"<>()]*)?(?![\\w.-])`, "gi"), () => rule.host);
-    const instance = rule.instance ? parsed(rule.instance) : null;
-    if (!instance || instance.authority.toLowerCase() !== origin.authority.toLowerCase()) {
-      out = out.replace(new RegExp(`(?<![\\w.-])${escape(origin.authority)}(?![\\w.-])`, "gi"), () => rule.host);
-    }
-  }
-  return out;
-}
-
-/**
- * Git as a child process per step, from the home, never through a shell
+ * Git as a child process per step, from the clone, never through a shell
  * (space-32): the core's captured environment plus non-interactive
  * settings, a bounded and cancelable transport, and the committer
  * fallback where Git has no identity.
  */
-export class SpaceGit {
+export class RecordsGit {
   private readonly transportTimeoutMs: number;
   private transportChild?: { child: import("node:child_process").ChildProcess; kill: (why: "timeout" | "stopped") => void };
 
-  private readonly identity?: () => { name: string; email: string } | null;
   private readonly onTransport?: () => void;
 
   constructor(
-    private readonly home: string,
+    private readonly dir: string,
     private readonly captured: NodeJS.ProcessEnv,
     options: {
       transportTimeoutMs?: number;
-      identity?: () => { name: string; email: string } | null;
       /** Called as a transport child starts: from then on Stop can end it
        * (space-16). */
       onTransport?: () => void;
     } = {},
   ) {
     this.transportTimeoutMs = options.transportTimeoutMs ?? DEFAULT_TRANSPORT_TIMEOUT_MS;
-    this.identity = options.identity;
     this.onTransport = options.onTransport;
   }
 
@@ -576,7 +448,7 @@ export class SpaceGit {
    * that must share one core turn with its check (DR-111); never a
    * transport. A non-zero exit is a result, not an exception. */
   runSync(args: string[]): GitRun {
-    const run = spawnSync("git", ["-C", this.home, ...args], { env: this.environment(), stdio: ["ignore", "pipe", "pipe"] });
+    const run = spawnSync("git", ["-C", this.dir, ...args], { env: this.environment(), stdio: ["ignore", "pipe", "pipe"] });
     if (run.error) throw run.error;
     return { code: run.status, stdout: run.stdout, stderr: run.stderr.toString("utf8") };
   }
@@ -584,8 +456,8 @@ export class SpaceGit {
   /** Run one Git command; a non-zero exit is a result, not an exception. */
   run(args: string[], options: GitRunOptions = {}): Promise<GitRun> {
     return new Promise<GitRun>((resolveRun, rejectRun) => {
-      const env = { ...this.environment(), ...(options.credential?.env ?? {}), ...(options.env ?? {}) };
-      const child = spawn("git", ["-C", this.home, ...(options.credential?.configArgs ?? []), ...args], {
+      const env = { ...this.environment(), ...(options.env ?? {}) };
+      const child = spawn("git", ["-C", this.dir, ...args], {
         env,
         stdio: [options.input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
         // A transport child leads its own process group, so Stop and the
@@ -693,13 +565,10 @@ export class SpaceGit {
   }
 
   /** The `-c` prefix every commit-writing command carries (space-32):
-   * the signed-in account's name and no-reply address where the home is
-   * signed in, else the fallback only where Git has no identity. */
+   * a fallback identity only where Git has none of its own. */
   async committerArgs(): Promise<string[]> {
     const args = ["-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"];
-    const identity = this.identity?.();
-    if (identity) args.push("-c", `user.name=${identity.name}`, "-c", `user.email=${identity.email}`);
-    else if (await this.identityFallback()) args.push("-c", "user.name=Spex", "-c", `user.email=spex@${hostname()}`);
+    if (await this.identityFallback()) args.push("-c", "user.name=Spex", "-c", `user.email=spex@${hostname()}`);
     return args;
   }
 

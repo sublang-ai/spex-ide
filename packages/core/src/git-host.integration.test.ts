@@ -1,65 +1,51 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// The Git host client against the stand-in host (git-host-13,
-// git-host-14): both sign-in flows, token keeping, reads and writes,
-// sign-out, the relayed failures, and a real `git push` through the
-// credential helper; a credentials file the YAML parser would quote is
+// A registry's sign-in against the stand-in host (git-host-13): both
+// sign-in flows, token keeping, refusals and sign-out, through the
+// client the core uses; a credentials file the YAML parser would quote is
 // refused by its path alone, in the store and in a core reading it.
 
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawn, type ChildProcess } from "node:child_process";
-import { channel } from "node:diagnostics_channel";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { request } from "node:http";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
-import { inspect } from "node:util";
 import { parse as parseYaml } from "yaml";
 import {
   CredentialChanged,
-  DEFAULT_HOST_URL,
   GitHostClient,
   HostError,
-  HostWaitStopped,
   SignInBusyError,
   credentialsPath,
   fileCredentialStore,
-  hostUrlFor,
-  type HostRepository,
   type HostErrorKind,
   type SignInCause,
   type StoredCredential,
 } from "@sublang/spex/git-host";
-import { GIT_CREDENTIAL_FILE_ENV, currentRuntime, withGitCredential } from "./git-credential.js";
-import { OriginRefused } from "@sublang/spex/instance";
 import { holdingFetch, samePair, settled } from "./testing/holding-fetch.js";
-import { browserSignIn, instanceClient } from "./testing/host-sign-in.js";
-import { startGitHttpHost } from "./testing/git-http-host.js";
-import { relayHostError } from "./space-catalog.js";
-import { STANDIN_STORAGE, startStandinHost, type StandinHost } from "./testing/standin-host.js";
-import { createSpaceHarness, stringsOf } from "./testing/space-harness.js";
+import { browserSignIn } from "./testing/host-sign-in.js";
+import { startStandinHost, type StandinHost } from "./testing/standin-host.js";
+import { createRecordsHarness, stringsOf } from "./testing/records-harness.js";
 
-const space = createSpaceHarness();
-test.after(() => space.dispose());
+const harness = createRecordsHarness();
+test.after(() => harness.dispose());
 
-async function setup(options: { skew?: { ms: number }; holdMaxMs?: number } = {}) {
+async function setup(options: { skew?: { ms: number } } = {}) {
   const scratch = mkdtempSync(join(tmpdir(), "spex-git-host-"));
   const home = join(scratch, "home");
-  const host = await startStandinHost({ dir: join(scratch, "host") });
+  const host = await startStandinHost();
   const signedOut: HostErrorKind[] = [];
   const skew = options.skew;
   const holds = holdingFetch();
   const client = new GitHostClient({
     url: host.url,
+    scope: "registry",
     label: "Spex on test",
-    credentials: fileCredentialStore(home, host.url),
+    credentials: fileCredentialStore(home, host.url, "registry"),
     fetch: holds.fetch,
     ...(skew ? { now: () => Date.now() + skew.ms } : {}),
     onSignedOut: (kind) => signedOut.push(kind),
-    ...(options.holdMaxMs !== undefined ? { holdMaxMs: options.holdMaxMs } : {}),
   });
   let closed = false;
   return {
@@ -115,31 +101,6 @@ function refreshGrants(host: StandinHost): number {
 }
 
 // ---------------------------------------------------------------------------
-// git-host-1
-
-test("git-host-1: a new home takes SPEX_HOST_URL; a recorded host keeps itself", () => {
-  assert.equal(hostUrlFor({}, null), DEFAULT_HOST_URL);
-  assert.equal(hostUrlFor({ SPEX_HOST_URL: "" }, undefined), "https://spex.sublang.ai");
-  assert.equal(hostUrlFor({ SPEX_HOST_URL: "  " }), "https://spex.sublang.ai");
-  assert.equal(hostUrlFor({ SPEX_HOST_URL: "http://127.0.0.1:4100/" }, null), "http://127.0.0.1:4100");
-  assert.equal(hostUrlFor({ SPEX_HOST_URL: "http://127.0.0.1:4200" }, "http://127.0.0.1:4100"), "http://127.0.0.1:4100");
-  // Saved connections keep their identity across the product rename (DR-150).
-  assert.equal(hostUrlFor({ SPEX_HOST_URL: "https://spex.sublang.ai" }, "https://spex.pub"), "https://spex.pub");
-  assert.equal(hostUrlFor({}, null), "https://spex.sublang.ai");
-  // Either way the result is the instance's canonical origin (DR-127).
-  assert.equal(hostUrlFor({ SPEX_HOST_URL: " HTTPS://Spex.Pub:443/ " }, null), "https://spex.pub");
-  assert.equal(hostUrlFor({}, "HTTP://LocalHost:4100/"), "http://localhost:4100");
-  assert.equal(hostUrlFor({ SPEX_HOST_URL: "http://127.0.0.1:80" }), "http://127.0.0.1");
-  // A URL the origin rule refuses names no instance, trailing slashes
-  // past the root included.
-  const refused = (reason: string) => (error: unknown) => error instanceof OriginRefused && error.reason === reason;
-  assert.throws(() => hostUrlFor({ SPEX_HOST_URL: "http://127.0.0.1:4100//" }, null), refused("path"));
-  assert.throws(() => hostUrlFor({ SPEX_HOST_URL: "https://spex.pub/api" }), refused("path"));
-  assert.throws(() => hostUrlFor({ SPEX_HOST_URL: "http://spex.pub" }), refused("insecure"));
-  assert.throws(() => hostUrlFor({}, "https://me:secret@spex.pub"), refused("user"));
-});
-
-// ---------------------------------------------------------------------------
 // git-host-2: the browser flow
 
 test("git-host-2: the browser flow signs in through the loopback and stores the token owner-only", async () => {
@@ -174,10 +135,11 @@ test("git-host-2: the browser flow signs in through the loopback and stores the 
     assert.deepEqual(Object.keys(doc).sort(), ["format", "hosts"]);
     assert.equal(doc.format, 1);
     const hosts = doc.hosts as Record<string, Record<string, unknown>>;
-    assert.deepEqual(Object.keys(hosts), [t.host.url]);
-    assert.deepEqual(Object.keys(hosts[t.host.url]).sort(), ["access", "accessExpiresAt", "refresh"]);
-    assert.match(String(hosts[t.host.url].access), /^spexa_/);
-    assert.match(String(hosts[t.host.url].refresh), /^spexr_/);
+    assert.deepEqual(Object.keys(hosts), [`registry:${t.host.url}`]);
+    const pair = hosts[`registry:${t.host.url}`]!;
+    assert.deepEqual(Object.keys(pair).sort(), ["access", "accessExpiresAt", "refresh"]);
+    assert.match(String(pair.access), /^spexa_/);
+    assert.match(String(pair.refresh), /^spexr_/);
     assert.equal(await t.client.signedIn(), true);
     assert.equal(await unreachable(flow.redirectUri), true, "the listener closes after its one callback");
     assert.equal(t.client.signingIn(), false);
@@ -324,7 +286,7 @@ test("git-host-4: an access secret within a minute of expiring is refreshed once
   const t = await setup({ skew });
   try {
     await browserSignIn(t.client);
-    const store = fileCredentialStore(t.home, t.host.url);
+    const store = fileCredentialStore(t.home, t.host.url, "registry");
     const before = await store.read();
     skew.ms = 3_600_000 - 30_000;
     const from = t.host.script.requests.length;
@@ -335,8 +297,7 @@ test("git-host-4: an access secret within a minute of expiring is refreshed once
     const after = await store.read();
     assert.ok(before && after && after.access !== before.access && after.refresh !== before.refresh);
     const seen = t.host.script.requests.slice(from).map((r) => r.path);
-    assert.ok(seen.indexOf("/api/v1/auth/token") < seen.indexOf("/api/v1/host/me"), "the refresh precedes the call");
-    assert.ok(seen.indexOf("/api/v1/auth/token") < seen.indexOf("/api/v1/host/me"));
+    assert.ok(seen.indexOf("/api/v1/auth/token") < seen.indexOf("/api/v1/whoami"), "the refresh precedes the call");
   } finally {
     await t.dispose();
   }
@@ -347,9 +308,8 @@ test("git-host-4: a token_expired answer refreshes once and retries; two concurr
   try {
     await browserSignIn(t.client);
     t.host.script.expireAccess();
-    const [account, repositories] = await Promise.all([t.client.me(), t.client.repositories()]);
-    assert.equal(account.login, "ada");
-    assert.deepEqual(repositories, []);
+    const [one, two] = await Promise.all([t.client.me(), t.client.me()]);
+    assert.deepEqual([one.login, two.login], ["ada", "ada"]);
     assert.equal(refreshGrants(t.host), 1);
     assert.equal(t.signedOut.length, 0);
     assert.equal(t.host.script.liveDevices(), 1, "no spent refresh token was presented");
@@ -413,7 +373,7 @@ test("git-host-10: sign-out revokes the device and removes the credential, reach
 test("git-host-10: another host's credential stays; a file of another format is refused", async () => {
   const t = await setup();
   try {
-    const other = fileCredentialStore(t.home, "https://elsewhere.example");
+    const other = fileCredentialStore(t.home, "https://elsewhere.example", "registry");
     assert.equal(other.replace(null, { access: "spexa_other", accessExpiresAt: 1, refresh: "spexr_other" }), true);
     await browserSignIn(t.client);
     await t.client.signOut();
@@ -451,12 +411,12 @@ function captureOutput(t: TestContext): { warnings: string[]; logged: string[] }
 test("storage-19, git-host-11: a credentials file the YAML parser would quote, or whose format is a token, is refused by its path alone: no refusal, warning, log line, diagnostic or reply repeats its content", async (t) => {
   const SECRET = "spexa_quoted-access-7c1d";
   const { warnings, logged } = captureOutput(t);
-  const host = await space.startHost();
-  const first = await space.startHome("quoted-credentials", { host, project: false });
-  await space.signIn(first, host);
+  const host = await harness.startHost();
+  const first = await harness.startHome("quoted-credentials", { project: false });
+  await browserSignIn(new GitHostClient({ url: host.url, scope: "registry", label: "Spex on test", credentials: fileCredentialStore(first.dataDir, host.url, "registry") }));
   await first.stop();
   const file = credentialsPath(first.dataDir);
-  const key = host.url.replace(/\/+$/, "");
+  const key = `registry:${host.url}`;
   // A tagged token as the format, a token as the format, a tagged token
   // in a malformed entry, a directive carrying the token before a second
   // document: the first, third and fourth make the parser warn, quoting
@@ -472,7 +432,7 @@ test("storage-19, git-host-11: a credentials file the YAML parser would quote, o
     writeFileSync(file, text, { mode: 0o600 });
     // The store refuses each read and write, naming the file and no
     // secret, and leaves it as it is (storage-19).
-    const store = fileCredentialStore(first.dataDir, host.url);
+    const store = fileCredentialStore(first.dataDir, host.url, "registry");
     const refused = (error: unknown): boolean => {
       const words = `${String(error)} ${JSON.stringify(error)}`;
       assert.ok(words.includes(file), words);
@@ -483,13 +443,10 @@ test("storage-19, git-host-11: a credentials file the YAML parser would quote, o
     await assert.rejects(store.read(), refused);
     assert.throws(() => store.replace(null, { access: "a", accessExpiresAt: 1, refresh: "r" }), refused);
     assert.equal(readFileSync(file, "utf8"), text, "the file is left as it is");
-    // A core reading it at start says so in the Space state, naming the
-    // file and none of its content.
-    const home = await space.startHome("quoted-credentials-again", { host, project: false, dataDir: first.dataDir });
-    replies.push(await home.client.command("space.get", {}), await home.client.command("storage.diagnostics", {}));
-    const said = await home.client.waitFor((message) => message.type === "space.state" &&
-      stringsOf(message).some((words) => words.startsWith(file) && refusal.test(words)), 20_000);
-    assert.ok(said, "the core relays the refusal");
+    // A core reading it repeats none of its content.
+    const home = await harness.startHome("quoted-credentials-again", { project: false, dataDir: first.dataDir });
+    replies.push(await home.client.command("registry.get", { origin: host.url }), await home.client.command("registry.signout", { origin: host.url }),
+      await home.client.command("records.get", {}), await home.client.command("storage.diagnostics", {}));
     replies.push(...home.client.messages);
     await home.stop();
   }
@@ -501,8 +458,8 @@ test("storage-19, git-host-11: a credentials file the YAML parser would quote, o
 test("storage-19: a credential write replaces or removes only the pair it names, another host's pair kept", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "spex-credentials-"));
   try {
-    const mine = fileCredentialStore(scratch, "https://host.example");
-    const other = fileCredentialStore(scratch, "https://elsewhere.example");
+    const mine = fileCredentialStore(scratch, "https://host.example", "registry");
+    const other = fileCredentialStore(scratch, "https://elsewhere.example", "registry");
     const a: StoredCredential = { access: "spexa_a", accessExpiresAt: 1, refresh: "spexr_a" };
     const b: StoredCredential = { access: "spexa_b", accessExpiresAt: 2, refresh: "spexr_b" };
     const kept: StoredCredential = { access: "spexa_other", accessExpiresAt: 3, refresh: "spexr_other" };
@@ -530,14 +487,14 @@ test("git-host-10, storage-19: a sign-out removes a malformed entry unless a wel
   const t = await setup();
   try {
     const file = credentialsPath(t.home);
-    const key = t.host.url.replace(/\/+$/, "");
-    const store = fileCredentialStore(t.home, t.host.url);
-    const other = fileCredentialStore(t.home, "https://elsewhere.example");
+    const key = `registry:${t.host.url}`;
+    const store = fileCredentialStore(t.home, t.host.url, "registry");
+    const other = fileCredentialStore(t.home, "https://elsewhere.example", "registry");
     const kept: StoredCredential = { access: "spexa_other", accessExpiresAt: 3, refresh: "spexr_other" };
     const newer: StoredCredential = { access: "spexa_newer", accessExpiresAt: Date.now() + 3_600_000, refresh: "spexr_newer" };
     const write = (entry: unknown): void => {
       mkdirSync(dirname(file), { recursive: true });
-      writeFileSync(file, JSON.stringify({ format: 1, hosts: { [key]: entry, "https://elsewhere.example": kept } }));
+      writeFileSync(file, JSON.stringify({ format: 1, hosts: { [key]: entry, "registry:https://elsewhere.example": kept } }));
     };
     let removed = 0;
     const onRemoved = () => { removed += 1; };
@@ -553,6 +510,7 @@ test("git-host-10, storage-19: a sign-out removes a malformed entry unless a wel
     // A well-formed pair stored after the sign-out's failed read stays.
     const racing = new GitHostClient({
       url: t.host.url,
+      scope: "registry",
       label: "Spex on test",
       fetch: t.holds.fetch,
       credentials: {
@@ -596,8 +554,8 @@ test("git-host-4: a held refresh, granted or refused, or a held refusal of a pai
   const skew = { ms: 0 };
   const t = await setup({ skew });
   try {
-    const store = fileCredentialStore(t.home, t.host.url);
-    const other = fileCredentialStore(t.home, "https://elsewhere.example");
+    const store = fileCredentialStore(t.home, t.host.url, "registry");
+    const other = fileCredentialStore(t.home, "https://elsewhere.example", "registry");
     const kept: StoredCredential = { access: "spexa_other", accessExpiresAt: 1, refresh: "spexr_other" };
     assert.equal(other.replace(null, kept), true);
     /** Hold the answer `match` picks, store `next` in place of the pair
@@ -635,7 +593,7 @@ test("git-host-4: a held refresh, granted or refused, or a held refusal of a pai
     t.host.script.refuseRefresh = false;
     await browserSignIn(t.client);
     t.host.script.revokeDevices();
-    await overtaken((path, status) => path === "/api/v1/host/me" && status === 401, newer(3));
+    await overtaken((path, status) => path === "/api/v1/whoami" && status === 401, newer(3));
   } finally {
     await t.dispose();
   }
@@ -645,8 +603,8 @@ test("git-host-4: a refusal reported from outside the client signs the device ou
   const skew = { ms: 0 };
   const t = await setup({ skew });
   try {
-    const store = fileCredentialStore(t.home, t.host.url);
-    const other = fileCredentialStore(t.home, "https://elsewhere.example");
+    const store = fileCredentialStore(t.home, t.host.url, "registry");
+    const other = fileCredentialStore(t.home, "https://elsewhere.example", "registry");
     const kept: StoredCredential = { access: "spexa_other", accessExpiresAt: 1, refresh: "spexr_other" };
     assert.equal(other.replace(null, kept), true);
     await browserSignIn(t.client);
@@ -688,11 +646,11 @@ test("git-host-4: a refusal reported from outside the client signs the device ou
 test("git-host-2, git-host-3: with the person's read held, a cancel stores nothing, and a pair stored meanwhile stays", async () => {
   const t = await setup();
   try {
-    const store = fileCredentialStore(t.home, t.host.url);
-    const other = fileCredentialStore(t.home, "https://elsewhere.example");
+    const store = fileCredentialStore(t.home, t.host.url, "registry");
+    const other = fileCredentialStore(t.home, "https://elsewhere.example", "registry");
     const kept: StoredCredential = { access: "spexa_other", accessExpiresAt: 1, refresh: "spexr_other" };
     assert.equal(other.replace(null, kept), true);
-    const holdMe = () => t.holds.hold((path) => path === "/api/v1/host/me");
+    const holdMe = () => t.holds.hold((path) => path === "/api/v1/whoami");
     /** Open a browser flow's URL and deliver its callback, unanswered yet. */
     const callback = async (url: string): Promise<{ page: Promise<Response> }> => {
       const first = await fetch(url, { redirect: "manual" });
@@ -760,11 +718,12 @@ test("git-host-2, git-host-3: a person read that fails ends either flow failed, 
     // The stand-in issues the token; its person read is answered 403.
     const client = new GitHostClient({
       url: t.host.url,
+      scope: "registry",
       label: "Spex on test",
-      credentials: fileCredentialStore(t.home, t.host.url),
+      credentials: fileCredentialStore(t.home, t.host.url, "registry"),
       fetch: async (input, init) => {
         const path = new URL(input instanceof Request ? input.url : String(input)).pathname;
-        if (path !== "/api/v1/host/me") return fetch(input, init);
+        if (path !== "/api/v1/whoami") return fetch(input, init);
         return new Response(JSON.stringify({ error: { code: "forbidden", message: "No person." } }), {
           status: 403,
           headers: { "content-type": "application/json" },
@@ -788,593 +747,11 @@ test("git-host-2, git-host-3: a person read that fails ends either flow failed, 
   }
 });
 
-// ---------------------------------------------------------------------------
-// git-host-5, -6, -7, -8: reads and writes
-
-test("git-host-5: every records repository across two pages, followed through a rename and a removal", async () => {
-  const t = await setup();
-  try {
-    const s = t.host.script;
-    const a = s.addRepository({ group: "acme", name: "a-spex", project: { format: 1, name: "a", remote: "git@example.test:acme/a.git" } });
-    const b = s.addRepository({ group: "acme/research", name: "b-spex" });
-    const c = s.addRepository({ group: "ada", name: "ada-spex", empty: true });
-    s.addRepository({ group: "acme", name: "code" });
-    await browserSignIn(t.client);
-
-    const from = s.requests.length;
-    const repositories = await t.client.repositories();
-    const pages = s.requests.slice(from).filter((r) => r.path === "/api/v1/host/repositories");
-    assert.equal(pages.length, 2);
-    assert.equal(pages[0].query, "");
-    assert.match(pages[1].query, /^\?cursor=/);
-    assert.deepEqual(repositories.map((r) => r.id), [a.id, b.id, c.id]);
-    const first = repositories[0];
-    assert.equal(first.path, "a-spex");
-    assert.equal(first.group.fullPath, "acme");
-    // The remote is the Git system's, inside its storage group; the
-    // path is the instance's, and no page is answered (DR-120).
-    assert.equal(first.remoteUrl, `${t.host.gitOrigin}/${STANDIN_STORAGE}/acme/a-spex.git`);
-    assert.ok(!("webUrl" in first) && !("url" in first.group));
-    assert.equal(first.spexBranch, true);
-    assert.equal(first.empty, false);
-    assert.deepEqual(first.project, { format: 1, name: "a", remote: "git@example.test:acme/a.git" });
-    assert.equal(repositories[1].spexBranch, false);
-    assert.equal(repositories[1].project, null);
-    assert.equal(repositories[2].empty, true);
-
-    s.rename(b.id, { name: "bee-spex", group: "acme" });
-    const renamed = (await t.client.repositories()).find((r) => r.id === b.id);
-    assert.equal(renamed?.path, "bee-spex");
-    assert.equal(renamed?.remoteUrl, `${t.host.gitOrigin}/${STANDIN_STORAGE}/acme/bee-spex.git`);
-
-    s.withdrawRepository(a.id);
-    assert.deepEqual((await t.client.repositories()).map((r) => r.id), [b.id, c.id]);
-    await assert.rejects(t.client.repository(a.id), hostError("not_found", { words: "The repository is not shared with this account." }));
-  } finally {
-    await t.dispose();
-  }
-});
-
-test("git-host-5: a repository's read-only state and branch state as the host reports them", async () => {
-  const t = await setup();
-  try {
-    const s = t.host.script;
-    const a = s.addRepository({ group: "acme", name: "a-spex", project: { format: 1, name: "a", remote: null } });
-    const archived = s.addRepository({ group: "acme", name: "old-spex", archived: true });
-    const guest = s.addRepository({ group: "acme", name: "guest-spex" });
-    s.accessLevel(guest.id, "Guest");
-    await browserSignIn(t.client);
-
-    const detail = await t.client.repository(a.id);
-    assert.equal(detail.readOnly, null);
-    assert.deepEqual(detail.branch, { present: true, canPush: true, protected: false, blocked: false });
-    const old = await t.client.repository(archived.id);
-    assert.equal(old.readOnly?.reason, "archived");
-    assert.ok((old.readOnly?.message ?? "").length > 0);
-    assert.deepEqual(old.branch, { present: false, canPush: null, protected: null, blocked: false });
-    const reader = await t.client.repository(guest.id);
-    assert.equal(reader.readOnly?.reason, "access");
-    assert.match(reader.readOnly?.message ?? "", /Guest/);
-  } finally {
-    await t.dispose();
-  }
-});
-
-test("git-host-6, git-host-7: creation answers created, pending or name taken; branch preparation ready or pending", async () => {
-  const t = await setup();
-  try {
-    await browserSignIn(t.client);
-    const created = await t.client.create({ name: "widget-spex", description: "Records of the widget project; its code lives at git@example.test:acme/widget.git" });
-    assert.equal(created.status, "created");
-    if (created.status !== "created") return;
-    const repo = created.repository;
-    assert.equal(repo.path, "widget-spex");
-    assert.equal(repo.group.fullPath, "ada");
-    assert.equal(repo.empty, false);
-    assert.equal(repo.spexBranch, false);
-    const bare = t.host.bareOf("ada/widget-spex");
-    assert.equal(execFileSync("git", ["-C", bare, "ls-tree", "--name-only", "main"], { encoding: "utf8" }).trim(), "README.md");
-
-    const own = await t.client.create({ name: "ada-spex", description: "Ada's own records" });
-    assert.equal(own.status === "created" && own.repository.group.kind, "user");
-    await assert.rejects(t.client.create({ name: "widget-spex", description: "" }), hostError("name_taken"));
-    await assert.rejects(t.client.create({ name: "Widget", description: "" }), hostError("bad_request"));
-
-    t.host.script.refuseCreate("You need the Maintainer role in acme to create projects.");
-    assert.deepEqual(await t.client.create({ name: "other-spex", description: "" }), { status: "pending", message: "You need the Maintainer role in acme to create projects." });
-    t.host.script.refuseCreate(null);
-
-    assert.deepEqual(await t.client.prepareBranch(repo.id), { status: "ready" });
-    t.host.script.refuseBranch("You are not allowed to change branch rules.");
-    assert.deepEqual(await t.client.prepareBranch(repo.id), { status: "pending", message: "You are not allowed to change branch rules." });
-  } finally {
-    await t.dispose();
-  }
-});
-
-function testGitEnv(scratch: string, extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
-  return {
-    PATH: process.env.PATH ?? "",
-    HOME: scratch,
-    GIT_CONFIG_NOSYSTEM: "1",
-    GIT_CONFIG_GLOBAL: "/dev/null",
-    GIT_TERMINAL_PROMPT: "0",
-    GIT_AUTHOR_NAME: "Test",
-    GIT_AUTHOR_EMAIL: "test@example.test",
-    GIT_COMMITTER_NAME: "Test",
-    GIT_COMMITTER_EMAIL: "test@example.test",
-    LC_ALL: "C",
-    ...extra,
-  };
-}
-
-function runGit(args: string[], env: NodeJS.ProcessEnv): Promise<{ code: number | null; stderr: string }> {
-  return new Promise((resolveRun) => {
-    const child = spawn("git", args, { env, stdio: ["ignore", "ignore", "pipe"] });
-    let stderr = "";
-    child.stderr.on("data", (chunk: Buffer) => { stderr += chunk.toString("utf8"); });
-    child.on("close", (code) => resolveRun({ code, stderr }));
-  });
-}
-
-test("git-host-9: the credential is the host's for its own Git origin and refused for another", async () => {
-  const t = await setup();
-  try {
-    await browserSignIn(t.client);
-    const described = await t.client.describe();
-    assert.deepEqual([described.displayName, described.gitOrigin], ["Stand-in Git host", t.host.gitOrigin]);
-    const credential = await t.client.credential(t.host.gitOrigin);
-    const stored = await fileCredentialStore(t.home, t.host.url).read();
-    assert.equal(credential.username, "oauth2");
-    assert.ok(stored && credential.secret === stored.access, "the secret is this device's live access token");
-    assert.ok(credential.expiresAt > Date.now());
-    await assert.rejects(t.client.credential("https://elsewhere.example"), hostError("bad_request"));
-    assert.equal(t.signedOut.length, 0);
-  } finally {
-    await t.dispose();
-  }
-});
-
-test("git-host-9: a push through the helper carries the brokered credential; one without it is refused", async () => {
-  const t = await setup();
-  try {
-    await browserSignIn(t.client);
-    const created = await t.client.create({ name: "push-spex", description: "push test" });
-    assert.equal(created.status, "created");
-    if (created.status !== "created") return;
-    const remote = created.repository.remoteUrl;
-    assert.ok(!remote.includes("@"), "no credential in the remote URL");
-
-    // The device's own helper, which must neither answer nor store the
-    // brokered secret.
-    const recorder = join(t.scratch, "device-helper.sh");
-    const recorded = join(t.scratch, "device-helper.log");
-    writeFileSync(recorder, `#!/bin/sh\necho "$1" >> "${recorded}"\ncat > /dev/null\n`);
-    chmodSync(recorder, 0o755);
-    const globalConfig = join(t.scratch, "gitconfig");
-    writeFileSync(globalConfig, `[credential]\n\thelper = ${recorder}\n`);
-    const env = testGitEnv(t.scratch, { GIT_CONFIG_GLOBAL: globalConfig });
-
-    const clone = join(t.scratch, "clone");
-    const cloneCredential = await withGitCredential(await t.client.credential(t.host.gitOrigin), currentRuntime());
-    const cloned = await runGit([...cloneCredential.configArgs, "clone", "-q", remote, clone], { ...env, ...cloneCredential.env });
-    await cloneCredential.dispose();
-    assert.equal(cloned.code, 0, cloned.stderr);
-
-    execFileSync("git", ["-C", clone, "checkout", "-q", "--orphan", "spex"], { env });
-    execFileSync("git", ["-C", clone, "rm", "-rfq", "."], { env });
-    writeFileSync(join(clone, "project.json"), `${JSON.stringify({ format: 1, name: "push", remote: null })}\n`);
-    execFileSync("git", ["-C", clone, "add", "project.json"], { env });
-    execFileSync("git", ["-C", clone, "-c", "commit.gpgsign=false", "commit", "-qm", "records"], { env });
-
-    const credential = await t.client.credential(t.host.gitOrigin);
-    const handle = await withGitCredential(credential, currentRuntime());
-    const file = handle.env[GIT_CREDENTIAL_FILE_ENV] ?? "";
-    assert.equal(mode(file), 0o600);
-    assert.equal(mode(dirname(file)), 0o700);
-    assert.equal(handle.env.ELECTRON_RUN_AS_NODE, undefined);
-    const from = t.host.script.requests.length;
-    const pushed = await runGit([...handle.configArgs, "-C", clone, "push", "-q", "origin", "spex"], { ...env, ...handle.env });
-    await handle.dispose();
-    assert.equal(pushed.code, 0, pushed.stderr);
-    assert.equal(existsSync(dirname(file)), false, "the credential's directory is removed after the child");
-    assert.ok(t.host.script.requests.slice(from).some((r) => r.path.endsWith("/git-receive-pack") && r.authorization));
-    const bare = t.host.bareOf("ada/push-spex");
-    assert.equal(execFileSync("git", ["-C", bare, "show", "spex:project.json"], { encoding: "utf8" }).trim(), JSON.stringify({ format: 1, name: "push", remote: null }));
-    assert.equal(existsSync(recorded), false, "the device's own helper was never asked");
-    const detail = await t.client.repository(created.repository.id);
-    assert.equal(detail.branch.present, true);
-    assert.equal(detail.spexBranch, true);
-
-    writeFileSync(join(clone, "note.txt"), "more\n");
-    execFileSync("git", ["-C", clone, "add", "note.txt"], { env });
-    execFileSync("git", ["-C", clone, "-c", "commit.gpgsign=false", "commit", "-qm", "more"], { env });
-    const before = execFileSync("git", ["-C", bare, "rev-parse", "spex"], { encoding: "utf8" }).trim();
-    const refused = await runGit(["-C", clone, "push", "-q", "origin", "spex"], env);
-    assert.notEqual(refused.code, 0);
-    assert.match(refused.stderr, /Authentication failed|could not read Username|401/);
-    assert.equal(execFileSync("git", ["-C", bare, "rev-parse", "spex"], { encoding: "utf8" }).trim(), before);
-    assert.match(readFileSync(recorded, "utf8"), /^get$/m, "without Spex's helper the device's own is asked");
-
-    // An archived repository refuses the push even with the credential.
-    t.host.script.archive(created.repository.id);
-    const archivedHandle = await withGitCredential(await t.client.credential(t.host.gitOrigin), currentRuntime());
-    const archived = await runGit([...archivedHandle.configArgs, "-C", clone, "push", "-q", "origin", "spex"], { ...env, ...archivedHandle.env });
-    await archivedHandle.dispose();
-    assert.notEqual(archived.code, 0);
-    assert.match(archived.stderr, /403|archived/);
-  } finally {
-    await t.dispose();
-  }
-});
-
-// ---------------------------------------------------------------------------
-// git-host-11: failures relayed with the host's words
-
-test("git-host-11: each failure the host answers is a kind with the host's words kept whole", async () => {
-  // The 30 s the rate limit asks for hold the next call 0.2 s at most
-  // here, a test-shortened bound (git-host-21).
-  const t = await setup({ holdMaxMs: 200 });
-  try {
-    await browserSignIn(t.client);
-    const s = t.host.script;
-    s.rateLimit(1, "30");
-    await assert.rejects(t.client.me(), hostError("rate_limited", { retryAfter: "30", words: "Too many requests to the Git host." }));
-    // The hold passes before the next call, which would be refused
-    // while it stands (git-host-21).
-    await sleep(300);
-    s.unavailable(1);
-    await assert.rejects(t.client.me(), hostError("unreachable", { words: "The Git host did not answer." }));
-    s.refuseHost(1, "Your account is blocked: contact support.");
-    await assert.rejects(t.client.me(), hostError("host_refused", { words: "Your account is blocked: contact support." }));
-    await assert.rejects(t.client.repository("9999"), hostError("not_found", { words: "The repository is not shared with this account." }));
-    assert.equal((await t.client.me()).login, "ada", "a failure leaves the device signed in");
-    assert.equal(t.signedOut.length, 0);
-
-    await t.closeHost();
-    await assert.rejects(t.client.me(), hostError("unreachable", { words: undefined }));
-    assert.equal(await t.client.signedIn(), true, "no answer signs nobody out");
-  } finally {
-    await t.dispose();
-  }
-});
-
-// ---------------------------------------------------------------------------
-// git-host-21: the host's rate limit holds every call
-
-test("git-host-21: an opted-in GET recovers repeated throttles within its deadline and preserves excluded calls", async (t) => {
-  for (const scenario of ["success", "second429", "absent", "invalid", "zero", "overcap", "selected", "write"] as const) {
-    await t.test(scenario, async () => {
-      const s = await setup({ holdMaxMs: 2_500 });
-      try {
-        await browserSignIn(s.client);
-        const id = s.host.script.addRepository({ group: "acme", name: "retry-spex" }).id;
-        const retryAfter = scenario === "absent" ? null : scenario === "invalid" ? "later" : scenario === "zero" ? "0" : scenario === "overcap" ? "3" : "1";
-        const before = s.host.script.requests.length;
-        const credentialFile = credentialsPath(s.home);
-        const unchanged = statSync(credentialFile, { bigint: true });
-        s.host.script.rateLimit(scenario === "second429" ? 2 : 1, retryAfter);
-        const options = { wait: true, retryRead: true };
-        const pending = scenario === "selected" ? s.client.repository(id, { wait: true })
-          : scenario === "write" ? s.client.prepareBranch(id, options)
-          : s.client.me(options);
-        if (scenario === "success" || scenario === "second429") {
-          assert.equal((await pending as { login: string }).login, "ada");
-          const after = statSync(credentialFile, { bigint: true });
-          assert.equal(after.ino, unchanged.ino, "retry continuity never replaces the auth file");
-          assert.equal(after.mtimeNs, unchanged.mtimeNs, "retry continuity never rewrites the auth file");
-        } else {
-          await assert.rejects(pending, hostError("rate_limited", { retryAfter: retryAfter ?? undefined }));
-        }
-        const requests = s.host.script.requests.slice(before);
-        assert.ok(requests.every(r => r.path === (scenario === "selected" ? `/api/v1/host/repositories/${id}`
-          : scenario === "write" ? `/api/v1/host/repositories/${id}/spex-branch` : "/api/v1/host/me")));
-        assert.equal(requests.length, scenario === "second429" ? 3 : scenario === "success" ? 2 : 1);
-      } finally { await s.dispose(); }
-    });
-  }
-});
-
-test("git-host-21: changing delays recover, and an over-budget refusal keeps its latest words and retry time", async (t) => {
-  for (const outcome of ["recover", "exhausted"] as const) await t.test(outcome, async () => {
-    const s = await setup();
-    try {
-      await browserSignIn(s.client);
-      let attempts = 0;
-      const client = new GitHostClient({ url: s.host.url, label: "Spex on test", credentials: fileCredentialStore(s.home, s.host.url),
-        holdMaxMs: outcome === "recover" ? 4_500 : 1_500, fetch: async (input, init) => {
-        const response = await fetch(input, init);
-        if (new URL(String(input)).pathname !== "/api/v1/host/me") return response;
-        attempts += 1;
-        if (outcome === "recover" && attempts > 2) return response;
-        return Response.json({ error: { code: "rate_limited", message: attempts === 1 ? "First refusal" : "Second refusal" } }, { status: 429, headers: { "Retry-After": attempts === 1 ? "1" : "2" } });
-      } });
-      if (outcome === "recover") {
-        const from = s.host.script.requests.length;
-        assert.equal((await client.me({ wait: true, retryRead: true })).login, "ada");
-        const requests = s.host.script.requests.slice(from).filter(r => r.path === "/api/v1/host/me");
-        assert.ok(requests[1].at - requests[0].at >= 1_000, "the first Retry-After is respected");
-        assert.ok(requests[2].at - requests[1].at >= 2_000, "the changing Retry-After is respected");
-      } else await assert.rejects(client.me({ wait: true, retryRead: true }), hostError("rate_limited", { words: "Second refusal", retryAfter: "2" }));
-    } finally { await s.dispose(); }
-  });
-});
-
-test("git-host-21: abort or credential replacement during the retry hold sends no replay", async (t) => {
-  for (const change of ["abort", "replace", "signout"] as const) await t.test(change, async () => {
-    const s = await setup();
-    try {
-      await browserSignIn(s.client);
-      const store = fileCredentialStore(s.home, s.host.url), original = await store.read();
-      assert.ok(original);
-      let held!: () => void;
-      const holding = new Promise<void>((resolve) => { held = resolve; });
-      let holds = 0;
-      const client = new GitHostClient({ url: s.host.url, label: "Spex on test", credentials: store, onHold: () => { if (++holds === 2) held(); } });
-      const stop = new AbortController();
-      s.host.script.rateLimit(2, "1");
-      const before = s.host.script.requests.length;
-      const pending = client.me({ wait: true, retryRead: true, signal: stop.signal });
-      const refused = assert.rejects(pending, change === "abort" ? HostWaitStopped : CredentialChanged);
-      await holding;
-      if (change === "abort") stop.abort();
-      else assert.ok(store.replace(original, change === "signout" ? null : { ...original, access: "replacement-fixture-access" }));
-      await refused;
-      assert.equal(s.host.script.requests.slice(before).filter(r => r.path === "/api/v1/host/me").length, 2, "no request uses the old bearer after the second hold");
-      if (change === "replace") assert.equal((await store.read())?.access, "replacement-fixture-access", "refusal preserves the replacement pair");
-    } finally { await s.dispose(); }
-  });
-});
-
-test("git-host-21: the fixed recovery deadline bounds shared holds and in-flight replays without masking other failures", async (t) => {
-  for (const outcome of ["shared-hold", "deadline", "timeout", "refused", "unavailable", "reauth"] as const) await t.test(outcome, async () => {
-    const s = await setup();
-    try {
-      await browserSignIn(s.client);
-      let firstHold!: () => void, entered!: () => void, release!: () => void;
-      const held = new Promise<void>((resolve) => { firstHold = resolve; });
-      const competingEntered = new Promise<void>((resolve) => { entered = resolve; });
-      const competingReleased = new Promise<void>((resolve) => { release = resolve; });
-      let attempts = 0, competing = true, transportAborted = false;
-      const client = new GitHostClient({ url: s.host.url, label: "Spex on test", credentials: fileCredentialStore(s.home, s.host.url),
-        holdMaxMs: 3_500, requestTimeoutMs: outcome === "timeout" ? 100 : 30_000, onHold: firstHold,
-        fetch: async (input, init) => {
-          const response = await fetch(input, init);
-          const path = new URL(String(input)).pathname;
-          if (outcome === "shared-hold" && path === "/api/v1/host/me" && competing) {
-            competing = false; entered(); await competingReleased;
-            return Response.json({ error: { code: "rate_limited", message: "Other request's hold" } }, { status: 429, headers: { "Retry-After": "4" } });
-          }
-          if (path !== "/api/v1/host/me") return response;
-          attempts += 1;
-          if (attempts === 1) return Response.json({ error: { code: "rate_limited", message: "Initial throttle" } }, { status: 429, headers: { "Retry-After": "1" } });
-          if (outcome === "deadline" || outcome === "timeout") {
-            return new Promise<Response>((_resolve, reject) => {
-              const signal = init?.signal;
-              assert.ok(signal);
-              const aborted = () => { transportAborted = true; reject(signal.reason); };
-              signal.addEventListener("abort", aborted, { once: true });
-              if (signal.aborted) aborted();
-            });
-          }
-          if (outcome === "shared-hold") return response;
-          const [status, code] = outcome === "refused" ? [403, "host_refused"]
-            : outcome === "unavailable" ? [503, "provider_unavailable"] : [401, "invalid_token"];
-          return Response.json({ error: { code, message: "Intervening refusal" } }, { status });
-        } });
-      if (outcome === "shared-hold") {
-        const other = client.me({ wait: true });
-        const otherFailure = assert.rejects(other, hostError("rate_limited", { retryAfter: "4" }));
-        await competingEntered;
-        const pending = client.me({ wait: true, retryRead: true });
-        const refused = assert.rejects(pending, hostError("rate_limited", { retryAfter: "1", words: "Initial throttle" }));
-        await held; await sleep(100); release(); await otherFailure;
-        let followingSettled = false;
-        const following = client.me({ wait: true }).finally(() => { followingSettled = true; });
-        await refused;
-        assert.equal(followingSettled, false, "this recovery ends before the extended origin hold releases other waiters");
-        assert.equal(attempts, 1, "the extended hold admits no replay before this request's deadline");
-        await following;
-      } else {
-        const kind = outcome === "deadline" ? "rate_limited" : outcome === "refused" ? "host_refused"
-          : outcome === "reauth" ? "reauth" : "unreachable";
-        await assert.rejects(client.me({ wait: true, retryRead: true }), hostError(kind,
-          outcome === "deadline" ? { retryAfter: "1", words: "Initial throttle" }
-            : outcome === "timeout" ? {} : { words: "Intervening refusal" }));
-        if (outcome === "deadline" || outcome === "timeout") assert.equal(transportAborted, true);
-      }
-    } finally { await s.dispose(); }
-  });
-});
-
-test("git-host-21, git-host-4: the one token-expired refresh spans the rate-limit replay", async (t) => {
-  for (const expired of ["before429", "after429"] as const) await t.test(expired, async () => {
-    const s = await setup();
-    try {
-      await browserSignIn(s.client);
-      let attempts = 0;
-      if (expired === "before429") s.host.script.expireAccess();
-      const before = refreshGrants(s.host);
-      const client = new GitHostClient({ url: s.host.url, label: "Spex on test", credentials: fileCredentialStore(s.home, s.host.url), fetch: async (input, init) => {
-        const response = await fetch(input, init);
-        if (new URL(String(input)).pathname !== "/api/v1/host/me") return response;
-        attempts += 1;
-        if (attempts === (expired === "before429" ? 2 : 1)) {
-          if (expired === "after429") s.host.script.expireAccess();
-          return Response.json({ error: { code: "rate_limited", message: "Read later" } }, { status: 429, headers: { "Retry-After": "1" } });
-        }
-        if (attempts === 3) return Response.json({ error: { code: "rate_limited", message: "Read later again" } }, { status: 429, headers: { "Retry-After": "1" } });
-        if (expired === "before429" && attempts === 4) return Response.json({ error: { code: "token_expired", message: "Expired again" } }, { status: 401 });
-        return response;
-      } });
-      const pending = client.me({ wait: true, retryRead: true });
-      if (expired === "before429") await assert.rejects(pending, hostError("reauth"));
-      else assert.equal((await pending).login, "ada");
-      assert.equal(refreshGrants(s.host) - before, 1, "429 never resets the normal refresh budget");
-      assert.equal(attempts, 4);
-    } finally { await s.dispose(); }
-  });
-});
-
-test("git-host-21, git-host-4: a recovery leaves a held shared refresh on Stop or deadline while its other caller stores the granted pair", async (t) => {
-  for (const outcome of ["abort", "deadline"] as const) await t.test(outcome, async () => {
-    const s = await setup();
-    let release: (() => void) | undefined;
-    let releaseExpired: (() => void) | undefined;
-    try {
-      await browserSignIn(s.client);
-      const store = fileCredentialStore(s.home, s.host.url), original = await store.read();
-      assert.ok(original);
-      let groups = 0, sharedExpired!: () => void;
-      const observed = new Promise<void>((resolve) => { sharedExpired = resolve; });
-      const expiredReleased = new Promise<void>((resolve) => { releaseExpired = resolve; });
-      const holds = holdingFetch(async (input, init) => {
-        const response = await fetch(input, init);
-        const path = new URL(String(input)).pathname;
-        if (path === "/api/v1/host/me" && ++groups === 1) {
-          s.host.script.expireAccess();
-          return Response.json({ error: { code: "rate_limited", message: "Initial throttle" } }, { status: 429, headers: { "Retry-After": "1" } });
-        }
-        if (path === "/api/v1/host/repositories" && response.status === 401) {
-          // This actual expired answer arrived before refresh rotated the pair.
-          sharedExpired(); await expiredReleased;
-        }
-        return response;
-      });
-      const client = new GitHostClient({ url: s.host.url, label: "Spex on test", credentials: store, fetch: holds.fetch, holdMaxMs: 3_500 });
-      const gate = holds.hold((path) => path === "/api/v1/auth/token");
-      release = gate.release;
-      const stop = new AbortController(), before = refreshGrants(s.host);
-      s.host.script.expireAccess();
-      let sharedSettled = false;
-      const shared = client.repositories({ wait: true }).finally(() => { sharedSettled = true; });
-      shared.catch(() => undefined);
-      await observed;
-      const pending = client.me({ wait: true, retryRead: true, signal: stop.signal });
-      const refused = assert.rejects(pending, outcome === "abort" ? HostWaitStopped
-        : hostError("rate_limited", { retryAfter: "1", words: "Initial throttle" }));
-      await gate.reached;
-      releaseExpired!(); await settled();
-      if (outcome === "abort") stop.abort();
-      await refused;
-      assert.equal(sharedSettled, false, "the departing caller never cancels the other caller's refresh wait");
-      assert.ok(samePair(await store.read(), original), "no granted credential is stored while its answer remains held");
-      gate.release();
-      assert.deepEqual(await shared, []);
-      assert.equal(refreshGrants(s.host) - before, 1, "both callers use the same single refresh");
-      assert.equal(groups, 2, "the departed recovery sends no later replay");
-      assert.ok(!samePair(await store.read(), original), "the shared refresh safely stores its granted pair after release");
-      assert.equal(statSync(credentialsPath(s.home)).mode & 0o777, 0o600);
-    } finally { releaseExpired?.(); release?.(); await s.dispose(); }
-  });
-});
-
-const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const two = (n: number): string => String(n).padStart(2, "0");
-const clock = (d: Date): string => `${two(d.getUTCHours())}:${two(d.getUTCMinutes())}:${two(d.getUTCSeconds())}`;
-/** An HTTP date in RFC 850's obsolete form. */
-const rfc850 = (d: Date): string => `${WEEKDAYS[d.getUTCDay()]}, ${two(d.getUTCDate())}-${MONTH_NAMES[d.getUTCMonth()]}-${two(d.getUTCFullYear() % 100)} ${clock(d)} GMT`;
-/** An HTTP date in asctime's obsolete form. */
-const asctime = (d: Date): string => `${WEEKDAYS[d.getUTCDay()].slice(0, 3)} ${MONTH_NAMES[d.getUTCMonth()]} ${String(d.getUTCDate()).padStart(2, " ")} ${clock(d)} ${d.getUTCFullYear()}`;
-
-test("git-host-21, git-host-11: a 429 holds the calls that wait until the instant it asks for — its number, its date, none without either — 120 s at most, a call's Stop ending its wait unsent, and refuses any other with the seconds that remain", async () => {
-  const t = await setup();
-  try {
-    await browserSignIn(t.client);
-    const s = t.host.script;
-    /** A call the stand-in answers 429: the words it is relayed in, and
-     * when its request reached the stand-in. */
-    const limited = async (client: GitHostClient, retryAfter: string | null): Promise<{ words: string; at: number }> => {
-      s.rateLimit(1, retryAfter);
-      let words = "";
-      await assert.rejects(client.me(), (error: unknown) => {
-        hostError("rate_limited", { words: "Too many requests to the Git host." })(error);
-        assert.equal((error as HostError).retryAfter, retryAfter, "the host's Retry-After is kept raw");
-        words = relayHostError(error, "Host");
-        return true;
-      });
-      return { words, at: s.requests[s.requests.length - 1].at };
-    };
-    /** When the next call that waits, as the host read's do, reached the
-     * stand-in. */
-    const next = async (client: GitHostClient): Promise<number> => {
-      const index = s.requests.length;
-      assert.equal((await client.me({ wait: true })).login, "ada");
-      return s.requests[index].at;
-    };
-
-    // The header's number (git-host-11): any call that does not wait is
-    // refused at once meanwhile, as the host asking to wait the seconds
-    // that remain, sending nothing; the next call that waits waits it out.
-    const number = await limited(t.client, "2");
-    assert.equal(number.words, "Host asks to wait 2 seconds");
-    const held = s.requests.length;
-    const refusedAt = Date.now();
-    await assert.rejects(t.client.repository("1001"), (error: unknown) => {
-      hostError("rate_limited", { retryAfter: "2" })(error);
-      assert.equal(relayHostError(error, "Host"), "Host asks to wait 2 seconds");
-      return true;
-    });
-    assert.ok(Date.now() - refusedAt < 500, "refused at once");
-    assert.equal(s.requests.length, held, "the refused call sent nothing");
-    assert.ok((await next(t.client)) - number.at >= 1_950, "the next call that waits waits the 2 s out");
-
-    // Two calls in flight answered 3 and 1 seconds: the later instant
-    // stands, whichever answer comes last.
-    s.rateLimit(1, "3");
-    s.rateLimit(1, "1");
-    const pair = s.requests.length;
-    const answers = await Promise.allSettled([t.client.me(), t.client.me()]);
-    assert.deepEqual(answers.map((answer) => answer.status), ["rejected", "rejected"]);
-    assert.ok((await next(t.client)) - s.requests[pair].at >= 2_950, "the next call waits the 3 s out");
-
-    // An HTTP date three seconds ahead: the seconds until it.
-    while (Date.now() % 1_000 > 50) await sleep(5);
-    const date = Math.floor(Date.now() / 1_000) * 1_000 + 3_000;
-    const dated = await limited(t.client, new Date(date).toUTCString());
-    assert.equal(dated.words, "Host asks to wait 3 seconds");
-    await next(t.client);
-    assert.ok(Date.now() >= date, "the next call waits for the date");
-
-    // A date past, in either obsolete form, reads no seconds below zero
-    // and holds nothing; no time of its own reads "a moment" and holds
-    // nothing either.
-    const past = new Date(Date.now() - 10_000);
-    for (const [retryAfter, words] of [[rfc850(past), "Host asks to wait 0 seconds"], [asctime(past), "Host asks to wait 0 seconds"], [null, "Host asks to wait a moment"]] as const) {
-      const answered = await limited(t.client, retryAfter);
-      assert.equal(answered.words, words);
-      assert.ok((await next(t.client)) - answered.at < 1_000, `${retryAfter ?? "no Retry-After"} holds nothing`);
-    }
-
-    // 120 s at most: a test-shortened bound of 1 s holds the 30 s asked
-    // for 1 s.
-    const bounded = new GitHostClient({ url: t.host.url, label: "Spex on test", credentials: fileCredentialStore(t.home, t.host.url), holdMaxMs: 1_000 });
-    const capped = await limited(bounded, "30");
-    assert.equal(capped.words, "Host asks to wait 30 seconds");
-    const cappedNext = (await next(bounded)) - capped.at;
-    assert.ok(cappedNext >= 950 && cappedNext < 10_000, `the bound held the next call ${Math.round(cappedNext)} ms`);
-
-    // A call's Stop ends its wait at once, the call sending nothing.
-    await limited(t.client, "30");
-    const index = s.requests.length;
-    const stop = new AbortController();
-    const asked = Date.now();
-    const pending = t.client.prepareBranch("1001", { signal: stop.signal });
-    setTimeout(() => stop.abort(), 200);
-    await assert.rejects(pending, HostWaitStopped);
-    assert.ok(Date.now() - asked < 5_000, "the Stop ends the wait");
-    assert.equal(s.requests.length, index, "nothing reached the stand-in");
-  } finally {
-    await t.dispose();
-  }
-});
-
 test("git-host-11: no secret enters an error message", async () => {
   const t = await setup();
   try {
     await browserSignIn(t.client);
-    const stored = await fileCredentialStore(t.home, t.host.url).read();
+    const stored = await fileCredentialStore(t.home, t.host.url, "registry").read();
     assert.ok(stored);
     t.host.script.revokeDevices();
     try {
@@ -1390,324 +767,22 @@ test("git-host-11: no secret enters an error message", async () => {
 });
 
 test("git-host-12: the stand-in serves its pages and refuses malformed sign-in requests", async () => {
-  const scratch = mkdtempSync(join(tmpdir(), "spex-standin-"));
-  mkdirSync(scratch, { recursive: true });
-  const host = await startStandinHost({ dir: join(scratch, "host"), displayName: "Test Host" });
+  const host = await startStandinHost({ displayName: "Test registry" });
   try {
-    const describe = await fetch(`${host.url}/api/v1/host`);
+    const describe = await fetch(`${host.url}/api/v1/registry`);
     assert.equal(describe.headers.get("cache-control"), "no-store");
-    assert.deepEqual(await describe.json(), {
-      display_name: "Test Host",
-      git_origin: `${host.url}/git`,
-    });
-    const unauth = await fetch(`${host.url}/api/v1/host/me`);
+    assert.equal(((await describe.json()) as { display_name: string }).display_name, "Test registry");
+    const unauth = await fetch(`${host.url}/api/v1/whoami?scope=registry`);
     assert.equal(unauth.status, 401);
     assert.deepEqual(((await unauth.json()) as { error: { code: string } }).error.code, "unauthenticated");
     const badClient = await fetch(`${host.url}/login/app?client_id=other`, { redirect: "manual" });
     assert.equal(badClient.status, 400);
-    const badRedirect = await fetch(`${host.url}/login/app?${new URLSearchParams({ client_id: "spex", label: "x", redirect_uri: "https://evil.example/cb", code_challenge: "a".repeat(43), code_challenge_method: "S256", state: "s" })}`, { redirect: "manual" });
+    const badRedirect = await fetch(`${host.url}/login/app?${new URLSearchParams({ client_id: "spex", scope: "registry", label: "x", redirect_uri: "https://evil.example/cb", code_challenge: "a".repeat(43), code_challenge_method: "S256", state: "s" })}`, { redirect: "manual" });
     assert.equal(badRedirect.status, 400);
     assert.equal(badRedirect.headers.get("location"), null);
     const page = await fetch(`${host.url}/login/device?user_code=BCDF-GHJK`);
     assert.match(await page.text(), /BCDF-GHJK/);
-    const transport = await fetch(`${host.url}/git/acme/none-spex.git/info/refs?service=git-upload-pack`);
-    assert.equal(transport.status, 401);
-    assert.match(transport.headers.get("www-authenticate") ?? "", /^Basic/);
   } finally {
     await host.close();
-    rmSync(scratch, { recursive: true, force: true });
-  }
-});
-
-test("git-host-12: closing the stand-in during a delayed upload starts no Git backend for the disconnected client", async (t) => {
-  const s = await setup();
-  t.after(s.dispose);
-  await browserSignIn(s.client);
-  const { secret } = await s.client.credential(s.host.gitOrigin);
-  s.host.script.addRepository({ group: "ada", name: "closing-spex" });
-  const path = "/git/ada/closing-spex.git/git-upload-pack";
-  s.host.script.sleepTransport(1_000);
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const http = channel("http.server.request.start");
-  const arrived = new Promise<void>((resolve) => {
-    const observe = () => { http.unsubscribe(observe); resolve(); };
-    http.subscribe(observe);
-  });
-  const upload = request(s.host.url + path, { method: "POST", headers: {
-    authorization: `Basic ${Buffer.from(`oauth2:${secret}`).toString("base64")}`,
-    "content-type": "application/x-git-upload-pack-request",
-    "content-length": "16",
-  } });
-  upload.on("error", () => {}); // The host closes this unfinished request.
-  upload.write("0004");
-  await arrived;
-  assert.equal(s.host.script.requests.at(-1)?.path, path);
-  await s.closeHost();
-
-  const children: ChildProcess[] = [];
-  const spawns = channel("child_process");
-  const observe = (event: unknown) => { children.push((event as { process: ChildProcess }).process); };
-  spawns.subscribe(observe);
-  try {
-    t.mock.timers.tick(1_000);
-    await settled();
-    assert.equal(children.some((child) => child.spawnargs.includes("http-backend")), false, "the closed host started git http-backend");
-  } finally {
-    spawns.unsubscribe(observe);
-    for (const child of children) if (child.spawnargs.includes("http-backend")) child.kill();
-  }
-});
-
-async function closeDuringPush(t: TestContext, url: string, secret: string, close: () => Promise<void>): Promise<void> {
-  const spawns = channel("child_process");
-  const running = new Promise<ChildProcess>((resolve) => {
-    const observe = (event: unknown) => {
-      const { process: child } = event as { process: ChildProcess };
-      child.once("spawn", () => {
-        if (!child.spawnargs.includes("http-backend")) return;
-        spawns.unsubscribe(observe);
-        // The CGI has emitted its headers and is serving the unfinished push.
-        child.stdout!.once("data", () => resolve(child));
-      });
-    };
-    spawns.subscribe(observe);
-    t.after(() => { spawns.unsubscribe(observe); });
-  });
-  const push = request(url + "/ada/closing-spex.git/git-receive-pack", {
-    method: "POST", headers: {
-      authorization: `Basic ${Buffer.from(`oauth2:${secret}`).toString("base64")}`,
-      "content-type": "application/x-git-receive-pack-request",
-      "content-length": "16",
-    },
-  });
-  push.on("error", () => {}); // Shutdown closes the unfinished push.
-  push.write("0010");
-  const child = await running;
-  let closed = false;
-  child.once("close", () => { closed = true; });
-  await close();
-  assert.ok(closed, "the host returned before its Git backend closed");
-}
-
-for (const host of ["stand-in", "Git source host"]) {
-  test(`git-host-12: closing the ${host} during a push closes its Git backend and pipes`, async (t) => {
-    const s = await setup();
-    t.after(s.dispose);
-    s.host.script.addRepository({ group: "ada", name: "closing-spex" });
-    if (host === "stand-in") {
-      await browserSignIn(s.client);
-      const { secret } = await s.client.credential(s.host.gitOrigin);
-      await closeDuringPush(t, s.host.gitOrigin, secret, s.closeHost);
-    } else {
-      const source = await startGitHttpHost({ root: s.host.dir, username: "oauth2", password: "fixture" });
-      t.after(() => source.close());
-      await closeDuringPush(t, source.url, "fixture", () => source.close());
-    }
-  });
-}
-
-// ---------------------------------------------------------------------------
-// git-host-12: the stand-in run as several instances (DR-127)
-
-/** The status a Git transport answers a ref advertisement of the
- * repository at `path` under its Git origin, with `secret` presented as
- * the core presents a brokered credential. */
-async function advertised(gitOrigin: string, path: string, secret: string): Promise<number> {
-  const answer = await fetch(`${gitOrigin}/${path}.git/info/refs?service=git-upload-pack`, {
-    headers: { authorization: `Basic ${Buffer.from(`oauth2:${secret}`).toString("base64")}` },
-  });
-  await answer.arrayBuffer();
-  return answer.status;
-}
-
-async function described(host: StandinHost): Promise<{ display_name: string; git_origin: string }> {
-  const answer = await fetch(`${host.url}/api/v1/host`);
-  const body = (await answer.json()) as { display_name: string; git_origin: string };
-  return { display_name: body.display_name, git_origin: body.git_origin };
-}
-
-test("git-host-12: two stand-in instances run at once, each at its own origin with its own display name, accounts, tokens, groups and description", async () => {
-  const scratch = mkdtempSync(join(tmpdir(), "spex-standin-"));
-  const bob = { id: "1002", login: "bob", displayName: "Bob" };
-  const first = await startStandinHost({ dir: join(scratch, "first"), displayName: "First" });
-  const second = await startStandinHost({ dir: join(scratch, "second"), displayName: "Second", person: bob });
-  try {
-    assert.notEqual(first.url, second.url);
-    assert.notEqual(first.dir, second.dir);
-    assert.deepEqual([first.gitOrigin, second.gitOrigin], [`${first.url}/git`, `${second.url}/git`]);
-    assert.deepEqual([first.storage, second.storage], [STANDIN_STORAGE, STANDIN_STORAGE]);
-    assert.deepEqual(await described(first), { display_name: "First", git_origin: first.gitOrigin });
-    assert.deepEqual(await described(second), { display_name: "Second", git_origin: second.gitOrigin });
-    // Each its own person, the others known as its accounts.
-    assert.deepEqual(first.script.accounts.map((account) => account.login), ["bob", "grace", "alan"]);
-    assert.deepEqual(second.script.accounts.map((account) => account.login), ["ada", "grace", "alan"]);
-
-    const homeOne = join(scratch, "home-one");
-    const homeTwo = join(scratch, "home-two");
-    const one = instanceClient(homeOne, first);
-    const two = instanceClient(homeTwo, second);
-    assert.equal((await browserSignIn(one)).account.login, "ada");
-    assert.equal((await browserSignIn(two)).account.login, "bob");
-
-    // A group `acme` at each, each listing its own repository: two Git
-    // systems mint ids that collide.
-    const a = first.script.addRepository({ group: "acme", name: "a-spex" });
-    const b = second.script.addRepository({ group: "acme", name: "b-spex" });
-    assert.equal(a.id, b.id);
-    assert.deepEqual((await one.repositories()).map((repository) => repository.remoteUrl), [`${first.gitOrigin}/${STANDIN_STORAGE}/acme/a-spex.git`]);
-    assert.deepEqual((await two.repositories()).map((repository) => repository.remoteUrl), [`${second.gitOrigin}/${STANDIN_STORAGE}/acme/b-spex.git`]);
-    assert.notEqual(first.bareOf("acme/a-spex"), second.bareOf("acme/b-spex"));
-
-    // One instance's token is refused at the other's routes and transport.
-    const tokenOne = (await fileCredentialStore(homeOne, first.url).read())?.access ?? "";
-    const tokenTwo = (await fileCredentialStore(homeTwo, second.url).read())?.access ?? "";
-    const me = await fetch(`${second.url}/api/v1/host/me`, { headers: { authorization: `Bearer ${tokenOne}` } });
-    assert.equal(me.status, 401);
-    await me.arrayBuffer();
-    assert.equal(await advertised(first.gitOrigin, `${STANDIN_STORAGE}/acme/a-spex`, tokenTwo), 401);
-    assert.equal(await advertised(first.gitOrigin, `${STANDIN_STORAGE}/acme/a-spex`, tokenOne), 200);
-    assert.equal(await advertised(second.gitOrigin, `${STANDIN_STORAGE}/acme/b-spex`, tokenTwo), 200);
-    assert.deepEqual(first.script.transportCredentials.map((use) => use.instance), [first.url]);
-    assert.deepEqual(second.script.transportCredentials.map((use) => use.instance), [second.url]);
-  } finally {
-    await first.close();
-    await second.close();
-    rmSync(scratch, { recursive: true, force: true });
-  }
-});
-
-test("git-host-12: two instances over one Git backend share one transport at one Git origin and the namespaces' repositories under the same ids, keep their groups in containers of their own, and answer archive and role each its own way", async () => {
-  const scratch = mkdtempSync(join(tmpdir(), "spex-standin-"));
-  const first = await startStandinHost({ dir: join(scratch, "git"), displayName: "First" });
-  const second = await startStandinHost({ gitBackend: first, displayName: "Second" });
-  const env = testGitEnv(scratch);
-  try {
-    // One directory and one transport, at the Git origin both describe.
-    assert.notEqual(second.url, first.url);
-    assert.equal(second.dir, first.dir);
-    assert.equal(second.gitOrigin, `${first.url}/git`);
-    assert.deepEqual([first.storage, second.storage], [STANDIN_STORAGE, `${STANDIN_STORAGE}-2`]);
-    assert.deepEqual(await described(first), { display_name: "First", git_origin: first.gitOrigin });
-    assert.deepEqual(await described(second), { display_name: "Second", git_origin: first.gitOrigin });
-    const stray = await fetch(`${second.url}/git/ada/none-spex.git/info/refs?service=git-upload-pack`);
-    assert.equal(stray.status, 404, "the transport is served at one origin");
-    await stray.arrayBuffer();
-
-    const one = instanceClient(join(scratch, "home-one"), first);
-    const two = instanceClient(join(scratch, "home-two"), second);
-    await browserSignIn(one);
-    await browserSignIn(two);
-
-    // The person's namespace and its repositories, listed by both under
-    // the same ids, one added at the first and one created at the second.
-    const ns = first.script.addRepository({ group: "ada", name: "ns-spex" });
-    const made = await two.create({ name: "made-spex", description: "made at the second" });
-    assert.equal(made.status, "created");
-    if (made.status !== "created") return;
-    assert.notEqual(made.repository.id, ns.id, "one Git system's ids");
-    const namespaceRows = [[ns.id, "ada", `${first.gitOrigin}/ada/ns-spex.git`], [made.repository.id, "ada", `${first.gitOrigin}/ada/made-spex.git`]];
-    const rows = (listed: HostRepository[]) => listed.map((repository) => [repository.id, repository.group.fullPath, repository.remoteUrl]);
-    assert.deepEqual(rows(await one.repositories()), namespaceRows);
-    assert.deepEqual(rows(await two.repositories()), namespaceRows);
-    assert.ok(second.script.repositories.includes(ns));
-
-    // Each instance's groups in a container of its own on the Git system,
-    // under that system's ids; neither lists the other's.
-    const a = first.script.addRepository({ group: "acme", name: "a-spex" });
-    const b = second.script.addRepository({ group: "acme", name: "b-spex" });
-    assert.deepEqual(rows(await one.repositories()).slice(2), [[a.id, a.group.fullPath, `${first.gitOrigin}/${STANDIN_STORAGE}/acme/a-spex.git`]]);
-    assert.deepEqual(rows(await two.repositories()).slice(2), [[b.id, b.group.fullPath, `${first.gitOrigin}/${STANDIN_STORAGE}-2/acme/b-spex.git`]]);
-    assert.equal(first.bareOf("acme/a-spex"), join(first.dir, STANDIN_STORAGE, "acme", "a-spex.git"));
-    assert.equal(second.bareOf("acme/b-spex"), join(first.dir, `${STANDIN_STORAGE}-2`, "acme", "b-spex.git"));
-    assert.ok(existsSync(b.bare));
-    assert.ok(!second.script.repositories.includes(a) && !first.script.repositories.includes(b));
-    await assert.rejects(two.repository(a.id), hostError("not_found"));
-
-    // Each issues credentials for the one Git origin, which its transport
-    // accepts, recording the issuer.
-    await assert.rejects(two.credential(`${second.url}/git`), hostError("bad_request"));
-    const credentialOne = await one.credential(first.gitOrigin);
-    const credentialTwo = await two.credential(first.gitOrigin);
-    assert.equal(second.script.transportCredentials, first.script.transportCredentials);
-    const uses = first.script.transportCredentials;
-    const withCredential = async (credential: { username: string; secret: string; expiresAt: number }, args: string[]) => {
-      const handle = await withGitCredential(credential, currentRuntime());
-      try {
-        return await runGit([...handle.configArgs, ...args], { ...env, ...handle.env });
-      } finally {
-        await handle.dispose();
-      }
-    };
-    const clone = join(scratch, "clone");
-    const cloned = await withCredential(credentialTwo, ["clone", "-q", `${first.gitOrigin}/ada/ns-spex.git`, clone]);
-    assert.equal(cloned.code, 0, cloned.stderr);
-    execFileSync("git", ["-C", clone, "checkout", "-q", "--orphan", "spex"], { env });
-    writeFileSync(join(clone, "project.json"), `${JSON.stringify({ format: 1, name: "ns", remote: null })}\n`);
-    execFileSync("git", ["-C", clone, "add", "project.json"], { env });
-    execFileSync("git", ["-C", clone, "-c", "commit.gpgsign=false", "commit", "-qm", "records"], { env });
-    const pushedTwo = await withCredential(credentialTwo, ["-C", clone, "push", "-q", "origin", "spex"]);
-    assert.equal(pushedTwo.code, 0, pushedTwo.stderr);
-    assert.ok(uses.length > 0 && uses.every((use) => use.instance === second.url), JSON.stringify(uses));
-    assert.ok(uses.some((use) => use.push && use.path === "/git/ada/ns-spex.git/git-receive-pack"));
-    const commit = (message: string) => {
-      writeFileSync(join(clone, "note.txt"), `${message}\n`);
-      execFileSync("git", ["-C", clone, "add", "note.txt"], { env });
-      execFileSync("git", ["-C", clone, "-c", "commit.gpgsign=false", "commit", "-qm", message], { env });
-    };
-    commit("from the first");
-    let mark = uses.length;
-    const pushedOne = await withCredential(credentialOne, ["-C", clone, "push", "-q", "origin", "spex"]);
-    assert.equal(pushedOne.code, 0, pushedOne.stderr);
-    assert.ok(uses.length > mark && uses.slice(mark).every((use) => use.instance === first.url));
-    const tip = execFileSync("git", ["-C", clone, "rev-parse", "spex"], { encoding: "utf8" }).trim();
-    assert.equal(execFileSync("git", ["-C", ns.bare, "rev-parse", "spex"], { encoding: "utf8" }).trim(), tip);
-
-    // The second scripted to answer it archived: the first answers as the
-    // Git system, whose transport still takes the second's push.
-    second.script.archive(ns.id);
-    const archivedTwo = await two.repository(ns.id);
-    assert.equal(archivedTwo.archived, true);
-    assert.equal(archivedTwo.readOnly?.reason, "archived");
-    assert.equal(archivedTwo.branch.canPush, false);
-    const unarchivedOne = await one.repository(ns.id);
-    assert.equal(unarchivedOne.archived, false);
-    assert.equal(unarchivedOne.readOnly, null);
-    assert.equal(unarchivedOne.branch.canPush, true);
-    commit("while the second answers archived");
-    assert.equal((await withCredential(credentialTwo, ["-C", clone, "push", "-q", "origin", "spex"])).code, 0);
-    // The first archiving it, the second scripted not to: the transport
-    // follows the Git system.
-    second.script.archive(ns.id, false);
-    first.script.archive(ns.id);
-    assert.equal((await one.repository(ns.id)).archived, true);
-    assert.equal((await two.repository(ns.id)).archived, false);
-    commit("while the Git system holds it archived");
-    const refused = await withCredential(credentialTwo, ["-C", clone, "push", "-q", "origin", "spex"]);
-    assert.notEqual(refused.code, 0);
-    assert.match(refused.stderr, /403|archived/);
-    first.script.archive(ns.id, false);
-
-    // The person's role there, the second scripted below the role that
-    // pushes, the first answering the Git system's.
-    second.script.accessLevel(ns.id, "Reporter");
-    const reporter = await two.repository(ns.id);
-    assert.equal(reporter.readOnly?.reason, "access");
-    assert.equal(reporter.branch.canPush, false);
-    const owner = await one.repository(ns.id);
-    assert.equal(owner.readOnly, null);
-    commit("while the second answers Reporter");
-    assert.equal((await withCredential(credentialTwo, ["-C", clone, "push", "-q", "origin", "spex"])).code, 0);
-
-    // A credential the second issued and revoked is refused, the first's
-    // still taken.
-    second.script.revokeDevices();
-    mark = uses.length;
-    assert.equal(await advertised(first.gitOrigin, "ada/ns-spex", credentialTwo.secret), 401);
-    assert.equal(await advertised(first.gitOrigin, "ada/ns-spex", credentialOne.secret), 200);
-    assert.deepEqual(uses.slice(mark).map((use) => use.instance), [first.url]);
-  } finally {
-    await second.close();
-    await first.close();
-    rmSync(scratch, { recursive: true, force: true });
   }
 });

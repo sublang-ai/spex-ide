@@ -46,7 +46,7 @@ export interface AssetPlace { root: string; directory: string }
 
 /** An owner's clone held open from an upload's begin, or for an
  * adoption, until it ends: while held its folder is not freed, so no
- * successor at its place can take its identity, while a move or removal
+ * successor at its place can take its identity, while a removal
  * proceeds as ever (media-17). */
 interface ClonePin extends UploadHold { id: string }
 
@@ -224,7 +224,7 @@ export class ApplicationMedia {
   }
 
   /** Where an owner standing now publishes — in the clone `clone`
-   * holds, wherever it now lies — or `unavailable`. */
+   * holds — or `unavailable`. */
   private placeFor(owner: MediaUploadOwner, clone: ClonePin): AssetPlace {
     let store: OwnerAssetStore, root: string;
     try { store = this.ownerStore(owner, true); root = this.options.rootOf(owner); } catch { throw unavailableUpload(); }
@@ -243,8 +243,7 @@ export class ApplicationMedia {
 
   /** Publish a staged upload into its owner (media-2, media-17): the
    * owner resolved and checked at the publication's own instant — still
-   * standing, in the clone held since the begin — so a publication
-   * follows a moved clone to where it lies now, and one whose owner or
+   * standing, in the clone held since the begin — so one whose owner or
    * clone was removed or replaced is refused and recreates nothing. */
   private async publish(request: UploadRequest, path: string, clone: ClonePin | undefined): Promise<MediaAsset> {
     if (!clone) throw unavailableUpload();

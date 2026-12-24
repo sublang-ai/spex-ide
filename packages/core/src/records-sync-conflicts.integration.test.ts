@@ -3,7 +3,7 @@
 
 // The full real sync-conflict/recovery matrix (space-38) owns one file
 // budget: two homes syncing one project's spex repository through one
-// bare remote, a peer clone advancing it between steps.
+// bare records repository, a peer clone advancing it between steps.
 
 import { test } from "node:test";
 import { readSessionReplay } from "./testing/session-storage.js";
@@ -14,10 +14,10 @@ import { basename, join } from "node:path";
 import { createSessionStore } from "@sublang/playbook/session-store";
 import { seedHistorySession } from "./testing/demo.js";
 import type { RepositoryState } from "./protocol.js";
-import { clonePath, createSpaceHarness, placementOf } from "./testing/space-harness.js";
+import { clonePath, createRecordsHarness, projectBranch, RECORDS_REF } from "./testing/records-harness.js";
 
-const fixture = createSpaceHarness();
-const { scratch, git, bareRepo, otherDevice, joinRemote, startHome, runTurn, snapshot, peerClone, peerPush, turnRecords, sleep } = fixture;
+const fixture = createRecordsHarness();
+const { scratch, git, bareRepo, otherDevice, connect, firstSync, joinRemote, startHome, runTurn, snapshot, peerClone, peerPush, turnRecords, sleep } = fixture;
 test.after(() => fixture.dispose());
 
 /** A project's own settings: the player each role uses, no model (core-service-2). */
@@ -33,8 +33,8 @@ test("space-38: a Settings conflict, validation at Apply, a unit changed before 
   const key = projectA.id;
   const aClone = clonePath(a.dataDir, key);
   const seed = await runTurn(a, key, "Seed");
-  await a.client.expectOk("space.remote.set", { repository: key, url: bare });
-  assert.equal((await a.client.settle("space.sync", { repository: key })).sync.phase, "done");
+  await connect(a, bare);
+  assert.equal((await firstSync(a, key)).sync.phase, "done");
   // B adds a folder of the same name, so its spex repository bears the
   // same key, and joins the one A pushed.
   const bFolder = join(mkdtempSync(join(scratch, "b3-")), basename(a.projectDir));
@@ -43,7 +43,7 @@ test("space-38: a Settings conflict, validation at Apply, a unit changed before 
   const projectB = await b.client.expectOk("project.register", { path: bFolder });
   assert.equal(projectB.id, key);
   const bClone = clonePath(b.dataDir, key);
-  await b.client.expectOk("space.remote.set", { repository: key, url: bare });
+  await connect(b, bare);
   await joinRemote(b, key);
   // The project's settings changed differently on both sides are one
   // Settings conflict, and no conflict marker or MERGE_HEAD ever appears.
@@ -51,17 +51,17 @@ test("space-38: a Settings conflict, validation at Apply, a unit changed before 
     mkdirSync(join(dir, "config"), { recursive: true });
     writeFileSync(join(dir, "config", "playbook.config.yaml"), projectConfig(side));
   }
-  assert.equal((await a.client.settle("space.sync", { repository: key })).sync.phase, "done");
-  const settings = await b.client.settle("space.sync", { repository: key });
+  assert.equal((await a.client.sync(key)).sync.phase, "done");
+  const settings = await b.client.sync(key);
   assert.equal(settings.sync.phase, "choices", JSON.stringify(settings.sync));
   assert.deepEqual(settings.conflicts.map((c) => c.unit.unit), ["config/playbook.config.yaml"]);
   assert.equal(settings.conflicts[0].unit.kind, "settings");
   assert.equal(settings.conflicts[0].unit.label, "Settings changed");
   assert.ok(settings.conflicts[0].mine.change === "new" && settings.conflicts[0].remote.change === "new");
-  const kept = await b.client.settle("space.sync", { repository: key, placement: null, choices: { "config/playbook.config.yaml": "mine" } });
+  const kept = await b.client.sync(key, { choices: { "config/playbook.config.yaml": "mine" } });
   assert.equal(kept.sync.phase, "done", JSON.stringify(kept.sync));
   assert.equal(readFileSync(join(bClone, "config", "playbook.config.yaml"), "utf8"), projectConfig("B"));
-  assert.equal((await a.client.settle("space.sync", { repository: key })).sync.phase, "done");
+  assert.equal((await a.client.sync(key)).sync.phase, "done");
   assert.equal(readFileSync(join(aClone, "config", "playbook.config.yaml"), "utf8"), projectConfig("B"));
   for (const dir of [aClone, bClone]) {
     assert.equal(existsSync(join(dir, ".git", "MERGE_HEAD")), false);
@@ -69,7 +69,7 @@ test("space-38: a Settings conflict, validation at Apply, a unit changed before 
   }
   // A chosen unit refused by validation stops at Apply naming the file,
   // every clone file byte-identical: two open intents from one issue.
-  const peer = peerClone(bare);
+  const peer = peerClone(bare, projectBranch(key));
   const first = randomUUID();
   const second = randomUUID();
   const fromIssue = (id: string, text: string) => JSON.stringify({ format: 1, id, text, createdAt: 1, source: { kind: "issue", ref: "#7" } });
@@ -79,7 +79,7 @@ test("space-38: a Settings conflict, validation at Apply, a unit changed before 
     writeFileSync(join(dir, "intents", `${second}.json`), fromIssue(second, "Fix issue 7 again"));
   });
   const before = snapshot(bClone);
-  const refused = await b.client.settle("space.sync", { repository: key });
+  const refused = await b.client.sync(key);
   assert.ok(refused.sync.phase === "stopped" && refused.sync.step === "apply" && refused.sync.cause === "validation", JSON.stringify(refused.sync));
   assert.ok(refused.sync.phase === "stopped" && /duplicate open source #7/.test(refused.sync.message) && refused.sync.retry, JSON.stringify(refused.sync));
   assert.ok(refused.sync.phase === "stopped" && (refused.sync.message.includes(`${first}.json`) || refused.sync.message.includes(`${second}.json`)), "the message names the file");
@@ -90,18 +90,18 @@ test("space-38: a Settings conflict, validation at Apply, a unit changed before 
   await peerPush(peer, (dir) => {
     writeFileSync(join(dir, "intents", `${second}.json`), JSON.stringify({ ...JSON.parse(fromIssue(second, "Fix issue 7 again")), closed: { as: "dropped", at: 2 } }));
   });
-  assert.equal((await b.client.settle("space.sync", { repository: key })).sync.phase, "done");
-  assert.equal((await a.client.settle("space.sync", { repository: key })).sync.phase, "done");
+  assert.equal((await b.client.sync(key)).sync.phase, "done");
+  assert.equal((await a.client.sync(key)).sync.phase, "done");
   // A unit the Apply writes, changed here after Save, is refused at its
   // write with no merge commit; the sync restarts once from Save, where
   // the unit changed on both sides is a choice.
   const bSession = await seedHistorySession(join(bClone, "sessions"), bFolder, turnRecords("B's session", 1));
   await b.client.expectOk("project.register", { path: bFolder });
   const shared = await a.client.expectOk("intent.queue", { projectId: key, text: "Shared intent" });
-  assert.equal((await a.client.settle("space.sync", { repository: key })).sync.phase, "done");
-  assert.equal((await b.client.settle("space.sync", { repository: key })).sync.phase, "done");
+  assert.equal((await a.client.sync(key)).sync.phase, "done");
+  assert.equal((await b.client.sync(key)).sync.phase, "done");
   await a.client.expectOk("intent.edit", { intentId: shared.id, text: "A's edit" });
-  assert.equal((await a.client.settle("space.sync", { repository: key })).sync.phase, "done");
+  assert.equal((await a.client.sync(key)).sync.phase, "done");
   const sharedFile = join(bClone, "intents", `${shared.id}.json`);
   let edits = 1;
   let applies = 0;
@@ -112,7 +112,7 @@ test("space-38: a Settings conflict, validation at Apply, a unit changed before 
     if (edits > 0) { edits -= 1; writeFileSync(sharedFile, JSON.stringify({ ...JSON.parse(readFileSync(sharedFile, "utf8")), text: `B's late edit ${++label}` })); }
   };
   const savedBefore = git(bClone, "rev-parse", "HEAD");
-  const late = await b.client.settle("space.sync", { repository: key });
+  const late = await b.client.sync(key);
   assert.equal(late.sync.phase, "choices", JSON.stringify(late.sync));
   assert.equal(applies, 1, "the restart's Compare asks instead of applying");
   assert.deepEqual(late.conflicts.map((c) => c.unit.unit), [`intents/${shared.id}`]);
@@ -120,19 +120,19 @@ test("space-38: a Settings conflict, validation at Apply, a unit changed before 
   assert.equal(git(bClone, "rev-parse", "HEAD~1"), savedBefore, "the restart's Save commits the late change, and no merge commit follows");
   assert.equal(git(bClone, "log", "-1", "--format=%P").split(" ").length, 1);
   assert.equal(existsSync(join(bClone, ".spex-apply.json")), false);
-  // Changed again before each of two writes, the host's side chosen
-  // stops the sync; Retry with that choice takes the host's unit whole.
+  // Changed again before each of two writes, the remote's side chosen
+  // stops the sync; Retry with that choice takes the remote's unit whole.
   edits = 2;
   applies = 0;
   const choice = { [`intents/${shared.id}`]: "remote" as const };
-  const twice = await b.client.settle("space.sync", { repository: key, placement: null, choices: choice });
+  const twice = await b.client.sync(key, { choices: choice });
   assert.ok(twice.sync.phase === "stopped" && twice.sync.step === "apply" && twice.sync.cause === "writer", JSON.stringify(twice.sync));
   assert.equal(applies, 2, "one restart from Save");
   assert.match(readFileSync(sharedFile, "utf8"), /B's late edit 3/);
   assert.equal(git(bClone, "log", "-1", "--format=%P").split(" ").length, 1, "no merge commit");
   b.hooks.beforeStep = undefined;
-  assert.equal((await b.client.settle("space.sync", { repository: key, placement: null, choices: choice })).sync.phase, "done");
-  assert.deepEqual(readFileSync(sharedFile), readFileSync(join(aClone, "intents", `${shared.id}.json`)), "the host's unit, whole");
+  assert.equal((await b.client.sync(key, { choices: choice })).sync.phase, "done");
+  assert.deepEqual(readFileSync(sharedFile), readFileSync(join(aClone, "intents", `${shared.id}.json`)), "the remote's unit, whole");
   assert.equal(git(bClone, "log", "-1", "--format=%P").split(" ").length, 2);
   // A push rejected because the peer advanced after the check re-checks once; advanced again, it stops.
   let pushes = 0;
@@ -144,32 +144,31 @@ test("space-38: a Settings conflict, validation at Apply, a unit changed before 
     if (pushesToReject > 0) { pushesToReject -= 1; notes += 1; await peerPush(peer, (dir) => writeFileSync(join(dir, "notes.txt"), `note ${notes}\n`)); }
   };
   await b.client.expectOk("intent.queue", { projectId: key, text: "B queues work" });
-  const rechecked = await b.client.settle("space.sync", { repository: key });
+  const rechecked = await b.client.sync(key);
   assert.equal(rechecked.sync.phase, "done", JSON.stringify(rechecked.sync));
   assert.equal(pushes, 2);
   assert.equal(readFileSync(join(bClone, "notes.txt"), "utf8"), "note 1\n");
-  assert.equal(git(bare, "rev-parse", "spex"), git(bClone, "rev-parse", "spex"));
+  assert.equal(git(bare, "rev-parse", projectBranch(key)), git(bClone, "rev-parse", "spex"));
   pushes = 0;
   pushesToReject = 2;
   await b.client.expectOk("intent.queue", { projectId: key, text: "B queues more" });
-  const changedAgain = await b.client.settle("space.sync", { repository: key });
+  const changedAgain = await b.client.sync(key);
   assert.ok(changedAgain.sync.phase === "stopped" && changedAgain.sync.step === "push" && changedAgain.sync.cause === "rejected", JSON.stringify(changedAgain.sync));
   assert.ok(changedAgain.sync.phase === "stopped" && /changed again/.test(changedAgain.sync.message));
-  const changedBranch = placementOf(changedAgain, null).branch;
-  assert.ok((changedBranch?.ahead ?? 0) >= 1, JSON.stringify(changedBranch));
-  assert.equal(git(bClone, "rev-list", "--count", "origin/spex..spex"), String(changedBranch?.ahead));
+  assert.ok((changedAgain.ahead ?? 0) >= 1, JSON.stringify(changedAgain));
+  assert.equal(git(bClone, "rev-list", "--count", `${RECORDS_REF}..spex`), String(changedAgain.ahead));
   b.hooks.beforeStep = undefined;
-  assert.equal((await b.client.settle("space.sync", { repository: key })).sync.phase, "done");
-  // A fast-forward: spex equals the host's with no merge commit, hints cleared, private modes under umask 022.
-  assert.equal((await a.client.settle("space.sync", { repository: key })).sync.phase, "done");
+  assert.equal((await b.client.sync(key)).sync.phase, "done");
+  // A fast-forward: spex equals the remote's with no merge commit, hints cleared, private modes under umask 022.
+  assert.equal((await a.client.sync(key)).sync.phase, "done");
   const ffSession = await runTurn(a, key, "Fast forward me");
-  assert.equal((await a.client.settle("space.sync", { repository: key })).sync.phase, "done");
+  assert.equal((await a.client.sync(key)).sync.phase, "done");
   writeFileSync(join(bClone, "sessions", `${ffSession}.hints.json`), "{}");
   const previousUmask = process.umask(0o022);
   let forwarded: RepositoryState;
-  try { forwarded = await b.client.settle("space.sync", { repository: key }); } finally { process.umask(previousUmask); }
+  try { forwarded = await b.client.sync(key); } finally { process.umask(previousUmask); }
   assert.equal(forwarded.sync.phase, "done", JSON.stringify(forwarded.sync));
-  assert.equal(git(bClone, "rev-parse", "spex"), git(bClone, "rev-parse", "origin/spex"));
+  assert.equal(git(bClone, "rev-parse", "spex"), git(bClone, "rev-parse", RECORDS_REF));
   assert.equal(git(bClone, "log", "-1", "--format=%P").split(" ").length, 1, "no merge commit");
   assert.equal(existsSync(join(bClone, "sessions", `${ffSession}.hints.json`)), false);
   assert.equal(statSync(join(bClone, "sessions")).mode & 0o777, 0o700);
@@ -195,9 +194,9 @@ test("space-38: a Settings conflict, validation at Apply, a unit changed before 
     };
   };
   await a.client.expectOk("intent.queue", { projectId: key, text: "Incoming beside a held session" });
-  assert.equal((await a.client.settle("space.sync", { repository: key })).sync.phase, "done");
+  assert.equal((await a.client.sync(key)).sync.phase, "done");
   let release = holdAtApply(bSession);
-  try { assert.equal((await b.client.settle("space.sync", { repository: key })).sync.phase, "done"); }
+  try { assert.equal((await b.client.sync(key)).sync.phase, "done"); }
   finally { await release(); }
   // A session the Apply writes, held elsewhere, stops the sync naming it
   // with no merge commit. The incoming intent written before it names the
@@ -208,13 +207,13 @@ test("space-38: a Settings conflict, validation at Apply, a unit changed before 
     .map((line) => (JSON.parse(line) as { record: { type?: string; turnId?: number } }).record).filter((record) => record.type === "turn_started").map((record) => record.turnId as number);
   const written = randomUUID();
   writeFileSync(join(aClone, "intents", `${written}.json`), JSON.stringify({ format: 1, id: written, text: "Dispatched to the held session", createdAt: Date.now(), dispatched: { sessionId: seed, turnId: Math.max(...turns), at: Date.now() } }));
-  assert.equal((await a.client.settle("space.sync", { repository: key })).sync.phase, "done");
+  assert.equal((await a.client.sync(key)).sync.phase, "done");
   const seedRoot = join(bClone, "sessions", `${seed}.json`);
   const seedBytes = await readSessionReplay(seedRoot); const seedRootBytes = readFileSync(seedRoot);
   const saved = git(bClone, "rev-parse", "HEAD");
   release = holdAtApply(seed);
   let leased: RepositoryState;
-  try { leased = await b.client.settle("space.sync", { repository: key }); }
+  try { leased = await b.client.sync(key); }
   finally { await release(); }
   assert.ok(leased.sync.phase === "stopped" && leased.sync.step === "apply" && leased.sync.cause === "lease" && /“Seed” is in use/.test(leased.sync.message), JSON.stringify(leased.sync));
   assert.equal(git(bClone, "rev-parse", "HEAD"), saved, "no merge commit");
@@ -233,21 +232,21 @@ test("space-38: a Settings conflict, validation at Apply, a unit changed before 
   const again = await startHome("b3-again", { dataDir: b.dataDir, project: false, env: otherDevice("b3") });
   t.after(() => again.stop());
   try {
-    assert.ok((await again.client.expectOk("space.get", {})).diagnostics.some((d) => d.file.endsWith(".spex-apply.json") && d.blocking), "the held lease stands as a repair issue");
-    const stillHeld = await again.client.settle("space.sync", { repository: key });
+    assert.ok((await again.client.expectOk("records.get", {})).diagnostics.some((d) => d.file.endsWith(".spex-apply.json") && d.blocking), "the held lease stands as a repair issue");
+    const stillHeld = await again.client.sync(key);
     assert.ok(stillHeld.sync.phase === "stopped" && stillHeld.sync.cause === "lease" && /“Seed” is in use/.test(stillHeld.sync.message), JSON.stringify(stillHeld.sync));
     assert.equal(git(bClone, "rev-parse", "HEAD"), saved, "no merge commit");
     assert.equal(existsSync(join(bClone, ".spex-apply.json")), true);
   } finally { await held.release(); }
   await again.client.expectOk("project.register", { path: bFolder });
   for (let i = 0; i < 200 && (await again.client.expectOk("session.list", {})).find((s) => s.id === seed)?.externalWriter; i += 1) await sleep(50);
-  const retried = await again.client.settle("space.sync", { repository: key });
+  const retried = await again.client.sync(key);
   assert.equal(retried.sync.phase, "done", JSON.stringify(retried.sync));
   assert.equal(existsSync(join(bClone, ".spex-apply.json")), false);
   assert.deepEqual(readFileSync(writtenFile), readFileSync(join(aClone, "intents", `${written}.json`)));
   assert.deepEqual(await readSessionReplay(seedRoot), await readSessionReplay(join(aClone, "sessions", `${seed}.json`)));
   assert.deepEqual(git(bClone, "log", "-1", "--format=%P", "HEAD").split(" ")[0], saved, "the recorded merge on the Save commit");
-  git(bClone, "merge-base", "--is-ancestor", "origin/spex", "HEAD");
+  git(bClone, "merge-base", "--is-ancestor", RECORDS_REF, "HEAD");
   assert.equal(git(bClone, "status", "--porcelain"), "");
   assert.ok((await again.client.expectOk("ledger.get", {})).intents.some((row) => row.intent.id === written), "the views read the finished selection");
 });

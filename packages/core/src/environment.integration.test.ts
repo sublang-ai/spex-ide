@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// The IDE engine, session launcher, Space and shared registry working together.
+// The IDE engine, session launcher, records sync and shared registry working together.
 
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
@@ -401,29 +401,24 @@ test("environments-21: a Git source at a branch locks its commit and installs it
 test("environments-18: one stand-in registry answers at each instance relaying to it", async () => {
   const scratch = scratchDir("spex-relay-");
   const shared = await startStandinRegistry({ dir: join(scratch, "registry") });
-  const first = await startStandinHost({ dir: join(scratch, "first"), displayName: "First", registry: shared.url });
-  const second = await startStandinHost({ dir: join(scratch, "second"), displayName: "Second", person: { id: "1002", login: "bob", displayName: "Bob" }, registry: shared.url });
-  const third = await startStandinHost({ dir: join(scratch, "third"), displayName: "Third", person: { id: "1003", login: "grace", displayName: "Grace Hopper" }, registry: shared.url });
+  const first = await startStandinHost({ displayName: "First", registry: shared.url });
+  const second = await startStandinHost({ displayName: "Second", person: { id: "1002", login: "bob", displayName: "Bob" }, registry: shared.url });
+  const third = await startStandinHost({ displayName: "Third", person: { id: "1003", login: "grace", displayName: "Grace Hopper" }, registry: shared.url });
   try {
     // A home signed in to the first and the second registry accounts,
     // another to the third alone, each grant minted for registry use.
-    const clientFor = (home: string, host: StandinHost, scope: "registry" | "space"): GitHostClient =>
-      new GitHostClient({ url: host.url, scope, label: "Spex on test", credentials: fileCredentialStore(join(scratch, home), host.url, scope) });
+    const clientFor = (home: string, host: StandinHost): GitHostClient =>
+      new GitHostClient({ url: host.url, scope: "registry", label: "Spex on test", credentials: fileCredentialStore(join(scratch, home), host.url, "registry") });
     const tokenAt = async (home: string, host: StandinHost): Promise<string> => {
-      const signedIn = clientFor(home, host, "registry");
+      const signedIn = clientFor(home, host);
       await browserSignIn(signedIn);
       const secret = await signedIn.accessSecret();
       assert.ok(secret, "the sign-in stored a registry app token");
       return secret;
     };
-    const space = clientFor("home", first, "space");
-    await browserSignIn(space);
-    const spaceToken = await space.accessSecret();
-    assert.ok(spaceToken);
     const one = await tokenAt("home", first);
     const two = await tokenAt("home", second);
     const three = await tokenAt("other", third);
-    assert.notEqual(one, spaceToken, "the same origin keeps distinct registry and Space grants");
     /** The registry as reached at `host`, presenting `token` or none. */
     const at = (host: Pick<StandinHost, "url">, token?: string): RegistryClient =>
       new RegistryClient({ url: host.url, ...(token === undefined ? {} : { token: async () => token }) });
@@ -446,14 +441,6 @@ test("environments-18: one stand-in registry answers at each instance relaying t
     const { checksum } = await publishRelease(at(first, one), vault);
     assert.deepEqual(shared.script.received.slice(from), [{ method: "PUT", path: "/api/v1/packages/vault/secrets/1.0.0", query: "", instance: first.url, account: "ada", bearer: true }]);
     from = shared.script.received.length;
-    // The relay rejects the Space token before the registry protocol applies.
-    const denied = await fetch(`${first.url}/api/v1/packages/vault/secrets`, { headers: { authorization: `Bearer ${spaceToken}` } });
-    assert.equal(denied.status, 403);
-    assert.equal((await denied.json() as { error: { code: string } }).error.code, "wrong_scope");
-    assert.equal(shared.script.received.length, from, "a Space grant is refused before the package request reaches the shared registry");
-    await space.signOut();
-    assert.equal(await space.accessSecret(), null);
-    assert.equal((await fileCredentialStore(join(scratch, "home"), first.url, "registry").read())?.access, one, "Space sign-out leaves the registry grant intact");
     from = shared.script.received.length;
     assert.equal((await at(first, one).version("vault/secrets", "1.0.0")).checksum, checksum);
     assert.deepEqual(await versionsOf(at(second, two), "vault/secrets"), ["1.0.0"]);

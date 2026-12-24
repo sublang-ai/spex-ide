@@ -3,7 +3,7 @@
 
 // The sync loop of one spex repository over two homes (space-38): real
 // cores with substitute agents on scratch homes, two homes syncing one
-// spex repository through one bare remote, the repairs a half-applied
+// spex repository through one bare records repository, the repairs a half-applied
 // selection leaves for startup, and the transport's stops — in a file
 // budget of its own.
 
@@ -17,10 +17,10 @@ import { join } from "node:path";
 import { createSessionStore } from "@sublang/playbook/session-store";
 import { FIRST_SEGMENT, readSessionReplay } from "./testing/session-storage.js";
 import { appendHistorySession, seedHistorySession } from "./testing/demo.js";
-import { clonePath, createSpaceHarness, OWN_KEY, ownClone, placementOf, prefsOf, rowsOf } from "./testing/space-harness.js";
+import { clonePath, createRecordsHarness, OWN_KEY, ownClone, prefsOf, projectBranch, RECORDS_REF } from "./testing/records-harness.js";
 
-const fixture = createSpaceHarness();
-const { scratch, git, bareRepo, otherDevice, sameNameFolder, addFolder, sleepingSsh, sleep, joinRemote, startHome, runTurn, peerClone, peerPush, turnRecords } = fixture;
+const fixture = createRecordsHarness();
+const { scratch, git, bareRepo, otherDevice, sameNameFolder, addFolder, sleepingSsh, sleep, connect, pointAt, firstSync, joinRemote, startHome, runTurn, peerClone, peerPush, turnRecords } = fixture;
 test.after(() => fixture.dispose());
 
 /** Land a session's replay from `from` over the one in `to`, as an apply
@@ -29,13 +29,27 @@ function landReplay(from: string, to: string, id: string): void {
   cpSync(join(from, "sessions", `${id}.replay`), join(to, "sessions", `${id}.replay`), { recursive: true });
 }
 
+/** What a sync of an earlier run leaves: the records repository named in
+ * the global clone, the project's branch in its own, and that branch as
+ * last seen there. */
+function syncedBefore(dataDir: string, key: string, bare: string): void {
+  pointAt({ dataDir }, bare);
+  git(clonePath(dataDir, key), "config", "spex.recordsBranch", projectBranch(key));
+  git(clonePath(dataDir, key), "push", "-q", bare, `spex:refs/heads/${projectBranch(key)}`);
+  seen(dataDir, key, bare);
+}
+/** The project's branch at `bare` fetched as a Check fetches it. */
+function seen(dataDir: string, key: string, bare: string): string {
+  git(clonePath(dataDir, key), "fetch", "-q", "--no-tags", bare, `+refs/heads/${projectBranch(key)}:${RECORDS_REF}`);
+  return git(clonePath(dataDir, key), "rev-parse", RECORDS_REF);
+}
+
 // ---------------------------------------------------------------------------
 // space-38: the sync loop of one spex repository over two homes
 // ---------------------------------------------------------------------------
 
 test("space-38: the global records repository joins with one Settings choice, and a project's session lands on the joining home", async (t) => {
-  const bareOwn = bareRepo();
-  const bareProject = bareRepo();
+  const bare = bareRepo();
   const a = await startHome("a");
   t.after(() => a.stop());
   const identity = join(scratch, "b-gitconfig");
@@ -45,19 +59,16 @@ test("space-38: the global records repository joins with one Settings choice, an
   // A pushes a project's spex repository with a session, and its global records.
   const { key } = await addFolder(a, a.projectDir);
   const sessionA = await runTurn(a, key, "Fix the login redirect");
-  await a.client.expectOk("space.remote.set", { repository: key, url: bareProject });
-  assert.equal((await a.client.settle("space.sync", { repository: key })).sync.phase, "done");
-  await a.client.expectOk("space.remote.set", { repository: OWN_KEY, url: bareOwn });
-  assert.equal((await a.client.settle("space.sync", { repository: OWN_KEY })).sync.phase, "done");
+  assert.equal((await connect(a, bare)).sync.phase, "done");
+  assert.equal((await firstSync(a, key)).sync.phase, "done");
   // B's global records repository, begun under B's own identity with signing
   // turned off, holds a different configuration and an unrelated history.
   assert.equal(git(ownClone(b.dataDir), "log", "-1", "--format=%cn"), "Home B");
-  await b.client.expectOk("space.remote.set", { repository: OWN_KEY, url: bareOwn });
-  const unrelated = await b.client.settle("space.sync", { repository: OWN_KEY });
+  const unrelated = await connect(b, bare);
   assert.equal(unrelated.sync.phase, "unrelated", JSON.stringify(unrelated.sync));
-  assert.equal(placementOf(unrelated, null).branch?.unrelated, true);
-  assert.deepEqual(placementOf(unrelated, null).incoming, []);
-  const choices = await b.client.settle("space.sync", { repository: OWN_KEY, placement: null, join: true });
+  assert.deepEqual([unrelated.ahead, unrelated.behind], [1, 1], "each history whole on its own side");
+  assert.deepEqual(unrelated.incoming, []);
+  const choices = await b.client.sync(OWN_KEY, { join: true });
   assert.equal(choices.sync.phase, "choices", JSON.stringify(choices.sync));
   assert.equal(choices.conflicts.length, 1);
   const conflict = choices.conflicts[0];
@@ -68,16 +79,16 @@ test("space-38: the global records repository joins with one Settings choice, an
   assert.equal(conflict.remote.change, "new");
   assert.ok(conflict.mine.diff && conflict.remote.diff);
   assert.ok(typeof conflict.mine.at === "number" && typeof conflict.remote.at === "number");
-  await b.client.expectError("space.sync", { repository: OWN_KEY, placement: null, choices: { "sessions/nope": "mine" }, join: true }, "invalid_request", /^sessions\/nope is not among the changes — Check, then choose again$/);
-  await b.client.expectError("space.sync", { repository: OWN_KEY, placement: null, choices: { ".gitignore": "mine" }, join: true }, "invalid_request", /needs no choice — Check, then choose again$/);
+  await b.client.expectError("records.sync", { repository: OWN_KEY, choices: { "sessions/nope": "mine" }, join: true }, "invalid_request", /^sessions\/nope is not among the changes — Sync again$/);
+  await b.client.expectError("records.sync", { repository: OWN_KEY, choices: { ".gitignore": "mine" }, join: true }, "invalid_request", /needs no choice — Sync again$/);
   const mineBytes = readFileSync(b.configPath);
-  const joined = await b.client.settle("space.sync", { repository: OWN_KEY, placement: null, choices: { "config/playbook.config.yaml": "mine" }, join: true });
+  const joined = await b.client.sync(OWN_KEY, { choices: { "config/playbook.config.yaml": "mine" }, join: true });
   assert.equal(joined.sync.phase, "done", JSON.stringify(joined.sync));
   assert.ok(joined.sync.phase === "done" && joined.sync.pushed);
   assert.deepEqual(readFileSync(b.configPath), mineBytes, "Keep mine leaves this home's file");
-  assert.equal(placementOf(joined, null).branch?.unrelated, false);
+  assert.deepEqual([joined.ahead, joined.behind], [0, 0]);
   assert.equal(git(ownClone(b.dataDir), "log", "-1", "--format=%P").split(" ").length, 2, "one merge commit with two parents");
-  assert.equal(git(bareOwn, "rev-parse", "spex"), git(ownClone(b.dataDir), "rev-parse", "spex"));
+  assert.equal(git(bare, "rev-parse", "spex"), git(ownClone(b.dataDir), "rev-parse", "spex"));
   assert.equal(git(ownClone(b.dataDir), "log", "-1", "--format=%cn"), "Home B");
   // B adds a folder of the same name: its local spex repository joins the
   // one A pushed, and A's session lists with its history (space-20).
@@ -85,7 +96,6 @@ test("space-38: the global records repository joins with one Settings choice, an
   const { key: bKey, clone: bClone } = await addFolder(b, bFolder);
   assert.equal(bKey, key);
   const sessionB = await runTurn(b, key, "B's own work");
-  await b.client.expectOk("space.remote.set", { repository: key, url: bareProject });
   const from = b.client.mark();
   await joinRemote(b, key);
   assert.equal(existsSync(join(bClone, "sessions", `${sessionA}.json`)), true);
@@ -97,30 +107,30 @@ test("space-38: the global records repository joins with one Settings choice, an
   assert.ok(history.records.some((r) => r.record.type === "turn_started"));
   await b.client.waitFor((m) => b.client.messages.indexOf(m) >= from && m.type === "intents.changed" && m.projectIds.includes(key));
   // A receives B's session.
-  const back = await a.client.settle("space.sync", { repository: key });
+  const back = await a.client.sync(key);
   assert.equal(back.sync.phase, "done", JSON.stringify(back.sync));
   assert.equal(existsSync(join(clonePath(a.dataDir, key), "sessions", `${sessionB}.json`)), true);
   assert.ok((await a.client.expectOk("session.list", {})).some((s) => s.id === sessionB && s.projectId === key));
   // A takes B's kept configuration as a fast-forward; then Settings
-  // diverge again: "Take host's" replaces the file whole and the
+  // diverge again: "Use remote" replaces the file whole and the
   // configuration reloads.
-  const forwarded = await a.client.settle("space.sync", { repository: OWN_KEY });
+  const forwarded = await a.client.sync(OWN_KEY);
   assert.ok(forwarded.sync.phase === "done" && forwarded.sync.received === 1 && forwarded.sync.sent === 0, JSON.stringify(forwarded.sync));
   assert.deepEqual(readFileSync(a.configPath), mineBytes, "A now holds the configuration B kept");
   await a.client.expectOk("config.edit", { op: { kind: "captain.set", patch: { model: "claude-test-a2" } } });
-  assert.equal((await a.client.settle("space.sync", { repository: OWN_KEY })).sync.phase, "done");
+  assert.equal((await a.client.sync(OWN_KEY)).sync.phase, "done");
   await b.client.expectOk("config.edit", { op: { kind: "captain.set", patch: { model: "claude-test-b2" } } });
-  const diverged = await b.client.settle("space.sync", { repository: OWN_KEY });
+  const diverged = await b.client.sync(OWN_KEY);
   assert.equal(diverged.sync.phase, "choices");
   assert.deepEqual(diverged.conflicts.map((c) => c.unit.unit), ["config/playbook.config.yaml"]);
   assert.equal(diverged.conflicts[0].mine.change, "updated");
-  const mine = await b.client.expectOk("space.diff", { repository: OWN_KEY, unit: "config/playbook.config.yaml", path: "config/playbook.config.yaml", side: "mine" });
+  const mine = await b.client.expectOk("records.diff", { repository: OWN_KEY, unit: "config/playbook.config.yaml", path: "config/playbook.config.yaml", side: "mine" });
   assert.match(mine.patch, /\+.*claude-test-b2/);
-  const remote = await b.client.expectOk("space.diff", { repository: OWN_KEY, unit: "config/playbook.config.yaml", path: "config/playbook.config.yaml", side: "remote" });
+  const remote = await b.client.expectOk("records.diff", { repository: OWN_KEY, unit: "config/playbook.config.yaml", path: "config/playbook.config.yaml", side: "remote" });
   assert.match(remote.patch, /\+.*claude-test-a2/);
-  const taken = await b.client.settle("space.sync", { repository: OWN_KEY, placement: null, choices: { "config/playbook.config.yaml": "remote" } });
+  const taken = await b.client.sync(OWN_KEY, { choices: { "config/playbook.config.yaml": "remote" } });
   assert.equal(taken.sync.phase, "done", JSON.stringify(taken.sync));
-  assert.match(readFileSync(b.configPath, "utf8"), /claude-test-a2/, "Take host's replaces the file");
+  assert.match(readFileSync(b.configPath, "utf8"), /claude-test-a2/, "Use remote replaces the file");
   const configState = await b.client.expectOk("config.get", {});
   assert.ok(configState.status === "valid" && configState.summary.captain.model === "claude-test-a2", "the configuration reloaded");
 });
@@ -132,10 +142,10 @@ test("space-38: an intent added on each home lists on the other with no choice a
   const b = await startHome("intents-b", { project: false, env: otherDevice("intents-b") });
   t.after(() => b.stop());
   const { key, clone: aClone } = await addFolder(a, a.projectDir);
-  await a.client.expectOk("space.remote.set", { repository: key, url: bare });
-  assert.equal((await a.client.settle("space.sync", { repository: key })).sync.phase, "done");
+  await connect(a, bare);
+  assert.equal((await firstSync(a, key)).sync.phase, "done");
   const { clone: bClone } = await addFolder(b, sameNameFolder(a.projectDir, "intents-b"));
-  await b.client.expectOk("space.remote.set", { repository: key, url: bare });
+  await connect(b, bare);
   await joinRemote(b, key);
   const older = await a.client.expectOk("intent.queue", { projectId: key, text: "Ship the parser" });
   await sleep(5);
@@ -145,11 +155,11 @@ test("space-38: an intent added on each home lists on the other with no choice a
   mkdirSync(join(bClone, "intents"), { recursive: true });
   writeFileSync(join(bClone, "intents", `${newer.id}.json`), `${JSON.stringify({ format: 1, ...newer }, null, 2)}\n`);
   assert.ok(older.createdAt < newer.createdAt);
-  assert.equal((await a.client.settle("space.sync", { repository: key })).sync.phase, "done");
-  const merged = await b.client.settle("space.sync", { repository: key });
+  assert.equal((await a.client.sync(key)).sync.phase, "done");
+  const merged = await b.client.sync(key);
   assert.ok(merged.sync.phase === "done" && merged.sync.received === 1 && merged.sync.sent === 1, JSON.stringify(merged.sync));
   assert.deepEqual(merged.conflicts, [], "adding an intent never conflicts");
-  const back = await a.client.settle("space.sync", { repository: key });
+  const back = await a.client.sync(key);
   assert.ok(back.sync.phase === "done" && back.sync.received === 1, JSON.stringify(back.sync));
   for (const home of [a, b]) {
     const queue = (await home.client.expectOk("ledger.get", {})).intents.filter((row) => row.intent.projectId === key && row.state === "queued");
@@ -167,9 +177,9 @@ test("space-38: an intent added on each home lists on the other with no choice a
   }
   // The same intent edited on both homes is one choice, replaced whole.
   await a.client.expectOk("intent.edit", { intentId: newer.id, text: "Document the parser for users" });
-  assert.equal((await a.client.settle("space.sync", { repository: key })).sync.phase, "done");
+  assert.equal((await a.client.sync(key)).sync.phase, "done");
   await b.client.expectOk("intent.edit", { intentId: newer.id, text: "Document the parser in the README" });
-  const choices = await b.client.settle("space.sync", { repository: key });
+  const choices = await b.client.sync(key);
   assert.equal(choices.sync.phase, "choices", JSON.stringify(choices.sync));
   assert.deepEqual(choices.conflicts.map((c) => c.unit.unit), [`intents/${newer.id}`]);
   const row = choices.conflicts[0];
@@ -179,17 +189,17 @@ test("space-38: an intent added on each home lists on the other with no choice a
   assert.equal(row.mine.change, "updated");
   assert.equal(row.remote.change, "updated");
   assert.ok(!row.mine.diff && !row.remote.diff);
-  await b.client.expectError("space.diff", { repository: key, unit: `intents/${newer.id}`, path: `intents/${newer.id}.json`, side: "mine" }, "invalid_request", /no text diff/);
-  const taken = await b.client.settle("space.sync", { repository: key, placement: null, choices: { [`intents/${newer.id}`]: "remote" } });
+  await b.client.expectError("records.diff", { repository: key, unit: `intents/${newer.id}`, path: `intents/${newer.id}.json`, side: "mine" }, "invalid_request", /no text diff/);
+  const taken = await b.client.sync(key, { choices: { [`intents/${newer.id}`]: "remote" } });
   assert.equal(taken.sync.phase, "done", JSON.stringify(taken.sync));
   assert.deepEqual(readFileSync(join(bClone, "intents", `${newer.id}.json`)), readFileSync(join(aClone, "intents", `${newer.id}.json`)));
   const ledger = (await b.client.expectOk("ledger.get", {})).intents.find((entry) => entry.intent.id === newer.id);
   assert.equal(ledger?.intent.text, "Document the parser for users");
-  assert.equal((await a.client.settle("space.sync", { repository: key })).sync.phase, "done");
-  assert.equal(git(bare, "rev-parse", "spex"), git(aClone, "rev-parse", "spex"));
+  assert.equal((await a.client.sync(key)).sync.phase, "done");
+  assert.equal(git(bare, "rev-parse", projectBranch(key)), git(aClone, "rev-parse", "spex"));
 });
 
-test("space-38: the same session changed on both homes is one choice; the host's replaces the bundle and clears local marks; delete versus modify", async (t) => {
+test("space-38: the same session changed on both homes is one choice; the remote's replaces the bundle and clears local marks; delete versus modify", async (t) => {
   const bare = bareRepo();
   const a = await startHome("a2");
   t.after(() => a.stop());
@@ -198,16 +208,16 @@ test("space-38: the same session changed on both homes is one choice; the host's
   const { key, clone: aClone } = await addFolder(a, a.projectDir);
   const shared = await runTurn(a, key, "Shared session");
   const doomed = await runTurn(a, key, "Doomed session");
-  await a.client.expectOk("space.remote.set", { repository: key, url: bare });
-  assert.equal((await a.client.settle("space.sync", { repository: key })).sync.phase, "done");
+  await connect(a, bare);
+  assert.equal((await firstSync(a, key)).sync.phase, "done");
   const bFolder = sameNameFolder(a.projectDir, "b2");
   const { clone: bClone } = await addFolder(b, bFolder);
-  await b.client.expectOk("space.remote.set", { repository: key, url: bare });
+  await connect(b, bare);
   await joinRemote(b, key);
   assert.ok((await b.client.expectOk("session.list", {})).some((s) => s.id === shared));
   // Both change the shared session: A runs a turn; B appends its own and marks it viewed with hints.
   await runTurn(a, key, "A's second turn", shared);
-  assert.equal((await a.client.settle("space.sync", { repository: key })).sync.phase, "done");
+  assert.equal((await a.client.sync(key)).sync.phase, "done");
   await appendHistorySession(join(bClone, "sessions"), shared, turnRecords("B's second turn", 2));
   await b.client.expectOk("project.register", { path: bFolder });
   await b.client.waitFor((m) => m.type === "session.state" && m.session.id === shared && (m.session.turns ?? 0) === 2, 20_000);
@@ -215,7 +225,7 @@ test("space-38: the same session changed on both homes is one choice; the host's
   await b.client.expectOk("session.viewed", { sessionId: shared, turnId: 1 });
   const listedBefore = await b.client.repository(key);
   assert.ok(listedBefore.local.some((u) => u.sessionId === shared && u.change === "updated" && u.detail?.includes("2 turns")), JSON.stringify(listedBefore.local));
-  const choices = await b.client.settle("space.sync", { repository: key });
+  const choices = await b.client.sync(key);
   assert.equal(choices.sync.phase, "choices", JSON.stringify(choices.sync));
   assert.deepEqual(choices.conflicts.map((c) => c.unit.unit), [`sessions/${shared}`]);
   const row = choices.conflicts[0];
@@ -224,9 +234,9 @@ test("space-38: the same session changed on both homes is one choice; the host's
   assert.equal(row.mine.detail, "2 turns");
   assert.equal(row.remote.detail, "2 turns");
   assert.ok(typeof row.mine.at === "number" && typeof row.remote.at === "number");
-  await b.client.expectError("space.diff", { repository: key, unit: `sessions/${shared}`, path: `sessions/${shared}.json`, side: "mine" }, "invalid_request", /no text diff/);
+  await b.client.expectError("records.diff", { repository: key, unit: `sessions/${shared}`, path: `sessions/${shared}.json`, side: "mine" }, "invalid_request", /no text diff/);
   const from = b.client.mark();
-  const done = await b.client.settle("space.sync", { repository: key, placement: null, choices: { [`sessions/${shared}`]: "remote" } });
+  const done = await b.client.sync(key, { choices: { [`sessions/${shared}`]: "remote" } });
   assert.equal(done.sync.phase, "done", JSON.stringify(done.sync));
   assert.deepEqual(readFileSync(join(bClone, "sessions", `${shared}.json`)), readFileSync(join(aClone, "sessions", `${shared}.json`)));
   assert.deepEqual(await readSessionReplay(join(bClone, "sessions", `${shared}.json`)), await readSessionReplay(join(aClone, "sessions", `${shared}.json`)));
@@ -242,15 +252,15 @@ test("space-38: the same session changed on both homes is one choice; the host's
   assert.equal(existsSync(join(bClone, ".git", "MERGE_HEAD")), false);
   // Delete versus modify: B deletes the doomed session, A modifies it; A takes the deleting side.
   await b.client.expectOk("session.delete", { sessionId: doomed });
-  assert.equal((await b.client.settle("space.sync", { repository: key })).sync.phase, "done");
+  assert.equal((await b.client.sync(key)).sync.phase, "done");
   await runTurn(a, key, "Still working on it", doomed);
-  const conflict = await a.client.settle("space.sync", { repository: key });
+  const conflict = await a.client.sync(key);
   assert.equal(conflict.sync.phase, "choices", JSON.stringify(conflict.sync));
   const deleting = conflict.conflicts.find((c) => c.unit.unit === `sessions/${doomed}`);
   assert.equal(deleting?.remote.change, "deleted");
   assert.equal(deleting?.remote.detail, "deleted");
   assert.equal(deleting?.mine.change, "updated");
-  const gone = await a.client.settle("space.sync", { repository: key, placement: null, choices: { [`sessions/${doomed}`]: "remote" } });
+  const gone = await a.client.sync(key, { choices: { [`sessions/${doomed}`]: "remote" } });
   assert.equal(gone.sync.phase, "done", JSON.stringify(gone.sync));
   assert.equal(existsSync(join(aClone, "sessions", `${doomed}.json`)), false);
   for (const folder of ["replay", "blobs"]) assert.equal(existsSync(join(aClone, "sessions", `${doomed}.${folder}`)), false, `no ${folder} folder is left`);
@@ -270,17 +280,15 @@ test("space-38: a marker with a half-written selection is repaired at startup in
   git(clone, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "base");
   const base = git(clone, "rev-parse", "HEAD");
   const remote = bareRepo();
-  git(clone, "remote", "add", "origin", remote);
-  git(clone, "push", "-q", "-u", "origin", "spex");
-  const theirsDir = peerClone(remote);
+  syncedBefore(first.dataDir, key, remote);
+  const theirsDir = peerClone(remote, projectBranch(key));
   await createSessionStore({ sessionsDir: join(theirsDir, "sessions") }).prepare();
   await seedHistorySession(join(theirsDir, "sessions"), cwd, turnRecords("Their second turn", 2), sessionId);
   await seedHistorySession(join(theirsDir, "sessions"), cwd, turnRecords("Their other second turn", 2), whole);
   git(theirsDir, "add", "-A", "--", ".");
   git(theirsDir, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "theirs");
-  git(theirsDir, "push", "-q", "origin", "HEAD:spex");
-  git(clone, "fetch", "-q", "origin");
-  const theirs = git(clone, "rev-parse", "refs/remotes/origin/spex");
+  git(theirsDir, "push", "-q", "origin", `HEAD:refs/heads/${projectBranch(key)}`);
+  const theirs = seen(dataDir, key, remote);
   const intentId = randomUUID();
   mkdirSync(join(clone, "intents"), { recursive: true });
   writeFileSync(join(clone, "intents", `${intentId}.json`), JSON.stringify({ format: 1, id: intentId, text: "Ours", createdAt: 1 }));
@@ -302,7 +310,7 @@ test("space-38: a marker with a half-written selection is repaired at startup in
   writeFileSync(marker, JSON.stringify({ v: 1, ours, theirs, base, choices: { [`sessions/${sessionId}`]: "theirs" }, at: Date.now() }));
   const home = await startHome("repair-start", { dataDir, project: false });
   t.after(() => home.stop());
-  const state = await home.client.expectOk("space.get", {});
+  const state = await home.client.expectOk("records.get", {});
   assert.ok(!state.diagnostics.some((d) => d.file.endsWith(".spex-apply.json")), JSON.stringify(state.diagnostics));
   assert.equal(existsSync(marker), false);
   const head = git(clone, "rev-parse", "HEAD");
@@ -323,7 +331,7 @@ test("space-38: a marker with a half-written selection is repaired at startup in
   writeFileSync(marker, JSON.stringify({ v: 1, ours, theirs, base, choices: { [`sessions/${sessionId}`]: "theirs" }, at: Date.now() }));
   const again = await startHome("repair-again", { dataDir, project: false });
   t.after(() => again.stop());
-  const cleared = await again.client.expectOk("space.get", {});
+  const cleared = await again.client.expectOk("records.get", {});
   assert.ok(!cleared.diagnostics.some((d) => d.file.endsWith(".spex-apply.json")), JSON.stringify(cleared.diagnostics));
   assert.equal(existsSync(marker), false);
   assert.equal(git(clone, "rev-parse", "HEAD"), head);
@@ -333,21 +341,20 @@ test("space-38: a marker with a half-written selection is repaired at startup in
   writeFileSync(join(theirsDir, "other.txt"), "host\n");
   git(theirsDir, "add", "-A", "--", ".");
   git(theirsDir, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "theirs again");
-  git(theirsDir, "push", "-q", "origin", "HEAD:spex");
-  git(clone, "fetch", "-q", "origin");
-  const theirsAgain = git(clone, "rev-parse", "refs/remotes/origin/spex");
+  git(theirsDir, "push", "-q", "origin", `HEAD:refs/heads/${projectBranch(key)}`);
+  const theirsAgain = seen(dataDir, key, remote);
   writeFileSync(join(clone, "other.txt"), "mine meanwhile\n");
   writeFileSync(marker, JSON.stringify({ v: 1, ours: head, theirs: theirsAgain, base: theirs, choices: {}, at: Date.now() }));
   const diverged = await startHome("repair-diverged", { dataDir, project: false });
   t.after(() => diverged.stop());
-  const left = await diverged.client.expectOk("space.get", {});
+  const left = await diverged.client.expectOk("records.get", {});
   assert.ok(!left.diagnostics.some((d) => d.file.endsWith(".spex-apply.json")), JSON.stringify(left.diagnostics));
   assert.equal(existsSync(marker), false);
   assert.equal(git(clone, "rev-parse", "HEAD"), head, "no merge commit");
   assert.equal(readFileSync(join(clone, "other.txt"), "utf8"), "mine meanwhile\n");
   // The abandoned selection leaves an ordinary local change: the next sync
   // saves it and replans, the file now a choice between both sides.
-  const replanned = await diverged.client.settle("space.sync", { repository: key });
+  const replanned = await diverged.client.sync(key);
   assert.equal(replanned.sync.phase, "choices", JSON.stringify(replanned.sync));
   assert.deepEqual(replanned.conflicts.map((c) => c.unit.unit), ["other.txt"]);
   assert.equal(git(clone, "show", "HEAD:other.txt"), "mine meanwhile");
@@ -358,7 +365,7 @@ test("space-38: a marker with a half-written selection is repaired at startup in
   writeFileSync(marker, JSON.stringify({ v: 1, ours: head, theirs: theirsAgain, base: theirs, choices: {}, at: Date.now() }));
   const obsolete = await startHome("repair-obsolete", { dataDir, project: false });
   t.after(() => obsolete.stop());
-  const read = await obsolete.client.expectOk("space.get", {});
+  const read = await obsolete.client.expectOk("records.get", {});
   assert.ok(!read.diagnostics.some((d) => d.file.endsWith(".spex-apply.json")), JSON.stringify(read.diagnostics));
   assert.equal(existsSync(marker), false);
   assert.equal(git(clone, "rev-parse", "HEAD"), movedOn);
@@ -370,8 +377,8 @@ test("space-38: Save commits the tree it validated on the HEAD it staged against
   t.after(() => home.stop());
   const { key, clone } = await addFolder(home, home.projectDir);
   const bare = bareRepo();
-  await home.client.expectOk("space.remote.set", { repository: key, url: bare });
-  assert.equal((await home.client.settle("space.sync", { repository: key })).sync.phase, "done");
+  await connect(home, bare);
+  assert.equal((await firstSync(home, key)).sync.phase, "done");
   // A terminal commit lands while Save validates: the stale tree is not
   // made a child of the new HEAD, and both the commit and the bytes stay.
   writeFileSync(join(clone, "notes.txt"), "first\n");
@@ -382,7 +389,7 @@ test("space-38: Save commits the tree it validated on the HEAD it staged against
     terminal = git(clone, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "from a terminal");
     git(clone, "update-ref", "refs/heads/spex", terminal);
   };
-  const stale = await home.client.settle("space.sync", { repository: key });
+  const stale = await home.client.sync(key);
   assert.ok(stale.sync.phase === "stopped" && stale.sync.step === "save" && stale.sync.retry, JSON.stringify(stale.sync));
   assert.equal(git(clone, "rev-parse", "HEAD"), terminal, "the terminal's commit stands");
   assert.equal(readFileSync(join(clone, "notes.txt"), "utf8"), "first\n");
@@ -393,7 +400,7 @@ test("space-38: Save commits the tree it validated on the HEAD it staged against
     home.hooks.beforeStep = undefined;
     writeFileSync(join(clone, "notes.txt"), "late\n");
   };
-  const saved = await home.client.settle("space.sync", { repository: key });
+  const saved = await home.client.sync(key);
   assert.equal(saved.sync.phase, "done", JSON.stringify(saved.sync));
   assert.equal(git(clone, "show", "HEAD:notes.txt"), "first");
   assert.equal(git(clone, "rev-parse", "HEAD~1"), terminal);
@@ -403,7 +410,7 @@ test("space-38: Save commits the tree it validated on the HEAD it staged against
   // applied stands as the refresh's finding; it admits the next sync,
   // whose Save names the file, and once the reader repairs it the sync
   // after goes through with the core still running (space-20, space-15).
-  await peerPush(peerClone(bare), (dir) => writeFileSync(join(dir, "incoming.txt"), "from the host\n"));
+  await peerPush(peerClone(bare, projectBranch(key)), (dir) => writeFileSync(join(dir, "incoming.txt"), "from the remote\n"));
   const stray = join(clone, "intents", `${randomUUID()}.assets`);
   home.hooks.beforeStep = ({ step, repository }) => {
     if (step !== "refresh" || repository !== key) return;
@@ -411,23 +418,23 @@ test("space-38: Save commits the tree it validated on the HEAD it staged against
     mkdirSync(stray, { recursive: true });
     writeFileSync(join(stray, "stray.png"), "no intent names this");
   };
-  assert.equal((await home.client.settle("space.sync", { repository: key })).sync.phase, "done");
-  const finding = (await home.client.expectOk("space.get", {})).diagnostics.find((d) => d.blocking && d.reason.includes("attachments without their intent"));
+  assert.equal((await home.client.sync(key)).sync.phase, "done");
+  const finding = (await home.client.expectOk("records.get", {})).diagnostics.find((d) => d.blocking && d.reason.includes("attachments without their intent"));
   assert.ok(finding, "the refresh's finding is reported");
-  const named = await home.client.settle("space.sync", { repository: key });
+  const named = await home.client.sync(key);
   assert.ok(named.sync.phase === "stopped" && named.sync.step === "save" && /attachments without their intent/.test(named.sync.message), JSON.stringify(named.sync));
   rmSync(stray, { recursive: true, force: true });
-  assert.equal((await home.client.settle("space.sync", { repository: key })).sync.phase, "done", "a repaired file admits the sync");
-  assert.ok(!(await home.client.expectOk("space.get", {})).diagnostics.some((d) => d.reason.includes("attachments without their intent")));
+  assert.equal((await home.client.sync(key)).sync.phase, "done", "a repaired file admits the sync");
+  assert.ok(!(await home.client.expectOk("records.get", {})).diagnostics.some((d) => d.reason.includes("attachments without their intent")));
 });
 
 test("space-38: Sync refuses an incoming write through a parent replaced after Save", async (t) => {
   const home = await startHome("unsafe-apply-parent"); t.after(() => home.stop());
   const { key, clone } = await addFolder(home, home.projectDir);
   mkdirSync(join(clone, "docs")); writeFileSync(join(clone, "docs", "notes.txt"), "base\n");
-  const bare = bareRepo(); await home.client.expectOk("space.remote.set", { repository: key, url: bare });
-  assert.equal((await home.client.settle("space.sync", { repository: key })).sync.phase, "done");
-  await peerPush(peerClone(bare), (dir) => writeFileSync(join(dir, "docs", "notes.txt"), "incoming\n"));
+  const bare = bareRepo(); await connect(home, bare);
+  assert.equal((await firstSync(home, key)).sync.phase, "done");
+  await peerPush(peerClone(bare, projectBranch(key)), (dir) => writeFileSync(join(dir, "docs", "notes.txt"), "incoming\n"));
   const head = git(clone, "rev-parse", "HEAD"); const index = git(clone, "ls-files", "-s");
   const outside = join(scratch, "outside-unsafe-apply"); mkdirSync(outside);
   writeFileSync(join(outside, "notes.txt"), "base\n");
@@ -437,7 +444,7 @@ test("space-38: Sync refuses an incoming write through a parent replaced after S
     renameSync(join(clone, "docs"), join(scratch, "preserved-apply-docs"));
     symlinkSync(outside, join(clone, "docs"), "dir");
   };
-  const result = await home.client.settle("space.sync", { repository: key });
+  const result = await home.client.sync(key);
   assert.ok(result.sync.phase === "stopped" && result.sync.step === "apply" && result.sync.cause === "validation", JSON.stringify(result.sync));
   assert.match(result.sync.message, /unsafe destination/);
   assert.equal(readFileSync(join(outside, "notes.txt"), "utf8"), "base\n");
@@ -452,9 +459,9 @@ test("space-38: unsafe partial Apply defers refresh and repairs after restoring 
     const ids = [await seedHistorySession(join(clone, "sessions"), home.projectDir, turnRecords("Base", 1)),
       await seedHistorySession(join(clone, "sessions"), home.projectDir, turnRecords("Base", 1))].sort();
     const intent = await home.client.expectOk("intent.queue", { projectId: key, text: "Base intent" });
-    const bare = bareRepo(); await home.client.expectOk("space.remote.set", { repository: key, url: bare });
-    assert.equal((await home.client.settle("space.sync", { repository: key })).sync.phase, "done");
-    const peer = peerClone(bare);
+    const bare = bareRepo(); await connect(home, bare);
+    assert.equal((await firstSync(home, key)).sync.phase, "done");
+    const peer = peerClone(bare, projectBranch(key));
     await peerPush(peer, async (dir) => {
       for (const id of ids) await seedHistorySession(join(dir, "sessions"), home.projectDir, turnRecords("Incoming", 2), id);
       const file = join(dir, "intents", `${intent.id}.json`);
@@ -482,7 +489,7 @@ test("space-38: unsafe partial Apply defers refresh and repairs after restoring 
       }
       return lease;
     } };
-    const result = await home.client.settle("space.sync", { repository: key });
+    const result = await home.client.sync(key);
     repository.store = sessions;
     assert.ok(replaced);
     assert.ok(result.sync.phase === "stopped" && result.sync.step === "apply" && result.sync.cause === "validation", JSON.stringify(result.sync));
@@ -491,12 +498,12 @@ test("space-38: unsafe partial Apply defers refresh and repairs after restoring 
     assert.equal(git(clone, "rev-parse", "HEAD"), head, "no merge or second Save");
     assert.equal(git(clone, "ls-files", "-s"), index, "the candidate index was not published");
     assert.equal(readFileSync(canary, "utf8"), "not json: outside canary");
-    const state = await home.client.expectOk("space.get", {});
+    const state = await home.client.expectOk("records.get", {});
     assert.ok(state.diagnostics.some((d) => d.file.endsWith("/intents") && /unsafe destination/.test(d.reason)));
     rmSync(join(clone, "intents")); renameSync(kept, join(clone, "intents"));
     // Restore the concurrent unit to its recorded preimage for this repair.
     if (refusal === "changed") writeFileSync(join(clone, "sessions", `${ids[1]}.json`), execFileSync("git", ["-C", clone, "show", `HEAD:sessions/${ids[1]}.json`]));
-    const repaired = await home.client.settle("space.sync", { repository: key });
+    const repaired = await home.client.sync(key);
     assert.equal(repaired.sync.phase, "done", JSON.stringify(repaired.sync));
     assert.equal(existsSync(join(clone, ".spex-apply.json")), false);
     assert.match(readFileSync(join(clone, "intents", `${intent.id}.json`), "utf8"), /Incoming intent/);
@@ -515,24 +522,22 @@ test("space-38: a half-written selection whose startup repair a held session lea
   git(clone, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "base");
   const base = git(clone, "rev-parse", "HEAD");
   const remote = bareRepo();
-  git(clone, "remote", "add", "origin", remote);
-  git(clone, "push", "-q", "-u", "origin", "spex");
-  const theirsDir = peerClone(remote);
+  syncedBefore(first.dataDir, key, remote);
+  const theirsDir = peerClone(remote, projectBranch(key));
   await createSessionStore({ sessionsDir: join(theirsDir, "sessions") }).prepare();
   await seedHistorySession(join(theirsDir, "sessions"), cwd, turnRecords("Their second turn", 2), sessionId);
   git(theirsDir, "add", "-A", "--", ".");
   git(theirsDir, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "theirs");
-  git(theirsDir, "push", "-q", "origin", "HEAD:spex");
-  git(clone, "fetch", "-q", "origin");
-  const theirs = git(clone, "rev-parse", "refs/remotes/origin/spex");
+  git(theirsDir, "push", "-q", "origin", `HEAD:refs/heads/${projectBranch(key)}`);
+  const theirs = seen(dataDir, key, remote);
   // This device ran its own second turn of that session: the session is
-  // a choice, the host's side taken.
+  // a choice, the remote's side taken.
   await seedHistorySession(join(clone, "sessions"), cwd, turnRecords("Our second turn", 2), sessionId);
   writeFileSync(join(clone, "notes.txt"), "ours\n");
   git(clone, "add", "-A", "--", ".");
   git(clone, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "ours");
   const ours = git(clone, "rev-parse", "HEAD");
-  // The interrupted apply: the host's replay landed and the manifest did
+  // The interrupted apply: the remote's replay landed and the manifest did
   // not, so this device's manifest no longer matches its replay; the
   // marker stands.
   const marker = join(clone, ".spex-apply.json");
@@ -547,7 +552,7 @@ test("space-38: a half-written selection whose startup repair a held session lea
   t.after(() => home.stop());
   let released = false;
   try {
-    const state = await home.client.expectOk("space.get", {});
+    const state = await home.client.expectOk("records.get", {});
     assert.ok(state.diagnostics.some((d) => d.blocking && d.file.endsWith(".spex-apply.json")), JSON.stringify(state.diagnostics));
     assert.ok(state.diagnostics.some((d) => d.blocking && d.file.endsWith(`${sessionId}.json`)), JSON.stringify(state.diagnostics));
     await held.release();
@@ -556,7 +561,7 @@ test("space-38: a half-written selection whose startup repair a held session lea
   // Released, the Sync is admitted: its own repair finishes the recorded
   // selection, and the clone's diagnostics read after it stand no more.
   const from = home.client.mark();
-  const reply = await home.client.command("space.sync", { repository: key });
+  const reply = await home.client.command("records.sync", { repository: key });
   assert.ok(reply.ok, JSON.stringify(reply));
   const done = await home.client.waitRepository(from, key, (repository) => repository.sync.phase === "done" || repository.sync.phase === "stopped" || repository.sync.phase === "choices", 30_000);
   assert.equal(done.sync.phase, "done", JSON.stringify(done.sync));
@@ -565,31 +570,29 @@ test("space-38: a half-written selection whose startup repair a held session lea
   assert.deepEqual(readFileSync(join(clone, "sessions", `${sessionId}.json`)), readFileSync(join(theirsDir, "sessions", `${sessionId}.json`)));
   assert.deepEqual(await readSessionReplay(join(clone, "sessions", `${sessionId}.json`)), await readSessionReplay(join(theirsDir, "sessions", `${sessionId}.json`)));
   assert.equal(git(clone, "show", "HEAD:notes.txt"), "ours");
-  assert.equal(git(remote, "rev-parse", "spex"), git(clone, "rev-parse", "spex"));
-  const after = await home.client.expectOk("space.get", {});
+  assert.equal(git(remote, "rev-parse", projectBranch(key)), git(clone, "rev-parse", "spex"));
+  const after = await home.client.expectOk("records.get", {});
   assert.ok(!after.diagnostics.some((d) => d.blocking && (d.file.endsWith(".spex-apply.json") || d.file.endsWith(`${sessionId}.json`))), JSON.stringify(after.diagnostics));
 });
 
-test("space-38: a marker left after a landed fast-forward is cleared at startup with spex on the host's commit", async (t) => {
+test("space-38: a marker left after a landed fast-forward is cleared at startup with spex on the remote's commit", async (t) => {
   const first = await startHome("repair-ff");
-  const { clone } = await addFolder(first, first.projectDir);
+  const { key, clone } = await addFolder(first, first.projectDir);
   await first.stop();
   const base = git(clone, "rev-parse", "HEAD");
   const remote = bareRepo();
-  git(clone, "remote", "add", "origin", remote);
-  git(clone, "push", "-q", "-u", "origin", "spex");
-  const peer = peerClone(remote);
+  syncedBefore(first.dataDir, key, remote);
+  const peer = peerClone(remote, projectBranch(key));
   const theirs = await peerPush(peer, (dir) => writeFileSync(join(dir, "notes.txt"), "theirs\n"));
-  // The fast-forward landed — spex moved to the host's commit and the
+  // The fast-forward landed — spex moved to the remote's commit and the
   // tree followed — but the marker was never removed.
-  git(clone, "fetch", "-q", "origin");
-  git(clone, "reset", "-q", "--hard", "refs/remotes/origin/spex");
+  git(clone, "reset", "-q", "--hard", seen(first.dataDir, key, remote));
   assert.equal(git(clone, "rev-parse", "HEAD"), theirs);
   const marker = join(clone, ".spex-apply.json");
   writeFileSync(marker, JSON.stringify({ v: 1, ours: base, theirs, base, choices: {}, at: Date.now() }));
   const home = await startHome("repair-ff-start", { dataDir: first.dataDir, project: false });
   t.after(() => home.stop());
-  const state = await home.client.expectOk("space.get", {});
+  const state = await home.client.expectOk("records.get", {});
   assert.ok(!state.diagnostics.some((d) => d.file.endsWith(".spex-apply.json")), JSON.stringify(state.diagnostics));
   assert.equal(existsSync(marker), false);
   assert.equal(git(clone, "rev-parse", "HEAD"), theirs);
@@ -603,20 +606,21 @@ test("space-38: two Syncs sent together over a marker a released lease left are 
   t.after(() => home.stop());
   const { key, clone } = await addFolder(home, home.projectDir);
   const bare = bareRepo();
-  await home.client.expectOk("space.remote.set", { repository: key, url: bare });
+  await connect(home, bare);
+  assert.equal((await firstSync(home, key)).sync.phase, "done");
   const sessionId = await seedHistorySession(join(clone, "sessions"), home.projectDir, turnRecords("Base turn", 1));
   await home.client.expectOk("project.register", { path: home.projectDir });
-  assert.equal((await home.client.settle("space.sync", { repository: key })).sync.phase, "done");
+  assert.equal((await home.client.sync(key)).sync.phase, "done");
   // The host's newer turn of that session arrives beside a local change,
   // and the session is held through the Apply: the marker stays.
-  const peer = peerClone(bare);
+  const peer = peerClone(bare, projectBranch(key));
   await peerPush(peer, (dir) => seedHistorySession(join(dir, "sessions"), home.projectDir, turnRecords("Their second turn", 2), sessionId).then(() => undefined));
   writeFileSync(join(clone, "notes.txt"), "mine\n");
   const sessions = createSessionStore({ sessionsDir: join(clone, "sessions") });
   await sessions.prepare();
   const hold: { lease?: { release(): Promise<unknown> } } = {};
   home.hooks.beforeStep = async ({ step, repository }) => { if (step === "apply" && repository === key && !hold.lease) hold.lease = await sessions.acquireManagement(sessionId); };
-  const stopped = await home.client.settle("space.sync", { repository: key }).finally(async () => {
+  const stopped = await home.client.sync(key).finally(async () => {
     home.hooks.beforeStep = undefined;
     await hold.lease?.release();
   });
@@ -633,41 +637,42 @@ test("space-38: two Syncs sent together over a marker a released lease left are 
   // accepted, the second joining the first's operation, whose repair is
   // the only one (space-67, space-21).
   const from = home.client.mark();
-  const [first, second] = await Promise.all([home.client.command("space.sync", { repository: key }), home.client.command("space.sync", { repository: key })]);
+  const [first, second] = await Promise.all([home.client.command("records.sync", { repository: key }), home.client.command("records.sync", { repository: key })]);
   assert.ok(first.ok && second.ok, JSON.stringify([first, second]));
   await home.client.waitRepository(from, key, (repository) => repository.sync.phase === "running");
-  const running = home.client.messages.findIndex((message, index) => index >= from && message.type === "space.state" && rowsOf(message.state).some((repository) => repository.key === key && repository.sync.phase === "running"));
+  const running = home.client.messages.findIndex((message, index) => index >= from && message.type === "records.state" && message.state.repositories.some((repository) => repository.key === key && repository.sync.phase === "running"));
   const done = await home.client.waitRepository(running, key, (repository) => repository.sync.phase !== "running");
   assert.equal(done.sync.phase, "done", JSON.stringify(done.sync));
   // No state from the first send to that sync's end names the marker as
   // an issue: the repair never ran twice.
-  const issues = home.client.messages.slice(from).flatMap((message) => message.type === "space.state" ? message.state.diagnostics.filter((d) => d.file.endsWith(".spex-apply.json")) : []);
+  const issues = home.client.messages.slice(from).flatMap((message) => message.type === "records.state" ? message.state.diagnostics.filter((d) => d.file.endsWith(".spex-apply.json")) : []);
   assert.deepEqual(issues, []);
-  assert.ok(!(await home.client.expectOk("space.get", {})).diagnostics.some((d) => d.file.endsWith(".spex-apply.json")));
+  assert.ok(!(await home.client.expectOk("records.get", {})).diagnostics.some((d) => d.file.endsWith(".spex-apply.json")));
   assert.equal(existsSync(marker), false);
   assert.equal(git(clone, "log", "--merges", "--format=%P", `${recorded.ours}..HEAD`), `${recorded.ours} ${recorded.theirs}`, "one merge of the recorded sides on the Save commit");
   assert.deepEqual(await readSessionReplay(join(clone, "sessions", `${sessionId}.json`)), await readSessionReplay(join(peer, "sessions", `${sessionId}.json`)));
   assert.equal(git(clone, "show", "HEAD:notes.txt"), "mine");
-  assert.equal(git(bare, "rev-parse", "spex"), git(clone, "rev-parse", "spex"));
+  assert.equal(git(bare, "rev-parse", projectBranch(key)), git(clone, "rev-parse", "spex"));
 });
 
 test("space-38: a missing repository, an unreachable host and a sleeping transport stop with their causes", async (t) => {
   const { script } = sleepingSsh();
-  const home = await startHome("transport", { env: { GIT_SSH_COMMAND: script }, extra: { spaceTransportTimeoutMs: 500 } });
+  const home = await startHome("transport", { env: { GIT_SSH_COMMAND: script }, extra: { recordsTransportTimeoutMs: 500 } });
   t.after(() => home.stop());
   const { key } = await addFolder(home, home.projectDir);
-  const expectStop = async (url: string, cause: string, message: RegExp, retry: boolean): Promise<void> => {
-    await home.client.expectOk("space.remote.set", { repository: key, url });
-    const stopped = await home.client.settle("space.fetch", { repository: key });
-    assert.ok(stopped.sync.phase === "stopped" && stopped.sync.op === "check" && stopped.sync.step === "check", JSON.stringify(stopped.sync));
-    assert.equal(stopped.sync.phase === "stopped" ? stopped.sync.cause : "", cause, JSON.stringify(stopped.sync));
-    assert.match(stopped.sync.phase === "stopped" ? stopped.sync.message : "", message);
-    assert.ok(stopped.sync.phase === "stopped" && stopped.sync.guidance.length > 0);
-    assert.equal(stopped.sync.phase === "stopped" && stopped.sync.retry, retry);
+  const branch = { name: projectBranch(key), existing: false };
+  const expectStop = async (url: string, cause: string, message: RegExp): Promise<void> => {
+    pointAt(home, url);
+    const stopped = await home.client.sync(key, { branch });
+    assert.ok(stopped.sync.phase === "stopped" && stopped.sync.op === "sync" && stopped.sync.step === "check", JSON.stringify(stopped.sync));
+    assert.equal(stopped.sync.cause, cause, JSON.stringify(stopped.sync));
+    assert.match(stopped.sync.message, message);
+    assert.ok(stopped.sync.guidance.length > 0 && stopped.sync.retry);
+    assert.equal(stopped.branch, null, "a branch is named once the repository answers");
   };
   // The host answers alike for absent and for unreadable, so the report
   // names both causes, claims neither, and keeps Retry.
-  await expectStop(join(scratch, "nonexistent", "path"), "gone", /No repository this computer can see at/, true);
+  await expectStop(join(scratch, "nonexistent", "path"), "gone", /No repository this computer can see at/);
   const localStop = await home.client.repository(key);
   // A local path has a folder to read, no account (space-50).
   assert.ok(
@@ -675,7 +680,7 @@ test("space-38: a missing repository, an unreachable host and a sleeping transpo
     JSON.stringify(localStop.sync),
   );
   const start = Date.now();
-  await expectStop("ssh://localhost/x", "timeout", /No answer from localhost/, true);
+  await expectStop("ssh://localhost/x", "timeout", /No answer from localhost/);
   // Well under the 20 s the harness's homes give a transport, and above
   // what a loaded runner adds to the 500 ms limit's stop.
   assert.ok(Date.now() - start < 10_000, "the shortened limit ends the sleeping transport");
@@ -683,40 +688,32 @@ test("space-38: a missing repository, an unreachable host and a sleeping transpo
   const plain = await startHome("transport-plain");
   t.after(() => plain.stop());
   const { key: plainKey } = await addFolder(plain, plain.projectDir);
-  await plain.client.expectOk("space.remote.set", { repository: plainKey, url: "ssh://127.0.0.1:1/x" });
-  const refusedHost = await plain.client.settle("space.fetch", { repository: plainKey });
-  assert.ok(refusedHost.sync.phase === "stopped" && refusedHost.sync.cause === "unreachable", JSON.stringify(refusedHost.sync));
-  assert.match(refusedHost.sync.phase === "stopped" ? refusedHost.sync.message : "", /Could not reach 127\.0\.0\.1/);
-  const synced = await plain.client.settle("space.sync", { repository: plainKey });
-  assert.ok(synced.sync.phase === "stopped" && synced.sync.op === "sync" && synced.sync.step === "check" && synced.sync.cause === "unreachable", JSON.stringify(synced.sync));
-  // Nothing stands before the host on http(s), with or without a colon,
-  // so a bare token never reaches .git/config or the screen (space-5).
-  for (const url of ["https://user:secret@example.com/x.git", "https://ghp_0123456789abcdef@example.com/x.git"]) {
-    await plain.client.expectError("space.remote.set", { repository: plainKey, url }, "invalid_request", /^No credential in the URL/);
-  }
   // An SSH form's user is the transport's own, not a credential; a
   // network failure turns on no identity, so its guidance names no act
   // of access (space-50).
-  await plain.client.expectOk("space.remote.set", { repository: plainKey, url: "ssh://git@127.0.0.1:1/x" });
-  const sshStop = await plain.client.settle("space.fetch", { repository: plainKey });
-  assert.ok(sshStop.sync.phase === "stopped" && sshStop.sync.cause === "unreachable", JSON.stringify(sshStop.sync));
-  assert.ok(!/SSH key|gh auth|[Ss]ign this computer in/.test(sshStop.sync.phase === "stopped" ? sshStop.sync.guidance : ""), JSON.stringify(sshStop.sync));
+  for (const url of ["ssh://127.0.0.1:1/x", "ssh://git@127.0.0.1:1/x"]) {
+    pointAt(plain, url);
+    const refused = await plain.client.sync(plainKey, { branch: { name: projectBranch(plainKey), existing: false } });
+    assert.ok(refused.sync.phase === "stopped" && refused.sync.step === "check" && refused.sync.cause === "unreachable", JSON.stringify(refused.sync));
+    assert.match(refused.sync.message, /Could not reach 127\.0\.0\.1/);
+    assert.ok(!/SSH key|gh auth|[Ss]ign this computer in/.test(refused.sync.guidance), JSON.stringify(refused.sync));
+  }
 });
 
 test("space-38: Save refuses an orphan replay or blob folder before committing or pushing", async (t) => {
   const remote = bareRepo();
   const home = await startHome("orphan-session-save"); t.after(() => home.stop());
   const { key, clone } = await addFolder(home, home.projectDir);
-  await home.client.expectOk("space.remote.set", { repository: key, url: remote });
-  assert.equal((await home.client.settle("space.sync", { repository: key })).sync.phase, "done");
-  const saved = git(clone, "rev-parse", "HEAD"); const pushed = git(remote, "rev-parse", "spex");
+  await connect(home, remote);
+  assert.equal((await firstSync(home, key)).sync.phase, "done");
+  const saved = git(clone, "rev-parse", "HEAD"); const pushed = git(remote, "rev-parse", projectBranch(key));
   const refused = async (folder: string): Promise<void> => {
-    const result = await home.client.settle("space.sync", { repository: key });
+    const result = await home.client.sync(key);
     assert.equal(result.sync.phase, "stopped", JSON.stringify(result.sync));
     assert.equal(result.sync.step, "save");
     assert.match(result.sync.message ?? "", /root is missing/);
     assert.equal(git(clone, "rev-parse", "HEAD"), saved);
-    assert.equal(git(remote, "rev-parse", "spex"), pushed);
+    assert.equal(git(remote, "rev-parse", projectBranch(key)), pushed);
     assert.ok(existsSync(folder), `${folder} is kept`);
   };
   // A session's replay folder without its root.
@@ -738,8 +735,8 @@ test("space-38: Save takes a tracked earlier-format session out of Git and leave
   const remote = bareRepo();
   const home = await startHome("earlier-session-save"); t.after(() => home.stop());
   const { key, clone } = await addFolder(home, home.projectDir);
-  await home.client.expectOk("space.remote.set", { repository: key, url: remote });
-  assert.equal((await home.client.settle("space.sync", { repository: key })).sync.phase, "done");
+  await connect(home, remote);
+  assert.equal((await firstSync(home, key)).sync.phase, "done");
   // A schema 7 session an earlier release saved and synced: its root, its
   // record stream and an attachment, tracked in the clone's Git.
   const id = randomUUID();
@@ -755,14 +752,14 @@ test("space-38: Save takes a tracked earlier-format session out of Git and leave
   }
   git(clone, "add", "-f", "--", "sessions");
   git(clone, "commit", "-qm", "An earlier release's session");
-  git(clone, "push", "-q", "origin", "HEAD:spex");
+  syncedBefore(home.dataDir, key, remote);
   await home.service["syncForeignSessions"]();
   assert.equal((await home.client.expectOk("session.list", {})).some((session) => session.id === id), false, "the session is ignored as if absent");
   assert.equal((await home.client.expectOk("storage.diagnostics", {})).some((entry) => entry.file.includes(id)), false, "with no notice");
-  const synced = await home.client.settle("space.sync", { repository: key });
+  const synced = await home.client.sync(key);
   assert.equal(synced.sync.phase, "done", JSON.stringify(synced.sync));
   assert.equal(git(clone, "ls-files", "--", "sessions").includes(id), false, "the session left Git");
-  assert.equal(git(remote, "ls-tree", "-r", "--name-only", "spex").includes(id), false, "and the pushed tree");
+  assert.equal(git(remote, "ls-tree", "-r", "--name-only", projectBranch(key)).includes(id), false, "and the pushed tree");
   for (const [path, bytes] of files) assert.equal(readFileSync(join(clone, "sessions", path), "utf8"), bytes, `${path} stays where it is`);
-  assert.equal((await home.client.settle("space.sync", { repository: key })).sync.phase, "done", "a later sync has nothing of it to send");
+  assert.equal((await home.client.sync(key)).sync.phase, "done", "a later sync has nothing of it to send");
 });

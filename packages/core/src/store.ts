@@ -28,7 +28,6 @@ import {
   writeFileSync,
   type Dirent,
 } from "node:fs";
-import { spawnSync } from "node:child_process";
 import { homedir, tmpdir } from "node:os";
 import { createSessionStore, isUncertainTurnDiscardable, validateSessionContext, type SharedSessionStore, type SessionManifest, type SessionRecovery, type SessionStructuralProjection } from "@sublang/playbook/session-store";
 import { acquireRootLease, assertFormerLeaseReleased, type RootLease } from "./root-lease.js";
@@ -38,17 +37,13 @@ import {
   intentFileOf, intentInfoOf, parsePrefs, parseProjectFile, readIntentFiles, repairKey, writeIntentFile,
   type ProjectFile, type StorageDiagnostic,
 } from "./app-storage.js";
-import { occupied } from "./clone-moves.js";
 import { discardTree, makePrivateDirectory, moveFolder, portable, readJsonFile, removeTree, StorageFormatError, VersionConflictError, writeApplicationFile } from "@sublang/spex/files";
-import { defaultOwnName, Home, repositoryNameFor, splitKey, WORKSPACE_DEPTH } from "./home.js";
-import { filedIn, formerPlacementPrefKey, placementPrefKey, readPlacementFiles, readPlacements } from "./placements.js";
+import { Home, repositoryNameFor, WORKSPACE_DEPTH } from "./home.js";
 import { folderRemote, needsGroupsMigration, migrateFormerHome } from "./migrate-home.js";
 import { environmentReceipt } from "./migrate-environment.js";
 import { needsBoundedSessionImport, stageBoundedHomeSessions, finishBoundedHomeSessions } from "./migrate-bounded-sessions.js";
 import { SEGMENT_NAME } from "./replay-tails.js";
-import { deferredMoves, migrateInstances, needsInstancesMigration, rekeyDeferred, settleDeferred, type DeferredMove } from "./migrate-instances.js";
-import { gitEnvironment, initializeClone, isEarlierStorageVersion, refusedStorageVersion, SESSION_STORAGE_VERSION } from "./storage-git.js";
-import { canonicalOrigin, instanceFolder, isInstanceFolder } from "@sublang/spex/instance";
+import { initializeClone, isEarlierStorageVersion, refusedStorageVersion, SESSION_STORAGE_VERSION } from "./storage-git.js";
 import { SEED_PREF, seedConfig, type SeedCredentials, type SeedHome, type SeedRecord } from "./config.js";
 import { createRequire } from "node:module";
 import { i18n } from "./i18n.js";
@@ -107,7 +102,7 @@ export interface StoreOptions {
   /** A legacy SQLite store to import once (CORE-64): skipped when the
    * `<store>.imported` marker beside it says a root already did. */
   legacyDbPath?: string;
-  /** The environment Git and the host URL are read from. */
+  /** The environment Git is run in. */
   env?: NodeJS.ProcessEnv;
   /** The local home used for sign-in and model routing (core-service-3). */
   home?: SeedHome;
@@ -124,15 +119,14 @@ export interface StoreOptions {
   relocateConfig?: (configPath: string) => void;
   /** Internal: Store.open runs the migration the constructor defers. */
   deferMigration?: boolean;
-  /** Write the environment at `root`, naming `space` as the
-   * environment's instance wherever the spex repository is placed at one
-   * (environments-2, DR-165): `global`, the global records clone, when the
-   * home is made — as its config is seeded, before its first commit —
-   * requesting the default playbooks (environments-11, DR-271); else a new
-   * project's working folder at its registration where it holds neither
-   * file, requesting nothing (storage-6, environments-26). The migration
-   * calls it for each environment it makes. */
-  prepareRepository?: (dir: string, key: string, space: string | null, global: boolean) => void;
+  /** Write the environment at `root` (environments-2, DR-165): `global`,
+   * the global records clone, when the home is made — as its config is
+   * seeded, before its first commit — requesting the default playbooks
+   * (environments-11, DR-271); else a new project's working folder at its
+   * registration where it holds neither file, requesting nothing
+   * (storage-6, environments-26). The migration calls it for each
+   * environment it makes. */
+  prepareRepository?: (dir: string, key: string, global: boolean) => void;
 }
 
 /** One spex repository's clone and the files it holds (storage-1). */
@@ -378,22 +372,6 @@ function readJson<T>(file: string): T | undefined {
   return JSON.parse(readFileSync(file, "utf8")) as T;
 }
 
-/** A clone's instance (storage-31): the origin of the instance whose
- * folder its key lies in — one `home.yaml` lists, or the origin it
- * records — else the one a deferred move of it names under its
- * destination, else the listed instance whose folder names its remote,
- * read only where neither names one; null for a clone local only. */
-function instanceOfClone(home: Home, deferred: readonly DeferredMove[], key: string, remoteName: () => string | null): string | null {
-  const byKey = home.instanceOfKey(key);
-  if (byKey) return byKey.origin;
-  const move = deferred.find((entry) => entry.from === key);
-  const byMove = move ? home.instanceOfKey(move.to) : undefined;
-  if (byMove) return byMove.origin;
-  const name = remoteName();
-  if (name === null || !isInstanceFolder(name)) return null;
-  return home.instances().find((entry) => instanceFolder(entry.origin) === name)?.origin ?? null;
-}
-
 /** The marker written beside a legacy store once a root imported it
  * (CORE-64): the one record a brand-new root can read, since its own
  * `meta.json` starts empty. */
@@ -416,16 +394,6 @@ function usageTotals(entries: UsageEntry[]): UsageTotals {
 
 /** The home's preference file (storage-5). */
 export function prefsFileOf(dir: string): string { return join(dir, "local", "prefs.json"); }
-
-/** Move the older repository-level sync receipt to the first placement. */
-function adoptFormerPlacementPrefs(prefs: Map<string, unknown>, key: string, name: string): boolean {
-  const former = formerPlacementPrefKey(key);
-  if (!prefs.has(former)) return false;
-  const own = placementPrefKey(key, name);
-  if (!prefs.has(own)) prefs.set(own, prefs.get(former));
-  prefs.delete(former);
-  return true;
-}
 
 /** The rebuildable forge cache, on this device alone (storage-1). */
 function forgeCacheFileOf(dir: string): string { return join(dir, "local", "forge-cache.json"); }
@@ -535,9 +503,6 @@ const unpairedReason = (name: string): string =>
 const missingCloneReason = (path: string): string =>
   i18n._({ id: "the records of {path} are missing on this computer",
     comment: "Repair row: a project folder whose records are gone from this computer; {path} is the folder", values: { path } });
-const deferredDestinationTaken = (key: string): string =>
-  i18n._({ id: "taken, so {key} cannot move here under its Space's folder; move it aside",
-    comment: "Storage diagnostic on a folder under workspace/: the records {key} wait to move to this path under their Space's folder, which something else holds; they stay where they are until the folder is moved aside", values: { key } });
 
 export class Store {
   /** The home this store serves. */
@@ -561,9 +526,6 @@ export class Store {
   private readonly repositories = new Map<string, SpexRepository>();
   private readonly prefs = new Map<string, unknown>();
   private readonly forgeCache = new Map<string, { at: number; state: ForgeState }>();
-  /** The clones the instances migration deferred (DR-127), as its
-   * receipt named them at this open, less those moved since. */
-  private deferred: DeferredMove[] = [];
   private readonly sessionProblems = new Map<string, StorageDiagnostic>();
   private readonly continuationReadings = new Map<string, ContinuationReading>();
   private readonly untrackedSessions = new Set<string>();
@@ -615,7 +577,7 @@ export class Store {
       this.legacyImported = imported;
       this.meta.version = META_VERSION;
       writeAtomic(this.metaFile(), JSON.stringify(this.meta));
-      if (imported || needsGroupsMigration(this.dir) || needsInstancesMigration(this.dir) || needsBoundedSessionImport(this.dir)) {
+      if (imported || needsGroupsMigration(this.dir) || needsBoundedSessionImport(this.dir)) {
         // English, deliberately: a caller's programming failure.
         if (!options.deferMigration) throw new Error(`${this.dir} holds the former layout; open it with Store.open to migrate`);
         this.migrationPending = true;
@@ -629,24 +591,16 @@ export class Store {
     }
   }
 
-  /** Open a home, migrating a one-instance home and the former layout
-   * once under the home lease before any writer is admitted (storage-9,
-   * core-service-15, DR-127). */
+  /** Open a home, migrating the former layout once under the home lease
+   * before any writer is admitted (storage-9, core-service-15). */
   static async open(options: StoreOptions = {}): Promise<Store> {
     const store = new Store({ ...options, deferMigration: true });
     if (store.migrationPending) {
       try {
         await stageBoundedHomeSessions(store.dir);
-        // A `home.yaml` in format 1 takes format 2 before the groups
-        // migration, which merges a late legacy import into the home as
-        // it reads it; the home that migration writes for a former
-        // layout is already in format 2.
-        if (needsInstancesMigration(store.dir)) {
-          migrateInstances(store.dir, {
-            env: store.env,
-            ...(store.options.machineIdentity !== undefined ? { machineIdentity: store.options.machineIdentity } : {}),
-          });
-        }
+        // The migration merges a late legacy import into the home as it
+        // reads it.
+        if (Home.exists(store.dir)) Home.upgrade(store.dir);
         if (store.legacyImported || needsGroupsMigration(store.dir)) await migrateFormerHome(store.dir, {
           env: store.env,
           ...(options.own ? { own: options.own } : {}),
@@ -704,7 +658,11 @@ export class Store {
   /** Read or create `home.yaml`, make sure the global records repository stands, and index every clone under `workspace/`. */
   private openHome(): void {
     if (Home.exists(this.dir)) {
-      try { this.homeFile = Home.load(this.dir); }
+      try {
+        Home.upgrade(this.dir);
+        this.homeFile = Home.load(this.dir);
+        if (this.homeFile.followMovedClones()) this.homeFile.save();
+      }
       catch (error) {
         if (!(error instanceof StorageFormatError)) throw error;
         // Startup stays available on a damaged home file; every write
@@ -720,18 +678,6 @@ export class Store {
     this.ensureOwnRepository();
     this.prepareSessionDirs();
     this.loadApplication();
-    this.deferred = deferredMoves(this.dir);
-  }
-
-  /** The clones the instances migration left where they stood, a
-   * session's lease holding them (DR-127): each by the key it keeps,
-   * under which it is listed, the key under its instance's folder its
-   * next sync moves it to, and the clone it was, while it still stands
-   * at the key it kept. */
-  deferredMoves(): DeferredMove[] {
-    return this.deferred.filter((move) => {
-      try { return lstatSync(this.homeFile.clonePath(move.from)).isDirectory(); } catch { return false; }
-    }).map((move) => ({ ...move }));
   }
 
   /** The global records clone always stands, its config seeded from the
@@ -757,51 +703,23 @@ export class Store {
       this.seededConfig = version !== null;
       if (version !== null) this.recordSeed(config, version);
     } catch { /* reported as a missing config */ }
-    const prepared = this.seededConfig && this.prepareRepository(dir, this.homeFile.own(), dir, true);
+    const prepared = this.seededConfig && this.prepareRepository(this.homeFile.own(), dir, true);
     const generatedBootstrap = empty && this.seededConfig && prepared
       && existsSync(join(dir, "spex.yaml"));
     this.initializeRepository(dir, generatedBootstrap);
   }
 
-  /** Prepare an environment naming its Space placement
-   * (environments-11); its
-   * failure leaves the folder as it is, reported, never failing the open. */
-  private prepareRepository(dir: string, key: string, root: string, global: boolean): boolean {
+  /** Prepare an environment (environments-11); its failure leaves the
+   * folder as it is, reported, never failing the open. */
+  private prepareRepository(key: string, root: string, global: boolean): boolean {
     try {
       // Recovery owns both environment files until its pending plan is
       // complete. Store opens before EnvironmentManager resumes that plan.
       if (environmentReceipt(this.dir)?.pending?.some((plan) => plan.key === key || plan.root === root)) return false;
-      const placed = instanceOfClone(this.homeFile, this.deferred, key, () => this.remoteNameOf(dir, key));
-      // A clone placed at an instance names it as its environment's
-      // instance, the default one included; one local only names none
-      // (environments-11).
-      const space = placed !== null ? canonicalOrigin(placed) : null;
-      this.options.prepareRepository?.(root, key, space, global);
+      this.options.prepareRepository?.(root, key, global);
       return true;
     }
     catch (error) { console.error(`spex: ${key} was not prepared: ${error instanceof Error ? error.message : String(error)}`); return false; }
-  }
-
-  /** The name of a clone's first placement's remote (storage-34,
-   * storage-31), as its Git configuration holds it now; none for a
-   * folder that is no repository of its own yet, or whose configuration
-   * Git cannot read. */
-  private remoteNameOf(dir: string, key: string): string | null {
-    if (!existsSync(join(dir, ".git"))) return null;
-    const placements = readPlacements((args) => {
-      const run = spawnSync("git", ["-C", dir, ...args], { env: gitEnvironment(this.env), stdio: ["ignore", "pipe", "ignore"], timeout: 10_000 });
-      return { ok: !run.error && run.status === 0, stdout: run.stdout?.toString("utf8") ?? "" };
-    }, key, this.homeFile, this.deferred, filedIn(dir), dir);
-    return placements[0]?.name ?? null;
-  }
-
-  /** A clone's instance (storage-31), its remote's name as `remoteName`
-   * gives it: the origin of the instance whose folder its key lies in —
-   * one `home.yaml` lists, or the origin it records — else the one the
-   * instances migration's deferred move of it names, else the listed
-   * instance whose folder names its remote; null for a clone local only. */
-  cloneInstance(key: string, remoteName: string | null): string | null {
-    return instanceOfClone(this.home, this.deferredMoves(), key, () => remoteName);
   }
 
   /** Called once a project's pair is forgotten, with its working
@@ -844,7 +762,7 @@ export class Store {
   }
 
   /** Each clone's `sessions/`, made where missing by the store's own
-   * writes — its open, a registration, a move, a join — never by a read:
+   * writes — its open, a registration, a clone — never by a read:
    * sessions are private, and Playbook's store refuses a sessions
    * directory that is not 0700. */
   private prepareSessionDirs(): void {
@@ -863,7 +781,6 @@ export class Store {
   }
 
   private projectInfo(repository: SpexRepository, path: string): ProjectInfo {
-    const { name } = splitKey(repository.key);
     let registeredAt = 0;
     try { const stat = statSync(repository.dir); registeredAt = Math.round(stat.birthtimeMs || stat.ctimeMs); } catch { registeredAt = 0; }
     return {
@@ -871,7 +788,7 @@ export class Store {
       path,
       name: this.readProjectFile(repository).file?.name ?? (repository.key === this.homeFile.own() ? this.homeFile.ownName : basename(path)),
       registeredAt,
-      repository: { key: repository.key, name },
+      repository: { key: repository.key, name: repository.key.slice(repository.key.lastIndexOf("/") + 1) },
     };
   }
 
@@ -1753,7 +1670,7 @@ export class Store {
     // the working folder's root where it holds no `spex.yaml`, a stray
     // lock left as it is, a folder holding one being installed from it,
     // never in the clone (storage-6).
-    if (!existsSync(join(normalized, "spex.yaml"))) this.prepareRepository(dir, key, normalized, false);
+    if (!existsSync(join(normalized, "spex.yaml"))) this.prepareRepository(key, normalized, false);
     this.initializeRepository(dir);
     this.homeFile.pair(normalized, key);
     this.saveHome();
@@ -1780,152 +1697,8 @@ export class Store {
     return this.getProject(repository.key)!;
   }
 
-  /** The account a sign-in at an instance read, written into that
-   * origin's entry in `home.yaml` — appended after the listed ones where
-   * none stands, signed in again where one does (storage-2). */
-  signIn(origin: string, account: { id: string; login: string; displayName: string | null }): void {
-    this.assertProjectsWritable();
-    this.homeFile.signIn(origin, account);
-    this.saveHome();
-  }
-
-  /** Persist a listed Space's display name and Git address (storage-2)
-   * when either changes and the current home file can be read. */
-  setSpaceDescription(origin: string, displayName: string, gitOrigin: string): void {
-    this.refreshHome();
-    if (this.homeProblem) return;
-    const entry = this.homeFile.instance(origin);
-    if (!entry || (entry.displayName === displayName && entry.gitOrigin === gitOrigin)) return;
-    this.homeFile.setDisplayName(origin, displayName, gitOrigin);
-    this.saveHome();
-  }
-
-  /** This device's user name as the personal records folder name: the name a
-   * new home's folder takes, which a sign-in renames while the folder
-   * still bears it (storage-2, space-59). */
-  deviceOwnName(): string {
-    return this.options.own ?? defaultOwnName(this.env);
-  }
-
-  /** An instance's credential went — the default instance's where none
-   * is named; its account stays, marked signed out (git-host-4,
-   * git-host-10). */
-  signOut(origin?: string): void {
-    this.refreshHome();
-    if (this.homeProblem) return;
-    this.homeFile.signOut(origin);
-    this.saveHome();
-  }
-
-  /** A signed-out instance's entry removed from `home.yaml` (space-82,
-   * storage-2); one still signed in is refused, its entry kept, as
-   * InstanceRefused. False where the home listed none at that origin. */
-  forget(origin: string): boolean {
-    this.assertProjectsWritable();
-    const removed = this.homeFile.forget(origin);
-    if (removed) this.saveHome();
-    return removed;
-  }
-
-  /** Refuse, before the caller moves any clone on disk, what
-   * moveRepositories would refuse for the same moves: a `home.yaml`
-   * that does not read, or would not stand with them written (space-59,
-   * space-60). */
-  checkMoves(moves: { from: string; to: string }[], own?: string): void {
-    this.assertProjectsWritable();
-    this.homeFile.checkMove(moves, own);
-  }
-
-  /**
-   * Clones the caller already moved on disk (space-59, space-60): every
-   * pair naming a moved key names its new one in `home.yaml`, the personal records folder name follows where it was renamed, and the indexes — clones,
-   * sessions, the preferences keyed by repository — follow in the same
-   * step, so no reader sees a key that names nothing; intents are read
-   * where their clones now lie. Only the write of `home.yaml` throws: one
-   * that fails leaves the file and every index as they were, so the
-   * caller can move its clones back; what follows the write is said on
-   * the console where it fails. The instances migration's receipt names
-   * a moved clone no more, unless `settles` is false, for a step that
-   * settles it once the rest of it is made (settleDeferred).
-   */
-  moveRepositories(moves: { from: string; to: string }[], own?: string, settles = true): void {
-    this.assertProjectsWritable();
-    if (moves.length === 0 && own === undefined) return;
-    if (this.homeProblem) throw new StorageFormatError(this.homeProblem.file, this.homeProblem.reason);
-    this.homeFile.moveAndSave(moves, own);
-    const to = new Map(moves.map((entry) => [entry.from, entry.to]));
-    for (const { from } of moves) this.repositories.delete(from);
-    try { this.prepareSessionDirs(); }
-    catch (error) { console.error(`spex: the sessions folders of the moved clones were not made: ${error instanceof Error ? error.message : String(error)}`); }
-    for (const [id, location] of [...this.sessionLocations]) {
-      const next = to.get(location);
-      if (!next) continue;
-      this.sessionLocations.set(id, next);
-      // A damaged session's diagnostic names its file where the clone now lies.
-      const problem = this.sessionProblems.get(id);
-      const inside = problem ? relative(this.homeFile.clonePath(location), problem.file) : "..";
-      if (problem && inside !== ".." && !inside.startsWith(`..${sep}`) && !isAbsolute(inside)) this.sessionProblems.set(id, { ...problem, file: join(this.homeFile.clonePath(next), inside) });
-    }
-    for (const [id, meta] of [...this.sessions]) {
-      const next = to.get(meta.projectId);
-      if (!next) continue;
-      const repository = this.repositories.get(next);
-      this.sessions.set(id, { ...meta, projectId: next, ...(repository && meta.originDir ? { originDir: repository.sessionsDir } : {}) });
-    }
-    try {
-      this.changePrefs((prefs) => {
-        let changed = false;
-        for (const { from, to: next } of moves) {
-          for (const key of [...prefs.keys()].filter((name) => name.startsWith(`sync:${from}:`) && name.endsWith(":last"))) {
-            prefs.set(`sync:${next}:${key.slice(`sync:${from}:`.length)}`, prefs.get(key));
-            prefs.delete(key);
-            changed = true;
-          }
-        }
-        return changed;
-      });
-    } catch (error) { console.error(`spex: the sync preferences of the moved clones still name their former keys: ${error instanceof Error ? error.message : String(error)}`); }
-    for (const { from, to: next } of moves) {
-      const cached = this.forgeCache.get(from);
-      if (cached) { this.forgeCache.delete(from); this.forgeCache.set(next, cached); }
-    }
-    // A deferred clone moved is the migration's no longer (DR-127), but
-    // for a step that settles it only once the rest of it is made.
-    if (settles) this.settleDeferred(moves.map((move) => move.from));
-  }
-
-  /** Deferred clones moved, removed or found to be another clone at
-   * their key: the instances migration's receipt names them no more, so
-   * no later start or sync moves a clone made at that key since
-   * (DR-127). */
-  settleDeferred(keys: readonly string[]): void {
-    const settled = keys.filter((key) => this.deferred.some((move) => move.from === key));
-    if (settled.length === 0) return;
-    this.deferred = this.deferred.filter((move) => !settled.includes(move.from));
-    try { settleDeferred(this.dir, settled); }
-    catch (error) { console.error(`spex: the instances migration's receipt still names ${settled.join(", ")}: ${error instanceof Error ? error.message : String(error)}`); }
-  }
-
-  /** A deferred clone a step moved and could not move back stands at
-   * `to`: the receipt names it there, so it stays deferred where it
-   * stands — but where a move the migration planned already left from
-   * that path, which the receipt names it no more instead (storage-38).
-   * Whether it stays deferred. */
-  rekeyDeferred(from: string, to: string): boolean {
-    if (!this.deferred.some((move) => move.from === from)) return false;
-    let named = false;
-    try { named = rekeyDeferred(this.dir, from, to); }
-    catch (error) { console.error(`spex: the instances migration's receipt still names ${from}, now at ${to}: ${error instanceof Error ? error.message : String(error)}`); }
-    if (!named) {
-      this.settleDeferred([from]);
-      return false;
-    }
-    this.deferred = this.deferred.map((move) => move.from === from ? { ...move, from: to } : move);
-    return true;
-  }
-
   /** A clone that came under `workspace/` from outside the store — a
-   * join's — gets its `sessions/` (space-63); its intents are read when
+   * project's opened from the records repository — gets its `sessions/` (space-63); its intents are read when
    * asked. */
   adoptRepositories(): void {
     this.prepareSessionDirs();
@@ -1969,8 +1742,6 @@ export class Store {
         catch (error) { console.error(`spex: the preferences of session ${id} of the removed ${key} were not cleared: ${error instanceof Error ? error.message : String(error)}`); }
       }
       this.repositories.delete(key);
-      // A deferred clone removed waits for no move (DR-127).
-      this.settleDeferred([key]);
       discardTree(aside, `the records of the removed ${key}`);
     }
     return true;
@@ -1988,19 +1759,9 @@ export class Store {
       ...(this.homeProblem ? [this.homeProblem] : []),
       ...this.readIntents().problems,
       ...repositories.flatMap((repository) => this.readProjectFile(repository).problem ?? []),
-      // A placement file that will not read names no placement, blocking
-      // nothing (storage-12, storage-41).
-      ...repositories.flatMap((repository) => readPlacementFiles(repository.dir).problems.map((problem) => ({ file: join(repository.dir, problem.file), reason: problem.reason, blocking: false }))),
       ...(this.prefsProblem ? [this.prefsProblem] : []),
       ...(this.cacheProblem ? [this.cacheProblem] : []),
     ];
-    // A deferred clone whose destination is taken waits there, named
-    // by that destination until it is moved aside (DR-127).
-    for (const move of this.deferredMoves()) {
-      const target = this.homeFile.clonePath(move.to);
-      if (!occupied(this.homeFile.clonePath(move.from), target, this.homeFile.workspace)) continue;
-      reports.push({ file: relative(this.dir, target), reason: deferredDestinationTaken(move.from), blocking: false });
-    }
     const paired = new Set(this.homeFile.folders().map((folder) => folder.repository));
     for (const repository of repositories) {
       if (paired.has(repository.key)) continue;
@@ -2008,7 +1769,7 @@ export class Store {
       // The global records clone needs a folder only once it holds sessions.
       if (repository.key === this.homeFile.own() && held.length === 0) continue;
       const directories = [...new Set(held.map((meta) => meta.cwd).filter((cwd): cwd is string => typeof cwd === "string"))].sort();
-      const { name } = splitKey(repository.key);
+      const name = repository.key.slice(repository.key.lastIndexOf("/") + 1);
       const projectName = this.readProjectFile(repository).file?.name;
       const label = projectName ?? name;
       const conversations = held.map((meta) => {
@@ -2719,61 +2480,6 @@ export class Store {
    * of records naming things that no longer stand (space-54). */
   prefKeys(prefix: string): string[] {
     return [...this.currentPrefs().keys()].filter((key) => key.startsWith(prefix));
-  }
-
-  /** One of a placement's records in this device's preferences
-   * (storage-5): under its remote's name, else, for the clone's first
-   * placement (`first`), what a Spex before DR-128 recorded for the
-   * repository. */
-  placementPref<T>(key: string, name: string, first: boolean): T | undefined {
-    const prefs = this.currentPrefs();
-    const own = placementPrefKey(key, name);
-    if (prefs.has(own)) return prefs.get(own) as T;
-    const former = formerPlacementPrefKey(key);
-    return first && prefs.has(former) ? (prefs.get(former) as T) : undefined;
-  }
-
-  /** Record a completed sync and retire its older repository-level receipt. */
-  setPlacementPref(key: string, name: string, value: unknown, first: boolean): void {
-    this.currentPrefs();
-    if (this.prefsProblem) throw new StorageFormatError(this.prefsProblem.file, this.prefsProblem.reason);
-    this.changePrefs((prefs) => {
-      if (first) adoptFormerPlacementPrefs(prefs, key, name);
-      prefs.set(placementPrefKey(key, name), value);
-      return true;
-    });
-  }
-
-  /** What a Spex before DR-128 recorded for a repository made its
-   * current first placement's own, `name` (storage-5), as another
-   * placement comes before it, so the record stays with the placement
-   * it was read as. */
-  adoptFormerPlacementPrefs(key: string, name: string): void {
-    this.changePrefs((prefs) => adoptFormerPlacementPrefs(prefs, key, name));
-  }
-
-  /** A placement's records follow its remote's rename (storage-5): in
-   * one step, re-keyed from its former name to `to`, nothing left under
-   * either but what the placement recorded. */
-  renamePlacementPrefs(key: string, from: string, to: string): void {
-    if (from === to) return;
-    this.changePrefs((prefs) => {
-      const was = placementPrefKey(key, from);
-      const next = placementPrefKey(key, to);
-      if (!prefs.has(was)) return prefs.delete(next);
-      prefs.set(next, prefs.get(was));
-      prefs.delete(was);
-      return true;
-    });
-  }
-
-  /** The last sync receipt leaves with its placement. */
-  dropPlacementPrefs(key: string, name: string, first: boolean): void {
-    this.changePrefs((prefs) => {
-      const dropped = prefs.delete(placementPrefKey(key, name));
-      const droppedFormer = first && prefs.delete(formerPlacementPrefKey(key));
-      return dropped || droppedFormer;
-    });
   }
 
   /** A session's own tuning (core-service-100, DR-067): what its

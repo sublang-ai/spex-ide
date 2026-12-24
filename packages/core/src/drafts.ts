@@ -654,8 +654,8 @@ export class DraftStore {
   create(id: string, now: number, location: AuthoringLocation, fields: NewPackageFields, homeLanguage: string): StoredDraft {
     if (location.workingFolder === null) {
       throw new StorageFormatError(join("authoring", `${id}.json`), i18n._({
-        id: "{name} has no project folder on this computer — Open here first",
-        comment: "Refusal: package work in a project not opened on this computer, so its spex.yaml has no folder here; 'Open here' is the project's control on the Space surface",
+        id: "{name} has no project folder on this computer — choose its folder first",
+        comment: "Refusal: package work in a project whose working folder this computer does not know, so its spex.yaml has no folder here; the Records surface's Choose folder… names it",
         values: { name: shownProject(location.key) },
       }));
     }
@@ -802,8 +802,8 @@ export class DraftStore {
     const path = this.sourcePath(id);
     if (path === null) {
       throw new StorageFormatError(join("authoring", `${id}.json`), i18n._({
-        id: "{name} has no project folder on this computer — Open here first",
-        comment: "Refusal: package work in a project not opened on this computer, so its spex.yaml has no folder here; 'Open here' is the project's control on the Space surface",
+        id: "{name} has no project folder on this computer — choose its folder first",
+        comment: "Refusal: package work in a project whose working folder this computer does not know, so its spex.yaml has no folder here; the Records surface's Choose folder… names it",
         values: { name: shownProject(this.projectOf(id) ?? id) },
       }));
     }

@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// Instances by their origin (DR-127): the canonical origin and folder a
-// URL names, every URL the origin rule refuses, and keys naming the
-// instance by its folder.
+// Services by their origin: the canonical origin a registry's URL names,
+// every URL the origin rule refuses, and the folder names earlier homes
+// keep a service's clones under.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
   canonicalOrigin,
-  INSTANCE_FOLDER_PATTERN,
   instanceFolder,
   instanceSegmentOf,
   isInstanceFolder,
@@ -18,11 +17,8 @@ import {
   parseOrigin,
   type OriginRefusal,
 } from "@sublang/spex/instance";
-import { splitKey } from "./home.js";
-import type { HostRepository } from "@sublang/spex/git-host";
 import { UUID } from "@sublang/spex/files";
-import { INSTANCE_FOLDER_PATTERN as PROTOCOL_INSTANCE_FOLDER, REPOSITORY_KEY_PATTERN, UUID_PATTERN } from "./protocol.js";
-import { hostKey } from "./space-catalog.js";
+import { REPOSITORY_KEY_PATTERN, UUID_PATTERN } from "./protocol.js";
 
 // input, canonical origin, folder
 const CANONICAL: Array<[string, string, string]> = [
@@ -49,7 +45,7 @@ const CANONICAL: Array<[string, string, string]> = [
   ["HTTP://LocalHost", "http://localhost", "@localhost_80"],
 ];
 
-test("instance origins: each URL names one canonical origin and one folder", () => {
+test("service origins: each URL names one canonical origin and one folder", () => {
   for (const [input, origin, folder] of CANONICAL) {
     assert.equal(canonicalOrigin(input), origin, input);
     assert.equal(instanceFolder(input), folder, input);
@@ -60,7 +56,7 @@ test("instance origins: each URL names one canonical origin and one folder", () 
   }
 });
 
-test("instance origins: parseOrigin gives the scheme, host and a port only where it is not the default", () => {
+test("service origins: parseOrigin gives the scheme, host and a port only where it is not the default", () => {
   assert.deepEqual(parseOrigin("https://Spex.Pub:443/"), { origin: "https://spex.pub", scheme: "https", host: "spex.pub", port: null });
   assert.deepEqual(parseOrigin("https://spex.pub:8443"), { origin: "https://spex.pub:8443", scheme: "https", host: "spex.pub", port: 8443 });
   assert.deepEqual(parseOrigin("http://localhost:80"), { origin: "http://localhost", scheme: "http", host: "localhost", port: null });
@@ -104,7 +100,7 @@ const REFUSED: Array<[string, OriginRefusal]> = [
   ["http://localhost.example", "insecure"],
 ];
 
-test("instance origins: every URL outside the origin rule is refused with its reason", () => {
+test("service origins: every URL outside the origin rule is refused with its reason", () => {
   for (const [input, reason] of REFUSED) {
     for (const parse of [parseOrigin, canonicalOrigin, instanceFolder]) {
       assert.throws(() => parse(input), (error: unknown) => {
@@ -120,7 +116,7 @@ test("instance origins: every URL outside the origin rule is refused with its re
     error instanceof Error && !error.message.includes("secret") && !error.message.includes("spex.pub"));
 });
 
-test("instance folders: only `@<host>` with an optional `_<port>` stands as one, the host DNS labels and the port 1 to 65535 with no leading zero", () => {
+test("service folders: only `@<host>` with an optional `_<port>` stands as one, the host DNS labels and the port 1 to 65535 with no leading zero", () => {
   for (const folder of ["@spex.pub", "@internal.spex.pub", "@127.0.0.1_4100", "@localhost_80", "@xn--bcher-kva.example", "@a", "@a-b.c-d", "@spex.pub_1", "@spex.pub_65535"]) {
     assert.ok(isInstanceFolder(folder), folder);
   }
@@ -135,12 +131,11 @@ test("instance folders: only `@<host>` with an optional `_<port>` stands as one,
   }
 });
 
-test("instance folders: the library spells the folder and the UUID as the core's protocol carries them", () => {
-  assert.equal(INSTANCE_FOLDER_PATTERN.source, PROTOCOL_INSTANCE_FOLDER.source);
+test("the library spells the UUID as the core's protocol carries it", () => {
   assert.equal(UUID.source, UUID_PATTERN.source);
 });
 
-test("instance folders: a key's instance segment is its first segment where that is an instance's folder", () => {
+test("service folders: a key's instance segment is its first segment where that is an instance's folder", () => {
   assert.equal(instanceSegmentOf("@spex.pub/acme/a-spex"), "@spex.pub");
   assert.equal(instanceSegmentOf("@spex.pub/me/me-spex"), "@spex.pub");
   assert.equal(instanceSegmentOf("@127.0.0.1_4100/acme/platform/b-spex"), "@127.0.0.1_4100");
@@ -150,36 +145,9 @@ test("instance folders: a key's instance segment is its first segment where that
   assert.equal(instanceSegmentOf("@spex_pub/a-spex"), null);
 });
 
-test("keys: a key splits into its instance's folder, the group path in that instance and its name", () => {
-  assert.deepEqual(splitKey("@spex.pub/acme/platform/a-spex"), { instance: "@spex.pub", group: "acme/platform", name: "a-spex" });
-  assert.deepEqual(splitKey("@127.0.0.1_4100/ada/x-spex"), { instance: "@127.0.0.1_4100", group: "ada", name: "x-spex" });
-  assert.deepEqual(splitKey("@spex.pub/a-spex"), { instance: "@spex.pub", group: "", name: "a-spex" });
-  // The global and local project clones lie outside every
-  // instance's folder.
-  assert.deepEqual(splitKey("me/me-spex"), { instance: null, group: "me", name: "me-spex" });
-  assert.deepEqual(splitKey("acme/platform/b-spex"), { instance: null, group: "acme/platform", name: "b-spex" });
-  assert.deepEqual(splitKey("a-spex"), { instance: null, group: "", name: "a-spex" });
-  // Every folder an origin names stands as a key's first segment.
+test("keys: every folder an origin names stands as a key's first segment, over a namespace and a name", () => {
   for (const [input, , folder] of CANONICAL) {
-    const key = `${instanceFolder(input)}/acme/a-spex`;
-    assert.ok(REPOSITORY_KEY_PATTERN.test(key), key);
-    assert.deepEqual(splitKey(key), { instance: folder, group: "acme", name: "a-spex" });
+    assert.ok(REPOSITORY_KEY_PATTERN.test(`${folder}/acme/a-spex`), input);
+    assert.ok(!REPOSITORY_KEY_PATTERN.test(`${folder}/a-spex`), input);
   }
-});
-
-test("keys: a listed repository's key is its path in the instance, under the instance's folder where one is named", () => {
-  const listed = (fullPath: string, path: string): HostRepository => ({
-    id: "17", name: path, path, remoteUrl: "", archived: false, empty: false, lfs: false, spexBranch: true, project: null,
-    group: { fullPath, kind: "user" },
-  });
-  assert.equal(hostKey(listed("acme/platform", "a-spex")), "acme/platform/a-spex");
-  assert.equal(hostKey(listed("acme/platform", "a-spex"), "@spex.pub"), "@spex.pub/acme/platform/a-spex");
-  assert.equal(hostKey(listed("ada", "x-spex"), "@127.0.0.1_4100"), "@127.0.0.1_4100/ada/x-spex");
-  // A path that cannot stand as a key, a path beginning with `@`, or a
-  // name that is no instance's folder takes none.
-  assert.equal(hostKey(listed("acme", "a"), "@spex.pub"), null);
-  assert.equal(hostKey(listed("@spex.pub", "a-spex")), null);
-  assert.equal(hostKey(listed("@spex.pub/acme", "a-spex"), "@spex.pub"), null);
-  assert.equal(hostKey(listed("acme", "a-spex"), "spex.pub"), null);
-  assert.equal(hostKey(listed("acme", "a-spex"), "@Spex.pub"), null);
 });

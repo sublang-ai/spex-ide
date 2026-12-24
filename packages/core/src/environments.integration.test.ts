@@ -36,10 +36,10 @@ import { authoringScript } from "./testing/authoring.js";
 import { fakeAdapterImports, type FakeScript } from "./testing/fake-adapter.js";
 import { createScriptedCaptain } from "./testing/scripted-captain.js";
 import { scratchDir } from "./testing/scratch.js";
-import { createSpaceHarness, instanceOf, ownClone, rowsOf } from "./testing/space-harness.js";
-import { STANDIN_STORAGE } from "./testing/standin-host.js";
+import { createRecordsHarness, ownClone, repositoryOf } from "./testing/records-harness.js";
 import { makeRelease, startStandinRegistry } from "@sublang/spex/testing";
 import { stubSlcSource } from "./testing/stub-slc.js";
+import { startGitHttpHost } from "./testing/git-http-host.js";
 import { holdingFetch } from "./testing/holding-fetch.js";
 
 const OWN = "tester";
@@ -194,12 +194,11 @@ function probeSpawner(): LineSpawner {
 function signedInHome(dataDir: string, hostUrl: string, token: string): void {
   mkdirSync(join(dataDir, "local"), { recursive: true, mode: 0o700 });
   writeFileSync(join(dataDir, "home.yaml"), stringifyYaml({
-    format: 2, device: randomUUID(), origin: hostUrl,
-    instances: [{ origin: hostUrl, clientId: "spex", account: { id: "1", login: OWN, displayName: "Tester" } }],
+    format: 2, device: randomUUID(), origin: hostUrl, instances: [],
     own: OWN, folders: [],
   }));
   writeFileSync(join(dataDir, "local", "credentials.yaml"), stringifyYaml({
-    format: 1, hosts: { [hostUrl]: { access: token, accessExpiresAt: Date.now() + 3_600_000, refresh: "space-refresh" }, [`registry:${hostUrl}`]: { access: token, accessExpiresAt: Date.now() + 3_600_000, refresh: "registry-refresh" } },
+    format: 1, hosts: { [`registry:${hostUrl}`]: { access: token, accessExpiresAt: Date.now() + 3_600_000, refresh: "registry-refresh" } },
   }), { mode: 0o600 });
 }
 
@@ -1386,7 +1385,7 @@ test("environments-62 through a real core: a project rebound to a second working
 // ---------------------------------------------------------------------------
 
 test("environments-33 through real cores: a skill the global environment requests by path in the global records repository exports at once, refuses paths that would not sync, and reaches a second home through the sync", { timeout: 240_000 }, async (t) => {
-  const harness = createSpaceHarness();
+  const harness = createRecordsHarness();
   t.after(() => harness.dispose());
   const ownKey = `${OWN}/${OWN}-spex`;
   // Each home's agents read their own user home, Claude Code's and,
@@ -1407,11 +1406,10 @@ test("environments-33 through real cores: a skill the global environment request
 
   // Both homes sync global records through the same repository before the request.
   const bare = harness.bareRepo();
-  await a.client.expectOk("space.remote.set", { repository: ownKey, url: bare });
-  assert.equal((await a.client.settle("space.sync", { repository: ownKey })).sync.phase, "done");
-  await b.client.expectOk("space.remote.set", { repository: ownKey, url: bare });
+  assert.equal((await harness.connect(a, bare)).sync.phase, "done");
+  await harness.connect(b, bare);
   await harness.joinRemote(b, ownKey);
-  assert.equal((await a.client.settle("space.sync", { repository: ownKey })).sync.phase, "done");
+  assert.equal((await a.client.sync(ownKey)).sync.phase, "done");
 
   const skill = (text: string): string => `---\nname: notes\ndescription: Keeps my notes.\n---\n\n${text}\n`;
   await makeRelease(join(cloneA, "mine", "notes"), {
@@ -1458,7 +1456,7 @@ test("environments-33 through real cores: a skill the global environment request
   await a.client.expectOk("environment.install", { repository: ownKey });
   const failed = await settled(a.client, (s) => s.error !== null);
   // Said as when the package was added, with what to do.
-  assert.match(failed.error!, /^mine\/notes holds mine\/notes\/skills\/notes\/helper\.bak, which Git ignores in your Personal records, so it would not sync — remove it, or pick another folder$/, "[environments-32] the install refuses the folder [environments-14]");
+  assert.match(failed.error!, /^mine\/notes holds mine\/notes\/skills\/notes\/helper\.bak, which Git ignores in your global records, so it would not sync — remove it, or pick another folder$/, "[environments-32] the install refuses the folder [environments-14]");
   for (const folder of [".claude", ".agents"]) assert.equal(existsSync(join(userA, folder, "skills", "notes", "helper.bak")), false, `[environments-32] ${folder}: nothing of it exported`);
   rmSync(helper);
   await a.client.expectOk("environment.install", { repository: ownKey });
@@ -1500,23 +1498,23 @@ test("environments-33 through real cores: a skill the global environment request
   mkdirSync(join(cloneA, "mine", "linky", "skills", "linky", "node_modules", ".bin"), { recursive: true });
   symlinkSync("../../SKILL.md", join(cloneA, "mine", "linky", "skills", "linky", "node_modules", ".bin", "tool"));
   const requests = readFileSync(join(cloneA, "spex.yaml"));
-  const kept = /is a folder Spex keeps in your Personal records — pick another folder$/;
+  const kept = /is a folder Spex keeps in your global records — pick another folder$/;
   const refusals: [string, RegExp][] = [
-    [".", /^\. is not a folder inside your Personal records — pick a folder inside them$/],
-    ["../elsewhere", /^\.\.\/elsewhere is outside your Personal records — pick a folder inside them$/],
+    [".", /^\. is not a folder inside your global records — pick a folder inside them$/],
+    ["../elsewhere", /^\.\.\/elsewhere is outside your global records — pick a folder inside them$/],
     ...["config", "sessions", "intents", "authoring", "placements", ".spex", "packages", "skills", "local", ".git", ".spex-uploads", "spex.yaml", "spex.lock", "project.json", ".gitignore", ".gitattributes", ".spex-apply.json", ".lockfoo"]
       .map((first): [string, RegExp] => [`${first}/notes`, kept]),
     // Compared without case after compatibility normalization.
     ["Sessions/notes", kept],
     ["Placements/notes", kept],
     ["\u017fkills/notes", kept],
-    ["drafts.tmp", /^drafts\.tmp is ignored by Git in your Personal records, so it would not sync — pick another folder$/],
-    ["linked", /^linked is reached through a link, which your Personal records do not sync — pick the folder itself$/],
-    ["mine/repo", /^mine\/repo: mine\/repo is a Git repository of its own, which your Personal records do not sync — move it out, or pick another folder$/],
-    ["mine/scratchy", /^mine\/scratchy holds mine\/scratchy\/skills\/scratchy\/draft\.tmp, which Git ignores in your Personal records, so it would not sync — remove it, or pick another folder$/],
-    ["mine/forced", /^mine\/forced holds mine\/forced\/skills\/forced\/keep\.tmp, which your Personal records never share — remove it, or pick another folder$/],
-    ["mine/vendored", /^mine\/vendored: mine\/vendored\/vendor is a Git repository of its own, which your Personal records do not sync/],
-    ["mine/linky", /^mine\/linky: mine\/linky\/skills\/linky\/node_modules\/\.bin\/tool is a link, which your Personal records do not sync — replace it with what it links to, or pick another folder$/],
+    ["drafts.tmp", /^drafts\.tmp is ignored by Git in your global records, so it would not sync — pick another folder$/],
+    ["linked", /^linked is reached through a link, which your global records do not sync — pick the folder itself$/],
+    ["mine/repo", /^mine\/repo: mine\/repo is a Git repository of its own, which your global records do not sync — move it out, or pick another folder$/],
+    ["mine/scratchy", /^mine\/scratchy holds mine\/scratchy\/skills\/scratchy\/draft\.tmp, which Git ignores in your global records, so it would not sync — remove it, or pick another folder$/],
+    ["mine/forced", /^mine\/forced holds mine\/forced\/skills\/forced\/keep\.tmp, which your global records never share — remove it, or pick another folder$/],
+    ["mine/vendored", /^mine\/vendored: mine\/vendored\/vendor is a Git repository of its own, which your global records do not sync/],
+    ["mine/linky", /^mine\/linky: mine\/linky\/skills\/linky\/node_modules\/\.bin\/tool is a link, which your global records do not sync — replace it with what it links to, or pick another folder$/],
   ];
   for (const [path, why] of refusals) {
     await a.client.expectError("environment.request", { repository: ownKey, name: `${OWN}/bad`, request: { kind: "path", path } }, "invalid_request", why);
@@ -1549,7 +1547,7 @@ test("environments-33 through real cores: a skill the global environment request
   await skillRelease("mine/later", "later", { "skills/later/draft.tmp": "scratch" });
   await a.client.expectOk("environment.resolve", { repository: ownKey });
   const refused = await settled(a.client, (s) => /draft\.tmp/.test(s.unresolved?.error ?? ""));
-  assert.match(refused.unresolved!.error, /^mine\/later holds mine\/later\/skills\/later\/draft\.tmp, which Git ignores in your Personal records, so it would not sync — remove it, or pick another folder$/, "[environments-32] the resolution refuses the folder [environments-5]");
+  assert.match(refused.unresolved!.error, /^mine\/later holds mine\/later\/skills\/later\/draft\.tmp, which Git ignores in your global records, so it would not sync — remove it, or pick another folder$/, "[environments-32] the resolution refuses the folder [environments-5]");
   assert.ok(readFileSync(join(cloneA, "spex.lock")).equals(lockBytes), "[environments-5] spex.lock keeps its bytes");
   await a.client.expectOk("environment.remove", { repository: ownKey, name: `${OWN}/later` });
   await settled(a.client, (s) => s.error === null && s.unresolved === undefined && !(`${OWN}/later` in s.requests) && holds(s));
@@ -1557,8 +1555,8 @@ test("environments-33 through real cores: a skill the global environment request
 
   // The sync carries the folder with the environment; the second home
   // installs and exports it as its own.
-  assert.equal((await a.client.settle("space.sync", { repository: ownKey })).sync.phase, "done");
-  const received = await b.client.settle("space.sync", { repository: ownKey });
+  assert.equal((await a.client.sync(ownKey)).sync.phase, "done");
+  const received = await b.client.sync(ownKey);
   assert.equal(received.sync.phase, "done", JSON.stringify(received.sync));
   assert.ok(readFileSync(join(cloneB, "spex.lock")).equals(readFileSync(join(cloneA, "spex.lock"))), "the lock arrived");
   assert.ok(readFileSync(join(cloneB, "spex.yaml")).equals(readFileSync(join(cloneA, "spex.yaml"))), "the requests arrived");
@@ -1602,7 +1600,7 @@ test("environments-33: a nonignored unreadable subtree refuses request, resoluti
   await client.expectError("environment.request", { repository: key, name, request }, "invalid_request", /mine\/notes\/node_modules is a Git repository of its own/);
   chmodSync(hidden, 0);
   assert.throws(() => readdirSync(hidden), (error: NodeJS.ErrnoException) => error.code === "EACCES", "the fixture is genuinely unreadable");
-  const unreadable = /^mine\/notes: mine\/notes\/node_modules cannot be read to confirm it syncs with your Personal records — check its permissions, then Retry$/;
+  const unreadable = /^mine\/notes: mine\/notes\/node_modules cannot be read to confirm it syncs with your global records — check its permissions, then Retry$/;
   await client.expectError("environment.request", { repository: key, name, request }, "invalid_request", unreadable);
   assert.deepEqual([requestsFile, lockFile].map((file) => readFileSync(file)), before, "[environments-32] refused requests write neither file");
 
@@ -1650,7 +1648,7 @@ test("environments-33: a nonignored unreadable subtree refuses request, resoluti
 // ---------------------------------------------------------------------------
 
 test("playbook-library-109 through real cores: a playbook in the global records repository takes no engine link while the clone's exclude cannot list them, then takes engine links its clone's Git ignores, and both homes sync", { timeout: 240_000 }, async (t) => {
-  const harness = createSpaceHarness();
+  const harness = createRecordsHarness();
   t.after(() => harness.dispose());
   const ownKey = `${OWN}/${OWN}-spex`;
   const a = await harness.startHome("own-links-a", { project: false });
@@ -1660,11 +1658,10 @@ test("playbook-library-109 through real cores: a playbook in the global records 
   const cloneA = ownClone(a.dataDir);
   const cloneB = ownClone(b.dataDir);
   const bare = harness.bareRepo();
-  await a.client.expectOk("space.remote.set", { repository: ownKey, url: bare });
-  assert.equal((await a.client.settle("space.sync", { repository: ownKey })).sync.phase, "done");
-  await b.client.expectOk("space.remote.set", { repository: ownKey, url: bare });
+  assert.equal((await harness.connect(a, bare)).sync.phase, "done");
+  await harness.connect(b, bare);
   await harness.joinRemote(b, ownKey);
-  assert.equal((await a.client.settle("space.sync", { repository: ownKey })).sync.phase, "done");
+  assert.equal((await a.client.sync(ownKey)).sync.phase, "done");
 
   await makeRelease(join(cloneA, "mine", "walker"), {
     format: 3, org: OWN, name: "walker", version: "0.1.0", main: ["playbooks/walk"],
@@ -1711,21 +1708,21 @@ test("playbook-library-109 through real cores: a playbook in the global records 
   assert.deepEqual(untracked(cloneA), [], "[playbook-library-46] Git reports no engine link");
 
   // The sync carries the folder and no link.
-  const sent = await a.client.settle("space.sync", { repository: ownKey });
+  const sent = await a.client.sync(ownKey);
   assert.equal(sent.sync.phase, "done", JSON.stringify(sent.sync));
   const pushed = harness.git(bare, "ls-tree", "-r", "spex").split("\n");
   assert.ok(pushed.some((line) => line.endsWith("\tmine/walker/playbooks/walk/walk.md")), "the folder is pushed");
-  assert.deepEqual(pushed.filter((line) => line.startsWith("120000 ") || line.startsWith("160000 ")), [], "[playbook-library-46] no link reaches the host");
+  assert.deepEqual(pushed.filter((line) => line.startsWith("120000 ") || line.startsWith("160000 ")), [], "[playbook-library-46] no link reaches the records repository");
 
   // The second home installs the lock its sync brings, links the folder
   // there, and syncs again with nothing of the links.
-  const received = await b.client.settle("space.sync", { repository: ownKey });
+  const received = await b.client.sync(ownKey);
   assert.equal(received.sync.phase, "done", JSON.stringify(received.sync));
   await until(() => engineLinked(cloneB), 60_000, "the engine links in the second clone");
   assert.deepEqual(untracked(cloneB), [], "[playbook-library-46] the second clone's Git reports no engine link");
-  const again = await b.client.settle("space.sync", { repository: ownKey });
+  const again = await b.client.sync(ownKey);
   assert.equal(again.sync.phase, "done", JSON.stringify(again.sync));
-  assert.deepEqual(harness.git(bare, "ls-tree", "-r", "spex").split("\n").filter((line) => line.startsWith("120000 ") || line.startsWith("160000 ")), [], "[playbook-library-46] still no link on the host");
+  assert.deepEqual(harness.git(bare, "ls-tree", "-r", "spex").split("\n").filter((line) => line.startsWith("120000 ") || line.startsWith("160000 ")), [], "[playbook-library-46] still no link there");
 });
 
 // ---------------------------------------------------------------------------
@@ -1757,9 +1754,9 @@ test("environments-25: every environment command replies and refuses as its tabl
   };
 
   // environment.get carries every field the surface lists (environments-14).
-  await client.expectError("environment.get", { repository: "nobody/none-spex" }, "not_found", /^The records of none are not on this computer — Open here first$/);
+  await client.expectError("environment.get", { repository: "nobody/none-spex" }, "not_found", /^The records of none are not on this computer — open it from Records first$/);
   const initial = await client.expectOk("environment.get", { repository: key });
-  assert.deepEqual(Object.keys(initial).sort(), ["busy", "committed", "conflicts", "error", "instance", "language", "packages", "pathRoot", "published", "registry", "repository", "requests", "stale"]);
+  assert.deepEqual(Object.keys(initial).sort(), ["busy", "committed", "conflicts", "error", "language", "packages", "pathRoot", "published", "registry", "repository", "requests", "stale"]);
   assert.equal(initial.committed, false, "a project's environment its code does not hold is this device's (environments-14)");
   assert.equal(initial.pathRoot, project.path, "a project's paths are relative to its working folder (environments-2)");
   // A pairing writes the project's environment requesting nothing
@@ -1768,7 +1765,7 @@ test("environments-25: every environment command replies and refuses as its tabl
 
   // environment.search through the registry of the named spex
   // repository's environment; a key naming no clone is refused.
-  await client.expectError("environment.search", { repository: "nobody/none-spex", query: "lint" }, "not_found", /^The records of none are not on this computer — Open here first$/);
+  await client.expectError("environment.search", { repository: "nobody/none-spex", query: "lint" }, "not_found", /^The records of none are not on this computer — open it from Records first$/);
   const found = await client.expectOk("environment.search", { repository: key, query: "lint" });
   assert.deepEqual(found.packages.find((entry) => entry.name === "acme/lint"), { name: "acme/lint", description: "Lint skills", versions: ["1.2.0"] });
 
@@ -1866,9 +1863,8 @@ test("environments-25: every environment command replies and refuses as its tabl
   const unrefused = await client.environment(key, mark, (state) => state.busy === null && !Object.hasOwn(state.requests, "vault/secrets"));
   assert.equal(unrefused.unresolved, undefined);
 
-  // environment.publish: not signed in at the instance it publishes to
-  // — the home's recorded origin, no instance listed yet, named by its
-  // host name — and not a release (environments-17).
+  // environment.publish: not signed in at the registry it publishes to,
+  // named by its host name, and not a release (environments-17).
   // The folder of a name with no request is spex-packages/<org>/<pkg>/.
   mkdirSync(join(working, "spex-packages", "acme", "none"), { recursive: true });
   await client.expectError("environment.publish", { repository: key, name: "acme/none" }, "invalid_request",
@@ -1890,16 +1886,15 @@ test("environments-25: every environment command replies and refuses as its tabl
   assert.ok(listed.own.some((row) => row.id === "review"));
 
   // The global records repository, which holds its environment,
-  // syncs to a host (environments-26).
+  // syncs to the records repository (environments-26).
   const own = `${OWN}/${OWN}-spex`;
-  const bare = join(dir, "host.git");
+  const bare = join(dir, "records.git");
   execFileSync("git", ["init", "-q", "--bare", "-b", "spex", bare]);
-  await client.expectOk("space.remote.set", { repository: own, url: bare });
   const from = client.mark();
-  await client.expectOk("space.sync", { repository: own });
-  await client.waitFor((m) => m.type === "space.state" && rowsOf(m.state).some((repository) => repository.key === own && repository.sync.phase === "done"), 30_000, from);
+  assert.deepEqual(await client.expectOk("records.connect", { url: bare }), { status: "connected" });
+  await client.waitFor((m) => m.type === "records.state" && repositoryOf(m.state, own).sync.phase === "done", 30_000, from);
 
-  // Another device changes that environment on the host: the lock a
+  // Another device changes that environment there: the lock a
   // sync applies installs and exports, its state broadcast
   // (environments-17, environments-7).
   const peer = join(dir, "peer");
@@ -1917,7 +1912,7 @@ test("environments-25: every environment command replies and refuses as its tabl
   execFileSync("git", ["-C", peer, "-c", "user.name=Peer", "-c", "user.email=peer@example.invalid", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "Add lint"]);
   execFileSync("git", ["-C", peer, "push", "-q", "origin", "spex"]);
   const synced = client.mark();
-  await client.expectOk("space.sync", { repository: own });
+  await client.expectOk("records.sync", { repository: own });
   const applied = await client.environment(own, synced, (state) => state.busy === null && state.packages.some((pkg) => pkg.name === "acme/lint" && pkg.installed), 60_000);
   assert.equal(applied.stale, null);
   assert.equal(applied.committed, null, "the global environment syncs with its clone, never committed with code");
@@ -2237,8 +2232,8 @@ test("environments-61, environments-14: a working folder paired while holding a 
   assert.deepEqual(fileStamps(join(committed.folder, ".spex", "packages")), appPlaced, "and rewrites nothing");
 });
 
-test("environments-60 through a real core: the registry presents its own refreshed grant, a Git source at the host's origin installs with the brokered credential and one elsewhere with this device's Git, and a signed-out home presents none", { timeout: 240_000 }, async (t) => {
-  const harness = createSpaceHarness();
+test("environments-60 through a real core: the registry presents its own refreshed grant, a Git source installs with this device's Git, and a signed-out home presents none", { timeout: 240_000 }, async (t) => {
+  const harness = createRecordsHarness();
   t.after(() => harness.dispose());
   const host = await harness.startHost();
   const registry = await startStandinRegistry({ dir: scratchDir("spex-env-front-registry-") });
@@ -2252,13 +2247,7 @@ test("environments-60 through a real core: the registry presents its own refresh
 
   const home = await harness.startHome("front", { project: false, env: { SPEX_HOST_URL: front.url } });
   t.after(() => home.stop());
-  const own = `${host.script.person.login}/${host.script.person.login}-spex`;
-  const signing = home.client.mark();
-  // The home's instance is the front, which serves the stand-in's sign-in.
-  await harness.signIn(home, host, front.url);
-  // The global records repository is created on the host and pushed
-  // before its environment takes a write (environments-17).
-  await home.client.waitRepository(signing, own, (repository) => repository.sync.phase === "done", 60_000);
+  const own = `${OWN}/${OWN}-spex`;
   await home.client.expectOk("environment.registry.set", { repository: own, origin: front.url });
   const login = await home.client.expectOk("registry.signin.start", { origin: front.url });
   if (login.flow !== "device") throw new Error("Expected registry device sign-in");
@@ -2286,8 +2275,6 @@ test("environments-60 through a real core: the registry presents its own refresh
   // presents the one the host client refreshed first (environments-12,
   // git-host-4), never the file's stale one.
   const registryCredentials = fileCredentialStore(home.dataDir, front.url, "registry");
-  const spaceCredentials = fileCredentialStore(home.dataDir, front.url, "space");
-  const spaceGrant = await spaceCredentials.read();
   const stale = (await registryCredentials.read())!;
   assert.ok(await registryCredentials.replace(stale, { ...stale, accessExpiresAt: Date.now() + 5_000 }));
   const grants = host.script.tokenGrants.length;
@@ -2298,7 +2285,6 @@ test("environments-60 through a real core: the registry presents its own refresh
   assert.equal(state.error, null);
   assert.ok(installed(state, "acme/tools"));
   const fresh = (await registryCredentials.read())!;
-  assert.deepEqual(await spaceCredentials.read(), spaceGrant, "registry refresh preserves the Space grant");
   assert.notEqual(fresh.access, stale.access, "the access secret was refreshed before the registry call");
   assert.ok(host.script.tokenGrants.slice(grants).some((grant) => grant.grantType === "refresh_token" && grant.ok), JSON.stringify(host.script.tokenGrants));
   const registryCalls = front.log.filter((entry) => entry.to === "registry");
@@ -2306,8 +2292,8 @@ test("environments-60 through a real core: the registry presents its own refresh
   assert.ok(registryCalls.every((entry) => entry.bearer === fresh.access), "every registry call carried the refreshed secret");
   assert.ok(registry.script.requests.includes("GET /api/v1/packages/acme/tools"));
 
-  // A Git source anywhere but the host's Git origin: this device's own
-  // Git, the host not asked (environments-13).
+  // A Git source: this device's own Git, no service asked
+  // (environments-13).
   const bare = join(harness.scratch, "local-tools.git");
   harness.git(harness.scratch, "init", "-q", "--bare", "-b", "main", bare);
   const localWork = join(harness.scratch, "local-work");
@@ -2317,44 +2303,19 @@ test("environments-60 through a real core: the registry presents its own refresh
   harness.git(localWork, "add", "-A");
   harness.git(localWork, "commit", "-q", "-m", "Release");
   harness.git(localWork, "push", "-q", bare, "main");
-  let seen = host.script.requests.length;
+  const seen = host.script.requests.length;
   from = home.client.mark();
   await home.client.expectOk("environment.request", { repository: own, name: "acme/local", request: { kind: "git", git: bare, rev: "main" } });
   state = await ran(from);
   assert.equal(state.error, null);
   assert.ok(installed(state, "acme/local"));
-  assert.ok(!host.script.requests.slice(seen).some((request) => request.path === "/api/v1/host/credential"), "no credential for another origin");
-
-  // A Git source at the host's Git origin: the host is asked for the
-  // credential, and the transport carries it (environments-13, git-host-9).
-  const toolbox = host.script.addRepository({ group: "acme", name: "toolbox" });
-  const work = join(harness.scratch, "toolbox-work");
-  harness.git(harness.scratch, "clone", "-q", toolbox.bare, work);
-  const boxed = skillRelease("acme", "toolbox");
-  await makeRelease(join(work, "pkg"), boxed.manifest, boxed.files);
-  harness.git(work, "add", "-A");
-  harness.git(work, "commit", "-q", "-m", "Release");
-  harness.git(work, "push", "-q", "origin", "HEAD:main");
-  const commit = harness.git(work, "rev-parse", "HEAD");
-  const repo = `${host.gitOrigin}/${STANDIN_STORAGE}/acme/toolbox.git`;
-  seen = host.script.requests.length;
-  from = home.client.mark();
-  await home.client.expectOk("environment.request", { repository: own, name: "acme/toolbox", request: { kind: "git", git: repo, rev: "main", path: "pkg" } });
-  state = await ran(from);
-  assert.equal(state.error, null);
-  assert.ok(installed(state, "acme/toolbox"));
-  const lock = parseYaml(readFileSync(join(clonePath(home.dataDir, own), "spex.lock"), "utf8")) as { packages: Record<string, { source: unknown }> };
-  assert.deepEqual(lock.packages["acme/toolbox"]!.source, { git: repo, commit, path: "pkg" });
-  const asked = host.script.requests.slice(seen);
-  assert.ok(asked.some((request) => request.method === "POST" && request.path === "/api/v1/host/credential"), "the host was asked for the credential");
-  assert.ok(asked.some((request) => request.path.startsWith(`/git/${STANDIN_STORAGE}/acme/toolbox.git/`) && request.authorization), "the transport carried it");
+  assert.equal(host.script.requests.length, seen, "no credential is asked for");
 
   // Signed out, the registry is called with no bearer at all.
   from = home.client.mark();
-  await home.client.expectOk("environment.remove", { repository: own, name: "acme/toolbox" });
+  await home.client.expectOk("environment.remove", { repository: own, name: "acme/local" });
   assert.equal((await ran(from)).error, null);
   await home.client.expectOk("registry.signout", { origin: front.url });
-  assert.ok(instanceOf(await home.client.expectOk("space.get", {}), front.url)?.signedIn, "registry sign-out leaves Space signed in");
   front.log.length = 0;
   from = home.client.mark();
   await home.client.expectOk("environment.resolve", { repository: own });
@@ -2417,7 +2378,7 @@ async function settledProject(client: Client, key: string): Promise<void> {
 }
 
 /** The core's environment manager, for the assertions no command reaches. */
-const managerOf = (core: Core): EnvironmentManager => (core.service as unknown as { environments: EnvironmentManager }).environments;
+const managerOf = (core: Pick<Core, "service">): EnvironmentManager => (core.service as unknown as { environments: EnvironmentManager }).environments;
 
 const refusedWith = (code: string) => (error: unknown): boolean => error instanceof CoreError && error.code === code;
 
@@ -2902,144 +2863,6 @@ test("environments-61 through a real core: an install whose lock or requests cha
   }
 });
 
-test("environments-14: an operation held while its clone moves announces its end at the new address, and writes nothing at the old", { timeout: 120_000 }, async (t) => {
-  const registry = await startStandinRegistry({ dir: scratchDir("spex-env-move-registry-") });
-  t.after(() => registry.close());
-  const release = skillRelease("acme", "slow");
-  await publishRelease(registry.publisher("acme"), await makeRelease(join(scratchDir("spex-env-move-release-"), "slow"), release.manifest, release.files));
-  const held = heldFetch();
-  const dir = scratchDir("spex-env-move-");
-  const core = await startCore(dir, { hostUrl: registry.url, extra: { registryFetch: held.fetch } });
-  t.after(() => core.stop());
-  const { client } = core;
-  try {
-    const project = await client.expectOk("project.register", { path: gitFolder(join(dir, "project")) });
-    const from = project.id;
-    const to = `${OWN}/moved-spex`;
-    const source = clonePath(core.dataDir, from);
-    const target = clonePath(core.dataDir, to);
-    await settledProject(client, from);
-    held.arm((path) => path === "/api/v1/packages/acme/slow");
-    await client.expectOk("environment.request", { repository: from, name: "acme/slow", request: { kind: "registry", version: "^1.0.0" } });
-    await until(held.reached, 30_000, "the held resolution");
-    // The environment stands in the working folder, which the clone's
-    // move leaves where it is (environments-26).
-    const root = project.path;
-
-    // The clone moves as a sync following a host rename moves it: the
-    // folder renamed, the store and the environment told (space-60's
-    // own calls, invoked here beside the held work).
-    mkdirSync(dirname(target), { recursive: true });
-    renameSync(source, target);
-    (core.service as unknown as { store: Store }).store.moveRepositories([{ from, to }]);
-    await managerOf(core).moved(from, to);
-    const moved = await client.expectOk("environment.get", { repository: to });
-    assert.equal(moved.busy, "resolving", "the held operation still runs, read at the new address");
-
-    const mark = client.mark();
-    held.release();
-    const ended = await client.environment(to, mark, (state) => state.busy === null, 30_000);
-    assert.equal(ended.unresolved, undefined, "the held resolution records no failure");
-    assert.equal(existsSync(source), false, "nothing was made at the old address");
-    assert.ok(parseLock(readFileSync(join(root, "spex.lock"), "utf8")).packages["acme/slow"], "the held resolution wrote its lock where the environment stands");
-    assert.ok(!existsSync(join(target, "spex.lock")), "and none in the clone");
-  } finally {
-    held.release();
-  }
-});
-
-test("environments-25, environments-60, environments-14: a clone moves without waiting for its environment — one with no lock starts one operation at the new address, its failure reported there and its packages installed once the registry answers, and an installed one lacking a skill has it placed again with nothing fetched", { timeout: 120_000 }, async (t) => {
-  const registry = await startStandinRegistry({ dir: scratchDir("spex-env-moving-registry-") });
-  t.after(() => registry.close());
-  const release = skillRelease("acme", "slow");
-  await publishRelease(registry.publisher("acme"), await makeRelease(join(scratchDir("spex-env-moving-release-"), "slow"), release.manifest, release.files));
-  // The registry answers, holds its answers or cannot be reached.
-  let answers: Promise<unknown> = Promise.resolve();
-  let down = false;
-  let asked = 0;
-  const dir = scratchDir("spex-env-moving-");
-  const core = await startCore(dir, {
-    hostUrl: registry.url,
-    extra: {
-      registryRepeatMs: 200,
-      registryFetch: async (input, init) => {
-        asked += 1;
-        await answers;
-        if (down) throw new TypeError("unreachable");
-        return fetch(input, init);
-      },
-    },
-  });
-  let answer = (): void => {};
-  t.after(async () => { answer(); await core.stop(); });
-  const { client } = core;
-  const manager = managerOf(core);
-  // Each operation the environments start, by its clone.
-  const started: string[] = [];
-  const settle = manager.settle.bind(manager);
-  manager.settle = (key, ...rest) => { started.push(key); return settle(key, ...rest); };
-  /** Move a clone as a sign-in or a sync does, then what follows it. */
-  const move = async (from: string, to: string, own?: string): Promise<void> => {
-    mkdirSync(dirname(clonePath(core.dataDir, to)), { recursive: true });
-    renameSync(clonePath(core.dataDir, from), clonePath(core.dataDir, to));
-    const service = core.service as unknown as { store: Store; space: { afterMove(moves: { from: string; to: string }[]): Promise<void> } };
-    service.store.moveRepositories([{ from, to }], own);
-    started.length = 0;
-    await service.space.afterMove([{ from, to }]);
-  };
-
-  // An installed project whose folder lost a skill.
-  const project = await client.expectOk("project.register", { path: gitFolder(join(dir, "project")) });
-  await settledProject(client, project.id);
-  await client.expectOk("environment.request", { repository: project.id, name: "acme/slow", request: { kind: "registry", version: "^1.0.0" }, wait: true });
-  const skill = join(project.path, ".claude", "skills", "slow-skill");
-  assert.ok(existsSync(join(skill, "SKILL.md")));
-  rmSync(skill, { recursive: true });
-  const fetched = asked;
-  const projectTo = `${OWN}/moved-spex`;
-  await move(project.id, projectTo);
-  await environmentsSettled(core.service);
-  assert.deepEqual(started, [projectTo]);
-  assert.ok(existsSync(join(skill, "SKILL.md")), "the skill is placed again");
-  assert.equal(asked, fetched, "from the files already here");
-
-  // The same project with no lock: its files stay in its working folder,
-  // so whichever operation the registry answers first ends the work there.
-  for (const path of [join(project.path, "spex.lock"), join(project.path, ".spex"), skill]) rmSync(path, { recursive: true });
-  answers = new Promise<void>((resolve) => { answer = resolve; });
-  await client.expectOk("environment.get", { repository: projectTo });
-  await until(() => asked > fetched, 30_000, "the project's held resolution");
-  const projectOn = `${OWN}/moved-on-spex`;
-  await move(projectTo, projectOn);
-  assert.deepEqual(started, [projectOn]);
-  answer();
-  await environmentsSettled(core.service);
-  assert.ok(existsSync(join(skill, "SKILL.md")), "the skill is placed in the working folder paired at the new address");
-  const resolved = asked;
-
-  // The global records, requesting a package no lock answers yet.
-  const from = `${OWN}/${OWN}-spex`;
-  const to = "moved/moved-spex";
-  rmSync(join(clonePath(core.dataDir, from), "spex.lock"), { force: true });
-  answers = new Promise<void>((resolve) => { answer = resolve; });
-  await client.expectOk("environment.request", { repository: from, name: "acme/slow", request: { kind: "registry", version: "^1.0.0" } });
-  await until(() => asked > resolved, 30_000, "the held resolution");
-  const moving = client.mark();
-  await move(from, to, "moved");
-  assert.deepEqual(started, [to], "one operation, at the new address");
-  assert.equal((await client.expectOk("environment.get", { repository: to })).busy, "resolving", "the registry still holds its answers");
-  assert.ok(!existsSync(join(clonePath(core.dataDir, to), "spex.lock")));
-
-  down = true;
-  answer();
-  const failed = await client.environment(to, moving, (state) => state.busy === null && state.unresolved !== undefined, 30_000);
-  assert.match(failed.unresolved?.error ?? "", /could not be reached — Spex keeps trying$/);
-  down = false;
-  const installed = await client.environment(to, moving, (state) => state.busy === null && state.packages.some((pkg) => pkg.name === "acme/slow" && pkg.installed), 30_000);
-  assert.deepEqual([installed.unresolved, installed.error], [undefined, null]);
-  assert.ok(!existsSync(clonePath(core.dataDir, from)), "nothing was made at the old address");
-});
-
 test("shared-config-roundtrip-3: a config edit whose file another writer changes while it composes is refused as a conflict, the other writer's bytes standing", { timeout: 60_000 }, async (t) => {
   let gate: Promise<void> | undefined;
   let open: (() => void) | undefined;
@@ -3169,80 +2992,64 @@ test("playbook-library-110: an authoring session of the global environment keeps
 });
 
 
-test("environments-29: instance package sources keep transport locators out of state and broadcasts", { timeout: 180_000 }, async (t) => {
-  const harness = createSpaceHarness();
-  const homes: { stop(): Promise<void> }[] = [];
-  t.after(async () => {
-    // Stop every core before the harness removes its shared scratch:
-    // restarted cores may still be publishing their startup host read.
-    for (const home of [...homes].reverse()) await home.stop();
-    await harness.dispose();
-  });
-  const host = await harness.startHost();
-  const source = host.script.addRepository({ group: "acme", name: "toolbox" });
+test("environments-29: Git package sources keep the credentials a URL carries out of state and broadcasts", { timeout: 180_000 }, async (t) => {
+  const harness = createRecordsHarness();
+  t.after(() => harness.dispose());
+  const root = join(harness.scratch, "served");
+  mkdirSync(root);
+  harness.git(root, "init", "-q", "--bare", "-b", "main", "toolbox.git");
   const work = join(harness.scratch, "source");
-  harness.git(harness.scratch, "clone", "-q", source.bare, work);
+  harness.git(harness.scratch, "clone", "-q", join(root, "toolbox.git"), work);
+  harness.git(work, "checkout", "-q", "-B", "main");
   const release = skillRelease("acme", "toolbox");
   await makeRelease(join(work, "pkg"), release.manifest, release.files);
   harness.git(work, "add", "-A");
   harness.git(work, "commit", "-q", "-m", "Release");
   harness.git(work, "push", "-q", "origin", "HEAD:main");
-  const remote = `${host.gitOrigin}/${STANDIN_STORAGE}/acme/toolbox.git`;
-  const home = await harness.startHome("source-display", { project: false, host });
-  homes.push(home);
-  const own = `${host.script.person.login}/${host.script.person.login}-spex`;
-  const signed = home.client.mark();
-  await harness.signIn(home, host);
-  await home.client.waitRepository(signed, own, (row) => row.sync.phase === "done", 60_000);
-  // The global environment names its Space, as the environment
-  // migration names it at the next start (storage-24), so the restart
-  // below finds nothing to move.
-  const ownYaml = join(clonePath(home.dataDir, own), "spex.yaml");
-  if (!/^space: /m.test(readFileSync(ownYaml, "utf8"))) writeFileSync(ownYaml, readFileSync(ownYaml, "utf8").replace(/^packages:/m, `space: ${host.url}\npackages:`));
+  // The host answers only the user and password the URL carries.
+  const host = await startGitHttpHost({ root, username: "secret-user", password: "password" });
+  t.after(() => host.close());
+  const shown = `${host.url}/toolbox.git`;
+  const remote = shown.replace("http://", "http://secret-user:password@");
+  const home = await harness.startHome("source-display", { project: false });
+  t.after(() => home.stop());
+  const own = `${OWN}/${OWN}-spex`;
+  const clone = clonePath(home.dataDir, own);
+  const settled = async (what: string, done: (state: EnvironmentState) => boolean): Promise<EnvironmentState> => {
+    const deadline = Date.now() + 30_000;
+    for (;;) {
+      const state = await home.client.expectOk("environment.get", { repository: own });
+      if (state.busy === null && done(state)) return state;
+      assert.ok(Date.now() < deadline, `${what} settles: ${JSON.stringify(state)}`);
+      await sleep(15);
+    }
+  };
   const mark = home.client.mark();
   await home.client.expectOk("environment.request", { repository: own, name: "acme/toolbox", request: { kind: "git", git: remote, rev: "main", path: "pkg" } });
-  let state: EnvironmentState;
-  const installDeadline = Date.now() + 30_000;
-  for (;;) {
-    assert.ok(Date.now() < installDeadline, "the synthetic install settles");
-    state = await home.client.expectOk("environment.get", { repository: own });
-    if (state.busy === null && state.packages.some((pkg) => pkg.name === "acme/toolbox" && pkg.installed)) break;
-    if (state.busy === null && (state.error ?? state.unresolved?.error)) assert.fail(state.error ?? state.unresolved?.error);
-    await sleep(15);
-  }
-  const instance = instanceOf(await home.client.expectOk("space.get", {}), host.url)?.displayName;
-  assert.ok(instance);
-  const commitPrefix = harness.git(work, "rev-parse", "HEAD").slice(0, 12);
+  let state = await settled("the install", (value) => value.packages.some((pkg) => pkg.name === "acme/toolbox" && pkg.installed) || value.error !== null || value.unresolved !== undefined);
+  assert.deepEqual([state.error, state.unresolved], [null, undefined]);
+  const commit = harness.git(work, "rev-parse", "HEAD");
+  const commitPrefix = commit.slice(0, 12);
   const safe = (value: unknown): void => {
     const text = JSON.stringify(value);
-    assert.ok(!text.includes(host.gitOrigin), text);
-    assert.ok(!text.includes(STANDIN_STORAGE), text);
-    assert.ok(!text.includes("secret-user"), text);
-    assert.ok(!text.includes("password"), text);
-    assert.ok(!text.includes("secr@et"), text);
-    assert.ok(!text.includes("secr ret"), text);
-    assert.ok(!text.includes("ss@127."), text);
-    assert.ok(!text.includes("pa%22ss"), text);
-    assert.ok(!text.includes("backing-only-path"), text);
+    for (const secret of ["secret-user", "password", "secr@et", "secr ret", "ss@127.", "pa%22ss"]) assert.ok(!text.includes(secret), text);
   };
   const summary = state.requests["acme/toolbox"] as unknown as Record<string, unknown>;
   assert.equal(summary.git, undefined, "a displayed request is not a reusable command input");
-  assert.equal(summary.repository, instance);
-  assert.equal(state.packages.find((pkg) => pkg.name === "acme/toolbox")?.source.detail, `${instance} ${commitPrefix} pkg`);
+  assert.equal(summary.repository, shown);
+  assert.equal(state.packages.find((pkg) => pkg.name === "acme/toolbox")?.source.detail, `${shown} ${commitPrefix} pkg`);
   safe(state);
   for (const message of home.client.messages.slice(mark)) if (message.type === "environment.state") safe(message.state);
-  const clone = clonePath(home.dataDir, own);
   const requests = readFileSync(join(clone, "spex.yaml"));
   const locked = readFileSync(join(clone, "spex.lock"));
-  const config = readFileSync(join(clone, "config/playbook.config.yaml"));
   assert.equal((parseYaml(requests.toString()) as { packages: Record<string, { git?: string }> }).packages["acme/toolbox"]?.git, remote);
   const lock = parseYaml(locked.toString()) as Lock;
-  assert.deepEqual(lock.packages["acme/toolbox"]?.source, { git: remote, commit: harness.git(work, "rev-parse", "HEAD"), path: "pkg" });
+  assert.deepEqual(lock.packages["acme/toolbox"]?.source, { git: remote, commit, path: "pkg" });
   assert.deepEqual(readFileSync(join(clone, ".spex/packages/acme/toolbox/skills/toolbox-skill/SKILL.md")), Buffer.from(release.files["skills/toolbox-skill/SKILL.md"]!));
   // HTTP users are input bytes, never part of a summary; normalization
-  // affects presentation alone, including an instance URL with a user.
+  // affects presentation alone.
   for (const [uri, label] of [
-    [remote.replace("http://", "HTTP://secret-user:password@"), instance],
+    [remote.replace("http://", "HTTP://"), shown],
     ["https://secret-user:password@example.test/acme/toolbox.git", "https://example.test/acme/toolbox.git"],
     ["https://secret-user:secr@et@example.test/acme/toolbox.git", "https://example.test/acme/toolbox.git"],
     ["https://secret-user:secr ret@bad host/acme/toolbox.git", "the remote"],
@@ -3250,7 +3057,7 @@ test("environments-29: instance package sources keep transport locators out of s
   ] as const) {
     const text = stringifyYaml({ ...parseYaml(requests.toString()), packages: { "acme/toolbox": { git: uri, rev: "main" } } });
     const copied = structuredClone(lock);
-    copied.packages["acme/toolbox"]!.source = { git: uri, commit: harness.git(work, "rev-parse", "HEAD") };
+    copied.packages["acme/toolbox"]!.source = { git: uri, commit };
     writeFileSync(join(clone, "spex.yaml"), text);
     writeFileSync(join(clone, "spex.lock"), stringifyYaml(copied));
     const beforeLock = readFileSync(join(clone, "spex.lock"));
@@ -3263,25 +3070,17 @@ test("environments-29: instance package sources keep transport locators out of s
   }
   writeFileSync(join(clone, "spex.yaml"), requests);
   writeFileSync(join(clone, "spex.lock"), locked);
-  const manager = (home.service as unknown as { environments: EnvironmentManager }).environments;
+  const manager = managerOf(home);
   const failure = async (name: string, request: { git: string; rev: string; path?: string }, extra: Record<string, unknown> = {}): Promise<void> => {
     const text = stringifyYaml({ ...parseYaml(requests.toString()), packages: { [name]: request, ...extra } });
     writeFileSync(join(clone, "spex.yaml"), text);
     const from = home.client.mark();
     await home.client.expectOk("environment.resolve", { repository: own });
-    const deadline = Date.now() + 30_000;
-    for (;;) {
-      assert.ok(Date.now() < deadline, "the synthetic failed resolve settles");
-      state = await home.client.expectOk("environment.get", { repository: own });
-      if (state.busy === null && (state.unresolved || state.conflicts)) break;
-      await sleep(15);
-    }
+    state = await settled("the failed resolve", (value) => value.unresolved !== undefined || value.conflicts !== undefined && value.conflicts !== null);
     safe(state);
-    assert.ok(state.unresolved || state.conflicts);
     await assert.rejects(manager.installNow(own, true, { lockWritten: false, installed: false }), (error: unknown) => {
       assert.ok(error instanceof CoreError);
       safe((error as Error).message);
-      assert.ok(!(error as Error).message.includes("backing-only-path"));
       return true;
     });
     for (const message of home.client.messages.slice(from)) if (message.type === "environment.state") safe(message.state);
@@ -3297,57 +3096,19 @@ test("environments-29: instance package sources keep transport locators out of s
   harness.git(work, "commit", "-q", "-m", "Add a dependent release");
   harness.git(work, "push", "-q", "origin", "HEAD:main");
   await failure("acme/toolbox", { git: remote, rev: "main", path: "pkg" }, { "acme/needs": { git: remote, rev: "main", path: "needs" } });
-  assert.ok(state!.conflicts?.some((entry) => entry.name === "acme/toolbox" && entry.requirements.some((item) => item.requirement.includes(instance))));
-  host.script.refuseTransport(`Denied ${remote}: backing-only-path`);
-  await failure("acme/toolbox", { git: remote, rev: "main", path: "pkg" });
-  const failed = state!.unresolved?.error;
+  assert.ok(state.conflicts?.some((entry) => entry.name === "acme/toolbox" && entry.requirements.some((item) => item.requirement.includes(shown))), JSON.stringify(state.conflicts));
+  // A credential the host refuses, and a failure Git's own words carry.
+  await failure("acme/toolbox", { git: remote.replace(":password@", ":pass%77ord@").replace("secret-user", "secret-user2"), rev: "main", path: "pkg" });
+  const failed = state.unresolved?.error;
   assert.ok(failed);
   writeFileSync(join(clone, "spex.yaml"), stringifyYaml({ format: 2, packages: { "acme/toolbox": { git: "https://example.test/new.git", rev: "main" } } }));
   assert.equal((await home.client.expectOk("environment.get", { repository: own })).unresolved?.error, failed, "a saved failure retains its original operation source after request edits");
-  // Signed out, no origin has been read: even a real denied Git
-  // transport cannot expose the backing locator in its unknown state.
-  const unknown = await harness.startHome("source-unknown", { project: false, env: { SPEX_HOST_URL: UNREACHABLE } });
-  homes.push(unknown);
-  const unknownKey = `${OWN}/${OWN}-spex`;
-  await unknown.client.expectOk("environment.request", { repository: unknownKey, name: "acme/toolbox", request: { kind: "git", git: remote, rev: "main", path: "pkg" } });
-  let unknownState: EnvironmentState;
-  const unknownDeadline = Date.now() + 30_000;
-  for (;;) {
-    assert.ok(Date.now() < unknownDeadline, "the synthetic unknown transport settles");
-    unknownState = await unknown.client.expectOk("environment.get", { repository: unknownKey });
-    if (unknownState.busy === null && unknownState.unresolved) break;
-    await sleep(15);
-  }
-  safe(unknownState);
-  assert.doesNotMatch(unknownState.unresolved!.error, /Share|Sign in|No longer shared/);
-  await unknown.stop();
-  host.script.refuseTransport(null);
   const external = createServer((_request, response) => { response.writeHead(418); response.end("Synthetic refusal"); });
   await new Promise<void>((done) => external.listen(0, "127.0.0.1", done));
   t.after(() => new Promise<void>((done) => external.close(() => done())));
   const externalPort = (external.address() as AddressInfo).port;
   await failure("acme/toolbox", { git: `http://secret-user:pa"ss@127.0.0.1:${externalPort}/tools.git`, rev: "main" });
-  assert.match(state!.unresolved!.error, /418/, "the real external Git refusal reached the unclassified stderr path");
-  writeFileSync(join(clone, "spex.yaml"), requests);
-  writeFileSync(join(clone, "spex.lock"), locked);
-  // The saved address gives local reads the Space label before the first read.
-  await home.stop();
-  const restarted = await harness.startHome("source-restart", { dataDir: home.dataDir, project: false, host });
-  homes.push(restarted);
-  const seen = host.script.requests.length;
-  state = await restarted.client.expectOk("environment.get", { repository: own });
-  safe(state);
-  assert.equal((state.requests["acme/toolbox"] as unknown as { repository: string }).repository, instance);
-  assert.equal(state.packages.find((pkg) => pkg.name === "acme/toolbox")?.source.detail, `${instance} ${commitPrefix} pkg`);
-  assert.equal(host.script.requests.length, seen, "environment.get does not read the host");
-  const reading = restarted.client.mark();
-  await restarted.client.expectOk("space.get", {});
-  await restarted.client.waitSpace(reading, (view) => typeof instanceOf(view, host.url)?.readAt === "number");
-  state = await restarted.client.expectOk("environment.get", { repository: own });
-  assert.equal((state.requests["acme/toolbox"] as unknown as { repository: string }).repository, instance);
-  assert.deepEqual(readFileSync(join(clone, "spex.yaml")), requests);
-  assert.deepEqual(readFileSync(join(clone, "spex.lock")), locked);
-  assert.deepEqual(readFileSync(join(clone, "config/playbook.config.yaml")), config);
+  assert.match(state.unresolved!.error, /418/, "the real external Git refusal reached the unclassified stderr path");
 });
 
 

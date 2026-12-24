@@ -1440,9 +1440,8 @@ export class AuthorManager {
       const nativeAttachments = attachments?.length ? await Promise.all(attachments.map((asset) => assets.resolveAttachment(asset, {signal: controller.signal}))) : undefined;
       // Each record's assets are prepared privately and published where
       // the session's file stands at the publication's instant, only
-      // while it is still this session's (media-4): a moved clone is
-      // followed, a session gone or replaced refuses and nothing is
-      // recreated. The run itself goes on, its own affair (DR-111).
+      // while it is still this session's (media-4): a session gone or
+      // replaced refuses and nothing is recreated. The run itself goes on, its own affair (DR-111).
       const place = (): AssetPlace => {
         const current = this.drafts.instanceOf(id);
         if (current !== instance) throw new DraftChangedError(current === undefined);

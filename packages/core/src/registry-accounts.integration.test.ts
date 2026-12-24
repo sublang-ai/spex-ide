@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// Independent registry accounts at several Spaces (DR-216), through real
-// cores. Explicit registry choices route package operations, exact installs
-// retain locked origins, and neither registry refusals nor Space placement
-// changes another service's grant or package source. Git sources continue
-// using their independently selected Space broker.
+// Independent accounts at two registries (DR-216), through real cores.
+// Explicit registry choices route package operations, exact installs
+// retain locked origins, and a refusal at one registry changes no other
+// registry's grant or package source.
 
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse as parseYaml, parseDocument } from "yaml";
 
@@ -28,17 +27,17 @@ import {
   type RegistrySourceLock,
   type Resolution,
 } from "@sublang/spex/environment";
-import type { EnvironmentState, SpaceState, RepositoryState } from "./protocol.js";
+import type { EnvironmentState } from "./protocol.js";
 import { credentialsPath, fileCredentialStore, GitHostClient, type StoredCredential } from "@sublang/spex/git-host";
-import { publicRegistryAt, publishDefaultPlaybooks, startDefaultPlaybookRegistry } from "./testing/default-playbooks.js";
+import { publicRegistryAt, publishDefaultPlaybooks } from "./testing/default-playbooks.js";
 import { environmentsSettled } from "./testing/environments-settled.js";
 import { holdingFetch } from "./testing/holding-fetch.js";
-import { clonePath, createSpaceHarness, environmentRoot, hostFolder, hostKey, instanceOf, ownClone, rowsOf, remoteNamesOf } from "./testing/space-harness.js";
+import { createRecordsHarness, environmentRoot, OWN_KEY, ownClone } from "./testing/records-harness.js";
 import type { StandinHost } from "./testing/standin-host.js";
 import { makeRelease, startStandinRegistry, type StandinRegistry, type StandinRegistryRequest } from "@sublang/spex/testing";
 
-const fixture = createSpaceHarness();
-const { scratch, git, gitFolder, sleep, startHost, signIn, signOut, forget } = fixture;
+const fixture = createRecordsHarness();
+const { scratch, gitFolder, sleep, startHost } = fixture;
 test.after(() => fixture.dispose());
 
 type Home = Awaited<ReturnType<typeof fixture.startHome>>;
@@ -63,11 +62,10 @@ async function startHome(name: string, options: Parameters<typeof fixture.startH
 }
 
 /** Add a project requesting that package with no registry setting, its
- * lock recording the default Space's registry. */
-async function addFolder(home: Home, path: string) {
+ * lock recording `origin`. */
+async function addFolder(home: Home, path: string, origin: string) {
   const added = await fixture.addFolder(home, path);
   const root = environmentRoot(home.dataDir, added.key);
-  const origin = (await home.client.expectOk("space.get", {})).defaultInstance!;
   const lock = await lockAt(new RegistryClient({ url: origin }), STARTER_REQUESTS);
   writeFileSync(join(root, "spex.yaml"), STARTER_REQUESTS);
   writeFileSync(join(root, "spex.lock"), serializeLock(lock));
@@ -91,10 +89,8 @@ async function selectRegistry(home: Home, key: string, origin: string): Promise<
   assert.equal(state.error, null);
 }
 
-/** The stand-ins' default person, and the global records repository once
- * signed in as them. */
+/** The stand-ins' default person. */
 const LOGIN = "ada";
-const HOST_OWN = `${LOGIN}/${LOGIN}-spex`;
 const GRACE = { id: "1003", login: "grace", displayName: "Grace Hopper" };
 
 /** A release folder holding one skill named after its spec package,
@@ -133,13 +129,6 @@ async function environmentOf(home: Home, key: string, check: (state: Environment
 const installedFrom = (state: EnvironmentState, name: string, registry: string): boolean =>
   state.packages.some((pkg) => pkg.name === name && pkg.installed && pkg.source.detail === registry);
 
-/** A repository row expected in the Space state (space-30). */
-function rowOf(state: SpaceState, key: string): RepositoryState {
-  const row = rowsOf(state).find((candidate) => candidate.key === key);
-  assert.ok(row, `${key} is listed in Space state`);
-  return row;
-}
-
 /** An environment's `spex.lock` as written at its root
  * (environments-26). */
 function lockOf(home: Home, key: string): Lock {
@@ -155,7 +144,7 @@ function registryOf(lock: Lock, name: string): string {
 
 /** What a registry received for one spec package after a mark: each
  * request's path with the instance that relayed it, the account that
- * instance accepted the bearer as, and whether one was presented
+ * host accepted the bearer as, and whether one was presented
  * (environments-18). */
 function receivedFor(registry: StandinRegistry, from: number, name: string): [string, string | null, string | null, boolean][] {
   return registry.script.received.slice(from)
@@ -188,140 +177,41 @@ function lockByHand(home: Home, key: string, name: string, version: string, reso
   writeFileSync(join(clone, "spex.lock"), serializeLock({ ...lock, requests: requestsDigest(text), packages: { ...lock.packages, [name]: resolution } }));
 }
 
-/** The `space` a clone's `spex.yaml` names (environments-2). */
-function spaceOf(home: Home, key: string): string | undefined {
-  return parseRequests(readFileSync(join(environmentRoot(home.dataDir, key), "spex.yaml"), "utf8")).space;
-}
-
 /** An environment's `spex.yaml` as it reads (environments-2). */
 function requestsOf(home: Home, key: string): ReturnType<typeof parseRequests> {
   return parseRequests(readFileSync(join(environmentRoot(home.dataDir, key), "spex.yaml"), "utf8"));
 }
 
-/** A pairing's environment as it writes one (storage-6, DR-176): the
- * public registry named, nothing requested, its lock resolved. */
-function pairedAlone(home: Home, key: string): boolean {
-  const requests = requestsOf(home, key);
-  return requests.registry === PUBLIC_REGISTRY_ORIGIN && Object.keys(requests.packages).length === 0
-    && existsSync(join(environmentRoot(home.dataDir, key), "spex.lock"));
-}
-
-/** Pick a project into your namespace at a Space (space-97), its
- * clone moved under that instance's folder (storage-35): its key. */
-async function pickAt(home: Home, local: string, host: StandinHost, name: string): Promise<string> {
-  const key = hostKey(host, `${LOGIN}/${name}-spex`);
-  const mark = home.client.mark();
-  await home.client.expectOk("space.pick", { repository: local, choice: { kind: "create", instance: host.url, name } });
-  const row = await home.client.waitRepository(mark, key, (repository) => repository.sync.phase !== "idle" && repository.sync.phase !== "running", 30_000);
-  assert.deepEqual([row.sync.phase, row.instance], ["done", host.url], JSON.stringify(row.sync));
-  return key;
-}
-
-/** Join a repository in the Space account’s namespace (space-63), pairing
- * `folder` where given: its key, once its row reads reachable. */
-async function joinAt(home: Home, host: StandinHost, path: string, folder?: string): Promise<string> {
-  const repository = host.script.addRepository({ group: LOGIN, name: path.split("/").pop()! });
-  const key = hostKey(host, path);
-  let mark = home.client.mark();
-  await home.client.expectOk("space.refresh", {});
-  await home.client.waitSpace(mark, (state) => rowsOf(state).some((row) => row.key === key), 30_000);
-  mark = home.client.mark();
-  await home.client.expectOk("space.join", { instance: host.url, hostId: repository.id, ...(folder ? { folder } : {}) });
-  await home.client.waitRepository(mark, key, (row) => row.state === "reachable" && row.sync.phase === "idle" && (folder === undefined || row.folder !== null), 30_000);
-  return key;
-}
-
-test("environments-25, environments-60, environments-11: a project placed at a Space while the registry holds its answers names that Space, and its packages install once the registry answers", async (t) => {
-  const playbooks = await startDefaultPlaybookRegistry();
-  t.after(() => playbooks.close());
-  const host = await startHost();
-  let answers: Promise<void> | undefined;
-  let answer = (): void => {};
-  let asked = 0;
-  const home = await startHome("placed-while-held", { host, project: false, extra: { registryFetch: async (input, init) => { asked += 1; await answers; return playbooks.registryFetch(input, init); } } });
-  t.after(async () => { answer(); await home.stop(); });
-  const signing = home.client.mark();
-  await signIn(home, host);
-  await home.client.waitRepository(signing, HOST_OWN, (repository) => repository.sync.phase === "done", 30_000);
-  await environmentsSettled(home.service);
-
-  const folder = gitFolder("held");
-  writeFileSync(join(folder, "spex.yaml"), STARTER_REQUESTS);
-  answers = new Promise((resolve) => { answer = resolve; });
-  const before = asked;
-  const { key: added } = await fixture.addFolder(home, folder);
-  while (asked === before) await sleep(25);
-  const key = await pickAt(home, added, host, "held");
-  assert.equal(spaceOf(home, key), host.url);
-  assert.ok(!existsSync(join(folder, "spex.lock")), "placed with no answer of the registry's");
-  answer();
-  await environmentsSettled(home.service);
-  assert.ok(existsSync(join(folder, "spex.lock")));
-  const state = await home.client.expectOk("environment.get", { repository: key });
-  assert.deepEqual([state.stale, state.unresolved, state.error, state.packages.map((pkg) => [pkg.name, pkg.installed])], [null, undefined, null, [[STARTER, true]]]);
-
-  // A pick joining the repository the clone's own `origin` already names,
-  // whose remote's name tells no Space.
-  const listed = host.script.addRepository({ group: LOGIN, name: "named-spex" });
-  let mark = home.client.mark();
-  await home.client.expectOk("space.refresh", {});
-  await home.client.waitSpace(mark, (state) => rowsOf(state).some((row) => row.key === hostKey(host, `${LOGIN}/named-spex`)), 30_000);
-  const { key: named } = await fixture.addFolder(home, gitFolder("named"));
-  assert.equal(spaceOf(home, named), undefined);
-  git(clonePath(home.dataDir, named), "remote", "add", "origin", `${host.gitOrigin}/${LOGIN}/named-spex.git`);
-  mark = home.client.mark();
-  await home.client.expectOk("space.pick", { repository: named, choice: { kind: "join", instance: host.url, hostId: listed.id } });
-  await home.client.waitRepository(mark, hostKey(host, `${LOGIN}/named-spex`), (row) => row.folder !== null && row.sync.phase !== "idle" && row.sync.phase !== "running", 30_000);
-  assert.equal(spaceOf(home, hostKey(host, `${LOGIN}/named-spex`)), host.url);
-});
-
-/** Two Spaces over one Git backend and two explicitly selected registry
- * accounts. Legacy project locks retain their original source when a
- * Space placement or registry selection changes (DR-216). */
-async function twoInstances(t: TestContext, name: string, registryFetch?: typeof fetch) {
+/** A home signed in to two registries, the global environment and the
+ * project `one` using the first and the project `two` the second. */
+async function twoRegistries(t: TestContext, name: string, registryFetch?: typeof fetch) {
   const R1 = await startStandinRegistry({ dir: join(scratch, `${name}-registry-first`) });
   const R2 = await startStandinRegistry({ dir: join(scratch, `${name}-registry-second`) });
   t.after(() => Promise.all([R1.close(), R2.close()]));
   await publishDefaultPlaybooks(R1);
   await publishDefaultPlaybooks(R2);
   const first = await startHost({ registry: R1 });
-  const second = await startHost({ gitBackend: first, registry: R2, displayName: "Second stand-in" });
-  const home = await startHome(name, { host: first, project: false, ...(registryFetch ? { extra: { registryFetch: publicRegistryAt(R1.url, registryFetch) } } : {}) });
+  const second = await startHost({ registry: R2, displayName: "Second stand-in" });
+  const home = await startHome(name, { project: false, ...(registryFetch ? { extra: { registryFetch: publicRegistryAt(R1.url, registryFetch) } } : {}) });
   t.after(() => home.stop());
-  const signing = home.client.mark();
-  await signIn(home, first);
-  await home.client.waitRepository(signing, HOST_OWN, (repository) => repository.sync.phase === "done", 30_000);
-  await signIn(home, second);
-  assert.deepEqual((await home.client.expectOk("environment.get", { repository: HOST_OWN })).registry,
-    { origin: PUBLIC_REGISTRY_ORIGIN, legacy: false }, "a legacy manifest does not inherit a Space registry");
+  assert.deepEqual((await home.client.expectOk("environment.get", { repository: OWN_KEY })).registry,
+    { origin: PUBLIC_REGISTRY_ORIGIN, legacy: false }, "a manifest naming no registry uses the public one");
   await registrySignIn(home, first);
   await registrySignIn(home, second);
-  await selectRegistry(home, HOST_OWN, first.url);
+  await selectRegistry(home, OWN_KEY, first.url);
 
-  const { key: added } = await addFolder(home, gitFolder("south"));
-  assert.equal(registryOf(lockOf(home, added), STARTER), first.url);
-  await selectRegistry(home, added, first.url);
-  const south = await pickAt(home, added, second, "south");
-  await environmentOf(home, south, (state) => installedFrom(state, STARTER, first.url));
-  assert.equal(registryOf(lockOf(home, south), STARTER), first.url, "Space placement preserves locked provenance");
-  assert.equal(requestsOf(home, south).registry, first.url, "Space placement preserves the explicit registry");
+  const { key: south } = await addFolder(home, gitFolder("south"), first.url);
   await selectRegistry(home, south, second.url);
-  // The pick changes only collaboration; explicit registry selection
-  // separately chooses package operations. The state names its
-  // instance (environments-11, environments-2).
-  assert.equal(spaceOf(home, south), second.url);
-  assert.equal((await home.client.expectOk("environment.get", { repository: south })).instance, second.url, "the state names the environment's instance");
-  const { key: local } = await addFolder(home, gitFolder("local"));
+  assert.equal(registryOf(lockOf(home, south), STARTER), first.url, "choosing a registry keeps the locked source");
+  assert.equal(requestsOf(home, south).registry, second.url);
+  const { key: local } = await addFolder(home, gitFolder("local"), first.url);
   await selectRegistry(home, local, first.url);
-  assert.equal(spaceOf(home, local), undefined, "a local-only project names no space");
-  assert.equal((await home.client.expectOk("environment.get", { repository: local })).instance, first.url, "one naming none is the default instance's");
-  assert.equal(rowOf(await home.client.expectOk("space.get", {}), local).instance, null, "a project with no instance");
   await environmentOf(home, local, (state) => installedFrom(state, STARTER, first.url));
   return { R1, R2, first, second, home, south, local };
 }
 
-test("environments-38, environments-5, environments-12, environments-3, environments-7, environments-11: explicit registries resolve independently of Space placement, exact locked sources are preserved and installs neither scan Spaces nor borrow their grants", { timeout: 300_000 }, async (t) => {
-  const { R1, R2, first, second, home, south, local } = await twoInstances(t, "instances");
+test("environments-38, environments-5, environments-12, environments-3, environments-7: explicit registries resolve independently, exact locked sources are preserved and installs neither scan other registries nor borrow their grants", { timeout: 300_000 }, async (t) => {
+  const { R1, R2, first, second, home, south, local } = await twoRegistries(t, "instances");
   const third = await startHost({ registry: R1, displayName: "Third stand-in", person: GRACE });
 
   // Releases: `team/kit` at both registries alike, private at the second
@@ -357,8 +247,7 @@ test("environments-38, environments-5, environments-12, environments-3, environm
   ]);
   assert.deepEqual(receivedFor(R1, one, "team/kit"), []);
 
-  // The local-only project resolves at the first's, the default
-  // instance's, with the first's token, its lock recording the first's
+  // The other project resolves at the first's, with the first's token, its lock recording the first's
   // origin (environments-5, environments-12).
   one = R1.script.received.length;
   two = R2.script.received.length;
@@ -410,40 +299,7 @@ test("environments-38, environments-5, environments-12, environments-3, environm
   ]);
   assert.equal(registryOf(lockOf(home, south), "acme/open"), first.url, "an install changes no lock");
 
-  // A repository joined at the second with its working folder paired,
-  // and one joined bare and paired by a rebind, hold no environment
-  // until paired; each new pairing writes one naming the public
-  // registry and its Space, requesting nothing
-  // (environments-11, storage-6).
-  // Both Spaces see the same personal namespace on the shared backing store.
-  // Keep only the second signed in so it supplies these fixtures and their binding.
-  await signOut(home, first);
-  const joined = await joinAt(home, second, "ada/joined-spex", gitFolder("joined"));
-  await environmentOf(home, joined, () => pairedAlone(home, joined));
-  assert.equal(spaceOf(home, joined), second.url, "[environments-11] the pairing names the second as space");
-  const rebound = await joinAt(home, second, "ada/rebound-spex");
-  assert.equal(existsSync(join(clonePath(home.dataDir, rebound), "spex.yaml")), false, "a bare join requests nothing");
-  assert.equal((await home.client.expectOk("environment.get", { repository: rebound })).committed, null, "[environments-14] no working folder on this device: committed is unknown, not false");
-  await home.client.expectOk("project.rebind", { projectId: rebound, path: gitFolder("rebound") });
-  await environmentOf(home, rebound, () => pairedAlone(home, rebound));
-  assert.equal(spaceOf(home, rebound), second.url, "[environments-11] the pairing names the second as space");
-  // One joined at the first, the default instance, with its working
-  // folder paired records that Space separately and uses the public registry
-  // (environments-11, environments-2).
-  await signIn(home, first);
-  const atFirst = await joinAt(home, first, "ada/at-first-spex", gitFolder("at-first"));
-  await environmentOf(home, atFirst, () => pairedAlone(home, atFirst));
-  assert.equal(spaceOf(home, atFirst), first.url, "a fresh independent environment records collaboration separately from its public registry");
-  // A local-only project picked into the first, the default instance,
-  // names it as space all the same (environments-11).
-  const { key: north } = await addFolder(home, gitFolder("north"));
-  assert.equal(spaceOf(home, north), undefined, "local only: no space");
-  const atDefault = await pickAt(home, north, first, "north");
-  await environmentOf(home, atDefault, () => spaceOf(home, atDefault) === first.url);
-  assert.equal(spaceOf(home, atDefault), first.url, "[environments-34] a pick into the default instance names it as space");
-  assert.equal((await home.client.expectOk("environment.get", { repository: atDefault })).instance, first.url, "[environments-2] the state names the environment's instance");
-
-  // A `space` that is no instance origin is refused naming it
+  // A `space` the library cannot read is refused naming it
   // (environments-2), the files kept as they stand.
   const localYaml = join(environmentRoot(home.dataDir, local), "spex.yaml");
   const localText = readFileSync(localYaml, "utf8");
@@ -453,26 +309,19 @@ test("environments-38, environments-5, environments-12, environments-3, environm
   // The library's own words name the field; the core says what to do.
   const unreadable = /^spex\.yaml cannot be read: space: http on a host that is not loopback — check the Space address — fix the file, then Retry$/;
   assert.match(state.error ?? "", unreadable, "[core-service-145]");
-  // Its environment then names no instance: a search and a publish are
-  // refused with that reason, never sent to the default instance's
-  // registry (environments-2, environments-10, environments-17).
-  assert.equal(state.instance, null, "a spex.yaml that does not read names no instance");
+  // A search and a publish are then refused with that reason, never sent
+  // to a registry (environments-2, environments-10, environments-17).
   const asked = R1.script.requests.length;
   await home.client.expectError("environment.search", { repository: local, query: "search" }, "invalid_request", unreadable);
   await home.client.expectError("environment.publish", { repository: local, name: "acme/none", dryRun: true }, "invalid_request", unreadable);
-  assert.equal(R1.script.requests.length, asked, "the default instance's registry is asked nothing");
+  assert.equal(R1.script.requests.length, asked, "no registry is asked");
   writeFileSync(localYaml, localText);
 
-  // A second home signed in to the third alone, which the first's
-  // registry also answers, whose local-only project holds the lock the
-  // first home's local-only project wrote: a private release at the
-  // first's origin.
-  const other = await startHome("third", { host: third, project: false });
+  // A second home whose project holds the lock the first home's project
+  // wrote: a private release at the first's origin.
+  const other = await startHome("third", { project: false });
   t.after(() => other.stop());
-  const otherSigning = other.client.mark();
-  await signIn(other, third);
-  await other.client.waitRepository(otherSigning, `${GRACE.login}/${GRACE.login}-spex`, (repository) => repository.sync.phase === "done", 30_000);
-  const { key: copy } = await addFolder(other, gitFolder("copy"));
+  const { key: copy } = await addFolder(other, gitFolder("copy"), third.url);
   await environmentOf(other, copy, (candidate) => installedFrom(candidate, STARTER, third.url));
   for (const file of ["spex.yaml", "spex.lock"]) {
     writeFileSync(join(environmentRoot(other.dataDir, copy), file), readFileSync(join(environmentRoot(home.dataDir, local), file)));
@@ -481,8 +330,8 @@ test("environments-38, environments-5, environments-12, environments-3, environm
   await assert.rejects(new RegistryClient({ url: first.url }).version("vault/secrets", "1.0.0"), (error: unknown) => error instanceof RegistryError && error.kind === "not_found",
     "the first's registry refuses the private release without a token");
 
-  // A Space grant at a different relay supplies neither trust nor a
-  // registry credential for the exact first-origin source (DR-216).
+  // With no grant at the pinned registry, that registry alone is asked,
+  // anonymously.
   one = R1.script.received.length;
   await other.client.expectOk("environment.install", { repository: copy });
   state = await environmentOf(other, copy, (candidate) => candidate.error !== null);
@@ -491,9 +340,8 @@ test("environments-38, environments-5, environments-12, environments-3, environm
   assert.deepEqual(receivedFor(R1, one, "vault/secrets"), [
     ["/api/v1/packages/vault/secrets/1.0.0", first.url, null, false],
   ], "only the pinned registry is asked, anonymously");
-  assert.equal(instanceOf(await other.client.expectOk("space.get", {}), third.url)?.signedIn, true);
 
-  // Even a registry grant at the unrelated third origin cannot replace
+  // A grant at the unrelated third origin cannot replace
   // the pinned source's own account.
   await registrySignIn(other, third);
   one = R1.script.received.length;
@@ -504,7 +352,7 @@ test("environments-38, environments-5, environments-12, environments-3, environm
   ]);
 
   // Its own registry grant permits installation without changing the
-  // lock's source or the third Space's distinct account.
+  // lock's source or the third registry's distinct account.
   await registrySignIn(other, first);
   one = R1.script.received.length;
   await other.client.expectOk("environment.install", { repository: copy });
@@ -515,24 +363,21 @@ test("environments-38, environments-5, environments-12, environments-3, environm
     ["/api/v1/packages/vault/secrets/1.0.0/download", first.url, LOGIN, true],
   ]);
   assert.equal(registryOf(lockOf(other, copy), "vault/secrets"), first.url);
-  assert.equal(instanceOf(await other.client.expectOk("space.get", {}), third.url)?.account.login, GRACE.login);
-
+  assert.equal((await other.client.expectOk("registry.get", { origin: third.url })).account?.login, GRACE.login);
 });
 
-test("environments-38, environments-12, git-host-31: registry revocation and a stale refusal isolate the current registry pair while both Spaces and the other registry remain signed in", { timeout: 300_000 }, async (t) => {
+test("environments-38, environments-12, git-host-31: registry revocation and a stale refusal isolate the current registry pair while the other registry stays signed in", { timeout: 300_000 }, async (t) => {
   const holds = holdingFetch();
-  const { R1, R2, first, second, home, south, local } = await twoInstances(t, "refused", holds.fetch);
+  const { R1, R2, first, second, home, south, local } = await twoRegistries(t, "refused", holds.fetch);
   await publishTo(R1, await release("acme/open"));
   await publishTo(R2, await release("team/kit"));
   R2.script.setPrivate("team", [second.url]);
   const pairs = (): Record<string, StoredCredential> => (parseYaml(readFileSync(credentialsPath(home.dataDir), "utf8")) as { hosts: Record<string, StoredCredential> }).hosts;
-  const signedIn = async (): Promise<[boolean | undefined, boolean | undefined][]> => {
-    const space = await home.client.expectOk("space.get", {});
-    return [first, second].map((host) => [instanceOf(space, host.url)?.signedIn, instanceOf(space, host.url)?.hostSignedOut]);
-  };
+  const signedIn = async (): Promise<(string | null)[]> =>
+    Promise.all([first, second].map(async (host) => (await home.client.expectOk("registry.get", { origin: host.url })).account?.login ?? null));
 
-  // The local-only project locks a public release at the first's
-  // registry, the default instance's, asked with the first's token.
+  // The first's project locks a public release at the first's registry,
+  // asked with the first's token.
   await home.client.expectOk("environment.request", { repository: local, name: "acme/open", request: { kind: "registry", version: "^1.0.0" } });
   let state = await environmentOf(home, local, (candidate) => installedFrom(candidate, "acme/open", first.url) || candidate.error !== null);
   assert.equal(state.error, null);
@@ -559,20 +404,19 @@ test("environments-38, environments-12, git-host-31: registry revocation and a s
   state = await environmentOf(home, local, (candidate) => candidate.unresolved !== undefined);
   assert.match(state.unresolved?.error ?? "", /changed meanwhile/);
   assert.deepEqual(receivedFor(R1, one, "acme/open"), [["/api/v1/packages/acme/open", first.url, LOGIN, true]]);
-  assert.deepEqual(await signedIn(), [[true, false], [true, false]]);
+  assert.deepEqual(await signedIn(), [LOGIN, LOGIN]);
   assert.equal(pairs()[`registry:${first.url}`]?.access, refreshed.access, "the refreshed registry pair stays");
 
   // Refusing the current registry pair signs out only that registry.
-  // Both Spaces and the second registry retain their independent grants.
+  // The second registry retains its independent grant.
   one = R1.script.received.length;
   await home.client.expectOk("environment.resolve", { repository: local });
   state = await environmentOf(home, local, (candidate) => candidate.unresolved !== undefined && !/changed meanwhile/.test(candidate.unresolved.error));
   assert.match(state.unresolved?.error ?? "", /Sign-in to .+ expired/);
   assert.deepEqual(receivedFor(R1, one, "acme/open"), [["/api/v1/packages/acme/open", first.url, LOGIN, true]]);
-  assert.deepEqual(await signedIn(), [[true, false], [true, false]]);
+  assert.deepEqual(await signedIn(), [null, LOGIN]);
   assert.equal(pairs()[`registry:${first.url}`], undefined);
-  assert.ok(pairs()[first.url] && pairs()[second.url] && pairs()[`registry:${second.url}`]);
-  assert.equal(rowOf(await home.client.expectOk("space.get", {}), south).state, "reachable");
+  assert.ok(pairs()[`registry:${second.url}`]);
 
   // The second's project resolves and installs at the second's registry
   // with the second's token, the private release reading there.
@@ -589,7 +433,7 @@ test("environments-38, environments-12, git-host-31: registry revocation and a s
   assert.equal(state.error, null);
   assert.equal(R1.script.received.length, one, "the first's registry is asked nothing");
 
-  // Signed out there, the local-only project's resolution asks the
+  // Signed out there, the first's project's resolution asks the
   // first's registry with no token, and the public release resolves
   // (environments-12).
   one = R1.script.received.length;
@@ -597,118 +441,11 @@ test("environments-38, environments-12, git-host-31: registry revocation and a s
   state = await environmentOf(home, local, (candidate) => candidate.error === null);
   const asked = receivedFor(R1, one, "acme/open");
   assert.ok(asked.length > 0 && asked.every(([, instance, account, bearer]) => instance === first.url && account === null && !bearer), JSON.stringify(asked));
-  assert.deepEqual(await signedIn(), [[true, false], [true, false]]);
+  assert.deepEqual(await signedIn(), [null, LOGIN]);
 });
 
-test("environments-34, environments-13, environments-29: a Git source at the shared Git backend's origin, requested in the second's project, is fetched at resolution and at install with the credential the second brokers, its request, its locked source and its failures reading as the second's display name; in the local-only project the first brokers it and names it; and with the second signed out, the first brokers it for the second's project", { timeout: 300_000 }, async (t) => {
-  const { first, second, home, south, local } = await twoInstances(t, "git-source");
-  assert.equal(second.gitOrigin, first.gitOrigin, "one Git backend, one Git origin");
-  const SECOND = "Second stand-in";
-  const FIRST = "Stand-in Git host";
-  const NAME = "acme/toolbox";
-
-  // A release in a repository of the person's namespace, which both
-  // instances list over their shared Git backend: any instance over it
-  // may broker its credential, and its transport records which did.
-  const toolbox = second.script.addRepository({ group: LOGIN, name: "toolbox" });
-  const work = join(scratch, "git-source-toolbox");
-  git(scratch, "clone", "-q", toolbox.bare, work);
-  cpSync(await release(NAME), join(work, "pkg"), { recursive: true });
-  git(work, "add", "-A");
-  git(work, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "Release");
-  git(work, "push", "-q", "origin", "HEAD:main");
-  const commit = git(work, "rev-parse", "HEAD");
-  const repo = `${second.gitOrigin}/${LOGIN}/toolbox.git`;
-  const request = { kind: "git" as const, git: repo, rev: "main", path: "pkg" };
-  const transports = first.script.transportCredentials;
-  const brokers = (from: number): string[] => [...new Set(transports.slice(from).filter((entry) => entry.path.includes(`/${LOGIN}/toolbox.git/`)).map((entry) => entry.instance))];
-  const installed = (state: EnvironmentState): boolean => state.packages.some((pkg) => pkg.name === NAME && pkg.installed);
-  const detailOf = (state: EnvironmentState): string | undefined => state.packages.find((pkg) => pkg.name === NAME)?.source.detail;
-  const named = (text: string, name: string, other: string): void => {
-    assert.ok(text.includes(name), `${JSON.stringify(text)} names ${name}`);
-    assert.ok(!text.includes(other) && !text.includes(second.gitOrigin), `${JSON.stringify(text)} names neither ${other} nor the Git origin`);
-  };
-
-  // Requested in the second's project, the source resolves with the
-  // credential the second brokers, the environment's own instance,
-  // though the first, the default instance, lies at the same Git origin
-  // (environments-13); the lock holds the locator and the commit, while
-  // the request and the locked source read as the second's name
-  // (environments-29).
-  let from = transports.length;
-  await home.client.expectOk("environment.request", { repository: south, name: NAME, request });
-  let state = await environmentOf(home, south, (candidate) => installed(candidate) || candidate.error !== null);
-  assert.equal(state.error, null);
-  assert.deepEqual(lockOf(home, south).packages[NAME]!.source, { git: repo, commit, path: "pkg" });
-  assert.deepEqual(brokers(from), [second.url], "the second brokered the resolution's fetch");
-  assert.deepEqual(state.requests[NAME], { kind: "git", repository: SECOND, rev: "main", path: "pkg" });
-  assert.equal(detailOf(state), `${SECOND} ${commit.slice(0, 12)} pkg`);
-  assert.ok(!JSON.stringify(state).includes(second.gitOrigin), "no Git origin in the state");
-
-  // Its files gone from its root's .spex/ and the store, and its fetched
-  // repository from the cache, an install fetches the locked commit with
-  // the credential the second brokers (environments-13).
-  const files = lockOf(home, south).packages[NAME]!.files;
-  const stored = files.map((file) => join(home.dataDir, "store", file.sha256));
-  assert.ok(stored.length > 0 && stored.every((file) => existsSync(file)), "the store holds its files");
-  for (const file of stored) rmSync(file);
-  const southRoot = (await home.client.expectOk("environment.get", { repository: south })).pathRoot!;
-  rmSync(join(southRoot, ".spex", "packages", ...NAME.split("/")), { recursive: true });
-  rmSync(join(home.dataDir, "cache", "git"), { recursive: true, force: true });
-  from = transports.length;
-  await home.client.expectOk("environment.install", { repository: south });
-  state = await environmentOf(home, south, (candidate) => installed(candidate) || candidate.error !== null);
-  assert.equal(state.error, null);
-  assert.deepEqual(brokers(from), [second.url], "the second brokered the install's fetch");
-  assert.ok(stored.every((file) => existsSync(file)), "the store holds its files again");
-
-  // A transport the Git backend refuses, at the second's credential,
-  // fails the resolution as the second's refusal; a revision the
-  // repository lacks fails naming the second; neither names the first
-  // or says the locator (environments-29).
-  second.script.refuseTransport("Members decide who may read");
-  try {
-    from = transports.length;
-    await home.client.expectOk("environment.resolve", { repository: south });
-    state = await environmentOf(home, south, (candidate) => candidate.unresolved !== undefined);
-  } finally {
-    second.script.refuseTransport(null);
-  }
-  named(state.unresolved!.error, SECOND, FIRST);
-  assert.deepEqual(brokers(from), [second.url]);
-  await home.client.expectOk("environment.request", { repository: south, name: NAME, request: { ...request, rev: "no-such-rev" } });
-  state = await environmentOf(home, south, (candidate) => candidate.unresolved !== undefined && candidate.requests[NAME]?.kind === "git" && candidate.requests[NAME].rev === "no-such-rev");
-  named(state.unresolved!.error, SECOND, FIRST);
-  assert.match(state.unresolved!.error, /no-such-rev/);
-  assert.deepEqual(state.requests[NAME], { kind: "git", repository: SECOND, rev: "no-such-rev", path: "pkg" });
-  await home.client.expectOk("environment.request", { repository: south, name: NAME, request });
-  state = await environmentOf(home, south, (candidate) => (installed(candidate) && candidate.unresolved === undefined) || (candidate.unresolved !== undefined && !candidate.unresolved.error.includes("no-such-rev")));
-  assert.equal(state.error, null);
-
-  // In the local-only project, which has no instance, the same source is
-  // brokered by the first, the earliest instance in the home's list, and
-  // reads as the first's name (environments-13, environments-29).
-  from = transports.length;
-  await home.client.expectOk("environment.request", { repository: local, name: NAME, request });
-  state = await environmentOf(home, local, (candidate) => installed(candidate) || candidate.error !== null);
-  assert.equal(state.error, null);
-  assert.deepEqual(brokers(from), [first.url], "the first brokered the local-only project's fetch");
-  assert.deepEqual(state.requests[NAME], { kind: "git", repository: FIRST, rev: "main", path: "pkg" });
-  assert.equal(detailOf(state), `${FIRST} ${commit.slice(0, 12)} pkg`);
-
-  // Signed out of the second, its project's source is brokered by the
-  // first, signed in at the same Git origin: a signed-out instance
-  // brokers nothing (environments-13).
-  await signOut(home, second);
-  from = transports.length;
-  await home.client.expectOk("environment.resolve", { repository: south });
-  state = await environmentOf(home, south, (candidate) => installed(candidate) || candidate.error !== null);
-  assert.equal(state.error, null);
-  assert.deepEqual(brokers(from), [first.url], "the first brokered the fetch once the second signed out");
-});
-
-test("environments-38, environments-17, environments-12: searches use explicit registry grants and a refused registry credential leaves both Space accounts signed in", { timeout: 300_000 }, async (t) => {
-  const { R1, R2, first, second, home, south, local } = await twoInstances(t, "search");
+test("environments-38, environments-17, environments-12: searches use explicit registry grants and a refused credential leaves the other registry signed in", { timeout: 300_000 }, async (t) => {
+  const { R1, R2, first, second, home, south, local } = await twoRegistries(t, "search");
   await publishTo(R1, await release("acme/search-first"));
   await publishTo(R2, await release("team/search-second"));
   const names = (packages: { name: string }[]): string[] => packages.map((entry) => entry.name).sort();
@@ -733,11 +470,9 @@ test("environments-38, environments-17, environments-12: searches use explicit r
   ]);
   assert.deepEqual(searched(R1, one), []);
 
-  // The local-only project, which has no instance, searches the first's
-  // registry, the default instance's, with the first's token; so does
-  // the global environment, whose records repository's remote names the first
-  // (environments-17, environments-12).
-  for (const key of [local, HOST_OWN]) {
+  // The first's project and the global environment search the first's
+  // registry with the first's token (environments-17, environments-12).
+  for (const key of [local, OWN_KEY]) {
     one = R1.script.received.length;
     two = R2.script.received.length;
     found = await home.client.expectOk("environment.search", { repository: key, query: "search" });
@@ -753,22 +488,21 @@ test("environments-38, environments-17, environments-12: searches use explicit r
   // (environments-17).
   one = R1.script.received.length;
   two = R2.script.received.length;
-  await home.client.expectError("environment.search", { repository: hostKey(second, "ada/none-spex"), query: "search" }, "not_found");
+  await home.client.expectError("environment.search", { repository: "tester/none-spex", query: "search" }, "not_found");
   assert.deepEqual([searched(R1, one), searched(R2, two)], [[], []]);
 
   // The second's registry refusing the second's token refuses the
-  // search and signs that registry alone out, both Spaces staying signed in
+  // search and signs that registry alone out
   // (environments-17, environments-12).
   R2.script.refuseTokens(second.url);
   two = R2.script.received.length;
   await home.client.expectError("environment.search", { repository: south, query: "search" }, "invalid_request");
-  const out = await home.client.expectOk("space.get", {});
-  assert.deepEqual([instanceOf(out, first.url)?.signedIn, instanceOf(out, second.url)?.signedIn], [true, true]);
+  assert.ok(await fileCredentialStore(home.dataDir, first.url, "registry").read());
   assert.equal(await fileCredentialStore(home.dataDir, second.url, "registry").read(), null);
   assert.deepEqual(searched(R2, two), [["/api/v1/search", second.url, LOGIN, true]]);
 
   // Signed out there, the second's project still searches the second's
-  // registry, its instance's, with no token (environments-17,
+  // registry, with no token (environments-17,
   // environments-12).
   one = R1.script.received.length;
   two = R2.script.received.length;
@@ -781,8 +515,8 @@ test("environments-38, environments-17, environments-12: searches use explicit r
   assert.deepEqual(searched(R1, one), []);
 });
 
-test("environments-38, environments-10, environments-17, environments-5: publishing uses explicit registry accounts; Space sign-out and Forget preserve the registry choice until an explicit change", { timeout: 300_000 }, async (t) => {
-  const { R1, R2, first, second, home, south, local } = await twoInstances(t, "publish");
+test("environments-38, environments-10, environments-17, environments-5: publishing uses explicit registry accounts, and an explicit registry change keeps the locked sources", { timeout: 300_000 }, async (t) => {
+  const { R1, R2, first, second, home, south, local } = await twoRegistries(t, "publish");
   R1.script.setOrgs(first.url, [{ name: "acme", path: "acme", role: "Owner" }]);
   R2.script.setOrgs(second.url, [{ name: "acme", path: "acme", role: "Owner" }]);
   // Each upload a registry received after a mark: its path, the instance
@@ -810,7 +544,7 @@ test("environments-38, environments-10, environments-17, environments-5: publish
 
   // A publish from the second's project goes to the second's registry,
   // through the second as its account, and reads its page there; the
-  // first's registry, the default instance's, receives nothing
+  // first's registry receives nothing
   // (environments-10, environments-17).
   let one = R1.script.received.length;
   let two = R2.script.received.length;
@@ -821,9 +555,8 @@ test("environments-38, environments-10, environments-17, environments-5: publish
   assert.deepEqual(uploads(R1, one), []);
   assert.deepEqual([await holds(R2, "acme/south-pub"), await holds(R1, "acme/south-pub")], [true, false]);
 
-  // A publish from the local-only project, which has no instance, goes
-  // to the first's registry, the default instance's, as the first's
-  // account (environments-10).
+  // A publish from the first's project goes to the first's registry, as
+  // the first's account (environments-10).
   one = R1.script.received.length;
   two = R2.script.received.length;
   state = await publish(local, await underDevelopment(local, "acme/local-pub"));
@@ -834,8 +567,7 @@ test("environments-38, environments-10, environments-17, environments-5: publish
   assert.deepEqual([await holds(R1, "acme/local-pub"), await holds(R2, "acme/local-pub")], [true, false]);
 
   // Signed out of the second registry alone, a publish from its project is
-  // refused as not signed in there, naming the second by its display
-  // name, though both Spaces stay signed in; nothing reaches
+  // refused as not signed in there, naming the second; nothing reaches
   // either registry (environments-10, environments-17).
   await home.client.expectOk("registry.signout", { origin: second.url });
   const later = await underDevelopment(south, "acme/south-later");
@@ -845,27 +577,8 @@ test("environments-38, environments-10, environments-17, environments-5: publish
   assert.deepEqual([R1.script.received.length, R2.script.received.length], [one, two], "no registry is asked");
   assert.deepEqual([await holds(R2, "acme/south-later"), await holds(R1, "acme/south-later")], [false, false]);
 
-  // Signed in to the second again, the first signed out and forgotten:
-  // the global records repository, created at the first, follows the
-  // second — the second lists it over the shared Git backend — and syncs
-  // with it.
   await registrySignIn(home, second);
-  await signOut(home, first);
-  const before = instanceOf(await home.client.expectOk("space.get", {}), second.url)?.readAt ?? 0;
-  const mark = home.client.mark();
-  await home.client.expectOk("space.refresh", {});
-  await home.client.waitSpace(mark, (space) => {
-    const at = instanceOf(space, second.url);
-    return at?.read.phase === "idle" && (at.readAt ?? 0) > before;
-  }, 30_000);
-  const forgotten = await forget(home, first);
-  assert.equal(rowOf(forgotten, HOST_OWN).instance, second.url);
-  const synced = await home.client.settle("space.sync", { repository: HOST_OWN }, 30_000);
-  assert.deepEqual([synced.sync.phase, synced.instance, synced.key], ["done", second.url, HOST_OWN], JSON.stringify(synced.sync));
-
-  assert.equal(requestsOf(home, HOST_OWN).registry, first.url, "forgetting a Space preserves the selected registry");
-  assert.ok(await fileCredentialStore(home.dataDir, first.url, "registry").read(), "Space sign-out preserves its registry grant");
-  await home.client.expectOk("environment.registry.set", { repository: HOST_OWN, origin: second.url });
+  await home.client.expectOk("environment.registry.set", { repository: OWN_KEY, origin: second.url });
 
   // After the explicit registry choice, the global environment
   // resolves a spec package newly requested at the second's registry, with the second's token — the
@@ -877,10 +590,10 @@ test("environments-38, environments-10, environments-17, environments-5: publish
   R2.script.setPrivate("team", [second.url]);
   one = R1.script.received.length;
   two = R2.script.received.length;
-  await home.client.expectOk("environment.request", { repository: HOST_OWN, name: "team/own-kit", request: { kind: "registry", version: "^1.0.0" } });
-  state = await environmentOf(home, HOST_OWN, (candidate) => installedFrom(candidate, "team/own-kit", second.url) || candidate.error !== null);
+  await home.client.expectOk("environment.request", { repository: OWN_KEY, name: "team/own-kit", request: { kind: "registry", version: "^1.0.0" } });
+  state = await environmentOf(home, OWN_KEY, (candidate) => installedFrom(candidate, "team/own-kit", second.url) || candidate.error !== null);
   assert.equal(state.error, null);
-  const ownLock = lockOf(home, HOST_OWN);
+  const ownLock = lockOf(home, OWN_KEY);
   assert.equal(registryOf(ownLock, "team/own-kit"), second.url);
   assert.equal(registryOf(ownLock, STARTER), PUBLIC_REGISTRY_ORIGIN, "the package already locked keeps its source");
   const asked = receivedFor(R2, two, "team/own-kit");
@@ -893,7 +606,7 @@ test("environments-38, environments-10, environments-17, environments-5: publish
   // (environments-10).
   one = R1.script.received.length;
   two = R2.script.received.length;
-  state = await publish(HOST_OWN, await underDevelopment(HOST_OWN, "acme/own-pub"));
+  state = await publish(OWN_KEY, await underDevelopment(OWN_KEY, "acme/own-pub"));
   assert.equal(state.error, null);
   assert.deepEqual(state.published, { name: "acme/own-pub", version: "1.0.0", url: `${second.url}/acme/own-pub` });
   assert.deepEqual(uploads(R2, two), [["/api/v1/packages/acme/own-pub/1.0.0", second.url, LOGIN, true]]);
@@ -901,10 +614,10 @@ test("environments-38, environments-10, environments-17, environments-5: publish
   assert.deepEqual([await holds(R2, "acme/own-pub"), await holds(R1, "acme/own-pub")], [true, false]);
 });
 
-test("environments-34, environments-27: the orgs asked for the second's project are asked of the second's registry once, relayed by the second with its token as its account, the first's registry asked nothing; the local-only project's are asked of the first's with the first's token", { timeout: 300_000 }, async (t) => {
-  const { R1, R2, first, second, home, south, local } = await twoInstances(t, "orgs");
+test("environments-34, environments-27: each project's orgs are asked of its own registry once, with that registry's token", { timeout: 300_000 }, async (t) => {
+  const { R1, R2, first, second, home, south, local } = await twoRegistries(t, "orgs");
   // Each registry lists an org for the bearers its own instance accepts
-  // (environments-18), at the namespace both projects' keys name, so an
+  // (environments-18), so an
   // org replied is the one its registry read (playbook-library-103).
   R1.script.setOrgs(first.url, [{ name: "first-org", path: LOGIN, role: "owner" }]);
   R2.script.setOrgs(second.url, [{ name: "second-org", path: LOGIN, role: "owner" }]);
@@ -922,56 +635,11 @@ test("environments-34, environments-27: the orgs asked for the second's project 
   assert.deepEqual(orgsAsked(R2, two), [["GET", second.url, LOGIN, true]]);
   assert.deepEqual(orgsAsked(R1, one), []);
 
-  // The local-only project, which has no instance, asks the first's
-  // registry, the default instance's, with the first's token
+  // The first's project asks the first's registry with the first's token
   // (environments-27).
   one = R1.script.received.length;
   two = R2.script.received.length;
   assert.equal((await home.client.expectOk("draft.defaults", { projectId: local })).org, "first-org");
   assert.deepEqual(orgsAsked(R1, one), [["GET", first.url, LOGIN, true]]);
   assert.deepEqual(orgsAsked(R2, two), []);
-});
-
-test("environments-34, environments-11, storage-31: with the first, the default instance, signed out and the global records repository following the second by its remote, a start finding the global environment gone makes it again, requesting the default playbooks at the public registry with the second named as its Space", { timeout: 300_000 }, async (t) => {
-  const { first, second, home } = await twoInstances(t, "own-prepare");
-
-  // The first signed out, the second read again: the global records
-  // repository, created at the first, follows the second — the second
-  // lists it over the shared Git backend — its remote renamed to the
-  // second's folder by its next sync (space-60, storage-34).
-  await signOut(home, first);
-  const before = instanceOf(await home.client.expectOk("space.get", {}), second.url)?.readAt ?? 0;
-  const mark = home.client.mark();
-  await home.client.expectOk("space.refresh", {});
-  await home.client.waitSpace(mark, (space) => {
-    const at = instanceOf(space, second.url);
-    return at?.read.phase === "idle" && (at.readAt ?? 0) > before;
-  }, 30_000);
-  const synced = await home.client.settle("space.sync", { repository: HOST_OWN }, 30_000);
-  assert.deepEqual([synced.sync.phase, synced.instance, synced.key], ["done", second.url, HOST_OWN], JSON.stringify(synced.sync));
-  assert.deepEqual(remoteNamesOf(ownClone(home.dataDir)), [hostFolder(second)]);
-
-  // Stopped, its environment taken away, then started again: the first
-  // is still the home's default instance, signed out, and the global records
-  // repository reads as the second's by its remote
-  // (storage-31).
-  await home.stop();
-  for (const file of ["spex.yaml", "spex.lock"]) rmSync(join(ownClone(home.dataDir), file));
-  const again = await startHome("own-prepare", { dataDir: home.dataDir, host: first, project: false });
-  t.after(() => again.stop());
-  const state = await again.client.expectOk("space.get", {});
-  assert.equal(state.defaultInstance, first.url);
-  assert.deepEqual([instanceOf(state, first.url)?.signedIn, instanceOf(state, second.url)?.signedIn], [false, true]);
-  assert.equal(rowOf(state, HOST_OWN).instance, second.url);
-
-  // A home holding no global environment has it made, as a new home is:
-  // the start requests the default playbooks at the public registry,
-  // `space` naming the second, whose remote the clone follows, and they
-  // install from there (environments-11).
-  const requests = requestsOf(again, HOST_OWN);
-  const defaults = ["branch", "code", "decide", "dev", "inspect", "pr", "review"].map((id) => `sublang/${id}`);
-  assert.deepEqual(Object.keys(requests.packages).sort(), defaults);
-  assert.equal(requests.registry, PUBLIC_REGISTRY_ORIGIN);
-  assert.equal(requests.space, second.url, "[environments-11] space names the second, not the default");
-  await environmentOf(again, HOST_OWN, (candidate) => defaults.every((name) => installedFrom(candidate, name, PUBLIC_REGISTRY_ORIGIN)));
 });

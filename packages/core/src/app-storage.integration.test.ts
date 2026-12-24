@@ -37,7 +37,7 @@ const line = (act: object): string => `${JSON.stringify({ v: 1, ...act })}\n`;
 // ---------------------------------------------------------------------------
 // The former layout's writers, kept here as fixtures: what the core wrote
 // before DR-103, byte for byte (ApplicationRegistry.save, appendIntentAct,
-// savePrefs, saveForgeCache, the Space's Initialize).
+// savePrefs, saveForgeCache, the home's Initialize).
 // ---------------------------------------------------------------------------
 
 interface FormerProject { id: string; name: string; registeredAt: number; path: string; aliases: string[] }
@@ -60,7 +60,7 @@ function writeFormerPrefs(home: string, prefs: Record<string, unknown>): void {
 const gitEnv = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "Former", GIT_AUTHOR_EMAIL: "former@example.test", GIT_COMMITTER_NAME: "Former", GIT_COMMITTER_EMAIL: "former@example.test" };
 const git = (cwd: string, ...args: string[]): string => execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", env: gitEnv, stdio: ["ignore", "pipe", "pipe"] }).trim();
 
-/** The former Space's Initialize: the home itself a repository on main. */
+/** The former Initialize: the home itself a repository on main. */
 function initializeFormerHome(home: string): void {
   writeFileSync(join(home, ".gitignore"), "/local/\n/prefs.json\n/meta.json\n/forge-cache.json\n/.lock*\n*.hints.json\n");
   git(home, "init", "-q", "-b", "main");
@@ -218,7 +218,7 @@ test("storage-15: a former home of two projects and one unmatched session migrat
   // 2 — home.yaml: this device's user name, both folders, B's alias.
   const own = defaultOwnName();
   const file = parseYaml(readFileSync(join(home, "home.yaml"), "utf8")) as { format: number; own: string; folders: { path: string; repository: string; aliases?: string[] }[] };
-  // Written in this Spex's format, so no instances migration follows (DR-127).
+  // Written in this Spex's format, so nothing rewrites it.
   assert.equal(file.format, 2);
   assert.deepEqual(readdirSync(join(home, "local", "migrations")), receipts);
   assert.equal(file.own, own);

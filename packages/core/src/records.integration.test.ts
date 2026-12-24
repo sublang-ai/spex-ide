@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// Core coverage of the Space surface (space-37, space-39, space-51):
+// Core coverage of the records repository (space-37, space-39, space-51):
 // real cores with substitute agents on scratch homes whose configuration
-// lies in the personal global records repository, each sync on one spex
-// repository's clone, a bare repository standing in for the host's copy,
-// an isolated Git configuration through the core's environment, and a
-// sleeping GIT_SSH_COMMAND for the transport limit and Stop. The sync
-// loop over two homes and the stand-in Git host each own a file budget.
+// lies in the global records, a bare repository standing in for the
+// reader's Git repository, an isolated Git configuration through the
+// core's environment, and a sleeping GIT_SSH_COMMAND for the transport
+// limit and Stop. The sync loop over two homes owns a file of its own.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -20,34 +19,31 @@ import { WebSocket } from "ws";
 import { seedHistorySession } from "./testing/demo.js";
 import { FIRST_SEGMENT } from "./testing/session-storage.js";
 import { Home } from "./home.js";
-import type { SpaceHost } from "./space.js";
-import type { Command, SpaceState, ServerMessage } from "./protocol.js";
-import { clonePath, createSpaceHarness, OWN, OWN_KEY, ownClone, placementOf, prefsOf, repositoryOf, rowsOf } from "./testing/space-harness.js";
+import type { RecordsState } from "./protocol.js";
+import { clonePath, createRecordsHarness, OWN, OWN_KEY, ownClone, prefsOf, projectBranch, repositoryOf } from "./testing/records-harness.js";
 
-const fixture = createSpaceHarness();
-const { scratch, git, bareRepo, gitFolder, addFolder, sleepingSsh, holdingGit, sleep, sleeperPid, hangingCompileSpawner, COMPILE_INPUT, startHome, runTurn, peerClone, peerPush, turnRecords } = fixture;
+const fixture = createRecordsHarness();
+const { scratch, git, bareRepo, gitFolder, addFolder, sleepingSsh, holdingGit, sleep, sleeperPid, hangingCompileSpawner, COMPILE_INPUT, startHome, runTurn, peerClone, peerPush, turnRecords, connect, pointAt, firstSync } = fixture;
 test.after(() => fixture.dispose());
 
 // ---------------------------------------------------------------------------
-// space-37: personal records, local projects, and the first sync
+// space-37: the global records, local projects, and the first sync
 // ---------------------------------------------------------------------------
 
-test("space-37: a fresh home lists its personal records repository, and the git guidance without git", async (t) => {
+test("space-37: a fresh home lists its global records alone, no records repository connected, and the git guidance without git", async (t) => {
   const home = await startHome("fresh", { project: false });
   t.after(() => home.stop());
-  const state = await home.client.expectOk("space.get", {});
+  const state = await home.client.expectOk("records.get", {});
   assert.ok(state.git.ok);
   assert.equal(state.home, home.dataDir);
-  assert.deepEqual(state.instances, [], "no instance listed");
-  assert.deepEqual(state.signIn, { phase: "idle" });
+  assert.equal(state.repository, null, "no records repository");
   assert.deepEqual(state.repositories.map((repository) => repository.key), [OWN_KEY]);
   const own = state.repositories[0];
-  assert.equal(own.name, `${OWN}-spex`);
+  assert.equal(own.name, OWN);
   assert.equal(own.own, true);
-  assert.equal(own.state, "local-only");
+  assert.deepEqual([own.branch, own.suggestedBranch, own.lastSync, own.checkedAt], [null, null, null, null], "nothing to sync with yet");
   assert.equal(own.code, null);
   assert.equal(own.folder, null);
-  assert.deepEqual(own.placements, [], "local only, it holds no placement to have synced or checked");
   assert.equal(own.sync.phase, "idle");
   assert.equal(own.mergePending, false);
   assert.equal(git(ownClone(home.dataDir), "symbolic-ref", "--short", "HEAD"), "spex");
@@ -55,13 +51,13 @@ test("space-37: a fresh home lists its personal records repository, and the git 
   const empty = mkdtempSync(join(scratch, "nogit-"));
   const bare = await startHome("nogit", { env: { PATH: empty }, project: false });
   t.after(() => bare.stop());
-  const without = await bare.client.expectOk("space.get", {});
+  const without = await bare.client.expectOk("records.get", {});
   assert.equal(without.git.ok, false);
   assert.match((without.git as { guidance: string }).guidance, /Git is not installed/);
-  assert.deepEqual(repositoryOf(without, OWN_KEY).placements, [], "no placement read without git");
+  assert.equal(without.repository, null, "no records repository read without git");
 });
 
-test("space-37: a working folder added pairs with a local-only spex repository whose commits hold only portable files", async (t) => {
+test("space-37: a working folder added pairs with a spex repository on this computer only whose commits hold only portable files", async (t) => {
   const home = await startHome("init");
   t.after(() => home.stop());
   const project = await home.client.expectOk("project.register", { path: home.projectDir });
@@ -69,14 +65,14 @@ test("space-37: a working folder added pairs with a local-only spex repository w
   const clone = clonePath(home.dataDir, key);
   assert.equal(key, `${OWN}/${basename(home.projectDir)}-spex`);
   assert.deepEqual(project.repository, { key, name: `${basename(home.projectDir)}-spex` });
-  const state = await home.client.expectOk("space.get", {});
+  const state = await home.client.expectOk("records.get", {});
   assert.deepEqual(state.repositories.map((repository) => repository.key).sort(), [OWN_KEY, key].sort());
   const row = repositoryOf(state, key);
-  assert.equal(row.state, "local-only");
+  assert.deepEqual([row.branch, row.suggestedBranch], [null, projectBranch(key)], "on this computer only, its branch offered");
   assert.equal(row.own, false);
   assert.equal(row.folder, home.projectDir);
   assert.equal(git(home.projectDir, "rev-parse", "--is-inside-work-tree"), "true", "the project is already a Git repository");
-  assert.deepEqual([row.code, row.codeKind], ["Code remote not configured", "none"], "the missing remote does not mean the folder is not a Git repository or has no other copies");
+  assert.deepEqual([row.code, row.codeKind], [null, "none"], "the missing remote does not mean the folder is not a Git repository or has no other copies");
   assert.equal(row.sync.phase, "idle");
   // Its clone begins on `spex` with one commit of the managed rules and
   // project.json, under the fallback identity, its environment
@@ -96,10 +92,10 @@ test("space-37: a working folder added pairs with a local-only spex repository w
   assert.ok(existsSync(join(clone, "sessions", `${sessionId}.json`)), "the session lives in its project's clone");
   writeFileSync(join(clone, "sessions", `${sessionId}.hints.json`), "{}");
   await home.client.expectOk("session.viewed", { sessionId, turnId: 1 });
-  await home.client.expectOk("space.remote.set", { repository: key, url: bareRepo() });
-  const done = await home.client.settle("space.sync", { repository: key });
+  await connect(home, bareRepo());
+  const done = await firstSync(home, key);
   assert.equal(done.sync.phase, "done", JSON.stringify(done.sync));
-  assert.deepEqual([done.code, done.codeKind], ["Code remote not configured", "none"], "records sync succeeds while the project's code remote remains unconfigured");
+  assert.deepEqual([done.code, done.codeKind], [null, "none"], "records sync succeeds while the project's code remote remains unconfigured");
   assert.ok((await home.client.expectOk("session.list", {})).some((session) => session.id === sessionId), "saved sessions remain listed with no code remote");
   assert.ok((await home.client.expectOk("history.get", { sessionId })).records.length > 0, "saved session history remains readable with no code remote");
   const tracked = git(clone, "ls-files").split("\n");
@@ -111,90 +107,173 @@ test("space-37: a working folder added pairs with a local-only spex repository w
   assert.equal(git(clone, "log", "-1", "--format=%cn <%ce>"), `Spex <spex@${hostname()}>`);
 });
 
-test("space-37: setting a remote turns a repository reachable, refuses malformed and credentialed URLs, and clears the check", async (t) => {
-  const home = await startHome("remote");
+test("space-37: connecting names one records repository, its address kept once, and refuses malformed, credentialed and unprotected ones", async (t) => {
+  const home = await startHome("connect");
   t.after(() => home.stop());
   const { key, clone } = await addFolder(home, home.projectDir);
-  // A local-only clone needs a sync destination
-  // (space-11).
-  await home.client.expectError("space.fetch", { repository: key }, "invalid_request", /^Choose a Space to sync first$/);
-  await home.client.expectError("space.sync", { repository: "tester/nowhere-spex" }, "not_found", /^nowhere is not on this computer — Refresh, then Retry$/);
+  await home.client.expectError("records.refresh", {}, "invalid_request", /^Connect a records repository first$/);
+  await home.client.expectError("records.sync", { repository: key }, "invalid_request", /^Connect a records repository first$/);
+  await home.client.expectError("records.sync", { repository: "tester/nowhere-spex" }, "not_found", /^nowhere is not on this computer — Refresh, then Retry$/);
   const bare = bareRepo();
-  const set = await home.client.expectOk("space.remote.set", { repository: key, url: bare });
-  assert.equal(repositoryOf(set, key).state, "reachable");
-  // A remote the reader named is the path placement: no instance, read
-  // as a report reads it (space-30, space-15).
-  const line = placementOf(repositoryOf(set, key), null);
-  assert.deepEqual([repositoryOf(set, key).placements.length, line.path, line.id, line.attached, line.state], [1, bare, null, true, "reachable"]);
-  assert.equal(repositoryOf(set, OWN_KEY).state, "local-only", "only that repository");
-  assert.equal(git(clone, "remote", "get-url", "origin"), bare);
-  for (const [url, pattern] of [["", /malformed/], ["  ", /malformed/], ["git@example.com:a b.git", /malformed/], ["https://user:secret@example.com/x.git", /credential/]] as const) {
-    await home.client.expectError("space.remote.set", { repository: key, url }, "invalid_request", pattern);
-    assert.equal(git(clone, "remote", "get-url", "origin"), bare, `origin unchanged after ${JSON.stringify(url)}`);
+  const own = await connect(home, bare);
+  assert.ok(own.sync.phase === "done" && own.sync.pushed, "the global records sync at once");
+  assert.equal(own.branch, "spex");
+  assert.deepEqual(git(bare, "for-each-ref", "--format=%(refname)").split("\n"), ["refs/heads/spex"], "one branch, no tag");
+  const global = ownClone(home.dataDir);
+  const named = (dir: string) => git(dir, "config", "--local", "--list").split("\n").filter((line) => /^(remote|branch|spex)[.]/.test(line));
+  assert.deepEqual(named(global), [`remote.records.url=${bare}`], "the address, and no upstream or refspec");
+  let state = await home.client.expectOk("records.get", {});
+  assert.deepEqual([state.repository?.url, state.repository?.check.phase, typeof state.repository?.checkedAt], [bare, "idle", "number"]);
+  assert.equal(repositoryOf(state, key).branch, null, "the project stays on this computer");
+  await home.client.expectError("records.sync", { repository: key }, "invalid_request");
+  for (const [url, pattern] of [["  ", /malformed/], ["git@example.com:a b.git", /malformed/], ["--upload-pack=x@example.com:x.git", /malformed/], ["https://user:secret@example.com/x.git", /credential/], ["http://example.com/x.git", /^http:\/\/ sends your records unprotected/]] as const) {
+    await home.client.expectError("records.connect", { url }, "invalid_request", pattern);
+    assert.deepEqual(named(global), [`remote.records.url=${bare}`], `unchanged after ${JSON.stringify(url)}`);
   }
-  const checked = await home.client.settle("space.fetch", { repository: key });
-  assert.equal(checked.sync.phase, "idle");
-  assert.equal(typeof placementOf(checked, null).branch?.checkedAt, "number");
-  assert.equal(placementOf(checked, null).branch?.hostEmpty, true);
-  const other = bareRepo();
-  const changed = placementOf(repositoryOf(await home.client.expectOk("space.remote.set", { repository: key, url: other }), key), null);
-  assert.equal(changed.branch?.checkedAt, null);
-  assert.equal(changed.branch?.ahead, null);
-  assert.equal(git(clone, "remote", "get-url", "origin"), other);
-  const cleared = repositoryOf(await home.client.expectOk("space.remote.set", { repository: key, url: null }), key);
-  assert.equal(cleared.state, "local-only");
-  assert.deepEqual(cleared.placements, []);
-  await home.client.expectError("space.sync", { repository: key }, "invalid_request", /^Choose a Space to sync first$/);
+  // One that does not answer is refused with a command to run, and
+  // changes nothing.
+  const missing = join(scratch, "no-such-repository.git");
+  await home.client.expectError("records.connect", { url: missing, confirmed: true }, "invalid_request", /To see why, run in a terminal: git ls-remote /);
+  assert.deepEqual(named(global), [`remote.records.url=${bare}`]);
+  // The project's clone names its branch alone, and no address.
+  const synced = await firstSync(home, key);
+  assert.equal(synced.sync.phase, "done", JSON.stringify(synced.sync));
+  assert.equal(synced.branch, projectBranch(key));
+  assert.deepEqual(named(clone), [`spex.recordsbranch=${projectBranch(key)}`]);
+  assert.equal(git(clone, "rev-parse", "refs/remotes/records/spex"), git(bare, "rev-parse", projectBranch(key)));
+  // Connecting the same address again asks nothing and syncs.
+  assert.deepEqual(await home.client.expectOk("records.connect", { url: bare }), { status: "connected" });
+  // Disconnect forgets the address alone.
+  const heads = git(bare, "for-each-ref");
+  state = await home.client.expectOk("records.disconnect", {});
+  assert.equal(state.repository, null);
+  assert.deepEqual(named(global), []);
+  assert.deepEqual(named(clone), [`spex.recordsbranch=${projectBranch(key)}`], "the project keeps its branch");
+  assert.equal(git(bare, "for-each-ref"), heads, "nothing at the repository changes");
+  await home.client.expectError("records.sync", { repository: key }, "invalid_request", /^Connect a records repository first$/);
+  // Connected again, the project syncs with the branch it kept.
+  await home.client.expectOk("records.connect", { url: bare, confirmed: true });
+  assert.equal((await home.client.sync(key)).sync.phase, "done");
 });
 
-test("space-37, space-22, storage-5: the first sync pushes spex to the empty host, sets the upstream and records sync:<repository>:<placement>:last under its path placement origin; naming another path placement removes it", async (t) => {
+test("space-5: connecting asks before a repository of other content and before uploading projects to another one, which starts each from nothing held", async (t) => {
+  const home = await startHome("connect-confirm");
+  t.after(() => home.stop());
+  const { key, clone } = await addFolder(home, home.projectDir);
+  const first = bareRepo();
+  assert.deepEqual(await home.client.expectOk("records.connect", { url: first }), { status: "connected" }, "an empty repository asks nothing");
+  assert.equal((await firstSync(home, key)).sync.phase, "done");
+  const held = git(clone, "rev-parse", "refs/remotes/records/spex");
+  // Another repository, holding someone's code.
+  const second = bareRepo();
+  const code = gitFolder("someones-code");
+  git(code, "-c", "user.name=Someone", "-c", "user.email=someone@example.test", "commit", "-q", "--allow-empty", "-m", "Their code");
+  git(code, "push", "-q", second, "HEAD:refs/heads/main");
+  assert.deepEqual(await home.client.expectOk("records.connect", { url: second }), {
+    status: "confirm", reasons: [{ kind: "other_content", branches: ["main"] }, { kind: "uploads", projects: 1 }],
+  });
+  assert.equal(git(ownClone(home.dataDir), "config", "remote.records.url"), first, "asked, nothing is written");
+  assert.equal(git(clone, "rev-parse", "refs/remotes/records/spex"), held);
+  await connect(home, second);
+  const row = await home.client.repository(key);
+  assert.deepEqual([row.branch, row.lastSync, row.checkedAt], [projectBranch(key), null, null], "the project keeps its branch and nothing it held of the former one");
+  assert.equal(git(clone, "for-each-ref", "refs/remotes"), "");
+  const uploaded = await home.client.sync(key);
+  assert.ok(uploaded.sync.phase === "done" && uploaded.sync.pushed && uploaded.sync.received === 0, JSON.stringify(uploaded.sync));
+  assert.equal(git(second, "rev-parse", projectBranch(key)), git(clone, "rev-parse", "spex"));
+  assert.equal(git(second, "rev-parse", "main"), git(code, "rev-parse", "HEAD"), "their branch is untouched");
+  assert.equal(git(first, "rev-parse", projectBranch(key)), held, "and so is the former repository");
+});
+
+test("space-37, space-22, storage-5: a project's first sync pushes its branch and records its last sync, which a restart reads again and another repository clears", async (t) => {
   const home = await startHome("first-push");
   t.after(() => home.stop());
   const { key, clone } = await addFolder(home, home.projectDir);
   await runTurn(home, key, "Push me");
   const bare = bareRepo();
-  await home.client.expectOk("space.remote.set", { repository: key, url: bare });
-  const done = await home.client.settle("space.sync", { repository: key });
+  await connect(home, bare);
+  const branch = projectBranch(key);
+  const done = await firstSync(home, key);
   assert.equal(done.sync.phase, "done", JSON.stringify(done.sync));
   assert.ok(done.sync.phase === "done" && done.sync.pushed);
   assert.ok(done.sync.phase === "done" && done.sync.sent > 0);
-  assert.equal(git(bare, "rev-parse", "spex"), git(clone, "rev-parse", "spex"));
-  assert.equal(git(clone, "config", "--get", "branch.spex.remote"), "origin");
-  const doneLine = placementOf(done, null);
-  assert.equal(doneLine.branch?.ahead, 0);
-  assert.equal(doneLine.branch?.behind, 0);
-  const last = prefsOf(home.dataDir)[`sync:${key}:origin:last`] as { at: number; sent: number; received: number };
+  assert.equal(git(bare, "rev-parse", branch), git(clone, "rev-parse", "spex"));
+  assert.deepEqual([done.branch, done.ahead, done.behind], [branch, 0, 0]);
+  const last = prefsOf(home.dataDir)[`records:${key}:last`] as { at: number; sent: number; received: number };
   assert.equal(typeof last.at, "number");
   assert.equal(last.sent, done.sync.phase === "done" ? done.sync.sent : -1);
-  assert.deepEqual(doneLine.lastSync, last);
+  assert.deepEqual(done.lastSync, last);
   assert.deepEqual(done.local, []);
-  assert.deepEqual(Object.keys(prefsOf(home.dataDir)).filter((name) => name.startsWith("sync:")), [`sync:${key}:origin:last`], "only the synced placement records a sync");
   assert.equal(git(clone, "status", "--porcelain"), "", "nothing of the sync stands uncommitted");
-  const again = await home.client.settle("space.sync", { repository: key });
+  const again = await home.client.sync(key);
   assert.ok(again.sync.phase === "done" && !again.sync.pushed && again.sync.sent === 0 && again.sync.received === 0, JSON.stringify(again.sync));
   // A restarted core holds no check but still reports the last sync; a
-  // changed remote clears both.
+  // different records repository clears it.
   await home.stop();
   const restarted = await startHome("first-push-restart", { dataDir: home.dataDir, project: false });
   t.after(() => restarted.stop());
   const reread = await restarted.client.repository(key);
-  assert.equal(placementOf(reread, null).branch?.checkedAt, null);
-  assert.deepEqual(placementOf(reread, null).lastSync, placementOf(again, null).lastSync);
-  assert.equal(reread.state, "reachable");
-  const moved = placementOf(repositoryOf(await restarted.client.expectOk("space.remote.set", { repository: key, url: bareRepo() }), key), null);
-  assert.equal(moved.branch?.checkedAt, null);
-  assert.equal(moved.lastSync, null);
-  assert.equal(prefsOf(home.dataDir)[`sync:${key}:origin:last`], undefined);
-  // A fresh home's joining sync against an empty host completes as a first push.
-  const joiner = await startHome("joiner");
-  t.after(() => joiner.stop());
-  const joined = await addFolder(joiner, joiner.projectDir);
-  const empty = bareRepo();
-  await joiner.client.expectOk("space.remote.set", { repository: joined.key, url: empty });
-  const first = await joiner.client.settle("space.sync", { repository: joined.key, placement: null, join: true });
-  assert.ok(first.sync.phase === "done" && first.sync.pushed && first.sync.sent > 0 && first.sync.received === 0, JSON.stringify(first.sync));
-  assert.equal(placementOf(first, null).branch?.hostEmpty, false);
-  assert.equal(git(empty, "rev-parse", "spex"), git(joined.clone, "rev-parse", "spex"));
+  assert.equal(reread.checkedAt, null);
+  assert.deepEqual([reread.lastSync, reread.branch, reread.ahead, reread.behind], [again.lastSync, branch, 0, 0]);
+  await connect(restarted, bareRepo());
+  assert.equal((await restarted.client.repository(key)).lastSync, null);
+  assert.equal(prefsOf(home.dataDir)[`records:${key}:last`], undefined);
+});
+
+test("space-37: a project's branch is named once by the reader, is one project's alone, and follows its name's letters and digits", async (t) => {
+  const home = await startHome("branches", { project: false });
+  t.after(() => home.stop());
+  const bare = bareRepo();
+  await connect(home, bare);
+  const { key, clone } = await addFolder(home, gitFolder("Ünïcode 项目 No.7"));
+  assert.equal((await home.client.repository(key)).suggestedBranch, "project/ünïcode-项目-no-7");
+  for (const name of ["main", "spex", "project/", "project/two words", "project/a..b", "refs/heads/x"]) {
+    await home.client.expectError("records.sync", { repository: key, branch: { name, existing: false } }, "invalid_request");
+  }
+  const done = await firstSync(home, key, { branch: "project/ünïcode-项目-no-7" });
+  assert.equal(done.sync.phase, "done", JSON.stringify(done.sync));
+  assert.equal(git(bare, "rev-parse", "refs/heads/project/ünïcode-项目-no-7"), git(clone, "rev-parse", "spex"));
+  assert.doesNotMatch(git(clone, "for-each-ref", "--format=%(refname)"), /project/, "the name becomes no local ref");
+  await home.client.expectError("records.sync", { repository: key, branch: { name: "project/other", existing: false } }, "invalid_request");
+  // A second project can take neither that branch nor one the repository holds as new.
+  const second = await addFolder(home, gitFolder("second"));
+  await home.client.expectError("records.sync", { repository: second.key, branch: { name: "project/ünïcode-项目-no-7", existing: true } }, "invalid_request", /No\.7|no-7/i);
+});
+
+test("space-37: a branch deleted at the records repository is never made again quietly: the reader stops syncing or pushes it again", async (t) => {
+  const home = await startHome("removed");
+  t.after(() => home.stop());
+  const { key, clone } = await addFolder(home, home.projectDir);
+  const bare = bareRepo();
+  await connect(home, bare);
+  const branch = projectBranch(key);
+  assert.equal((await firstSync(home, key)).sync.phase, "done");
+  git(bare, "update-ref", "-d", `refs/heads/${branch}`);
+  assert.equal((await home.client.sync(key)).sync.phase, "removed");
+  assert.equal((await home.client.sync(key)).sync.phase, "removed", "a plain Sync asks again");
+  assert.equal(git(bare, "for-each-ref", "--format=%(refname:short)"), "spex");
+  const pushed = await home.client.sync(key, { pushAgain: true });
+  assert.ok(pushed.sync.phase === "done" && pushed.sync.pushed, JSON.stringify(pushed.sync));
+  assert.equal(git(bare, "rev-parse", branch), git(clone, "rev-parse", "spex"));
+  // A Refresh finds it gone as well.
+  git(bare, "update-ref", "-d", `refs/heads/${branch}`);
+  assert.equal(repositoryOf(await home.client.refresh(), key).sync.phase, "removed");
+  const head = git(clone, "rev-parse", "spex");
+  const stopped = repositoryOf(await home.client.expectOk("records.stop", { repository: key }), key);
+  assert.deepEqual([stopped.branch, stopped.sync.phase, stopped.lastSync], [null, "idle", null]);
+  assert.equal(git(clone, "rev-parse", "spex"), head, "the records here stand");
+  assert.equal(git(clone, "for-each-ref", "refs/remotes"), "");
+  // Stopped with its branch standing, both copies stay, and the project
+  // is listed among those the repository holds.
+  assert.equal((await firstSync(home, key)).sync.phase, "done");
+  const state = await home.client.expectOk("records.stop", { repository: key });
+  assert.deepEqual(state.elsewhere, [{ branch, name: branch.slice("project/".length) }]);
+  assert.equal(git(bare, "rev-parse", branch), head);
+  await home.client.expectError("records.stop", { repository: OWN_KEY }, "invalid_request", /Disconnect/);
+  // As a new branch it is refused, the name standing there; as that very
+  // project it takes up where it was.
+  const existing = await firstSync(home, key, { existing: true });
+  assert.ok(existing.sync.phase === "done" && !existing.sync.pushed, JSON.stringify(existing.sync));
 });
 
 /** Release a lease in a test's cleanup: one already gone with its clone
@@ -213,9 +292,10 @@ test("space-37: a running compile and an out-of-band lease refuse no sync", asyn
   t.after(() => home.stop());
   const { key, clone } = await addFolder(home, home.projectDir);
   const sessionId = await runTurn(home, key, "Settle first");
-  await home.client.expectOk("space.remote.set", { repository: key, url: bareRepo() });
+  await connect(home, bareRepo());
+  assert.equal((await firstSync(home, key)).sync.phase, "done");
   const synced = async (why: string): Promise<void> => {
-    const done = await home.client.settle("space.sync", { repository: key });
+    const done = await home.client.sync(key);
     assert.equal(done.sync.phase, "done", `${why}: ${JSON.stringify(done.sync)}`);
   };
   // A running compile belongs to the project whose working folder holds
@@ -341,17 +421,17 @@ test("projects-33: a removal is refused at its own instant by a session's lease 
   await compile;
 });
 
-test("space-37: while a check runs, writes beneath that clone are admitted, a second Sync or Check joins it, and Stop ends the child", async (t) => {
+test("space-37: while a check runs, writes beneath that clone are admitted, a second Sync joins it, and Stop ends the child", async (t) => {
   const { script, pidFile } = sleepingSsh();
-  const home = await startHome("unrefused-check", { env: { GIT_SSH_COMMAND: script }, extra: { spaceTransportTimeoutMs: 60_000 } });
+  const home = await startHome("unrefused-check", { env: { GIT_SSH_COMMAND: script }, extra: { recordsTransportTimeoutMs: 60_000 } });
   t.after(() => home.stop());
   const { key, clone } = await addFolder(home, home.projectDir);
   const sessionId = await runTurn(home, key, "Beside the check");
-  await home.client.expectOk("space.remote.set", { repository: key, url: "ssh://localhost/x" });
+  pointAt(home, "ssh://localhost/x");
   const before = git(clone, "rev-parse", "HEAD");
   await home.client.expectOk("intent.queue", { projectId: key, text: "Saved by the sync" });
   const from = home.client.mark();
-  assert.deepEqual(await home.client.expectOk("space.sync", { repository: key }), { accepted: true });
+  assert.deepEqual(await home.client.expectOk("records.sync", { repository: key, branch: { name: projectBranch(key), existing: false } }), { accepted: true });
   // Stop is offered once the step's Git child runs (space-16).
   const running = await home.client.waitRepository(from, key, (repository) => repository.sync.phase === "running" && repository.sync.step === "check" && repository.sync.cancelable);
   assert.ok(running.sync.phase === "running" && running.sync.cancelable);
@@ -364,11 +444,10 @@ test("space-37: while a check runs, writes beneath that clone are admitted, a se
   assert.ok(existsSync(join(clone, "intents", `${queued.id}.json`)), "the intent is written");
   await home.client.expectOk("project.rebind", { projectId: key, path: home.projectDir });
   await home.client.expectOk("config.edit", { op: { kind: "captain.set", patch: { model: "claude-test-edited" } } });
-  // A second Sync or Check joins the running one rather than being refused.
-  assert.deepEqual(await home.client.expectOk("space.sync", { repository: key }), { accepted: true });
-  assert.deepEqual(await home.client.expectOk("space.fetch", { repository: key }), { accepted: true });
+  // A second Sync joins the running one rather than being refused.
+  assert.deepEqual(await home.client.expectOk("records.sync", { repository: key }), { accepted: true });
   const pid = await sleeperPid(pidFile);
-  assert.deepEqual(await home.client.expectOk("space.cancel", { repository: key }), { stopped: true });
+  assert.deepEqual(await home.client.expectOk("records.cancel", { repository: key }), { stopped: true });
   const after = await home.client.waitRepository(from, key, (repository) => repository.sync.phase === "stopped");
   assert.ok(after.sync.phase === "stopped" && after.sync.step === "check" && after.sync.cause === "stopped", JSON.stringify(after.sync));
   assert.ok(after.sync.phase === "stopped" && after.sync.retry);
@@ -378,39 +457,68 @@ test("space-37: while a check runs, writes beneath that clone are admitted, a se
     try { process.kill(pid, 0); await sleep(50); } catch { break; }
   }
   assert.throws(() => process.kill(pid, 0), "the sleeping child is gone");
-  assert.deepEqual(await home.client.expectOk("space.cancel", { repository: key }), { stopped: false });
+  assert.deepEqual(await home.client.expectOk("records.cancel", { repository: key }), { stopped: false });
 });
 
-test("space-37: a Sync asked while a check stands held makes no Save commit until that check ends, then saves and completes", async (t) => {
-  // The check's transport, held inside Git before it runs.
-  const shim = holdingGit("ls-remote");
-  const home = await startHome("follows-check", { env: { PATH: shim.path } });
+test("space-37: a Sync asked while a Refresh fetches the clone's branch makes no Save commit until that fetch ends, then saves and completes", async (t) => {
+  // The Refresh's fetch, held inside Git before it runs.
+  const shim = holdingGit("fetch");
+  const home = await startHome("follows-refresh", { env: { PATH: shim.path } });
   t.after(() => { shim.release(); return home.stop(); });
   const { key, clone } = await addFolder(home, home.projectDir);
   const bare = bareRepo();
-  await home.client.expectOk("space.remote.set", { repository: key, url: bare });
-  const queued = await home.client.expectOk("intent.queue", { projectId: key, text: "Saved once the check ends" });
+  const branch = projectBranch(key);
+  await connect(home, bare);
+  assert.equal((await firstSync(home, key)).sync.phase, "done");
+  await peerPush(peerClone(bare, branch), (dir) => { writeFileSync(join(dir, "from-peer.txt"), "peer\n"); });
+  const queued = await home.client.expectOk("intent.queue", { projectId: key, text: "Saved once the fetch ends" });
   const before = git(clone, "rev-parse", "HEAD");
   shim.hold();
   const from = home.client.mark();
-  assert.deepEqual(await home.client.expectOk("space.fetch", { repository: key }), { accepted: true });
+  assert.deepEqual(await home.client.expectOk("records.refresh", {}), { accepted: true });
   await shim.held();
-  // The Sync follows the check (space-21): accepted at once, and through
-  // a bounded watch from that reply no Save lands and no sync begins.
-  assert.deepEqual(await home.client.expectOk("space.sync", { repository: key }), { accepted: true });
+  // The Sync follows the fetch (space-21): accepted at once, and through
+  // a bounded watch from that reply no Save lands and no step begins.
+  assert.deepEqual(await home.client.expectOk("records.sync", { repository: key }), { accepted: true });
   const accepted = Date.now();
   while (Date.now() - accepted < 3_000) {
-    assert.equal(git(clone, "rev-parse", "HEAD"), before, "no Save commit while the check stands");
-    const syncing = home.client.messages.slice(from).some((message) => message.type === "space.state" && rowsOf(message.state).some((repository) => repository.key === key && repository.sync.phase === "running" && repository.sync.op === "sync"));
-    assert.equal(syncing, false, "the sync has not begun while the check runs");
+    assert.equal(git(clone, "rev-parse", "HEAD"), before, "no Save commit while the fetch stands");
+    const syncing = home.client.messages.slice(from).some((message) => message.type === "records.state" && message.state.repositories.some((repository) => repository.key === key && repository.sync.phase === "running"));
+    assert.equal(syncing, false, "the sync has not begun while the fetch runs");
     await sleep(100);
   }
   shim.release();
-  const done = await home.client.waitRepository(from, key, (repository) => repository.sync.phase === "done" || repository.sync.phase === "stopped");
-  assert.equal(done.sync.phase, "done", JSON.stringify(done.sync));
-  assert.notEqual(git(clone, "rev-parse", "HEAD"), before, "the Save commit came once the check ended");
+  const done = await home.client.waitRepository(from, key, (repository) => (repository.sync.phase === "done" && repository.sync.at > accepted) || repository.sync.phase === "stopped");
+  assert.ok(done.sync.phase === "done" && done.sync.received === 1, JSON.stringify(done.sync));
   assert.ok(git(clone, "ls-files").split("\n").includes(`intents/${queued.id}.json`));
-  assert.equal(git(bare, "rev-parse", "spex"), git(clone, "rev-parse", "spex"));
+  assert.equal(git(bare, "rev-parse", branch), git(clone, "rev-parse", "spex"));
+});
+
+test("space-8: Refresh reads the records repository once for every clone, lists projects held elsewhere, and says why it failed", async (t) => {
+  const home = await startHome("refresh");
+  t.after(() => home.stop());
+  const { key, clone } = await addFolder(home, home.projectDir);
+  const bare = bareRepo();
+  const branch = projectBranch(key);
+  await connect(home, bare);
+  assert.equal((await firstSync(home, key)).sync.phase, "done");
+  await peerPush(peerClone(bare, branch), (dir) => { writeFileSync(join(dir, "from-peer.txt"), "peer\n"); });
+  git(bare, "update-ref", "refs/heads/project/other-work", "spex");
+  const head = git(clone, "rev-parse", "HEAD");
+  const state = await home.client.refresh();
+  const row = repositoryOf(state, key);
+  assert.deepEqual([row.ahead, row.behind], [0, 1]);
+  assert.deepEqual(row.incoming.map((unit) => unit.label), ["from-peer.txt"]);
+  assert.equal(git(clone, "rev-parse", "HEAD"), head, "nothing here changes");
+  assert.deepEqual(state.elsewhere, [{ branch: "project/other-work", name: "other-work" }]);
+  const moved = `${bare}-moved`;
+  renameSync(bare, moved);
+  const failed = await home.client.refresh();
+  assert.ok(failed.repository?.check.phase === "failed" && failed.repository.check.command === `git ls-remote ${bare}`, JSON.stringify(failed.repository));
+  assert.equal(failed.repository?.checkedAt, state.repository?.checkedAt, "what was last read stands, with its time");
+  assert.equal(repositoryOf(failed, key).behind, 1);
+  renameSync(moved, bare);
+  assert.equal((await home.client.refresh()).repository?.check.phase, "idle");
 });
 
 test("space-37: a MERGE_HEAD planted in a clone reads as a pending merge and refuses its sync", async (t) => {
@@ -420,13 +528,12 @@ test("space-37: a MERGE_HEAD planted in a clone reads as a pending merge and ref
   writeFileSync(join(clone, ".git", "MERGE_HEAD"), `${git(clone, "rev-parse", "HEAD")}\n`);
   const home = await startHome("merge-again", { dataDir: first.dataDir, project: false });
   t.after(() => home.stop());
-  const state = await home.client.expectOk("space.get", {});
+  const state = await home.client.expectOk("records.get", {});
   assert.equal(repositoryOf(state, key).mergePending, true);
   assert.equal(repositoryOf(state, OWN_KEY).mergePending, false);
   assert.ok(state.diagnostics.some((d) => d.file === `workspace/${key}/.git/MERGE_HEAD` && /merge is pending/.test(d.reason) && !d.blocking), JSON.stringify(state.diagnostics));
-  await home.client.expectOk("space.remote.set", { repository: key, url: bareRepo() });
-  await home.client.expectError("space.sync", { repository: key }, "invalid_request", /Finish or abort the merge/);
-  await home.client.expectError("space.fetch", { repository: key }, "invalid_request", /Finish or abort the merge/);
+  await connect(home, bareRepo());
+  await home.client.expectError("records.sync", { repository: key, branch: { name: projectBranch(key), existing: false } }, "invalid_request", /Finish or abort the merge/);
 });
 
 // ---------------------------------------------------------------------------
@@ -447,30 +554,31 @@ test("space-37: a blocking diagnostic of one clone's session refuses that clone'
   writeFileSync(damaged, "{ not a manifest", { mode: 0o600 });
   const home = await startHome("blocking-scope-again", { dataDir: first.dataDir, project: false });
   t.after(() => home.stop());
-  const state = await home.client.expectOk("space.get", {});
+  const state = await home.client.expectOk("records.get", {});
   assert.ok(state.diagnostics.some((d) => d.blocking && d.file.endsWith(basename(damaged))), JSON.stringify(state.diagnostics));
-  for (const { key } of [short, long]) await home.client.expectOk("space.remote.set", { repository: key, url: bareRepo() });
-  const admitted = await home.client.settle("space.sync", { repository: short.key });
+  await connect(home, bareRepo());
+  const admitted = await firstSync(home, short.key);
   assert.equal(admitted.sync.phase, "done", JSON.stringify(admitted.sync));
-  await home.client.expectError("space.sync", { repository: long.key }, "invalid_request", new RegExp(basename(damaged)));
+  await home.client.expectError("records.sync", { repository: long.key, branch: { name: projectBranch(long.key), existing: false } }, "invalid_request", new RegExp(basename(damaged)));
 });
+
 test("space-39: local changes of every unit kind list in order, incoming units after a peer pushes, diffs, and the explorer", async (t) => {
   const bare = bareRepo();
   const home = await startHome("explorer");
   t.after(() => home.stop());
   const { key, clone } = await addFolder(home, home.projectDir);
   const name = basename(home.projectDir);
-  await home.client.expectOk("space.remote.set", { repository: key, url: bare });
-  assert.equal((await home.client.settle("space.sync", { repository: key })).sync.phase, "done");
+  await connect(home, bare);
+  assert.equal((await firstSync(home, key)).sync.phase, "done");
   // A directory of a tracked kind holding nothing yet — intents/ before the
   // first queued intent — is not yet shared, never "Stays here" (space-23).
   mkdirSync(join(clone, "intents"), { recursive: true });
-  const vacantIntents = (await home.client.expectOk("space.tree", { repository: key })).entries.find((e) => e.path === "intents");
+  const vacantIntents = (await home.client.expectOk("records.tree", { repository: key })).entries.find((e) => e.path === "intents");
   assert.equal(vacantIntents?.kind, "dir");
   assert.equal(vacantIntents?.family, "intents");
   assert.equal(vacantIntents?.count, 0);
   assert.equal(vacantIntents?.sync, "pending");
-  assert.deepEqual(repositoryOf(await home.client.expectOk("space.get", {}), key).local, []);
+  assert.deepEqual(repositoryOf(await home.client.expectOk("records.get", {}), key).local, []);
   // Local changes of every unit kind.
   const sessionId = await runTurn(home, key, "Fix the login redirect");
   const intent = await home.client.expectOk("intent.queue", { projectId: key, text: "Ship the parser\nwith its tests" });
@@ -489,7 +597,7 @@ test("space-39: local changes of every unit kind list in order, incoming units a
   writeFileSync(join(clone, "mine", "notes", "meta.yaml"), "format: 3\norg: tester\nname: notes\nversion: 0.1.0\nmain: [skills/notes]\n");
   writeFileSync(join(clone, "mine", "notes", "skills", "notes", "SKILL.md"), "---\nname: notes\ndescription: Notes.\n---\n");
   const listed = await home.client.repository(key);
-  assert.deepEqual([listed.code, listed.codeKind], [null, "unknown"], "the row withholds the code until the instance reports its Git origin");
+  assert.deepEqual([listed.code, listed.codeKind], ["git@example.com:acme/app.git", "remote"], "the row shows the code remote the records name");
   const local = listed.local;
   assert.deepEqual(local.map((u) => u.kind), ["session", "intent", "authoring", "environment", "settings", "code", "rules", "other", "other"], JSON.stringify(local));
   const [session, queued, authoring, environment, settings, code, rules, folder, other] = local;
@@ -523,7 +631,7 @@ test("space-39: local changes of every unit kind list in order, incoming units a
   assert.equal(other.label, "notes.txt");
   assert.equal(other.change, "new");
   // A peer pushes: a differing configuration, a new session and an intent.
-  const peer = peerClone(bare);
+  const peer = peerClone(bare, projectBranch(key));
   const peerSession = randomUUID();
   const peerIntent = randomUUID();
   await peerPush(peer, async (dir) => {
@@ -534,41 +642,32 @@ test("space-39: local changes of every unit kind list in order, incoming units a
     mkdirSync(join(dir, "intents"), { recursive: true });
     writeFileSync(join(dir, "intents", `${peerIntent}.json`), JSON.stringify({ format: 1, id: peerIntent, text: "Review the parser", createdAt: 1 }));
   });
-  const checked = await home.client.settle("space.fetch", { repository: key });
-  assert.equal(checked.sync.phase, "idle", JSON.stringify(checked.sync));
-  const line = placementOf(checked, null);
-  assert.equal(line.branch?.ahead, 0);
-  assert.equal(line.branch?.behind, 1);
-  assert.equal(line.branch?.hostEmpty, false);
+  const line = repositoryOf(await home.client.refresh(), key);
+  assert.deepEqual([line.ahead, line.behind], [0, 1]);
   assert.deepEqual(line.incoming.map((u) => u.kind), ["session", "intent"], JSON.stringify(line.incoming));
   assert.equal(line.incoming[0].label, "Peer's session");
   assert.equal(line.incoming[0].change, "new");
   assert.equal(line.incoming[1].label, "Review the parser");
   assert.equal(line.incoming[1].intentId, peerIntent);
-  assert.deepEqual(checked.conflicts.map((c) => c.unit.unit), ["config/playbook.config.yaml"]);
-  assert.ok(checked.conflicts[0].mine.diff && checked.conflicts[0].remote.diff);
-  assert.deepEqual(checked.local.map((u) => u.kind), ["session", "intent", "authoring", "environment", "code", "rules", "other", "other"]);
-  const mine = await home.client.expectOk("space.diff", { repository: key, unit: "config/playbook.config.yaml", path: "config/playbook.config.yaml", side: "mine" });
+  assert.deepEqual(line.conflicts.map((c) => c.unit.unit), ["config/playbook.config.yaml"]);
+  assert.ok(line.conflicts[0].mine.diff && line.conflicts[0].remote.diff);
+  assert.deepEqual(line.local.map((u) => u.kind), ["session", "intent", "authoring", "environment", "code", "rules", "other", "other"]);
+  const mine = await home.client.expectOk("records.diff", { repository: key, unit: "config/playbook.config.yaml", path: "config/playbook.config.yaml", side: "mine" });
   assert.match(mine.patch, /^\+.*coder: dev\.coder/m);
   assert.equal(mine.truncated, false);
-  const remote = await home.client.expectOk("space.diff", { repository: key, unit: "config/playbook.config.yaml", path: "config/playbook.config.yaml", side: "remote" });
+  const remote = await home.client.expectOk("records.diff", { repository: key, unit: "config/playbook.config.yaml", path: "config/playbook.config.yaml", side: "remote" });
   assert.match(remote.patch, /^\+.*reviewer: dev\.reviewer/m);
-  const requests = await home.client.expectOk("space.diff", { repository: key, unit: "environment", path: "spex.yaml", side: "mine" });
+  const requests = await home.client.expectOk("records.diff", { repository: key, unit: "environment", path: "spex.yaml", side: "mine" });
   assert.match(requests.patch, /^\+requests:$/m, "a new file diffs against the ancestor");
-  const codeDiff = await home.client.expectOk("space.diff", { repository: key, unit: "project.json", path: "project.json", side: "mine" });
+  const codeDiff = await home.client.expectOk("records.diff", { repository: key, unit: "project.json", path: "project.json", side: "mine" });
   assert.match(codeDiff.patch, /^\+.*acme\/app\.git/m);
-  await home.client.expectError("space.diff", { repository: key, unit: `sessions/${sessionId}`, path: `sessions/${sessionId}.json`, side: "mine" }, "invalid_request", /no text diff/);
-  await home.client.expectError("space.diff", { repository: key, unit: `intents/${intent.id}`, path: `intents/${intent.id}.json`, side: "mine" }, "invalid_request", /no text diff/);
-  await home.client.expectError("space.diff", { repository: key, unit: "config/playbook.config.yaml", path: "other", side: "mine" }, "invalid_request", /^other is not part of config\/playbook\.config\.yaml$/);
-  await home.client.expectError("space.diff", { repository: key, unit: "nope", path: "nope", side: "mine" }, "invalid_request", /^nope is not among the changes — Check, then choose again$/);
-  const empty = bareRepo();
-  await home.client.expectOk("space.remote.set", { repository: key, url: empty });
-  const vacant = await home.client.settle("space.fetch", { repository: key });
-  assert.equal(placementOf(vacant, null).branch?.hostEmpty, true);
-  assert.deepEqual(placementOf(vacant, null).incoming, []);
-  assert.deepEqual(vacant.conflicts, []);
-  assert.ok(vacant.local.every((u) => u.change === "new"));
-  await home.client.expectOk("space.remote.set", { repository: key, url: bare });
+  await home.client.expectError("records.diff", { repository: key, unit: `sessions/${sessionId}`, path: `sessions/${sessionId}.json`, side: "mine" }, "invalid_request", /no text diff/);
+  await home.client.expectError("records.diff", { repository: key, unit: `intents/${intent.id}`, path: `intents/${intent.id}.json`, side: "mine" }, "invalid_request", /no text diff/);
+  await home.client.expectError("records.diff", { repository: key, unit: "config/playbook.config.yaml", path: "other", side: "mine" }, "invalid_request", /^other is not part of config\/playbook\.config\.yaml$/);
+  await home.client.expectError("records.diff", { repository: key, unit: "nope", path: "nope", side: "mine" }, "invalid_request", /^nope is not among the changes — Sync again$/);
+  git(bare, "update-ref", "-d", `refs/heads/${projectBranch(key)}`);
+  const removed = repositoryOf(await home.client.refresh(), key);
+  assert.equal(removed.sync.phase, "removed");
   // The explorer.
   mkdirSync(join(clone, "packages", "builtin"), { recursive: true });
   writeFileSync(join(clone, "packages", "builtin", "spex.yaml"), "format: 1\n");
@@ -595,7 +694,7 @@ test("space-39: local changes of every unit kind list in order, incoming units a
   await home.service["syncForeignSessions"]();
   writeFileSync(join(clone, "README.md"), "# Demo\n");
   writeFileSync(join(clone, "big.log"), Array.from({ length: 3_500 }, (_, i) => `line ${String(i).padStart(6, "0")} ${"x".repeat(80)}`).join("\n") + "\n");
-  const root = await home.client.expectOk("space.tree", { repository: key });
+  const root = await home.client.expectOk("records.tree", { repository: key });
   assert.equal(root.path, "");
   const entry = (path: string) => { const found = root.entries.find((e) => e.path === path); assert.ok(found, `missing ${path} in ${root.entries.map((e) => e.path).join(", ")}`); return found; };
   assert.equal(entry(".git").kind, "git");
@@ -624,22 +723,22 @@ test("space-39: local changes of every unit kind list in order, incoming units a
   // A spec package's folder, and every path under it, reads as one; the
   // folder above it is none (space-35).
   assert.equal(entry("mine").family, "Not a Spex folder");
-  const packageFolder = (await home.client.expectOk("space.tree", { repository: key, path: "mine" })).entries.find((e) => e.name === "notes");
+  const packageFolder = (await home.client.expectOk("records.tree", { repository: key, path: "mine" })).entries.find((e) => e.name === "notes");
   assert.equal(packageFolder?.family, "spec package");
   assert.equal(packageFolder?.sync, "pending");
-  const packageFiles = await home.client.expectOk("space.tree", { repository: key, path: "mine/notes" });
+  const packageFiles = await home.client.expectOk("records.tree", { repository: key, path: "mine/notes" });
   assert.equal(packageFiles.entries.find((e) => e.name === "meta.yaml")?.family, "spec package");
   assert.equal(packageFiles.entries.find((e) => e.name === "skills")?.family, "spec package");
   assert.equal(entry("link").kind, "file");
   assert.equal(entry("link").preview, "none");
   assert.equal(entry("big.log").preview, "text");
   assert.ok(root.entries.findIndex((e) => e.kind !== "dir" && e.kind !== "git") > root.entries.findIndex((e) => e.kind === "dir"), "directories first");
-  await home.client.expectError("space.tree", { repository: key, path: "link" }, "invalid_request", /symbolic link/);
-  await home.client.expectError("space.tree", { repository: key, path: "link/README.md" }, "invalid_request", /symbolic link/);
-  await home.client.expectError("space.tree", { repository: key, path: "../" }, "invalid_request", /^the path leads outside these records$/);
-  await home.client.expectError("space.tree", { repository: key, path: ".git" }, "invalid_request", /Git data/);
-  await home.client.expectError("space.tree", { repository: key, path: "nope" }, "not_found");
-  const sessions = await home.client.expectOk("space.tree", { repository: key, path: "sessions" });
+  await home.client.expectError("records.tree", { repository: key, path: "link" }, "invalid_request", /symbolic link/);
+  await home.client.expectError("records.tree", { repository: key, path: "link/README.md" }, "invalid_request", /symbolic link/);
+  await home.client.expectError("records.tree", { repository: key, path: "../" }, "invalid_request", /^the path leads outside these records$/);
+  await home.client.expectError("records.tree", { repository: key, path: ".git" }, "invalid_request", /Git data/);
+  await home.client.expectError("records.tree", { repository: key, path: "nope" }, "not_found");
+  const sessions = await home.client.expectOk("records.tree", { repository: key, path: "sessions" });
   const manifest = sessions.entries.find((e) => e.name === `${sessionId}.json`);
   assert.equal(manifest?.family, "session manifest");
   assert.equal(manifest?.sync, "pending", "not committed since the session began");
@@ -653,7 +752,7 @@ test("space-39: local changes of every unit kind list in order, incoming units a
   assert.equal(records?.kind, "dir");
   assert.equal(records?.family, "session records");
   assert.deepEqual(records?.owner, { sessionId, title: "Fix the login redirect" });
-  const segments = await home.client.expectOk("space.tree", { repository: key, path: `sessions/${sessionId}.replay` });
+  const segments = await home.client.expectOk("records.tree", { repository: key, path: `sessions/${sessionId}.replay` });
   assert.ok(segments.entries.some((entry) => entry.name === FIRST_SEGMENT));
   assert.ok(segments.entries.every((entry) => entry.family === "session records" && entry.owner?.sessionId === sessionId));
   const segment = segments.entries.find((entry) => entry.name === FIRST_SEGMENT);
@@ -661,7 +760,7 @@ test("space-39: local changes of every unit kind list in order, incoming units a
   const blobs = sessions.entries.find((e) => e.name === `${large}.blobs`);
   assert.equal(blobs?.family, "session chunks");
   assert.equal(blobs?.owner?.sessionId, large);
-  const blobFiles = await home.client.expectOk("space.tree", { repository: key, path: `sessions/${large}.blobs` });
+  const blobFiles = await home.client.expectOk("records.tree", { repository: key, path: `sessions/${large}.blobs` });
   assert.ok(blobFiles.entries.length > 0);
   assert.ok(blobFiles.entries.every((entry) => entry.family === "session chunks" && entry.owner?.sessionId === large));
   const sidecar = sessions.entries.find((e) => e.name === `${sessionId}.spex.json`);
@@ -671,14 +770,14 @@ test("space-39: local changes of every unit kind list in order, incoming units a
   assert.equal(root.entries.some((e) => e.path === ".legacy-sessions"), false, "nor are the originals a conversion kept");
   // A folder or file of them asked for by its path is absent as well.
   for (const path of [`sessions/${earlier}.assets`, `sessions/${earlier}.json`, ".legacy-sessions", ".legacy-sessions/sessions"]) {
-    const listed = await home.client.command("space.tree", { repository: key, path });
+    const listed = await home.client.command("records.tree", { repository: key, path });
     assert.ok(!listed.ok && listed.error.code === "not_found", `${path}: ${JSON.stringify(listed)}`);
   }
   for (const path of [`sessions/${earlier}.assets/attachment.txt`, `sessions/${earlier}.records.jsonl`]) {
-    const read = await home.client.command("space.read", { repository: key, path });
+    const read = await home.client.command("records.read", { repository: key, path });
     assert.ok(!read.ok && read.error.code === "not_found", `${path}: ${JSON.stringify(read)}`);
   }
-  const intents = await home.client.expectOk("space.tree", { repository: key, path: "intents" });
+  const intents = await home.client.expectOk("records.tree", { repository: key, path: "intents" });
   const intentEntry = intents.entries.find((e) => e.name === `${intent.id}.json`);
   assert.equal(intentEntry?.family, "intent");
   assert.equal(intentEntry?.sync, "pending");
@@ -686,29 +785,29 @@ test("space-39: local changes of every unit kind list in order, incoming units a
   const attachments = intents.entries.find((e) => e.name === `${intent.id}.assets`);
   assert.equal(attachments?.family, "intent attachments");
   assert.deepEqual(attachments?.owner, { intentId: intent.id, title: "Ship the parser" });
-  const drafts = await home.client.expectOk("space.tree", { repository: key, path: "authoring" });
+  const drafts = await home.client.expectOk("records.tree", { repository: key, path: "authoring" });
   assert.equal(drafts.entries.find((e) => e.name === "triage.json")?.family, "authoring session");
   assert.equal(drafts.entries.find((e) => e.name === "triage.records.jsonl")?.family, "authoring records");
-  const installed = await home.client.expectOk("space.tree", { repository: key, path: "packages" });
+  const installed = await home.client.expectOk("records.tree", { repository: key, path: "packages" });
   assert.equal(installed.entries[0]?.family, "installed spec packages");
   assert.equal(installed.entries[0]?.sync, "local");
-  const pretty = await home.client.expectOk("space.read", { repository: key, path: `sessions/${sessionId}.json` });
+  const pretty = await home.client.expectOk("records.read", { repository: key, path: `sessions/${sessionId}.json` });
   assert.ok(pretty.kind === "text" && pretty.text.startsWith("{\n  \"") && !pretty.truncated);
-  const yaml = await home.client.expectOk("space.read", { repository: key, path: "config/playbook.config.yaml" });
+  const yaml = await home.client.expectOk("records.read", { repository: key, path: "config/playbook.config.yaml" });
   assert.ok(yaml.kind === "text" && yaml.text === PROJECT_CONFIG);
-  const markdown = await home.client.expectOk("space.read", { repository: key, path: "README.md" });
+  const markdown = await home.client.expectOk("records.read", { repository: key, path: "README.md" });
   assert.ok(markdown.kind === "text" && markdown.text === "# Demo\n" && markdown.lines === 1);
-  const stream = await home.client.expectOk("space.read", { repository: key, path: `sessions/${sessionId}.replay/${FIRST_SEGMENT}` });
+  const stream = await home.client.expectOk("records.read", { repository: key, path: `sessions/${sessionId}.replay/${FIRST_SEGMENT}` });
   assert.ok(stream.kind === "text" && stream.lines >= 2 && stream.text.split("\n")[0].startsWith("{"));
-  const cut = await home.client.expectOk("space.read", { repository: key, path: "big.log" });
+  const cut = await home.client.expectOk("records.read", { repository: key, path: "big.log" });
   assert.ok(cut.kind === "text" && cut.truncated && cut.lines <= 2_000 && cut.text.endsWith("\n") && Buffer.byteLength(cut.text) <= 256 * 1024);
   assert.ok(cut.kind === "text" && cut.text.split("\n").every((line) => line === "" || /^line \d{6} x{80}$/.test(line)), "cut on a complete line");
-  assert.deepEqual(await home.client.expectOk("space.read", { repository: key, path: `sessions/${sessionId}.hints.json` }), { kind: "withheld", reason: "May hold provider tokens — not shown" });
-  await home.client.expectError("space.read", { repository: key, path: "../etc/passwd" }, "invalid_request", /^the path leads outside these records$/);
-  await home.client.expectError("space.read", { repository: key, path: ".git/HEAD" }, "invalid_request", /Git data/);
-  await home.client.expectError("space.read", { repository: key, path: "sessions" }, "invalid_request", /not a file/);
-  await home.client.expectError("space.read", { repository: key, path: "link" }, "invalid_request", /symbolic link/);
-  await home.client.expectError("space.read", { repository: key, path: "absent.txt" }, "not_found");
+  assert.deepEqual(await home.client.expectOk("records.read", { repository: key, path: `sessions/${sessionId}.hints.json` }), { kind: "withheld", reason: "May hold provider tokens — not shown" });
+  await home.client.expectError("records.read", { repository: key, path: "../etc/passwd" }, "invalid_request", /^the path leads outside these records$/);
+  await home.client.expectError("records.read", { repository: key, path: ".git/HEAD" }, "invalid_request", /Git data/);
+  await home.client.expectError("records.read", { repository: key, path: "sessions" }, "invalid_request", /not a file/);
+  await home.client.expectError("records.read", { repository: key, path: "link" }, "invalid_request", /symbolic link/);
+  await home.client.expectError("records.read", { repository: key, path: "absent.txt" }, "not_found");
 });
 
 test("space-130: overlapping reads share one recomputation, and a session's files are read in one batch, once", async (t) => {
@@ -725,12 +824,12 @@ test("space-130: overlapping reads share one recomputation, and a session's file
     return readFileSync(log, "utf8").split("\n").filter((line) => line === prefix || line.startsWith(`${prefix} `));
   };
   const recomputed = (): number => calls("add -A -- .").length;
-  const titled = (state: SpaceState): string | undefined => repositoryOf(state, key).local.find((unit) => unit.kind === "session")?.label;
+  const titled = (state: RecordsState): string | undefined => repositoryOf(state, key).local.find((unit) => unit.kind === "session")?.label;
   const before = { recomputed: recomputed(), batches: calls("cat-file --batch").length };
   shim.hold();
-  const first = home.client.expectOk("space.get", {});
+  const first = home.client.expectOk("records.get", {});
   await shim.held();
-  const later = [home.client.expectOk("space.get", {}), home.client.expectOk("space.get", {})];
+  const later = [home.client.expectOk("records.get", {}), home.client.expectOk("records.get", {})];
   // Both later reads reach the held clone and wait on its recomputation.
   await sleep(500);
   assert.equal(recomputed(), before.recomputed + 1, "nothing recomputes beside the held one");
@@ -744,7 +843,7 @@ test("space-130: overlapping reads share one recomputation, and a session's file
   const oids = new Set(git(clone, "hash-object", "--", ...sessionFiles).split("\n"));
   assert.deepEqual(calls("cat-file blob").filter((line) => oids.has(line.split(" ").at(-1)!)), [], "no session file read alone");
   assert.equal(calls("cat-file --batch").length, before.batches + 1, "one batch across the three reads");
-  assert.equal(titled(await home.client.expectOk("space.get", {})), "Fix the login redirect");
+  assert.equal(titled(await home.client.expectOk("records.get", {})), "Fix the login redirect");
   assert.equal(recomputed(), before.recomputed + 3);
   assert.equal(calls("cat-file --batch").length, before.batches + 1, "an unchanged session is not read again (space-33)");
 });
@@ -762,7 +861,7 @@ test("space-51: deferred folder review survives restart and changed checks, with
   const unpaired = Home.load(first.dataDir); unpaired.unpair(key); unpaired.save();
   let home = await startHome("repairs-again", { dataDir: first.dataDir, project: false });
   t.after(() => home.stop());
-  const state = await home.client.expectOk("space.get", {});
+  const state = await home.client.expectOk("records.get", {});
   const repair = state.diagnostics.find((d) => d.repair?.repository === key);
   assert.ok(repair, JSON.stringify(state.diagnostics));
   assert.equal(repair.repair?.kind, "repository");
@@ -785,10 +884,10 @@ test("space-51: deferred folder review survives restart and changed checks, with
   assert.ok(savedHistory.records.some((r) => r.record.type === "turn_started"));
   assert.ok(!(await home.client.expectOk("project.list", {})).some((project) => project.id === key), "reading history registers no project");
   // Only the reader's act settles a repair, and it is this device's alone.
-  const before = await home.client.expectOk("space.get", {});
+  const before = await home.client.expectOk("records.get", {});
   assert.equal(before.issues, before.diagnostics.length, "an unanswered repair counts");
   const status = git(clonePath(home.dataDir, key), "status", "--porcelain");
-  const declined = await home.client.expectOk("space.repair.decline", { repair: repair.repair!.key, declined: true });
+  const declined = await home.client.expectOk("records.repair.decline", { repair: repair.repair!.key, declined: true });
   const declinedAt = declined.diagnostics.find((d) => d.repair?.repository === key)?.repair?.declined;
   assert.equal(typeof declinedAt, "number");
   assert.equal(declined.issues, before.issues - 1, "a repair not added counts no more");
@@ -799,7 +898,7 @@ test("space-51: deferred folder review survives restart and changed checks, with
   const temporarilyMoved = `${first.projectDir}-aside`;
   renameSync(first.projectDir, temporarilyMoved);
   try {
-    const absent = await home.client.expectOk("space.get", {});
+    const absent = await home.client.expectOk("records.get", {});
     const postponed = absent.diagnostics.find((d) => d.repair?.repository === key)?.repair;
     assert.equal(postponed?.key, repair.repair!.key);
     assert.equal(postponed?.declined, declinedAt);
@@ -813,7 +912,7 @@ test("space-51: deferred folder review survives restart and changed checks, with
   // becoming available again. The card and its history remain reachable.
   await home.stop();
   home = await startHome("repairs-deferred-restart", { dataDir: first.dataDir, project: false });
-  const restarted = await home.client.expectOk("space.get", {});
+  const restarted = await home.client.expectOk("records.get", {});
   const postponed = restarted.diagnostics.find((d) => d.repair?.repository === key)?.repair;
   assert.equal(postponed?.key, repair.repair!.key);
   assert.equal(postponed?.declined, declinedAt);
@@ -821,17 +920,17 @@ test("space-51: deferred folder review survives restart and changed checks, with
   assert.deepEqual(postponed?.proposal, { path: first.projectDir, from: "recorded" });
   assert.equal(repositoryOf(restarted, key).folder, null);
   assert.deepEqual(await home.client.expectOk("history.get", { sessionId }), savedHistory, "Not now preserves readable history across restart");
-  const restored = await home.client.expectOk("space.repair.decline", { repair: repair.repair!.key, declined: false });
+  const restored = await home.client.expectOk("records.repair.decline", { repair: repair.repair!.key, declined: false });
   assert.equal(restored.issues, before.issues, "brought back, it counts again");
-  await home.client.expectError("space.repair.decline", { repair: "no-such-repair", declined: true }, "invalid_request");
-  await home.client.expectOk("space.repair.decline", { repair: repair.repair!.key, declined: true });
+  await home.client.expectError("records.repair.decline", { repair: "no-such-repair", declined: true }, "invalid_request");
+  await home.client.expectOk("records.repair.decline", { repair: repair.repair!.key, declined: true });
   // A deferred card can locate its folder directly, without first
   // restoring its review count. Rebind retires the task and its answer.
   const checkout = gitFolder("repairs-checkout");
   const bound = await home.client.expectOk("project.rebind", { projectId: key, path: checkout, aliases: [first.projectDir] });
   assert.equal(bound.id, key);
   assert.equal(bound.path, checkout);
-  const after = await home.client.expectOk("space.get", {});
+  const after = await home.client.expectOk("records.get", {});
   assert.ok(!after.diagnostics.some((d) => d.repair?.repository === key), "one rebind resolves the repair");
   assert.equal(prefsOf(home.dataDir)[`space:repair:${repair.repair!.key}`], undefined, "resolved task leaves no postponed answer");
   assert.equal(after.issues, declined.issues, "resolving a deferred task does not raise the count");

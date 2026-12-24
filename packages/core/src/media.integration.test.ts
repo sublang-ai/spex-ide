@@ -18,7 +18,7 @@ import { CoreService } from "./service.js";
 import { ApplicationMedia } from "./media.js";
 import { fakeAdapterImports } from "./testing/fake-adapter.js";
 import { createScriptedCaptain } from "./testing/scripted-captain.js";
-import { rowsOf } from "./testing/space-harness.js";
+import { projectBranch, repositoryOf } from "./testing/records-harness.js";
 import { MEDIA_CHUNK_BYTES, type Command, type CommandResults, type MediaAsset, type MediaOwner, type ReplyMessage, type ServerMessage } from "./protocol.js";
 import { startCoreWithPlaybooks } from "./testing/default-playbooks.js";
 
@@ -134,18 +134,18 @@ test("space-21: a sync is admitted while attachment validation for a queue or an
     await client.command("media.begin", {owner, uploadId, name: "guarded.txt", mimeType: "text/plain", byteLength: 4});
     await client.command("media.chunk", {uploadId, offset: 0, data: Buffer.from("kept").toString("base64")});
     const {asset} = await client.command("media.finish", {uploadId});
-    // The project's own spex repository syncs with a bare remote on `spex`.
+    // The project syncs with its branch of a bare records repository.
     const clone = clonePath(f.options.dataDir, project.id);
     const remote = join(f.dir, "remote.git");
     git(f.dir, "init", "--quiet", "--bare", "--initial-branch=spex", remote);
-    await client.command("space.remote.set", {repository: project.id, url: remote});
+    assert.deepEqual(await client.command("records.connect", {url: remote}), {status: "connected"});
     let intentId = "";
     for (const operation of ["queue", "edit"] as const) {
       let entered!: () => void;
       const validating = new Promise<void>((resolve) => { entered = resolve; });
       const barrier = new Promise<void>((resolve) => { release = resolve; });
       let pause = true;
-      // Keep the real core, asset digest verification, and Space admission.
+      // Keep the real core, asset digest verification, and sync admission.
       // Hold only the native reader close to expose the command's async gap:
       // a queue validates the staged bytes, an edit checks the intent's own
       // directory still holds them (media-4).
@@ -171,9 +171,10 @@ test("space-21: a sync is admitted while attachment validation for a queue or an
       await validating;
       // The sync refuses nothing (space-21): it runs beside the admission.
       const during = client.messages.length;
-      assert.deepEqual(await client.command("space.sync", {repository: project.id}), {accepted: true});
-      const phaseOf = (message: ServerMessage) => message.type === "space.state"
-        ? rowsOf(message.state).find((repository) => repository.key === project.id)?.sync
+      assert.deepEqual(await client.command("records.sync", {repository: project.id,
+        ...(operation === "queue" ? {branch: {name: projectBranch(project.id), existing: false}} : {})}), {accepted: true});
+      const phaseOf = (message: ServerMessage) => message.type === "records.state"
+        ? repositoryOf(message.state, project.id).sync
         : undefined;
       const beside = await client.waitFor((message) => client.messages.indexOf(message) >= during
         && ["done", "stopped"].includes(phaseOf(message)?.phase ?? ""), 30_000);
@@ -186,11 +187,11 @@ test("space-21: a sync is admitted while attachment validation for a queue or an
       media.ownerStore = ownerStore;
       assert.deepEqual(await readAll(client, {kind: "intent", projectId: project.id, intentId}, asset), Buffer.from("kept"));
       const after = client.messages.length;
-      assert.deepEqual(await client.command("space.sync", {repository: project.id}), {accepted: true});
+      assert.deepEqual(await client.command("records.sync", {repository: project.id}), {accepted: true});
       const settled = await client.waitFor((message) => client.messages.indexOf(message) >= after
         && ["done", "stopped"].includes(phaseOf(message)?.phase ?? ""), 30_000);
       assert.equal(phaseOf(settled)?.phase, "done", JSON.stringify(phaseOf(settled)));
-      assert.equal(git(remote, "rev-parse", "spex"), git(clone, "rev-parse", "HEAD"));
+      assert.equal(git(remote, "rev-parse", projectBranch(project.id)), git(clone, "rev-parse", "HEAD"));
       assert.equal(f.stats.runs.length, 0);
     }
   } finally {

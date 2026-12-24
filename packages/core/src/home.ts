@@ -1,36 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// The home (storage-2, DR-103, DR-127): its file — this device, the
-// origin it was created with, every instance it has signed in to with
-// its account, the personal records folder name — read and changed through
-// the library's home file (DR-165), and each working folder paired with
-// its spex repository's key — the clone's path under `workspace/` —
-// which the app alone records and checks here.
+// The home (storage-2, DR-103): its file — this device, the personal
+// records folder's name, and what the library alone keeps there — read
+// and changed through the library's home file (DR-165), and each working
+// folder paired with its spex repository's key — the clone's path under
+// `workspace/` — which the app alone records and checks here.
 
-import { existsSync, readFileSync } from "node:fs";
-import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { closed, isLocalPath, isObject, isRecordedPath, need, sha256, StorageFormatError, writeApplicationBytes, writePrivateVersionedBytes } from "@sublang/spex/files";
 import {
-  accountAt, CLIENT_ID, defaultInstanceOf, defaultOwnName, HOME_FILE, instanceAt, instanceByFolder, instanceOfKey,
-  InstanceRefused, invalidHome, isGroupName, kebab, newHomeFile, notAnOrigin, parseHomeFile as parseHomeEntries, parseHomeText,
-  withDisplayName, withoutInstance, withSignIn, withSignOut,
-  type HomeAccount, type HomeFile, type HomeFolder, type HomeInstance,
+  CLIENT_ID, defaultOwnName, HOME_FILE, invalidHome, isGroupName, kebab, newHomeFile, parseHomeFile as parseHomeEntries, parseHomeText,
+  type HomeFile, type HomeFolder,
 } from "@sublang/spex/home-file";
-import { hostUrlFor, instanceSegmentOf } from "@sublang/spex/instance";
+import { canonicalOrigin, hostUrlFor } from "@sublang/spex/instance";
 import { i18n } from "./i18n.js";
 import { REPOSITORY_KEY_PATTERN } from "./protocol.js";
 
-export { hostUrlFor };
-export {
-  CLIENT_ID, defaultOwnName, HOME_FILE, InstanceRefused, invalidHome, isGroupName, kebab, notAnOrigin,
-  type HomeAccount, type HomeFile, type HomeFolder, type HomeInstance,
-};
+export { defaultOwnName, HOME_FILE, invalidHome, isGroupName, kebab, type HomeFile, type HomeFolder };
 
 export const WORKSPACE = "workspace";
 /** The most segments a key the walks of `workspace/` find may hold: the
- * nine a key held before DR-127, and the instance's folder before them. */
+ * nine a key could hold, and the service's folder some earlier homes
+ * keep clones beneath. */
 export const WORKSPACE_DEPTH = 10;
 /** A spex repository's name derived from the supplied name: `<name>-spex`. */
 export function repositoryNameFor(name: string): string {
@@ -41,59 +35,10 @@ export function isRepositoryKey(value: unknown): value is string {
   return typeof value === "string" && REPOSITORY_KEY_PATTERN.test(value);
 }
 
-/** Split a repository key into its Space folder, namespace path and
- * repository name. Global and local project keys have no Space folder (DR-127). */
-export function splitKey(key: string): { instance: string | null; group: string; name: string } {
-  const instance = instanceSegmentOf(key);
-  const path = instance === null ? key : key.slice(instance.length + 1);
-  const at = path.lastIndexOf("/");
-  return at < 0 ? { instance, group: "", name: path } : { instance, group: path.slice(0, at), name: path.slice(at + 1) };
-}
-
-/** The Git configuration keys naming each remote's URL. */
-export const REMOTE_URL_KEYS = "^remote\\..+\\.url$";
-
-/** The names of the remotes a clone's configuration gives a URL, read
- * from the output of `git config -z --get-regexp` over REMOTE_URL_KEYS.
- * A name may hold dots, as an instance's folder does, so it is what
- * lies between `remote.` and `.url`. */
-export function remoteNamesIn(output: string, order: readonly string[] = []): string[] {
-  const names: string[] = [];
-  for (const entry of output.split("\0")) {
-    const key = entry.split("\n", 1)[0];
-    if (!key.startsWith("remote.") || !key.endsWith(".url")) continue;
-    const name = key.slice("remote.".length, -".url".length);
-    if (name !== "" && !names.includes(name)) names.push(name);
-  }
-  return orderRemotes(names, (name) => name, order);
-}
-
-/** The remotes in the order a clone's Git configuration holds them
- * (storage-34): the order of their `[remote "<name>"]` sections in the
- * file, which `git remote add` appends to and a rename keeps — read from
- * the file itself, since Git's own listing of the keys sorts them in
- * some versions. A name Git unescapes as the file wrote it. */
-export function remoteSectionOrder(configText: string): string[] {
-  const order: string[] = [];
-  for (const match of configText.matchAll(/^[ \t]*\[remote[ \t]+"((?:[^"\\]|\\.)*)"[ \t]*\]/gm)) {
-    const name = match[1].replace(/\\(.)/g, "$1");
-    if (!order.includes(name)) order.push(name);
-  }
-  return order;
-}
-
-/** The order of a clone's remote sections, read from its `.git/config`;
- * none where the file cannot be read, the listing's order standing. */
-export function remoteOrderOf(dir: string): string[] {
-  try { return remoteSectionOrder(readFileSync(join(dir, ".git", "config"), "utf8")); } catch { return []; }
-}
-
-/** Items named by remotes, in the configuration's section order where
- * it names them, the rest after in the order given. */
-export function orderRemotes<T>(items: readonly T[], nameOf: (item: T) => string, order: readonly string[]): T[] {
-  if (order.length === 0) return [...items];
-  const rank = (item: T): number => { const at = order.indexOf(nameOf(item)); return at < 0 ? order.length : at; };
-  return [...items].map((item, index) => ({ item, index })).sort((a, b) => rank(a.item) - rank(b.item) || a.index - b.index).map(({ item }) => item);
+/** The project a repository key names: its last segment, without the
+ * suffix every spex repository's name ends in. */
+export function projectNameOf(key: string): string {
+  return key.slice(key.lastIndexOf("/") + 1).replace(/-spex$/i, "");
 }
 
 /** The pairings `home.yaml` records (storage-6): each a normalized
@@ -118,7 +63,7 @@ function checkPairs(folders: readonly unknown[], file: string): void {
 }
 
 /** `home.yaml`'s value checked whole: the library's checks of its
- * fields and instances, then the pairings. */
+ * fields, then the pairings. */
 export function parseHomeFile(value: unknown, file: string): HomeFile {
   return parseHomeEntries(value, file, checkPairs);
 }
@@ -132,6 +77,34 @@ export class Home {
 
   static file(root: string): string { return join(root, HOME_FILE); }
   static exists(root: string): boolean { return existsSync(Home.file(root)); }
+
+  /** Rewrite a `home.yaml` of format 1, which named one service and which
+   * the library no longer reads, as the format it does: the same device,
+   * folder names and pairs, every clone where it lies (storage-2). A file
+   * that is no such home is left for `load` to read or refuse. */
+  static upgrade(root: string): void {
+    const file = Home.file(root);
+    let value: unknown;
+    try { value = parseYaml(readFileSync(file, "utf8")); } catch { return; }
+    if (!isObject(value) || value.format !== 1) return;
+    closed(value, ["format", "device", "host", "own", "folders"], [], file);
+    const host = value.host;
+    need(isObject(host) && typeof host.url === "string", file, invalidHome());
+    let origin: string | undefined;
+    try { origin = canonicalOrigin(host.url); } catch { /* the file names no service the library reads */ }
+    const next = {
+      format: 2,
+      device: value.device,
+      origin: origin ?? hostUrlFor({}),
+      instances: origin !== undefined && host.account
+        ? [{ origin, clientId: CLIENT_ID, account: host.account, ...(host.signedOut === true ? { signedOut: true } : {}) }]
+        : [],
+      own: value.own,
+      folders: value.folders,
+    };
+    parseHomeFile(next, file);
+    writeApplicationBytes(file, stringifyYaml(next));
+  }
 
   /** Read `home.yaml`; a malformed or unknown one is refused, never guessed. */
   static load(root: string): Home {
@@ -173,17 +146,18 @@ export class Home {
   }
 
   /** A new home, not yet written: a fresh device id unless one is
-   * supplied, the origin the environment names, no instance signed in
-   * to, and this device's user name as the personal records folder name. A URL the
-   * environment names that is no instance's origin is refused. */
+   * supplied, and this device's user name as the personal records folder
+   * name. */
   static create(root: string, options: { own?: string; env?: NodeJS.ProcessEnv; device?: string } = {}): Home {
-    return new Home(resolve(root), newHomeFile(Home.file(root), options));
+    return new Home(resolve(root), newHomeFile(Home.file(root), {
+      own: options.own ?? defaultOwnName(options.env),
+      env: {},
+      ...(options.device !== undefined ? { device: options.device } : {}),
+    }));
   }
 
   get file(): HomeFile { return structuredClone(this.data); }
   get device(): string { return this.data.device; }
-  /** The origin the home was created with. */
-  get origin(): string { return this.data.origin; }
   get workspace(): string { return join(this.root, WORKSPACE); }
   /** The personal records folder name under `workspace/`. */
   get ownName(): string { return this.data.own; }
@@ -239,27 +213,27 @@ export class Home {
     return { ...this.data, folders: this.data.folders.filter((folder) => folder.repository !== key) };
   }
 
-  /** A clone moved: every pair naming the old key names the new one. */
-  rename(oldKey: string, newKey: string): void {
-    this.data = { ...this.data, folders: this.data.folders.map((folder) => folder.repository === oldKey ? { ...folder, repository: newKey } : folder) };
-    if (oldKey === this.own()) {
-      // The personal records folder lies outside every instance's (DR-127).
-      const { instance, group, name } = splitKey(newKey);
-      if (instance === null && `${group}-spex` === name && isGroupName(group)) this.data = { ...this.data, own: group };
+  /** Pairs whose clone an earlier Spex moved beneath a service's folder
+   * without recording it — it stopped between the two — name the clone
+   * where it lies now, where exactly one stands there unpaired. True
+   * where a pair changed. */
+  followMovedClones(): boolean {
+    const missing = this.data.folders.filter((folder) => !existsSync(this.clonePath(folder.repository)));
+    if (missing.length === 0) return false;
+    let above: string[];
+    try { above = readdirSync(this.workspace).filter((name) => name.startsWith("@")); } catch { return false; }
+    const moved = new Map<string, string>();
+    for (const { repository } of missing) {
+      const found = above.map((name) => `${name}/${repository}`)
+        .filter((key) => isRepositoryKey(key) && existsSync(this.clonePath(key)) && !this.folderOf(key));
+      if (found.length === 1) moved.set(repository, found[0]);
     }
-  }
-
-  /** Several clones moved in one step (space-59, space-60): every pair
-   * naming a moved key names its new one, and the personal records folder
-   * takes `own` where it was renamed. Validated before it is taken. */
-  move(moves: { from: string; to: string }[], own?: string): void {
-    this.data = this.moved(moves, own);
-  }
-
-  /** `move`, written to `home.yaml` in the same step (space-59,
-   * space-60), as `saveNext` writes. */
-  moveAndSave(moves: { from: string; to: string }[], own?: string): void {
-    this.saveNext(this.moved(moves, own));
+    if (moved.size === 0) return false;
+    this.data = {
+      ...this.data,
+      folders: this.data.folders.map((folder) => ({ ...folder, repository: moved.get(folder.repository) ?? folder.repository })),
+    };
+    return true;
   }
 
   /** `unpair`, written to `home.yaml` in the same step (projects-10), as
@@ -288,91 +262,6 @@ export class Home {
     try { return readFileSync(Home.file(this.root), "utf8") === text; } catch { return false; }
   }
 
-  /** Refuse, taking nothing, what `move` would refuse: a caller checks
-   * before it moves any clone on disk (space-59, space-60). */
-  checkMove(moves: { from: string; to: string }[], own?: string): void {
-    this.moved(moves, own);
-  }
-
-  private moved(moves: { from: string; to: string }[], own?: string): HomeFile {
-    const to = new Map(moves.map((entry) => [entry.from, entry.to]));
-    const next: HomeFile = {
-      ...this.data,
-      ...(own !== undefined ? { own } : {}),
-      folders: this.data.folders.map((folder) => to.has(folder.repository) ? { ...folder, repository: to.get(folder.repository) as string } : folder),
-    };
-    parseHomeFile(next, Home.file(this.root));
-    return next;
-  }
-
-  // -- instances (DR-127): the library's entries -----------------------------
-
-  /** Every instance the home has signed in to, the default first. */
-  instances(): HomeInstance[] { return structuredClone(this.data.instances); }
-
-  /** The default instance: the first listed, else the origin the home
-   * was created with. */
-  defaultInstance(): HomeInstance { return defaultInstanceOf(this.data); }
-
-  /** The listed instance at an origin, in any spelling of it. */
-  instance(origin: string): HomeInstance | undefined { return instanceAt(this.data, origin); }
-
-  /** The instance whose folder under `workspace/` is `folder`: a listed
-   * one, else the origin the home was created with. */
-  instanceByFolder(folder: string): HomeInstance | undefined { return instanceByFolder(this.data, folder); }
-
-  /** The instance whose folder a key lies in; none for a key outside
-   * every instance's folder. */
-  instanceOfKey(key: string): HomeInstance | undefined { return instanceOfKey(this.data, key); }
-
-  /** The account a sign-in read (storage-2): the instance listed where
-   * it is not, after those that are — an origin that is none, or whose
-   * folder a listed one's equals, refused — its entry signed in again,
-   * and a sign-in as another account than the one it lists refused. The origin is the default
-   * instance's where none is named. */
-  signIn(account: HomeAccount): void;
-  signIn(origin: string, account: HomeAccount): void;
-  signIn(first: string | HomeAccount, second?: HomeAccount): void {
-    const named = typeof first === "string" ? first : this.defaultInstance().origin;
-    const account = typeof first === "string" ? second as HomeAccount : first;
-    this.take(withSignIn(this.data, named, account, Home.file(this.root)));
-  }
-
-  /** The credential is gone while the account is kept (git-host-4,
-   * git-host-10): the instance reads signed out until its next sign-in.
-   * The default instance's where no origin is named. */
-  signOut(origin?: string): void {
-    this.data = withSignOut(this.data, origin);
-  }
-
-  /** Forget an instance signed out, or never signed in: its entry goes;
-   * one signed in is refused. True where an entry went. */
-  forget(origin: string): boolean {
-    const next = withoutInstance(this.data, origin);
-    if (next === null) return false;
-    this.data = next;
-    return true;
-  }
-
-  /** The Space's display name and any Git address last reported. False
-   * where it is not listed. */
-  setDisplayName(origin: string, displayName: string | null, gitOrigin?: string): boolean {
-    const next = withDisplayName(this.data, origin, displayName, gitOrigin);
-    if (next === null) return false;
-    this.data = next;
-    return true;
-  }
-
-  /** The account at an instance while it is signed in there; the
-   * default instance where no origin is named. */
-  account(origin?: string): HomeAccount | null { return accountAt(this.data, origin); }
-
-  /** Validate a whole next file, then take it. */
-  private take(next: HomeFile): void {
-    parseHomeFile(next, Home.file(this.root));
-    this.data = next;
-  }
-
   /** Write `home.yaml` atomically. */
   save(): void {
     parseHomeFile(this.data, Home.file(this.root));
@@ -382,16 +271,10 @@ export class Home {
   }
 }
 
-/** The personal records folder name in any supported home layout,
- * including the one before the instances migration. */
+/** The personal records folder name in any supported home layout. */
 export function recordedOwnName(root: string): string | undefined {
   let value: unknown;
   try { value = parseYaml(readFileSync(Home.file(root), "utf8")); } catch { return undefined; }
   if (!isObject(value) || (value.format !== 1 && value.format !== 2 && value.format !== 3)) return undefined;
   return typeof value.own === "string" && isGroupName(value.own) ? value.own : undefined;
-}
-
-/** A folder's spex repository name, its last segment. */
-export function folderRepositoryName(path: string): string {
-  return repositoryNameFor(basename(path));
 }

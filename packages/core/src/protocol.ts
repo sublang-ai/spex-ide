@@ -53,26 +53,20 @@ const HOST_LABEL = "[a-z0-9](?:[a-z0-9-]*[a-z0-9])?";
 const HOST_NAME = `${HOST_LABEL}(?:\\.${HOST_LABEL})*`;
 /** A port from 1 to 65535, written without a leading zero. */
 const PORT = "(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])";
-const INSTANCE_SEGMENT = `@${HOST_NAME}(?:_${PORT})?`;
-/** An instance's folder under `workspace/` (DR-127): `@`, its host in
- * lowercase, and `_<port>` where its origin names a port or its scheme
- * is `http` — `@spex.sublang.ai`, `@127.0.0.1_4100`. */
-export const INSTANCE_FOLDER_PATTERN = new RegExp(`^${INSTANCE_SEGMENT}$`);
+/** A folder some earlier homes keep a service's clones under: `@`, the
+ * service's host in lowercase, and `_<port>` where it named one —
+ * `@127.0.0.1_4100`. */
+const SERVICE_SEGMENT = `@${HOST_NAME}(?:_${PORT})?`;
 /** A spex repository's key: its clone's path under `workspace/`, the
- * name ending in `-spex` (storage-1, projects-10). A clone at an
- * instance lies under that instance's folder, its key's first segment,
- * with at least its account's namespace before its name
- * (`@spex.sublang.ai/ada/a-spex`, DR-127); every other segment is spelled as
- * the Git host spells its paths — letters, digits, `.`, `_` and `-`,
- * never starting with a dot or a hyphen — so a namespace or
- * repository name stands as a segment unchanged, and only an instance's
- * folder begins with `@`. A project is named by its spex repository's
- * key. */
-export const REPOSITORY_KEY_PATTERN = new RegExp(`^(?:${INSTANCE_SEGMENT}/${KEY_SEGMENT}/)?(?:${KEY_SEGMENT}/)*${KEY_SEGMENT}-spex$`);
+ * name ending in `-spex` (storage-1, projects-10). Every segment is
+ * letters, digits, `.`, `_` and `-`, never starting with a dot or a
+ * hyphen; a clone an earlier Spex placed under a service's folder keeps
+ * that folder as its key's first segment. A project is named by its spex
+ * repository's key. */
+export const REPOSITORY_KEY_PATTERN = new RegExp(`^(?:${SERVICE_SEGMENT}/${KEY_SEGMENT}/)?(?:${KEY_SEGMENT}/)*${KEY_SEGMENT}-spex$`);
 export const repositoryKeySchema = z.string().regex(REPOSITORY_KEY_PATTERN);
-/** A registry a command names, by its origin (DR-216): the core reads it in any spelling and
- * refuses one the home does not list. */
-const instanceOriginSchema = z.string().min(1);
+/** A registry a command names, by its origin in any spelling (DR-216). */
+const registryOriginSchema = z.string().min(1);
 /** A request in `spex.yaml` (environments-2): exactly one source. */
 export const environmentRequestSchema = z.union([
   z.object({ kind: z.literal("registry"), version: z.string().min(1) }),
@@ -392,7 +386,7 @@ export interface MissingPlayer {
 // Environments (environments-14, environments-17, DR-104)
 // ---------------------------------------------------------------------------
 
-/** Registry account state contains no credential or collaboration metadata. */
+/** This computer's account at a registry; no credential is in it. */
 export interface RegistryState {
   origin: string;
   displayName: string;
@@ -437,9 +431,7 @@ export interface EnvironmentState {
    * (environments-2): the paired working folder, or the personal settings
    * clone; null where none is paired. */
   pathRoot: string | null;
-  /** Collaboration and Git-source brokerage origin, independent of packages. */
-  instance?: string | null;
-  /** Package destination; legacy manifests preserve their previous routing. */
+  /** The registry its packages come from and publish to. */
   registry?: { origin: string; legacy: boolean };
   /** For a project, whether its `spex.yaml` and `spex.lock` are both in
    * the code's `HEAD` in its working folder, false while either is not —
@@ -882,8 +874,7 @@ export interface RepoStatusInfo {
   dirty: boolean;
   ahead: number;
   behind: number;
-  /** Client replies omit a remote before the instance's Git origin is
-   * known and at that origin; an external HTTP(S) URL has no user. */
+  /** The code's remote, with no user in an HTTP(S) URL. */
   originUrl?: string;
 }
 
@@ -930,7 +921,8 @@ export interface IntentSource {
   labels?: string[];
 }
 
-/** The signed-in account that captured an intent (storage-4). */
+/** The account an earlier Spex recorded as an intent's author
+ * (storage-4). */
 export interface IntentAuthor {
   login: string;
   displayName: string | null;
@@ -954,9 +946,8 @@ export interface IntentInfo {
   text: string;
   attachments?: readonly MediaAsset[];
   source?: IntentSource;
-  /** The account that captured it at its project's instance; none where
-   * the project has no instance or the home is not signed in there
-   * (core-service-42, core-service-52). */
+  /** Who captured it, where an earlier Spex recorded that; no new
+   * intent carries one (core-service-42, core-service-52). */
   author?: IntentAuthor;
   /** The runtime that captured it and alone runs it; absent in a file
    * written before runtimes were recorded (core-service-42,
@@ -1503,7 +1494,7 @@ export const commandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("environment.resolve"), id, wait: z.boolean().optional(), repository: repositoryKeySchema }).strict(),
   z.object({ type: z.literal("environment.install"), id, wait: z.boolean().optional(), repository: repositoryKeySchema }).strict(),
   /** A search names the environment it adds to: the registry of
-   * `repository`'s environment answers it (environments-17, DR-127). */
+   * `repository`'s environment answers it (environments-17). */
   z.object({ type: z.literal("environment.search"), id, repository: repositoryKeySchema, query: z.string().max(200) }).strict(),
   /** `name` names the spec package under development, `<org>/<pkg>`,
    * whose folder — the environment's request by path for it, else
@@ -1519,13 +1510,12 @@ export const commandSchema = z.discriminatedUnion("type", [
   // repository of the project whose tab shows it.
   z.object({ type: z.literal("applet.open"), id, repository: repositoryKeySchema, applet: z.string().min(1), project: repositoryKeySchema }).strict(),
   // Registry accounts, each named by its registry's origin (DR-216).
-  z.object({ type: z.literal("registry.get"), id, origin: instanceOriginSchema.optional(), repository: repositoryKeySchema.optional() }).strict(),
-  z.object({ type: z.literal("registry.signin.start"), id, origin: instanceOriginSchema }).strict(),
-  z.object({ type: z.literal("registry.signin.cancel"), id, origin: instanceOriginSchema }).strict(),
-  z.object({ type: z.literal("registry.signout"), id, origin: instanceOriginSchema }).strict(),
+  z.object({ type: z.literal("registry.get"), id, origin: registryOriginSchema.optional(), repository: repositoryKeySchema.optional() }).strict(),
+  z.object({ type: z.literal("registry.signin.start"), id, origin: registryOriginSchema }).strict(),
+  z.object({ type: z.literal("registry.signin.cancel"), id, origin: registryOriginSchema }).strict(),
+  z.object({ type: z.literal("registry.signout"), id, origin: registryOriginSchema }).strict(),
   z.object({ type: z.literal("registry.orgs"), id, repository: repositoryKeySchema }).strict(),
-  z.object({ type: z.literal("registry.directory"), id, origin: instanceOriginSchema.optional() }).strict(),
-  z.object({ type: z.literal("environment.registry.set"), id, repository: repositoryKeySchema, origin: instanceOriginSchema }).strict(),
+  z.object({ type: z.literal("environment.registry.set"), id, repository: repositoryKeySchema, origin: registryOriginSchema }).strict(),
   // Records (DR-273): the core performs every Git operation, one spex
   // repository at a time, `repository` naming its clone by key; long
   // commands reply `accepted` at once and report as `records.state`.
@@ -1756,7 +1746,6 @@ export interface CommandResults {
   "registry.signin.cancel": { stopped: boolean };
   "registry.signout": RegistryState;
   "registry.orgs": { orgs: { name: string; path: string; provider?: string }[] };
-  "registry.directory": { spaces: { origin: string; displayName: string; signIn: string[] }[] };
   "environment.registry.set": EnvironmentState;
   "records.get": RecordsState;
   "records.connect": RecordsConnectResult;
@@ -2134,7 +2123,7 @@ export interface SpecGuardInfo {
 }
 
 // ---------------------------------------------------------------------------
-// Personal records and projects (space-30, DR-273)
+// The reader's records (space-30, DR-273)
 // ---------------------------------------------------------------------------
 
 /** A stored-file problem, with optional facts for human guidance. */
@@ -2280,7 +2269,7 @@ export type RecordsPhase =
 export interface RepositoryState {
   /** The clone's path relative to the workspace. */
   key: string;
-  /** The project's name, or the clone's folder name. */
+  /** The name `project.json` gives, else its key's. */
   name: string;
   /** True for the global records. */
   own: boolean;
@@ -2458,9 +2447,6 @@ export interface LanguageStateMessage {
   language: Language | null;
 }
 
-/** A repository's machine moved, or the records repository changed, or a sync's
- * Refresh step landed (space-29): broadcast to every client, the
- * state replacing the last one wholesale. */
 /** An environment changed: after a resolve, an install, a publish or a
  * sync-applied lock (environments-17). */
 export interface EnvironmentStateMessage {
@@ -2469,10 +2455,9 @@ export interface EnvironmentStateMessage {
   state: EnvironmentState;
 }
 
-export type SignInCompletion =
-  | { account: { id: string; login: string; displayName: string | null } }
-  | { error: unknown };
-
+/** A sync moved, the records repository changed, or a sync's Refresh step
+ * landed (space-29): broadcast to every client, the state replacing the
+ * last one wholesale. */
 export interface RecordsStateMessage {
   type: "records.state";
   state: RecordsState;

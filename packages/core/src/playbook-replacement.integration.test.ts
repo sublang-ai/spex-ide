@@ -21,9 +21,9 @@ import { installedPlaybookModule, installGlobal, publicRegistryAt, publishDefaul
 import { environmentsSettled } from "./testing/environments-settled.js";
 import { fakeAdapterImports } from "./testing/fake-adapter.js";
 import { holdingFetch } from "./testing/holding-fetch.js";
-import { createSpaceHarness, OWN, OWN_KEY, ownClone } from "./testing/space-harness.js";
+import { createRecordsHarness, OWN, OWN_KEY, ownClone } from "./testing/records-harness.js";
 
-const { scratch, git, bareRepo, peerClone, peerPush, startHome, runTurn, ...fixture } = createSpaceHarness();
+const { scratch, git, bareRepo, peerClone, peerPush, startHome, runTurn, connect, ...fixture } = createRecordsHarness();
 test.after(() => fixture.dispose());
 
 type Home = Awaited<ReturnType<typeof startHome>>;
@@ -309,10 +309,10 @@ test("environments-23, environments-14, environments-102: an installation says w
 
   // The global environment's old request arrives by a sync.
   const bare = bareRepo();
-  await home.client.expectOk("space.remote.set", { repository: OWN_KEY, url: bare });
-  assert.equal((await home.client.settle("space.sync", { repository: OWN_KEY })).sync.phase, "done");
+  await connect(home, bare);
+  assert.equal((await home.client.sync(OWN_KEY)).sync.phase, "done");
   await peerPush(peerClone(bare), (dir) => { writeFileSync(join(dir, "spex.yaml"), old[0]); writeFileSync(join(dir, "spex.lock"), old[1]); });
-  assert.equal((await home.client.settle("space.sync", { repository: OWN_KEY })).sync.phase, "done");
+  assert.equal((await home.client.sync(OWN_KEY)).sync.phase, "done");
   const arrived = await until(home, OWN_KEY, (state) => state.error !== null);
   assert.deepEqual([arrived.error, arrived.refused, arrived.unresolved], ["sublang/playbooks 1.0.0 is not at spex.sublang.ai — Update installs the packages that replace it", undefined, undefined]);
   assert.deepEqual(files(home.dataDir), old);
@@ -368,10 +368,10 @@ test("environments-23, environments-102, environments-14, core-service-77, core-
   const project = await home.client.expectOk("project.register", { path: home.projectDir });
   const session = await runTurn(home, project.id, "First message");
   const bare = bareRepo();
-  await home.client.expectOk("space.remote.set", { repository: OWN_KEY, url: bare });
-  assert.equal((await home.client.settle("space.sync", { repository: OWN_KEY })).sync.phase, "done");
+  await connect(home, bare);
+  assert.equal((await home.client.sync(OWN_KEY)).sync.phase, "done");
   await peerPush(peerClone(bare), (dir) => appendFileSync(join(dir, "config", "playbook.config.yaml"), "# from another device\n"));
-  assert.equal((await home.client.settle("space.sync", { repository: OWN_KEY })).sync.phase, "done");
+  assert.equal((await home.client.sync(OWN_KEY)).sync.phase, "done");
   await environmentsSettled(home.service);
   assert.deepEqual(files(dataDir), before, "a sync replaces nothing");
   await runTurn(home, project.id, "Second message", session);

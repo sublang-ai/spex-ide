@@ -5,8 +5,8 @@
 // whose project clones hold their environments, as Spex kept them before
 // DR-113, starts and moves each into its working folder — the folder's
 // own standing where it holds one, a folder missing on this device
-// moving once paired — the global records repository keeping its two files, each
-// `spex.yaml` naming its placement's instance, the installed trees under
+// moving once paired — the global records repository keeping its two files, no
+// `spex.yaml` rewritten, the installed trees under
 // the root's `.spex/` with no fetch where their record matches, one
 // receipt left and the clone's deletion pushed by its next sync.
 
@@ -20,12 +20,11 @@ import { join } from "node:path";
 import { INSTALL_RECORD, parseLock, parseRequests, publishRelease, requestsDigest, serializeLock } from "@sublang/spex/environment";
 import type { EnvironmentState } from "./protocol.js";
 import { publishDefaultPlaybooks } from "./testing/default-playbooks.js";
-import { bareOf, clonePath, createSpaceHarness, hostKey, ownClone, OWN_KEY } from "./testing/space-harness.js";
-import type { StandinHost } from "./testing/standin-host.js";
+import { clonePath, createRecordsHarness, ownClone, OWN_KEY, projectBranch } from "./testing/records-harness.js";
 import { makeRelease, startStandinRegistry, type StandinRegistry } from "@sublang/spex/testing";
 
-const fixture = createSpaceHarness();
-const { scratch, git, gitFolder, sleep, startHome, startHost, signIn } = fixture;
+const fixture = createRecordsHarness();
+const { scratch, git, gitFolder, sleep, bareRepo, connect, firstSync, startHome } = fixture;
 test.after(() => fixture.dispose());
 
 /** The package each environment here requests, among the default ones
@@ -43,10 +42,6 @@ async function addFolder(home: Home, path: string): Promise<{ key: string; clone
 
 type Home = Awaited<ReturnType<typeof startHome>>;
 
-/** The stand-in's default person, and the global records repository once
- * signed in as them. */
-const LOGIN = "ada";
-const HOST_OWN = `${LOGIN}/${LOGIN}-spex`;
 const FILES = ["spex.yaml", "spex.lock"] as const;
 
 /** An environment as `environment.get` reads it once no operation runs
@@ -63,24 +58,9 @@ async function environmentOf(home: Home, key: string, check: (state: Environment
 
 const installed = (state: EnvironmentState, name: string): boolean => state.packages.some((pkg) => pkg.name === name && pkg.installed);
 
-/** Pick a project into your namespace at an instance (space-97): its key
- * there once its sync is done. */
-async function pickAt(home: Home, local: string, host: StandinHost, name: string): Promise<string> {
-  const key = hostKey(host, `${LOGIN}/${name}-spex`);
-  const mark = home.client.mark();
-  await home.client.expectOk("space.pick", { repository: local, choice: { kind: "create", instance: host.url, name } });
-  const row = await home.client.waitRepository(mark, key, (repository) => repository.sync.phase !== "idle" && repository.sync.phase !== "running", 30_000);
-  assert.equal(row.sync.phase, "done", JSON.stringify(row.sync));
-  return key;
-}
-
-/** `spex.yaml` with its `space` line dropped and `spex.lock` following
- * its bytes: an environment as written before `space` existed. */
-function withoutSpace(root: string): { requests: string; lock: string } {
-  const requests = readFileSync(join(root, "spex.yaml"), "utf8").replace(/^space: .*\n/m, "");
-  const lock = parseLock(readFileSync(join(root, "spex.lock"), "utf8"));
-  return { requests, lock: serializeLock({ ...lock, requests: requestsDigest(requests) }) };
-}
+/** An environment's two files as they stand. */
+const filesAt = (root: string): { requests: string; lock: string } =>
+  ({ requests: readFileSync(join(root, "spex.yaml"), "utf8"), lock: readFileSync(join(root, "spex.lock"), "utf8") });
 
 /** Each file under a folder by its path, as its inode and size. */
 function inodes(dir: string): Record<string, string> {
@@ -111,7 +91,7 @@ function fetchesOf(registry: StandinRegistry, from: number, name: string): strin
   return registry.script.received.slice(from).filter((request) => request.path.includes(`/${name}/`)).map((request) => request.path);
 }
 
-test("environments-51, storage-25, storage-24: a home whose project clones hold their environments moves each into its working folder at start, the folder's own standing, a missing folder's moving once paired, the global environment staying in the global records repository, each naming its instance as space, the installed trees moved without a fetch where their record matches and installed from the store where not, one receipt standing that a restart does not repeat, and the clone's deletion pushed by its sync", { timeout: 300_000 }, async (t) => {
+test("environments-51, storage-25, storage-24: a home whose project clones hold their environments moves each into its working folder at start, the folder's own standing, a missing folder's moving once paired, the global environment staying in the global records repository, no request rewritten, the installed trees moved without a fetch where their record matches and installed from the store where not, one receipt standing that a restart does not repeat, and the clone's deletion pushed by its sync", { timeout: 300_000 }, async (t) => {
   const registry = await startStandinRegistry({ dir: join(scratch, "migrate-registry") });
   t.after(() => registry.close());
   await publishRelease(registry.publisher("acme"), await makeRelease(join(scratch, "releases", "kit"), {
@@ -119,30 +99,29 @@ test("environments-51, storage-25, storage-24: a home whose project clones hold 
     main: ["skills/kit-skill"],
   }, { "skills/kit-skill/SKILL.md": "---\nname: kit-skill\ndescription: The kit skill\n---\n\nUse the kit.\n" }));
   await publishDefaultPlaybooks(registry);
-  const host = await startHost({ registry });
-  let home = await startHome("migrate", { host, project: false });
+  const bare = bareRepo();
+  let home = await startHome("migrate", { project: false });
   t.after(() => home.stop());
-  const signing = home.client.mark();
-  await signIn(home, host);
-  await home.client.waitRepository(signing, HOST_OWN, (repository) => repository.sync.phase === "done", 30_000);
+  await connect(home, bare);
 
-  // Three projects: the first and the second placed at the stand-in, the
-  // third local only; the first and the third request a spec package
+  // Three projects: the first and the second synced, the third local
+  // only; the first and the third request a spec package
   // from the registry, its files in the store.
-  const one = await pickAt(home, (await addFolder(home, gitFolder("one"))).key, host, "one");
-  const two = await pickAt(home, (await addFolder(home, gitFolder("two"))).key, host, "two");
+  const one = (await addFolder(home, gitFolder("one"))).key;
+  const two = (await addFolder(home, gitFolder("two"))).key;
+  for (const key of [one, two]) assert.equal((await firstSync(home, key)).sync.phase, "done");
   const three = (await addFolder(home, gitFolder("three"))).key;
   for (const key of [one, two, three]) await environmentOf(home, key, (state) => installed(state, CODE));
   for (const key of [one, three]) {
     await home.client.expectOk("environment.registry.set", { repository: key, origin: registry.url });
     await home.client.expectOk("environment.request", { repository: key, name: "acme/kit", request: { kind: "registry", version: "^1.0.0" }, wait: true });
   }
-  const incompatible: { input: "requests" | "lock"; key: string; folder: string; clone: string; files: ReturnType<typeof withoutSpace> }[] = [];
+  const incompatible: { input: "requests" | "lock"; key: string; folder: string; clone: string; files: ReturnType<typeof filesAt> }[] = [];
   for (const input of ["requests", "lock"] as const) {
     const folder = gitFolder(`earlier-${input}`);
-    const key = await pickAt(home, (await addFolder(home, folder)).key, host, `earlier-${input}`);
+    const { key } = await addFolder(home, folder);
     await environmentOf(home, key, (state) => installed(state, CODE));
-    incompatible.push({ input, key, folder, clone: clonePath(home.dataDir, key), files: withoutSpace(folder) });
+    incompatible.push({ input, key, folder, clone: clonePath(home.dataDir, key), files: filesAt(folder) });
   }
   const folders = Object.fromEntries([one, two, three].map((key) => [key, (home.service as unknown as { store: { home: { folderOf(key: string): { path: string } | undefined } } }).store.home.folderOf(key)!.path]));
   const clones = Object.fromEntries([one, two, three].map((key) => [key, clonePath(home.dataDir, key)]));
@@ -157,15 +136,19 @@ test("environments-51, storage-25, storage-24: a home whose project clones hold 
   }
 
   // The former layout: each project's environment and installed trees in
-  // its clone — the first's committed there and pushed to the host, as
-  // its sync once pushed it — with no space named; the second's folder
+  // its clone — the first's committed there and pushed to its branch, as
+  // its sync once pushed it — naming the service an earlier Spex wrote; the second's folder
   // holding its own environment too; the third's folder missing on this
   // device, its tree's install record matching no lock; the global records repository's
   // trees under its clone's root.
+  const named = (root: string): { requests: string; lock: string } => {
+    const requests = `${filesAt(root).requests}space: https://space.example\n`;
+    return { requests, lock: serializeLock({ ...parseLock(filesAt(root).lock), requests: requestsDigest(requests) }) };
+  };
   const former = (key: string, keepFolder: boolean): void => {
     const folder = folders[key]!;
     const clone = clones[key]!;
-    const files = withoutSpace(folder);
+    const files = named(folder);
     writeFileSync(join(clone, "spex.yaml"), files.requests);
     writeFileSync(join(clone, "spex.lock"), files.lock);
     if (keepFolder) {
@@ -185,54 +168,49 @@ test("environments-51, storage-25, storage-24: a home whose project clones hold 
   former(three, false);
   git(clones[one]!, "add", ...FILES);
   git(clones[one]!, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "The environment, as kept before DR-113");
-  git(clones[one]!, "push", "-q", bareOf(host, one), "spex:spex");
-  assert.deepEqual(git(bareOf(host, one), "ls-tree", "--name-only", "spex").split("\n").filter((name) => FILES.includes(name as typeof FILES[number])), ["spex.lock", "spex.yaml"], "the host holds the first's environment");
+  git(clones[one]!, "push", "-q", bare, `spex:${projectBranch(one)}`);
+  assert.deepEqual(git(bare, "ls-tree", "--name-only", projectBranch(one)).split("\n").filter((name) => FILES.includes(name as typeof FILES[number])), ["spex.lock", "spex.yaml"], "the branch holds the first's environment");
   writeFileSync(join(clones[three]!, "packages", INSTALL_RECORD), JSON.stringify({ format: 1, packages: {} }));
   const away = `${folders[three]!}-away`;
   renameSync(folders[three]!, away);
   renameSync(join(own, ".spex", "packages"), join(own, "packages"));
   renameSync(join(own, ".spex", "skills"), join(own, "skills"));
   rmSync(join(own, ".spex"), { recursive: true, force: true });
-  const ownFormer = withoutSpace(own);
+  const ownFormer = named(own);
   writeFileSync(join(own, "spex.yaml"), ownFormer.requests);
   writeFileSync(join(own, "spex.lock"), ownFormer.lock);
   const ownFiles = [ownFormer.requests, ownFormer.lock];
-  // Modes a reader set: a rewrite keeps each (environments-49).
+  // Modes a reader set: each file left in place keeps its own (environments-49).
   const posix = process.platform !== "win32";
   const modeOf = (file: string): number => statSync(file).mode & 0o777;
   const kept: [string, number][] = [[join(own, "spex.yaml"), 0o664], [join(own, "spex.lock"), 0o600], [join(folders[two]!, "spex.yaml"), 0o664]];
   if (posix) for (const [file, mode] of kept) chmodSync(file, mode);
-  assert.equal(parseRequests(ownFiles[0]!).space, undefined, "the global environment names no space yet");
   const formerFiles = Object.fromEntries([one, two, three].map((key) => [key, FILES.map((file) => readFileSync(join(clones[key]!, file), "utf8"))]));
   const formerTree = inodes(join(clones[one]!, "packages"));
   const twoTree = inodes(join(folders[two]!, ".spex", "packages"));
   const before = registry.script.received.length;
 
   // The start migrates.
-  home = await startHome("migrate", { dataDir: home.dataDir, host, project: false });
+  home = await startHome("migrate", { dataDir: home.dataDir, project: false });
   t.after(() => home.stop());
 
-  // [storage-24] The first: the clone's two files at the folder's root,
-  // naming the placement's instance as space, its lock current; its
-  // installed tree with its record moved under .spex/ with no fetch; its
+  // [storage-24] The first: the clone's two files at the folder's root
+  // byte for byte, its lock current; its installed tree with its record moved under .spex/ with no fetch; its
   // clone holding none of them.
   const first = await environmentOf(home, one, (state) => installed(state, "acme/kit"));
   assert.equal(first.stale, null, "the moved lock follows its spex.yaml");
-  assert.equal(parseRequests(readFileSync(join(folders[one]!, "spex.yaml"), "utf8")).space, host.url);
-  assert.equal(readFileSync(join(folders[one]!, "spex.yaml"), "utf8").replace(/^space: .*\n/m, ""), formerFiles[one]![0], "the requests moved as they were, but for space");
-  assert.deepEqual(parseLock(readFileSync(join(folders[one]!, "spex.lock"), "utf8")).packages, parseLock(formerFiles[one]![1]!).packages, "the lock moved as it was");
+  assert.deepEqual(FILES.map((file) => readFileSync(join(folders[one]!, file), "utf8")), formerFiles[one], "both files moved as they were");
   assert.deepEqual(inodes(join(folders[one]!, ".spex", "packages")), formerTree, "the installed tree moved whole, not installed again");
   assert.deepEqual(fetchesOf(registry, before, "acme/kit"), [], "nothing was fetched");
   assert.equal(readFileSync(join(folders[one]!, ".spex", ".gitignore"), "utf8"), "*\n");
   for (const entry of [...FILES, "packages", "skills", ".spex"]) assert.equal(existsSync(join(clones[one]!, entry)), false, `the first's clone holds no ${entry}`);
   if (posix) for (const file of FILES) assert.equal(modeOf(join(folders[one]!, file)), 0o644, `[environments-49] the moved ${file} is new at 0644`);
 
-  // [storage-24] The second: the folder's own files unchanged but for
-  // space, its tree standing; the clone's files and trees deleted.
+  // [storage-24] The second: the folder's own files unchanged, its
+  // tree standing; the clone's files and trees deleted.
   const second = await environmentOf(home, two, (state) => installed(state, CODE));
   assert.equal(second.stale, null);
-  assert.equal(parseRequests(readFileSync(join(folders[two]!, "spex.yaml"), "utf8")).space, host.url);
-  assert.equal(readFileSync(join(folders[two]!, "spex.yaml"), "utf8").replace(/^space: .*\n/m, ""), formerFiles[two]![0], "the folder's requests stand but for space");
+  assert.deepEqual(FILES.map((file) => readFileSync(join(folders[two]!, file), "utf8")), formerFiles[two], "the folder's two files stand");
   assert.deepEqual(inodes(join(folders[two]!, ".spex", "packages")), twoTree, "the folder's installed tree stands");
   for (const entry of [...FILES, "packages", "skills"]) assert.equal(existsSync(join(clones[two]!, entry)), false, `the second's clone holds no ${entry}`);
 
@@ -243,40 +221,37 @@ test("environments-51, storage-25, storage-24: a home whose project clones hold 
   const missing = await home.client.expectOk("environment.get", { repository: three });
   assert.deepEqual([missing.pathRoot !== null && existsSync(missing.pathRoot), missing.packages], [false, []]);
 
-  // [storage-24] Earlier inputs move without conversion or a Space added,
-  // even where only the lock is incompatible with otherwise current requests.
+  // [storage-24] Earlier inputs move without conversion, even where only the lock is incompatible with otherwise current requests.
   const assertIncompatible = async (): Promise<void> => {
     for (const entry of incompatible) {
       const state = await environmentOf(home, entry.key, (value) => value.error !== null);
       assert.match(state.error!, entry.input === "requests" ? /spex\.yaml: format 1/ : /spex\.lock.*format 1/);
       assert.deepEqual(state.packages, [], "refused inputs infer no installed packages");
-      assert.deepEqual(FILES.map((file) => readFileSync(join(entry.folder, file))), [Buffer.from(entry.files.requests), Buffer.from(entry.files.lock)], "the earlier pair moves byte-for-byte, with no Space added");
+      assert.deepEqual(FILES.map((file) => readFileSync(join(entry.folder, file))), [Buffer.from(entry.files.requests), Buffer.from(entry.files.lock)], "the earlier pair moves byte-for-byte");
       for (const file of FILES) assert.equal(existsSync(join(entry.clone, file)), false, `the earlier ${entry.input} clone holds no ${file}`);
     }
   };
   await assertIncompatible();
 
-  // [storage-24] The global records repository keeps its two files, naming the
-  // instance its own repository's remote names, its trees under .spex/.
-  const ownState = await environmentOf(home, HOST_OWN, (state) => installed(state, CODE));
+  // [storage-24] The global records repository keeps its two files, its trees under .spex/.
+  const ownState = await environmentOf(home, OWN_KEY, (state) => installed(state, CODE));
   assert.equal(ownState.stale, null);
-  assert.equal(parseRequests(readFileSync(join(own, "spex.yaml"), "utf8")).space, host.url);
-  assert.equal(readFileSync(join(own, "spex.yaml"), "utf8").replace(/^space: .*\n/m, ""), ownFiles[0]);
+  assert.deepEqual(FILES.map((file) => readFileSync(join(own, file), "utf8")), ownFiles);
   assert.ok(existsSync(join(own, ".spex", "packages", INSTALL_RECORD)), "its install record under .spex/");
   for (const entry of ["packages", "skills"]) assert.equal(existsSync(join(own, entry)), false, `the global records repository holds no former ${entry}/`);
-  if (posix) for (const [file, mode] of kept) assert.equal(modeOf(file), mode, `[environments-49] the rewritten ${file} keeps its mode ${mode.toString(8)}`);
+  if (posix) for (const [file, mode] of kept) assert.equal(modeOf(file), mode, `[environments-49] ${file} keeps its mode ${mode.toString(8)}`);
 
   // [storage-24] One receipt of kind environment.
   let receipts = environmentReceipts(home);
   assert.equal(receipts.length, 1, "one receipt");
   assert.equal(receipts[0]!.complete, true);
-  assert.deepEqual(receipts[0]!.steps.map((entry) => [entry.step, entry.key, entry.outcome]).sort(), [["own", HOST_OWN, "own"], ["project", one, "moved"], ["project", two, "folder"], ...incompatible.map((entry) => ["project", entry.key, "moved"])].sort());
+  assert.deepEqual(receipts[0]!.steps.map((entry) => [entry.step, entry.key, entry.outcome]).sort(), [["own", OWN_KEY, "own"], ["project", one, "moved"], ["project", two, "folder"], ...incompatible.map((entry) => ["project", entry.key, "moved"])].sort());
 
   // [storage-24] A restart repeats nothing.
   const settled = [folders[one]!, folders[two]!, own].map((root) => FILES.map((file) => readFileSync(join(root, file), "utf8")));
   const receiptBefore = JSON.stringify(receipts);
   await home.stop();
-  home = await startHome("migrate", { dataDir: home.dataDir, host, project: false });
+  home = await startHome("migrate", { dataDir: home.dataDir, project: false });
   t.after(() => home.stop());
   await environmentOf(home, one, (state) => installed(state, "acme/kit"));
   assert.equal(JSON.stringify(environmentReceipts(home)), receiptBefore, "the receipt is as it was");
@@ -291,7 +266,7 @@ test("environments-51, storage-25, storage-24: a home whose project clones hold 
   await home.client.expectOk("project.rebind", { projectId: three, path: away });
   const third = await environmentOf(home, three, (state) => installed(state, "acme/kit") && installed(state, CODE));
   assert.equal(third.stale, null);
-  assert.deepEqual(FILES.map((file) => readFileSync(join(away, file), "utf8")), formerFiles[three], "the clone's files moved, local only, naming no space");
+  assert.deepEqual(FILES.map((file) => readFileSync(join(away, file), "utf8")), formerFiles[three], "the clone's files moved");
   for (const entry of [...FILES, "packages", "skills"]) assert.equal(existsSync(join(clones[three]!, entry)), false, `the third's clone holds no ${entry}`);
   assert.ok(existsSync(join(away, ".spex", "packages", "acme", "kit", "skills", "kit-skill", "SKILL.md")), "installed under .spex/");
   assert.deepEqual(fetchesOf(registry, pairing, "acme/kit"), [], "from the store");
@@ -300,13 +275,13 @@ test("environments-51, storage-25, storage-24: a home whose project clones hold 
   assert.ok(receipts[0]!.steps.some((entry) => entry.step === "project" && entry.key === three && entry.outcome === "moved"), "the pairing's move is recorded");
 
   // [storage-24] The first's sync pushes the deletion from its clone.
-  const synced = await home.client.settle("space.sync", { repository: one }, 30_000);
+  const synced = await home.client.sync(one);
   assert.equal(synced.sync.phase, "done", JSON.stringify(synced.sync));
-  assert.deepEqual(git(bareOf(host, one), "ls-tree", "--name-only", "spex").split("\n").filter((name) => FILES.includes(name as typeof FILES[number])), [], "the host's spex holds neither file");
+  assert.deepEqual(git(bare, "ls-tree", "--name-only", projectBranch(one)).split("\n").filter((name) => FILES.includes(name as typeof FILES[number])), [], "the branch holds neither file");
 });
 
 
-test("environments-60: an earlier global lock prevents startup from adding a Space to the requests", () => {
+test("environments-60: an earlier global lock leaves the requests and the lock as they stand", () => {
   const home = join(scratch, "earlier-lock");
   const clone = ownClone(home);
   mkdirSync(clone, { recursive: true });
@@ -314,15 +289,15 @@ test("environments-60: an earlier global lock prevents startup from adding a Spa
   const lock = "format: 1\npackages: {}\n";
   writeFileSync(join(clone, "spex.yaml"), requests);
   writeFileSync(join(clone, "spex.lock"), lock);
-  migrateEnvironments(home, [{ key: OWN_KEY, clone, own: true, folder: null, instance: "https://space.example" }]);
-  assert.equal(environmentReceipt(home)?.complete, true);
+  migrateEnvironments(home, [{ key: OWN_KEY, clone, own: true, folder: null }]);
+  assert.equal(environmentReceipt(home), undefined, "nothing of it moves");
   assert.equal(readFileSync(join(clone, "spex.yaml"), "utf8"), requests);
   assert.equal(readFileSync(join(clone, "spex.lock"), "utf8"), lock);
 });
 
 /** A real process dies at a durable migration boundary: no filesystem
  * or write helper is replaced, and recovery always enters the real core. */
-function interrupt(home: string, repository: MigratedRepository, point: "written" | "retired", count = 1): void {
+function interrupt(home: string, repository: MigratedRepository, point: "planned" | "written" | "retired", count = 1): void {
   const module = new URL("./migrate-environment.js", import.meta.url).href;
   const marker = join(home, "interrupted-at.json");
   const source = `import { migrateEnvironments } from ${JSON.stringify(module)};
@@ -342,10 +317,10 @@ function interrupt(home: string, repository: MigratedRepository, point: "written
 }
 
 /** Give an actual seeded lock an explicit private origin without changing
- * its immutable package bytes. Staleness is deliberately independent. */
+ * its immutable package bytes, its requests naming the service an earlier
+ * Spex wrote. Staleness is deliberately independent. */
 function pinned(root: string, stale = false): { yaml: string; lock: string } {
-  let yaml = readFileSync(join(root, "spex.yaml"), "utf8").replace(/^space: .*\n/m, "");
-  yaml = yaml.replace(/^registry: .*$/m, "registry: https://private.example");
+  const yaml = `${filesAt(root).requests.replace(/^registry: .*$/m, "registry: https://private.example")}space: https://space.example\n`;
   const lock = parseLock(readFileSync(join(root, "spex.lock"), "utf8"));
   for (const resolution of Object.values(lock.packages)) {
     if ("registry" in resolution.source) resolution.source.registry = "https://private.example";
@@ -365,12 +340,16 @@ for (const scenario of ["moved", "folder", "own", "stale", "retire-one", "retire
     await home.stop();
     const original = pinned(folder, scenario === "stale");
     for (const [name, text] of [["spex.yaml", original.yaml], ["spex.lock", original.lock]]) writeFileSync(join(project.clone, name!), text!);
+    // An earlier Spex installed the global environment at its clone's root.
+    if (own) mkdirSync(join(folder, "skills"));
     if (scenario === "folder" || own) {
       writeFileSync(join(folder, "spex.yaml"), original.yaml);
       writeFileSync(join(folder, "spex.lock"), original.lock);
     } else for (const file of FILES) rmSync(join(folder, file));
-    const repository: MigratedRepository = { ...project, own, folder: own ? null : folder, instance: "https://space.example" };
-    interrupt(home.dataDir, repository, scenario.startsWith("retire") ? "retired" : "written", scenario === "retire-both" ? 2 : 1);
+    const repository: MigratedRepository = { ...project, own, folder: own ? null : folder };
+    // Files that stand where they belong are never written, so only the
+    // plan of theirs can be interrupted before the move.
+    interrupt(home.dataDir, repository, scenario.startsWith("retire") ? "retired" : own || scenario === "folder" ? "planned" : "written", scenario === "retire-both" ? 2 : 1);
     const pending = environmentReceipt(home.dataDir)!.pending![0]!;
     assert.equal(pending.phase, scenario.startsWith("retire") ? "retiring" : "writing");
     if (scenario === "retire-both") for (const file of FILES) assert.equal(existsSync(join(project.clone, file)), false);
@@ -402,7 +381,7 @@ test("storage-25: divergent partial destination blocks only its environment, pre
   writeFileSync(join(project.clone, "spex.yaml"), original.yaml);
   writeFileSync(join(project.clone, "spex.lock"), original.lock);
   for (const file of FILES) rmSync(join(folder, file));
-  const repository: MigratedRepository = { ...project, own: false, folder, instance: "https://space.example" };
+  const repository: MigratedRepository = { ...project, own: false, folder };
   interrupt(home.dataDir, repository, "written");
   const partial = readFileSync(join(folder, "spex.yaml"), "utf8");
   const divergent = partial + "# changed after interruption\n";
@@ -441,7 +420,8 @@ test("storage-25: an interrupted global environment plan cannot be bootstrapped 
   const lock = serializeLock({ format: 2, requests: requestsDigest(yaml), packages: {} });
   writeFileSync(join(clone, "spex.yaml"), yaml);
   writeFileSync(join(clone, "spex.lock"), lock);
-  interrupt(home.dataDir, { key: OWN_KEY, clone, own: true, folder: null, instance: "https://space.example" }, "written");
+  mkdirSync(join(clone, "skills"));
+  interrupt(home.dataDir, { key: OWN_KEY, clone, own: true, folder: null }, "planned");
   const plannedYaml = readFileSync(join(clone, "spex.yaml"), "utf8");
   const divergentLock = lock + "# changed after interruption\n";
   writeFileSync(join(clone, "spex.lock"), divergentLock);

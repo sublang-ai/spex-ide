@@ -41,7 +41,7 @@ import type {
   ServerMessage,
 } from "./protocol.js";
 import { scratchDir } from "./testing/scratch.js";
-import { rowsOf } from "./testing/space-harness.js";
+import { projectBranch, repositoryOf } from "./testing/records-harness.js";
 import { startStandinRegistry, type StandinRegistry } from "@sublang/spex/testing";
 import { startCoreWithPlaybooks } from "./testing/default-playbooks.js";
 
@@ -1387,10 +1387,9 @@ test("playbook-library-131: a format 2 authoring package requires spex migrate w
 // ---------------------------------------------------------------------------
 
 test("playbook-library-104: New playbook uses the first authorized registry namespace or a blank Org regardless of the project path, and explicit authoring remains available offline", { timeout: 120_000 }, async (t) => {
-  // A home signed in to two stand-in registries, each standing as its
-  // instance, the first the home's default instance, with a project
-  // paired at each instance with a nested repository path and the
-  // instance folder prefix (DR-127).
+  // A home signed in to two stand-in registries, with a project of each
+  // whose clone an earlier Spex left under a service's folder, at a
+  // nested path (storage-2).
   const first = await startStandinRegistry({ dir: scratchDir("spex-defaults-first-") });
   const second = await startStandinRegistry({ dir: scratchDir("spex-defaults-second-") });
   t.after(() => Promise.all([first.close(), second.close()]));
@@ -1410,8 +1409,7 @@ test("playbook-library-104: New playbook uses the first authorized registry name
     ],
   }));
   // Each working folder holds the environment its pairing wrote, naming
-  // the project's instance as its Space (environments-11,
-  // environments-26).
+  // the service it once synced with (environments-11, environments-26).
   for (const [name, origin] of [["graph-first", first.url], ["graph-second", second.url]] as const) {
     writeFileSync(join(dir, name, "spex.yaml"), `format: 2\nspace: ${origin}\npackages: {}\n`);
   }
@@ -1437,7 +1435,7 @@ test("playbook-library-104: New playbook uses the first authorized registry name
     { name: "team-two", path: "acme/workshop/team", role: "maintainer" },
   ]);
   const orgsAsked = (registry: StandinRegistry): number => registry.script.requests.filter((request) => request === "GET /api/v1/account/orgs").length;
-  /** A reply, the registry of the project's instance asked once where
+  /** A reply, the project's registry asked once where
    * the home is signed in there — `asked`, the first's for the
    * local-only project — and no other registry asked. */
   const defaults = async (id: string, asked: StandinRegistry | null): Promise<CommandResults["draft.defaults"]> => {
@@ -1447,8 +1445,8 @@ test("playbook-library-104: New playbook uses the first authorized registry name
     return reply;
   };
   const signedIn = { first: true, second: true };
-  /** The org replied for the local-only project and the project at
-   * each instance, in the second table's order. */
+  /** The org replied for the local-only project and the project of
+   * each registry, in the second table's order. */
   const orgsOf = async (): Promise<[string, string, string]> => [
     (await defaults(projectId, signedIn.first ? first : null)).org,
     (await defaults(atFirst, signedIn.first ? first : null)).org,
@@ -1517,12 +1515,11 @@ test("playbook-library-104: New playbook uses the first authorized registry name
   assert.deepEqual([paired.org, "license" in paired], ["alpha-two", false]);
   assert.deepEqual([orgsAsked(first) - before[0]!, orgsAsked(second) - before[1]!], [0, 1], "the second's project's compile asks the second's registry alone");
 
-  // A registry sign-out leaves its Space signed in, but supplies no Org
-  // for any project using that registry.
+  // A registry sign-out supplies no Org for any project using that
+  // registry.
   await client.expectOk("registry.signout", { origin: first.url });
   signedIn.first = false;
   assert.deepEqual(await orgsOf(), ["", "", "alpha-two"], "signed out of the first");
-  assert.equal(Home.load(state).account(first.url)?.login, "tester", "the Space account stays signed in");
   writeFileSync(license, cases[0]![0]!);
   const beforeCompiles = harness.slcCalls.length;
   before = [orgsAsked(first), orgsAsked(second)];
@@ -1531,7 +1528,7 @@ test("playbook-library-104: New playbook uses the first authorized registry name
   const local = manifestOf(folder, "local", "offline-default");
   assert.deepEqual([local.org, local.license], ["local", "Apache-2.0"], "a known project license is retained without choosing a publishing namespace");
   assert.equal(harness.slcCalls.length, beforeCompiles + 1, "local compilation runs without a registry grant");
-  assert.deepEqual([orgsAsked(first) - before[0]!, orgsAsked(second) - before[1]!], [0, 0], "no Space or registry authority is consulted while signed out");
+  assert.deepEqual([orgsAsked(first) - before[0]!, orgsAsked(second) - before[1]!], [0, 0], "no registry authority is consulted while signed out");
   rmSync(license);
   const unlicensedReply = await oneShot(projectId, "offline-unlicensed");
   assert.ok(unlicensedReply.ok, JSON.stringify(unlicensedReply));
@@ -2505,11 +2502,11 @@ test("core-service-97: a sync receiving a session's replaced transcript announce
   const client = new Client(harness.service.port());
   const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8",
     env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } }).trim();
-  const synced = async () => {
+  const synced = async (first = false) => {
     const after = client.messages.length;
-    assert.deepEqual(await client.expectOk("space.sync", { repository: projectId }), { accepted: true });
-    const phaseOf = (message: ServerMessage) => message.type === "space.state"
-      ? rowsOf(message.state).find((repository) => repository.key === projectId)?.sync
+    assert.deepEqual(await client.expectOk("records.sync", { repository: projectId, ...(first ? { branch: { name: projectBranch(projectId), existing: false } } : {}) }), { accepted: true });
+    const phaseOf = (message: ServerMessage) => message.type === "records.state"
+      ? repositoryOf(message.state, projectId).sync
       : undefined;
     const settled = await client.waitFor((message) => client.messages.indexOf(message) >= after && ["done", "stopped"].includes(phaseOf(message)?.phase ?? ""), 60_000);
     assert.equal(phaseOf(settled)?.phase, "done", JSON.stringify(phaseOf(settled)));
@@ -2521,16 +2518,16 @@ test("core-service-97: a sync receiving a session's replaced transcript announce
     await until(() => client.latest("synced")?.activity === "idle" && harness.stats.runs.length === 1, 20_000, "the turn");
     const remote = join(dir, "remote.git");
     git(dir, "init", "--quiet", "--bare", "--initial-branch=spex", remote);
-    await client.expectOk("space.remote.set", { repository: projectId, url: remote });
-    await synced();
+    await client.expectOk("records.connect", { url: remote });
+    await synced(true);
     // Another device rewrites the history, the same records in number.
     const other = join(dir, "other");
-    git(dir, "clone", "--quiet", "--branch", "spex", remote, other);
+    git(dir, "clone", "--quiet", "--branch", projectBranch(projectId), remote, other);
     const transcript = join(other, "authoring", "synced.records.jsonl");
     const before = readFileSync(transcript, "utf8");
     writeFileSync(transcript, before.replaceAll('"prompt":"hello"', '"prompt":"rewritten"'));
     git(other, "-c", "user.name=Other", "-c", "user.email=other@example.test", "commit", "--quiet", "-am", "rewrite elsewhere");
-    git(other, "push", "--quiet", "origin", "spex");
+    git(other, "push", "--quiet", "origin", projectBranch(projectId));
     const heard = client.messages.length;
     await synced();
     const announced = client.messages.slice(heard).find((m) => m.type === "draft.history-replaced" && m.draftId === "synced");
@@ -2546,7 +2543,7 @@ test("core-service-97: a sync receiving a session's replaced transcript announce
   }
 });
 
-test("space-37: a sync taking the host's side of a transcript stops while this core's turn appends to it, and so does its retry", {timeout: 120_000}, async () => {
+test("space-37: a sync taking the other side of a transcript stops while this core's turn appends to it, and so does its retry", {timeout: 120_000}, async () => {
   const script: FakeScript = {
     rules: [{ match: /Boss: hold$/, response: { deltas: ["holding"], result: "", untilAborted: true } }],
     fallback: { deltas: ["Noted."], result: "Noted." },
@@ -2556,11 +2553,11 @@ test("space-37: a sync taking the host's side of a transcript stops while this c
   const client = new Client(harness.service.port());
   const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8",
     env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } }).trim();
-  const sync = async (choices?: Record<string, "remote">) => {
+  const sync = async (choices?: Record<string, "remote">, first = false) => {
     const after = client.messages.length;
-    assert.deepEqual(await client.expectOk("space.sync", { repository: projectId, ...(choices ? { placement: null, choices } : {}) }), { accepted: true });
-    const phaseOf = (message: ServerMessage) => message.type === "space.state"
-      ? rowsOf(message.state).find((repository) => repository.key === projectId)?.sync
+    assert.deepEqual(await client.expectOk("records.sync", { repository: projectId, ...(choices ? { choices } : {}), ...(first ? { branch: { name: projectBranch(projectId), existing: false } } : {}) }), { accepted: true });
+    const phaseOf = (message: ServerMessage) => message.type === "records.state"
+      ? repositoryOf(message.state, projectId).sync
       : undefined;
     const settled = await client.waitFor((message) => client.messages.indexOf(message) >= after && ["done", "stopped", "choices"].includes(phaseOf(message)?.phase ?? ""), 60_000);
     return phaseOf(settled)!;
@@ -2573,21 +2570,21 @@ test("space-37: a sync taking the host's side of a transcript stops while this c
     await until(() => client.latest("held")?.activity === "idle" && harness.stats.runs.length === 1, 20_000, "the first turn");
     const remote = join(dir, "remote.git");
     git(dir, "init", "--quiet", "--bare", "--initial-branch=spex", remote);
-    await client.expectOk("space.remote.set", { repository: projectId, url: remote });
-    assert.equal((await sync()).phase, "done");
+    await client.expectOk("records.connect", { url: remote });
+    assert.equal((await sync(undefined, true)).phase, "done");
     // Another device rewrites the history and pushes it.
     const elsewhere = join(dir, "elsewhere");
-    git(dir, "clone", "--quiet", "--branch", "spex", remote, elsewhere);
+    git(dir, "clone", "--quiet", "--branch", projectBranch(projectId), remote, elsewhere);
     const theirs = join(elsewhere, "authoring", "held.records.jsonl");
     writeFileSync(theirs, readFileSync(theirs, "utf8").replaceAll('"prompt":"hello"', '"prompt":"rewritten"'));
     git(elsewhere, "-c", "user.name=Other", "-c", "user.email=other@example.test", "commit", "--quiet", "-am", "rewrite elsewhere");
-    git(elsewhere, "push", "--quiet", "origin", "spex");
+    git(elsewhere, "push", "--quiet", "origin", projectBranch(projectId));
     // A turn of this core appends to the transcript while the sync,
-    // taking the host's side, would replace it.
+    // taking the other side, would replace it.
     await client.expectOk("draft.send", { projectId, draftId: "held", text: "hold" });
     await until(() => client.records("held").some((m) => m.record.type === "player_event" && JSON.stringify(m.record).includes("holding")), 10_000, "the turn under way");
     const records = authoringFiles(clone, "held").records;
-    // Both sides changed the unit: the reader takes the host's side.
+    // Both sides changed the unit: the reader takes the other side.
     assert.equal((await sync()).phase, "choices");
     const stopped = await sync({ "authoring/held": "remote" });
     assert.equal(stopped.phase, "stopped", JSON.stringify(stopped));
@@ -2615,38 +2612,13 @@ test("space-37: a sync taking the host's side of a transcript stops while this c
     const open = seqs.length + 1;
     appendFileSync(records, `${JSON.stringify({ seq: open, record: { type: "turn_started", turnId: 99, timestamp: 1, device, turn: { id: 99, prompt: "unfinished", timestamp: 1 } } })}\n`);
     // The local tail changed since the stopped selection was saved: a
-    // fresh comparison asks again, and the host's side chosen applies.
+    // fresh comparison asks again, and the other side chosen applies.
     const asked = await sync();
     assert.equal(asked.phase, "choices", JSON.stringify(asked));
     const applied = await sync({ "authoring/held": "remote" });
     assert.equal(applied.phase, "done", JSON.stringify(applied));
     const replaced = readFileSync(records, "utf8");
-    assert.ok(replaced.includes('"prompt":"rewritten"') && !replaced.includes('"prompt":"unfinished"'), "the host's history, whole");
-  } finally {
-    client.close();
-    await harness.service.stop();
-  }
-});
-
-test("core-service-97: a moved clone's authoring session is announced under its new project", {timeout: 60_000}, async () => {
-  const harness = await startHarness({ script: { fallback: { deltas: ["Noted."], result: "Noted." } }, slc: stubSlcSource("['Helper']") });
-  const { dataDir, projectId, clone } = harness;
-  const client = new Client(harness.service.port());
-  try {
-    await client.open();
-    const created = await client.expectOk("draft.create", { projectId, draftId: "moving", ...NEW_PACKAGE });
-    // The clone is moved on disk, the store follows, and the service's
-    // own callback runs, as a rename the host reports does (space-60).
-    const to = "tester/moved-spex";
-    renameSync(clone, join(dataDir, "workspace", ...to.split("/")));
-    const store = Reflect.get(harness.service, "store") as { moveRepositories(moves: { from: string; to: string }[]): void };
-    store.moveRepositories([{ from: projectId, to }]);
-    const heard = client.messages.length;
-    await (Reflect.get(harness.service, "repositoriesMoved") as (moves: { from: string; to: string }[]) => Promise<void>).call(harness.service, [{ from: projectId, to }]);
-    const announced = await client.waitFor((m) => client.messages.indexOf(m) >= heard && m.type === "draft.state" && m.draft.id === "moving" && m.draft.projectId === to);
-    assert.ok(announced.type === "draft.state");
-    assert.equal(announced.draft.instance, created.instance, "the same session, under its new project");
-    assert.deepEqual(await client.expectOk("draft.send", { projectId: to, draftId: "moving", text: "after the move" }), { accepted: true, queued: false });
+    assert.ok(replaced.includes('"prompt":"rewritten"') && !replaced.includes('"prompt":"unfinished"'), "the other history, whole");
   } finally {
     client.close();
     await harness.service.stop();

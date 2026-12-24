@@ -18,10 +18,10 @@ import { parse as parseYaml } from "yaml";
 import { createSessionStore } from "@sublang/playbook/session-store";
 import { fakeAdapterImports } from "./testing/fake-adapter.js";
 import { readSessionReplay } from "./testing/session-storage.js";
-import { createSpaceHarness } from "./testing/space-harness.js";
+import { createRecordsHarness, projectBranch } from "./testing/records-harness.js";
 
-const fixture = createSpaceHarness();
-const { bareRepo, otherDevice, addFolder, joinRemote, startHome, peerClone, peerPush } = fixture;
+const fixture = createRecordsHarness();
+const { bareRepo, otherDevice, addFolder, connect, firstSync, joinRemote, startHome, peerClone, peerPush } = fixture;
 test.after(() => fixture.dispose());
 
 type Home = Awaited<ReturnType<typeof startHome>>;
@@ -45,7 +45,7 @@ function deviceOf(home: Home): string {
 
 /** Two homes, each labelled, the second pairing the very folder the
  * first pairs — the same working-folder path — and joined to the
- * first's spex repository through one bare remote. */
+ * first's branch of one bare records repository. */
 async function pairedHomes(name: string, t: TestContext) {
   const bare = bareRepo();
   const a = await startHome(`${name}-a`, { playbooks: "real", extra: { runtimeLabel: "laptop-a", adapterImports: holdingAdapter() } });
@@ -53,18 +53,18 @@ async function pairedHomes(name: string, t: TestContext) {
   const b = await startHome(`${name}-b`, { playbooks: "real", project: false, env: otherDevice(`${name}-b`), extra: { runtimeLabel: "laptop-b" } });
   t.after(() => b.stop());
   const { key, clone: aClone } = await addFolder(a, a.projectDir);
-  await a.client.expectOk("space.remote.set", { repository: key, url: bare });
-  await synced(a, key);
+  await connect(a, bare);
+  assert.equal((await firstSync(a, key)).sync.phase, "done");
   const { key: bKey, clone: bClone } = await addFolder(b, a.projectDir);
   assert.equal(bKey, key, "one project");
-  await b.client.expectOk("space.remote.set", { repository: key, url: bare });
+  await connect(b, bare);
   await joinRemote(b, key);
   assert.notEqual(deviceOf(a), deviceOf(b), "two homes are two runtimes");
   return { bare, a, b, key, aClone, bClone };
 }
 
 async function synced(home: Home, key: string): Promise<void> {
-  const state = await home.client.settle("space.sync", { repository: key });
+  const state = await home.client.sync(key);
   assert.equal(state.sync.phase, "done", JSON.stringify(state.sync));
 }
 
@@ -252,7 +252,7 @@ test("core-service-124: what the first home creates or captures runs there alone
     assert.fail("the dispatch never started");
   };
   assert.equal((await inFlight()).intent.dispatched?.sessionId, running);
-  const peer = peerClone(bare);
+  const peer = peerClone(bare, projectBranch(key));
   await peerPush(peer, async (dir) => {
     mkdirSync(join(dir, "intents"), { recursive: true });
     copySessionSnapshot(join(aClone, "sessions"), join(dir, "sessions"), running);

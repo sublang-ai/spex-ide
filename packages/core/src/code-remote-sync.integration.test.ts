@@ -5,60 +5,42 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { bareOf, clonePath, createSpaceHarness, hostKey, repositoryOf } from "./testing/space-harness.js";
+import { clonePath, createRecordsHarness, projectBranch, repositoryOf } from "./testing/records-harness.js";
 
-const fixture = createSpaceHarness();
-const { scratch, git, gitFolder, addFolder, startHome, startHost, signIn } = fixture;
+const fixture = createRecordsHarness();
+const { scratch, git, gitFolder, addFolder, bareRepo, connect, firstSync, startHome } = fixture;
 test.after(() => fixture.dispose());
 
-test("space-129: Sync publishes a code remote added after registration and lets a second home open the code", async (t) => {
-  const host = await startHost();
-  const home = await startHome("remote-refresh", { host, project: false, extra: { signIn: "browser" } });
+test("space-129: Sync publishes a code remote added after registration, and refuses one no other home could use", async (t) => {
+  const home = await startHome("remote-refresh", { project: false });
   t.after(() => home.stop());
-  await signIn(home, host);
   const folder = gitFolder("published-later");
   git(folder, "-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "--allow-empty", "-m", "Initial code");
-  const local = await addFolder(home, folder);
-  const key = hostKey(host, "ada/published-later-spex");
-  const picked = home.client.mark();
-  await home.client.expectOk("space.pick", { repository: local.key, choice: { kind: "create", instance: host.url, name: "published-later" } });
-  let row = await home.client.waitRepository(picked, key, (r) => r.sync.phase === "done" || r.sync.phase === "stopped");
+  const { key } = await addFolder(home, folder);
+  const bare = bareRepo();
+  await connect(home, bare);
+  let row = await firstSync(home, key);
   assert.equal(row.sync.phase, "done", JSON.stringify(row.sync));
   const file = () => join(clonePath(home.dataDir, key), "project.json");
   const project = () => JSON.parse(readFileSync(file(), "utf8"));
   assert.equal(project().remote, null);
   assert.equal(git(folder, "rev-parse", "--is-inside-work-tree"), "true");
-  assert.deepEqual([row.code, row.codeKind], ["Code remote not configured", "none"], "a Git folder without origin reads as missing a code remote");
+  assert.deepEqual([row.code, row.codeKind], [null, "none"], "a Git folder without origin reads as missing a code remote");
 
   const remote = join(scratch, "published-code.git");
   mkdirSync(remote);
   git(remote, "init", "--bare", "-q");
   git(folder, "remote", "add", "origin", remote);
   git(folder, "push", "-u", "origin", "HEAD");
-  await home.client.expectOk("space.get", {});
+  await home.client.expectOk("records.get", {});
   await home.client.expectOk("project.status", { projectId: key });
   assert.equal(project().remote, null, "reads do not change records");
-  async function sync() {
-    const from = home.client.mark();
-    await home.client.expectOk("space.sync", { repository: key });
-    return home.client.waitRepository(from, key, (r) => r.sync.phase === "done" || r.sync.phase === "stopped");
-  }
+  const sync = () => home.client.sync(key);
   row = await sync();
   assert.equal(row.sync.phase, "done", JSON.stringify(row.sync));
   assert.deepEqual(project(), { format: 1, name: "published-later", remote });
-  assert.equal(JSON.parse(git(bareOf(host, key), "show", "spex:project.json")).remote, remote);
-  assert.notEqual(row.codeKind, "none", "the second home receives code-backed metadata");
-
-  const peer = await startHome("remote-refresh-peer", { host, project: false });
-  t.after(() => peer.stop());
-  await signIn(peer, host);
-  const listed = repositoryOf(await peer.client.expectOk("space.get", {}), key);
-  assert.notEqual(listed.codeKind, "none");
-  const opened = peer.client.mark();
-  await peer.client.expectOk("space.join", { instance: host.url, hostId: listed.id!, folder: join(scratch, "opened-code") });
-  const joined = await peer.client.waitRepository(opened, key, (r) => r.folder !== null || r.sync.phase === "stopped");
-  assert.ok(joined.folder, JSON.stringify(joined.sync));
-  assert.equal(git(joined.folder!, "rev-parse", "HEAD"), git(folder, "rev-parse", "HEAD"));
+  assert.equal(JSON.parse(git(bare, "show", `${projectBranch(key)}:project.json`)).remote, remote);
+  assert.deepEqual([row.code, row.codeKind], [remote, "remote"]);
 
   const second = join(scratch, "changed-code.git");
   mkdirSync(second);
@@ -84,9 +66,9 @@ test("space-129: Sync publishes a code remote added after registration and lets 
   git(folder, "remote", "remove", "origin");
   assert.equal((await sync()).sync.phase, "done");
   assert.equal(project().remote, null);
-  assert.equal(JSON.parse(git(bareOf(host, key), "show", "spex:project.json")).remote, null);
-  const afterRemoval = repositoryOf(await home.client.expectOk("space.get", {}), key);
-  assert.deepEqual([afterRemoval.code, afterRemoval.codeKind], ["Code remote not configured", "none"], "removing origin restores the informational status without claiming the folder stopped being a Git repository");
+  assert.equal(JSON.parse(git(bare, "show", `${projectBranch(key)}:project.json`)).remote, null);
+  const afterRemoval = repositoryOf(await home.client.expectOk("records.get", {}), key);
+  assert.deepEqual([afterRemoval.code, afterRemoval.codeKind], [null, "none"], "removing origin restores the informational status without claiming the folder stopped being a Git repository");
   git(folder, "remote", "add", "origin", second);
   const moved = `${folder}-away`;
   renameSync(folder, moved);

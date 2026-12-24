@@ -605,7 +605,7 @@ test("environments-53: the migration deleting a clone's former tree of read-only
   const peer = join(home, "workspace", "acme", "peer-spex");
   await installAt("1.0.0", peer);
 
-  const moved = migrateEnvironments(home, [{ key: "acme/kit-spex", clone, own: false, folder, instance: null }]);
+  const moved = migrateEnvironments(home, [{ key: "acme/kit-spex", clone, own: false, folder }]);
   assert.deepEqual(moved, ["acme/kit-spex"], "the migration ran");
   assert.equal(existsSync(join(clone, "packages")), false, "[environments-7] the former tree is deleted");
   assertSealed(first, "after the migration");
