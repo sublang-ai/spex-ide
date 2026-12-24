@@ -594,10 +594,8 @@ function writePair(root: string,
 function reformatEmpty(root: string): boolean {
   if (["spex.yaml", "spex.lock"].some((file) => lstatSync(join(root, file), { throwIfNoEntry: false })?.isSymbolicLink())) return false;
   const requests = readVersioned(join(root, "spex.yaml"));
-  const lock = readVersioned(join(root, "spex.lock"));
   if (requests.bytes === null) return false;
   const text = requests.bytes.toString("utf8");
-  const held = lock.bytes?.toString("utf8") ?? null;
   const formatOf = (doc: Document): unknown => {
     const value = doc.errors.length === 0 ? doc.toJS() as unknown : null;
     if (!isObject(value) || !isObject(value.packages) || Object.keys(value.packages).length > 0) return null;
@@ -605,8 +603,11 @@ function reformatEmpty(root: string): boolean {
   };
   const doc = parseDocument(text);
   const format = formatOf(doc);
+  if (format !== 1 && format !== 2) return false;
+  const lock = readVersioned(join(root, "spex.lock"));
+  const held = lock.bytes?.toString("utf8") ?? null;
   const lockFormat = held === null ? undefined : formatOf(parseDocument(held));
-  if (format !== 1 && !(format === 2 && lockFormat === 1)) return false;
+  if (format === 2 && lockFormat !== 1) return false;
   if (lockFormat !== undefined && lockFormat !== 1 && lockFormat !== 2) return false;
   let next = text;
   if (format === 1) {
@@ -1038,6 +1039,7 @@ export class EnvironmentManager {
     origin = canonicalOrigin(origin);
     const { root } = this.environmentOf(key);
     await this.run(key, async () => {
+      this.reformat(key);
       try { editOrigin(root, "registry", origin); }
       catch (error) {
         if (error instanceof RequestsError) throw new CoreError("invalid_request", unreadablePhrase("spex.yaml", error));
@@ -2220,6 +2222,7 @@ export class EnvironmentManager {
     if (this.migrationBlocked.has(key)) return Promise.resolve();
     const dir = this.rootOf(key);
     if (!this.store.repository(key) || dir === null || this.stopped) return Promise.resolve();
+    this.reformat(key);
     try {
       if (!editOrigin(dir, "space", canonicalOrigin(origin))) return Promise.resolve();
     } catch (error) {

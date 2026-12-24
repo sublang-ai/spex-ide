@@ -31,6 +31,14 @@ When the core reads a request by path in the global environment — before writi
 - a request is checked against what stands at its path when it arrives, so a folder not made yet is refused only by the first five rows, and the last three read it at the first resolution or install finding it;
 - an install finding a folder refused fails before anything is installed or linked, its cause naming the path and the reason, the last files and placements staying [[7]].
 
+#### environments-107
+
+While a project's `spex.yaml` holds an empty `packages` mapping and its `spex.lock` is absent or holds one too, when the core comes to read that pair with one of the two in format 1 and neither in a later format than 2, the core shall first bring both to format 2 together under the versions read ([DR-267](../decisions/267-adopting-spec-package-format-3.md)):
+
+- the core comes to read it at its start, before it admits clients, when the working folder holding it is paired [[storage-6](storage.md#storage-6)], when a client reads the project's environment [[environments-14](#environments-14)], when a chosen Space placement [[space-97](space.md#space-97)] or registry [[core-service-143](core-service.md#core-service-143)] is written into it and when a session reads the project's configuration [[environments-9](#environments-9)];
+- in `spex.yaml` only the format's value changes, and `spex.lock` becomes the empty lock those requests resolve to;
+- an environment that requests or locks a package, a file that does not parse and a file that is a link stay as written, refused as such inputs are [[environments-60](#environments-60)].
+
 ### Installing
 
 #### environments-52
@@ -87,14 +95,6 @@ When an authoring session [[storage-23](storage.md#storage-23)] writes a spec pa
 - an authoring publication may identify its session and recorded instance to select its package folder before or after adding it, refusing a replaced session or a session outside the named environment [[storage-23](storage.md#storage-23)];
 - a confirmation supplying the preview's archive checksum is refused as a conflict before upload when its current snapshot differs [[12]];
 - to share before publishing, the folder is requested by `git` at a commit, or published as a prerelease to a private namespace at the registry; to use it yourself on every device, it is kept in the global records repository and requested by path there [[11]];
-
-#### environments-107
-
-While a project's `spex.yaml` holds an empty `packages` mapping and its `spex.lock` is absent or holds one too, when the core comes to read that pair with one of the two in format 1 and neither in a later format than 2, the core shall first bring both to format 2 together under the versions read ([DR-267](../decisions/267-adopting-spec-package-format-3.md)):
-
-- the core comes to read it at its start, before it admits clients, when the working folder holding it is paired [[storage-6](storage.md#storage-6)], when a client reads the project's environment [[environments-14](#environments-14)] and when a session reads the project's configuration [[environments-9](#environments-9)];
-- in `spex.yaml` only the format's value changes, and `spex.lock` becomes the empty lock those requests resolve to;
-- an environment that requests or locks a package, a file that does not parse and a file that is a link stay as written, refused as such inputs are [[environments-60](#environments-60)].
 
 ### The Default Playbooks
 
