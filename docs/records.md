@@ -151,6 +151,9 @@ is marked in the sidebar. What you delete on this computer is deleted in
 the repository by the next sync. It never forces a push, and touches no branch
 but `spex` and your projects' own.
 
+A first sync over a slow connection may take a while, and **Stop** ends it.
+Spex gives up on a transfer only after two minutes without progress.
+
 Agent and registry sign-ins, the agents' own resume tokens, installed
 package files and caches never leave the computer. The
 [`~/.spex` catalog](storage.md) lists every file.

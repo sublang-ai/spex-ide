@@ -273,7 +273,9 @@ const branchRefspec = (branch: string): string => `+refs/heads/${branch}:${RECOR
  * remote's name for one command, and `shown` is the terminal command a
  * failure names. */
 export async function fetchBranch(git: RecordsGit, dir: string, url: string, branch: string, named: string[], shown: string[]): Promise<void> {
-  const fetched = await git.run(["fetch", "-q", "--no-tags", "--no-write-fetch-head", url, branchRefspec(branch)], { transport: true });
+  // Kept as a pack however few its objects: Git unpacks a small one
+  // without a word until it ends, which would read as silence.
+  const fetched = await git.run(["-c", "fetch.unpackLimit=1", "fetch", "--progress", "--no-tags", "--no-write-fetch-head", url, branchRefspec(branch)], { transport: true });
   if (fetched.code !== 0) throw new RecordsStopped("check", classifyTransportFailure(fetched, url, gitCommand(shown)));
   if (!storageTreeUsesLfs(dir, RECORDS_REF)) return;
   const lfs = await git.run([
@@ -1108,7 +1110,7 @@ export class RepositorySync {
     mkdirSync(dirname(folder), { recursive: true });
     discardTree(partial, "an interrupted clone of the code");
     try {
-      const run = await this.git.run(["clone", "-q", "--", remote, partial], { transport: true });
+      const run = await this.git.run(["clone", "--progress", "--", remote, partial], { transport: true });
       if (run.code !== 0) throw stop(classifyTransportFailure(run, remote, gitCommand(["clone", remote, folder])));
       // An empty folder gives its name up; any other refuses here.
       if (existsSync(folder)) rmdirSync(folder);
@@ -1766,7 +1768,7 @@ export class RepositorySync {
     const head = await this.git.ok(["rev-parse", "HEAD"]);
     if (await this.commitOf(RECORDS_REF) === head) return "nothing";
     const refspec = `refs/heads/${SPEX_BRANCH}:refs/heads/${branch}`;
-    const run = await this.git.run([...this.named(url), "push", "-q", "--no-follow-tags", "records", refspec], { transport: true });
+    const run = await this.git.run([...this.named(url), "push", "--progress", "--no-follow-tags", "records", refspec], { transport: true });
     if (run.code === 0) {
       await this.git.ok(["update-ref", RECORDS_REF, head]);
       this.owner.branchSeen(branch, head);

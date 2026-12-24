@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -86,13 +86,13 @@ test("storage-58: in an existing home granting Everyone read access, local/ made
   new Store({ dir: widened, machineIdentity }).close();
   assert.ok(granted(widened).includes(EVERYONE), "the home stands widened");
   assert.ok(trusted(join(widened, "local")), "[storage-57] local/ made first by a store holds a protected descriptor");
-  // A former format: the migrations make local/ before their receipts.
+  // The former layout: its migration makes local/ before its receipt.
   const former = join(root, "former");
   makePrivateDirectory(former);
-  writeFileSync(join(former, "home.yaml"), `format: 1\ndevice: ${randomUUID()}\nhost:\n  url: http://127.0.0.1:4100\n  clientId: spex\nown: ada\nfolders: []\n`);
+  writeFileSync(join(former, "projects.json"), JSON.stringify({ v: 2, projects: [] }));
   grant(former, "(OI)(CI)(RX)");
   (await Store.open({ dir: former, machineIdentity })).close();
-  assert.ok(existsSync(join(former, "local", "migrations")), "the instances migration left its receipt");
+  assert.equal(readdirSync(join(former, "local", "migrations")).length, 1, "the migration left its receipt");
   assert.ok(trusted(join(former, "local")), "[storage-57] local/ made first by a migration holds a protected descriptor");
 }));
 
