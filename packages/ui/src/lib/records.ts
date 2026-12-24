@@ -53,7 +53,7 @@ export function clonePath(home: string, key: string): string {
 
 /** The causes the next quiet sync may clear by itself; every other stop
  * waits for something the reader does. */
-const PASSING_CAUSES: ReadonlySet<SyncCause> = new Set(["unreachable", "throttled", "timeout", "stopped", "rejected", "lease", "writer"]);
+const PASSING_CAUSES: ReadonlySet<SyncCause> = new Set(["unreachable", "timeout", "stopped", "rejected", "lease", "writer"]);
 
 /** Whether a sync waits for the reader: a choice, records started
  * separately, a removed branch, a deletion, or a stop that no later
