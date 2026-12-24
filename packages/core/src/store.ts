@@ -1458,7 +1458,9 @@ export class Store {
       end();
     };
     try {
-      const store = this.sessionStore(key);
+      const store = this.repository(key)?.store;
+      // A clone gone meanwhile keeps nothing; the open itself refuses it.
+      if (!store) return release;
       // A folder others may read is not listed until tightened, as
       // Playbook does itself where it opens a session.
       const { sessions } = await store.listSummaries().catch(async () => {
