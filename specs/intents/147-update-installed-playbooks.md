@@ -72,12 +72,12 @@ It carries its tests, any spec correction the work proves necessary, and its res
      - The journey updates `sublang/pr` from 1.0.0 to 1.0.1 against a stand-in registry, then reads "Up to date".
      - The Packages tab's fit check waited on Update to know that "spex.yaml changed" was up; it now waits on that chip.
 3. **Let sign-in go on.**
-   - After a clone moves, give its environment the new address first and start its one operation without waiting, for every caller of `afterMove` alike [[environments-60](../packages/environments.md#environments-60)] [[space-4](../packages/space.md#space-4)].
+   - After a clone moves, give its environment the new address first and start its one operation without waiting, for every caller of `afterMove` alike [[environments-60](../packages/environments.md#environments-60)] `space-4`.
      Today the config reload starts a settle at the new address before the environment has moved there, and that settle's failure is lost.
      This order is not tried yet; if it does not hold, say so here and keep the item true another way.
    - Let the bootstrap check accept a file equal to the Space's own at that path, every bootstrap path being present [[space-59](../packages/space.md#space-59)].
    - Cover the two cases a move adds to [[environments-25](../packages/environments.md#environments-25)].
-   - Cover the held registry of [[space-83](../packages/space.md#space-83)] with no wait for the environments to settle, which the present join tests make first, and also with the answers released between Save and Apply.
+   - Cover the held registry of `space-83` with no wait for the environments to settle, which the present join tests make first, and also with the answers released between Save and Apply.
    - Note the unblocked sign-in in the Unreleased changelog.
    - Results (2026-12-22):
      - The order holds: the core's handler of a move starts each environment's operation first, and no longer settles every clone after the config reload.
@@ -95,7 +95,7 @@ It carries its tests, any spec correction the work proves necessary, and its res
    - Results (2026-12-22):
      - The act carries keyboard focus to the surface, as the reset band's does; the tab leaves with its button.
      - Reading the whole change found no code or message without a use beyond an unused test reply and a harness branch, both deleted, and three comments that no longer held.
-     - [[space-60](../packages/space.md#space-60)], [[storage-38](../packages/storage.md#storage-38)] and [DR-103](../decisions/103-the-home-and-its-groups.md) still placed a moved clone's skills in the move's own step, and [[space-32](../packages/space.md#space-32)] and DR-103 still described the former bootstrap check; all now follow task 3.
+     - `space-60`, `storage-38` and [DR-103](../decisions/103-the-home-and-its-groups.md) still placed a moved clone's skills in the move's own step, and [[space-32](../packages/space.md#space-32)] and DR-103 still described the former bootstrap check; all now follow task 3.
 
 ## Verification
 
