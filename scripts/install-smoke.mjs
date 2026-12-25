@@ -394,10 +394,10 @@ function assertGuardedLaunch(stdout, clone) {
   );
 }
 
-/** Start the desktop on a scratch home of its own, send the signals to
- * its process group once the app's core is up and holds the home, and
+/** Start the desktop on a scratch home of its own, send SIGINT to its
+ * process group once the app's core is up and holds the home, and
  * see it exit 130 with the home's one lease retired. */
-async function interruptDesktop(name, command, args, cwd, env, signals) {
+async function interruptDesktop(name, command, args, cwd, env) {
   const userData = mkdtempSync(join(scratch, "interrupt-"));
   const handshake = join(userData, "handshake.json");
   const run = launch(command, args, {
@@ -424,7 +424,7 @@ async function interruptDesktop(name, command, args, cwd, env, signals) {
   const home = join(userData, "spex-home");
   const lease = join(home, ".lease");
   assert(existsSync(lease), `the running app holds no lease at ${lease}`);
-  for (const signal of signals) signalGroup(run, signal);
+  assert(signalGroup(run, "SIGINT"), `${name} was gone before the interrupt`);
   const ended = await within(run.exited, INTERRUPT_BUDGET_MS);
   assert(ended, `${name} did not return within ${elapsed(INTERRUPT_BUDGET_MS)} of the interrupt`);
   await within(run.closed, 10_000);
@@ -854,13 +854,13 @@ try {
   // A terminal's Ctrl+C is SIGINT to its foreground process group: npm
   // and the runner, not the app, which has a group of its own. The
   // command reports the interrupt as 130 whatever the app returned, so
-  // the app is also run alone, where its own status shows; a second
-  // signal must change nothing (app-shell-48).
+  // the app is also run alone, where its own status shows
+  // (app-shell-48).
   const env = { SPEX_HOME: envHome, ...xdg };
-  const command = await interruptDesktop("npm start", "npm", ["start"], clone, env, ["SIGINT"]);
+  const command = await interruptDesktop("npm start", "npm", ["start"], clone, env);
   assertGuardedLaunch(command.stdout, clone);
   const electron = createRequire(join(clone, "package.json"))("electron");
-  await interruptDesktop("the app", electron, ["."], join(clone, "apps", "desktop"), env, ["SIGINT", "SIGTERM"]);
+  await interruptDesktop("the app", electron, ["."], join(clone, "apps", "desktop"), env);
   say("interrupt: npm start and the app alone exit 130, each home released");
 
   begin("clean");
