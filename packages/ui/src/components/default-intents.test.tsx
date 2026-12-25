@@ -105,7 +105,7 @@ function renderHome(): void {
       connected
       onOpenPalette={vi.fn()}
       onNavigate={vi.fn()}
-      onSaveCaptain={vi.fn(async () => {})}
+      onSaveCaptain={vi.fn(async () => {})} onSaveCaptainHere={vi.fn(async () => {})}
       onStart={vi.fn(async () => {})}
     />,
   );

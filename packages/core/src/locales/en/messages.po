@@ -1807,7 +1807,9 @@ msgid "No repository this computer can see at {target}"
 msgstr "No repository this computer can see at {target}"
 
 #. Refusal: the config's roster holds no player with that id
+#. Refusal: the config's roster holds no player with that id
 #: src/authoring.ts
+#: src/config-edit.ts
 msgid "no roster player {playerId}"
 msgstr "no roster player {playerId}"
 
@@ -1872,6 +1874,11 @@ msgstr "Nothing was sent. Choose Change… and name another repository, then Syn
 #: src/records-sync.ts
 msgid "On {branch}; check out spex in a terminal"
 msgstr "On {branch}; check out spex in a terminal"
+
+#. Config error: what is wrong is in the settings of an agent set for this computer only; {reason} is itself a message naming the agent
+#: src/config.ts
+msgid "On this computer only: {reason}"
+msgstr "On this computer only: {reason}"
 
 #. Refusal; `.md` is the markdown file extension and stays as it is
 #: src/specs.ts

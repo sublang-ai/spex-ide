@@ -183,6 +183,28 @@ test.describe("runtime binding options", () => {
     await expect.poll(readRole).toEqual({ player: "dev.coder", model: "opus", effort: "high", ultracode: true });
     expect(parse(app.readConfig()).players["dev.coder"].fastMode).toBe(true);
   });
+
+  test("playbook-library-41: a role whose player is set for this computer is edited as the global entry holds it", async ({ page, app }) => {
+    const readRole = () => parse(app.readConfig()).playbooks.code.roles.coder;
+    await app.core.command("config.edit", { op: { kind: "player.set", playerId: "dev.writer", patch: { adapter: "claude", model: "opus" } } });
+    await app.core.command("config.edit", { op: { kind: "playbook.role.bind", playbookId: "code", role: "coder", playerId: "dev.coder", model: "opus", effort: "high" } });
+    await app.core.command("config.edit", { op: { kind: "computer.agent.set", agentId: "dev.coder", patch: { adapter: "claude", model: "claude-fable-5-1" } } });
+    await open(page, app);
+    const surface = await playbooksSurface(page);
+    const card = playbookCard(surface, "code");
+    const editor = page.getByTestId("binding-editor-coder");
+    await expect(card.getByTestId("role-line-code-coder")).toContainText("claude-fable-5-1");
+    await card.getByTestId("role-bind-code-coder").click();
+    await expect(editor.getByTestId("binding-here-note")).toHaveText("For your other computers: this one runs dev.coder on its own settings");
+    await expect(editor.getByTestId("binding-model-mode")).toHaveValue("pin");
+    await editor.getByTestId("binding-player").selectOption("dev.writer");
+    await expect(editor.getByTestId("binding-here-note")).toHaveCount(0);
+    await expect(editor.getByTestId("binding-model-mode")).toHaveValue("pin");
+    await editor.getByTestId("binding-model-mode").selectOption("inherit");
+    await editor.getByTestId("binding-save").click();
+    await expect(editor).toBeHidden();
+    await expect.poll(readRole).toEqual({ player: "dev.writer", effort: "high" });
+  });
 });
 
 test("playbook-library-41: the tabs' and the surface's words, an override under Global, the stage row, and Remove's consequence", async ({

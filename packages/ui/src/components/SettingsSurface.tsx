@@ -27,6 +27,7 @@ import {
   type AgentBlockInput,
   type ConfigEditOpInput,
   type ConfigState,
+  type ConfigSummary,
   type ReadinessEntry,
   type AgentSummary,
   type SessionPlayerSummary,
@@ -34,7 +35,8 @@ import {
 
 import { useAppStore } from "../state/store.js";
 import { i18n, type Language } from "../i18n.js";
-import { applyLocalPatch, NEUTRAL_BLOCK, patchPlayer, setCaptain } from "../lib/config-ops.js";
+import { globalAgentOf } from "../lib/agent-cards.js";
+import { applyLocalPatch, NEUTRAL_BLOCK, patchPlayer, setCaptain, setComputerAgent } from "../lib/config-ops.js";
 import { agentBlockOf } from "../lib/drafts.js";
 import { NOTIFICATION_LABELS } from "../lib/labels.js";
 import {
@@ -44,8 +46,8 @@ import {
   modKey,
 } from "../lib/shortcuts.js";
 import { AgentChip } from "./AgentChip.js";
-import { AgentCards } from "./AgentCards.js";
-import { AgentEditor } from "./AgentEditor.js";
+import { AgentCards, OnlyHere } from "./AgentCards.js";
+import { AgentEditor, sameAsGlobalWord } from "./AgentEditor.js";
 import { Icon } from "./Icon.js";
 import { InlineConfirm } from "./InlineConfirm.js";
 import { Rich } from "./Rich.js";
@@ -405,19 +407,22 @@ function PlayerToSetUpRow({
 }
 
 function PlayerRoster({
+  summary,
   players,
   readiness,
-  captain,
   rows,
 }: {
+  summary: ConfigSummary;
   /** Your roster, then each player a binding names that it lacks,
    * flagged to set up (settings-46). */
   players: SessionPlayerSummary[];
   readiness: ReadinessEntry[];
-  captain: AgentSummary;
   rows: RowEditing;
 }) {
   const store = useAppStore;
+  // What is written for all computers copies the global Captain, never
+  // this computer's own (DR-276).
+  const captain = globalAgentOf(summary, "captain") ?? summary.captain;
   const [newPlayer, setNewPlayer] = useState<AgentBlockInput>();
   const [newId, setNewId] = useState("");
   const [confirmDelete, setConfirmDelete] = useState<string>();
@@ -436,6 +441,15 @@ function PlayerRoster({
       .catch((cause: Error) =>
         setError({ playerId, message: cause.message }),
       );
+  }
+
+  /** A landed save closes the row's editor under its tick. */
+  function landed(playerId: string) {
+    return (result: unknown) => {
+      rows.close(playerId);
+      setSaved(playerId);
+      return result;
+    };
   }
 
   // Each player's name over this roster (run-view-177).
@@ -462,6 +476,7 @@ function PlayerRoster({
               readiness={readinessByAdapter.get(player.agent.adapter)}
               label={player.id}
             />
+            {globalAgentOf(summary, player.id) ? <OnlyHere testId={`player-here-${player.id}`} /> : null}
             {player.boundBy.length > 0 ? (
               <span
                 data-testid={`player-bound-${player.id}`}
@@ -526,17 +541,15 @@ function PlayerRoster({
           {rows.editing === player.id ? (
             <RowEditor onCancel={() => rows.close(player.id)}>
               <AgentEditor
-                key={JSON.stringify(player.agent)}
-                initial={player.agent}
+                initial={globalAgentOf(summary, player.id) ?? player.agent}
                 readiness={readiness}
                 captain={captain}
-                onSave={(patch) =>
-                  patchPlayer(player.id, patch).then((result) => {
-                    rows.close(player.id);
-                    setSaved(player.id);
-                    return result;
-                  })
-                }
+                onSave={(patch) => patchPlayer(player.id, patch).then(landed(player.id))}
+                computer={{
+                  ...(globalAgentOf(summary, player.id) ? { agent: player.agent } : {}),
+                  captain: summary.captain,
+                  onSave: (patch) => setComputerAgent(player.id, patch).then(landed(player.id)),
+                }}
                 onCancel={() => rows.close(player.id)}
               />
             </RowEditor>
@@ -687,6 +700,14 @@ export function SettingsSurface({
   // Asked for an agent's row (settings-52): its editor opens and comes
   // into view once the config is read, and the ask is taken once.
   const asked = useRef(agentRow);
+  const showRow = (agent: string): HTMLElement | undefined => {
+    if (rows.editing !== agent) rows.open(agent);
+    const testId = agent === "captain" ? "captain-row" : `player-row-${agent}`;
+    const row = Array.from(document.querySelectorAll<HTMLElement>("[data-testid]"))
+      .find((element) => element.dataset.testid === testId);
+    row?.scrollIntoView?.({ block: "center" });
+    return row;
+  };
   const summaryForAsk = configState?.status === "valid" ? configState.summary : undefined;
   useEffect(() => {
     const agent = asked.current;
@@ -694,12 +715,7 @@ export function SettingsSurface({
     asked.current = undefined;
     onAgentRowShown?.();
     const known = agent === "captain" || summaryForAsk.players.some((player) => player.id === agent);
-    if (!known) return;
-    rows.open(agent);
-    const testId = agent === "captain" ? "captain-row" : `player-row-${agent}`;
-    Array.from(document.querySelectorAll<HTMLElement>("[data-testid]"))
-      .find((element) => element.dataset.testid === testId)
-      ?.scrollIntoView?.({ block: "center" });
+    if (known) showRow(agent);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [summaryForAsk]);
   // Asked for an adapter's card (settings-70): it comes into view once
@@ -790,6 +806,29 @@ export function SettingsSurface({
               <div className="mt-2 text-xs">
                 {i18n._("Fix the file in your editor; Spex reloads it live.")}
               </div>
+              {/* An agent set here may be what is wrong, and no file in
+                  an editor holds it (settings-80). */}
+              {configState.computerAgents?.map((agent) => (
+                <div key={agent} data-testid={`broken-agent-${agent}`} className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                  <span className="font-mono font-medium">{agent}</span>
+                  <OnlyHere />
+                  <button
+                    type="button"
+                    data-testid={`broken-agent-global-${agent}`}
+                    disabled={pending === agent}
+                    onClick={() => {
+                      setPending(agent);
+                      setError(undefined);
+                      setComputerAgent(agent, null)
+                        .catch((cause: Error) => setError(cause.message))
+                        .finally(() => setPending(undefined));
+                    }}
+                    className="rounded border border-red-300 px-1.5 py-0.5 font-medium hover:bg-red-100 disabled:opacity-50 dark:border-red-800 dark:hover:bg-red-900"
+                  >
+                    {sameAsGlobalWord()}
+                  </button>
+                </div>
+              ))}
             </>
           ) : null}
           {error ? <p className="mt-2 text-xs">{error}</p> : null}
@@ -806,6 +845,13 @@ export function SettingsSurface({
   const readinessByAdapter = new Map(
     readiness.map((entry) => [entry.adapter, entry]),
   );
+
+  const globalCaptain = globalAgentOf(summary, "captain");
+  const captainLanded = (result: unknown) => {
+    rows.close("captain");
+    setSaved("captain");
+    return result;
+  };
 
   /** A preference edit: disabled in flight, ticked once landed. */
   function edit(op: ConfigEditOpInput, key: string) {
@@ -885,6 +931,7 @@ export function SettingsSurface({
               readiness={readinessByAdapter.get(summary.captain.adapter)}
               label={i18n._({ id: "Captain", comment: "the session's controlling agent, by name" })}
             />
+            {globalCaptain ? <OnlyHere testId="captain-here" /> : null}
             <span className="ml-auto flex items-center gap-1">
               {saved === "captain" ? <SavedTick testId="captain-saved" /> : null}
               <EditToggle
@@ -899,16 +946,13 @@ export function SettingsSurface({
           {rows.editing === "captain" ? (
             <RowEditor onCancel={() => rows.close("captain")}>
               <AgentEditor
-                key={JSON.stringify(summary.captain)}
-                initial={summary.captain}
+                initial={globalCaptain ?? summary.captain}
                 readiness={readiness}
-                onSave={(patch) =>
-                  setCaptain(patch).then((result) => {
-                    rows.close("captain");
-                    setSaved("captain");
-                    return result;
-                  })
-                }
+                onSave={(patch) => setCaptain(patch).then(captainLanded)}
+                computer={{
+                  ...(globalCaptain ? { agent: summary.captain } : {}),
+                  onSave: (patch) => setComputerAgent("captain", patch).then(captainLanded),
+                }}
                 onCancel={() => rows.close("captain")}
               />
             </RowEditor>
@@ -917,13 +961,14 @@ export function SettingsSurface({
       </section>
 
       <PlayerRoster
+        summary={summary}
         players={withProjectNamed(summary.players, configState.missingPlayers ?? [], summary.captain, Object.values(projectConfigs ?? {}))}
         readiness={readiness}
-        captain={summary.captain}
         rows={rows}
       />
 
-      <AgentCards />
+      {/* The way to a row's own editor hands the keyboard its control. */}
+      <AgentCards onOpenAgent={(agent) => showRow(agent)?.querySelector<HTMLElement>("[aria-expanded]")?.focus({ preventScroll: true })} />
 
       <section
         data-testid="notifications-section"

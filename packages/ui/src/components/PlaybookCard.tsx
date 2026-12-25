@@ -31,6 +31,7 @@ import {
 import { useAppStore } from "../state/store.js";
 import { bindRole } from "../lib/config-ops.js";
 import { i18n } from "../i18n.js";
+import { globalRoster } from "../lib/agent-cards.js";
 import { playbookIntent } from "../lib/playbook-intent.js";
 import { playerNamer } from "../lib/player-names.js";
 import { BindingEditorPopover, SAME_AS_GLOBAL, type BindingChange } from "./BindingEditor.js";
@@ -309,11 +310,15 @@ function RoleLine({
   const [open, setOpen] = useState<string>();
   const anchors = useRef(new Map<string, HTMLButtonElement>());
   const anchorRef = useRef<HTMLButtonElement | null>(null);
+  const summary = useAppStore((state) => (state.configState?.status === "valid" ? state.configState.summary : undefined));
   const lane = roster.find((player) => player.id === binding.playerId);
   const ready = lane ? readiness.find((item) => item.adapter === lane.agent.adapter) : undefined;
   // The players offered are your roster (playbook-library-4); one that
   // still waits to be set up is offered only where it plays already.
-  const offered = roster.filter((player) => !player.toSetUp || player.id === binding.playerId);
+  // The global entry is edited as the file holds it, over the global
+  // agents, whatever this computer sets for itself (DR-276).
+  const shared = scope.kind === "global" && summary ? globalRoster(summary, roster) : roster;
+  const offered = shared.filter((player) => !player.toSetUp || player.id === binding.playerId);
   const tooltip = [binding.playerId, binding.display].filter(Boolean).join(" · ");
   const first = roles[0]!;
   return (
@@ -391,9 +396,10 @@ function RoleLine({
         <BindingEditorPopover
           role={open}
           position={`${entry.id}.${open}`}
-          binding={entry.bindings[open] ?? binding}
+          binding={(scope.kind === "global" ? entry.written?.own?.[open] : undefined) ?? entry.bindings[open] ?? binding}
           players={offered}
-          lanes={roster}
+          lanes={shared}
+          globalAgents={summary?.globalAgents}
           playerOnly={scope.kind !== "global"}
           {...(scope.kind === "override" ? { sameAsGlobal: { selected: !overridden(entry, open), playerId: globalPlayer(entry, open) } } : {})}
           anchorRef={anchorRef}

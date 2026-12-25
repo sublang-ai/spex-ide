@@ -64,6 +64,9 @@ Open **Settings → Agents**. Choose the Captain's adapter and model, save,
 and follow its readiness instructions. Check the players your playbooks
 use too. Captain coordinates; players inspect files, implement, and
 review through playbooks.
+These settings are for all your computers. To run an agent differently
+here, open its editor and choose **This computer only**; **Same as
+global** sets it back.
 The IDE supports Claude Code, Codex and OpenCode.
 
 `/dev` defaults to pull-request delivery when the repository has a remote,

@@ -7,7 +7,9 @@
 // (DR-093, DR-095), a fast-mode switch where the
 // runtime declares it (DR-038), permission mode and writable paths.
 // It edits a local draft and emits a merge patch on save;
-// AgentEditorPopover wraps it for the at-hand flows (DR-141/009).
+// AgentEditorPopover wraps it for the at-hand flows (DR-141/009). An
+// agent the global config declares is edited for all computers or for
+// this one, chosen first (DR-276).
 
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import {
@@ -104,9 +106,130 @@ export interface AgentEditorProps {
   newPlayerDefaults?: boolean;
   onSave: (patch: AgentPatch) => Promise<unknown> | void;
   onCancel?: () => void;
+  /** Offered for an agent the global config declares (settings-78): the
+   * props above are then its global block's, and these this computer's. */
+  computer?: {
+    /** The block set here; none while the agent runs on the global one. */
+    agent?: ChipAgent;
+    /** The Captain "Same as Captain" copies here: the one that runs. */
+    captain?: ChipAgent;
+    /** Null returns the agent to its global block. */
+    onSave: (patch: AgentPatch | null) => Promise<unknown>;
+  };
 }
 
 export function AgentEditor(props: AgentEditorProps) {
+  return (
+    <div
+      data-testid="agent-editor"
+      className="flex flex-col gap-2 rounded-lg border border-brand-200 bg-brand-50/40 p-3 dark:border-brand-900 dark:bg-brand-950/30"
+    >
+      {props.computer ? <ScopedAgentForms {...props} computer={props.computer} /> : <AgentForm {...props} />}
+    </div>
+  );
+}
+
+/** Whom an agent's settings apply to, chosen first (settings-78,
+ * DR-276). A scope once opened stays mounted, so its draft survives a
+ * look at the other. */
+function ScopedAgentForms({ computer, ...global }: AgentEditorProps & { computer: NonNullable<AgentEditorProps["computer"]> }) {
+  const [scope, setScope] = useState<"all" | "computer">(computer.agent ? "computer" : "all");
+  const [bothOpened, setBothOpened] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const label = i18n._({ id: "Applies to", comment: "the first choice in an agent's editor: whether its settings are for all computers or this computer only" });
+  const scopes = [
+    ["all", i18n._({ id: "All computers", comment: "scope of an agent's settings: the global ones, which every computer of yours uses" })],
+    ["computer", i18n._({ id: "This computer only", comment: "scope of an agent's settings: this computer's own, which never sync" })],
+  ] as const;
+  const here = computer.agent ?? global.initial;
+
+  function sameAsGlobal(): void {
+    setBusy(true);
+    setError(undefined);
+    computer.onSave(null)
+      .catch((cause: Error) => setError(cause.message))
+      .finally(() => setBusy(false));
+  }
+
+  return (
+    <>
+      <div className="flex flex-col gap-0.5 text-sm">
+        <span className="text-xs text-neutral-500">{label}</span>
+        <div className="flex flex-wrap items-center gap-1">
+          <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1">
+            {scopes.map(([key, text]) => (
+              <button
+                key={key}
+                type="button"
+                role="radio"
+                aria-checked={scope === key}
+                data-testid={`agent-scope-${key}`}
+                onClick={() => {
+                  if (key === scope) return;
+                  setScope(key);
+                  setBothOpened(true);
+                }}
+                className={choiceClass(scope === key)}
+              >
+                {text}
+              </button>
+            ))}
+          </div>
+          {computer.agent && scope === "computer" ? (
+            <button
+              type="button"
+              data-testid="agent-same-as-global"
+              disabled={busy}
+              title={i18n._({ id: "Removes this computer's own settings of this agent", comment: "tooltip of Same as global in an agent's editor" })}
+              onClick={sameAsGlobal}
+              className="ml-auto rounded-md border border-neutral-300 px-2.5 py-1 text-xs text-neutral-600 hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
+            >
+              {sameAsGlobalWord()}
+            </button>
+          ) : null}
+        </div>
+        {computer.agent && scope === "all" ? (
+          <span data-testid="agent-scope-note" className="text-xs text-neutral-500">
+            {i18n._({ id: "This computer keeps its own settings", comment: "in an agent's editor at All computers, where this computer sets that agent for itself: a save here does not change what it runs" })}
+          </span>
+        ) : null}
+        {error ? <span role="alert" className="text-xs text-red-700 dark:text-red-300">{error}</span> : null}
+      </div>
+      {scope === "all" || bothOpened ? (
+        <div data-testid="agent-form-all" hidden={scope !== "all"}>
+          <AgentForm key={JSON.stringify(global.initial)} {...global} />
+        </div>
+      ) : null}
+      {scope === "computer" || bothOpened ? (
+        <div data-testid="agent-form-computer" hidden={scope !== "computer"}>
+          {/* The global values, kept here, are a choice too: this computer
+              then follows no later global change. */}
+          <AgentForm key={JSON.stringify(here)} {...global} initial={here} allowUnchanged={!computer.agent}
+            captain={computer.captain} onSave={computer.onSave} />
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+/** "Same as global" where an agent is set for this computer
+ * (settings-78, settings-80). */
+export function sameAsGlobalWord(): string {
+  return i18n._({ id: "Same as global", comment: "set this back to the global choice: a role's player under a project's Global heading, or an agent set for this computer only" });
+}
+
+/** One choice of a row of choices, such as the adapters. */
+function choiceClass(chosen: boolean): string {
+  return `flex items-center gap-1 rounded-md border px-2 py-1 text-xs ${
+    chosen
+      ? "border-brand-400 bg-brand-100 font-medium text-brand-700 dark:border-brand-700 dark:bg-brand-950 dark:text-brand-300"
+      : "border-neutral-300 text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
+  }`;
+}
+
+/** One agent block's fields, Save and Cancel. */
+function AgentForm(props: AgentEditorProps) {
   const { initial } = props;
   const [adapter, setAdapter] = useState<AdapterName>(
     knownAdapter(initial?.adapter),
@@ -257,10 +380,7 @@ export function AgentEditor(props: AgentEditorProps) {
   }
 
   return (
-    <div
-      data-testid="agent-editor"
-      className="flex flex-col gap-2 rounded-lg border border-brand-200 bg-brand-50/40 p-3 dark:border-brand-900 dark:bg-brand-950/30"
-    >
+    <div className="flex flex-col gap-2">
       <div className="flex flex-col gap-0.5 text-sm">
         <span className="text-xs text-neutral-500">{i18n._({ id: "Adapter", comment: "which agent runtime an agent runs on" })}</span>
         <div role="radiogroup" aria-label={i18n._({ id: "Adapter", comment: "which agent runtime an agent runs on" })} className="flex flex-wrap gap-1">
@@ -274,11 +394,7 @@ export function AgentEditor(props: AgentEditorProps) {
                 aria-checked={adapter === name}
                 data-testid={`agent-adapter-${name}`}
                 onClick={() => pickAdapter(name)}
-                className={`flex items-center gap-1 rounded-md border px-2 py-1 text-xs ${
-                  adapter === name
-                    ? "border-brand-400 bg-brand-100 font-medium text-brand-700 dark:border-brand-700 dark:bg-brand-950 dark:text-brand-300"
-                    : "border-neutral-300 text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
-                }`}
+                className={choiceClass(adapter === name)}
               >
                 {/* An adapter's id is its name; what the dot says about
                     it is a text, and its requirement is the core's. */}
@@ -484,7 +600,7 @@ export function AgentEditor(props: AgentEditorProps) {
           {error}
         </div>
       ) : null}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           data-testid="agent-save"

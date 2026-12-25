@@ -17,6 +17,8 @@ source; run source with `npm ci` and `npm start` (desktop) or
 
 ### Added
 
+- An agent can be set for **This computer only**: the Captain's or a player's editor asks first whether its settings apply to all your computers, and **Same as global** sets it back. Saved settings now sync 30 seconds later instead of after the next turn ([DR-276](specs/decisions/276-agents-for-this-computer.md)).
+
 - **Skill folders**, in **Settings** and on a project's **Packages** tab, lists the skills stored in your agents' skill folders, whoever put them there ([DR-274](specs/decisions/274-the-skills-in-agents-folders-are-shown.md)).
 
 - **Update**, beside **Add…** on **Playbooks** and on a project's **Packages** tab, installs the newest release of every package that `spex.yaml` allows and says what changed. New sessions and existing conversations run the updated playbooks without a restart; a conversation whose playbook changed its definition needs a new session. An app upgrade no longer brings newer default playbooks, so choose **Update** for those ([DR-271](specs/decisions/271-playbooks-come-from-the-registry.md)).

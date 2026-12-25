@@ -133,10 +133,11 @@ an empty folder to clone the code into.
 ## What syncs, and when
 
 Spex syncs the global records and every project with a branch by itself,
-when it starts and 30 seconds after a turn ends. It opens no window to
-sign in then: the row says when a sign-in expired, and **Retry** may ask
-for it. Nothing is sent when you quit, so choose **Sync all** before you
-change computers. A project you never synced is never sent.
+when it starts, and 30 seconds after a turn ends or you save settings.
+It opens no window to sign in then: the row says when a sign-in expired,
+and **Retry** may ask for it. Nothing is sent when you quit, so choose
+**Sync all** before you change computers. A project you never synced is
+never sent.
 
 | Row reads | What to do |
 | --- | --- |
@@ -146,6 +147,10 @@ change computers. A project you never synced is never sent.
 | **… too large to sync** | See [Size limits](#size-limits) |
 | **… stopped** | **Retry**, or **Details** for the command that shows the cause in a terminal |
 
+Your settings count as one record. If you change settings on two computers
+before they sync, you keep one computer's and make the other's changes
+again.
+
 Spex never makes these choices by itself: the row waits, and **Records**
 is marked in the sidebar. What you delete on this computer is deleted in
 the repository by the next sync. It never forces a push, and touches no branch
@@ -154,8 +159,9 @@ but `spex` and your projects' own.
 A first sync over a slow connection may take a while, and **Stop** ends it.
 Spex gives up on a transfer only after two minutes without progress.
 
-Agent and registry sign-ins, the agents' own resume tokens, installed
-package files and caches never leave the computer. The
+Agent settings chosen for **This computer only**, agent and registry
+sign-ins, the agents' own resume tokens, installed package files and
+caches never leave the computer. The
 [`~/.spex` catalog](storage.md) lists every file.
 
 ## Size limits
@@ -172,8 +178,9 @@ Hosts set limits of their own, and records only grow:
 | [Gitee](https://help.gitee.com/account/usage-quota), community edition | 50 MB | 500 MB, and 5 GB for all of yours |
 | [CNB](https://docs.cnb.cool/en/pricing.html), community edition | not stated | 100 GiB free for all of an organization's |
 
-Checked 24 December 2026; the hosts may change them. When a repository
-fills up, create another and choose **Change…**.
+Checked 24 December 2026; the hosts may change them. **Change…** sends the
+whole history to the new repository, so when one fills up, move to a host
+with more room.
 
 ## Moving from the Space
 

@@ -7,7 +7,7 @@
 
 Accepted (2026-11-02); revised (2026-12-24).
 Amends [DR-032](032-session-players.md), [DR-058](058-chat-assisted-playbook-authoring.md), [DR-069](069-key-phrases-not-sentences.md), [DR-103](103-the-home-and-its-groups.md), [DR-104](104-spec-package-format-and-client-environments.md), [DR-105](105-playbook-17-5-0-adoption.md), [DR-165](165-one-package-manager-hosted-by-the-cli-and-the-app.md), [DR-172](172-surfaces-a-fresh-user-reads.md), [DR-174](174-what-a-package-provides-is-placed.md).
-Amended by [DR-218](218-write-a-playbook-before-publishing.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-271](271-playbooks-come-from-the-registry.md), [DR-274](274-the-skills-in-agents-folders-are-shown.md).
+Amended by [DR-218](218-write-a-playbook-before-publishing.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-271](271-playbooks-come-from-the-registry.md), [DR-274](274-the-skills-in-agents-folders-are-shown.md), [DR-276](276-agents-for-this-computer.md).
 
 ## Context
 
@@ -30,6 +30,7 @@ The app’s global Playbooks surface owns the global environment. Placed playboo
 ### A page's acts match its scope
 
 - Settings holds what exists: the agents with their credentials, and your players with their default agent and model.
+  Where an agent is set for this computer, the editor of a role it plays offers the player alone ([DR-276](276-agents-for-this-computer.md)).
 - Playbooks returns to the rail as the global page: the playbooks of your global packages, which run in every project of yours, on every device your records reach.
   It adds and removes a package, creates a playbook, and maps roles to players.
 - A project's Playbooks tab lists what runs in the project under two headings: ⟨project⟩, its packages' playbooks with their role → player mapping, and Global, the global playbooks as they come, each role overridable for this project.
@@ -66,7 +67,7 @@ The app’s global Playbooks surface owns the global environment. Placed playboo
 - On the global page ✎ edits the global entry, writing it where only the default stood: the player per role and its tuning.
 - On the project tab, under ⟨project⟩, ✎ edits the project's entry.
   Under Global, ✎ offers "Same as global", the default, or a player for this project; a choice writes the project's entry, the other roles as the global one binds them, and a role set back to "Same as global" takes the global player again, the entry leaving once no role differs; a role whose project player differs from the global one carries a dot.
-  A project's entry names players by name alone, as today, so a teammate's player of that name plays; tuning stays yours, in your players.
+  A project's entry names players by name alone, so what a player runs on is set in one place; tuning stays in your players.
 
 ### The default playbooks are global packages added at install
 

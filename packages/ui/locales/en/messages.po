@@ -1240,6 +1240,11 @@ msgstr "All clear across projects. Next up: <0>{title}</0> <1>({project})</1>"
 msgid "All clear. Next up: <0>{title}</0> <1>({project})</1>"
 msgstr "All clear. Next up: <0>{title}</0> <1>({project})</1>"
 
+#. scope of an agent's settings: the global ones, which every computer of yours uses
+#: src/components/AgentEditor.tsx
+msgid "All computers"
+msgstr "All computers"
+
 #. choose this computer's version for every record changed on both sides
 #: src/components/RecordsSync.tsx
 msgid "All here"
@@ -1352,6 +1357,11 @@ msgstr "Applet from {name}"
 #: src/App.tsx
 msgid "Applet from {name} {version}"
 msgstr "Applet from {name} {version}"
+
+#. the first choice in an agent's editor: whether its settings are for all computers or this computer only
+#: src/components/AgentEditor.tsx
+msgid "Applies to"
+msgstr "Applies to"
 
 #. confirm: apply the chosen versions
 #. confirm: apply the chosen versions
@@ -3061,10 +3071,12 @@ msgid "Earlier step"
 msgstr "Earlier step"
 
 #. editor mode: the plain text field
+#. open the editor of an agent set for this computer
 #. open the whole-file editor on the source
 #. open this file in the editor
 #. open this file in the editor
 #. row menu item: edit this intent's text and files
+#: src/components/AgentCards.tsx
 #: src/components/DraftSourceTab.tsx
 #: src/components/ProjectGroup.tsx
 #: src/components/SpecEditor.tsx
@@ -3073,6 +3085,7 @@ msgstr "Earlier step"
 msgid "Edit"
 msgstr "Edit"
 
+#: src/components/AgentCards.tsx
 #: src/components/SettingsSurface.tsx
 msgid "Edit {id}"
 msgstr "Edit {id}"
@@ -3511,6 +3524,11 @@ msgstr "For publishing and private packages"
 #: src/components/RunView.tsx
 msgid "For this conversation, from the next message"
 msgstr "For this conversation, from the next message"
+
+#. in a role's editor, above the role's own model and effort: the agent that plays it has settings for this computer only, so the role's tuning is not used here; {agent} is Captain or a player's id
+#: src/components/BindingEditor.tsx
+msgid "For your other computers: this one runs {agent} on its own settings"
+msgstr "For your other computers: this one runs {agent} on its own settings"
 
 #. a guard case's kind: the behavior must not happen
 #: src/components/SpecItemRows.tsx
@@ -5026,6 +5044,11 @@ msgstr "One normative spec item per state behavior — the compiler's middle sta
 msgid "One spec item per state behavior, from the last compile"
 msgstr "One spec item per state behavior, from the last compile"
 
+#. mark on an agent whose settings this computer sets for itself, apart from the global ones
+#: src/components/AgentCards.tsx
+msgid "Only on this computer"
+msgstr "Only on this computer"
+
 #. graph threshold sentence; {field} is the number field holding {count}
 #: src/components/SpecGraph.tsx
 msgid "Only pairs with ≥ {field} {count, plural, one {citation} other {citations}}"
@@ -6062,6 +6085,11 @@ msgstr "Removes {name} from spex.yaml and uninstalls it"
 msgid "Removes {name} from spex.yaml and uninstalls it. Conversations started with its playbooks stay readable but cannot continue without it."
 msgstr "Removes {name} from spex.yaml and uninstalls it. Conversations started with its playbooks stay readable but cannot continue without it."
 
+#. tooltip of Same as global in an agent's editor
+#: src/components/AgentEditor.tsx
+msgid "Removes this computer's own settings of this agent"
+msgstr "Removes this computer's own settings of this agent"
+
 #. queue row control, busy: the removal is in flight
 #. the removal is in flight
 #. the removal is in flight
@@ -6396,7 +6424,9 @@ msgstr "Same as agent (from subagent effort)"
 msgid "Same as Captain"
 msgstr "Same as Captain"
 
+#. set this back to the global choice: a role's player under a project's Global heading, or an agent set for this computer only
 #. the first choice of a role's player under a project's Global heading: play it as the global binding does
+#: src/components/AgentEditor.tsx
 #: src/components/BindingEditor.tsx
 msgid "Same as global"
 msgstr "Same as global"
@@ -7698,6 +7728,11 @@ msgstr "Then quit Spex completely and open it again — see How to configure."
 msgid "These agents change:"
 msgstr "These agents change:"
 
+#. in an agent card's one-model confirmation: the agents it passes over follow
+#: src/components/AgentCards.tsx
+msgid "These are set only on this computer and keep their settings:"
+msgstr "These are set only on this computer and keep their settings:"
+
 #: src/components/AgentCards.tsx
 msgid "These roles name a model of their own and are left as they are:"
 msgstr "These roles name a model of their own and are left as they are:"
@@ -7745,6 +7780,16 @@ msgstr "This changes the model of every Captain and player on {name} at once. To
 #: src/components/SpecView.tsx
 msgid "This command refreshes the spec law and prints a migration prompt for an AI agent to apply:"
 msgstr "This command refreshes the spec law and prints a migration prompt for an AI agent to apply:"
+
+#. in an agent's editor at All computers, where this computer sets that agent for itself: a save here does not change what it runs
+#: src/components/AgentEditor.tsx
+msgid "This computer keeps its own settings"
+msgstr "This computer keeps its own settings"
+
+#. scope of an agent's settings: this computer's own, which never sync
+#: src/components/AgentEditor.tsx
+msgid "This computer only"
+msgstr "This computer only"
 
 #. under Started separately: why this project cannot sync until the reader combines both sides
 #: src/components/RecordsSync.tsx

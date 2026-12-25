@@ -98,6 +98,8 @@ function renderHome({
   attachments = undefined as ComposerAttachmentControls | undefined,
   onStart = vi.fn(async () => {}),
   onSaveCaptain = vi.fn(async (_patch: AgentPatch) => {}),
+  onSaveCaptainHere = vi.fn(async (_patch: AgentPatch | null) => {}),
+  globalCaptain = undefined as AgentSummary | undefined,
   onNavigate = vi.fn(),
   onOpenPalette = vi.fn(),
   onOpenOwnProject = vi.fn(),
@@ -145,6 +147,8 @@ function renderHome({
       onOpenOwnProject={onOpenOwnProject}
       onNavigate={onNavigate}
       onSaveCaptain={onSaveCaptain}
+      onSaveCaptainHere={onSaveCaptainHere}
+      globalCaptain={globalCaptain}
       onStart={onStart}
       attachments={attachments}
       next={next}
@@ -157,6 +161,7 @@ function renderHome({
   return {
     onStart,
     onSaveCaptain,
+    onSaveCaptainHere,
     onNavigate,
     onOpenPalette,
     onOpenOwnProject,
@@ -342,7 +347,7 @@ describe("RUN-29: captain home structure and one-motion start", () => {
     expect(status.textContent).toBe("Reading project specs…");
     expect(status.querySelector("button")).toBeNull();
     view.view.rerender(<CaptainHome hasProject hasProjects projectName="demo" playbooks={PLAYBOOKS} readiness={READY} connected
-      onOpenPalette={vi.fn()} onNavigate={vi.fn()} onSaveCaptain={vi.fn(async () => {})} onStart={vi.fn(async () => {})}
+      onOpenPalette={vi.fn()} onNavigate={vi.fn()} onSaveCaptain={vi.fn(async () => {})} onSaveCaptainHere={vi.fn(async () => {})} onStart={vi.fn(async () => {})}
       specTree={{ present: false, legacy: false, files: [], decisions: [], intents: [], notices: [], readAt: 1 }}
       onOpenSpecs={onOpenSpecs} />);
     expect(status.textContent).toContain("No project specs yet");
@@ -516,6 +521,20 @@ describe("RUN-35: in-place captain agent editing (DR-019)", () => {
     expect(screen.getByTestId("captain-home")).toBeTruthy();
   });
 
+  test("the scope comes first: a Captain set here opens at this computer, over its global block [run-view-32]", async () => {
+    const { onSaveCaptain, onSaveCaptainHere } = renderHome({ globalCaptain: { adapter: "codex", model: "gpt-6-sol" } });
+    fireEvent.click(screen.getByTestId("captain-settings"));
+    expect(screen.getByTestId("agent-scope-computer").getAttribute("aria-checked")).toBe("true");
+    expect((screen.getByTestId("agent-model") as HTMLInputElement).value).toBe("claude-opus-4-8");
+    fireEvent.click(screen.getByTestId("agent-scope-all"));
+    expect((within(screen.getByTestId("agent-form-all")).getByTestId("agent-model") as HTMLInputElement).value).toBe("gpt-6-sol");
+    fireEvent.click(screen.getByTestId("agent-scope-computer"));
+    fireEvent.click(screen.getByTestId("agent-same-as-global"));
+    await vi.waitFor(() => expect(onSaveCaptainHere).toHaveBeenCalledWith(null));
+    await vi.waitFor(() => expect(screen.queryByTestId("agent-popover")).toBeNull());
+    expect(onSaveCaptain).not.toHaveBeenCalled();
+  });
+
   test("an adapter switch resets tuning through the same patch path", async () => {
     const { onSaveCaptain } = renderHome({
       captain: { ...CAPTAIN, fastMode: true },
@@ -610,7 +629,7 @@ describe("RUN-45: readiness heals at hand", () => {
           onOpenPalette={vi.fn()}
           onOpenOwnProject={vi.fn()}
           onNavigate={vi.fn()}
-          onSaveCaptain={vi.fn(async () => {})}
+          onSaveCaptain={vi.fn(async () => {})} onSaveCaptainHere={vi.fn(async () => {})}
           onStart={onStart}
         />
       );
@@ -644,7 +663,7 @@ describe("RUN-45: readiness heals at hand", () => {
           onOpenPalette={vi.fn()}
           onOpenOwnProject={vi.fn()}
           onNavigate={vi.fn()}
-          onSaveCaptain={vi.fn(async () => {})}
+          onSaveCaptain={vi.fn(async () => {})} onSaveCaptainHere={vi.fn(async () => {})}
           onStart={onStart}
         />
       );
@@ -679,7 +698,7 @@ describe("RUN-45: readiness heals at hand", () => {
           onOpenPalette={vi.fn()}
           onOpenOwnProject={vi.fn()}
           onNavigate={vi.fn()}
-          onSaveCaptain={vi.fn(async () => {})}
+          onSaveCaptain={vi.fn(async () => {})} onSaveCaptainHere={vi.fn(async () => {})}
           onStart={onStart}
         />
       );
@@ -844,6 +863,7 @@ describe("run-view-88: the Captain home names the queue's head", () => {
       onOpenPalette: vi.fn(),
       onNavigate: vi.fn(),
       onSaveCaptain: vi.fn(async () => {}),
+      onSaveCaptainHere: vi.fn(async () => {}),
       onStart: vi.fn(async () => {}),
     };
     const view = render(
@@ -927,6 +947,7 @@ describe("run-view-88: the Captain home names the queue's head", () => {
       onOpenPalette: vi.fn(),
       onNavigate: vi.fn(),
       onSaveCaptain: vi.fn(async () => {}),
+      onSaveCaptainHere: vi.fn(async () => {}),
       onStart: vi.fn(async () => {}),
     };
     const view = render(<CaptainHome {...props} next={nextCard(waiting)} />);

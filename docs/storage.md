@@ -41,7 +41,7 @@ Ignored files can contain durable local state.
 | `<clone>/.git/config` | In your global records clone, the records repository's address, `remote.records.url`; in a project's clone, its branch there, `spex.recordsBranch`. | Never leaves the device |
 | `store/`, `cache/` | A cache of verified spec package files by content digest, which every environment on the device copies its installed files from, and rebuildable caches such as fetched Git sources. | Outside any clone |
 | `playbooks/<id>/` | A former home's library, kept until spec packages replace it. | Outside any clone |
-| `local/prefs.json` | Core preferences, including the last viewed turn per session. | Never leaves the device |
+| `local/prefs.json` | Core preferences, including the last viewed turn per session and the agents set for this computer only. | Never leaves the device |
 | `local/credentials.yaml` | The app token each package registry issued to this device, by the registry's origin, owner-only; removed at sign-out. The records repository's sign-in is Git's own and is not here. | Never leaves the device |
 | `local/forge-cache.json` | Rebuildable issue and pull-request cache. | Never leaves the device |
 | `local/migrations/<id>/` | Migration receipts and original inputs. | Never leaves the device |

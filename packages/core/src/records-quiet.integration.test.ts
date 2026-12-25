@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
 // The quiet sync (DR-275): what the core sends and takes by itself as it
-// starts and after a turn, and everything it leaves to the reader.
+// starts, after a turn and after saved settings, and everything it leaves
+// to the reader.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -19,7 +20,8 @@ test.after(() => fixture.dispose());
 
 type Home = Awaited<ReturnType<typeof startHome>>;
 
-/** A home whose quiet sync runs `ms` after a turn ends, and as it starts. */
+/** A home whose quiet sync runs `ms` after a turn ends or settings are
+ * saved, and as it starts. */
 const quietly = (name: string, ms: number, options: Parameters<typeof startHome>[1] = {}): Promise<Home> =>
   startHome(name, { ...options, extra: { ...options.extra, recordsQuietMs: ms } });
 
@@ -199,7 +201,74 @@ test("space-160: a deletion, a choice and a removed branch wait for the reader, 
   assert.equal(git(first.bare, "for-each-ref", "--format=%(refname:short)"), "spex");
 });
 
-test("space-160: a failure shows once and is not tried again before the next turn or start", async (t) => {
+test("space-160: saved settings are sent after the wait with no turn run, several in one round, and an agent set for this computer alone sends nothing", async (t) => {
+  const bare = bareRepo();
+  const home = await quietly("quiet-settings", 1_200);
+  t.after(() => home.stop());
+  await connect(home, bare);
+  const { key } = await addFolder(home, home.projectDir);
+  assert.equal((await firstSync(home, key)).sync.phase, "done");
+  const started: string[] = [];
+  home.hooks.beforeStep = ({ step, repository, at }) => { if (step === "save" && !at) started.push(repository); };
+  const configOf = (branch: string): string => git(bare, "show", `${branch}:config/playbook.config.yaml`);
+  await sleep(1_500);
+  await home.client.expectOk("config.edit", { op: { kind: "computer.agent.set", agentId: "dev.coder", patch: { model: "claude-here" } } });
+  await sleep(2_500);
+  assert.deepEqual(started, [], "nothing of it is sent");
+
+  let from = home.client.mark();
+  await home.client.expectOk("config.edit", { op: { kind: "captain.set", patch: { model: "claude-first" } } });
+  await sleep(600);
+  const state = await home.client.expectOk("config.get", {});
+  assert.ok(state.status === "valid");
+  const saved = Date.now();
+  await home.client.expectOk("config.batch", { ops: [{ kind: "captain.set", patch: { model: "claude-second" } }], revision: state.revision! });
+  const row = await home.client.waitRepository(from, OWN_KEY, (candidate) => candidate.sync.phase === "done" && candidate.sync.pushed && candidate.sync.at >= saved);
+  assert.ok(row.sync.phase === "done" && row.sync.at - saved >= 1_000, "it waited");
+  assert.match(configOf("spex"), /claude-second/);
+  assert.doesNotMatch(configOf("spex"), /claude-here/);
+  assert.deepEqual(started, [OWN_KEY], "one sync for both saves");
+
+  from = home.client.mark();
+  await home.client.expectOk("config.edit", { op: { kind: "playbook.add", playbookId: "code", roles: { coder: "dev.coder" } }, repository: key });
+  await home.client.waitRepository(from, key, (candidate) => candidate.sync.phase === "done" && candidate.sync.pushed && candidate.sync.at >= saved);
+  assert.match(configOf(projectBranch(key)), /coder: dev\.coder/);
+  assert.deepEqual(started, [OWN_KEY, key]);
+});
+
+test("core-service-181: a config another computer sent changes the file and not what this computer runs", async (t) => {
+  const bare = bareRepo();
+  const home = await startHome("quiet-computer");
+  t.after(() => home.stop());
+  await connect(home, bare);
+  for (const agentId of ["captain", "dev.coder"]) {
+    await home.client.expectOk("config.edit", { op: { kind: "computer.agent.set", agentId, patch: { adapter: "codex", model: "codex-here" } } });
+  }
+  // Tuning Codex could not take: on the player, on its role, and on a role
+  // the Captain stands in for, its player being undeclared.
+  await peerPush(peerClone(bare, "spex"), (dir) => {
+    const file = join(dir, "config", "playbook.config.yaml");
+    writeFileSync(file, readFileSync(file, "utf8")
+      .replaceAll("model: claude-test", "model: claude-sent")
+      .replace("    model: claude-sent\n", "    model: claude-sent\n    ultracode: true\n")
+      .replace("coder: dev.coder", "coder:\n        player: dev.coder\n        ultracode: true\n  review:\n    roles:\n      coder: dev.coder\n      reviewer:\n        player: dev.gone\n        ultracode: true"));
+  });
+  const row = await home.client.sync(OWN_KEY);
+  assert.ok(row.sync.phase === "done" && row.sync.received === 1, JSON.stringify(row.sync));
+  assert.match(readFileSync(home.configPath, "utf8"), /claude-sent/);
+  const state = await home.client.expectOk("config.get", {});
+  assert.ok(state.status === "valid", JSON.stringify(state));
+  const here = { adapter: "codex", model: "codex-here" };
+  assert.deepEqual([state.summary.captain, state.summary.players.find(({ id }) => id === "dev.coder")?.agent], [here, here]);
+  const rolesOf = (id: string) => state.summary.playbooks.find((playbook) => playbook.id === id)?.roles;
+  assert.deepEqual([rolesOf("code")?.coder, rolesOf("review")?.reviewer], [{ playerId: "dev.coder", display: "codex-here" }, { playerId: "dev.gone", display: "codex-here" }]);
+  assert.deepEqual(state.summary.globalAgents, {
+    captain: { adapter: "claude", model: "claude-sent" },
+    "dev.coder": { adapter: "claude", model: "claude-sent", ultracode: true },
+  });
+});
+
+test("space-160: a failure shows once and is tried again only in the next round", async (t) => {
   const first = await sent("quiet-fails");
   writeFileSync(join(first.clone, "notes.txt"), "to send\n");
   const hook = join(first.bare, "hooks", "pre-receive");

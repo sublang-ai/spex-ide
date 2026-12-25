@@ -497,7 +497,7 @@ export class RecordsManager implements RecordsOwner {
 
   // -- the quiet sync (DR-275) -----------------------------------------------
 
-  /** Begin a round: once as the core starts, and after turns. Nothing
+  /** Begin a round: once as the core starts, and after turns and saves. Nothing
    * waits for it; one asked while another runs follows it, once. */
   syncQuietly(): void {
     if (this.stopping || this.host.quietMs === null) return;
@@ -512,9 +512,9 @@ export class RecordsManager implements RecordsOwner {
       .finally(() => { this.quieting = undefined; });
   }
 
-  /** A turn in the clone ended: a round follows once none has for a
-   * while. */
-  turnEnded(key: string): void {
+  /** A turn in the clone ended, or the reader saved its config: a round
+   * follows once neither has happened for a while. */
+  syncLater(key: string): void {
     if (this.stopping || this.host.quietMs === null) return;
     clearTimeout(this.settling.get(key));
     this.settling.set(key, setTimeout(() => {

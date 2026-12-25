@@ -79,6 +79,11 @@ export interface CaptainHomeProps {
   onNavigate: (surface: "Settings" | "Playbooks" | "Records") => void;
   /** Apply a merge patch to the Captain's block (captain.set). */
   onSaveCaptain: (patch: AgentPatch) => Promise<unknown>;
+  /** The Captain's global block where this computer sets its own, which
+   * `captain` then is (settings-78, DR-276). */
+  globalCaptain?: AgentSummary;
+  /** The same for this computer alone; null returns it to the global. */
+  onSaveCaptainHere: (patch: AgentPatch | null) => Promise<unknown>;
   onStart: (text: string) => Promise<void>;
   /** The project's core-published next intent with the count of the
    * rest — the home's next card (run-view-88, DR-077). */
@@ -233,6 +238,11 @@ export function CaptainHome(props: CaptainHomeProps) {
   const [seeding, setSeeding] = useState(false);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const chipRef = useRef<HTMLButtonElement>(null);
+
+  const captainSaved = (result: unknown) => {
+    setCaptainPopover(undefined);
+    return result;
+  };
 
   // A window resized under an open popover re-decides its side and
   // its room, so it never ends up outside a window it once fitted.
@@ -750,17 +760,14 @@ export function CaptainHome(props: CaptainHomeProps) {
                 title={i18n._("Captain agent")}
                 anchorRef={chipRef}
                 direction={captainPopover.direction}
-                initial={captain}
+                initial={props.globalCaptain ?? captain}
                 context={props.projectId ? { kind: "project", id: props.projectId } : undefined}
                 readiness={readiness}
-                onSave={(patch) =>
-                  Promise.resolve(props.onSaveCaptain(patch)).then(
-                    (result) => {
-                      setCaptainPopover(undefined);
-                      return result;
-                    },
-                  )
-                }
+                onSave={(patch) => props.onSaveCaptain(patch).then(captainSaved)}
+                computer={{
+                  ...(props.globalCaptain ? { agent: captain } : {}),
+                  onSave: (patch) => props.onSaveCaptainHere(patch).then(captainSaved),
+                }}
                 onClose={() => setCaptainPopover(undefined)}
               />
             ) : null}

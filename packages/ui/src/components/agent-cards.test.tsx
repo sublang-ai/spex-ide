@@ -61,6 +61,7 @@ import { AgentEditor } from "./AgentEditor.js";
 import { SettingsSurface } from "./SettingsSurface.js";
 import { deliverServerMessageForTests, setClientForTests, useAppStore } from "../state/store.js";
 import { SpexCommandError } from "../lib/client.js";
+import { fixPlan, officialRoles, unifyPlan } from "../lib/agent-cards.js";
 import type { BaseUrlState, ConfigState, ReadinessEntry } from "@sublang/spex-core/protocol";
 
 type Valid = Extract<ConfigState, { status: "valid" }>;
@@ -881,5 +882,64 @@ describe("settings-69: official names behind a third-party service", () => {
     expect(blind.textContent).toContain("The default model can't be read right now.");
     fireEvent.click(within(blind).getByRole("button", { name: "Retry" }));
     expect(catalogs.refresh).toHaveBeenCalled();
+  });
+});
+
+describe("settings-81: the cards change no agent set for this computer", () => {
+  const thirdParty = () => [entry("claude", { baseUrl: { state: "third-party", host: "api.deepseek.com" } }), entry("codex")];
+
+  test("the one-model control passes it over and says so", async () => {
+    const state: Valid = structuredClone(UNIFY);
+    // Its global block runs Claude too; only what runs here is judged.
+    state.summary.globalAgents = { "dev.coder": { adapter: "claude", model: "claude-opus-5" }, "dev.reviewer": { adapter: "claude" } };
+    commandMock.mockResolvedValue(state);
+    show(state, [entry("claude"), entry("codex")]);
+    choose("claude", /deepseek-v4-pro/);
+    fireEvent.click(screen.getByTestId("agent-unify-apply-claude"));
+    expect(screen.getByTestId("agent-unify-kept").textContent).toBe("dev.coder");
+    await act(async () => { fireEvent.click(screen.getByTestId("agent-unify-confirm-claude-confirm")); });
+    expect(commandMock).toHaveBeenCalledWith("config.batch", {
+      revision: "rev-1",
+      ops: [
+        { kind: "captain.set", patch: { model: "deepseek-v4-pro" } },
+        { kind: "player.set", playerId: "dev.writer", patch: { model: "deepseek-v4-pro" } },
+      ],
+    });
+  });
+
+  test("a player the roster lacks, on the Captain set here, is never written", () => {
+    const state: Valid = structuredClone(UNIFY);
+    state.summary.captain.model = "claude-fable-5-1";
+    state.summary.globalAgents = { captain: { adapter: "claude", model: "claude-opus-5-5" } };
+    state.summary.players = [{ id: "dev.analyst", agent: state.summary.captain, display: "", boundBy: ["review.coder"], toSetUp: true }];
+    expect(unifyPlan(state.summary, "claude", "deepseek-v4-pro")).toEqual({ changes: [], left: [], kept: ["captain"], ops: [] });
+    expect(fixPlan(officialRoles(state, { [PROJECT]: projectComposition(state, { coder: "dev.analyst" }) }))).toEqual([]);
+  });
+
+  test("the official names list it by what it runs, outside the batch, with the way to its editor", () => {
+    const state: Valid = structuredClone(CROSSED);
+    // Its bindings' tuning is not in force, so the player's own reads.
+    state.summary.playbooks[0]!.roles.coder = { playerId: "dev.coder", display: "" };
+    state.summary.globalAgents = { "dev.coder": { adapter: "claude", model: "deepseek-flash" } };
+    useAppStore.setState({ configState: state, readiness: thirdParty(), projectConfigs: { [PROJECT]: projectComposition(state) }, refreshReadiness: vi.fn(async () => {}),
+      projects: [{ id: PROJECT, name: "shop", path: "/work/shop", registeredAt: 0 }] as never });
+    const onOpenAgent = vi.fn();
+    render(<AgentCards onOpenAgent={onOpenAgent} />);
+    const items = within(screen.getByTestId("agent-official-list")).getAllByRole("listitem").map((item) => item.textContent);
+    expect(items.filter((text) => text!.includes("dev.coder"))).toEqual(["dev.coder · claude-opus-5-5Only on this computerEdit"]);
+    fireEvent.click(screen.getByRole("button", { name: "Edit dev.coder" }));
+    expect(onOpenAgent).toHaveBeenCalledWith("dev.coder");
+    fireEvent.click(screen.getByTestId("agent-official-fix"));
+    expect(screen.getAllByTestId("agent-official-confirm-row").some((row) => row.textContent!.includes("dev.coder"))).toBe(false);
+  });
+
+  test("with nothing else to clear, no batch is offered", () => {
+    const state: Valid = structuredClone(UNIFY);
+    state.summary.players = [];
+    state.summary.playbooks = [];
+    state.summary.globalAgents = { captain: { adapter: "codex" } };
+    show(state, thirdParty());
+    expect(screen.getByTestId("agent-official-list").textContent).toContain("Captain · claude-opus-5-5");
+    expect(screen.queryByTestId("agent-official-fix")).toBeNull();
   });
 });

@@ -10,15 +10,34 @@
 import type {
   AdapterName,
   AgentModelOption,
+  AgentSummary,
   BaseUrlState,
   ConfigBatchOpInput,
   ConfigState,
   ConfigSummary,
   ReadinessEntry,
   ReadinessFault,
+  SessionPlayerSummary,
 } from "@sublang/spex-core/protocol";
 
 import { i18n } from "../i18n.js";
+
+/** The global block of an agent this computer sets for itself; none
+ * where it runs on the global one (core-service-179). Own keys alone: a
+ * player id may name an object prototype's. */
+export function globalAgentOf(summary: ConfigSummary, agentId: string): AgentSummary | undefined {
+  return summary.globalAgents && Object.hasOwn(summary.globalAgents, agentId) ? summary.globalAgents[agentId] : undefined;
+}
+
+/** The roster as every computer has it, for an editor of what they
+ * share (playbook-library-4): each player on its global block, one the
+ * roster lacks on the global Captain's. */
+export function globalRoster(summary: ConfigSummary, roster: SessionPlayerSummary[]): SessionPlayerSummary[] {
+  return roster.map((player) => {
+    const agent = globalAgentOf(summary, player.toSetUp ? "captain" : player.id);
+    return agent ? { ...player, agent, display: agent.model ?? agent.adapter } : player;
+  });
+}
 
 /** Anthropic's own naming (settings-61): a `claude-` model, or one of
  * its aliases, with or without the 1M-context suffix. No provider's
@@ -37,26 +56,39 @@ export interface UnifyPlan {
   changes: string[];
   /** `<playbook>.<role>` whose binding names a model of its own: left. */
   left: string[];
+  /** The agents set for this computer that run on the adapter: no
+   * targets, they keep their settings (settings-81). */
+  kept: string[];
   ops: ConfigBatchOpInput[];
 }
 
 /** The batch giving the Captain, where it runs on `adapter`, and every
  * player on `adapter` the model `value` — "" for Provider default,
- * written as the key's removal. An agent already there is no change. */
+ * written as the key's removal. An agent already there is no change,
+ * and one set for this computer is no target, whatever its global block
+ * runs on (settings-81). */
 export function unifyPlan(summary: ConfigSummary, adapter: AdapterName, value: string): UnifyPlan {
   const model = value === "" ? null : value;
   const differs = (current: string | undefined) => (current ?? "") !== value;
   const changes: string[] = [];
   const ops: ConfigBatchOpInput[] = [];
-  if (summary.captain.adapter === adapter && differs(summary.captain.model)) {
+  const kept: string[] = [];
+  if (globalAgentOf(summary, "captain")) {
+    if (summary.captain.adapter === adapter) kept.push("captain");
+  } else if (summary.captain.adapter === adapter && differs(summary.captain.model)) {
     changes.push("captain");
     ops.push({ kind: "captain.set", patch: { model } });
   }
   const players = new Set<string>();
   for (const player of summary.players) {
     if (player.agent.adapter !== adapter) continue;
+    if (globalAgentOf(summary, player.id)) {
+      kept.push(player.id);
+      continue;
+    }
     players.add(player.id);
-    if (!differs(player.agent.model)) continue;
+    // One your roster lacks runs the Captain's block: none to write.
+    if (player.toSetUp || !differs(player.agent.model)) continue;
     changes.push(player.id);
     ops.push({ kind: "player.set", playerId: player.id, patch: { model } });
   }
@@ -66,7 +98,7 @@ export function unifyPlan(summary: ConfigSummary, adapter: AdapterName, value: s
       if (players.has(binding.playerId) && binding.model !== undefined) left.push(`${playbook.id}.${role}`);
     }
   }
-  return { changes, left, ops };
+  return { changes, left, kept, ops };
 }
 
 /** The models an adapter's agents run in your personal file, after
@@ -125,7 +157,8 @@ export type OfficialSource =
 export interface OfficialRole {
   /** Stable across renders: the scope, then the role. */
   key: string;
-  /** "captain", or `<playbook>.<role>`. */
+  /** "captain", or `<playbook>.<role>`; the agent's own id where it is
+   * set here. */
   role: string;
   /** The project whose composition the role is read in, where not
    * your personal. */
@@ -133,41 +166,50 @@ export interface OfficialRole {
   model: string;
   field?: "subagentModel";
   source: OfficialSource;
+  /** The agent is set for this computer: outside the batch, changed in
+   * its own editor (settings-81). */
+  here?: true;
 }
 
 /** Every role whose primary or child pin is an official Claude name — the
  * Captain by its own fields; each role by its binding's own field,
  * else its player's field — over your personal config and each project's
  * composition. A role a project reads exactly as your own config does
- * is listed once. */
+ * is listed once, and so is a player set for this computer, whose roles
+ * all run its block alone. */
 export function officialRoles(state: ConfigState | undefined, projects: Record<string, ConfigState>): OfficialRole[] {
   if (state?.status !== "valid") return [];
   const own = state.summary;
   const rows: OfficialRole[] = [];
   const seen = new Set<string>();
+  const captainHere = globalAgentOf(own, "captain") ? { here: true as const } : {};
   if (own.captain.adapter === "claude" && isOfficialModel(own.captain.model)) {
-    rows.push({ key: "captain", role: "captain", model: own.captain.model!, source: { kind: "captain" } });
+    rows.push({ key: "captain", role: "captain", model: own.captain.model!, source: { kind: "captain" }, ...captainHere });
   }
   if (own.captain.adapter === "claude" && isOfficialModel(own.captain.subagentModel)) {
-    rows.push({ key: "captain:subagentModel", role: "captain", model: own.captain.subagentModel as string, field: "subagentModel", source: { kind: "captain" } });
+    rows.push({ key: "captain:subagentModel", role: "captain", model: own.captain.subagentModel as string, field: "subagentModel", source: { kind: "captain" }, ...captainHere });
   }
   const read = (summary: ConfigSummary, projectId?: string) => {
     for (const playbook of summary.playbooks) {
       for (const [role, binding] of Object.entries(playbook.roles)) {
         const player = summary.players.find((p) => p.id === binding.playerId) ?? own.players.find((p) => p.id === binding.playerId);
         if (player?.agent.adapter !== "claude") continue;
+        // The Captain set here stands in for this player: its own row
+        // says it.
+        if (player.toSetUp && captainHere.here) continue;
+        const here = globalAgentOf(own, player.id) !== undefined;
         for (const field of ["model", "subagentModel"] as const) {
           const source: OfficialSource = binding[field] !== undefined
             ? { kind: "own-binding", playbookId: playbook.id, role, playerId: binding.playerId }
-            : { kind: "player", playerId: player.id };
+            : player.toSetUp ? { kind: "captain" } : { kind: "player", playerId: player.id };
           const model = binding[field] !== undefined ? binding[field] : player.agent[field];
           if (!isOfficialModel(model)) continue;
-          const name = `${playbook.id}.${role}`;
+          const name = here ? player.id : `${playbook.id}.${role}`;
           const same = `${name}:${field}:${JSON.stringify(source)}`;
           if (seen.has(same)) continue;
           seen.add(same);
-          rows.push({ key: `${projectId ?? ""}:${name}:${field}`, role: name, ...(projectId !== undefined ? { projectId } : {}), model: model as string,
-            ...(field === "subagentModel" ? { field } : {}), source });
+          rows.push({ key: `${projectId ?? ""}:${name}:${field}`, role: name, ...(projectId !== undefined && !here ? { projectId } : {}), model: model as string,
+            ...(field === "subagentModel" ? { field } : {}), source, ...(here ? { here } : {}) });
         }
       }
     }
@@ -182,11 +224,12 @@ export function officialRoles(state: ConfigState | undefined, projects: Record<s
 /** The batch clearing each official name where it stands (settings-62):
  * a child pin becomes `inherit` (Same as agent) everywhere; a primary pin
  * takes Provider default, removed from the Captain or a player and
- * `false` on a binding. */
+ * `false` on a binding. An agent set here is left alone (settings-81). */
 export function fixPlan(rows: readonly OfficialRole[]): ConfigBatchOpInput[] {
   const ops: ConfigBatchOpInput[] = [];
   const done = new Set<string>();
-  for (const { source, field = "model" } of rows) {
+  for (const { source, field = "model", here } of rows) {
+    if (here) continue;
     const key = `${field}:${JSON.stringify(source)}`;
     if (done.has(key)) continue;
     done.add(key);

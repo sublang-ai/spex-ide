@@ -76,6 +76,15 @@ function positionLabel(position: string): string {
   return paren === -1 ? position : position.slice(0, paren);
 }
 
+/** The mark of an agent set for this computer (settings-79, settings-81). */
+export function OnlyHere({ testId }: { testId?: string }) {
+  return (
+    <span data-testid={testId} className="rounded border border-neutral-300 px-1.5 text-xs text-neutral-500 dark:border-neutral-700 dark:text-neutral-400">
+      {i18n._({ id: "Only on this computer", comment: "mark on an agent whose settings this computer sets for itself, apart from the global ones" })}
+    </span>
+  );
+}
+
 /** A refusal in the reader's words: a conflict asks for a retry over
  * the config shown, a violation names its rule and field. */
 function refusalText(error: unknown): string {
@@ -243,6 +252,12 @@ function OneModel({ entry, state, catalog, focusRequest, onClose, onPendingChang
   const blindDefault = thirdParty && value === "" && !defaultModel;
   const plan = unifyPlan(state.summary, entry.adapter, value);
   const name = agentName(entry.adapter);
+  const kept = plan.kept.length > 0 ? (
+    <div className="text-xs">
+      <span>{i18n._({ id: "These are set only on this computer and keep their settings:", comment: "in an agent card's one-model confirmation: the agents it passes over follow" })}</span>
+      <RoleList roles={plan.kept} testId="agent-unify-kept" />
+    </div>
+  ) : null;
 
   function apply(): void {
     if (inFlight.current || stale) return;
@@ -325,8 +340,9 @@ function OneModel({ entry, state, catalog, focusRequest, onClose, onPendingChang
               <RoleList roles={plan.left} testId="agent-unify-left" />
             </>
           ) : null}
+          {kept}
         </Confirm>
-      ) : null}
+      ) : plan.ops.length === 0 ? kept : null}
       {outcome && "done" in outcome ? (
         <div role="status" data-testid={`agent-unify-done-${entry.adapter}`} className={mutedClass}>
           {i18n._("Done.")}
@@ -359,7 +375,7 @@ async function send(store: typeof useAppStore, ops: ConfigBatchOpInput[], revisi
 }
 
 /** Official names behind a third-party service (settings-61, -60). */
-function OfficialNames({ entry, state, catalog }: { entry: ReadinessEntry; state: Extract<ConfigState, { status: "valid" }>; catalog: ReturnType<typeof useAgentOptions> }) {
+function OfficialNames({ entry, state, catalog, onOpenAgent }: { entry: ReadinessEntry; state: Extract<ConfigState, { status: "valid" }>; catalog: ReturnType<typeof useAgentOptions>; onOpenAgent?(agent: string): void }) {
   const store = useAppStore;
   const projectConfigs = store((s) => s.projectConfigs);
   const projects = store((s) => s.projects);
@@ -375,7 +391,10 @@ function OfficialNames({ entry, state, catalog }: { entry: ReadinessEntry; state
   const done = outcome !== undefined && "done" in outcome;
   if (rows.length === 0 && !done) return null;
   const ops = fixPlan(rows);
-  const needsDefault = rows.some((row) => row.field !== "subagentModel");
+  // What the batch clears: an agent set here is its own editor's
+  // (settings-81).
+  const cleared = rows.filter((row) => !row.here);
+  const needsDefault = cleared.some((row) => row.field !== "subagentModel");
   const unresolved = needsDefault && !defaultModel;
   const target = providerDefaultLabel();
   const label = (row: OfficialRole) => {
@@ -414,7 +433,7 @@ function OfficialNames({ entry, state, catalog }: { entry: ReadinessEntry; state
       )}
       {rows.length > 0 ? (
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <button
+          {cleared.length > 0 ? <button
             type="button"
             data-testid="agent-official-fix"
             className={buttonClass}
@@ -422,7 +441,7 @@ function OfficialNames({ entry, state, catalog }: { entry: ReadinessEntry; state
             onClick={() => { setAsking(true); setOutcome(undefined); }}
           >
             {i18n._("Clear Claude model pins")}
-          </button>
+          </button> : null}
           {unresolved ? (
             <span data-testid="agent-official-blind">
               {i18n._("The default model can't be read right now.")}{" "}
@@ -433,7 +452,20 @@ function OfficialNames({ entry, state, catalog }: { entry: ReadinessEntry; state
             <details data-testid="agent-official-roles">
               <summary className="cursor-pointer">{i18n._("Show which roles")}</summary>
               <ul data-testid="agent-official-list" className="mt-1 list-disc pl-5">
-                {rows.map((row) => <li key={row.key}>{label(row)} · {row.model}</li>)}
+                {rows.map((row) => (
+                  <li key={row.key}>
+                    {label(row)} · {row.model}
+                    {row.here ? (
+                      <span className="ml-1.5 inline-flex flex-wrap items-center gap-1.5">
+                        <OnlyHere />
+                        <button type="button" data-testid={`agent-official-edit-${row.role}`} className={buttonClass}
+                          aria-label={i18n._("Edit {id}", { id: roleLabel(row.role) })} onClick={() => onOpenAgent?.(row.role)}>
+                          {i18n._({ id: "Edit", comment: "open the editor of an agent set for this computer" })}
+                        </button>
+                      </span>
+                    ) : null}
+                  </li>
+                ))}
               </ul>
             </details>
           ) : null}
@@ -442,7 +474,7 @@ function OfficialNames({ entry, state, catalog }: { entry: ReadinessEntry; state
       {asking ? (
         <Confirm testId="agent-official-confirm" busy={busy || stale} confirmDisabled={Boolean(unresolved)} onConfirm={apply} onCancel={() => setAsking(false)}>
           <ul className="list-disc pl-5">
-            {rows.map((row) => (
+            {cleared.map((row) => (
               <li key={row.key} data-testid="agent-official-confirm-row">
                 {label(row)}: {row.model} →{" "}
                 {row.field === "subagentModel" ? i18n._("Same as agent") : target}
@@ -463,7 +495,7 @@ function RecommendedTag({ adapter, ready }: { adapter: AdapterName; ready: boole
   return <span data-testid={`agent-tag-${adapter}`} className="rounded border border-neutral-300 px-1.5 text-xs text-neutral-500 dark:border-neutral-700 dark:text-neutral-400">{i18n._({ id: "Recommended", comment: "tag beside the Claude agent card's name" })}</span>;
 }
 
-function AgentCard({ entry, state, optionsEpoch }: { entry: ReadinessEntry; state: ConfigState | undefined; optionsEpoch: number }) {
+function AgentCard({ entry, state, optionsEpoch, onOpenAgent }: { entry: ReadinessEntry; state: ConfigState | undefined; optionsEpoch: number; onOpenAgent?(agent: string): void }) {
   // Read again after each Re-check, never on the window's own readiness
   // refresh (settings-5, DR-217).
   const catalog = useAgentOptions(entry.adapter, optionsEpoch);
@@ -582,7 +614,7 @@ function AgentCard({ entry, state, optionsEpoch }: { entry: ReadinessEntry; stat
             </div>
           ) : null}
           {validState && entry.adapter === "claude" && entry.baseUrl?.state === "third-party" ? (
-            <OfficialNames entry={entry} state={validState} catalog={catalog} />
+            <OfficialNames entry={entry} state={validState} catalog={catalog} onOpenAgent={onOpenAgent} />
           ) : null}
         </>
       )}
@@ -660,7 +692,11 @@ function OtherEntry({ entry }: { entry: ReadinessEntry }) {
   );
 }
 
-export function AgentCards() {
+export function AgentCards({ onOpenAgent }: {
+  /** Open the row editor of an agent — `captain` or a player — where the
+   * rows stand (settings-81). */
+  onOpenAgent?(agent: string): void;
+} = {}) {
   const store = useAppStore;
   const readiness = store((state) => state.readiness);
   const refreshReadiness = store((state) => state.refreshReadiness);
@@ -708,7 +744,7 @@ export function AgentCards() {
         </div>
       ) : null}
       <Verdict readiness={readiness} />
-      {standing.map((entry) => <AgentCard key={entry.adapter} entry={entry} state={configState} optionsEpoch={optionsEpoch} />)}
+      {standing.map((entry) => <AgentCard key={entry.adapter} entry={entry} state={configState} optionsEpoch={optionsEpoch} onOpenAgent={onOpenAgent} />)}
       {others.map((entry) => <OtherEntry key={entry.adapter} entry={entry} />)}
       <SkillFolders />
     </section>

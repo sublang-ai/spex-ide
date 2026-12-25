@@ -116,6 +116,7 @@ The preference store shall encode `local/prefs.json` as exactly `{format: 1, pre
   - Older readings supply no missing identity, investigation or delivery offer.
   - Settlement replaces the reading or removes it where no parked run advertises controls [[core-service-91](core-service.md#core-service-91)].
   - Removing the session removes the reading.
+- `agents` maps `captain` or a player id to the whole agent block this computer runs that agent on [[core-service-179](core-service.md#core-service-179)]; absent, or without the id, the global one stands ([DR-276](../decisions/276-agents-for-this-computer.md)).
 - `config:seed` stores the config the core seeded on this device as `{path, version}` — the file's absolute path and the SHA-256 of the bytes it wrote [[core-service-3](core-service.md#core-service-3)] [[core-service-137](core-service.md#core-service-137)]; absent means no seeded config stands untouched here ([DR-156](../decisions/156-an-untouched-seed-follows-the-credentials.md)).
 - `language` stores the home's interface language as an offered language code [[core-service-108](core-service.md#core-service-108)]; absent means the reader's system ([DR-078](../decisions/078-the-interface-speaks-the-readers-language.md)).
 
@@ -366,6 +367,7 @@ When an integration suite exercises a real home under concurrent edits and acros
 - editing an intent rewritten by another writer during the wait is refused as changed meanwhile with the other change standing, and a write after the clone vanishes is refused without recreating it [[storage-4](#storage-4)].
 - a preference write leaves a marker another writer cleared from `local/prefs.json` cleared, with the next read following the file [[storage-5](#storage-5)].
 - after a parked failure, reopening the home preserves the run identity, recoveries, ending, investigation and delivery offer separately, an older reading lacking the new fields still opens without inventing them and ending the run removes the reading [[storage-5](#storage-5)].
+- an agent set for this computer stands in `local/prefs.json` after the home reopens, and returning the last one removes the key [[storage-5](#storage-5)].
 
 ### storage-29
 

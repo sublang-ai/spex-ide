@@ -113,6 +113,34 @@ When a client sends `config.batch {ops, revision}` — one or more `captain.set`
 
 - A batch holding another operation kind or none is a malformed command and changes nothing; a batch names no repository and writes the global file alone.
 
+#### core-service-179
+
+Where this computer sets an agent for itself — the Captain or a player [[storage-5](storage.md#storage-5)] — when the core service composes a configuration to run or to report, it shall take that block whole in place of the agent's global block ([DR-276](../decisions/276-agents-for-this-computer.md)):
+
+- a role such an agent plays — its player, or the Captain standing in for a player the global file lacks [[core-service-2](#core-service-2)] — composes with that agent alone, the binding's own tuning left out, so no change of the global file can make an agent set here invalid;
+- everything taken from the composition follows: a session's projection [[core-service-92](#core-service-92)], the agent an authoring session or a compile runs, and the adapters whose readiness is reported as used;
+- a session's own tuning applies above it [[core-service-100](#core-service-100)];
+- a block for a player the global file does not declare is ignored and kept;
+- the summary marks each agent set here and carries that agent's global values beside those that run;
+- a stored block that breaks the shared rule set [[core-service-16](#core-service-16)] makes the config state invalid with the agent and the rule named, the state still listing which agents are set here.
+
+#### core-service-180
+
+When a client sends `config.edit` with `computer.agent.set` naming `captain` or a player the global file declares, the core service shall change that agent for this computer alone, writing no config file ([DR-276](../decisions/276-agents-for-this-computer.md)):
+
+- a patch merges as a Settings save's does [[core-service-44](#core-service-44)] over the block set here, else over the agent's global block, and the whole result is stored once the shared rule set accepts the configuration composed with it [[core-service-179](#core-service-179)];
+- a patch the rules refuse is refused `invalid_config` as a Settings save is, with nothing stored;
+- `null` removes the block, whether or not the configuration composes, and changes nothing where none stands;
+- the reply and the broadcast are a Settings save's.
+
+#### core-service-182
+
+When the core service writes or checks a configuration file that syncs — an edit of the global or a project's file, the seed, its reseed [[core-service-137](#core-service-137)] or an arriving file a sync checks [[storage-12](storage.md#storage-12)] — it shall judge that file without any agent set for this computer [[core-service-179](#core-service-179)] ([DR-276](../decisions/276-agents-for-this-computer.md)).
+
+#### core-service-183
+
+When a player is deleted from the global file by `player.delete`, the core service shall remove that player's block set for this computer with it [[core-service-180](#core-service-180)] ([DR-276](../decisions/276-agents-for-this-computer.md)).
+
 #### core-service-45
 
 Where the global config is valid, its config state shall carry a `revision` — the digest of the bytes of the global config file the state was composed from — the same value for the same state in the reply to `config.get`, in the `config.state` broadcast and in the reply to a successful `config.edit` or `config.batch` [[core-service-44](#core-service-44)] ([DR-204](../decisions/204-workshop-agents-in-one-pass.md)):
@@ -1397,6 +1425,17 @@ Where a session's scripted Captain leaves a run parked inside an open intent's t
 - with attention and cached controls unavailable, naming the recorded run still ends it and closes the intent. With no identity in the record, both an unnamed close and one supplying a guessed id are refused for that reason without a turn or verdict [[core-service-46](#core-service-46)].
 - closing an intent with no park and no expected run records the verdict alone and runs no further turn [[core-service-46](#core-service-46)].
 - if the reopened session lacks the recorded run, the close refuses the stale target even without cached controls [[core-service-46](#core-service-46)]. With no ending offered, the session refuses an ending control rather than substituting another action for `give-up` [[core-service-98](#core-service-98)]. Neither refusal starts a turn and the intent stays open with its entry standing [[core-service-49](#core-service-49)].
+
+#### core-service-181
+
+Where a real core serves a config whose Captain and players run on one adapter, with role tuning on one binding, when an integration suite sets the Captain and that binding's player for this computer to another adapter, it shall assert:
+
+- the config file's bytes stand, the block survives a restart, and the summary marks both agents and carries their global values [[core-service-180](#core-service-180)] [[core-service-179](#core-service-179)];
+- the next session's calls run on the new blocks without the binding's tuning, and the session's own tuning still applies above them [[core-service-179](#core-service-179)];
+- a global edit of the same player and a sync's arriving config change the file and not what this computer runs, a global tuning the local adapter could not take included, on a role of that player and on one the Captain stands in for [[core-service-179](#core-service-179)] [[core-service-182](#core-service-182)];
+- a patch the rules refuse and a player the global file does not declare store nothing [[core-service-180](#core-service-180)];
+- a stored block broken on disk makes the state invalid naming the agent, and `null` makes it valid again [[core-service-179](#core-service-179)] [[core-service-180](#core-service-180)];
+- `null` returns the agent to the global block [[core-service-180](#core-service-180)], and deleting the player removes its block with it [[core-service-183](#core-service-183)].
 
 #### core-service-58
 

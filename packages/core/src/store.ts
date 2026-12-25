@@ -292,6 +292,8 @@ const agentSettingsKey = (sessionId: string): string => `session:${sessionId}:ag
 const parkedRunKey = (sessionId: string): string => `session:${sessionId}:parked`;
 /** The home's one interface language (storage-5). */
 const LANGUAGE_PREF = "language";
+/** The agents this computer sets for itself (storage-5, DR-276). */
+const COMPUTER_AGENTS_PREF = "agents";
 
 /**
  * The interface language `<dir>/local/prefs.json` stores, read before any
@@ -2586,6 +2588,23 @@ export class Store {
       if (entry) tuning[agentId] = entry;
     }
     return Object.keys(tuning).length > 0 ? tuning : undefined;
+  }
+
+  /** The agents this computer sets for itself, by `captain` or player
+   * id, each block as stored (storage-5, DR-276); composition judges it. */
+  computerAgents(): Record<string, unknown> {
+    const stored = this.getPref<unknown>(COMPUTER_AGENTS_PREF);
+    return stored && typeof stored === "object" && !Array.isArray(stored) ? stored as Record<string, unknown> : {};
+  }
+
+  /** Set one agent for this computer, or return it to the global block;
+   * nothing is written where none stood. */
+  setComputerAgent(agentId: string, block: object | undefined): void {
+    const agents = new Map(Object.entries(this.computerAgents()));
+    if (block !== undefined) agents.set(agentId, block);
+    else if (!agents.delete(agentId)) return;
+    if (agents.size === 0) this.deletePref(COMPUTER_AGENTS_PREF);
+    else this.setPref(COMPUTER_AGENTS_PREF, Object.fromEntries(agents));
   }
 
   /** What a session's parked run advertised when its shell was last
