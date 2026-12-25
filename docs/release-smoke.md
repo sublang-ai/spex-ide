@@ -194,12 +194,11 @@ is not imported into it (release-73). Variables that Claude Code's user
 settings set still reach each run, as in the app; where they name
 another compiler or compile agent, a journey refuses each compile whose
 outcome it observes, passed or failed, as an invalid setup and says what
-compiled (release-76). It takes real model
-calls and may take hours;
-each journey attaches the Captain's and the players'
-transcripts, the agents it ran with, and a failed
-compile the compiler's output, which tells a
-provider-side cause in the compile's agent from the compiler refusing
+compiled. It refuses as unverified any other that is not shown to be the
+app's own (release-76). The regression takes real model calls and may
+take hours; each journey attaches the Captain's and the players'
+transcripts, the agents it ran with, and a failed compile the compiler's
+output, which tells a provider-side cause in the compile's agent from the compiler refusing
 the source. "adapters and models" lists the Captain, every player of the
 journey's config and the authoring session's agent, each with its
 adapter, its configured model and the model its runtime reported, `null`
@@ -286,7 +285,8 @@ release-25
 | Failure | The live smoke or a regression journey | A manual row |
 | --- | --- | --- |
 | Provider-side: a refusal, a quota, an outage | Run it again, or waive it with the reason recorded | Run it again until it succeeds |
-| A journey's invalid setup: the machine's setting, neither the app's failure nor the provider's | Record it as that, remove the setting and run the journey again | Does not occur |
+| A journey's invalid setup: the machine's settings override the compile, neither the app's failure nor the provider's | Record it as that and report which setting overrides the compile. The person whose machine it is takes it out for the run; then run the journey again | Does not occur |
+| A journey's unverified compile, which may be the app's fault | Record it as that and stop | Does not occur |
 | Any other, the bundled compiler refusing the app's own example on its first compile included | Stop | Stop |
 
 - The release playbook retries once before a waiver.
