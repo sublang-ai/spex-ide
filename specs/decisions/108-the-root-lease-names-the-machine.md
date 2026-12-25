@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted (2026-09-30).
+Accepted (2026-09-30); revised (2026-12-25).
 Amends [DR-036](036-file-state-store.md), [DR-045](045-unified-session-storage.md), [DR-103](103-the-home-and-its-groups.md).
 
 ## Context
@@ -49,7 +49,11 @@ Considered and declined:
 - **Publication never replaces**: before renaming its populated stage `.lease.stage.<token>/` to `.lease/`, a writer inspects the target without following links and renames only on a definite `ENOENT`; a contender that loses the race — its rename failing with `EEXIST` or `ENOTEMPTY` — re-evaluates the winner by the rule above, and any other staging or rename failure refuses at once, never read as a race.
 - **A storage Git command recovers a verifiably dead local owner** by that same rule instead of refusing every existing lease.
 - **The former layout's `.lock/`** is read by the same rule before [DR-103](103-the-home-and-its-groups.md)'s migration: a live owner, another machine's, or one the rule cannot verify keeps the core out; a dead owner of this machine is left for the migration.
-- **The desktop quits on `SIGINT` and `SIGTERM`** through its ordinary shutdown, without the active-turn confirmation, exiting 130 or 143 once the core has stopped or after a bounded wait; the source runner, having signalled the launch stage, waits a bounded time for it and then ends its process group, so the Node ABI restore is never held by a hung app.
+- **The desktop has one shutdown**: a quit, the last window's closing, `SIGINT` and `SIGTERM` all run it or join it, and the process ends only once the core has stopped or a bound has passed.
+  A signal skips the active-turn confirmation, and the first one received fixes the exit status, 130 or 143.
+  No second signal or quit hurries it: one `Ctrl+C` reaches the app more than once through npm and other launchers, which nothing tells from a deliberate second press.
+- **The bounds are ordered**: the app waits longer than the core's start and stop can take by their own bounds, and the source runner, having signalled the launch stage on a POSIX host, waits longer than the app before it ends the stage's process group, so the Node ABI restore is never held by a hung app.
+- **Windows gets no such promise from the source runner**: it can only end the app there, so the lease is recovered at the next start.
 - **Coordinated upgrade**: every writer sharing the home — the CLI and every Spex shell — stops before the first new writer runs, after the home snapshot of [DR-144](144-bounded-session-storage.md); an old binary reads a tagged owner as foreign and refuses takeover, and a legacy record whose host name has since changed still needs its lock directory moved aside by hand.
 
 ## Consequences
@@ -57,7 +61,9 @@ Considered and declined:
 - A renamed machine reclaims its own dead root lease, and the CLI and the core take each other's dead sessions over again once both are upgraded.
 - The home gains `.lease.retired/<token>/` directories, one per core start and per storage command, outside every clone and so never committed; a reader never sees a second writer behind a delayed reclaimer.
 - The core's refusal messages change wording, so the English and Chinese catalogs gain entries; the storage command's refusal keeps its `stop the Spex core` opening.
-- `Ctrl+C` in `npm start` releases the lease; a killed core still leaves `.lease/`, which the next start of this machine reclaims.
+- `Ctrl+C` in `npm start` on a POSIX host releases the lease.
+- A person cannot hurry a stopping app with a second `Ctrl+C`: a hung stop holds the terminal until the bound.
+- A shutdown cut at its bound, a killed core and an interrupted `npm start` on Windows leave `.lease/`, which the next start of this machine reclaims.
 - Two developer Spex homes on one machine share one identity and keep separate leases.
 
 ## References
