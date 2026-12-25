@@ -44,7 +44,7 @@ Amends [DR-020](020-desktop-live-smoke.md), [DR-039](039-browser-acceptance-jour
 - It runs on the developer's machine, with their sign-ins and their settings, on purpose.
   Two things are kept out: the former playbook library, which a new home would import and the scratch home's removal then delete, and the compiler overrides of the launching environment.
   What the product itself applies to a run from the machine's settings is its behavior there and stays.
-  A compile those settings send to another compiler or agent fails its journey: it is no evidence of the app's own.
+  A compile those settings send to another compiler or agent, passed or failed, is an invalid setup and fails its journey: it is no evidence of the app's own, nor a provider-side failure to waive.
 
 ### The manual rows
 

@@ -157,7 +157,7 @@ When preparing an app release — beta or regular ([DR-087](../decisions/087-bet
 
 When preparing a regular app release, the developer/agent shall run the regression (`npm run regression`) — two live browser journeys on the machine's signed-in agents ([DR-089](../decisions/089-every-fresh-user-scenario-walked-for-real.md), [DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)): the app's own example source pasted, compiled for real, registered on the Add form's prefill and run to a settled turn with two players engaged; and a project created from the palette with specs scaffolded, developed through a `/decide` intent and a `/code` intent queued behind it with the queue handing off between them; in both, a player's question answered through the Captain — and record its outcome with the release, each failure judged by its class:
 
-- each journey's agents are those of its starting config [[release-66](#release-66)]: the example compiles with the app's own compiler on the compile player [[release-73](#release-73)], its Captain and the players of its playbook running on `claude`, and the new project runs on the agents seeded for the machine's sign-ins;
+- each journey's agents are those of its starting config [[release-66](#release-66)]: the example compiles with the app's own compiler on the compile player [[release-76](#release-76)], its Captain and the players of its playbook running on `claude`, and the new project runs on the agents seeded for the machine's sign-ins;
 - the record states each journey's measured duration and the agents it ran with, as its report lists them [[release-67](#release-67)], and the class of each failure, also one a repeat then passes;
 - a provider-side failure — a refusal, a quota, an outage — may be retried or waived with the reason recorded, the suite itself retrying none;
 - any other failure blocks the release until its cause is removed and the journey passes, the bundled compiler refusing the app's own example on its first compile among them, the relay then letting the agent change the source.
@@ -206,8 +206,15 @@ When a live browser journey ends, passed or failed, the journey suite shall atta
 When a live browser journey starts, the journey suite shall start the app on the environment it was launched in, so the machine's sign-ins and settings serve, except for these ([DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)):
 
 - the Spex home and the XDG data home are the journey's own and name no former store or library, so the one-time import moves nothing of the developer's [[core-service-64](core-service.md#core-service-64)];
-- the variables that replace the app's compiler or its Node.js, or configure the compiler — `SPEX_SLC`, `SPEX_NODE` and every `SLC_*` — are not passed on from that environment, while what the app itself applies to a run from the machine's settings [[core-service-155](core-service.md#core-service-155)] stands;
-- a compile that those settings send to another compiler, or to an agent other than the compile player, fails its journey with what compiled named, as the core publishes it.
+- the variables that replace the app's compiler or its Node.js, or configure the compiler — `SPEX_SLC`, `SPEX_NODE` and every `SLC_*` — are not passed on from that environment, while what the app itself applies to a run from the machine's settings [[core-service-155](core-service.md#core-service-155)] stands.
+
+#### release-76
+
+When a compile of a live browser journey ends [[playbook-library-57](playbook-library.md#playbook-library-57)], passed or failed, the journey suite shall refuse it as an invalid setup, naming what compiled, unless the core's published progress [[core-service-96](core-service.md#core-service-96)] shows that it ran on the app's own compiler [[playbook-library-8](playbook-library.md#playbook-library-8)] and the compile player [[release-66](#release-66)] ([DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)):
+
+- the refusal comes before the compile is judged, accepted or captured, and is never a provider-side failure;
+- the compiler's own output is attached to a failure either way;
+- a compile that failed before a compiler started keeps its own diagnostic [[playbook-library-58](playbook-library.md#playbook-library-58)].
 
 ### Merging into Main
 
@@ -439,7 +446,7 @@ When the repository-system audit lists, running none, the journeys the regressio
 
 #### release-74
 
-When a hermetic journey starts the app as a live journey does, on substitute agents and a machine whose data home holds a former playbook library and whose launching environment names another compiler, another Node.js and another compile agent, compiles an authoring session's source on the compile player, compiles another once the machine's settings name a compile agent, and closes the app, the test suite shall assert that every compiler process the app asked for is its own compiler, not on that Node.js, the first source's on the compile player's block alone, that the check a live journey makes of what compiled accepts the first and refuses the second by the agent named, and that the former library stands unchanged [[release-73](#release-73)].
+When a hermetic journey starts the app as a live journey does, on substitute agents and a machine whose data home holds a former playbook library and whose launching environment names another compiler, another Node.js and another compile agent, compiles an authoring session's source on the compile player, compiles another once the machine's settings name a compile agent, and closes the app, the test suite shall assert that every compiler process the app asked for is its own compiler, not on that Node.js, the first source's on the compile player's block alone, and that the former library stands unchanged [[release-73](#release-73)], and that the check a live journey makes of what compiled lets the first stand, refuses the second, failed as it is, by the agent named, and lets a failure before any compiler started stand [[release-76](#release-76)].
 
 #### release-75
 
