@@ -401,13 +401,13 @@ When a transport runs, the core shall use the SSH command this computer's own Gi
 
 #### space-149
 
-When the core starts, and when 30 seconds have passed since the last turn of a project or an authoring session ended, the core shall sync quietly: list the records repository's branches once, then sync each clone that has a branch and something to send or receive ([DR-275](../decisions/275-records-in-the-readers-git-repository.md)):
+When the core starts, and when 30 seconds have passed since the last turn of a project or an authoring session ended or since the reader last saved a change of the global or a project's config [[core-service-44](core-service.md#core-service-44)], the core shall sync quietly: list the records repository's branches once, then sync each clone that has a branch and something to send or receive ([DR-275](../decisions/275-records-in-the-readers-git-repository.md)):
 
 - a clone is passed over while an operation or a turn of it runs, while its last turn ended less than 30 seconds ago, while a choice, separate histories, a pending merge or a blocking diagnostic stands, or where `spex` is not checked out or holds no commit;
 - it applies no deletion [[space-150](#space-150)], makes no choice and creates no removed branch again [[space-148](#space-148)], leaving each to the reader on its row;
 - its Git opens no window to sign in: it runs with `GCM_INTERACTIVE=never` for Git Credential Manager and with no askpass program;
 - it gives way to the reader's own sync, a turn beginning in that clone, a change of repository and the core's stop, leaving the row as it found it;
-- a failure shows once, a failed listing on the repository card [[space-154](#space-154)] and any other on its row, and nothing is tried again before the next start or settled turn;
+- a failure shows once, a failed listing on the repository card [[space-154](#space-154)] and any other on its row, and nothing is tried again before the next round;
 - one round runs at a time, one asked meanwhile following it;
 - it delays no start, client or quit, sends nothing at quit, moves no focus and is never announced.
 
@@ -945,7 +945,8 @@ When an integration suite runs real cores with a shortened quiet wait, it shall 
 - a turn's work is sent once its project has rested, a project with no branch staying here, and a turn running or begun meanwhile keeps its project's records from it [[space-149](#space-149)];
 - a deletion, a choice and a removed branch wait for the reader over later rounds as they were [[space-150](#space-150)] [[space-14](#space-14)] [[space-148](#space-148)];
 - its Git is told to open no sign-in window and to ask no program for a password, and the reader's own sync's is not [[space-149](#space-149)];
-- a failure shows once and is tried again only after the next turn or start [[space-149](#space-149)];
+- saved global settings are sent after the wait with no turn run, several saves in one round, a project's with its own records, and an agent set for this computer alone sends nothing [[space-149](#space-149)];
+- a failure shows once and is tried again only in the next round [[space-149](#space-149)];
 - the reader's own Sync, a change of repository and quitting take over from one that hangs, whose row never reads as stopped by the reader [[space-149](#space-149)] [[space-21](#space-21)];
 - a repository that never answers holds up neither the start, a client nor quitting, and nothing is sent at quit [[space-149](#space-149)];
 - projects that settle together each sync one round at a time [[space-149](#space-149)].

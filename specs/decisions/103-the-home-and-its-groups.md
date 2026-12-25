@@ -7,7 +7,7 @@
 
 Accepted (2026-10-04); revised (2026-12-24).
 Amends [DR-006](006-projects-and-forge.md), [DR-035](035-intent-ledger.md), [DR-036](036-file-state-store.md), [DR-045](045-unified-session-storage.md), [DR-057](057-space-surface.md), [DR-058](058-chat-assisted-playbook-authoring.md), [DR-064](064-honest-remote-failure.md), [DR-077](077-up-next-is-a-committed-queue.md), [DR-080](080-the-config-directory-is-named-config.md).
-Amended by [DR-108](108-the-root-lease-names-the-machine.md), [DR-111](111-the-core-coordinates-as-git-does.md), [DR-113](113-a-projects-environment-lives-in-its-working-folder.md), [DR-125](125-your-own-groups-path-sources-live-in-its-clone.md), [DR-134](134-execution-ownership.md), [DR-144](144-bounded-session-storage.md), [DR-172](172-surfaces-a-fresh-user-reads.md), [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md), [DR-213](213-public-github-code-opens-over-https.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-271](271-playbooks-come-from-the-registry.md), [DR-275](275-records-in-the-readers-git-repository.md).
+Amended by [DR-108](108-the-root-lease-names-the-machine.md), [DR-111](111-the-core-coordinates-as-git-does.md), [DR-113](113-a-projects-environment-lives-in-its-working-folder.md), [DR-125](125-your-own-groups-path-sources-live-in-its-clone.md), [DR-134](134-execution-ownership.md), [DR-144](144-bounded-session-storage.md), [DR-172](172-surfaces-a-fresh-user-reads.md), [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md), [DR-213](213-public-github-code-opens-over-https.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-271](271-playbooks-come-from-the-registry.md), [DR-275](275-records-in-the-readers-git-repository.md), [DR-276](276-agents-for-this-computer.md).
 
 ## Context
 
@@ -66,7 +66,7 @@ A project's code lives in any Git repository you choose, and Spex pushes nothing
 
 ### Which settings apply
 
-- A session runs with the global records repository's `config/playbook.config.yaml`, the project's own added on top, and the session's tuning last. The project's file names the playbooks it enables and which player each role uses, by name, and never a model. The global file says what each player runs on. A role whose player the global roster lacks runs on the Captain's agent ([DR-176](176-global-playbooks-and-a-placed-playbook-runs.md)).
+- A session runs with the global records repository's `config/playbook.config.yaml`, the project's own added on top, and the session's tuning last. The project's file names the playbooks it enables and which player each role uses, by name, and never a model. The global file says what each player runs on, unless this computer sets that agent for itself ([DR-276](276-agents-for-this-computer.md)). A role whose player the global roster lacks runs on the Captain's agent ([DR-176](176-global-playbooks-and-a-placed-playbook-runs.md)).
 - You can read a session wherever its spex repository is; it continues only on the runtime it is assigned to ([DR-134](134-execution-ownership.md)).
 
 ### Projects on this device

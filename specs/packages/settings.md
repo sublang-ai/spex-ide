@@ -74,6 +74,32 @@ Where the Settings surface is open, the Settings surface shall offer adding a se
 - A new player starts on Claude at high effort with automatic permissions and a new roster id accepted by the shared config validator [[settings-11](#settings-11)].
 - On the initial or newly selected adapter, the primary model comes from the core's readiness response [[core-service-9](core-service.md#core-service-9)], a missing one using the provider default ([DR-237](../decisions/237-published-agent-runtime-floors.md)), and the subagent model starts unset ([DR-272](../decisions/272-a-subagent-model-is-the-readers-choice.md)). Saving an untouched draft writes its displayed choices.
 
+#### settings-78
+
+When an editor of an agent the global config declares opens — the Captain's [[settings-1](#settings-1)], a player's [[settings-26](#settings-26)] or the Captain's in the run view — it shall offer as its first choice whom it applies to, "All computers" or "This computer only", and show and edit the values of the scope chosen ([DR-276](../decisions/276-agents-for-this-computer.md)):
+
+- it opens at "This computer only" where the agent is set here [[core-service-179](core-service.md#core-service-179)], else at "All computers";
+- "All computers" holds the global block; "This computer only" holds the block set here, else a draft from the global one;
+- changing the scope keeps each scope's unsaved draft while the editor is open, and Save writes the chosen scope alone: the config file as before, or this computer's block [[core-service-180](core-service.md#core-service-180)];
+- where the agent is set here, "All computers" says that this computer keeps its own settings, and "This computer only" offers "Same as global", which removes them;
+- a new player's editor offers no scope, since a player is declared for all computers.
+
+#### settings-79
+
+While an agent is set for this computer [[core-service-179](core-service.md#core-service-179)], the Settings surface shall say "Only on this computer" on its row, whose agent and readiness are those this computer runs ([DR-276](../decisions/276-agents-for-this-computer.md)).
+
+#### settings-80
+
+While the config is invalid and an agent is set for this computer [[core-service-179](core-service.md#core-service-179)], the Settings surface's broken-config form [[settings-24](#settings-24)] shall list each such agent with "Same as global" [[core-service-180](core-service.md#core-service-180)] ([DR-276](../decisions/276-agents-for-this-computer.md)).
+
+#### settings-81
+
+The agent cards shall change no agent set for this computer [[core-service-179](core-service.md#core-service-179)] ([DR-276](../decisions/276-agents-for-this-computer.md)):
+
+- it is no target of the one-model control [[settings-59](#settings-59)], whose confirmation names it as keeping its settings where it uses the card's adapter;
+- the official-name list [[settings-61](#settings-61)] judges it by what this computer runs and lists it with "Only on this computer" and a control opening its editor, outside the batch and its confirmation [[settings-62](#settings-62)];
+- with nothing else listed, the list offers no "Clear Claude model pins".
+
 ### Workshop Adapters
 
 #### settings-58
@@ -466,6 +492,19 @@ Where a rendered browser control receives capability and preparation updates fro
 
 - multiline terminal diagnostics remain completely readable through the disclosure, without terminal formatting, with a two-line summary and Retry preceding the expandable detail so opening it cannot displace the action;
 - the rendered failure control and expanded diagnostics fit at 320 pixels, with Retry still reachable.
+
+### This Computer Coverage
+
+#### settings-82
+
+Where a real core serves the Settings surface over a config whose Captain and players run on Claude, when a browser journey sets a player for this computer, it shall assert:
+
+- its editor opens at "All computers" with the global values, "This computer only" starts from them, each scope keeps its draft, and Save writes this computer's block while the config file's bytes stand [[settings-78](#settings-78)];
+- its row then reads "Only on this computer" with the model chosen, and the editor reopens at that scope [[settings-79](#settings-79)] [[settings-78](#settings-78)];
+- a save for all computers changes the config file and leaves what this computer runs [[settings-78](#settings-78)];
+- a card's one-model change passes that player over and names it, and behind a third-party base URL the official-name list shows it with the way to its editor and leaves it out of the batch [[settings-81](#settings-81)];
+- with that block made invalid on disk, the broken-config form lists the player, and "Same as global" restores a valid config [[settings-80](#settings-80)];
+- a new player's editor offers no scope, and the Captain's editor in the run view offers the same choice [[settings-78](#settings-78)].
 
 ### Model Options Coverage
 

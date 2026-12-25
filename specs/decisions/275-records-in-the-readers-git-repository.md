@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted (2026-12-24).
+Accepted (2026-12-24); revised (2026-12-25).
 Amends [DR-008](008-native-shell-bridge.md), [DR-057](057-space-surface.md), [DR-064](064-honest-remote-failure.md), [DR-103](103-the-home-and-its-groups.md), [DR-125](125-your-own-groups-path-sources-live-in-its-clone.md), [DR-135](135-a-welcome-page-before-the-first-project.md), [DR-168](168-independent-package-registry.md), [DR-172](172-surfaces-a-fresh-user-reads.md), [DR-188](188-registry-sign-in-opens-the-browser.md), [DR-194](194-saved-work-is-a-choice-not-setup-debt.md), [DR-195](195-read-saved-conversations-before-locating-files.md), [DR-209](209-a-project-row-with-one-menu.md), [DR-213](213-public-github-code-opens-over-https.md), [DR-214](214-project-navigation-and-contextual-recovery.md), [DR-225](225-bounded-surfaces-and-attached-records.md), [DR-226](226-project-names-align-with-their-actions.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-271](271-playbooks-come-from-the-registry.md).
 
 ## Context
@@ -47,7 +47,8 @@ The Space, its accounts, its instances and its placements leave the IDE.
 ### What syncs, and when
 
 - A project's first sync is the reader's act and shows the branch it will use; until then the project is on this computer only.
-- Afterwards the IDE syncs quietly at start and after a turn settles.
+- Afterwards the IDE syncs quietly at start, after a turn settles and after the reader saves settings in it.
+  Another computer receives the change at its own next sync.
   A quiet sync applies no deletion made in the repository, makes no choice and repeats no failure; it leaves a mark for the reader.
 - A branch the host no longer holds is not created again unless the reader asks.
 - Records started separately on two computers are combined only when the reader asks; a computer holding nothing of the reader's takes the repository's records without a question.
@@ -69,5 +70,8 @@ The Space, its accounts, its instances and its placements leave the IDE.
   Repositories the Space made stay with their owners, unread and unwritten by the IDE.
 - An older home's Space remotes, placement files and instances are left as they are and ignored.
 - `space` in `spex.yaml` is read, ignored and never written.
+- The settings file syncs as one unit: where two computers each save any setting between their syncs, the reader keeps one computer's file whole, and the other's changes stand in the history alone.
+- While a choice, a deletion, separate histories or a failure waits on the global records, the settings neither leave this computer nor reach it, and the row on Records says so.
+- A computer left open and idle receives nothing until its next start, finished turn, saved settings or Sync.
 - History only grows, so a heavily used repository can reach its host's size limit.
 - Sign-in to a package registry is unaffected.

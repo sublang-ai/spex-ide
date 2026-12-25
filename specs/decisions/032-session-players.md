@@ -7,7 +7,7 @@
 
 Accepted, revised (2026-12-13).
 Amends [DR-003](003-runtime-reuse.md), [DR-014](014-released-toolchain.md), [DR-019](019-inline-agent-configuration.md).
-Amended by [DR-044](044-no-money-in-the-interface.md), [DR-052](052-runtime-model-options.md), [DR-067](067-tuning-for-one-conversation.md), [DR-093](093-a-players-subagent-model.md), [DR-095](095-a-subagents-effort-and-the-agents-own-model.md), [DR-146](146-a-lane-appears-with-its-first-call.md), [DR-155](155-players-named-delegated-and-recovered.md), [DR-160](160-the-captain-dispatches-in-plain-sight.md), [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md), [DR-238](238-claude-resumes-keep-the-session-model.md), [DR-271](271-playbooks-come-from-the-registry.md).
+Amended by [DR-044](044-no-money-in-the-interface.md), [DR-052](052-runtime-model-options.md), [DR-067](067-tuning-for-one-conversation.md), [DR-093](093-a-players-subagent-model.md), [DR-095](095-a-subagents-effort-and-the-agents-own-model.md), [DR-146](146-a-lane-appears-with-its-first-call.md), [DR-155](155-players-named-delegated-and-recovered.md), [DR-160](160-the-captain-dispatches-in-plain-sight.md), [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md), [DR-238](238-claude-resumes-keep-the-session-model.md), [DR-271](271-playbooks-come-from-the-registry.md), [DR-276](276-agents-for-this-computer.md).
 
 ## Context
 
@@ -48,6 +48,7 @@ The pairwise-distinct rule is enforced at composition, so it fails closed with t
 ### Tuning is three states, and the editor forks
 
 A role binding's tuning fields — model, effort and fast mode from the runtime's choices ([DR-052](052-runtime-model-options.md)), the subagent model ([DR-093](093-a-players-subagent-model.md)) and the subagent effort ([DR-095](095-a-subagents-effort-and-the-agents-own-model.md)) — are tri-state: omitted inherits the player's default, `false` selects the provider's current default, and a value pins it.
+A binding's tuning is not applied to a player this computer sets for itself ([DR-276](276-agents-for-this-computer.md)).
 A session's own tuning stands above the player and the binding both ([DR-067](067-tuning-for-one-conversation.md)); an unpinned Claude primary is left to Claude Code's native fresh and resumed selection ([DR-238](238-claude-resumes-keep-the-session-model.md)).
 Composition carries that distinction end to end rather than flattening it to an optional string, because "inherit `dev.coder`'s model" and "this provider's default" are different instructions to the runtime.
 [DR-019](019-inline-agent-configuration.md)'s rule that a null patch key unsets a pin is amended here: on a player it still means "return to the adapter's default"; on a binding it means "inherit the player", and selecting the provider default is a positive choice with its own control.

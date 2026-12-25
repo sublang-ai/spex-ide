@@ -7,7 +7,7 @@
 
 Accepted (2026-09-16).
 Amends [DR-009](009-at-hand-interaction.md), [DR-032](032-session-players.md), [DR-051](051-runtime-held-for-a-turn.md).
-Amended by [DR-068](068-an-agents-settings-where-the-agent-is.md), [DR-091](091-models-named-by-the-runtime.md), [DR-093](093-a-players-subagent-model.md), [DR-095](095-a-subagents-effort-and-the-agents-own-model.md), [DR-235](235-independent-ultracode.md), [DR-238](238-claude-resumes-keep-the-session-model.md), [DR-268](268-a-session-keeps-its-players-adapters.md).
+Amended by [DR-068](068-an-agents-settings-where-the-agent-is.md), [DR-091](091-models-named-by-the-runtime.md), [DR-093](093-a-players-subagent-model.md), [DR-095](095-a-subagents-effort-and-the-agents-own-model.md), [DR-235](235-independent-ultracode.md), [DR-238](238-claude-resumes-keep-the-session-model.md), [DR-268](268-a-session-keeps-its-players-adapters.md), [DR-276](276-agents-for-this-computer.md).
 
 ## Context
 
@@ -65,6 +65,7 @@ At this tier “inherit” means the defaults for the adapter this session uses,
 ### Precedence, and where it is applied
 
 The session's tuning stands above everything the config resolves: session, then the role binding, then the player, then the provider's default.
+Where this computer sets the Captain or a player for itself, that block takes the place of the global one and of the bindings' tuning for that player ([DR-276](276-agents-for-this-computer.md)).
 A reader tuning an agent is speaking about that agent's lane, not about one playbook's opinion of it, so a session value beats a binding pin.
 Where a player answers roles whose bindings disagree, tuning that player makes those roles run alike, and the surface says so before the choice is taken.
 

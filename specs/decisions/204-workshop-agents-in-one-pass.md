@@ -7,7 +7,7 @@
 
 Accepted (2026-11-01).
 Amends [DR-004](004-config-and-persistence.md), [DR-024](024-app-supplied-agent-runtimes.md).
-Amended by [DR-205](205-agent-cards-read-alike.md), [DR-206](206-the-workshop-points-to-its-guide.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md).
+Amended by [DR-205](205-agent-cards-read-alike.md), [DR-206](206-the-workshop-points-to-its-guide.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-276](276-agents-for-this-computer.md).
 
 ## Context
 
@@ -46,6 +46,7 @@ Amended by [DR-205](205-agent-cards-read-alike.md), [DR-206](206-the-workshop-po
 ### One model for every agent of an adapter
 
 - An agent card offers one model for the Captain and every player on that adapter, Provider default included, written as the removal of each `model` key.
+- An agent this computer sets for itself is not changed from a card ([DR-276](276-agents-for-this-computer.md)).
 - A role binding's own model is never changed by it, only listed before and after the change, since a binding's model is a deliberate choice for that role.
 - The change is one `config.batch`: its operations validated together and written in one versioned write, or none of them.
   It carries the revision of the global config the reader saw, so a config changed meanwhile — a player added, a binding given a model — is refused as a conflict before anything is composed; the card then reads the config again and the reader confirms the recomputed list.
@@ -58,6 +59,7 @@ Amended by [DR-205](205-agent-cards-read-alike.md), [DR-206](206-the-workshop-po
 - A role is judged by the model it runs — its binding's own model where one stands, else its player's — and the Captain by its own.
   A project's file binds players by name alone, so a role of a project runs a model the global file names, and every official name is fixed there.
   An official name is one beginning with `claude-`, or the aliases `opus`, `sonnet`, `haiku` and `fable`, optionally with `[1m]`: Anthropic's own naming, with no table of any provider's mapping.
+- An agent this computer sets for itself is judged like any other, and fixed in its own editor alone ([DR-276](276-agents-for-this-computer.md)).
 - Fixing them writes Provider default where the official name stands: the Captain's or a player's `model` removed, and a binding in the global file set to `model: false`, never cleared to inherit a player the reader may have chosen on purpose.
 - What remains after the write is recomputed from the newest config, never assumed from what was confirmed.
 - Where the third-party service's default model cannot be read, nothing writes Provider default from the card and the field does not recommend it, since nobody could say which model would then run; a specific model stays available.

@@ -6,7 +6,7 @@
 ## Status
 
 Accepted.
-Amended by [DR-019](019-inline-agent-configuration.md), [DR-036](036-file-state-store.md), [DR-080](080-the-config-directory-is-named-config.md), [DR-154](154-the-seed-follows-playbooks-rule.md), [DR-156](156-an-untouched-seed-follows-the-credentials.md), [DR-204](204-workshop-agents-in-one-pass.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md).
+Amended by [DR-019](019-inline-agent-configuration.md), [DR-036](036-file-state-store.md), [DR-080](080-the-config-directory-is-named-config.md), [DR-154](154-the-seed-follows-playbooks-rule.md), [DR-156](156-an-untouched-seed-follows-the-credentials.md), [DR-204](204-workshop-agents-in-one-pass.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-276](276-agents-for-this-computer.md).
 
 ## Context
 
@@ -23,6 +23,7 @@ Amended by [DR-019](019-inline-agent-configuration.md), [DR-036](036-file-state-
 
 - The shared Playbook config, `config/playbook.config.yaml` in the home's global records ([DR-080](080-the-config-directory-is-named-config.md)), stays the single source of truth for the Captain, players, playbooks, `layout`, `notifications`, and `theme`; every agent carries its settings inline ([DR-019](019-inline-agent-configuration.md)).
 - Spex reads and writes this file; the Settings UI is an editor over it, not a parallel store.
+  An agent set for one computer alone stands apart from it, in the home's preferences ([DR-276](276-agents-for-this-computer.md)).
 - Writes are comment-preserving: targeted YAML edits keep comments, key order, and untouched formatting intact, so the file stays hand-editable for CLI use.
 
 ### Compatibility contract with the playbook launcher

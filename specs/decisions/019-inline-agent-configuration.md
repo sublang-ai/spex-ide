@@ -7,7 +7,7 @@
 
 Accepted, revised (2026-12-13).
 Amends [DR-002](002-desktop-app-architecture.md), [DR-004](004-config-and-persistence.md), [DR-009](009-at-hand-interaction.md), [DR-011](011-project-workspace.md), [DR-014](014-released-toolchain.md).
-Amended by [DR-032](032-session-players.md), [DR-052](052-runtime-model-options.md), [DR-093](093-a-players-subagent-model.md), [DR-095](095-a-subagents-effort-and-the-agents-own-model.md), [DR-097](097-media-and-browser-tools-across-hosts.md), [DR-141](141-project-start-explains-the-task-and-slash-discovery.md), [DR-154](154-the-seed-follows-playbooks-rule.md), [DR-235](235-independent-ultracode.md), [DR-237](237-published-agent-runtime-floors.md), [DR-272](272-a-subagent-model-is-the-readers-choice.md).
+Amended by [DR-032](032-session-players.md), [DR-052](052-runtime-model-options.md), [DR-093](093-a-players-subagent-model.md), [DR-095](095-a-subagents-effort-and-the-agents-own-model.md), [DR-097](097-media-and-browser-tools-across-hosts.md), [DR-141](141-project-start-explains-the-task-and-slash-discovery.md), [DR-154](154-the-seed-follows-playbooks-rule.md), [DR-235](235-independent-ultracode.md), [DR-237](237-published-agent-runtime-floors.md), [DR-272](272-a-subagent-model-is-the-readers-choice.md), [DR-276](276-agents-for-this-computer.md).
 
 ## Context
 
@@ -33,6 +33,7 @@ Amended by [DR-032](032-session-players.md), [DR-052](052-runtime-model-options.
 
 - The seeded template is fully explicit inline blocks — no scalars — whose agents Playbook's credential-based seeding rule selects ([DR-154](154-the-seed-follows-playbooks-rule.md)).
 - Every config edit writes inline blocks.
+  An editor of a declared agent asks first whether it applies to all computers or to this one, whose block stands outside the config ([DR-276](276-agents-for-this-computer.md)).
   Edits are merge patches over the existing block — only the provided keys change, so hand-written fields (`instruction`, granular permissions) survive.
   A patch key set to null on a player or the Captain unsets it, so a pinned model or effort can return to its adapter's default and a cleared field means what it shows; on a role binding it means "inherit the player" ([DR-032](032-session-players.md)).
   Registration flows carry full blocks whose schema includes the optional hand-written fields.
