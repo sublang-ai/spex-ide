@@ -29,7 +29,7 @@ import {
   LIVE_START,
   NEUTRAL_ANSWER,
   attachRun,
-  attachServed,
+  attachAgents,
   awaitCaptainLine,
   awaitRun,
   callsServed,
@@ -38,6 +38,7 @@ import {
   commitIdentity,
   expectEngaged,
   surfaceEntry,
+  turnSettled,
 } from "../src/harness";
 
 // The true first run: the core seeds the config for the machine's
@@ -45,8 +46,8 @@ import {
 // the page.
 test.use({ appOptions: LIVE_START.newProject });
 
-// Passed or failed, the report says what served the journey (release-67).
-test.afterEach(({ app }) => attachServed(app));
+// Passed or failed, the report lists the agents it ran with (release-67).
+test.afterEach(({ app }) => attachAgents(app));
 
 const FIRST =
   "/decide How should this repository lay out a small JavaScript package with a sum(a, b) function: its module format, where the source and its tests live, and how npm test runs them? Keep it to what such a package needs.";
@@ -255,7 +256,7 @@ test("dashboard-63, run-view-150 @live @regression: a project created from the p
   await expect(box).toBeDisabled();
   await expect(box).toHaveAttribute("placeholder", "Working…");
   await awaitCaptainLine(page, "/code finished", CYCLE, 1, answering);
-  await attachRun(page, "cycle 2: finished");
+  await turnSettled(page, app).finally(() => attachRun(page, "cycle 2: settled"));
   await expect(captain).not.toContainText(/turn failed/i);
   // Both players served this cycle — the panes keep the whole session,
   // so a call past the first cycle's end is this cycle's — and it

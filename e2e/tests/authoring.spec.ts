@@ -21,6 +21,7 @@ import { AUTHORING_SOURCE, seedInterruptedDraft } from "@sublang/spex-core/testi
 import {
   test,
   expect,
+  firstCompile,
   open,
   newTaskTab,
   packageRow,
@@ -80,6 +81,7 @@ test("playbook-library-77: a new playbook is authored, compiled, and added throu
   app,
 }) => {
   test.setTimeout(150_000);
+  const from = app.core.mark();
   await page.setViewportSize({ width: 1280, height: 800 });
   await open(page, app);
   await projectTab(page, "Playbooks");
@@ -245,6 +247,9 @@ test("playbook-library-77: a new playbook is authored, compiled, and added throu
   ).toBeVisible();
   await expect(band).toHaveAttribute("data-outcome", "ok");
   await expect(page.getByTestId("compile-roles")).toHaveText("roles: Triager, Verifier");
+  // The first compile is still read as it ended, which is how the live
+  // example journey judges its own (playbook-library-86).
+  expect(await firstCompile(app, "triage", from, 5_000)).toMatchObject({ outcome: "failed", phase: "gears2fsm" });
   await expect(queue).toHaveCount(0);
   await expect(page.getByTestId("boss-bubble").filter({ hasText: QUEUED_MESSAGE })).toBeVisible();
   const proposal = thread.locator('[data-testid="directive-card"][data-kind="register"]');

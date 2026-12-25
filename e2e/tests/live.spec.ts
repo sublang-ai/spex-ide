@@ -40,18 +40,21 @@ import {
   EXAMPLE_ID,
   answeringWith,
   attachRun,
-  attachServed,
+  attachAgents,
   awaitCaptainLine,
   captureCompiled,
   commitCount,
   commitIdentity,
   expectEngaged,
+  expectNoFailure,
+  firstCompile,
+  turnSettled,
 } from "../src/harness";
 
 test.use({ appOptions: LIVE_START.compile });
 
-// Passed or failed, the report says what served the journey (release-67).
-test.afterEach(({ app }) => attachServed(app));
+// Passed or failed, the report lists the agents it ran with (release-67).
+test.afterEach(({ app }) => attachAgents(app));
 
 /** The example's title, its derived intent (playbook-library-61). */
 const EXAMPLE_TITLE = "Two-Agent Change-and-Review Workflow";
@@ -118,27 +121,23 @@ test.describe("the app's own example", () => {
     // compiler the app's, so this first compile is the one DR-089
     // judges: once it fails, the relay hands the output to the agent,
     // which may change the source, and a later compile is no longer of
-    // the app's example. The first failure stops the journey with the
-    // compiler's output attached, for the Releaser to class.
+    // the app's example. The core's own record of the first is read,
+    // since a later one takes its place in the band; its failure stops
+    // the journey with the compiler's output attached, for the Releaser
+    // to class.
+    const from = app.core.mark();
     await page.getByTestId("compile-button").click();
     await expect(page.getByTestId("compile-by")).toHaveText("asked by you");
-    const band = page.getByTestId("compile-band");
-    await expect
-      .poll(async () => band.getAttribute("data-outcome"), {
-        timeout: 130 * 60_000,
-        intervals: [10_000],
-      })
-      .not.toBe("running");
-    const outcome = await band.getAttribute("data-outcome");
-    if (outcome !== "ok") {
-      await attach("the example's first compile");
-      const failed = page.locator('[data-testid^="phase-"][data-status="failed"]');
-      const phase =
-        (await failed.count()) > 0
-          ? (await failed.first().getAttribute("data-testid"))!.replace(/^phase-/, "")
-          : undefined;
+    const first = await firstCompile(app, EXAMPLE_ID, from, 130 * 60_000);
+    expect(first.by, "the first compile is the one asked for here").toBe("boss");
+    if (first.outcome !== "ok") {
+      await test.info().attach("the example's first compile", {
+        body: JSON.stringify(first, null, 2).replaceAll("\\n", "\n"),
+        contentType: "text/plain",
+      });
+      await attach("the thread after it");
       throw new Error(
-        `the example's first compile ended ${outcome}${phase ? ` at ${phase}` : ""}; ` +
+        `the example's first compile ended ${first.outcome}${first.phase ? ` at ${first.phase}` : ""}; ` +
           "class it by the compiler's output attached (DR-089): a provider-side cause in " +
           "the compile's agent — a refusal, a quota, an outage — is retried or waived, " +
           "and the compiler refusing the example blocks the release",
@@ -174,16 +173,15 @@ test.describe("the app's own example", () => {
     if (/Prefilled from the agent's proposal/.test(await form.innerText())) {
       // A proposal fills the form instead of the derived defaults: the
       // journey keeps it — its command included, which the agent may
-      // name otherwise than the id — moving only a role it leaves off
-      // claude — on the compile player, or on a new lane carrying the
-      // compile player's block — to the roster's own lane for it.
+      // name otherwise than the id — moving both roles to the roster's
+      // own lanes for them where it leaves one off claude — on the
+      // compile player, or on a new lane carrying the compile player's
+      // block — or gives both one lane.
       await attach("the proposal");
       const roster = (parse(app.readConfig()) as { players: Record<string, Block> }).players;
-      for (const role of ["coder", "reviewer"]) {
-        const select = playerFor(role);
-        if (adapterOf(roster[await select.inputValue()]) !== "claude") {
-          await select.selectOption(`dev.${role}`);
-        }
+      const lanes = [await playerFor("coder").inputValue(), await playerFor("reviewer").inputValue()];
+      if (lanes[0] === lanes[1] || lanes.some((lane) => adapterOf(roster[lane]) !== "claude")) {
+        for (const role of ["coder", "reviewer"]) await playerFor(role).selectOption(`dev.${role}`);
       }
     } else {
       // The derived defaults, nothing typed or chosen: the draft's id
@@ -219,9 +217,10 @@ test.describe("the app's own example", () => {
       expect(adapterOf(config.players[player!]), `${player} runs on claude`).toBe("claude");
       players.add(player!);
     }
+    expect(players.size, "the two roles run on distinct players").toBe(2);
 
     // A new session's slash menu offers its command, and its turn runs
-    // the added playbook to its finish with both role players
+    // the added playbook and settles without failure, both role players
     // engaged and the change committed (playbook-library-14), any
     // player's question answered through the Captain.
     await newTaskTab(page);
@@ -238,8 +237,9 @@ test.describe("the app's own example", () => {
     await expect(captain).toBeVisible();
     const answering = answeringWith(page);
     await awaitCaptainLine(page, `/${command} finished`, 60 * 60_000, 1, answering);
-    await attachRun(page, "the run");
+    await turnSettled(page, app).finally(() => attachRun(page, "the run"));
     await expect(captain).not.toContainText(/turn failed/i);
+    await expectNoFailure(app);
     for (const player of players) await expectEngaged(page, player);
     expect(commitCount(app.projectDir)).toBeGreaterThan(commits);
     await test.info().attach("the commits", {
@@ -430,7 +430,7 @@ test.describe("the changelog playbook", () => {
     await expect(captain).toBeVisible();
     const answering = answeringWith(page);
     await awaitCaptainLine(page, "/changelog finished", 45 * 60_000, 1, answering);
-    await attachRun(page, "the run");
+    await turnSettled(page, app).finally(() => attachRun(page, "the run"));
     await expect(captain).not.toContainText(/turn failed/i);
     for (const player of players) await expectEngaged(page, player);
     expect(commitCount(app.projectDir)).toBeGreaterThan(commits);

@@ -6,13 +6,34 @@
 // needs signed-in agents, so a config the core refuses would stand
 // unseen until then. Each start boots here on a home as new as the live
 // journey's, the default playbooks still on their way.
-// The account of the agents that served a journey (release-71) is read
-// here over a run of the real Captain shell on substitute agents.
+// The list of the agents a journey ran with (release-71) is read here
+// over a run of the real Captain shell on substitute agents, and a
+// developer's machine is shown untouched by a live start (release-74).
+
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 
 import type { ConfigSummary } from "@sublang/spex-core";
+import { compilerAgentEnv } from "@sublang/spex-core";
 import { DEVELOP_RUN } from "@sublang/spex-core/testing";
 
-import { test, expect, COMPILER, COMPILER_PLAYER, LIVE_START, newTaskTab, open, projectTab, send, servedBy, type App } from "../src/harness";
+import {
+  test,
+  expect,
+  COMPILER_PLAYER,
+  LIVE_START,
+  expectNoFailure,
+  journeyAgents,
+  liveEnv,
+  newTaskTab,
+  open,
+  projectTab,
+  send,
+  startApp,
+  turnSettled,
+  type App,
+} from "../src/harness";
 
 /** The config as the core reads it, once the default playbooks are in. */
 async function startingConfig(app: App): Promise<ConfigSummary> {
@@ -32,7 +53,7 @@ test.describe("the new project's start", () => {
   test("release-70: a machine signed in to Claude and Codex starts valid, its reviewer on Codex", async ({ app }) => {
     const { captain, players } = await startingConfig(app);
     expect(captain.adapter).toBe("claude");
-    expect(players.length).toBeGreaterThan(1);
+    expect(players.map(({ id }) => id)).toEqual(expect.arrayContaining(["dev.coder", "dev.reviewer"]));
     for (const { id, agent } of players) {
       expect(agent.adapter, id).toBe(id === "dev.reviewer" ? "codex" : "claude");
     }
@@ -43,20 +64,23 @@ test.describe("the compile journeys' start", () => {
   test.use({ appOptions: { ...LIVE_START.compile, fresh: true } });
 
   test("release-70: the seed with the compile player added starts valid, every other agent on claude", async ({ app }) => {
-    const { captain, players } = await startingConfig(app);
+    const { captain, players, playbooks } = await startingConfig(app);
     expect(captain.adapter).toBe("claude");
     expect(players.map(({ id }) => id)).toEqual(expect.arrayContaining(["dev.coder", "dev.reviewer", COMPILER_PLAYER]));
     for (const { id, agent } of players) {
-      if (id === COMPILER_PLAYER) expect(agent).toMatchObject(COMPILER);
+      if (id === COMPILER_PLAYER) expect(agent).toMatchObject({ adapter: "codex", model: "gpt-6-astra", effort: "xhigh" });
       else expect(agent.adapter, id).toBe("claude");
     }
+    const bound = playbooks.flatMap((playbook) => Object.values(playbook.roles).map((role) => role.playerId));
+    expect(bound).toContain("dev.coder");
+    expect(bound).not.toContain(COMPILER_PLAYER);
   });
 });
 
-test.describe("the agents that served", () => {
+test.describe("the agents a journey ran with", () => {
   test.use({ appOptions: { project: true, develop: {}, agentDelayMs: 1 } });
 
-  test("release-71: the account names each agent with its adapter and models", async ({ page, app }) => {
+  test("release-71: the list holds each configured agent with its adapter and models", async ({ page, app }) => {
     test.setTimeout(180_000);
     await open(page, app);
     await projectTab(page, "Playbooks");
@@ -66,18 +90,50 @@ test.describe("the agents that served", () => {
     await newTaskTab(page);
     await send(page, `/dev ${DEVELOP_RUN.request}`);
     await expect(page.getByTestId("captain-pane")).toContainText(DEVELOP_RUN.closing, { timeout: 120_000 });
-    // Claude's runtime names the model it runs and Codex's none.
+    await turnSettled(page, app);
+    await expectNoFailure(app);
     const claude = { adapter: "claude", model: "claude-opus-5-5", reported: "claude-opus-5-5" };
-    const conversation = `conversation /dev ${DEVELOP_RUN.request}`;
-    const served = await servedBy(app);
-    expect(served).toHaveLength(5);
-    expect(served).toEqual(expect.arrayContaining([
-      // No turn ran in the authoring session, so nothing reported.
-      { ...claude, work: "authoring triage", agent: "captain", reported: null },
-      { ...claude, work: conversation, agent: "captain" },
-      { ...claude, work: conversation, agent: "dev.analyst" },
-      { ...claude, work: conversation, agent: "dev.coder" },
-      { work: conversation, agent: "dev.reviewer", adapter: "codex", model: "gpt-6-sol", reported: null },
-    ]));
+    expect(await journeyAgents(app)).toEqual([
+      { ...claude, agent: "captain" },
+      { ...claude, agent: "dev.analyst" },
+      { ...claude, agent: "dev.coder" },
+      // Codex's runtime names no model.
+      { agent: "dev.reviewer", adapter: "codex", model: "gpt-6-sol", reported: null },
+      // No call engaged this player, and no turn the authoring agent.
+      { ...claude, agent: "dev.inspector", reported: null },
+      { ...claude, agent: "captain, authoring triage", reported: null },
+    ]);
   });
+});
+
+test("release-74: a live journey takes nothing of the developer's but the sign-ins", async () => {
+  const home = mkdtempSync(join(tmpdir(), "spex-e2e-machine-"));
+  try {
+    const source = join(home, ".local", "share", "spex", "playbooks", "mine", "mine.md");
+    mkdirSync(dirname(source), { recursive: true });
+    writeFileSync(source, "# Mine\n");
+    const machine = {
+      HOME: home,
+      PATH: process.env.PATH ?? "",
+      ANTHROPIC_API_KEY: "e2e-fake",
+      SPEX_SLC: "/another/slc",
+      SPEX_NODE: "/another/node",
+      SLC_AGENT: "opencode",
+      SLC_REVIEWER_AGENT: "opencode",
+    };
+    const app = await startApp({ ...LIVE_START.compile, fresh: true, machine });
+    try {
+      await startingConfig(app);
+      const { slc } = await app.core.command("compile.check", {});
+      expect(slc.command.join(" ")).toContain(join("@sublang", "slc"));
+      const env = liveEnv(machine, home, app.dataDir);
+      expect(compilerAgentEnv(env, { adapter: "codex", model: "gpt-6-astra" })).toEqual({ SLC_AGENT: "codex", SLC_MODEL: "gpt-6-astra" });
+      expect(env).not.toHaveProperty("SLC_REVIEWER_AGENT");
+    } finally {
+      await app.close();
+    }
+    expect(readFileSync(source, "utf8")).toBe("# Mine\n");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 });

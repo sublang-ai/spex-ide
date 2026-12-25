@@ -33,6 +33,7 @@ import type {
   CommandResults,
   RecordsState,
   RepositoryState,
+  DraftCompileInfo,
   ServerMessage,
 } from "@sublang/spex-core";
 import { ARTIFACT_SCHEMAS, MIN_NODE_MAJOR, MIN_NODE_MINOR, seedConfig, suppliedCompiler } from "@sublang/spex-core";
@@ -270,6 +271,10 @@ export interface AppOptions {
    * the boot refuses a config the core does not read as valid.
    */
   compiler?: { adapter: string; model: string; effort?: string };
+  /** A developer's machine as its environment, `HOME` included: the
+   * core then runs in what a live journey makes of it, on substitute
+   * agents (release-74). */
+  machine?: NodeJS.ProcessEnv;
 }
 
 /** The initial name of the global records folder (storage-2), fixed so
@@ -326,6 +331,20 @@ export const LIVE_START = {
   newProject: { config: "none" },
   compile: { config: "none", project: true, compiler: COMPILER },
 } as const satisfies Record<string, AppOptions>;
+
+/** The environment a live journey's app runs in (release-73): the
+ * machine's, so its sign-ins serve, but with a data home holding no
+ * former library, which the core's one-time import would otherwise move
+ * into the scratch home and lose with it, and without the variables
+ * that replace the app's compiler or configure it ahead of the
+ * session's agent: `SPEX_SLC`, `SPEX_NODE` and slc's own `SLC_*`. */
+export function liveEnv(machine: NodeJS.ProcessEnv, scratch: string, dataDir: string): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...machine, SPEX_HOME: dataDir, XDG_DATA_HOME: join(scratch, "xdg-data") };
+  for (const name of Object.keys(env)) {
+    if (name.startsWith("SLC_") || name === "SPEX_SLC" || name === "SPEX_NODE") delete env[name];
+  }
+  return env;
+}
 
 /** Write what the core seeds a new home signed in to Claude alone,
  * by the core's own seeding, with the compile player added under
@@ -901,8 +920,10 @@ async function arrangeApp(
       return reached(input, init);
     };
   }
+  const machine = LIVE ? process.env : options.machine;
+  const machineEnv = machine && liveEnv(machine, scratch, dataDir);
   if (options.compiler) {
-    if (LIVE) writeCompilerConfig(configPath, options.compiler, process.env);
+    if (machineEnv) writeCompilerConfig(configPath, options.compiler, machineEnv);
     else writeCompilerConfig(configPath, options.compiler, options.env ?? {}, home);
   } else if (options.develop) {
     writeFileSync(configPath, DEVELOP_CONFIG);
@@ -985,9 +1006,8 @@ async function arrangeApp(
     uiDist,
     core: LIVE
       ? {
-          // Real adapters and Captain; only what the run writes is
-          // redirected, so the machine's own sessions stay untouched.
-          env: { ...process.env, SPEX_HOME: dataDir },
+          // Real adapters and Captain on the machine's sign-ins.
+          env: machineEnv,
           own: E2E_OWN,
         }
       : {
@@ -1011,10 +1031,11 @@ async function arrangeApp(
           adapterRuntime: () => ({ usable: true }),
           discoverAgentModels: options.discoverAgentModels ?? (async (adapter) => fixtureModelDiscovery(adapter)),
           ...(options.realCaptain || options.park || options.failPlayer || options.ask || options.compiled || options.develop ? {} : { captainFactory: async (_composed: unknown, sessionId: string) => demoCaptain(sessionId, { governedCompletion: options.governedCompletion }) }),
-          env,
+          env: machineEnv ?? env,
           ...(registryFetch ? { registryFetch } : {}),
           ...(options.registryDown ? { registryRepeatMs: 500 } : {}),
-          home,
+          // As in a live journey, the machine's HOME names the home.
+          ...(machineEnv ? {} : { home }),
           own: E2E_OWN,
           recordsQuietMs: options.recordsQuietMs ?? null,
           ...(recordsPublicAddress ? { recordsPublicAddress } : {}),
@@ -1239,16 +1260,59 @@ export async function runTurn(app: App, sessionId: string, text: string): Promis
  * stands (space-11) — a journey that sent a turn through the page
  * waits here before it syncs.
  */
-export async function settled(app: App): Promise<void> {
+export async function settled(app: App, timeout = 30_000): Promise<void> {
   await expect
     .poll(
       async () =>
         (await app.core.command("session.list", {})).every(
           (session) => !session.live && !session.turnActive,
         ),
-      { timeout: 30_000 },
+      { timeout },
     )
     .toBe(true);
+}
+
+/** Wait out a real turn's close: a playbook's finished line stands
+ * before the Captain's closing reply and the turn's settlement, either
+ * of which may still fail. */
+export async function turnSettled(page: Page, app: App): Promise<void> {
+  await settled(app, 10 * 60_000);
+  await expect(page.getByTestId("boss-composer")).toBeEnabled();
+}
+
+/** No session of this home holds a failure (core-service-32). */
+export async function expectNoFailure(app: App): Promise<void> {
+  const failed = (await app.core.command("session.list", {})).filter((session) => session.failed);
+  expect(failed.map((session) => session.title ?? session.id), "sessions holding a failure").toEqual([]);
+}
+
+/** The first compile of a draft to end past `from`, as the core
+ * published it: the relay of its failure may start another, which takes
+ * its place on the page and in the session. */
+export async function firstCompile(
+  app: App,
+  draftId: string,
+  from: number,
+  timeout: number,
+): Promise<DraftCompileInfo> {
+  let ended: DraftCompileInfo | undefined;
+  await expect
+    .poll(
+      () => {
+        for (const message of app.core.messages.slice(from)) {
+          if (message.type !== "draft.state" || message.draft.id !== draftId) continue;
+          const { compile } = message.draft;
+          if (compile && compile.outcome !== "running") {
+            ended = compile;
+            break;
+          }
+        }
+        return ended !== undefined;
+      },
+      { message: `the first compile of ${draftId} ended`, timeout, intervals: [1_000, 10_000] },
+    )
+    .toBe(true);
+  return ended!;
 }
 
 // ---------------------------------------------------------------------------
@@ -1747,25 +1811,37 @@ export async function attachRun(page: Page, label: string): Promise<void> {
   });
 }
 
-/** One agent that served a journey. */
-export interface ServedBy {
-  /** The authoring session or the conversation it worked in. */
-  work: string;
-  /** `captain` or the player's id. */
+/** One agent a journey ran with. */
+export interface JourneyAgent {
+  /** `captain`, a player's id, or either as an authoring session's. */
   agent: string;
   adapter: string;
   /** The model its settings name, or the provider's default. */
   model: string;
-  /** The model its runtime named, null where the runtime names none. */
+  /** The model its runtime reported, null where none is recorded. */
   reported: string | null;
 }
 
-/** The agents that served this home's work, as the core recorded it:
- * the agent of each authoring session, which its compiles run on, and
- * every agent that finished a call in a conversation. */
-export async function servedBy(app: App): Promise<ServedBy[]> {
+/** The agents this home's work ran with (release-67): the Captain and
+ * every player of the config, whether or not a call engaged them, and
+ * the agent of each authoring session. The model reported for the last
+ * is its conversation's, not its compile's. */
+export async function journeyAgents(app: App): Promise<JourneyAgent[]> {
   const named = (model: string | false | undefined) => model || "provider default";
-  const served: ServedBy[] = [];
+  const agents: JourneyAgent[] = [];
+  const config = await app.core.command("config.get", {});
+  if (config.status === "valid") {
+    const sessions = await app.core.command("session.list", {});
+    const { captain, players } = config.summary;
+    for (const { id, agent } of [{ id: "captain", agent: captain }, ...players]) {
+      agents.push({
+        agent: id,
+        adapter: agent.adapter,
+        model: named(agent.model),
+        reported: sessions.map((session) => session.agentReportedModels?.[id]?.model).find(Boolean) ?? null,
+      });
+    }
+  }
   for (const draft of await app.core.command("draft.list", {})) {
     const { records } = await app.core.command("draft.open", { projectId: draft.projectId, draftId: draft.id });
     const reports = records.flatMap(({ record }) => {
@@ -1773,39 +1849,21 @@ export async function servedBy(app: App): Promise<ServedBy[]> {
       const model = event?.type === "init" ? (event.payload as { reportedModel?: unknown }).reportedModel : undefined;
       return typeof model === "string" ? [model] : [];
     });
-    served.push({
-      work: `authoring ${draft.id}`,
-      agent: draft.player ?? "captain",
+    agents.push({
+      agent: `${draft.player ?? "captain"}, authoring ${draft.id}`,
       adapter: draft.agent.adapter,
       model: named(draft.agent.model),
       reported: reports.at(-1) ?? null,
     });
   }
-  const config = await app.core.command("config.get", {});
-  const captain = config.status === "valid" ? config.summary.captain : undefined;
-  for (const session of await app.core.command("session.list", {})) {
-    const reports = session.agentReportedModels ?? {};
-    for (const agent of new Set([...Object.keys(session.agentActiveMs ?? {}), ...Object.keys(reports)])) {
-      const report = reports[agent];
-      const settings = report?.settings
-        ?? (agent === "captain" ? captain : session.players.find((player) => player.id === agent));
-      served.push({
-        work: `conversation ${session.title ?? session.id}`,
-        agent,
-        adapter: settings?.adapter ?? "unknown",
-        model: named(settings?.model),
-        reported: report?.model ?? null,
-      });
-    }
-  }
-  return served;
+  return agents;
 }
 
-/** Attach the adapters and models that served the journey
- * (release-67), for the release's record (release-68). */
-export async function attachServed(app: App): Promise<void> {
+/** Attach the agents the journey ran with (release-67), for the
+ * release's record (release-68). */
+export async function attachAgents(app: App): Promise<void> {
   await test.info().attach("adapters and models", {
-    body: JSON.stringify(await servedBy(app), null, 2),
+    body: JSON.stringify(await journeyAgents(app), null, 2),
     contentType: "application/json",
   });
 }
