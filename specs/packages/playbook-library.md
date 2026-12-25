@@ -102,6 +102,7 @@ A project's Packages tab shall show, beneath the package rows and visibly apart 
 
 - it presents and refreshes the folders as the user's are in Settings [[settings-76](settings.md#settings-76)], without the line that points to this tab;
 - another project, or the project paired with another folder, closes it and drops what was read and any reply still to come;
+- a reply that states another working folder than the one the tab lists the project at is dropped with what was read before, and no folder shows;
 - no act on a package and no change of the environment reads the folders.
 
 ### Writing Entries
@@ -827,7 +828,7 @@ When the integration suite exercises refused environments and the global reset, 
 
 #### playbook-library-136
 
-When the UI suite works a project's skill folders on its Packages tab over a client whose replies it holds, the test suite shall assert that the disclosure stands outside the packages and beneath them, that showing the tab and a change of the environment read nothing and opening it reads the project's folders once, that an entry leading out of the project's folder shows as not read, that a late reply fills neither another project nor the project paired with another folder, and that a records state pairing a listed project with another folder makes the interface list the project there [[playbook-library-135](#playbook-library-135)].
+When the UI suite works a project's skill folders on its Packages tab over a client whose replies it holds, the test suite shall assert that the disclosure stands outside the packages and beneath them, that showing the tab and a change of the environment read nothing and opening it reads the project's folders once, that an entry leading out of the project's folder shows as not read, that a late reply fills neither another project nor the project paired with another folder, that a reply read under another folder than the listed one shows nothing and leaves nothing of an earlier one, and that a records state pairing a listed project with another folder makes the interface list the project there [[playbook-library-135](#playbook-library-135)].
 
 ### Binding Coverage
 

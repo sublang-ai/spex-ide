@@ -3097,7 +3097,7 @@ export class CoreService {
         if (!project) {
           throw noProject(command.projectId);
         }
-        return { folders: await readSkillFolders("project", project.path) };
+        return { folders: await readSkillFolders("project", project.path), projectPath: project.path };
       }
       case "specs.read": {
         const project = this.store.getProject(command.projectId);

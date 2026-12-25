@@ -4686,7 +4686,7 @@ msgstr "规范化"
 msgid "Normalized text: the prose as workflow markdown, in slc's normalized form"
 msgstr "规范化文本：自由文本写成的工作流 markdown，采用 slc 的规范化形式"
 
-#. why a skill folder was not read: a file stands in its place
+#. why a skill folder was not read: a file stands in its place or on the way to it
 #: src/components/SkillFolders.tsx
 msgid "Not a folder"
 msgstr "不是文件夹"

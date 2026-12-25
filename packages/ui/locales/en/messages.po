@@ -4686,7 +4686,7 @@ msgstr "Normalized"
 msgid "Normalized text: the prose as workflow markdown, in slc's normalized form"
 msgstr "Normalized text: the prose as workflow markdown, in slc's normalized form"
 
-#. why a skill folder was not read: a file stands in its place
+#. why a skill folder was not read: a file stands in its place or on the way to it
 #: src/components/SkillFolders.tsx
 msgid "Not a folder"
 msgstr "Not a folder"

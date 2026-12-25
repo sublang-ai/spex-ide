@@ -301,4 +301,6 @@ test("parseCommand accepts skills.get with a project or none, and never a path (
   assert.ok(parseCommand({ type: "skills.get", id: "k2", projectId: "p1" }).ok);
   assert.ok(!parseCommand({ type: "skills.get", id: "k3", projectId: "" }).ok);
   assert.ok(!parseCommand({ type: "skills.get", id: "k4", path: "/etc" }).ok);
+  // The working folder is the answer's to state, never the request's.
+  assert.ok(!parseCommand({ type: "skills.get", id: "k5", projectId: "p1", projectPath: "/etc" }).ok);
 });

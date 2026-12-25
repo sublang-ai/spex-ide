@@ -8,7 +8,7 @@
 // nothing waits on it and no skill changes through it.
 
 import { useId, useRef, useState } from "react";
-import type { ProjectInfo, SkillFolder, SkillReadCause } from "@sublang/spex-core/protocol";
+import type { CommandResults, ProjectInfo, SkillFolder, SkillReadCause } from "@sublang/spex-core/protocol";
 
 import { useAppStore } from "../state/store.js";
 import { agentName } from "../lib/agent-cards.js";
@@ -29,7 +29,7 @@ function causeText(cause: SkillReadCause): string {
     case "outside":
       return i18n._({ id: "A link that leads out of the project's folder", comment: "why a project's skill folder, or one entry of it, was not read" });
     case "not_folder":
-      return i18n._({ id: "Not a folder", comment: "why a skill folder was not read: a file stands in its place" });
+      return i18n._({ id: "Not a folder", comment: "why a skill folder was not read: a file stands in its place or on the way to it" });
     case "failed":
       return i18n._({ id: "Could not be read", comment: "why a skill folder, or one entry of it, was not read, with no better cause known" });
   }
@@ -80,7 +80,7 @@ function Folder({ folder }: { folder: SkillFolder }) {
 function Disclosure({ project }: { project?: ProjectInfo }) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
-  const [read, setRead] = useState<{ folders: SkillFolder[] } | { error: string }>();
+  const [read, setRead] = useState<CommandResults["skills.get"] | { error: string }>();
   /** The newest request, or the closing after it: an earlier one's reply
    * is dropped. */
   const latest = useRef(0);
@@ -96,7 +96,9 @@ function Disclosure({ project }: { project?: ProjectInfo }) {
       result = { error: (cause as Error).message };
     }
     if (request !== latest.current) return;
-    setRead(result);
+    // The project may be paired with another folder than the page lists
+    // yet, and what was read there, or shown before it, is not this one's.
+    setRead("folders" in result && result.projectPath !== project?.path ? undefined : result);
     setPending(false);
   }
 
@@ -125,7 +127,7 @@ function Disclosure({ project }: { project?: ProjectInfo }) {
       </button>
       {open ? (
         <div id={bodyId} aria-busy={pending} className="flex flex-col items-start gap-2 pl-4">
-          {read === undefined ? <span role="status" className={MUTED}>{i18n._({ id: "Reading…", comment: "the skill folders are being read" })}</span> : null}
+          {read === undefined && pending ? <span role="status" className={MUTED}>{i18n._({ id: "Reading…", comment: "the skill folders are being read" })}</span> : null}
           {read && "error" in read ? <p role="alert" className="text-xs text-red-700 [overflow-wrap:anywhere] dark:text-red-300">{read.error}</p> : null}
           {read && "folders" in read ? (
             <ul className="flex w-full flex-col gap-2">

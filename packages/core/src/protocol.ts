@@ -1705,9 +1705,10 @@ export interface CommandResults {
   /** A guard's file, read-only, as written, with its path from the
    * project's root (spec-view-75, DR-261). */
   "guards.read": { path: string; text: string };
-  /** The agents' skill folders of the scope asked for, read now
-   * (core-service-174, DR-274). */
-  "skills.get": { folders: SkillFolder[] };
+  /** The agents' skill folders of the scope asked for, read now, with a
+   * project's working folder they were read under: a client may still
+   * list the project at another (core-service-174, DR-274). */
+  "skills.get": { folders: SkillFolder[]; projectPath?: string };
   "intent.queue": IntentInfo;
   "intent.edit": IntentInfo;
   "intent.close": IntentInfo;

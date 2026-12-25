@@ -50,7 +50,10 @@ async function readFolder(base: string, segments: readonly string[], confined: b
   const root = confined && "real" in found ? found.real : undefined;
   for (const segment of segments) {
     if (!("real" in found)) break;
-    found = await follow(join(found.real, segment), root);
+    const parent = found.real;
+    found = await follow(join(parent, segment), root);
+    // Nothing lies beyond a file, which is no folder that is missing.
+    if ("absent" in found && (await stat(parent).then((it) => !it.isDirectory(), () => false))) found = { cause: "not_folder" };
   }
   if ("absent" in found) return { state: "absent" };
   if ("cause" in found) return { state: "unread", cause: found.cause };

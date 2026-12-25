@@ -128,11 +128,26 @@ test("core-service-177: a hand-installed skill shows with no package or lock, in
   ]);
   assert.equal(existsSync(join(path, "spex.lock")), false);
 
+  // The answer for a project states the working folder read, also once
+  // the project is paired with another; the user's states none.
+  const moved = scratchDir("spex-skills-moved-");
+  execFileSync("git", ["init", "-q", moved]);
+  skill(join(moved, ".agents", "skills", "moved-in"));
+  assert.equal((await expectOk("skills.get", { projectId: id })).projectPath, path);
+  const paired = await expectOk("project.rebind", { projectId: id, path: moved });
+  assert.notEqual(paired.path, path);
+  const elsewhere = await expectOk("skills.get", { projectId: id });
+  assert.equal(elsewhere.projectPath, paired.path);
+  assert.deepEqual(heldBy(elsewhere.folders, ".agents/skills").skills, ["moved-in"]);
+  assert.deepEqual(Object.keys(await expectOk("skills.get", {})), ["folders"]);
+
   const unknown = await command("skills.get", { projectId: "tester/nowhere-spex" });
   assert.equal(!unknown.ok && unknown.error.code, "not_found");
   // The core alone chooses the paths.
   const named = await command("skills.get", { path: home } as never);
   assert.equal(named.ok, false);
+  const placed = await command("skills.get", { projectId: id, projectPath: home } as never);
+  assert.equal(placed.ok, false);
 });
 
 test("core-service-177: a package's skill shows by the name it is stored by, whatever the record of placed skills says", async (t) => {
@@ -176,6 +191,7 @@ posixTest("core-service-178: an absent, an empty and an unreadable folder and an
   mkdirSync(join(claude, "odd", "SKILL.md"), { recursive: true });
   symlinkSync(skill(join(home, "tools", "linked")), join(claude, "linked"));
   symlinkSync(join(home, "gone"), join(claude, "broken"));
+  symlinkSync(join(claude, "SKILL.md", "beyond"), join(claude, "through"));
   const closed = skill(join(claude, "closed"));
   t.after(() => { for (const folder of [claude, closed]) chmodSync(folder, 0o700); });
   chmodSync(closed, 0);
@@ -183,7 +199,7 @@ posixTest("core-service-178: an absent, an empty and an unreadable folder and an
   writeFileSync(agents, "");
   user = await read();
   assert.deepEqual(heldBy(user, "~/.claude/skills").skills, ["alpha", "linked", "zeta"]);
-  assert.deepEqual(heldBy(user, "~/.claude/skills").unread, [{ name: "broken", cause: "broken_link" }, { name: "closed", cause: "denied" }]);
+  assert.deepEqual(heldBy(user, "~/.claude/skills").unread, [{ name: "broken", cause: "broken_link" }, { name: "closed", cause: "denied" }, { name: "through", cause: "broken_link" }]);
   assert.deepEqual({ ...folderOf(user, "~/.agents/skills") }, { path: agents, label: "~/.agents/skills", adapters: ["codex", "opencode"], state: "unread", cause: "not_folder" });
 
   chmodSync(claude, 0);
@@ -191,6 +207,14 @@ posixTest("core-service-178: an absent, an empty and an unreadable folder and an
   symlinkSync(join(home, "gone"), agents);
   user = await read();
   assert.deepEqual(user.map((folder) => folder.state === "unread" && folder.cause), ["denied", "broken_link"]);
+
+  // A file on the way to a folder is no missing folder.
+  rmSync(join(home, ".agents"), { recursive: true });
+  writeFileSync(join(home, ".agents"), "");
+  assert.deepEqual({ ...folderOf(await read(), "~/.agents/skills") }, { path: agents, label: "~/.agents/skills", adapters: ["codex", "opencode"], state: "unread", cause: "not_folder" });
+  const { id, path } = await project();
+  writeFileSync(join(path, ".claude"), "");
+  assert.deepEqual((await read(id)).map((folder) => folder.state === "unread" ? folder.cause : folder.state), ["not_folder", "absent"]);
 });
 
 posixTest("core-service-178: a project's read stays in its working folder, through a folder, an entry, a SKILL.md or the way to the folder", async (t) => {

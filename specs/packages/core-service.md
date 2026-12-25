@@ -662,6 +662,7 @@ Where the `env` of Claude Code's user settings file — `settings.json` in `CLAU
 
 When a client sends `skills.get`, naming a project or none, the core service shall answer with each skill folder that Cligent publishes [[14]] for the adapters the app runs, read once for all the adapters that share it — the user folders under the device's home where no project is named, the project folders under the named project's working folder otherwise ([DR-274](../decisions/274-the-skills-in-agents-folders-are-shown.md)):
 
+- the answer for a project states the working folder it was read under;
 - a folder carries the absolute path read, Cligent's short form of it as its label, its adapters and, once read, its skills;
 - a skill is an immediate child that is a directory, or a link to one, holding a regular file `SKILL.md`, listed by the child's own name; any other child is left out;
 - no file's content is read, nothing is written, and nothing is kept between two requests;
@@ -674,7 +675,7 @@ When the core service reads a skill folder [[core-service-174](#core-service-174
 | Found | Answer |
 | --- | --- |
 | no such folder | the folder as `absent` |
-| a folder that could not be read | the folder as `unread` with its cause |
+| a folder that could not be read, a file in its place or on the way to it among them | the folder as `unread` with its cause |
 | a folder that was read | the folder as `read`, its skills possibly none |
 | an entry of it that could not be looked at, a link to nothing among them | the entry's name with its cause, apart from the skills, the other entries standing |
 | more than 1000 entries | the first 1000 by name looked at, and that bound stated |
@@ -1428,7 +1429,7 @@ When the core reports readiness over the protocol with credentials satisfied, th
 
 When a client reads the skill folders of a real core over a scratch home and a scratch project, the integration suite shall assert:
 
-- the user folders and the project folders are those Cligent publishes for every adapter the app runs, a shared one once with all its adapters, each by its absolute path [[core-service-174](#core-service-174)];
+- the user folders and the project folders are those Cligent publishes for every adapter the app runs, a shared one once with all its adapters, each by its absolute path, and the answer for a project states its working folder, the new one once the project is paired with another [[core-service-174](#core-service-174)];
 - a skill put there by hand shows in a project with no `spex.yaml` and no lock, and two copies of one name in two folders both show [[core-service-174](#core-service-174)];
 - a package's skill placed under an alias shows by the alias, and the answer stays the same once Spex's record of placed skills is damaged and once it is removed [[core-service-174](#core-service-174)];
 - a request with a path and one for an unknown project are refused [[core-service-174](#core-service-174)].
@@ -1437,7 +1438,7 @@ When a client reads the skill folders of a real core over a scratch home and a s
 
 Where files have POSIX modes and links and the suite does not run as root, when a client reads skill folders in each state, the integration suite shall assert:
 
-- an absent, an empty and an unreadable folder, a file and a broken link in a folder's place each read as what they are [[core-service-175](#core-service-175)];
+- an absent, an empty and an unreadable folder, a file and a broken link in a folder's place and a file on the way to it each read as what they are [[core-service-175](#core-service-175)];
 - an unreadable entry and a broken link are listed with their causes apart from the skills beside them, a linked skill of the user's shows, and a directory without `SKILL.md` is left out [[core-service-174](#core-service-174)] [[core-service-175](#core-service-175)];
 - a folder of 1000 entries states no bound and one of 1001 does [[core-service-175](#core-service-175)];
 - in a project, a skill folder, the way to it, an entry and an entry's `SKILL.md` that lead outside are each not read, a link to nothing there reads as broken, and a link within the working folder is followed [[core-service-176](#core-service-176)].

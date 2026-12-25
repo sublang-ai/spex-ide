@@ -17,7 +17,8 @@ import { setClientForTests, useAppStore } from "../state/store.js";
 
 interface Read {
   projectId?: string;
-  reply(folders: SkillFolder[]): Promise<void>;
+  /** For a project, with the working folder the core read. */
+  reply(folders: SkillFolder[], projectPath?: string): Promise<void>;
   fail(message: string): Promise<void>;
 }
 
@@ -31,7 +32,7 @@ beforeEach(() => {
       return new Promise((resolve, reject) => {
         reads.push({
           ...fields,
-          reply: (folders) => act(async () => resolve({ folders })),
+          reply: (folders, projectPath) => act(async () => resolve({ folders, ...(projectPath === undefined ? {} : { projectPath }) })),
           fail: (message) => act(async () => reject(new Error(message))),
         });
       });
@@ -158,7 +159,7 @@ describe("playbook-library-136: a project's skill folders", () => {
     expect(reads).toHaveLength(0);
     fireEvent.click(toggle());
     expect(reads.map(({ projectId }) => projectId)).toEqual([PROJECT.id]);
-    await reads[0]!.reply([read(".claude/skills", ["house-style"], { unread: [{ name: "far", cause: "outside" }] }), read(".agents/skills", [])]);
+    await reads[0]!.reply([read(".claude/skills", ["house-style"], { unread: [{ name: "far", cause: "outside" }] }), read(".agents/skills", [])], PROJECT.path);
     expect(lines(".claude/skills")).toEqual(["house-style", "far · A link that leads out of the project's folder"]);
     expect(folder(".agents/skills").textContent).toContain("No skills");
     expect(box().textContent).toContain(CLOSING);
@@ -178,9 +179,34 @@ describe("playbook-library-136: a project's skill folders", () => {
     view.rerender(<PackagesTab project={next} />);
     expect(toggle().getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(toggle());
-    await reads[0]!.reply([read(".claude/skills", ["theirs"])]);
+    await reads[0]!.reply([read(".claude/skills", ["theirs"])], PROJECT.path);
     expect(box().textContent).not.toContain("theirs");
-    await reads[1]!.reply([read(".claude/skills", ["ours"])]);
+    await reads[1]!.reply([read(".claude/skills", ["ours"])], next.path);
     expect(lines(".claude/skills")).toEqual(["ours"]);
+  });
+
+  test("a reply that read another folder than the page shows is dropped, with what an earlier one showed", async () => {
+    // The project was paired elsewhere and the page still lists it here.
+    const elsewhere = { ...PROJECT, path: "/work/elsewhere" };
+    const view = render(<PackagesTab project={PROJECT} />);
+    fireEvent.click(toggle());
+    await reads[0]!.reply([read(".claude/skills", ["theirs"])], elsewhere.path);
+    expect(within(box()).queryByTestId("skill-folder-.claude/skills")).toBeNull();
+    expect(box().textContent).not.toContain("Reading…");
+    expect(refresh().disabled).toBe(false);
+
+    fireEvent.click(refresh());
+    await reads[1]!.reply([read(".claude/skills", ["ours"])], PROJECT.path);
+    expect(lines(".claude/skills")).toEqual(["ours"]);
+    fireEvent.click(refresh());
+    await reads[2]!.reply([read(".claude/skills", ["theirs"])], elsewhere.path);
+    expect(within(box()).queryByTestId("skill-folder-.claude/skills")).toBeNull();
+
+    // The list of projects that follows closes it over the new folder.
+    view.rerender(<PackagesTab project={elsewhere} />);
+    expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle());
+    await reads[3]!.reply([read(".claude/skills", ["theirs"])], elsewhere.path);
+    expect(lines(".claude/skills")).toEqual(["theirs"]);
   });
 });
