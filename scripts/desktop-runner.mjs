@@ -8,10 +8,12 @@ import { fileURLToPath } from "node:url";
 
 const defaultRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
-// How long a signalled launch stage may take to exit before it is killed,
-// so the Node ABI restore is never held by a hung app: longer than the
-// app's own bound, SHUTDOWN_BOUND_MS in apps/desktop/src/shutdown.ts
-// (app-shell-26 §6, DR-108).
+// How long after a signal is passed to the launch stage it is killed, so
+// the Node ABI restore is never held by a hung app (app-shell-26 §6,
+// DR-108). A last resort that knows nothing of the app's progress: longer
+// than the app's own bound, SHUTDOWN_BOUND_MS in
+// apps/desktop/src/shutdown.ts, which runs from when the app handles the
+// signal, so an app that handles it promptly is not cut.
 export const ESCALATION_MS = 35_000;
 const SIGNAL_EXIT_CODES = { SIGINT: 130, SIGTERM: 143 };
 

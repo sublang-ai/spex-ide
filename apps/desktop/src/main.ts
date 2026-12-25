@@ -30,23 +30,11 @@ import { notificationFor } from "./notifications.js";
 import { frameNavigationAllowed } from "./frame-navigation.js";
 import { openSignInUrl } from "./open-external.js";
 import { resolveRevealTarget } from "./reveal-path.js";
-import { Shutdown, SIGNAL_STATUS } from "./shutdown.js";
+import { Shutdown } from "./shutdown.js";
 
-/** The core from the moment it starts, when it takes the home. */
-let starting: Promise<CoreService> | undefined;
 let service: CoreService | undefined;
 let window: BrowserWindow | undefined;
-const shutdown = new Shutdown({
-  stop: async () => {
-    try {
-      await (await starting)?.stop();
-    } finally {
-      service = undefined;
-    }
-  },
-  quit: () => app.quit(),
-  exit: (status) => app.exit(status),
-});
+const shutdown = new Shutdown((status) => app.exit(status));
 /** The main window's narrowest width: the spec view's stacked graph
  * keeps its 320px floor beside the open sidebar (app-shell-40). */
 const MAIN_WINDOW_MIN_WIDTH = 600;
@@ -194,7 +182,7 @@ async function main(): Promise<void> {
   // This Electron run as Node is the runtime of the compiler and the
   // scaffold CLI alike, and sign-in runs the browser flow
   // (app-shell-15, app-shell-33).
-  starting = CoreService.start(
+  const starting = CoreService.start(
     desktopCoreOptions({
       dataDir,
       userData: app.getPath("userData"),
@@ -203,6 +191,7 @@ async function main(): Promise<void> {
       moduleUrl: import.meta.url,
     }),
   );
+  shutdown.core = starting;
   service = await starting;
   if (shutdown.begun) return;
 
@@ -290,6 +279,12 @@ async function main(): Promise<void> {
     },
   });
 
+  // The core may still be stopping once the window has closed; a
+  // notification or a second instance then finds no window to show.
+  window.on("closed", () => {
+    window = undefined;
+  });
+
   // The renderer only ever loads the bundled UI; anything else (window
   // opens, markdown links) goes to the system browser or is dropped.
   window.webContents.setWindowOpenHandler(({ url }) => {
@@ -331,12 +326,23 @@ async function main(): Promise<void> {
     );
   }
 
-  await window.loadFile(join(app.getAppPath(), "ui-dist", "index.html"), {
-    query: {
-      core: `ws://127.0.0.1:${service.port()}/?token=${service.token()}`,
-      version: app.getVersion(),
-    },
+  // Closing the window while it loads, as a quit does, ends the load;
+  // that is no failure to start.
+  let closing = false;
+  window.once("close", () => {
+    closing = true;
   });
+  try {
+    await window.loadFile(join(app.getAppPath(), "ui-dist", "index.html"), {
+      query: {
+        core: `ws://127.0.0.1:${service.port()}/?token=${service.token()}`,
+        version: app.getVersion(),
+      },
+    });
+  } catch (error) {
+    if (closing) return;
+    throw error;
+  }
 
   if (acceptancePath) {
     await new Promise((resolveWait) => setTimeout(resolveWait, 1500));
@@ -395,30 +401,33 @@ async function main(): Promise<void> {
   }
 }
 
-/** Send every way the app is asked to end through its one shutdown
- * (app-shell-39, DR-108), from before the core takes the home. */
+/** Send every way the app ends through its one shutdown (app-shell-39,
+ * DR-108), from before the core takes the home. */
 function endThroughShutdown(): void {
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
-    process.on(signal, () => shutdown.begin(SIGNAL_STATUS[signal]));
+    process.on(signal, () => shutdown.signal(signal));
   }
 
   app.on("before-quit", (event) => {
-    if (shutdown.over) return;
+    if (shutdown.begun || !service?.hasActiveTurns()) return;
+    const i18n = reader();
+    const choice = dialog.showMessageBoxSync({
+      type: "warning",
+      buttons: [i18n._("Keep running"), i18n._("Quit anyway")],
+      defaultId: 0,
+      cancelId: 0,
+      message: i18n._("A playbook turn is still running."),
+      detail: i18n._(
+        "Quitting aborts the running turn; a message continues the conversation later.",
+      ),
+    });
+    if (choice === 0) event.preventDefault();
+  });
+
+  // Every window has closed, so no page can cancel the quit any more: one
+  // with an unsaved draft keeps its window, and until here its core.
+  app.on("will-quit", (event) => {
     event.preventDefault();
-    if (!shutdown.begun && service?.hasActiveTurns()) {
-      const i18n = reader();
-      const choice = dialog.showMessageBoxSync({
-        type: "warning",
-        buttons: [i18n._("Keep running"), i18n._("Quit anyway")],
-        defaultId: 0,
-        cancelId: 0,
-        message: i18n._("A playbook turn is still running."),
-        detail: i18n._(
-          "Quitting aborts the running turn; a message continues the conversation later.",
-        ),
-      });
-      if (choice === 0) return;
-    }
     shutdown.begin();
   });
 

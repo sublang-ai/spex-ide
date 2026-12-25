@@ -16,13 +16,10 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { CoreService } from "@sublang/spex-core";
 
 import { desktopCoreOptions } from "./core-options.js";
-import { Shutdown, SHUTDOWN_BOUND_MS, SIGNAL_STATUS } from "./shutdown.js";
-
-const { SIGINT, SIGTERM } = SIGNAL_STATUS;
-const QUIT = undefined;
+import { Shutdown, SHUTDOWN_BOUND_MS, type StopSignal } from "./shutdown.js";
 
 /** A real core starting on a scratch home and the shutdown over it. */
-function startingApp(t: TestContext) {
+function startingApp(t: TestContext, boundMs?: number) {
   const scratch = mkdtempSync(join(tmpdir(), "spex-desktop-shutdown-"));
   const home = join(scratch, "home");
   const starting = CoreService.start({
@@ -44,114 +41,131 @@ function startingApp(t: TestContext) {
     watchConfig: false,
     adapterRuntime: () => ({ usable: true }),
   });
-  t.after(async () => {
-    await (await starting).stop().catch(() => {});
-    rmSync(scratch, { recursive: true, force: true });
+  const state = { started: false, stops: 0 };
+  const watched = starting.then((service) => {
+    state.started = true;
+    const stop = service.stop.bind(service);
+    service.stop = () => { state.stops += 1; return stop(); };
+    return service;
   });
-  const ends: Array<{ status: number | "quit"; leaseHeld: boolean }> = [];
-  let stops = 0;
-  let started = false;
-  void starting.then(() => { started = true; });
+  const leaseHeld = (): boolean => existsSync(join(home, ".lease"));
+  const ends: Array<{ status: number; leaseHeld: boolean }> = [];
   let ended!: () => void;
   const end = new Promise<void>((resolve) => { ended = resolve; });
-  const record = (status: number | "quit"): void => {
-    ends.push({ status, leaseHeld: existsSync(join(home, ".lease")) });
+  const shutdown = new Shutdown((status) => {
+    ends.push({ status, leaseHeld: leaseHeld() });
     ended();
-  };
-  const shutdown = new Shutdown({
-    stop: async () => {
-      stops += 1;
-      await (await starting).stop();
-    },
-    quit: () => record("quit"),
-    exit: record,
+  }, boundMs);
+  shutdown.core = watched;
+  t.after(async () => {
+    await (await watched).stop().catch(() => {});
+    rmSync(scratch, { recursive: true, force: true });
   });
   return {
-    shutdown, starting, end, ends,
-    stops: () => stops,
-    started: () => started,
+    shutdown, started: watched, state, end, ends, leaseHeld,
     retired: () => readdirSync(join(home, ".lease.retired")).length,
   };
 }
 
+/** Ask as the app does: a signal by its name, a quit past cancelling by
+ * beginning the shutdown. */
+const ask = (shutdown: Shutdown, what: StopSignal | "quit"): void =>
+  what === "quit" ? shutdown.begin() : shutdown.signal(what);
+
 test("app-shell-49: a signal while the core starts waits for the start, then stops it", { timeout: 60_000 }, async (t) => {
   const app = startingApp(t);
-  assert.equal(app.started(), false);
-  app.shutdown.begin(SIGINT);
+  // The lease is taken part-way through the start.
+  while (!app.leaseHeld()) await sleep(1);
+  assert.equal(app.state.started, false);
+  app.shutdown.signal("SIGINT");
   assert.equal(app.shutdown.begun, true);
   assert.deepEqual(app.ends, []);
   await app.end;
-  assert.equal(app.started(), true);
+  assert.deepEqual(app.state, { started: true, stops: 1 });
   assert.deepEqual(app.ends, [{ status: 130, leaseHeld: false }]);
   assert.equal(app.retired(), 1);
 });
 
 for (const [name, asks, status] of [
-  ["a repeated SIGINT", [SIGINT, SIGINT, SIGINT], 130],
-  ["a quit, then SIGINT", [QUIT, SIGINT], 130],
-  ["SIGINT, then a quit", [SIGINT, QUIT], 130],
-  ["SIGINT, then SIGTERM", [SIGINT, SIGTERM], 130],
-  ["SIGTERM, then SIGINT", [SIGTERM, SIGINT], 143],
-  ["a quit alone", [QUIT], "quit"],
-  ["a repeated quit", [QUIT, QUIT], "quit"],
+  ["a repeated SIGINT", ["SIGINT", "SIGINT", "SIGINT"], 130],
+  ["a quit, then SIGINT", ["quit", "SIGINT"], 130],
+  ["SIGINT, then a quit", ["SIGINT", "quit"], 130],
+  ["SIGINT, then SIGTERM", ["SIGINT", "SIGTERM"], 130],
+  ["SIGTERM, then SIGINT", ["SIGTERM", "SIGINT"], 143],
+  ["a quit alone", ["quit"], 0],
+  ["a repeated quit", ["quit", "quit"], 0],
 ] as const) {
   test(`app-shell-49: ${name} stops the core once and ends the app once`, { timeout: 60_000 }, async (t) => {
     const app = startingApp(t);
-    await app.starting;
-    for (const ask of asks) {
-      app.shutdown.begin(ask);
+    await app.started;
+    for (const what of asks) {
+      ask(app.shutdown, what);
       assert.deepEqual(app.ends, [], "ended before the core stopped");
     }
-    assert.equal(app.shutdown.over, false);
     await app.end;
-    assert.equal(app.shutdown.over, true);
     assert.deepEqual(app.ends, [{ status, leaseHeld: false }]);
-    assert.equal(app.stops(), 1);
+    assert.equal(app.state.stops, 1);
     assert.equal(app.retired(), 1);
   });
 }
 
+test("app-shell-49: a start and stop that outlast the bound are cut at it", { timeout: 60_000 }, async (t) => {
+  const app = startingApp(t, 1);
+  while (!app.leaseHeld()) await sleep(1);
+  app.shutdown.signal("SIGTERM");
+  app.shutdown.signal("SIGINT");
+  await app.end;
+  assert.deepEqual(app.ends, [{ status: 143, leaseHeld: true }]);
+  // The stop returning later ends nothing twice.
+  while (app.leaseHeld()) await sleep(5);
+  await sleep(20);
+  assert.equal(app.ends.length, 1);
+});
+
 /** A shutdown over a stop of the test's own. */
 function over(stop: () => Promise<void>, boundMs: number) {
-  const ends: Array<number | "quit"> = [];
-  const shutdown = new Shutdown({
-    stop, boundMs, quit: () => ends.push("quit"), exit: (status) => ends.push(status),
-  });
+  const ends: number[] = [];
+  const shutdown = new Shutdown((status) => ends.push(status), boundMs);
+  shutdown.core = Promise.resolve({ stop });
   return { shutdown, ends };
 }
 
-test("app-shell-49: a stop that never returns is cut at the bound, with the first signal's status", async () => {
+test("a stop that never returns is cut at the bound", { timeout: 10_000 }, async () => {
   const { shutdown, ends } = over(() => new Promise(() => {}), 100);
-  const began = Date.now();
+  const began = performance.now();
   shutdown.begin();
-  shutdown.begin(SIGTERM);
-  shutdown.begin(SIGINT);
-  await sleep(40);
-  assert.deepEqual(ends, []);
-  while (ends.length === 0) await sleep(5);
-  assert.ok(Date.now() - began >= 95, "cut before the bound");
+  shutdown.signal("SIGTERM");
+  while (ends.length === 0 && performance.now() - began < 5_000) await sleep(5);
+  const took = performance.now() - began;
   assert.deepEqual(ends, [143]);
+  assert.ok(took >= 95, `cut after ${took} ms, before the bound`);
+  assert.ok(took < 5_000, `cut after ${took} ms, long past the bound`);
 });
 
-test("a stop that fails still ends the app, once", async () => {
-  const failed = over(() => Promise.reject(new Error("stop failed")), 20);
-  failed.shutdown.begin(SIGINT);
+test("a stop or a start that fails still ends the app, once", { timeout: 10_000 }, async () => {
+  const stop = over(() => Promise.reject(new Error("stop failed")), 20);
+  stop.shutdown.signal("SIGINT");
+  const start = over(() => Promise.resolve(), 20);
+  start.shutdown.core = Promise.reject(new Error("start failed"));
+  start.shutdown.signal("SIGINT");
   await sleep(60);
-  assert.deepEqual(failed.ends, [130]);
+  assert.deepEqual([stop.ends, start.ends], [[130], [130]]);
 });
 
-test("a signal after a quit the window refused ends the app at once", async () => {
-  // An unsaved spec draft refuses the window's closing after the core
-  // has stopped (spec-view-49); the process is then still there.
-  const { shutdown, ends } = over(() => Promise.resolve(), 1_000);
-  shutdown.begin();
-  await sleep(5);
-  assert.deepEqual(ends, ["quit"]);
-  shutdown.begin(SIGINT);
-  assert.deepEqual(ends, ["quit", 130]);
+test("a signal takes precedence over the status the app ends itself with", { timeout: 10_000 }, async () => {
+  // An acceptance render's result, 0 or 1, is what remains without one.
+  for (const [status, signal, expected] of [
+    [0, "SIGINT", 130], [1, "SIGTERM", 143], [0, undefined, 0], [1, undefined, 1],
+  ] as const) {
+    const { shutdown, ends } = over(() => sleep(10), 1_000);
+    shutdown.begin(status);
+    if (signal) shutdown.signal(signal);
+    await sleep(40);
+    assert.deepEqual(ends, [expected]);
+  }
 });
 
-test("app-shell-27: the source runner waits longer than the app's bound", async () => {
+test("app-shell-50: the source runner waits longer than the app's bound", async () => {
   // Outside this package's sources, so named at run time.
   const runner = new URL("../../../scripts/desktop-runner.mjs", import.meta.url).href;
   const { ESCALATION_MS } = await import(runner) as { ESCALATION_MS: number };
