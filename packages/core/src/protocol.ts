@@ -2076,7 +2076,7 @@ export type SpecGuardApprovalState = "approved" | "changed" | "none" | "unknown"
 
 export interface SpecGuardApproval {
   state: SpecGuardApprovalState;
-  /** Input labels — `item <id>` or `file <path>` — in order. */
+  /** Input labels, `item <id>`, in order. */
   changed: string[];
   added: string[];
   gone: string[];

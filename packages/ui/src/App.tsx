@@ -1113,6 +1113,7 @@ function WorkspaceSurface({
         <SpecView
           key={project.id}
           projectName={project.name}
+          projectPath={project.path}
           tree={specTrees[project.id]}
           loading={!specTrees[project.id] && !specErrors[project.id]}
           error={specErrors[project.id]}

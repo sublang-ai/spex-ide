@@ -190,7 +190,36 @@ destination for one invocation.
 [CLI guide](https://www.npmjs.com/package/@sublang/spex) for commands, sign-in and exit
 codes.
 
-Use the CLI to verify project guards and review a guard’s protected cases before recording your approval. [Guard authoring and verification](https://github.com/sublang-ai/spex/blob/main/skills/guard/SKILL.md)
+## Review a guard
+
+A guard checks that your code keeps one rule of your specs. An agent drafts
+it, you approve its words, and `spex verify` checks it. See the
+[guard guide](https://github.com/sublang-ai/spex/blob/main/docs/guards.md).
+
+In **Specs**, open the guarded rule and follow **guarded by** to its guard
+item. There you can read each item the approval covers, marked if it changed
+since the last approval, each case with its steps, and the binding's review
+note. The commands to run stand beside them with the folder to run them in:
+
+- `spex approve <guard>` writes the approval record at once, for the files
+  as they are at that moment. Read its review as it prints.
+- `spex verify <guard>` checks the guard and may change its check record.
+  **check record** in the view says how that record compares with your
+  files, not that the latest check passed.
+
+Then choose **Refresh specs**, and review and commit what changed.
+
+To ask an agent, copy a request from the guard item. For your first guard,
+open a rule and choose **Guard this rule**. The requests use the guard
+skills, which you install for your agent. The latest `guard` skill needs Spex
+CLI 9.0.0 or later where the agent runs.
+
+To remove a guard, first run `git status --short guards/<guard>` and look at
+any uncommitted or untracked file there. Then delete the folder
+`guards/<guard>/`. The rule and the guard item stay in your specs, so remove
+the guard item or cover it with another test. The binding under
+`guards/bindings/` and any probes in your tests stay too, since other guards
+may use them.
 
 ## Try a spec-first task
 

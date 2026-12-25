@@ -44,6 +44,7 @@ import {
   buildCitationModel,
   buildDirTree,
   buildGuardIndex,
+  guardsWithoutItem,
   buildItemIndex,
   citationSummary,
   fileCounts,
@@ -202,6 +203,9 @@ export interface SpecViewProps {
   /** The project whose tree this is; names the surface, since "Specs"
    * is already the tab's own word. */
   projectName?: string;
+  /** The project's working folder, where a guard's commands are run
+   * (spec-view-70). */
+  projectPath?: string;
   /** Absent while the first specs.get is still in flight. */
   tree?: SpecTreeState;
   /** First load in flight. */
@@ -313,10 +317,12 @@ function fileDomId(key: string): string {
   return `specv-file-${key}`;
 }
 
-/** A guard's file standing over the specs as plain text
- * (spec-view-71). */
+/** A guard's file, or a spec file its approval covers an item of,
+ * standing over the specs as plain text (spec-view-71). */
 type GuardFileState = {
   path: string;
+  /** The item whose heading the text opens at. */
+  itemId?: string;
   loading: boolean;
   text?: string;
   error?: string;
@@ -421,6 +427,7 @@ export function SpecView(props: SpecViewProps) {
   // (spec-view-71).
   const [guardFile, setGuardFile] = useState<GuardFileState | null>(null);
   const guardBackRef = useRef<HTMLButtonElement | null>(null);
+  const guardHeadingRef = useRef<HTMLSpanElement | null>(null);
   const guardReturnId = useRef<string | null>(null);
   // An item whose guard chip was activated: once expanded, its guard
   // rows take focus (spec-view-68).
@@ -487,6 +494,11 @@ export function SpecView(props: SpecViewProps) {
     [tree, itemIndex],
   );
   const guardCount = guardIndex.guards.length;
+  // Guard folders no row of the outline can show (spec-view-84).
+  const lostGuards = useMemo(
+    () => guardsWithoutItem(guardIndex, itemIndex),
+    [guardIndex, itemIndex],
+  );
   // The lens stands only while the tree holds a guard (spec-view-72).
   const guardedOnly = viewState.guardedOnly && guardCount > 0;
   const guardedOf = useCallback(
@@ -628,6 +640,14 @@ export function SpecView(props: SpecViewProps) {
     document.getElementById(returnId)?.focus();
   }, [guardFilePath]);
 
+  // A spec file opened for one item stands at that item's heading.
+  const guardFileText = guardFile?.text;
+  useEffect(() => {
+    if (guardFileText !== undefined) {
+      guardHeadingRef.current?.scrollIntoView?.({ block: "start" });
+    }
+  }, [guardFileText]);
+
   useEffect(() => {
     if (!pendingCitations) return;
     const element = document.getElementById(citationsDomId(pendingCitations));
@@ -712,18 +732,21 @@ export function SpecView(props: SpecViewProps) {
     onViewState({ ...viewState, guardedOnly: !guardedOnly });
   }
 
-  /** Read a guard's file over the specs (spec-view-71); a Retry keeps
-   * the original invoker. */
-  function openGuardFile(path: string, returnFocusId?: string) {
-    const read = props.onReadGuardFile;
-    if (!read) return;
+  /** Read a guard's file over the specs (spec-view-71), or a spec
+   * file at the item named; a Retry keeps the original invoker. */
+  function openGuardFile(path: string, returnFocusId?: string, itemId?: string) {
+    const readGuard = props.onReadGuardFile;
+    if (!readGuard) return;
     if (returnFocusId) guardReturnId.current = returnFocusId;
     setLiveNote(i18n._("Opened {path}", { path }));
-    setGuardFile({ path, loading: true });
-    read(path)
+    setGuardFile({ path, itemId, loading: true });
+    const text = path.startsWith("specs/")
+      ? readSpec(path.slice("specs/".length)).then((served) => served.markdown)
+      : readGuard(path);
+    text
       .then((text) =>
         setGuardFile((current) =>
-          current?.path === path ? { path, loading: false, text } : current,
+          current?.path === path ? { path, itemId, loading: false, text } : current,
         ),
       )
       .catch((cause: Error) =>
@@ -731,6 +754,7 @@ export function SpecView(props: SpecViewProps) {
           current?.path === path
             ? {
                 path,
+                itemId,
                 loading: false,
                 error: cause.message || i18n._("could not read the file"),
               }
@@ -776,22 +800,22 @@ export function SpecView(props: SpecViewProps) {
 
   /** Copy with visible success and failure (§3, §5): the tick or the
    * failure note lands on the invoking control and in the live
-   * region. */
-  function copyText(text: string) {
+   * region, `said` standing for a text too long to read out. */
+  function copyText(text: string, said = text) {
     const write = navigator.clipboard?.writeText(text);
     if (!write) {
       setCopyFailedId(text);
-      setLiveNote(i18n._("Copy failed for {what}", { what: text }));
+      setLiveNote(i18n._("Copy failed for {what}", { what: said }));
       return;
     }
     void write
       .then(() => {
         setCopiedId(text);
-        setLiveNote(i18n._("Copied {what}", { what: text }));
+        setLiveNote(i18n._("Copied {what}", { what: said }));
       })
       .catch(() => {
         setCopyFailedId(text);
-        setLiveNote(i18n._("Copy failed for {what}", { what: text }));
+        setLiveNote(i18n._("Copy failed for {what}", { what: said }));
       });
   }
 
@@ -1563,7 +1587,12 @@ export function SpecView(props: SpecViewProps) {
     </div>
   ) : null;
   // A guard's file over the specs as plain text, behind Back
-  // (spec-view-71); it edits nothing.
+  // (spec-view-71); it edits nothing. A text opened for one item splits
+  // at its heading, which is scrolled to.
+  const guardLines = guardFile?.text?.split("\n");
+  const guardHeading = guardFile?.itemId
+    ? headingLine(guardFile.text ?? "", guardFile.itemId)
+    : undefined;
   const guardFileView = guardFile ? (
     <div
       className="relative mx-auto flex w-full min-h-0 max-w-3xl flex-1 flex-col gap-3 p-6"
@@ -1591,7 +1620,7 @@ export function SpecView(props: SpecViewProps) {
           <button
             type="button"
             data-testid="guard-file-retry"
-            onClick={() => openGuardFile(guardFile.path)}
+            onClick={() => openGuardFile(guardFile.path, undefined, guardFile.itemId)}
             className="rounded-md border border-red-300 px-2 py-0.5 text-xs hover:bg-red-100 dark:border-red-800 dark:hover:bg-red-900"
           >
             {i18n._({ id: "Retry", comment: "read the record again" })}
@@ -1604,7 +1633,14 @@ export function SpecView(props: SpecViewProps) {
           aria-label={guardFile.path}
           className="min-h-0 flex-1 overflow-auto rounded border border-neutral-200 bg-white p-3 font-mono text-xs whitespace-pre dark:border-neutral-800 dark:bg-neutral-900"
         >
-          {guardFile.text}
+          {guardLines && guardHeading !== undefined ? (
+            <>
+              {guardLines.slice(0, guardHeading).map((line) => `${line}\n`).join("")}
+              <span ref={guardHeadingRef}>{guardLines.slice(guardHeading).join("\n")}</span>
+            </>
+          ) : (
+            guardFile.text
+          )}
         </pre>
       )}
     </div>
@@ -2047,6 +2083,13 @@ export function SpecView(props: SpecViewProps) {
               guardedOnly={guardedOnly}
               onOpenGuards={openGuards}
               onOpenGuardFile={props.onReadGuardFile ? openGuardFile : undefined}
+              guardHost={{
+                project: props.projectName ?? props.projectPath ?? "",
+                folder: props.projectPath,
+                refresh: props.loading ? "reading" : refresh,
+                onRefresh: startRefresh,
+              }}
+              draftable={placed === undefined}
             />
             {items.length === 0 ? (
               <div className="text-xs text-neutral-500">
@@ -2280,6 +2323,27 @@ export function SpecView(props: SpecViewProps) {
             {tree.notices.join(" · ")}
           </div>
         ) : null}
+
+        {lostGuards.map((guard) => (
+          <div
+            key={guard.name}
+            data-testid={`guard-lost-${guard.name}`}
+            className="text-xs text-neutral-500 [overflow-wrap:anywhere]"
+          >
+            <Rich
+              text={i18n._({
+                id: "The guard in <0/> has no guard item in the outline:",
+                comment: "a notice over the specs tree; the tag is the guard's folder, and the library's problem follows",
+              })}
+              components={[<code key="folder">{`guards/${guard.name}/`}</code>]}
+            />{" "}
+            {guard.problems.map((problem) => (
+              <code key={problem} className="mr-2 text-red-700 dark:text-red-300">
+                {problem}
+              </code>
+            ))}
+          </div>
+        ))}
 
         {(() => {
           // Item filters and search govern the outline alone, so they

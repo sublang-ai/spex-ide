@@ -1344,6 +1344,15 @@ msgstr "应用中…"
 msgid "approval"
 msgstr "批准"
 
+#: src/components/SpecItemRows.tsx
+msgid "Approval covers these items' words alone. A later approval in the terminal records them as the files then hold them."
+msgstr "批准只涵盖这些条目的文字。之后在终端批准时，记录的是届时文件中的文字。"
+
+#. row label over the guards whose approval records this item
+#: src/components/SpecItemRows.tsx
+msgid "approval of"
+msgstr "批准记录"
+
 #: src/components/ApprovalInbox.tsx
 msgid "Approve once"
 msgstr "仅允许此次"
@@ -1792,6 +1801,11 @@ msgstr "检查智能体就绪状态"
 msgid "Check browser"
 msgstr "检查浏览器"
 
+#. guard block row label: what the guard's committed check record holds of it as it stands
+#: src/components/SpecItemRows.tsx
+msgid "check record"
+msgstr "检查记录"
+
 #. a guard's check: the model, code and kept faults all match the check record
 #: src/lib/spec-view-model.ts
 msgid "checked"
@@ -1955,6 +1969,11 @@ msgstr "{id} 的引用"
 #: src/components/SpecView.tsx
 msgid "Citations: {summary}"
 msgstr "引用：{summary}"
+
+#. an item a guard's approval covers: one its guard item or rule cites
+#: src/components/SpecItemRows.tsx
+msgid "cited"
+msgstr "引用条目"
 
 #. summary card heading over the items citing this one
 #: src/components/CitationPreview.tsx
@@ -2165,6 +2184,11 @@ msgstr "合并中…"
 #: src/components/MachineCard.tsx
 #: src/components/PlaybookAuthoring.tsx
 msgid "Command"
+msgstr "命令"
+
+#. guard block row label: the commands a person copies to a terminal
+#: src/components/SpecItemRows.tsx
+msgid "commands"
 msgstr "命令"
 
 #. after adding an authored playbook to a project: {folder} is its package's folder in the project folder, e.g. spex-packages/acme/triage
@@ -2428,7 +2452,7 @@ msgstr "已复制 {what}"
 
 #. the copy control, just after it copied
 #. the copy control, just after it copied
-#: src/components/SpecItemRows.tsx
+#: src/components/GuardRequests.tsx
 #: src/components/SpecView.tsx
 msgid "Copied ✓"
 msgstr "已复制 ✓"
@@ -2448,8 +2472,8 @@ msgstr "复制 Captain 的适配器、模型、思考强度、子代理模型、
 #. copy the command to the clipboard
 #. copy the command to the clipboard
 #. copy the command to the clipboard
+#: src/components/GuardRequests.tsx
 #: src/components/RecordsControls.tsx
-#: src/components/SpecItemRows.tsx
 #: src/components/SpecView.tsx
 msgid "Copy"
 msgstr "复制"
@@ -2457,6 +2481,11 @@ msgstr "复制"
 #: src/components/SpecItemRows.tsx
 msgid "Copy {id}"
 msgstr "复制 {id}"
+
+#. opens the texts a person can copy to an agent
+#: src/components/SpecItemRows.tsx
+msgid "Copy a request for an agent"
+msgstr "复制交给智能体的请求"
 
 #. copy the terminal command beside it
 #: src/components/RecordsControls.tsx
@@ -2475,7 +2504,7 @@ msgstr "复制失败"
 
 #. the command could not be copied
 #. the command could not be copied
-#: src/components/SpecItemRows.tsx
+#: src/components/GuardRequests.tsx
 #: src/components/SpecView.tsx
 msgid "Copy failed"
 msgstr "复制失败"
@@ -2488,6 +2517,10 @@ msgstr "复制 {what} 失败"
 #: src/components/SettingsSurface.tsx
 msgid "Copy path"
 msgstr "复制路径"
+
+#: src/components/GuardRequests.tsx
+msgid "Copy request: {title}"
+msgstr "复制请求：{title}"
 
 #. the live note where the page has no clipboard access: the terminal command stands beside the control to select
 #: src/components/RecordsControls.tsx
@@ -2587,6 +2620,11 @@ msgstr "无法在文件管理器中显示"
 #: src/components/ProjectGroup.tsx
 msgid "Couldn't undo: {reason}"
 msgstr "无法撤销：{reason}"
+
+#. guard block row label: the items the guard's approval covers
+#: src/components/SpecItemRows.tsx
+msgid "covers"
+msgstr "涵盖条目"
 
 #. start a new repository at the typed path
 #: src/components/ProjectPalette.tsx
@@ -2877,6 +2915,16 @@ msgstr "下载代码中…"
 msgid "Draft"
 msgstr "草稿"
 
+#. a request a person copies to an agent; `guard skill` is the skill named guard, whose name stays as it is
+#: src/components/GuardRequests.tsx
+msgid "Draft a guard for the rule {rule} in {file}, with the guard skill. Leave the approval to me. If you do not have that skill, say so and stop."
+msgstr "请使用 guard 技能，为 {file} 中的规则 {rule} 起草一个守卫。批准由我来做。如果你没有该技能，请说明并停止。"
+
+#. title of a request to copy to an agent
+#: src/components/GuardRequests.tsx
+msgid "Draft a guard for this rule"
+msgstr "为此规则起草守卫"
+
 #: src/components/AuthoringWorkspace.tsx
 msgid "Draft artifacts"
 msgstr "草稿产物"
@@ -3102,6 +3150,11 @@ msgstr "Enter 发送 · Shift+Enter 换行"
 msgid "error"
 msgstr "错误"
 
+#. beside the command spex verify with no guard named
+#: src/components/SpecItemRows.tsx
+msgid "every guard of the project"
+msgstr "项目中的所有守卫"
+
 #. on the Records surface, beside the records repository's address
 #: src/components/RecordsConnect.tsx
 msgid "Everyone with access to this repository can read every conversation."
@@ -3168,6 +3221,16 @@ msgstr "展开图片"
 #: src/components/TrustedMedia.tsx
 msgid "Expand image {name}"
 msgstr "展开图片 {name}"
+
+#. title of a request to copy to an agent: the person adds what spex verify printed
+#: src/components/GuardRequests.tsx
+msgid "Explain a check's result; paste the result after it"
+msgstr "解释一次检查的结果；请把结果粘贴在请求之后"
+
+#. a request a person copies to an agent, pasting a check's printed result after it
+#: src/components/GuardRequests.tsx
+msgid "Explain this result for guard {guard} against its rule and cases. Distinguish what Spex established from your diagnosis. Do not rerun the check or change the project."
+msgstr "请对照守卫 {guard} 的规则和用例解释这个结果。请区分 Spex 已确定的事实与你的诊断。不要重新运行检查，也不要更改项目。"
 
 #. tab: browse the files of a project's records
 #: src/components/RecordsPanel.tsx
@@ -3603,10 +3666,20 @@ msgstr "守卫损坏"
 msgid "Guard changed"
 msgstr "守卫已改"
 
+#. an item a guard's approval covers: the test item that is the guard
+#: src/components/SpecItemRows.tsx
+msgid "guard item"
+msgstr "守卫条目"
+
 #. a guard item's chip: the rule it guards, then its standing
 #: src/components/SpecItemRows.tsx
 msgid "Guard of {rule} — {standing}"
 msgstr "{rule} 的守卫 — {standing}"
+
+#. quiet control on a behavior item no guard checks: shows requests to copy to an agent
+#: src/components/SpecItemRows.tsx
+msgid "Guard this rule"
+msgstr "守卫此规则"
 
 #. a guard item's chip where the guard names no rule that could be read
 #: src/components/SpecItemRows.tsx
@@ -4069,11 +4142,6 @@ msgstr "语言"
 msgid "Last active {when}"
 msgstr "最后活动：{when}"
 
-#. guard block row label: what the guard's committed check record holds of it as it stands
-#: src/components/SpecItemRows.tsx
-msgid "last check"
-msgstr "上次检查"
-
 #: src/components/CompileBand.tsx
 msgid "last output {age}"
 msgstr "最后输出：{age}"
@@ -4211,6 +4279,11 @@ msgstr "将 {title} 标记为已审阅"
 #: src/components/DashboardSurface.tsx
 msgid "Marking…"
 msgstr "标记中…"
+
+#. beside the command spex verify
+#: src/components/SpecItemRows.tsx
+msgid "may change the check record"
+msgstr "可能更改检查记录"
 
 #: src/lib/records.ts
 msgid "May hold provider tokens — not shown"
@@ -5596,6 +5669,8 @@ msgid "read {age}"
 msgstr "{age}读取"
 
 #. the specs tree was just re-read on request
+#. the specs tree was just re-read on request
+#: src/components/SpecItemRows.tsx
 #: src/components/SpecView.tsx
 msgid "read again"
 msgstr "已重新读取"
@@ -5633,6 +5708,8 @@ msgid "reading specs…"
 msgstr "正在读取规约…"
 
 #. the specs tree is being re-read
+#. the specs tree is being re-read
+#: src/components/SpecItemRows.tsx
 #: src/components/SpecView.tsx
 msgid "reading…"
 msgstr "读取中…"
@@ -5716,6 +5793,11 @@ msgstr "本机上的记录"
 msgid "Records repository"
 msgstr "记录仓库"
 
+#. follows the IDs of the guards whose approval records the item being read
+#: src/components/SpecItemRows.tsx
+msgid "records this item: an edit here needs a new approval"
+msgstr "记录了此条目：编辑后需要重新批准"
+
 #. the Overview's line on whether the project's records sync and when they last did
 #: src/components/ProjectsSurface.tsx
 msgid "Records: {state}"
@@ -5754,6 +5836,7 @@ msgstr "刷新模型"
 msgid "Refresh sources for {project}"
 msgstr "刷新 {project} 的来源"
 
+#: src/components/SpecItemRows.tsx
 #: src/components/SpecView.tsx
 msgid "Refresh specs"
 msgstr "刷新规约"
@@ -5982,6 +6065,11 @@ msgstr "请求工具审批：{tool}"
 msgid "Requested tool approval: {tool} — {reason}"
 msgstr "请求工具审批：{tool} — {reason}"
 
+#. guard block row label: texts a person copies to an agent
+#: src/components/SpecItemRows.tsx
+msgid "requests"
+msgstr "请求"
+
 #. Remove's confirm on a package other packages require; {packages} names them
 #: src/components/EnvironmentSection.tsx
 msgid "Required by {packages}"
@@ -6049,6 +6137,16 @@ msgstr "恢复之前的分支历史。"
 #: src/components/SessionRecovery.tsx
 msgid "Restoring…"
 msgstr "恢复中…"
+
+#. a request a person copies to an agent; `guard skill` is the skill named guard, whose name stays as it is
+#: src/components/GuardRequests.tsx
+msgid "Resume guard {guard}, with the guard skill. Leave the approval to me. If you do not have that skill, say so and stop."
+msgstr "请使用 guard 技能，继续完成守卫 {guard}。批准由我来做。如果你没有该技能，请说明并停止。"
+
+#. title of a request to copy to an agent
+#: src/components/GuardRequests.tsx
+msgid "Resume this guard"
+msgstr "继续完成此守卫"
 
 #: src/lib/records.ts
 msgid "resume tokens for this computer's agent conversations; they work nowhere else"
@@ -6127,9 +6225,18 @@ msgstr "审查"
 msgid "Review again"
 msgstr "复审"
 
+#: src/components/SpecItemRows.tsx
+msgid "Review and commit what changed."
+msgstr "请查看并提交更改。"
+
 #: src/lib/playbook-intent.ts
 msgid "review committed changes"
 msgstr "审阅已提交改动"
+
+#. guard block row label: the note beside the binding saying what the tests exercise and miss
+#: src/components/SpecItemRows.tsx
+msgid "review note"
+msgstr "审阅说明"
 
 #. stored-data notices that do not offer a project folder choice
 #. stored-data notices that do not offer a project folder choice
@@ -6151,6 +6258,11 @@ msgstr "已审阅"
 msgid "roles: {roles}"
 msgstr "角色：{roles}"
 
+#. an item a guard's approval covers: the behavior item the guard checks
+#: src/components/SpecItemRows.tsx
+msgid "rule"
+msgstr "规则"
+
 #. Readiness guidance; `codex login` is the command and the variable name stays as it is
 #: src/lib/agent-cards.ts
 msgid "Run codex login, or set <0>OPENAI_API_KEY</0> (an official OpenAI key)."
@@ -6159,6 +6271,11 @@ msgstr "运行 codex login 登录，或设置 <0>OPENAI_API_KEY</0>（需要 Ope
 #: src/components/EndRun.tsx
 msgid "Run ended. Dropped “{title}”."
 msgstr "运行已结束。已放弃“{title}”。"
+
+#. before the folder the commands below are run in
+#: src/components/SpecItemRows.tsx
+msgid "Run in"
+msgstr "运行位置"
 
 #. above the one terminal command that shows or mends why Git could not reach the records repository
 #: src/components/RecordsControls.tsx
@@ -7030,6 +7147,16 @@ msgstr "子代理模型"
 msgid "Subagent model"
 msgstr "子代理模型"
 
+#. title of a request to copy to an agent
+#: src/components/GuardRequests.tsx
+msgid "Suggest rules to guard"
+msgstr "建议要守卫的规则"
+
+#. a request a person copies to an agent; guard-candidates is a skill's name and stays as it is
+#: src/components/GuardRequests.tsx
+msgid "Suggest the rules most worth guarding in the project {project}, with the guard-candidates skill. Change no file. If you do not have that skill, say so and stop."
+msgstr "请使用 guard-candidates 技能，建议项目 {project} 中最值得守卫的规则。不要更改任何文件。如果你没有该技能，请说明并停止。"
+
 #. history row tag: a later record replaced this one
 #. history row tag: a later record replaced this one
 #: src/components/ProjectGroup.tsx
@@ -7325,6 +7452,11 @@ msgstr "文件所属的对话不可用。"
 #: src/components/EnvironmentSection.tsx
 msgid "The folder of your global packages is not on this computer"
 msgstr "你的全局规约包所在的文件夹不在本机"
+
+#. a notice over the specs tree; the tag is the guard's folder, and the library's problem follows
+#: src/components/SpecView.tsx
+msgid "The guard in <0/> has no guard item in the outline:"
+msgstr "<0/> 中的守卫在大纲中没有守卫条目："
 
 #: src/components/RunView.tsx
 msgid "The last turn failed. Send a message to pick it up."
@@ -8220,6 +8352,11 @@ msgstr "在这里编写和试用，准备好后再发布。"
 #: src/components/CaptainHome.tsx
 msgid "Write clear specs. Build with playbooks."
 msgstr "写清规约，按规程开发。"
+
+#. beside the command spex approve
+#: src/components/SpecItemRows.tsx
+msgid "writes the approval record at once"
+msgstr "会立即写入批准记录"
 
 #. the lane's foot: the player is writing its reply
 #: src/components/PlayerPane.tsx

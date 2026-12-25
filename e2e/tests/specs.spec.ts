@@ -14,7 +14,9 @@
 // the `guarded by` row and its jump, the guard's block with a case
 // opened, a model file in the reader, the chip after the rule's text
 // changes on disk, and an axe scan with the block open; the guard's
-// committed check record reads checked, then model changed since check.
+// committed check record reads checked, then model changed since check;
+// the commands with their folder, what the approval covers, and the
+// request an unguarded rule offers.
 
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
@@ -312,28 +314,39 @@ test.describe("with a guard", () => {
     const block = page.getByRole("group", { name: `Guard ${guard}` });
     await expect(block).toBeVisible();
     await expect(block).toContainText("approved");
-    // The last check, from the committed check record: checked, with
-    // the versions that checked the model, and no command.
-    const lastCheck = page.getByTestId(`guard-check-${guard}`);
-    await expect(lastCheck).toContainText("last check");
+    // The committed check record: checked, with the versions that
+    // checked the model.
+    await expect(page.getByTestId(`guard-check-${guard}`)).toContainText("check record");
     await expect(page.getByTestId(`guard-check-phrase-${guard}`)).toHaveText("checked");
     await expect(page.getByTestId(`guard-check-versions-${guard}`)).toHaveText(
       `Spex ${GUARD_CHECK_VERSIONS.spex} · TLC ${GUARD_CHECK_VERSIONS.tlc} · proofs ${GUARD_CHECK_VERSIONS.proofs}`,
     );
-    await expect(page.getByTestId(`guard-verify-${guard}`)).toHaveCount(0);
+    // The commands to run in a terminal, with their folder; no approval
+    // is due.
+    await expect(page.getByTestId(`guard-folder-${guard}`)).toHaveText(app.projectDir);
+    await expect(page.getByTestId(`guard-verify-${guard}`)).toHaveText(`spex verify ${guard}`);
+    await expect(page.getByTestId(`guard-verify-all-${guard}`)).toHaveText("spex verify");
+    await expect(page.getByTestId(`guard-command-${guard}`)).toHaveCount(0);
+    // What the approval covers: the rule's whole text, in place.
+    await page.getByRole("button", { name: `rule ${rule}`, exact: true }).click();
+    await expect(page.getByTestId(`guard-covered-text-${guard}-${rule}`)).toContainText("[[lock-4](#lock-4)] orders them");
     const cases = page.getByTestId(`guard-cases-${guard}`);
     await expect(cases.getByRole("button")).toHaveCount(3);
     const waits = cases.getByRole("button", { name: `permitted ${GUARD_FIXTURE.waits}` });
     await expect(waits).toHaveAttribute("aria-expanded", "false");
     await waits.click();
     await expect(waits).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByTestId(new RegExp(`^guard-words-${guard}-`))).toContainText("ann takes the free lock");
     const steps = page.getByTestId(new RegExp(`^guard-steps-${guard}-`));
     await expect(steps).toContainText("1. take who=ann -> granted=true");
     await expect(steps).toContainText("2. take who=bob -> granted=false holder=ann waiting=[bob]");
     await expect(page.getByTestId(`guard-model-${guard}`)).toContainText("a.tla");
     await expect(page.getByTestId(`guard-binding-${guard}`)).toContainText("binding.yaml");
 
-    // Accessibility with the guard's block open and a case open.
+    // Accessibility with the guard's block open, a case and the
+    // requests open.
+    await block.getByRole("button", { name: "Copy a request for an agent" }).click();
+    await expect(page.getByTestId(`guard-requests-${guard}-text-resume`)).toContainText(`Resume guard ${guard}`);
     const found = await scan(page, "Guard block");
     expect(found, found.join("\n")).toEqual([]);
 
@@ -359,14 +372,24 @@ test.describe("with a guard", () => {
     const edited = text.replace("refuse the taker", "refuse the taker at once");
     expect(edited).not.toBe(text);
     writeFileSync(specPath, edited);
-    await page.getByRole("button", { name: "Refresh specs" }).click();
+    await block.getByRole("button", { name: "Refresh specs" }).click();
     const changed = page.getByTestId(`guard-chip-${rule}`);
     await expect(changed).toHaveText("Guard changed");
     await expect(changed).toHaveAttribute("aria-label", `Guarded by ${guard} — changed since approval, model changed since check`);
     await expect(page.getByTestId(`guard-chip-${guard}`)).toHaveText("Guard changed");
     // The rule is part of the model, so the check record no longer
-    // holds of it: the guard's last check says so, with `spex verify`.
+    // holds of it: the row says so, and an
+    // approval is due for the rule as it now reads.
     await expect(page.getByTestId(`guard-check-phrase-${guard}`)).toHaveText("model changed since check");
-    await expect(page.getByTestId(`guard-verify-${guard}`)).toHaveText("spex verify");
+    await expect(page.getByTestId(`guard-change-${guard}-${rule}`)).toHaveText("changed");
+    await expect(page.getByTestId(`guard-command-${guard}`)).toHaveText(`spex approve ${guard}`);
+
+    // An unguarded behavior item says how to begin.
+    const unguarded = GUARD_FIXTURE.secondRule;
+    await page.getByTestId(`item-toggle-${unguarded}`).click();
+    await page.getByRole("button", { name: "Guard this rule" }).click();
+    await expect(page.getByTestId(`guard-start-${unguarded}-text-draft`)).toContainText(
+      `Draft a guard for the rule ${unguarded} in ${GUARD_FIXTURE.paths.spec}`,
+    );
   });
 });
