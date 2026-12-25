@@ -1321,6 +1321,31 @@ export async function firstCompile(
   return ended!;
 }
 
+/** What each compile of a draft since `from` ran on, in the core's own
+ * published words (playbook-library-42): the agent with where it came
+ * from, then the compiler's command. */
+export function compiledOn(app: App, draftId: string, from: number): string[] {
+  const lines = app.core.messages.slice(from).flatMap((message) =>
+    message.type === "compile.progress" && message.playbookId === draftId ? [message.line] : []);
+  return lines.flatMap((line, at) => (line.startsWith("running: ") ? [`${lines[at - 1] ?? "agent: none"}; ${line}`] : []));
+}
+
+/** Refuse a draft's compiles since `from` unless each ran the app's own
+ * compiler on the compile player's block (release-73): the machine's
+ * Claude settings may name another of either, which the app rightly
+ * applies, and such a compile is no evidence of the app's own. */
+export function expectOwnCompile(app: App, draftId: string, from: number): void {
+  const ran = compiledOn(app, draftId, from);
+  const cli = suppliedCompiler()?.cli;
+  const own = (line: string) =>
+    cli !== undefined && line.startsWith(`agent: ${COMPILER.adapter} from the block; `) && line.includes(` ${cli} playbook `);
+  if (ran.length > 0 && ran.every(own)) return;
+  throw new Error(
+    `${draftId} did not compile on the app's own compiler and the compile player's block; what compiled: ` +
+      `${ran.join(" | ") || "nothing the core published"}. Claude Code's user settings may name another (release-73)`,
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Registry sign-in and records from another computer
 // ---------------------------------------------------------------------------

@@ -25,6 +25,7 @@ import {
   COMPILER_PLAYER,
   LIVE_START,
   expectNoFailure,
+  expectOwnCompile,
   journeyAgents,
   newTaskTab,
   open,
@@ -131,18 +132,35 @@ test("release-74: a live start leaves the former library and compiles on the app
     const app = await startApp({ ...LIVE_START.compile, fresh: true, machine, compileSpawner });
     try {
       const { captain } = await startingConfig(app);
+      expect(captain.adapter, "another agent than the compile player's").toBe("claude");
       const projectId = app.projectId!;
-      const draftId = "mine";
-      const instance = (await app.core.command("draft.create", { projectId, draftId })).instance!;
-      await app.core.command("draft.source.write", { projectId, draftId, instance, content: "# Mine\n\nRoles:\n\n- Coder\n" });
-      await expect(app.core.command("draft.compile", { projectId, draftId, instance })).rejects.toThrow();
-      expect(compiles).toHaveLength(1);
-      const [{ line, env }] = compiles;
-      expect(line).toContain(join("@sublang", "slc"));
-      expect(line).not.toContain("/another/");
-      expect(captain.adapter).toBe("claude");
-      expect(env.SLC_AGENT, "the compiler's name for the session's agent").toBe("claude-code");
-      expect(env).not.toHaveProperty("SLC_REVIEWER_AGENT");
+      const compile = async (draftId: string) => {
+        const from = app.core.mark();
+        const instance = (await app.core.command("draft.create", { projectId, draftId })).instance!;
+        await app.core.command("draft.player.set", { projectId, draftId, instance, playerId: COMPILER_PLAYER });
+        await app.core.command("draft.source.write", { projectId, draftId, instance, content: "# Mine\n\nRoles:\n\n- Coder\n" });
+        await expect(app.core.command("draft.compile", { projectId, draftId, instance })).rejects.toThrow();
+        return from;
+      };
+      const from = await compile("mine");
+      const own = compiles.splice(0);
+      expect(own).not.toEqual([]);
+      for (const { line, env } of own) {
+        expect(line).toContain(join("@sublang", "slc"));
+        expect(line).not.toContain("/another/");
+        expect(env).toMatchObject({ SLC_AGENT: "codex", SLC_MODEL: "gpt-6-astra", SLC_EFFORT: "xhigh" });
+        expect(env).not.toHaveProperty("SLC_REVIEWER_AGENT");
+      }
+      expectOwnCompile(app, "mine", from);
+
+      // The app applies the machine's own settings, and the journey's
+      // check tells such a compile apart.
+      mkdirSync(join(home, ".claude"), { recursive: true });
+      writeFileSync(join(home, ".claude", "settings.json"), JSON.stringify({ env: { SLC_AGENT: "claude-code" } }));
+      const later = await compile("theirs");
+      expect(compiles).not.toEqual([]);
+      for (const { env } of compiles) expect(env.SLC_AGENT).toBe("claude-code");
+      expect(() => expectOwnCompile(app, "theirs", later)).toThrow("agent: claude-code from the environment");
     } finally {
       await app.close();
     }

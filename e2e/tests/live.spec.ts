@@ -47,8 +47,10 @@ import {
   captureCompiled,
   commitCount,
   commitIdentity,
+  compiledOn,
   expectEngaged,
   expectNoFailure,
+  expectOwnCompile,
   firstCompile,
   turnSettled,
   type App,
@@ -152,17 +154,19 @@ test.describe("the app's own example", () => {
     expect(first.by, "the first compile is the one asked for here").toBe("boss");
     if (first.outcome !== "ok") {
       await test.info().attach("the example's first compile", {
-        body: JSON.stringify(first, null, 2).replaceAll("\\n", "\n"),
+        body: JSON.stringify({ ...first, ran: compiledOn(app, EXAMPLE_ID, from) }, null, 2).replaceAll("\\n", "\n"),
         contentType: "text/plain",
       });
       await attach("the thread after it");
       throw new Error(
         `the example's first compile ended ${first.outcome}${first.phase ? ` at ${first.phase}` : ""}; ` +
           "class it by the compiler's output attached (DR-089): a provider-side cause in " +
-          "the compile's agent — a refusal, a quota, an outage — is retried or waived, " +
+          "the compile's agent — a refusal, a quota, an outage — is retried, " +
           "and the compiler refusing the example blocks the release",
       );
     }
+    // Accepted, and captured below, only as the app's own compile.
+    expectOwnCompile(app, EXAMPLE_ID, from);
     await expect(page.getByTestId("phase-link")).toHaveAttribute("data-status", "done");
     await expect(chip).toContainText("Compiled");
     // The example's two roles, in the casing the compiler emits
@@ -319,6 +323,7 @@ test.describe("the changelog playbook", () => {
       }),
     ).toBeVisible();
 
+    const from = app.core.mark();
     await composer.fill(
       "a two-role changelog playbook: Coder drafts release notes from the commits since the last tag and commits them; Reviewer checks them against the commits",
     );
@@ -369,6 +374,7 @@ test.describe("the changelog playbook", () => {
       throw new Error("the compile failed three times in a row; the compiler's output is attached");
     }
     await expect(page.getByTestId("draft-chip")).toContainText("Compiled", { timeout: TURN });
+    expectOwnCompile(app, "changelog", from);
     // The derived roles are the two (playbook-library-60), in the
     // casing the compiler emits: the released slc derives canonical
     // lowercase ids from a `Roles:` source.
@@ -418,12 +424,11 @@ test.describe("the changelog playbook", () => {
     await expect(page.getByRole("listbox")).toContainText("/changelog");
 
     // The added playbook runs (DR-086): a session's /changelog
-    // turn settles without failure, both role players engaged and the
-    // repository carrying a commit of its notes (playbook-library-14), any
+    // turn settles without failure, both role players engaged and its
+    // notes committed in CHANGELOG.md (playbook-library-14), any
     // player's question answered through the Captain.
     commitIdentity(app.projectDir);
     const head = git(app.projectDir, "rev-parse", "HEAD");
-    const commits = commitCount(app.projectDir);
     await send(page, "/changelog Draft release notes for the commits so far into CHANGELOG.md and commit them.");
     const captain = page.getByTestId("captain-pane");
     await expect(captain).toBeVisible();
@@ -433,11 +438,12 @@ test.describe("the changelog playbook", () => {
     await expect(captain).not.toContainText(/turn failed/i);
     await expectNoFailure(app);
     for (const player of players) await expectEngaged(page, player);
-    expect(commitCount(app.projectDir)).toBeGreaterThan(commits);
     await test.info().attach("the commits", {
       body: git(app.projectDir, "log", "--stat", `${head}..HEAD`),
       contentType: "text/plain",
     });
+    expect(git(app.projectDir, "diff", "--name-only", head, "HEAD").split("\n"), "files the run committed").toContain("CHANGELOG.md");
+    expect(git(app.projectDir, "show", "HEAD:CHANGELOG.md").trim(), "the committed notes").not.toBe("");
     await test.info().attach("questions answered", {
       body: String(answering.asked()),
       contentType: "text/plain",
