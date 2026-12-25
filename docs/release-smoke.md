@@ -157,10 +157,11 @@ app itself seeds (release-66).
    Prefill places is used as the source, compiled for real from the
    workspace's Compile, added on the Add tab, and
    run by its command — `/workflow` unless the agent
-   proposed another: the turn finishes with both players engaged and
-   a commit in the repository. Its first compile is the one judged:
-   once it fails, the relay lets the agent change the source, so the
-   journey stops there with the compiler's output attached. It
+   proposed another: the turn settles without failure, two players
+   engaged and a commit in the repository. Its first compile is the one
+   judged, by the core's own record of it: the relay of a failure lets
+   the agent change the source and compile again, so the journey stops
+   there with the first one's output attached. It
    compiles on the `compiler` player, bound to `gpt-6-astra` at effort
    `xhigh`; its Captain and the playbook's players run on `claude`.
 2. A new project (dashboard-63, run-view-150): created from the
@@ -176,13 +177,21 @@ In both, a question a player asks is answered through the
 Captain with one neutral reply, and the transcripts at the question are
 attached.
 
-Needs Claude and Codex signed in, and Node.js 25.5 or later on `PATH`
-or named by `SPEX_NODE`. It takes real model calls and may take hours;
+Needs Claude and Codex signed in, and Node.js 25.5 or later on `PATH`:
+a journey ignores `SPEX_NODE`, `SPEX_SLC` and every `SLC_*` variable, so
+the app's own compiler runs on the compile player, and it keeps its home
+and data home to itself, so nothing of yours is imported into it
+(release-73). It takes real model calls and may take hours;
 each journey attaches the Captain's and the players'
-transcripts, the adapters and models that served it, and a failed
+transcripts, the agents it ran with, and a failed
 compile the compiler's output, which tells a
 provider-side cause in the compile's agent from the compiler refusing
-the source. `npx playwright show-report` in `e2e` opens the report, with
+the source. "adapters and models" lists the Captain, every player of the
+journey's config and the authoring session's agent, each with its
+adapter, its configured model and the model its runtime reported, `null`
+where none is recorded. It does not say who was called, and the model
+reported for the authoring agent is its conversation's, not the
+compile's. `npx playwright show-report` in `e2e` opens the report, with
 each journey's duration and attachments, after a pass or a failure; the
 next run of the journeys, a `--list` included, replaces it. Judge each failure by its class
 ([DR-089](../specs/decisions/089-every-fresh-user-scenario-walked-for-real.md)):
@@ -212,8 +221,23 @@ note the time they take.
 
 | Step | Expect |
 | --- | --- |
-| A settled turn's notification and badge: `SPEX_SMOKE_MANUAL=1 npm run smoke:desktop` | The native notification follows the scratch preferences; the dock badge matches the Dashboard's attention, and a cleanly settled standalone session leaves both at zero. A failure blocks the release. |
-| `Ctrl+C` in the terminal running `npm start` against a scratch home (`SPEX_HOME=$(mktemp -d) npm start`) | The app quits without a confirmation, the command returns 130 after the Node restore, and the scratch home holds no `.lease/`, only `.lease.retired/<token>/` ([DR-108](../specs/decisions/108-the-root-lease-names-the-machine.md)). A failure blocks the release. |
+| The notification and the badge: `SPEX_SMOKE_MANUAL=1 npm run smoke:desktop`, which holds the app open after its aborted turn | One native notification names the project and the aborted turn; the dock badge agrees with the Dashboard's attention, so with nothing waiting there is none. A failure blocks the release. |
+| `Ctrl+C` in `npm start` on a scratch home, by the commands below | The app quits without a confirmation, the command returns 130 after the Node restore, and the scratch home holds no `.lease`, only `.lease.retired/<token>/` ([DR-108](../specs/decisions/108-the-root-lease-names-the-machine.md)). A failure blocks the release. |
+
+Both run beside a Spex already open. For the second, in one terminal:
+
+```bash
+S=$(mktemp -d)
+SPEX_SMOKE_HANDSHAKE="$S/handshake.json" SPEX_SMOKE_USERDATA="$S" XDG_DATA_HOME="$S/data" npm start
+# press Ctrl+C here once the window shows, then:
+echo $?; ls -A "$S/spex-home" "$S/spex-home/.lease.retired"
+```
+
+`SPEX_HOME` alone would not do: the app would share the open Spex's
+user data, find its single-instance lock taken and quit. The two smoke
+variables together move the user data, and the home with it, to `$S`
+(app-shell-24), and the data home keeps a former playbook library out of
+the scratch home.
 
 ## 5. Beta app releases
 
@@ -241,8 +265,8 @@ the existing files there, as the release playbook
 clean-tree check exempts that directory, so a gate re-run needs no
 `--allow-dirty` over the record. A regular release's record also states
 each regression journey's measured duration, the time the manual rows
-took, and the adapters and models that served each journey, from the
-report's "adapters and models" attachment (release-68). Any red step blocks the release.
+took, and the agents each journey ran with, from the report's "adapters
+and models" attachment (release-68). Any red step blocks the release.
 
 ## 7. Native downloads
 
