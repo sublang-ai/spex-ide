@@ -1465,7 +1465,8 @@ export class CoreService {
     return this.store.interfaceLanguage();
   }
 
-  /** Config notification preferences (event -> off|bell|desktop). */
+  /** The stored notification preferences (event -> off|bell|desktop);
+   * one not stored takes `NOTIFICATION_DEFAULTS`. */
   notificationPrefs(): Record<string, string> {
     const prefs = this.composed?.notifications;
     return typeof prefs === "object" && prefs !== null

@@ -611,6 +611,21 @@ describe("settings-6: every edit acknowledges in place", () => {
     ).toBe("Saved ✓");
   });
 
+  test("an unset notification reads the value the app applies, and a change writes that event alone", async () => {
+    commandMock.mockImplementation(async () => CONFIG);
+    renderSettings();
+    expect(CONFIG.summary?.notifications).toBeUndefined();
+    const selects = within(
+      screen.getByTestId("notifications-section"),
+    ).getAllByRole("combobox") as HTMLSelectElement[];
+    expect(selects.map((select) => select.value)).toEqual(["off", "desktop", "off"]);
+    commandMock.mockClear();
+    fireEvent.change(selects[1]!, { target: { value: "off" } });
+    await vi.waitFor(() => expect(commandMock).toHaveBeenCalledWith("config.edit", {
+      op: { kind: "notifications.set", prefs: { turn_finished: "off" } },
+    }));
+  });
+
   test("the language control lists the three choices, shows the home's, and ticks", async () => {
     let land!: (value: unknown) => void;
     commandMock.mockImplementation(
