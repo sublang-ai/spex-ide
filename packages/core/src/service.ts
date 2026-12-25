@@ -641,9 +641,8 @@ export class CoreService {
     this.configState = { status: "missing", path: this.configPath };
     this.sessions = new SessionManager({
       approvalHandler: (sessionId) => this.approvals.handler({kind: "session", id: sessionId}, () => {
-        const session = this.store.describeSession(sessionId);
-        const project = session ? this.store.getProject(session.projectId) : undefined;
-        return {ownerLabel: session?.title ?? sessionId, ...(project ? {projectName: project.name} : {})};
+        const projectName = this.sessionProjectName(sessionId);
+        return {ownerLabel: this.store.describeSession(sessionId)?.title ?? sessionId, ...(projectName ? {projectName} : {})};
       }),
       cancelApprovals: (sessionId) => this.approvals.cancel({kind: "session", id: sessionId}),
       store: this.store,
@@ -1472,6 +1471,14 @@ export class CoreService {
     return typeof prefs === "object" && prefs !== null
       ? (prefs as Record<string, string>)
       : {};
+  }
+
+  /** The name of a session's project, or undefined where no registered
+   * project holds it: the embedding shell names it in its notifications
+   * (app-shell-3). */
+  sessionProjectName(sessionId: string): string | undefined {
+    const session = this.store.describeSession(sessionId);
+    return session && this.store.getProject(session.projectId)?.name;
   }
 
   /** True while any live session has an active boss turn. */

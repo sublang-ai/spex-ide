@@ -806,6 +806,7 @@ source; run source with `npm ci` and `npm start` (desktop) or
 
 ### Fixed
 
+- A desktop notification names the project it is about, as in “Turn finished — acme-web”.
 - A new home no longer takes over a Playbook config from a former location and then refuses it; it starts on a new config.
 - A leftover record file of a conversation saved by an earlier release no longer blocks syncing its records. It stays on this computer, unsynced, and removing its project first says so ([DR-254](specs/decisions/254-sessions-are-a-manifest-and-a-replay-log.md)).
 - A sync stopped while saving, over a file it refuses, offers **Retry** once you have fixed the file.

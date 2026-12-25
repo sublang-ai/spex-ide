@@ -23,8 +23,9 @@ function envelope(record: Record<string, unknown>, hidden = false): RecordEnvelo
 function notify(
   received: RecordEnvelope,
   prefs: Record<string, string>,
+  project?: string,
 ): ReturnType<typeof notificationFor> {
-  return notificationFor(received, prefs, speak("en"));
+  return notificationFor(received, prefs, speak("en"), () => project);
 }
 
 test("parseEnvOutput reads keys after the marker and multi-line values", () => {
@@ -162,6 +163,26 @@ test("notificationFor surfaces the 2.0 shell's failed state", () => {
   assert.equal(failure?.sink, "desktop");
 });
 
+test("every notification's title names the project, or the event alone without one (app-shell-3)", () => {
+  const state = (stateId: string) => ({
+    type: "captain_telemetry",
+    topic: "playbook.fsm.state",
+    payload: { to: { stateId } },
+  });
+  const all = { turn_finished: "desktop", turn_aborted: "desktop", player_finished: "desktop" };
+  for (const [record, event] of [
+    [{ type: "turn_finished" }, "Turn finished"],
+    [{ type: "turn_aborted" }, "Turn aborted"],
+    [{ type: "player_finished" }, "Player finished"],
+    [state("awaitBossReply"), "A player needs you"],
+    [state("failed"), "Playbook failed"],
+    [{ type: "runtime_error" }, "Playbook error"],
+  ] as const) {
+    assert.equal(notify(envelope(record), all, "acme {web}")?.title, `${event} — acme {web}`);
+    assert.equal(notify(envelope(record), all)?.title, event);
+  }
+});
+
 test("main process installs external-navigation guards", () => {
   const source = readFileSync(new URL("../src/main.ts", import.meta.url), "utf8");
   assert.match(source, /setWindowOpenHandler/);
@@ -170,6 +191,7 @@ test("main process installs external-navigation guards", () => {
 
 test("the dock badge reads the core's one attention count, re-read whenever it moves (app-shell-4)", () => {
   const source = readFileSync(new URL("../src/main.ts", import.meta.url), "utf8");
-  assert.match(source, /service\.events\.onLedgerChange = \(\) => \{[^}]*app\.setBadgeCount\(service\?\.attentionCount\(\) \?\? 0\)/);
+  // Behind the macOS check: no other platform gets a badge.
+  assert.match(source, /service\.events\.onLedgerChange = \(\) => \{\s*if \(process\.platform === "darwin"\) \{\s*app\.setBadgeCount\(service\?\.attentionCount\(\) \?\? 0\)/);
   assert.doesNotMatch(source, /ledger\(\)\.badge/);
 });
