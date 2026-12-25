@@ -93,14 +93,6 @@ Where the recorded seed names the shared config path [[storage-5](storage.md#sto
 - A config with no record, or a record naming another path, is never reseeded, and no status command is asked for its reseed.
 - A readiness request asks each agent's status command at most once, its answer serving the reseed, the reload it causes and the readiness returned.
 
-#### core-service-66
-
-Where the shared config path is the default one and holds nothing, when the core service starts and a config file exists at a former location — the home's `playbook/playbook.config.yaml`, or, where that path holds nothing, the previous XDG location — the core service shall relocate it once into the shared config path before seeding — bytes and permission bits preserved, published with an exclusive link so a canonical file appearing concurrently wins ([DR-037](../decisions/037-playbook-12-adoption.md); [DR-080](../decisions/080-the-config-directory-is-named-config.md)):
-
-- An explicit config path given by the shell moves nothing.
-- A former file inside the home is removed once the canonical file is published, and its directory with it when that leaves the directory empty; the XDG file is left in place.
-- A former file whose path-shaped `playbooks.<id>.from` or relative `sessions` locator would resolve to a different target from the shared path's directory is left where it is and reported, since moving it would retarget the locator; the shared config path is the global records repository's [[storage-1](storage.md#storage-1)].
-
 #### core-service-44
 
 When a client sends `config.batch {ops, revision}` — one or more `captain.set`, `player.set` or `playbook.role.bind` operations over the global file and the revision of the config state the client saw [[core-service-45](#core-service-45)] — the core service shall apply them all or none ([DR-204](../decisions/204-workshop-agents-in-one-pass.md)):
@@ -1143,7 +1135,7 @@ Where the core watches no config file and a playbook module's import or a readin
 
 #### core-service-136
 
-Where the shared config path holds no file, the test suite shall start the core service once for each credential row of [[core-service-3](#core-service-3)] — Claude only, Codex only, both and neither, each with an explicit environment and a scratch home, then a Claude key beside a `.codex` folder whose status command answers signed out, and both folders whose status commands answer signed in — and fail unless the seeded file's Captain and each player carry the `adapter`, `model`, `effort` and `writablePaths` that Playbook's seed — the one the `playbook` CLI writes — returns for the same confirmed credentials, the both-credentials and both-signed-in rows placing `dev.reviewer` alone on `codex` and the signed-out folder placing no one there, no `playbooks.<id>.from` and no `subagentModel` remains, and a second start over the seeded file leaves its bytes unchanged [[core-service-3](#core-service-3)].
+Where the shared config path holds no file, the test suite shall start the core service once for each credential row of [[core-service-3](#core-service-3)] — Claude only, Codex only, both and neither, each with an explicit environment and a scratch home, then a Claude key beside a `.codex` folder whose status command answers signed out, and both folders whose status commands answer signed in — and fail unless the seeded file's Captain and each player carry the `adapter`, `model`, `effort` and `writablePaths` that Playbook's seed — the one the `playbook` CLI writes — returns for the same confirmed credentials, the both-credentials and both-signed-in rows placing `dev.reviewer` alone on `codex` and the signed-out folder placing no one there, no `playbooks.<id>.from` and no `subagentModel` remains, a second start over the seeded file leaves its bytes unchanged, and a config at a former location — the home's `playbook/` or the XDG path — is neither read nor moved [[core-service-3](#core-service-3)].
 
 #### core-service-157
 
@@ -1237,10 +1229,6 @@ When the integration suite settles and restarts a shared-store session, it shall
 #### core-service-63
 
 While a core service is serving a state root, the test suite shall start a second core service against the same root and assert the admission contract of [[core-service-61](#core-service-61)]: the second start refuses to serve reporting the holder's `pid`; after the first service stops [[core-service-39](#core-service-39)], a fresh start on that root succeeds and the stopped service's lease stands retired under `.lease.retired/`; a root whose lease a killed process of this machine left is reclaimed by the next start; a lease tagged with another machine's identity refuses naming it as a machine identity; and a start whose identity file is malformed refuses naming that file, leaving no lease [[core-service-61](#core-service-61)].
-
-#### core-service-68
-
-Where a config file with a comment and a non-default mode sits at a former location and the shared config path is absent, the test suite shall start the core service with a default config path and assert the relocation contract of [[core-service-66](#core-service-66)] from each former location: the shared path holds the same bytes and mode, the active config is reported valid and not seeded, and an edit to the shared file survives a second start; from the home's `playbook/` location, a relative `sessions` locator reaching outside the directory keeps its target, the former file and its emptied directory are gone, and an XDG file beside it is untouched; a home file whose relative locator points into its own directory is left where it is and reported, the XDG file beside it stays unpublished, and the shared path holds the seeded starter; from the XDG location, the previous file is untouched.
 
 #### core-service-69
 

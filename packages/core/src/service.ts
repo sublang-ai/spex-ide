@@ -45,8 +45,6 @@ import {
   isValidRegistryEntry,
   loadConfig,
   missingPlayersOf,
-  relocateLegacyConfig,
-  resolveFormerConfigPaths,
   isSeedRecord,
   reseedConfig,
   SEED_PREF,
@@ -164,7 +162,8 @@ import type { PlayerAdapterImports } from "@sublang/cligent/tmux-play";
 const CORE_VERSION = "0.1.0";
 
 export interface CoreServiceOptions {
-  /** Shared config path; defaults to the XDG playbook location. */
+  /** Shared config path; defaults to the global records
+   * repository's (storage-1). */
   configPath?: string;
   /**
    * The Spex home (DR-036, DR-103); unset runs on a scratch home removed
@@ -1204,29 +1203,12 @@ export class CoreService {
     // language is spoken before it opens (core-service-111); the full
     // resolution re-reads it through the opened store.
     if (options.dataDir) speak(resolveLanguage(readStoredLanguage(options.dataDir), options.systemLanguages ?? [Intl.DateTimeFormat().resolvedOptions().locale]));
-    // A config still at a former location relocates once, nearest
-    // first, before seeding could shadow it and before the library
-    // relocation rewrites `from` paths in it (core-service-66).
-    // An explicit --config is the operator's path and moves nothing.
-    const dataDir = options.dataDir;
-    const relocateConfig = options.configPath === undefined && dataDir
-      ? (configPath: string): void => {
-        const former = resolveFormerConfigPaths({ ...env, SPEX_HOME: dataDir }, options.home ?? env.HOME ?? homedir());
-        for (const path of former) {
-          if (relocateLegacyConfig(configPath, path, dataDir)) break;
-          // The nearer location answers for the home: where that path
-          // still holds something — refused, or not a file at all — no
-          // older one is published past it (core-service-66).
-          if (existsSync(path)) break;
-        }
-      }
-      : undefined;
     // The root lease carries this machine's identity (core-service-61,
     // storage-26), read once through Playbook's facade before the store
     // takes the lease; an unusable identity file refuses the start
     // naming it, before the lease is inspected.
     let machineIdentity = options.machineIdentity;
-    if (machineIdentity === undefined && dataDir) {
+    if (machineIdentity === undefined && options.dataDir) {
       try {
         machineIdentity = await resolveMachineIdentity({ env, homeDir: options.home ?? env.HOME ?? homedir() });
       } catch (error) {
@@ -1253,7 +1235,6 @@ export class CoreService {
       env,
       ...(options.home !== undefined ? { home: options.home } : {}),
       ...(options.dataDir ? { libraryDir: options.libraryDir ?? join(options.dataDir, "playbooks") } : {}),
-      ...(relocateConfig ? { relocateConfig } : {}),
       prepareRepository: (dir, _key, global) => {
         if (global) prepareGlobalEnvironment(dir);
         else prepareProjectEnvironment(dir);

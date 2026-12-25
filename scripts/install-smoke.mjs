@@ -458,7 +458,7 @@ try {
   );
 
   // Both shells keep their config and state off this machine's own:
-  // the XDG homes hold no former config or store to relocate or import.
+  // the XDG homes hold no former library or store to relocate or import.
   const xdg = {
     XDG_CONFIG_HOME: join(scratch, "xdg"),
     XDG_DATA_HOME: join(scratch, "xdg-data"),
@@ -472,7 +472,7 @@ try {
   // home. Beyond the README only the port: an ephemeral one keeps the
   // launch clear of a Spex server the developer may already run on the
   // default. The XDG homes above stand for a new machine's, holding no
-  // former config or store for the core to relocate or import.
+  // former library or store for the core to relocate or import.
   const serverHome = join(scratch, "home");
   const server = launch("npm", ["run", "start:server", "--", "--port=0"], {
     cwd: clone,

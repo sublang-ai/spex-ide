@@ -2814,6 +2814,11 @@ msgstr "this conversation is waiting for your reply; answer it first"
 msgid "This decision was not offered by the agent."
 msgstr "This decision was not offered by the agent."
 
+#. Storage diagnostic, read after the file it names: a session's main file is gone and its other files remain
+#: src/storage-git.ts
+msgid "this file is missing, while the session's other files are here; put it back or remove them"
+msgstr "this file is missing, while the session's other files are here; put it back or remove them"
+
 #. Guidance under a save that refused to share a file of a kind that never leaves this computer; the sync rules say which
 #: src/records-sync.ts
 msgid "This file never syncs — nothing was saved"

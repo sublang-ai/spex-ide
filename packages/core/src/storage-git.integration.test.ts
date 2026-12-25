@@ -1065,14 +1065,14 @@ test("core-service-10: a listed session whose root an earlier format replaces le
     assert.deepEqual(store.listSessions(), [], "the session leaves the listing");
     assert.deepEqual(store.getRecords(sessionId), [], "and its history is no longer served");
     assert.equal(store.sessionDiagnostics().some((entry) => entry.file.endsWith(`${sessionId}.json`)), false, "with no notice");
-    assert.ok(store.isEarlierSession(sessionId));
+    assert.ok(store.isEarlierSession(key, sessionId));
     assert.deepEqual(store.earlierSessionPaths(key).sort(), [`sessions/${sessionId}.json`, `sessions/${sessionId}.records.jsonl`], "a Save takes its files out of Git");
     assert.ok(store.untrackedSessionPaths(key).includes(`sessions/${sessionId}.json`), "and the rules keep them out");
   } finally { store.close(); dispose(); }
 });
 
 test("storage-12: an earlier-format root past the per-file bound is ignored as an earlier format, not damage", async () => {
-  const { home, clone, project, dispose } = await setup();
+  const { home, key, clone, project, dispose } = await setup();
   const id = randomUUID();
   const records = `${JSON.stringify({ v: 1, seq: 1, record: { futureKind: "earlier" } })}\n`;
   writeFileSync(join(clone, "sessions", `${id}.json`), JSON.stringify({ schemaVersion: 7, kind: "captain-session", sessionId: id, cwd: project.path, createdAt: "2026-09-05T00:00:00.000Z", updatedAt: "2026-09-05T00:00:00.000Z", state: "history-only", reason: `large ${"x".repeat(9 * 1024 * 1024)}`, contextSeq: null, replay: { seq: 1, sha256: sha256(records), incomplete: false } }), { mode: 0o600 });
@@ -1082,7 +1082,7 @@ test("storage-12: an earlier-format root past the per-file bound is ignored as a
     const store = new Store({ machineIdentity, dir: home, env: gitEnv });
     try {
       await store.initializeSessions();
-      assert.ok(store.isEarlierSession(id), "Playbook's own refusal names its version");
+      assert.ok(store.isEarlierSession(key, id), "Playbook's own refusal names its version");
       assert.equal(store.sessionDiagnostics().some((entry) => entry.file.endsWith(`${id}.json`)), false);
     } finally { store.close(); }
   } finally { dispose(); }
@@ -1406,6 +1406,20 @@ test("storage-16: a segment added while a session's lease is awaited refuses rep
   });
 });
 
+test("storage-16: a record stream alone validates with nothing reported and is refused where a selected tree holds it", async () => {
+  const { clone, commit, dispose } = await setup();
+  const id = randomUUID();
+  const stream = join(clone, "sessions", `${id}.records.jsonl`);
+  writeFileSync(stream, `${JSON.stringify({ v: 1, seq: 1, record: { futureKind: "earlier" } })}\n`, { mode: 0o600 });
+  try {
+    const before = snapshot(clone);
+    assert.equal((await validateStorageTree(clone)).some((entry) => entry.file.includes(id)), false);
+    assert.deepEqual(snapshot(clone), before);
+    commit("an earlier release's stream");
+    await assert.rejects(() => validateStorageSnapshot(clone, git(clone, "write-tree")), new RegExp(`${id}\\.records\\.jsonl: unsupported session version cannot be selected`));
+  } finally { dispose(); }
+});
+
 test("storage-16: snapshot validation refuses an orphan replay or blob folder without changing live files or index", async (t) => {
   for (const orphan of ["replay", "blobs", "both"] as const) await t.test(orphan, async () => {
     const { clone, project, sessionId, commit, dispose } = await setup();
@@ -1417,7 +1431,7 @@ test("storage-16: snapshot validation refuses an orphan replay or blob folder wi
       if (orphan === "blobs") rmSync(join(sessionsDir, `${sessionId}.replay`), { recursive: true });
       commit(`orphan ${orphan}`);
       const tree = git(clone, "write-tree"); const before = snapshot(clone);
-      await assert.rejects(() => validateStorageSnapshot(clone, tree), /session bundle root is missing/);
+      await assert.rejects(() => validateStorageSnapshot(clone, tree), new RegExp(`sessions/${sessionId}\\.json: this file is missing`));
       assert.equal(git(clone, "write-tree"), tree);
       assert.deepEqual(snapshot(clone), before);
     } finally { dispose(); }

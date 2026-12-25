@@ -929,6 +929,20 @@ describe("RECORDS: syncing from the row (space-11, space-12, space-15, space-16)
     await waitFor(() => expect(calls("records.sync")).toEqual([{ repository: KEY }]));
   });
 
+  test("a stop at Save over a refused file keeps Retry on the row and on the card (space-15, space-120)", async () => {
+    const refused = {
+      phase: "stopped", op: "sync", step: "save", cause: "validation", retry: true,
+      message: "intents/x.json: malformed intent", guidance: "Nothing was saved. Fix or remove the file, then sync again.",
+    } as const;
+    await renderRecords(repoState({ sync: refused }));
+    expect(act1().textContent).toBe("Retry");
+    expect(act1().disabled).toBe(false);
+    fireEvent.click(act1());
+    await waitFor(() => expect(calls("records.sync")).toEqual([{ repository: KEY }]));
+    fireEvent.click(within(screen.getByTestId("records-stopped")).getByTestId("records-retry"));
+    await waitFor(() => expect(calls("records.sync")).toHaveLength(2));
+  });
+
   test("a stop a later sync may clear reads calmly with Retry on the row", async () => {
     const passing = { phase: "stopped", op: "sync", step: "check", cause: "unreachable", message: "Couldn't reach git.example", guidance: "Check the connection.", retry: true } as const;
     await renderRecords(repoState({ sync: passing }));

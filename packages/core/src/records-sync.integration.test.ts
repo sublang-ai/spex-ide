@@ -785,7 +785,7 @@ test("space-38: Save refuses an orphan replay or blob folder before committing o
     const result = await home.client.sync(key);
     assert.equal(result.sync.phase, "stopped", JSON.stringify(result.sync));
     assert.equal(result.sync.step, "save");
-    assert.match(result.sync.message ?? "", /root is missing/);
+    assert.match(result.sync.message ?? "", /^sessions\/[0-9a-f-]{36}\.json: this file is missing, while the session's other files are here/);
     assert.equal(git(clone, "rev-parse", "HEAD"), saved);
     assert.equal(git(remote, "rev-parse", projectBranch(key)), pushed);
     assert.ok(existsSync(folder), `${folder} is kept`);
@@ -828,6 +828,8 @@ test("space-38: Save takes a tracked earlier-format session out of Git and leave
   git(clone, "commit", "-qm", "An earlier release's session");
   syncedBefore(home.dataDir, key, remote);
   await home.service["syncForeignSessions"]();
+  const before = await home.client.repository(key);
+  assert.equal(before.local.some((entry) => entry.unit === `sessions/${id}`), false, "the files that stay here are no deletion to send");
   assert.equal((await home.client.expectOk("session.list", {})).some((session) => session.id === id), false, "the session is ignored as if absent");
   assert.equal((await home.client.expectOk("storage.diagnostics", {})).some((entry) => entry.file.includes(id)), false, "with no notice");
   const synced = await home.client.sync(key);
@@ -836,4 +838,71 @@ test("space-38: Save takes a tracked earlier-format session out of Git and leave
   assert.equal(git(remote, "ls-tree", "-r", "--name-only", projectBranch(key)).includes(id), false, "and the pushed tree");
   for (const [path, bytes] of files) assert.equal(readFileSync(join(clone, "sessions", path), "utf8"), bytes, `${path} stays where it is`);
   assert.equal((await home.client.sync(key)).sync.phase, "done", "a later sync has nothing of it to send");
+  const asked = await home.client.command("project.remove", { projectId: key });
+  assert.ok(!asked.ok && asked.error.code === "conflict", "removing the project first says its only copy is here (projects-9)");
+  assert.deepEqual((asked.error as { details?: unknown }).details, { units: 1 });
+});
+test("space-38: a record stream alone is an earlier-format session: the rest syncs, its files stay and Git holds none of them", async (t) => {
+  const stream = `${JSON.stringify({ v: 1, seq: 1, record: { type: "turn_started", turnId: 1, timestamp: 1000, turn: { id: 1, prompt: "Earlier" } } })}\n`;
+  for (const tracked of [false, true]) for (const sidecar of [false, true]) await t.test(`${tracked ? "tracked" : "untracked"}, ${sidecar ? "with" : "without"} a desktop sidecar`, async (t) => {
+    const remote = bareRepo();
+    const home = await startHome(`stream-alone-${tracked}-${sidecar}`); t.after(() => home.stop());
+    const { key, clone } = await addFolder(home, home.projectDir);
+    await connect(home, remote);
+    assert.equal((await firstSync(home, key)).sync.phase, "done");
+    const id = randomUUID();
+    const files = new Map([[`${id}.records.jsonl`, stream], ...(sidecar ? [[`${id}.spex.json`, `{"id":"${id}"}\n`] as const] : [])]);
+    mkdirSync(join(clone, "sessions"), { recursive: true, mode: 0o700 });
+    for (const [name, bytes] of files) writeFileSync(join(clone, "sessions", name), bytes, { mode: 0o600 });
+    if (tracked) {
+      // As an earlier release's Save staged it: its own rules kept the
+      // sidecar out.
+      git(clone, "add", "-f", "--", `sessions/${id}.records.jsonl`);
+      git(clone, "commit", "-qm", "An earlier release's stream");
+      syncedBefore(home.dataDir, key, remote);
+    }
+    const unlisted = async (): Promise<void> => {
+      const { local, ahead } = await home.client.repository(key);
+      assert.equal(local.some((entry) => entry.unit === `sessions/${id}`), false, `nothing of it is to be sent (${ahead} ahead)`);
+      const { entries } = await home.client.expectOk("records.tree", { repository: key, path: "sessions" });
+      assert.equal(entries.some((entry) => entry.name.includes(id)), false, "the explorer leaves it out");
+      assert.equal((await home.client.expectOk("storage.diagnostics", {})).some((entry) => entry.file.includes(id)), false, "with no notice");
+    };
+    await unlisted();
+    const other = await runTurn(home, key, "Beside an earlier stream");
+    const synced = await home.client.sync(key);
+    assert.equal(synced.sync.phase, "done", JSON.stringify(synced.sync));
+    const pushed = git(remote, "ls-tree", "-r", "--name-only", projectBranch(key));
+    assert.ok(pushed.includes(`sessions/${other}.json`), "the rest of the clone synced");
+    assert.equal(pushed.includes(id), false, "the pushed tree holds none of it");
+    assert.equal(git(clone, "ls-files", "--", "sessions").includes(id), false, "nor the clone's Git");
+    assert.equal(git(clone, "status", "--porcelain", "-uall").includes(id), false, "whose rules leave it out");
+    for (const [name, bytes] of files) assert.equal(readFileSync(join(clone, "sessions", name), "utf8"), bytes, `${name} stays as it was`);
+    await unlisted();
+    // Its only copy is here, so a removal of the project says so (projects-9).
+    const asked = await home.client.command("project.remove", { projectId: key });
+    assert.ok(!asked.ok && asked.error.code === "conflict", JSON.stringify(asked));
+    assert.deepEqual((asked.error as { details?: unknown }).details, { units: 1 });
+    assert.ok(existsSync(join(clone, "sessions", `${id}.records.jsonl`)), "and deletes nothing");
+  });
+});
+
+test("space-38: a sync stopped at Save over a refused file offers Retry, which completes once the file is repaired", async (t) => {
+  const remote = bareRepo();
+  const home = await startHome("save-stop-retry"); t.after(() => home.stop());
+  const { key, clone } = await addFolder(home, home.projectDir);
+  await connect(home, remote);
+  assert.equal((await firstSync(home, key)).sync.phase, "done");
+  const intent = await home.client.expectOk("intent.queue", { projectId: key, text: "Mend the header" });
+  const file = join(clone, "intents", `${intent.id}.json`);
+  const bytes = readFileSync(file, "utf8");
+  writeFileSync(file, "{ not json");
+  const stopped = (await home.client.sync(key)).sync;
+  assert.ok(stopped.phase === "stopped", JSON.stringify(stopped));
+  assert.deepEqual([stopped.step, stopped.cause, stopped.retry], ["save", "validation", true], JSON.stringify(stopped));
+  assert.match(stopped.message, new RegExp(`^intents/${intent.id}\\.json: `), "the reader's file is named, not the private copy's");
+  writeFileSync(file, bytes);
+  const again = await home.client.sync(key);
+  assert.equal(again.sync.phase, "done", JSON.stringify(again.sync));
+  assert.ok(git(remote, "ls-tree", "-r", "--name-only", projectBranch(key)).includes(`intents/${intent.id}.json`));
 });

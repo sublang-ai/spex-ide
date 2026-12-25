@@ -598,13 +598,9 @@ source; run source with `npm ci` and `npm start` (desktop) or
 - The shared launcher configuration now lives at
   `config/playbook.config.yaml` under your Spex home, the home's
   directory of hand-written configuration ([DR-080](specs/decisions/080-the-config-directory-is-named-config.md)).
-  A config still at the former `playbook/` location, or at the older
-  XDG path, moves there once when the core starts: the file keeps its
-  name, its permissions and the target of every relative locator
-  reaching outside its directory, and the emptied `playbook/` directory
-  inside the home goes with it. The Playbook CLI shares the same file
-  again from Playbook 15; an older CLI seeds a file of its own at the
-  former location.
+  A config at the former `playbook/` location, or at the older XDG path,
+  stays where it is and is not read: a home without a config starts on a
+  new one.
 - The app requires Node.js 22.19 or later, the floor of the catalog
   tooling ([DR-078](specs/decisions/078-the-interface-speaks-the-readers-language.md));
   CI drops Node 20, which reached end of life in April 2026.
@@ -808,6 +804,10 @@ source; run source with `npm ci` and `npm start` (desktop) or
 
 ### Fixed
 
+- A new home no longer takes over a Playbook config from a former location and then refuses it; it starts on a new config.
+- A leftover record file of a conversation saved by an earlier release no longer blocks syncing its records. It stays on this computer, unsynced, and removing its project first says so ([DR-254](specs/decisions/254-sessions-are-a-manifest-and-a-replay-log.md)).
+- A sync stopped while saving, over a file it refuses, offers **Retry** once you have fixed the file.
+- **To send** and the count of records to sync leave out conversations saved in an earlier format, which read as deleted while their files stay on this computer.
 - **Playbooks** no longer shows its packages without their playbooks when it is opened from a project while packages are installing or an unreachable registry is being tried again.
 - Sending a message, ending or retrying a run and adding a project wait for their answer instead of reporting a failure after 30 seconds while the work goes on, and a message that goes through clears an earlier failure notice.
 - Removing a package no longer marks its playbooks' settings **Invalid** in red. They read as standing aside, and **Remove** says that conversations started with those playbooks cannot continue without it.

@@ -11,7 +11,7 @@ import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { chmodSync, closeSync, constants as fsConstants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { parseDocument } from "yaml";
 import { resolveMachineIdentity } from "@sublang/playbook/machine-identity";
 import { parseIntentFile, parsePrefs, parseProjectFile, type IntentFile, type StorageDiagnostic } from "./app-storage.js";
@@ -364,8 +364,14 @@ export async function validateStorageTree(dir_: string, options: ValidateStorage
       return stat?.isDirectory() && readdirSync(join(sessionsDir, name)).some((child) => portable(`sessions/${name}/${child}`)) ? [match[1]] : [];
     });
     for (const id of new Set([...dependent, ...(options.selectedSessionIds ?? [])])) {
+      // A record stream alone is an earlier format's: a selection never
+      // brings it into Git (DR-254).
+      if (!dependent.includes(id) && !names.includes(`${id}.json`) && names.includes(`${id}.records.jsonl`)) {
+        throw new StorageFormatError(`sessions/${id}.records.jsonl`, "unsupported session version cannot be selected as portable data");
+      }
       if (!names.includes(`${id}.json`) && names.some((name) => storageUnitName(`sessions/${name}/`) === `sessions/${id}` || storageUnitName(`sessions/${name}`) === `sessions/${id}`)) {
-        throw new StorageFormatError(`sessions/${id}.json`, "selected session bundle root is missing");
+        throw new StorageFormatError(`sessions/${id}.json`, i18n._({ id: "this file is missing, while the session's other files are here; put it back or remove them",
+          comment: "Storage diagnostic, read after the file it names: a session's main file is gone and its other files remain" }));
       }
     }
     for (const file of names) {
@@ -658,7 +664,14 @@ async function storageSnapshot(dir: string, tree: string, stage: string, options
     }
   }
   const sessions = new Set([...entries.keys()].map((file) => storageUnitName(file)).filter((unit) => SESSION_UNIT.test(unit)).map((unit) => unit.slice(9)));
-  return validateStorageTree(target, { ...options, selectedSessionIds: sessions });
+  try { return await validateStorageTree(target, { ...options, selectedSessionIds: sessions }); }
+  catch (error) {
+    // A file is named by its path in the clone: the copy is gone by the
+    // time anyone reads the message.
+    const root = `${target}${sep}`;
+    if (error instanceof StorageFormatError && error.file.startsWith(root)) throw new StorageFormatError(error.file.slice(root.length).split(sep).join("/"), error.reason);
+    throw error;
+  }
 }
 
 /** Validate a tree of a clone as Git holds it, in a private copy: what is

@@ -83,6 +83,7 @@ test("space-38: a Settings conflict, validation at Apply, a unit changed before 
   assert.ok(refused.sync.phase === "stopped" && refused.sync.step === "apply" && refused.sync.cause === "validation", JSON.stringify(refused.sync));
   assert.ok(refused.sync.phase === "stopped" && /duplicate open source #7/.test(refused.sync.message) && refused.sync.retry, JSON.stringify(refused.sync));
   assert.ok(refused.sync.phase === "stopped" && (refused.sync.message.includes(`${first}.json`) || refused.sync.message.includes(`${second}.json`)), "the message names the file");
+  assert.ok(refused.sync.phase === "stopped" && !refused.sync.message.includes("spex-storage-"), "and not where its private copy stood");
   const after = snapshot(bClone);
   assert.deepEqual([...after.keys()].sort(), [...before.keys()].sort());
   for (const [file, bytes] of before) assert.deepEqual(after.get(file), bytes, `${file} changed`);
