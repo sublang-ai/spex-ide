@@ -21,6 +21,9 @@
 //   desktop    npm start in acceptance mode on scratch user data: the
 //              build, the Electron rebuild, the render with its clicks
 //              and screenshot, and the Node restore, all in the clone
+//   interrupt  npm start again on a fresh scratch home, interrupted as
+//              a terminal's Ctrl+C does it once the app's core is up:
+//              exit 130, the home released, the Node restore
 //   clean      the scratch directory removed
 //
 // HOME stays the machine's, so readiness reports this machine's
@@ -67,6 +70,8 @@ const SERVER_URL_BUDGET_MS = 6 * 60_000;
 const SERVER_STOP_BUDGET_MS = 30_000;
 const PLAYBOOKS_BUDGET_MS = 2 * 60_000;
 const DESKTOP_BUDGET_MS = 10 * 60_000;
+// The runner's 15 seconds for the app and the Node restore after it.
+const INTERRUPT_BUDGET_MS = 2 * 60_000;
 // Every default playbook, by command.
 const DEFAULT_COMMANDS = ["code", "review", "decide", "dev", "branch", "pr", "inspect"];
 // Rail entries the render activates by accessible name (NavRail's
@@ -365,6 +370,26 @@ function acceptanceReport(stdout) {
   } catch {
     return undefined;
   }
+}
+
+/** `npm start` ran its steps in order and left the clone's native
+ * module loading on Node. */
+function assertGuardedLaunch(stdout, clone) {
+  let after = 0;
+  for (const step of DESKTOP_STEPS) {
+    const at = stdout.indexOf(`=== desktop: ${step} ===`, after);
+    assert(at >= 0, `npm start did not run its ${step} step in order`);
+    after = at;
+  }
+  const restored = spawnSync(
+    "node",
+    ["-e", "new (require('better-sqlite3'))(':memory:').close()"],
+    { cwd: join(clone, "packages", "core"), encoding: "utf-8" },
+  );
+  assert(
+    restored.status === 0,
+    `better-sqlite3 does not load on Node after npm start:\n${restored.stderr}`,
+  );
 }
 
 async function fail(message, exitCode, { escalate = false } = {}) {
@@ -742,12 +767,7 @@ try {
     ? `; console errors: ${report.consoleErrors.join(" | ")}`
     : "";
   assert(returned.code === 0, `npm start ${describeExit(returned)}${errors}`);
-  let after = 0;
-  for (const step of DESKTOP_STEPS) {
-    const at = desktop.stdout.indexOf(`=== desktop: ${step} ===`, after);
-    assert(at >= 0, `npm start did not run its ${step} step in order`);
-    after = at;
-  }
+  assertGuardedLaunch(desktop.stdout, clone);
   assert(report, "npm start printed no acceptance report");
   assert(report.acceptance.rootChildren > 0, "the desktop rendered an empty root");
   assert(
@@ -776,16 +796,6 @@ try {
     !existsSync(envHome),
     `the app wrote to the environment's Spex home ${envHome}`,
   );
-  // Returned zero after the restore: the module loads on Node again.
-  const restored = spawnSync(
-    "node",
-    ["-e", "new (require('better-sqlite3'))(':memory:').close()"],
-    { cwd: join(clone, "packages", "core"), encoding: "utf-8" },
-  );
-  assert(
-    restored.status === 0,
-    `better-sqlite3 does not load on Node after npm start:\n${restored.stderr}`,
-  );
   const firstLine = (report.acceptance.bodyText ?? "")
     .split("\n")
     .find((line) => line.trim());
@@ -793,6 +803,56 @@ try {
   say(`render: first line "${(firstLine ?? "").trim()}"`);
   say(`screenshot: ${Math.round(png.length / 1024)} KB PNG${keep ? ` at ${shot}` : ""}`);
   say("native module: restored for Node");
+
+  begin("interrupt");
+  // A terminal's Ctrl+C is SIGINT to its foreground process group: npm
+  // and the runner, not the app, which has a group of its own
+  // (app-shell-48). The handshake says when the app's core is up.
+  const interruptedData = join(scratch, "userdata-interrupt");
+  const interruptedHome = join(interruptedData, "spex-home");
+  const handshake = join(scratch, "handshake.json");
+  const interrupted = launch("npm", ["start"], {
+    cwd: clone,
+    env: userEnv({
+      SPEX_SMOKE_HANDSHAKE: handshake,
+      SPEX_SMOKE_USERDATA: interruptedData,
+      SPEX_HOME: envHome,
+      ...xdg,
+      // As for the server: a Linux sh that is dash dies of the group's
+      // signal itself, hiding the runner's own exit code.
+      ...(process.platform === "linux" ? { npm_config_script_shell: "bash" } : {}),
+    }),
+  });
+  await waitFor(
+    () => {
+      if (interrupted.exit) {
+        throw new Error(
+          `npm start ${describeExit(interrupted.exit)} before the app's core was up`,
+        );
+      }
+      return existsSync(handshake);
+    },
+    DESKTOP_BUDGET_MS,
+    "the app's core",
+  );
+  const lease = join(interruptedHome, ".lease");
+  assert(existsSync(lease), `the running app holds no lease at ${lease}`);
+  signalGroup(interrupted, "SIGINT");
+  const ended = await within(interrupted.exited, INTERRUPT_BUDGET_MS);
+  assert(
+    ended,
+    `npm start did not return within ${elapsed(INTERRUPT_BUDGET_MS)} of the interrupt`,
+  );
+  await within(interrupted.closed, 10_000);
+  assert(ended.code === 130, `npm start ${describeExit(ended)} on the interrupt, not 130`);
+  assert(!existsSync(lease), "the interrupted app left the home's lease held");
+  const retired = join(interruptedHome, ".lease.retired");
+  assert(
+    existsSync(retired) && readdirSync(retired).length === 1,
+    "the interrupted app did not retire its lease",
+  );
+  assertGuardedLaunch(interrupted.stdout, clone);
+  say("interrupt: exit 130, the home released, native module restored for Node");
 
   begin("clean");
   if (handOff) {

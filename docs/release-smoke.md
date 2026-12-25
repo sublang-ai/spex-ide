@@ -63,6 +63,10 @@ the README on this machine:
   scratch home storing English as its language so the names hold on any
   system — writes a screenshot, and restores the module, all inside the
   clone: the developer tree's native module is never flipped.
+- A second `npm start`, on a scratch home of its own, gets `SIGINT` in
+  its process group once the app is up, as a terminal's `Ctrl+C`
+  delivers it: it returns 130 with the home's lease released and the
+  module restored. It adds under a minute.
 
 - `--from=<stage>` resumes at a stage only after every earlier stage has
   passed on the current inputs; record the earlier results with the
