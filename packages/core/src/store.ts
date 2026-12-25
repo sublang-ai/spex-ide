@@ -114,9 +114,6 @@ export interface StoreOptions {
   own?: string;
   /** The home's compiled-playbook library, for the migration's checks. */
   libraryDir?: string;
-  /** Publish a config a former location holds at the global config path before the starter is
-   * seeded there (core-service-66). */
-  relocateConfig?: (configPath: string) => void;
   /** Internal: Store.open runs the migration the constructor defers. */
   deferMigration?: boolean;
   /** Write the environment at `root` (environments-2, DR-165): `global`,
@@ -481,6 +478,17 @@ function sessionEntries(sessionsDir: string, id: string): string[] {
   catch { return []; }
 }
 
+/** Whether a session stands as its record stream alone, a file of an
+ * earlier storage format: neither its root nor anything of the present
+ * format's replay or blob folder is beside it (storage-12, DR-254). */
+function streamAlone(sessionsDir: string, id: string): boolean {
+  if (!existsSync(join(sessionsDir, `${id}.records.jsonl`)) || existsSync(join(sessionsDir, `${id}.json`))) return false;
+  return [`${id}.replay`, `${id}.blobs`].every((name) => {
+    try { return readdirSync(join(sessionsDir, name)).length === 0; }
+    catch (error) { return (error as NodeJS.ErrnoException).code === "ENOENT"; }
+  });
+}
+
 /** A clone's record, the files it holds named once (storage-1). */
 export function spexRepository(key: string, dir: string): SpexRepository {
   const sessionsDir = join(dir, "sessions");
@@ -695,9 +703,6 @@ export class Store {
     const empty = !existsSync(dir) || readdirSync(dir).length === 0;
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     const config = join(dir, "config", "playbook.config.yaml");
-    // A config at a former location moves in first, so the starter
-    // never shadows it (core-service-66).
-    this.options.relocateConfig?.(config);
     // The seed is the playbook CLI's own for these credentials
     // (core-service-3); where it cannot be read, the core reports the
     // missing config itself.
@@ -1319,9 +1324,12 @@ export class Store {
     return this.sessionPaths(key, this.earlierSessions);
   }
 
-  /** Whether a session's root is in an earlier storage format, ignored as
-   * if absent (DR-254). */
-  isEarlierSession(id: string): boolean { return this.earlierSessions.has(id); }
+  /** Whether a clone's session is in an earlier storage format, ignored
+   * as if absent (DR-254). */
+  isEarlierSession(key: string, id: string): boolean {
+    const repository = this.repository(key);
+    return this.earlierSessions.has(id) || (repository !== undefined && streamAlone(repository.sessionsDir, id));
+  }
 
   private sessionPaths(key: string, ids: ReadonlySet<string>): string[] {
     const repository = this.repository(key);
@@ -1329,8 +1337,12 @@ export class Store {
     const directory = relative(repository.dir, repository.sessionsDir);
     if (directory.startsWith("..") || isAbsolute(directory)) return [];
     const prefix = directory.split(sep).join("/");
-    return [...ids]
-      .filter((id) => this.sessionLocations.get(id) === key)
+    // A stream alone names no session to index: it is read from the
+    // folder at each asking, for an earlier format on either count.
+    const streams = (existsSync(repository.sessionsDir) ? readdirSync(repository.sessionsDir) : [])
+      .flatMap((name) => /^([0-9a-f-]{36})\.records\.jsonl$/.exec(name)?.[1] ?? [])
+      .filter((id) => streamAlone(repository.sessionsDir, id));
+    return [...new Set([...[...ids].filter((id) => this.sessionLocations.get(id) === key), ...streams])]
       .flatMap((id) => sessionEntries(repository.sessionsDir, id).map((name) => `${prefix}/${name}`));
   }
 

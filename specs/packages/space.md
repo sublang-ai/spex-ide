@@ -325,6 +325,7 @@ While a row's Sync tab is shown, it shall list the local units — those whose w
 | Sync rules | `.gitignore`, `.gitattributes` | "Sync rules updated" | a View diff control [[space-10](#space-10)] |
 | Other | a spec package's folder with every file under it [[storage-11](storage.md#storage-11)], or any other tracked path | the folder, ending `/`, or the path | new, updated or deleted |
 
+- a session in an earlier storage format whose files changed on this computer alone is no local unit: a Save takes it out of Git with its files kept here [[space-12](#space-12)] ([DR-254](../decisions/254-sessions-are-a-manifest-and-a-replay-log.md));
 - a session row to be sent carries Open session, which opens the session as a tab [[run-view-68](run-view.md#run-view-68)];
 - a side with nothing to list takes no room.
 
@@ -447,7 +448,7 @@ When a sync's or an opening's step fails, the core shall stop that operation alo
 
 | Step | Cause | State left | Message, then guidance |
 | --- | --- | --- | --- |
-| Save | `validation`: a staged path of an ignored family, or validation refusing a file | index reset, no commit, files untouched | the path or file and reason |
+| Save | `validation`: a staged path of an ignored family, or validation refusing a file | index reset, no commit, files untouched | the path or file and reason; fix or remove the file; Retry |
 | Save | `git`: `spex` moved while the Save validated — a commit from a terminal | no commit; that commit and every file stand | Git's summary |
 | Check, Push | `unreachable`: no connection, or the host answering 502–504 | commits stand | "Could not reach <host>"; check the network or the address |
 | Check, Push | `timeout`: no answer within the transport limit [[space-32](#space-32)] | commits stand | "No answer from <host>"; Git runs without prompts, so a helper that prompts fails instead of hanging |
@@ -470,7 +471,7 @@ When a sync's or an opening's step fails, the core shall stop that operation alo
 - a generic Git failure summary keeps at most three nonempty lines: the first line containing `fatal:` or `error:` (case-insensitive), else the first line, followed by the final two other distinct lines in their original order; wrapping an already summarized failure preserves that cause;
 - an explicit content-size rejection carries only the host, the size cause and a reported limit where readable ([DR-064](../decisions/064-honest-remote-failure.md));
 - a stopped sync's Retry sends the same request again, its branch, choices or combining among it;
-- the report stands until the next operation or a Refresh.
+- the report stands until the next operation.
 
 #### space-16
 
@@ -824,7 +825,8 @@ When an integration suite runs two real cores on two scratch homes sharing one b
 - a session another process holds through an Apply that writes only an incoming intent stops nothing; held while the Apply would write it, beside an incoming intent dispatched to that session's newer turn, it stops the sync naming it with no merge commit, the marker kept and the intent not yet written; still held across a restart, the startup repair stands as a blocking issue and a Retry stops naming the session with the marker kept, and after its release the next Retry finishes both units into the recorded merge, which the ledger then lists [[space-19](#space-19)] [[space-15](#space-15)] [[space-67](#space-67)] [[space-20](#space-20)];
 - a selection half applied — the repository's replay of a session both sides changed landed, its manifest not — whose startup repair a session lease held elsewhere refused, standing as a blocking diagnostic of that session's file, admits the Sync asked once the lease is released, which finishes the recorded merge with the repository's manifest and replay and leaves no issue [[space-11](#space-11)] [[space-67](#space-67)];
 - two Syncs sent together over a marker a released lease left are both accepted as one operation, with one merge of the recorded sides on the Save commit, the marker gone, and no state broadcast from the first send to that sync's end naming the marker as an issue [[space-67](#space-67)] [[space-21](#space-21)];
-- a session an earlier release saved and synced in schema 7, with its attachment, is neither listed nor reported, and the next sync's Save takes it out of Git and the pushed tree while every one of its files stays in place [[space-12](#space-12)];
+- a session an earlier release saved and synced in schema 7, with its attachment, is neither listed nor reported, and the next sync's Save takes it out of Git and the pushed tree while every one of its files stays in place [[space-12](#space-12)], the local list and the count to send leaving it out before that Save [[space-7](#space-7)] and the explorer's listing leaving it out [[space-35](#space-35)]; so is one standing as its record stream alone, with or without a desktop sidecar, tracked or not, while the clone's other records sync [[space-12](#space-12)] [[space-7](#space-7)];
+- a file of a clone that validation refuses stops the sync at Save with Retry, and once the file is repaired that Retry syncs [[space-15](#space-15)];
 - a missing repository, an unreachable host and a sleeping transport stop `gone`, `unreachable` and, within a test-shortened limit, `timeout`, each with its guidance [[space-15](#space-15)] [[space-50](#space-50)] [[space-32](#space-32)];
 - a transport that reports progress for longer than that limit is not ended by it, and its failure is told in Git's words without the progress [[space-15](#space-15)] [[space-32](#space-32)];
 - a refused sign-in and a repository not seen each stop with the guidance of the address's form — another host over HTTPS, GitHub over HTTPS and, for a refused key, SSH — and a push the repository's own rule refuses carries the repository's words and no access guidance [[space-15](#space-15)] [[space-50](#space-50)];
@@ -970,7 +972,7 @@ Where the Records surface renders over a controlled command connection, the inte
 - every state of a row reads its phrase with at most its one act, and none while nothing is connected [[space-120](#space-120)] [[space-1](#space-1)];
 - "Sync…" shows the branch to change, or the one already there chosen where it has the project's name, and a refusal keeps the name; the global records ask for none [[space-145](#space-145)];
 - Resolve opens the picker, whose choices wait for every row, survive a closed row and are sent once confirmed [[space-9](#space-9)] [[space-17](#space-17)] [[space-18](#space-18)]; separate histories, a removed branch and waiting deletions each offer their own way on [[space-13](#space-13)] [[space-148](#space-148)] [[space-150](#space-150)];
-- a stop shows its step, cause, guidance and command [[space-15](#space-15)], and a too-large unit its size [[space-151](#space-151)];
+- a stop shows its step, cause, guidance and command, one at Save over a refused file offering Retry on its row and its card [[space-15](#space-15)] [[space-120](#space-120)], and a too-large unit its size [[space-151](#space-151)];
 - a quiet sync marks its row and moves neither the live region, the focus nor the panel [[space-149](#space-149)];
 - a project elsewhere asks for its folder, the native picker where there is one, and one here without a folder offers "Choose folder…" [[space-111](#space-111)];
 - a project whose opening stopped because its records are here stands once, on its row, whose Details carries the way forward without Retry, its branch still offered to a first sync [[space-63](#space-63)] [[space-120](#space-120)];

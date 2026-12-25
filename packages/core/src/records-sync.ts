@@ -455,7 +455,7 @@ export class RepositorySync {
       quiet: () => this.quiet,
     });
     this.reader = new PlanReader(repository.dir, this.git);
-    this.explorer = new RecordsExplorer(repository.dir, this.git, host.store, async () => (await this.readRepository()).root);
+    this.explorer = new RecordsExplorer(repository.key, repository.dir, this.git, host.store, async () => (await this.readRepository()).root);
   }
 
   get key(): string { return this.repository.key; }
@@ -823,7 +823,8 @@ export class RepositorySync {
    * units of its working tree that the records repository does not hold
    * identically, as last fetched or pushed or at the last commit both
    * shared, so a unit unchanged here since then counts as held whatever a
-   * peer did to it there; every unit where the clone holds nothing of it.
+   * peer did to it there; every unit where the clone holds nothing of it,
+   * and every earlier-format session kept out of Git.
    * Counted without touching the clone's own lists. `stands` says whether
    * what the count read still stands as it was before (projects-10). */
   async pendingUnits(): Promise<{ units: number; stands: () => boolean }> {
@@ -843,7 +844,11 @@ export class RepositorySync {
       if (base.code === 0) held.push(readStorageTree(this.dir, base.stdout.toString("utf8").trim()));
     }
     const mine = await this.workingTree();
-    return new Set([...unitsHeldByNone([readStorageTree(this.dir, mine.tree)], held), ...mine.held.map(({ unit }) => unit)]).size;
+    const tree = readStorageTree(this.dir, mine.tree);
+    // A session in an earlier storage format that left Git has its only
+    // copy here (DR-254).
+    const earlier = this.host.store.earlierSessionPaths(this.key).filter((path) => !tree.has(path)).map((path) => storageUnitName(path));
+    return new Set([...unitsHeldByNone([tree], held), ...mine.held.map(({ unit }) => unit), ...earlier]).size;
   }
 
   // -- the plan (space-33) ---------------------------------------------------
@@ -914,6 +919,14 @@ export class RepositorySync {
     }
   }
 
+  /** The units whose changes are told: a session in an earlier storage
+   * format leaves Git with its files kept here, which is no change of the
+   * reader's (space-33, DR-254). */
+  private reported(units: StorageMergeUnit[]): StorageMergeUnit[] {
+    return units.filter(({ name, changed }) => changed.theirs || recordsUnitKind(name) !== "session"
+      || !this.host.store.isEarlierSession(this.key, name.slice("sessions/".length)));
+  }
+
   /** The plan of the working tree `mine` against the branch as last
    * fetched, `remote`; against nothing where the records repository was
    * last seen without it; against `HEAD` where nothing is known of it, or
@@ -929,7 +942,7 @@ export class RepositorySync {
     }
     const trees: StorageTrees = { ours: readStorageTree(this.dir, mine), theirs: readStorageTree(this.dir, theirs), base: readStorageTree(this.dir, base) };
     const units = planStorageUnits(trees);
-    const lists = await this.reader.describe(units, trees, { ours: null, theirs, base });
+    const lists = await this.reader.describe(this.reported(units), trees, { ours: null, theirs, base });
     return { plan: { ours: null, oursTree: mine, theirs, base, units }, lists };
   }
 
@@ -1250,7 +1263,7 @@ export class RepositorySync {
           id: "Nothing was saved. Fix or remove the file, then sync again.",
           comment: "Guidance where a file under the home failed validation before the save",
         }),
-        retry: false,
+        retry: true,
       });
     }
     let next: "save" | "check" | "compare" | "apply" | "push" = "save";
@@ -1345,7 +1358,7 @@ export class RepositorySync {
       ? await git.ok(["remote", "get-url", "origin"]) : null;
     if (origin !== null) {
       const checked = validateRemoteUrl(origin);
-      if (!checked.ok) throw new RecordsStopped("save", { cause: "validation", message: checked.reason, guidance: retryGuidance(), retry: false });
+      if (!checked.ok) throw new RecordsStopped("save", { cause: "validation", message: checked.reason, guidance: retryGuidance(), retry: true });
     }
     const remote = origin === null ? null : canonicalCodeRemote(origin);
     // A pair or clone may move while Git runs. Never write an old pair,
@@ -1361,7 +1374,7 @@ export class RepositorySync {
   }
 
   private async save(): Promise<void> {
-    const stop = (message: string, guidance: string): RecordsStopped => new RecordsStopped("save", { cause: "validation", message, guidance, retry: false });
+    const stop = (message: string, guidance: string, retry = true): RecordsStopped => new RecordsStopped("save", { cause: "validation", message, guidance, retry });
     // The HEAD this Save stages against, read before anything is staged:
     // the commit's parent and the version its ref update names.
     const head = await this.git.ok(["rev-parse", "HEAD"]);
@@ -1377,7 +1390,7 @@ export class RepositorySync {
       throw stop(codeInRecords(projectNameOf(this.key)), i18n._({
         id: "Nothing was sent. Choose Change… and name another repository, then Sync",
         comment: "Guidance where a project's code turned out to be in the records repository; Change… and Sync are controls of the Records surface",
-      }));
+      }), false);
     }
     this.tooLarge = await this.stage();
     // A session in an earlier storage format leaves Git, its files where
@@ -1554,10 +1567,11 @@ export class RepositorySync {
     const base = unrelated ? EMPTY_TREE : merged.stdout.toString("utf8").trim();
     const trees: StorageTrees = { ours: readStorageTree(this.dir, head), theirs: readStorageTree(this.dir, remote), base: readStorageTree(this.dir, base) };
     const units = planStorageUnits(trees);
-    this.lists = await this.reader.describe(units, trees, { ours: head, theirs: remote, base });
+    const reported = this.reported(units);
+    this.lists = await this.reader.describe(reported, trees, { ours: head, theirs: remote, base });
     this.plan = { ours: head, oursTree: head, theirs: remote, base, units };
     this.listsRevision += 1;
-    const local = units.filter((u) => u.choice === "ours" && u.changed.ours && !u.changed.theirs);
+    const local = reported.filter((u) => u.choice === "ours" && u.changed.ours && !u.changed.theirs);
     const incoming = units.filter((u) => u.choice === "theirs");
     const conflicts = units.filter((u) => u.choice === "conflict");
     if (await this.git.succeeds(["merge-base", "--is-ancestor", remote, head])) {

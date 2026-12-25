@@ -5476,121 +5476,6 @@ test("core-service-77: the real shell continues from its token-free snapshot, le
   client.close();
 });
 
-// ---------------------------------------------------------------------------
-// CORE-66: the shared config relocates once from a former location
-// ---------------------------------------------------------------------------
-
-test("core-service-66: a config at the XDG location relocates once, bytes and mode kept, seeding nothing over it", async () => {
-  const dir = scratchDir("spex-relocate-");
-  const home = join(dir, "home");
-  const xdg = join(dir, "xdg");
-  const legacy = join(xdg, "playbook", "playbook.config.yaml");
-  mkdirSync(dirname(legacy), { recursive: true });
-  const text = `# the user's own comment\n${VALID_CONFIG}`;
-  writeFileSync(legacy, text, { mode: 0o640 });
-  const env = { HOME: home, XDG_CONFIG_HOME: xdg };
-  const canonical = ownConfig(join(dir, "state"));
-
-  const first = await CoreService.start({
-    token: "test",
-    dataDir: join(dir, "state"),
-    env,
-    home,
-    own: OWN,
-    watchConfig: false,
-  });
-  assert.equal(readFileSync(canonical, "utf8"), text, "bytes preserved");
-  // Permission bits are POSIX; Windows reports its own fixed mode.
-  if (process.platform !== "win32") {
-    assert.equal(statSync(canonical).mode & 0o777, 0o640, "mode preserved");
-  }
-  assert.equal(readFileSync(legacy, "utf8"), text, "the legacy file stays in place");
-  const client = new Client(first.port());
-  await client.open();
-  const state = await client.expectOk("config.get", {});
-  assert.equal(state.status, "valid");
-  assert.equal(
-    state.status === "valid" ? state.seeded : true,
-    false,
-    "the relocated config is the user's, not a seed",
-  );
-  client.close();
-  await first.stop();
-
-  // Editing the canonical copy afterwards never pulls the legacy one back.
-  writeFileSync(canonical, `${text}# edited after relocation\n`);
-  const second = await CoreService.start({
-    token: "test",
-    dataDir: join(dir, "state"),
-    env,
-    home,
-    own: OWN,
-    watchConfig: false,
-  });
-  assert.ok(readFileSync(canonical, "utf8").endsWith("# edited after relocation\n"));
-  await second.stop();
-});
-
-test("core-service-66: the home's own former config moves ahead of the XDG one, its emptied directory going with it", async () => {
-  const dir = scratchDir("spex-relocate-home-");
-  const home = join(dir, "home");
-  const xdg = join(dir, "xdg");
-  // The shell passes its own data directory, so the home the former
-  // location sits in is that one, not the process environment's.
-  const dataDir = join(dir, "state");
-  const former = join(dataDir, "playbook", "playbook.config.yaml");
-  const canonical = ownConfig(dataDir);
-  const legacy = join(xdg, "playbook", "playbook.config.yaml");
-  mkdirSync(dirname(former), { recursive: true });
-  mkdirSync(dirname(legacy), { recursive: true });
-  const text = `# the user's own comment\n${VALID_CONFIG}`;
-  writeFileSync(former, text, { mode: 0o640 });
-  const legacyText = `# another machine's older config\n${VALID_CONFIG}`;
-  writeFileSync(legacy, legacyText, { mode: 0o600 });
-  const env = { HOME: home, XDG_CONFIG_HOME: xdg };
-
-  const first = await CoreService.start({
-    token: "test",
-    dataDir,
-    env,
-    home,
-    own: OWN,
-    watchConfig: false,
-  });
-  assert.equal(readFileSync(canonical, "utf8"), text, "the nearer config moved, not the XDG one");
-  if (process.platform !== "win32") {
-    assert.equal(statSync(canonical).mode & 0o777, 0o640, "mode preserved");
-  }
-  assert.ok(!existsSync(former), "the former file is gone");
-  assert.ok(!existsSync(dirname(former)), "and its emptied directory with it");
-  assert.equal(readFileSync(legacy, "utf8"), legacyText, "the XDG file stays in place");
-  const client = new Client(first.port());
-  await client.open();
-  const state = await client.expectOk("config.get", {});
-  assert.equal(state.status, "valid");
-  assert.equal(
-    state.status === "valid" ? state.seeded : true,
-    false,
-    "the relocated config is the user's, not a seed",
-  );
-  client.close();
-  await first.stop();
-
-  // Editing the canonical copy afterwards never pulls a former one back.
-  writeFileSync(canonical, `${text}# edited after relocation\n`);
-  const second = await CoreService.start({
-    token: "test",
-    dataDir,
-    env,
-    home,
-    own: OWN,
-    watchConfig: false,
-  });
-  assert.ok(readFileSync(canonical, "utf8").endsWith("# edited after relocation\n"));
-  assert.ok(!existsSync(dirname(former)), "nothing returns to the former directory");
-  await second.stop();
-});
-
 test("core-service-136: the first-run config takes the agents Playbook seeds for these credentials", async () => {
   const { seedConfigText } = await import("@sublang/playbook/seed-config");
   const agents = (text: string) => {
@@ -5654,6 +5539,21 @@ test("core-service-136: the first-run config takes the agents Playbook seeds for
     await again.stop();
     assert.equal(readFileSync(ownConfig(dataDir), "utf8"), seeded, `${row}: unchanged`);
   }
+});
+
+test("core-service-136: a config at a former location is neither read nor moved by the seeding", async () => {
+  const dir = scratchDir("spex-seed-former-");
+  const home = join(dir, "home");
+  const dataDir = join(dir, "state");
+  const former = "# mine\ncaptain:\n  adapter: claude\nplaybooks:\n  code:\n    from: \"@sublang/playbook/code\"\n";
+  const files = [join(dataDir, "playbook", "playbook.config.yaml"), join(home, ".config", "playbook", "playbook.config.yaml")];
+  for (const file of files) { mkdirSync(join(file, ".."), { recursive: true }); writeFileSync(file, former, { mode: 0o600 }); }
+  const agentSignIn = async () => ({ state: "signed-out" as const });
+  const service = await CoreService.start({ token: "test", dataDir, env: { HOME: home, ANTHROPIC_API_KEY: "a" }, home, own: OWN, watchConfig: false, agentSignIn });
+  await service.stop();
+  const seeded = readFileSync(ownConfig(dataDir), "utf8");
+  assert.ok(!seeded.includes("# mine") && !/^\s+from:/m.test(seeded), "the home starts on the seed");
+  for (const file of files) assert.equal(readFileSync(file, "utf8"), former, `${file} stays as it was`);
 });
 
 test("core-service-136, core-service-138: behind a third-party service the seed's Claude agents take the provider default", async () => {
@@ -5818,95 +5718,6 @@ test("core-service-138: a re-check reseeds an untouched seed as a start would", 
     client.close();
     await service.stop();
   }
-});
-
-test("core-service-66: a former config whose locator points into its own directory stays, reported, and no older one is published past it", async () => {
-  const dir = scratchDir("spex-relocate-refused-");
-  const home = join(dir, "home");
-  const xdg = join(dir, "xdg");
-  const dataDir = join(dir, "state");
-  const former = join(dataDir, "playbook", "playbook.config.yaml");
-  const canonical = ownConfig(dataDir);
-  const legacy = join(xdg, "playbook", "playbook.config.yaml");
-  mkdirSync(dirname(former), { recursive: true });
-  mkdirSync(dirname(legacy), { recursive: true });
-  // `./records` names a directory inside the former one, which the move
-  // would leave behind: the file stays, and the reader hears why.
-  const text = `# the user's own comment\nsessions: ./records\n${VALID_CONFIG}`;
-  writeFileSync(former, text, { mode: 0o600 });
-  const legacyText = `# another machine's older config\n${VALID_CONFIG}`;
-  writeFileSync(legacy, legacyText, { mode: 0o600 });
-
-  const reported: string[] = [];
-  const wasReporting = console.error;
-  console.error = (...args: unknown[]) => { reported.push(args.map(String).join(" ")); };
-  let started: CoreService | undefined;
-  try {
-    started = await CoreService.start({
-      token: "test",
-      dataDir,
-      env: { HOME: home, XDG_CONFIG_HOME: xdg },
-      home,
-      own: OWN,
-      watchConfig: false,
-    });
-  } finally {
-    console.error = wasReporting;
-  }
-  const service = started;
-  assert.ok(service);
-  assert.equal(readFileSync(former, "utf8"), text, "the former file stays where it is");
-  assert.equal(readFileSync(legacy, "utf8"), legacyText, "the XDG file stays too");
-  const published = readFileSync(canonical, "utf8");
-  assert.notEqual(published, legacyText, "no older file is published past the nearer one");
-  const { seedConfigText } = await import("@sublang/playbook/seed-config");
-  assert.equal(published, starterText(seedConfigText({ env: {}, homeDir: home }).text), "the credential-free starter is seeded instead");
-  assert.ok(
-    reported.some((line) => line.includes(former) && line.includes("sessions")),
-    `the refusal names the file and its locator: ${reported.join(" | ")}`,
-  );
-  const client = new Client(service.port());
-  await client.open();
-  const state = await client.expectOk("config.get", {});
-  assert.equal(state.status, "valid");
-  assert.equal(
-    state.status === "valid" ? state.seeded : false,
-    true,
-    "the core reports the starter it seeded",
-  );
-  client.close();
-  await service.stop();
-});
-
-test("core-service-66: the former directory stays when another file of the reader's sits beside the config", async () => {
-  const dir = scratchDir("spex-relocate-kept-");
-  const home = join(dir, "home");
-  const dataDir = join(dir, "state");
-  const former = join(dataDir, "playbook", "playbook.config.yaml");
-  const canonical = ownConfig(dataDir);
-  const beside = `${former}.bak`;
-  mkdirSync(dirname(former), { recursive: true });
-  const text = `# the user's own comment\n${VALID_CONFIG}`;
-  writeFileSync(former, text, { mode: 0o600 });
-  writeFileSync(beside, "# a backup the reader kept\n", { mode: 0o600 });
-
-  const service = await CoreService.start({
-    token: "test",
-    dataDir,
-    env: { HOME: home },
-    home,
-    own: OWN,
-    watchConfig: false,
-  });
-  assert.equal(readFileSync(canonical, "utf8"), text, "bytes preserved");
-  assert.ok(!existsSync(former), "the former file is gone");
-  assert.ok(existsSync(dirname(former)), "its directory stays");
-  assert.equal(
-    readFileSync(beside, "utf8"),
-    "# a backup the reader kept\n",
-    "the file beside it is untouched",
-  );
-  await service.stop();
 });
 
 // ---------------------------------------------------------------------------

@@ -54,6 +54,7 @@ const noFolderAt = (path: string): string => i18n._({
 
 export class RecordsExplorer {
   constructor(
+    private readonly key: string,
     private readonly dir: string,
     private readonly git: RecordsGit,
     private readonly store: Store,
@@ -153,7 +154,7 @@ export class RecordsExplorer {
   private hidden(rel: string): boolean {
     if (rel === ".legacy-sessions" || rel.startsWith(".legacy-sessions/")) return true;
     const id = /^sessions\/([0-9a-f-]{36})\./.exec(rel)?.[1];
-    return id !== undefined && this.store.isEarlierSession(id);
+    return id !== undefined && this.store.isEarlierSession(this.key, id);
   }
 
   private entry(parent: string, dirent: Dirent, marks: Awaited<ReturnType<RecordsExplorer["sharingMarks"]>>): RecordsEntry {

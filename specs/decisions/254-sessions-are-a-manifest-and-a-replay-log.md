@@ -5,8 +5,8 @@
 
 ## Status
 
-Accepted (2026-11-30), revised (2026-12-13).
-Amends [DR-037](037-playbook-12-adoption.md), [DR-045](045-unified-session-storage.md), [DR-144](144-bounded-session-storage.md), [DR-189](189-repairs-explain-the-next-step.md), [DR-194](194-saved-work-is-a-choice-not-setup-debt.md), [DR-197](197-dismiss-reminders-without-losing-history.md).
+Accepted (2026-11-30), revised (2026-12-25).
+Amends [DR-045](045-unified-session-storage.md), [DR-144](144-bounded-session-storage.md), [DR-189](189-repairs-explain-the-next-step.md), [DR-194](194-saved-work-is-a-choice-not-setup-debt.md), [DR-197](197-dismiss-reminders-without-losing-history.md).
 Amended by [DR-271](271-playbooks-come-from-the-registry.md).
 
 ## Context
@@ -47,9 +47,12 @@ Amended by [DR-271](271-playbooks-come-from-the-registry.md).
 
 - Spex reads what its Playbook reads.
 - A session whose root Playbook refuses in an earlier format — schema 7 or 8, or a schema 2–6 record — is ignored as if absent: not listed, read, reported or shown in the explorer, its files unchanged.
-  Spex does not open, continue, delete or convert it, so a record beside no replay stream no longer lists from its Boss journal ([DR-037](037-playbook-12-adoption.md)); one listed before leaves the listing.
+  Spex does not open, continue, delete or convert it, so a record beside no replay stream no longer lists from its Boss journal; one listed before leaves the listing.
+- So is a session standing as its record stream alone, `<id>.records.jsonl` with no root, replay part or blob part beside it: the present format has no such file.
+  A replay or blob part without its root may be damage to a present session, so a Save refuses it.
 - A Save takes every file of such a session out of Git, so the session leaves the repository while its files stay on every device syncing through Spex; an untracked one stays out of Git.
   A clone merged by hand with Git loses them at that merge, as Git deletes what the other side removed, so the storage Git guide tells its reader to copy or convert them first.
+- Removing a project deletes its clone and such a session with it, so the removal counts it among the records only on this computer.
 - A desktop sidecar is no longer read; its files stay unchanged.
 - A root naming a later Playbook's storage version is unsupported, never damage: a tracked one refuses the candidate, naming it, and an untracked one stays local.
 - `.legacy-sessions/` is ignored in every clone, an ignored family of the catalog left out of the explorer.
