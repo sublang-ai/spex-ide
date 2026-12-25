@@ -96,6 +96,15 @@ While an environment's current requests include a direct path source and the env
 - changing the repository, path or target discards an open preview before another confirmation is possible;
 - a local-namespace package (`local/<id>`) opens the same deferred publishing setup as an authored playbook [[playbook-library-121](#playbook-library-121)], even after its authoring session is deleted, preserving its request and source files.
 
+#### playbook-library-135
+
+A project's Packages tab shall show, beneath the package rows and visibly apart from them, one disclosure "Skill folders", closed until opened, over the skill folders of the project's working folder as the core reads them [[core-service-174](core-service.md#core-service-174)] [[core-service-176](core-service.md#core-service-176)] ([DR-274](../decisions/274-the-skills-in-agents-folders-are-shown.md)):
+
+- it presents and refreshes the folders as the user's are in Settings [[settings-76](settings.md#settings-76)], without the line that points to this tab;
+- another project, or the project paired with another folder, closes it and drops what was read and any reply still to come;
+- a reply that states another working folder than the one the tab lists the project at is dropped with what was read before, and no folder shows;
+- no act on a package and no change of the environment reads the folders.
+
 ### Writing Entries
 
 #### playbook-library-3
@@ -817,6 +826,10 @@ When the integration suite exercises refused environments and the global reset, 
 - The action disappears [[playbook-library-122](#playbook-library-122)] and repeating the command against the current home is refused without writing [[playbook-library-129](#playbook-library-129)].
 - A project reset is refused with both inputs unchanged, and with the registry unreachable the global reset is refused with the cause and replaces neither input [[playbook-library-129](#playbook-library-129)].
 
+#### playbook-library-136
+
+When the UI suite works a project's skill folders on its Packages tab over a client whose replies it holds, the test suite shall assert that the disclosure stands outside the packages and beneath them, that showing the tab and a change of the environment read nothing and opening it reads the project's folders once, that an entry leading out of the project's folder shows as not read, that a late reply fills neither another project nor the project paired with another folder, that a reply read under another folder than the listed one shows nothing and leaves nothing of an earlier one, and that a records state pairing a listed project with another folder makes the interface list the project there [[playbook-library-135](#playbook-library-135)].
+
 ### Binding Coverage
 
 #### playbook-library-39
@@ -1033,6 +1046,7 @@ Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-
 
 - every playbook that runs lists once on the project's Playbooks tab, under the project's name or "Global", the default playbooks once under Global, `code` too though both environments place it, each with its command, intent, `from ⟨org/pkg⟩ ⟨version⟩` and role bindings, with no switch, no Enable or Disable, and none of "Personal", "in ⟨project⟩" or "built in" [[playbook-library-1](#playbook-library-1)] [[playbook-library-29](#playbook-library-29)];
 - the Playbooks tab shows no spec package list, add control or registry account, and its "Manage packages" opens the Packages tab, whose one heading, "Packages", carries one "Add…" [[playbook-library-1](#playbook-library-1)] [[playbook-library-92](#playbook-library-92)];
+- "Skill folders" on the Packages tab, opened, lists a skill put in the project's `.claude/skills` by hand [[playbook-library-135](#playbook-library-135)];
 - a default playbook's role overridden for the project through ✎ under Global carries a dot and writes the project's config, and set back to "Same as global" loses the dot and leaves the project's config without that entry, neither write asking for a confirm [[playbook-library-1](#playbook-library-1)] [[playbook-library-4](#playbook-library-4)] [[playbook-library-3](#playbook-library-3)];
 - a playbook's stage row opens the stage pressed, swaps to another pressed beside it, and closes on a second press of the open one [[playbook-library-22](#playbook-library-22)];
 - the Gears stage stands as item rows carrying the artifact's own IDs, one of which expands to its body [[playbook-library-22](#playbook-library-22)];

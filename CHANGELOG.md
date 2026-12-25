@@ -17,6 +17,8 @@ source; run source with `npm ci` and `npm start` (desktop) or
 
 ### Added
 
+- **Skill folders**, in **Settings** and on a project's **Packages** tab, lists the skills stored in your agents' skill folders, whoever put them there ([DR-274](specs/decisions/274-the-skills-in-agents-folders-are-shown.md)).
+
 - **Update**, beside **Add…** on **Playbooks** and on a project's **Packages** tab, installs the newest release of every package that `spex.yaml` allows and says what changed. New sessions and existing conversations run the updated playbooks without a restart; a conversation whose playbook changed its definition needs a new session. An app upgrade no longer brings newer default playbooks, so choose **Update** for those ([DR-271](specs/decisions/271-playbooks-come-from-the-registry.md)).
 
 - The spec view shows which rules are guarded: a shield chip on a guarded rule and its guard item, each guard's approval and last check, its cases with their steps, and its model, proofs, binding and kept faults, which open in a read-only reader. A `Guarded only` lens narrows the outline to them. The check status shows when kept faults have changed or were never checked.

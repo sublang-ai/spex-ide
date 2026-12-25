@@ -115,6 +115,15 @@ and version; once you edit it, it is yours: Spex leaves it, and a newer
 version waits. The spec's line in the package row says where it stands.
 A global package's spec reaches your agents as a skill instead.
 
+To see which skills your agents' folders hold, whoever put them there,
+open **Skill folders** at the end of **Settings → Agents** for your own
+folders, or on a project's **Packages** tab for the project's. The list
+covers the folders above and changes nothing. Spex looks only at the
+folders shown and only at what stands directly inside them, so a skill
+stored elsewhere, such as in Codex's own folder under its home, is not
+listed. A run may load more or fewer skills, or a different copy with the
+same name.
+
 Private packages never appear in search. Choose **Sign in** beside the
 registry and approve in your browser, or run `spex login`, which signs
 you in with a code in your browser. Then type the package's `org/name`

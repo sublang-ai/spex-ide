@@ -143,6 +143,7 @@ import {
   writeSpecFile,
 } from "./specs.js";
 import { readGuardFile, readProjectGuards } from "./guards.js";
+import { readSkillFolders } from "./skills.js";
 import { ArtifactFolderBusy, canonicalFolder, checkToolchain, compilePlaybook, compilerAgentOf, ENGINE_LINKS_EXCLUDE, type CompileResult, type LineSpawner, type ToolchainRuntime } from "./compile.js";
 import { browserAgent } from "./browser.js";
 import { ApplicationMedia } from "./media.js";
@@ -3089,6 +3090,14 @@ export class CoreService {
         const read = readGuardFile(project.path, command.path);
         if (!read.ok) throw new CoreError(read.code, read.message);
         return { path: read.path, text: read.text };
+      }
+      case "skills.get": {
+        if (command.projectId === undefined) return { folders: await readSkillFolders("user", this.home) };
+        const project = this.store.getProject(command.projectId);
+        if (!project) {
+          throw noProject(command.projectId);
+        }
+        return { folders: await readSkillFolders("project", project.path), projectPath: project.path };
       }
       case "specs.read": {
         const project = this.store.getProject(command.projectId);

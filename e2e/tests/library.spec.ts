@@ -17,6 +17,7 @@
 // (playbook-library-39); and a project's playbook taking /inspect, the
 // global one standing aside until its package goes (playbook-library-94).
 
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { AUTHORING_SOURCE, makeRelease } from "@sublang/spex-core/testing";
@@ -198,6 +199,10 @@ test("playbook-library-41: the tabs' and the surface's words, an override under 
     main: ["skills/notes-reader"],
   }, { "skills/notes-reader/SKILL.md": "---\nname: notes-reader\ndescription: Read a note\n---\nRead the note without changes.\n" });
   await app.core.command("environment.request", { repository: app.projectId!, name: NOTES, request: { kind: "path", path: NOTES_PATH } });
+  // A skill put in the project's agent folder by hand.
+  const handmade = join(app.projectDir, ".claude", "skills", "house-style");
+  mkdirSync(handmade, { recursive: true });
+  writeFileSync(join(handmade, "SKILL.md"), "Write plainly.\n");
   // The project's config holds a comment and an entry of its own.
   app.writeProjectConfig(PROJECT_CONFIG);
   await open(page, app);
@@ -227,6 +232,14 @@ test("playbook-library-41: the tabs' and the surface's words, an override under 
   await expect(packages).not.toContainText(app.projectId!);
   await expect(packageRow(packages, NOTES)).toBeVisible();
   await expect(packageRow(packages, CODE)).toBeVisible();
+
+  // Apart from the packages, the skills in the project's agent folders,
+  // read once opened (playbook-library-135).
+  const skills = page.getByTestId("skill-folders");
+  await expect(packages).not.toContainText("Skill folders");
+  await skills.getByRole("button", { name: "Skill folders" }).click();
+  await expect(skills.getByTestId("skill-folder-.claude/skills")).toContainText("house-style");
+  await expect(skills.getByTestId("skill-folder-.agents/skills")).toContainText("Codex and opencode");
 
   // Every playbook that runs, once: the default ones under Global, /code
   // too though both environments place it, each with its command, intent,

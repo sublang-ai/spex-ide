@@ -299,6 +299,18 @@ Where the Workshop switch is on [[settings-58](#settings-58)], while an agent ca
 - the route reads, on the `claude` card, "Connect Claude with a Claude subscription, or an Anthropic-compatible API key such as DeepSeek's: the setup guide walks you through it.", and on the `codex` card "Connect Codex with a ChatGPT subscription or an official OpenAI API key: the setup guide walks you through it.", over the primary action "Open the setup guide", sized as the card's other controls, which opens the Workshop's configuration document in the browser at its section for the core's platform — Windows or macOS — on the `codex` card at that platform's Codex section, and at its top on any other platform;
 - the closing line reads "Once connected, press Re-check; if nothing changes, quit Spex completely and open it again."
 
+#### settings-76
+
+The Settings surface shall end its Agents section [[settings-5](#settings-5)], in the full and the broken-config form alike, with one disclosure "Skill folders", closed until opened, over the user's skill folders as the core reads them [[core-service-174](core-service.md#core-service-174)] ([DR-274](../decisions/274-the-skills-in-agents-folders-are-shown.md)):
+
+- opening it reads the folders once, "Refresh" reads them again and is disabled while a read is pending, and nothing else reads them;
+- each folder shows by its label, its absolute path as the tooltip, with the names of the agents it serves and its skills by name, "No skills" where every entry was looked at and none is one, "No such folder" or why it was not read [[core-service-175](core-service.md#core-service-175)];
+- entries that were not read stand apart under "Not read:", each with its cause, and a bound that was reached is stated;
+- it shows no count, and closes with "A project's skill folders are on its Packages tab." and "A run may load more or fewer skills, or a different copy with the same name.";
+- a read that fails shows its cause in place of the folders;
+- closing it, or a change of the connection, which closes it, drops what was read and any reply still to come;
+- it changes no skill, and no control or run depends on it.
+
 ### Preferences
 
 #### settings-6
@@ -612,6 +624,10 @@ Where the Settings surface renders a `third-party` base URL over a config whose 
 - two readings again answered in reverse order leave the later's states shown, and a config state broadcast during one is kept over its answers [[settings-62](#settings-62)];
 - with no `defaultModel`, primary and mixed repairs are disabled with their line and a Retry, including an already-open confirmation whose primary target becomes unresolved; child-only repairs with a named custom primary still confirm Same as agent and apply, with a truthful pin-clearing control and completion notice [[settings-61](#settings-61)] [[settings-62](#settings-62)].
 
+#### settings-77
+
+When the UI suite works the Settings surface's skill folders over a client whose replies it holds, the test suite shall assert that showing the section and Re-check read nothing, that opening and Refresh each read once with Refresh disabled meanwhile, that an empty folder shows with its agents while one with an unread entry is not called empty, that an absent folder, an unread folder, an unread entry, a reached bound and a failed read each show as such, that closing drops what was read, and that a reply to a disclosure closed since, reopened or over an earlier connection fills nothing [[settings-76](#settings-76)].
+
 ### Browser Journeys
 
 #### settings-47
@@ -623,6 +639,7 @@ Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-
 Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-journeys.md)) boots the served shell on a demo config carrying a comment, when the journey edits Settings and opens an agent editor through the page, the test suite shall assert:
 
 - the Captain's row shows the config's captain block, its edit control opens the editor seeded from it, and saving a changed model writes the file with the comment and key order kept, the editor closed, the row showing the new value and the Saved status [[settings-1](#settings-1)] [[settings-4](#settings-4)] [[settings-7](#settings-7)] [[settings-6](#settings-6)];
+- "Skill folders", opened, lists a skill put in the user's `~/.claude/skills` by hand [[settings-76](#settings-76)];
 - the shortcut sheet lists the palette binding with the platform's modifier [[settings-10](#settings-10)];
 - the surface prints the served shell's version, never "dev" [[settings-31](#settings-31)];
 - an edit the fail-closed rules reject is refused with its message shown and the file left unchanged [[settings-2](#settings-2)];

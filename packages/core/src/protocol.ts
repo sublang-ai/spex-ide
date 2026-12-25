@@ -1414,6 +1414,9 @@ export const commandSchema = z.discriminatedUnion("type", [
      * directory, as a guard's entry names it (spec-view-75). */
     path: z.string().min(1),
   }),
+  /** Without a project, the user's skill folders; with one, those of its
+   * working folder. The core chooses the paths (core-service-174). */
+  z.object({ type: z.literal("skills.get"), id, projectId: z.string().min(1).optional() }).strict(),
   z.object({
     type: z.literal("intent.queue"),
     id,
@@ -1702,6 +1705,10 @@ export interface CommandResults {
   /** A guard's file, read-only, as written, with its path from the
    * project's root (spec-view-75, DR-261). */
   "guards.read": { path: string; text: string };
+  /** The agents' skill folders of the scope asked for, read now, with a
+   * project's working folder they were read under: a client may still
+   * list the project at another (core-service-174, DR-274). */
+  "skills.get": { folders: SkillFolder[]; projectPath?: string };
   "intent.queue": IntentInfo;
   "intent.edit": IntentInfo;
   "intent.close": IntentInfo;
@@ -2121,6 +2128,37 @@ export interface SpecGuardInfo {
   /** Each error that kept a part from being read, in the library's words. */
   problems: string[];
 }
+
+// ---------------------------------------------------------------------------
+// The skills in the agents' folders (core-service-174, DR-274)
+// ---------------------------------------------------------------------------
+
+/** Why a folder or an entry was not read, worded by the interface: no
+ * permission, a link leading nowhere, a link leading out of the project's
+ * working folder, a file where a folder belongs, or any other failure. */
+export type SkillReadCause = "denied" | "broken_link" | "outside" | "not_folder" | "failed";
+
+export type SkillFolder = {
+  /** The absolute path on the core's computer. */
+  path: string;
+  /** As Cligent spells it: `~/.claude/skills`, `.agents/skills`. */
+  label: string;
+  /** The adapters Cligent names the folder for. */
+  adapters: AdapterName[];
+} & (
+  | { state: "absent" }
+  | { state: "unread"; cause: SkillReadCause }
+  | {
+      state: "read";
+      /** The names the skills are stored by, sorted. */
+      skills: string[];
+      /** Entries that could not be looked at, so not known to be skills. */
+      unread: { name: string; cause: SkillReadCause }[];
+      /** Set where the folder holds more entries than this, the number
+       * looked at in name order. */
+      limit?: number;
+    }
+);
 
 // ---------------------------------------------------------------------------
 // The reader's records (space-30, DR-275)

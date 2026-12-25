@@ -848,6 +848,16 @@ msgstr "A command the run needs is not installed"
 msgid "A follow-up message continues this intent."
 msgstr "A follow-up message continues this intent."
 
+#. why a skill folder, or one entry of it, was not read
+#: src/components/SkillFolders.tsx
+msgid "A link that leads nowhere"
+msgstr "A link that leads nowhere"
+
+#. why a project's skill folder, or one entry of it, was not read
+#: src/components/SkillFolders.tsx
+msgid "A link that leads out of the project's folder"
+msgstr "A link that leads out of the project's folder"
+
 #: src/lib/failure-catalogue.ts
 msgid "A nested workflow failed"
 msgstr "A nested workflow failed"
@@ -878,6 +888,10 @@ msgstr "A player named {id} already exists — edit it above instead."
 msgid "A player per role, a command and an intent"
 msgstr "A player per role, a command and an intent"
 
+#: src/components/SkillFolders.tsx
+msgid "A project's skill folders are on its Packages tab."
+msgstr "A project's skill folders are on its Packages tab."
+
 #: src/lib/failure-catalogue.ts
 msgid "A read-only step changed the repository"
 msgstr "A read-only step changed the repository"
@@ -885,6 +899,10 @@ msgstr "A read-only step changed the repository"
 #: src/components/Composer.tsx
 msgid "A reply is needed. Answer or ask Captain to explain."
 msgstr "A reply is needed. Answer or ask Captain to explain."
+
+#: src/components/SkillFolders.tsx
+msgid "A run may load more or fewer skills, or a different copy with the same name."
+msgstr "A run may load more or fewer skills, or a different copy with the same name."
 
 #: src/state/dashboard.ts
 msgid "A session failed"
@@ -2502,6 +2520,11 @@ msgstr "Copy unavailable — select the path"
 #: src/components/ApprovalInbox.tsx
 msgid "Could not answer {tool} for {actor}: {reason}"
 msgstr "Could not answer {tool} for {actor}: {reason}"
+
+#. why a skill folder, or one entry of it, was not read, with no better cause known
+#: src/components/SkillFolders.tsx
+msgid "Could not be read"
+msgstr "Could not be read"
 
 #. a call's outcome: the inspection could not run
 #: src/lib/step-words.ts
@@ -4523,6 +4546,11 @@ msgstr "No package matches"
 msgid "No packages yet"
 msgstr "No packages yet"
 
+#. why a skill folder, or one entry of it, was not read
+#: src/components/SkillFolders.tsx
+msgid "No permission to read it"
+msgstr "No permission to read it"
+
 #. the task start's link to the project's Playbooks tab while no playbook runs in the project
 #: src/components/CaptainHome.tsx
 msgid "No playbooks available"
@@ -4584,6 +4612,11 @@ msgstr "no rule or guard item here"
 msgid "no rule read"
 msgstr "no rule read"
 
+#. a skill folder that holds no skill
+#: src/components/SkillFolders.tsx
+msgid "No skills"
+msgstr "No skills"
+
 #. draft state chip, at most 14 characters: nothing written to the draft's source file yet
 #: src/lib/drafts.ts
 msgid "No source"
@@ -4606,6 +4639,11 @@ msgstr "No specs yet"
 #: src/components/SpecItemRows.tsx
 msgid "no steps read"
 msgstr "no steps read"
+
+#. a skill folder that does not exist
+#: src/components/SkillFolders.tsx
+msgid "No such folder"
+msgstr "No such folder"
 
 #. the title of an artifact's language mark on the Packages tab: it has no text in the wanted language, so another stands
 #: src/components/PackageArtifacts.tsx
@@ -4647,6 +4685,11 @@ msgstr "Normalized"
 #: src/components/PlaybooksTab.tsx
 msgid "Normalized text: the prose as workflow markdown, in slc's normalized form"
 msgstr "Normalized text: the prose as workflow markdown, in slc's normalized form"
+
+#. why a skill folder was not read: a file stands in its place or on the way to it
+#: src/components/SkillFolders.tsx
+msgid "Not a folder"
+msgstr "Not a folder"
 
 #. what a file is, in the records' tree: Spex did not write it
 #: src/lib/records.ts
@@ -4732,6 +4775,11 @@ msgstr "Not on this computer"
 #: src/components/EnvironmentSection.tsx
 msgid "Not on this computer: {path}"
 msgstr "Not on this computer: {path}"
+
+#. heads the entries of a skill folder that could not be looked at, each with its cause; whether they are skills is not known
+#: src/components/SkillFolders.tsx
+msgid "Not read:"
+msgstr "Not read:"
 
 #. the adapter needs something before it can run
 #: src/components/AgentChip.tsx
@@ -4904,6 +4952,11 @@ msgstr "One spec item per state behavior, from the last compile"
 #: src/components/SpecGraph.tsx
 msgid "Only pairs with ≥ {field} {count, plural, one {citation} other {citations}}"
 msgstr "Only pairs with ≥ {field} {count, plural, one {citation} other {citations}}"
+
+#. a skill folder with more entries than Spex looks at; {limit} is how many it looks at
+#: src/components/SkillFolders.tsx
+msgid "Only the first {limit, number} entries by name were looked at"
+msgstr "Only the first {limit, number} entries by name were looked at"
 
 #. open a project from the records repository on this computer
 #. open this authoring session's workspace
@@ -5639,10 +5692,12 @@ msgstr "reading…"
 
 #. Refresh while the records repository's branches are read
 #. Refresh while the records repository's branches are read
+#. the skill folders are being read
 #. the tree is being read
 #: src/components/RecordsConnect.tsx
 #: src/components/RecordsExplorer.tsx
 #: src/components/RecordsSurface.tsx
+#: src/components/SkillFolders.tsx
 msgid "Reading…"
 msgstr "Reading…"
 
@@ -5732,8 +5787,10 @@ msgstr "Reference:"
 
 #. read the records repository's branches again
 #. read the records repository's branches again
+#. read the skill folders again
 #: src/components/RecordsConnect.tsx
 #: src/components/RecordsSurface.tsx
+#: src/components/SkillFolders.tsx
 msgid "Refresh"
 msgstr "Refresh"
 
@@ -6695,6 +6752,11 @@ msgstr "sign-in unconfirmed"
 #: src/components/RegistrySignIn.tsx
 msgid "Signing in…"
 msgstr "Signing in…"
+
+#. opens the list of the skills stored in the agents' skill folders
+#: src/components/SkillFolders.tsx
+msgid "Skill folders"
+msgstr "Skill folders"
 
 #. what a folder is, in the records' tree: the installed packages' skills, placed where the agents read them
 #: src/lib/records.ts
