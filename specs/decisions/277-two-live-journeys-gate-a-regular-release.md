@@ -44,11 +44,19 @@ Amends [DR-020](020-desktop-live-smoke.md), [DR-039](039-browser-acceptance-jour
 - It runs on the developer's machine, with their sign-ins and their settings, on purpose.
   Two things are kept out: the former playbook library, which a new home would import and the scratch home's removal then delete, and the compiler overrides of the launching environment.
   What the product itself applies to a run from the machine's settings is its behavior there and stays.
+  A compile those settings send to another compiler or agent fails its journey: it is no evidence of the app's own.
 
 ### The manual rows
 
 - A turn's native notification and dock badge, seen in the live desktop smoke held open, and `Ctrl+C` in `npm start`: both must succeed and neither can be waived.
 - The local packaging row is removed.
+
+### A failed gate
+
+- Every failure is recorded with its class, one that a repeat then passes included.
+- A provider-side failure of the live smoke or a regression journey is retried, and may be waived only once the retry fails so too.
+  A manual row that fails on the provider's side is run again.
+- Any other failure blocks the release until its cause is removed and the gate passes.
 
 ### The record
 
