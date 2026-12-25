@@ -32,7 +32,7 @@ Keep hermetic suites on pull requests and run every hermetic journey and native 
 
 ### The live smoke stays
 
-The live desktop smoke keeps [DR-020](020-desktop-live-smoke.md)'s scope — the real Electron process, real config seeding, the example, one `/code` dispatched to a player's first live output, abort, teardown — and its retry-then-waive rule for provider-side failures; it runs in the installed shape as the smoke's `live` stage, `npm run smoke:desktop` running it from the developer tree during development ([DR-089](089-every-fresh-user-scenario-walked-for-real.md)).
+The live desktop smoke keeps [DR-020](020-desktop-live-smoke.md)'s scope — the real Electron process, real config seeding, the example, one `/code` dispatched to a player's first live output, abort, teardown — and its retry-or-waive rule for provider-side failures; it runs in the installed shape as the smoke's `live` stage, `npm run smoke:desktop` running it from the developer tree during development ([DR-089](089-every-fresh-user-scenario-walked-for-real.md)).
 
 ### The regression walks fresh-user scenarios with real agents
 

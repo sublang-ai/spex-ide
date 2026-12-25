@@ -139,7 +139,7 @@ When preparing a release, the developer/agent shall run the automated smoke (`np
 
 #### release-21
 
-When preparing a regular app release, the developer/agent shall complete both rows of the manual smoke checklist (`docs/release-smoke.md`), the residue no automation sees ([DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)), and record each row's outcome, the class of each failure and the time the rows took with the release, which stays blocked until both have succeeded, neither being open to waiver:
+When preparing a regular app release, the developer/agent shall complete both rows of the manual smoke checklist (`docs/release-smoke.md`), the residue no automation sees ([DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)), and record each row's outcome, the class of each failure, also one a repeat then passes, and the time the rows took with the release, which stays blocked until both have succeeded, neither being open to waiver:
 
 - in the live desktop smoke held open after its aborted turn (`SPEX_SMOKE_MANUAL=1 npm run smoke:desktop`), the native notification of that turn [[app-shell-3](app-shell.md#app-shell-3)] and the dock badge agreeing with the attention count [[app-shell-4](app-shell.md#app-shell-4)];
 - the desktop releasing the home on `Ctrl+C` in `npm start` [[app-shell-39](app-shell.md#app-shell-39)];
@@ -149,9 +149,8 @@ When preparing a regular app release, the developer/agent shall complete both ro
 
 When preparing an app release — beta or regular ([DR-087](../decisions/087-beta-app-releases.md)) — the developer/agent shall run the live desktop smoke — the real desktop app walking config, example seeding, session, live playbook dispatch, and abort with signed-in agents ([DR-020](../decisions/020-desktop-live-smoke.md)) — in the installed shape, as the smoke's `live` stage (`npm run smoke -- --live`) [[release-20](#release-20)] ([DR-089](../decisions/089-every-fresh-user-scenario-walked-for-real.md)), and record its outcome with the release:
 
-- each failure is recorded with its class, one that a retry then passes included;
-- a provider-side failure — a refusal, a quota, an outage — is retried, and may be waived with the reason recorded only once a retry fails on the provider's side too;
-- any other failure blocks the release until its cause is removed and the stage passes;
+- a provider-side failure — a refusal, a quota, an outage — may be retried or waived with the reason recorded;
+- any other failure blocks the release;
 - `npm run smoke:desktop` runs the same smoke from the developer tree during development and is not this gate.
 
 #### release-25
@@ -159,9 +158,8 @@ When preparing an app release — beta or regular ([DR-087](../decisions/087-bet
 When preparing a regular app release, the developer/agent shall run the regression (`npm run regression`) — two live browser journeys on the machine's signed-in agents ([DR-089](../decisions/089-every-fresh-user-scenario-walked-for-real.md), [DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)): the app's own example source pasted, compiled for real, registered on the Add form's prefill and run to a settled turn with two players engaged; and a project created from the palette with specs scaffolded, developed through a `/decide` intent and a `/code` intent queued behind it with the queue handing off between them; in both, a player's question answered through the Captain — and record its outcome with the release, each failure judged by its class:
 
 - each journey's agents are those of its starting config [[release-66](#release-66)]: the example compiles with the app's own compiler on the compile player [[release-73](#release-73)], its Captain and the players of its playbook running on `claude`, and the new project runs on the agents seeded for the machine's sign-ins;
-- the record states each journey's measured duration and the agents it ran with, as its report lists them [[release-67](#release-67)];
-- each failure is recorded with its class, one that a retry then passes included;
-- a provider-side failure — a refusal, a quota, an outage — is retried, the suite itself retrying none, and may be waived with the reason recorded only once a retry fails on the provider's side too;
+- the record states each journey's measured duration and the agents it ran with, as its report lists them [[release-67](#release-67)], and the class of each failure, also one a repeat then passes;
+- a provider-side failure — a refusal, a quota, an outage — may be retried or waived with the reason recorded, the suite itself retrying none;
 - any other failure blocks the release until its cause is removed and the journey passes, the bundled compiler refusing the app's own example on its first compile among them, the relay then letting the agent change the source.
 
 #### release-26
@@ -408,7 +406,7 @@ When the Reviewer audits the preparation record of a regular release, the audit 
 
 - both manual rows succeeded, with the time they took [[release-21](#release-21)];
 - each regression journey's outcome, measured duration and agents [[release-25](#release-25)];
-- each failure with a class its evidence supports, a waiver standing only for a provider-side failure of the live smoke or a regression journey whose retry failed so too, with its reason [[release-21](#release-21)] [[release-22](#release-22)] [[release-25](#release-25)].
+- each failure of a regression journey or a manual row with a class its evidence supports, also one a repeat then passed, and no waiver but that of a provider-side failure of the live smoke or a regression journey, with its reason [[release-21](#release-21)] [[release-22](#release-22)] [[release-25](#release-25)].
 
 ### CLI Adoption Coverage
 

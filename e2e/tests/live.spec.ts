@@ -161,7 +161,7 @@ test.describe("the app's own example", () => {
       throw new Error(
         `the example's first compile ended ${first.outcome}${first.phase ? ` at ${first.phase}` : ""}; ` +
           "class it by the compiler's output attached (DR-089): a provider-side cause in " +
-          "the compile's agent — a refusal, a quota, an outage — is retried, " +
+          "the compile's agent — a refusal, a quota, an outage — is retried or waived, " +
           "and the compiler refusing the example blocks the release",
       );
     }

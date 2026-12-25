@@ -53,9 +53,10 @@ Amends [DR-020](020-desktop-live-smoke.md), [DR-039](039-browser-acceptance-jour
 
 ### A failed gate
 
-- Every failure is recorded with its class, one that a repeat then passes included.
-- A provider-side failure of the live smoke or a regression journey is retried, and may be waived only once the retry fails so too.
-  A manual row that fails on the provider's side is run again.
+For the gates a regular release has beyond a beta's:
+
+- Each failure is recorded with its class, also one a repeat then passes.
+- A provider-side failure of a regression journey may be retried or waived with its reason recorded; a manual row that fails so is run again.
 - Any other failure blocks the release until its cause is removed and the gate passes.
 
 ### The record

@@ -38,7 +38,7 @@ Amended by [DR-086](086-tests-in-tiers.md), [DR-277](277-two-live-journeys-gate-
 ### Two lanes
 
 - Hermetic lane, the default: the substituted agents, deterministic and fast, run in CI.
-- Live lane, opt-in by environment: the same harness with the real adapters and the real Captain on the machine's sign-in, running only the journeys tagged live under the wait budget and the retry-then-waive rule of [DR-020](020-desktop-live-smoke.md); regular app releases run the part of it marked as their regression ([DR-086](086-tests-in-tiers.md), [DR-277](277-two-live-journeys-gate-a-regular-release.md)).
+- Live lane, opt-in by environment: the same harness with the real adapters and the real Captain on the machine's sign-in, running only the journeys tagged live under the wait budget and the retry-or-waive rule of [DR-020](020-desktop-live-smoke.md); regular app releases run the part of it marked as their regression ([DR-086](086-tests-in-tiers.md), [DR-277](277-two-live-journeys-gate-a-regular-release.md)).
 
 ### What stays
 

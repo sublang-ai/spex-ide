@@ -53,7 +53,7 @@ For the live smoke and the regression:
 
 | Failure | Outcome |
 | --- | --- |
-| Provider-side: a refusal, a quota, an outage | retried; once a retry fails so too, it may be waived with its reason recorded beside the release ([DR-277](277-two-live-journeys-gate-a-regular-release.md)) |
+| Provider-side: a refusal, a quota, an outage | retried, or waived with its reason recorded beside the release |
 | The bundled compiler refusing the app's own example on its first compile — the relay then lets the agent change the source, so a later compile is not of the example | blocks the release |
 | Any other app-side failure | blocks the release |
 

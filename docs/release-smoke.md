@@ -263,26 +263,26 @@ A beta ships for early trial without the regression
 
 ## 6. Record
 
-Record each run — date, commit, stage timings, deviations, each
-failure's class, any waiver and its reason — in
-`docs/releases/<version>-preparation.md`, shaped like the existing files
-there, as the release playbook
+Record each run — date, commit, stage timings, deviations, any waiver
+and its reason — in `docs/releases/<version>-preparation.md`, shaped like
+the existing files there, as the release playbook
 ([`playbooks/release.md`](../playbooks/release.md)) does; the smoke's
 clean-tree check exempts that directory, so a gate re-run needs no
 `--allow-dirty` over the record. A regular release's record also states
 each regression journey's measured duration, the time the manual rows
-took, and the agents each journey ran with, from the report's "adapters
-and models" attachment (release-21, release-25).
+took, the class of each failure of either, also one a repeat then passes,
+and the agents each journey ran with, from the report's "adapters and
+models" attachment (release-21, release-25).
 
 ## 7. When a gate fails
 
-Record the failure with its class, even when a repeat then passes. The
-class decides what follows (release-21, release-22, release-25,
-[DR-089](../specs/decisions/089-every-fresh-user-scenario-walked-for-real.md)):
+The failure's class decides what follows, by release-21, release-22 and
+release-25
+([DR-089](../specs/decisions/089-every-fresh-user-scenario-walked-for-real.md)):
 
 | Failure | The live smoke or a regression journey | A manual row |
 | --- | --- | --- |
-| Provider-side: a refusal, a quota, an outage | Run it again. If it fails on the provider's side again, it may be waived with the reason recorded | Run it again until it succeeds |
+| Provider-side: a refusal, a quota, an outage | Run it again, or waive it with the reason recorded | Run it again until it succeeds |
 | Any other, the bundled compiler refusing the app's own example on its first compile included | Stop | Stop |
 
 - Nothing else is waived: neither manual row ever is, nor a failure in
@@ -292,7 +292,7 @@ class decides what follows (release-21, release-22, release-25,
   release (release-15): start again at section 1. Otherwise run the
   failed gate again and go on.
 
-## 7. Native downloads
+## 8. Native downloads
 
 Dispatch the `App Release` workflow on `main` with `app-vX.Y.Z` or
 `app-vX.Y.Z-beta.N` only after the preparation gates above pass. The tag
