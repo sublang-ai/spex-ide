@@ -50,8 +50,8 @@ export class RegistryManager {
     origin = canonicalOrigin(origin);
     let client = this.clients.get(origin);
     if (!client) {
-      client = new GitHostClient({ url: origin, scope: "registry", label: this.options.label,
-        credentials: fileCredentialStore(this.options.home, origin, "registry"),
+      client = new GitHostClient({ url: origin, label: this.options.label,
+        credentials: fileCredentialStore(this.options.home, origin),
         ...(this.options.fetch ? { fetch: this.options.fetch } : {}),
         onSignedOut: () => { this.bump(origin); const info = this.metadata.get(origin) ?? {}; delete info.account; this.metadata.set(origin, info); this.save(); this.publish(origin); },
       });

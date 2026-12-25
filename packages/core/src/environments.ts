@@ -25,10 +25,10 @@
 // sign-in (DR-168).
 
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve as resolvePath, sep } from "node:path";
 
-import { fileVersion, isObject, makePrivateDirectory, readVersioned, removeTree, writeVersionedBytes, sha256, VersionConflictError, type FileVersion } from "@sublang/spex/files";
+import { fileVersion, makePrivateDirectory, readVersioned, removeTree, writeVersionedBytes, sha256, VersionConflictError, type FileVersion } from "@sublang/spex/files";
 import {
   AGENT_FOLDERS,
   BUILTIN_PACKAGE_NAME,
@@ -76,6 +76,7 @@ import {
   publicNameConflicts,
   readRelease,
   readSpecPlacements,
+  reformatEmptyEnvironment,
   RegistryClient,
   RegistryError,
   removeExports,
@@ -107,7 +108,7 @@ import {
   type Requests,
   type SpecPlacement,
 } from "@sublang/spex/environment";
-import { Document, parseDocument, type Scalar } from "yaml";
+import { Document, parseDocument } from "yaml";
 import { installEngine } from "./compile.js";
 import { i18n } from "./i18n.js";
 import { CredentialChanged, HostError } from "@sublang/spex/git-host";
@@ -557,40 +558,6 @@ function writePair(root: string,
   }
 }
 
-/** Bring a project's environment that asks for nothing to format 2 (environments-107):
- * an earlier Spex wrote one into every project it paired, and with no
- * request there is nothing for the reader to review. Only the format's
- * own value changes in `spex.yaml`. Anything else that an earlier format
- * holds, and a link, stays as it is. */
-function reformatEmpty(root: string): boolean {
-  if (["spex.yaml", "spex.lock"].some((file) => lstatSync(join(root, file), { throwIfNoEntry: false })?.isSymbolicLink())) return false;
-  const requests = readVersioned(join(root, "spex.yaml"));
-  if (requests.bytes === null) return false;
-  const text = requests.bytes.toString("utf8");
-  const formatOf = (doc: Document): unknown => {
-    const value = doc.errors.length === 0 ? doc.toJS() as unknown : null;
-    if (!isObject(value) || !isObject(value.packages) || Object.keys(value.packages).length > 0) return null;
-    return value.format;
-  };
-  const doc = parseDocument(text);
-  const format = formatOf(doc);
-  if (format !== 1 && format !== 2) return false;
-  const lock = readVersioned(join(root, "spex.lock"));
-  const held = lock.bytes?.toString("utf8") ?? null;
-  const lockFormat = held === null ? undefined : formatOf(parseDocument(held));
-  if (format === 2 && lockFormat !== 1) return false;
-  if (lockFormat !== undefined && lockFormat !== 1 && lockFormat !== 2) return false;
-  let next = text;
-  if (format === 1) {
-    const [start, end] = (doc.get("format", true) as Scalar).range!;
-    next = `${text.slice(0, start)}2${text.slice(end)}`;
-  }
-  parseRequests(next);
-  writePair(root, { text, version: requests.version }, next, held === null ? null : { text: held, version: lock.version },
-    serializeLock({ format: 2, requests: requestsDigest(next), packages: {} }));
-  return true;
-}
-
 /** Name the environment's registry in its `spex.yaml`, which changes no
  * package request: only a lock that was current before this edit follows
  * it (core-service-143). */
@@ -961,14 +928,10 @@ export class EnvironmentManager {
     }
   }
 
-  /** The registry requests name; the pairing with a home the library
-   * also takes says nothing here (environments-2, DR-168). */
-  private registryIn(requests: Requests | null): ReturnType<typeof environmentRegistry> {
-    return environmentRegistry(requests, this.store.home.file);
-  }
-
+  /** The registry the environment's requests name, else the public one
+   * (environments-2, DR-168). */
   registryOf(key: string): ReturnType<typeof environmentRegistry> {
-    return this.registryIn(this.requestsOf(key));
+    return environmentRegistry(this.requestsOf(key));
   }
 
   async setRegistry(key: string, origin: string): Promise<EnvironmentState> {
@@ -1039,8 +1002,8 @@ export class EnvironmentManager {
    * client reports the call it was for without that cause. */
   private readonly unrenewed = new Set<string>();
 
-  /** Install from the lock's exact registry provenance, never from
-   * collaboration membership (environments-7). */
+  /** Install from the lock's exact registry provenance
+   * (environments-7). */
   private installRegistries(target: ReturnType<typeof environmentRegistry>, source: RegistrySourceLock): RegistrySource[] {
     const order = installRegistryOrder(target.origin, source.registry, []);
     return order.map((entry) => "origin" in entry ? this.registryAt(entry.origin).remote : unaskedRegistry(entry.unasked));
@@ -1146,7 +1109,7 @@ export class EnvironmentManager {
    * default playbooks are global, requested once when the home is made
    * (environments-11, DR-176). */
   prepareProject(root: string): boolean {
-    return prepareProjectEnvironment(root, null);
+    return prepareProjectEnvironment(root);
   }
 
   /** A legacy input permits reset only if the other file is absent,
@@ -1257,14 +1220,13 @@ export class EnvironmentManager {
   /** Bring a project's environment to format 2 where it requests
    * nothing (environments-107); the global one waits for its reset. A
    * file that cannot be read or written keeps its refusal, which the
-   * state reports. Whether it wrote. */
-  private reformat(key: string): boolean {
+   * state reports. */
+  private reformat(key: string): void {
     const root = this.rootOf(key);
-    if (root === null || this.isOwn(key) || this.migrationBlocked.has(key)) return false;
-    try { return reformatEmpty(root); }
+    if (root === null || this.isOwn(key) || this.migrationBlocked.has(key)) return;
+    try { reformatEmptyEnvironment(root); }
     catch (error) {
       console.error(`spex: the empty environment of ${key} stays in its earlier format: ${error instanceof Error ? error.message : String(error)}`);
-      return false;
     }
   }
 
@@ -1567,7 +1529,7 @@ export class EnvironmentManager {
     }
     let lock = locked?.lock ?? null;
     let lockVersion: FileVersion = locked?.version ?? null;
-    const target = this.registryIn(read?.requests ?? null);
+    const target = environmentRegistry(read?.requests ?? null);
     const registry = this.registryAt(target.origin).remote;
     const needsResolve = mode === "resolve" || (mode !== "install" && lock === null && read !== null);
     // Update replaces the retired package first and by itself, so another
@@ -2444,8 +2406,7 @@ export class EnvironmentManager {
       requests = read?.requests ?? null;
       requestsText = read?.text ?? null;
       requestsVersion = read?.version ?? null;
-      const selected = this.registryIn(requests);
-      registry = { origin: selected.origin, legacy: selected.legacy };
+      registry = environmentRegistry(requests);
     } catch (cause) {
       refusal = cause;
       error = unreadablePhrase("spex.yaml", cause);

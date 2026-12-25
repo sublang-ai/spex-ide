@@ -200,7 +200,7 @@ test("environments-23, environments-101, environments-60, environments-14, core-
 test("environments-101: an expired sign-in the registry cannot renew while out of reach is no other failure, and the attempt is repeated", { timeout: 60_000 }, async (t) => {
   const dataDir = mkdtempSync(join(scratch, "fresh-"));
   mkdirSync(join(dataDir, "local"), { mode: 0o700 });
-  assert.ok(fileCredentialStore(dataDir, PUBLIC_REGISTRY_ORIGIN, "registry").replace(null, { access: "expired", accessExpiresAt: 0, refresh: "unused" }));
+  assert.ok(fileCredentialStore(dataDir, PUBLIC_REGISTRY_ORIGIN).replace(null, { access: "expired", accessExpiresAt: 0, refresh: "unused" }));
   let asked = 0;
   let down = false;
   const home = await start(t, dataDir, (input, init) => {

@@ -1256,7 +1256,7 @@ export class CoreService {
       ...(relocateConfig ? { relocateConfig } : {}),
       prepareRepository: (dir, _key, global) => {
         if (global) prepareGlobalEnvironment(dir);
-        else prepareProjectEnvironment(dir, null);
+        else prepareProjectEnvironment(dir);
       },
     });
     let service: CoreService;

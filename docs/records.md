@@ -185,8 +185,8 @@ with more room.
 ## Moving from the Space
 
 Earlier versions synced records through Spex Space, which kept each
-project's in a repository at gitlab.com. The app no longer signs in to
-it.
+project's in a repository at gitlab.com. The app no longer keeps records
+there. Spex Space remains the public package registry.
 
 1. **Before you upgrade**, sync every project in the earlier version, so
    that its records are on this computer.

@@ -17,6 +17,7 @@ import assert from "node:assert/strict";
 import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { parse as parseYaml } from "yaml";
 import { INSTALL_RECORD, parseLock, parseRequests, publishRelease, requestsDigest, serializeLock } from "@sublang/spex/environment";
 import type { EnvironmentState } from "./protocol.js";
 import { publishDefaultPlaybooks } from "./testing/default-playbooks.js";
@@ -358,7 +359,7 @@ for (const scenario of ["moved", "folder", "own", "stale", "retire-one", "retire
     const yaml = readFileSync(join(folder, "spex.yaml"), "utf8");
     const lock = parseLock(readFileSync(join(folder, "spex.lock"), "utf8"));
     assert.equal(parseRequests(yaml).registry, "https://private.example");
-    assert.equal(parseRequests(yaml).space, "https://space.example");
+    assert.equal((parseYaml(yaml) as { space?: unknown }).space, "https://space.example");
     assert.deepEqual(lock.packages, parseLock(original.lock).packages, "origins, versions, checksums and file digests are preserved");
     assert.equal(lock.requests === requestsDigest(yaml), scenario !== "stale");
     assert.equal(state.stale === null, scenario !== "stale");

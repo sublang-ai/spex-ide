@@ -33,7 +33,7 @@ When the core reads a request by path in the global environment — before writi
 
 #### environments-107
 
-While a project's `spex.yaml` holds an empty `packages` mapping and its `spex.lock` is absent or holds one too, when the core comes to read that pair with one of the two in format 1 and neither in a later format than 2, the core shall first bring both to format 2 together under the versions read ([DR-267](../decisions/267-adopting-spec-package-format-3.md)):
+While a project's `spex.yaml` holds an empty `packages` mapping and its `spex.lock` is absent or holds one too, when the core comes to read that pair with one of the two in format 1 and neither in a later format than 2, the core shall first bring both to format 2 together under the versions read [[31]] ([DR-267](../decisions/267-adopting-spec-package-format-3.md)):
 
 - the core comes to read it at its start, before it admits clients, when the working folder holding it is paired [[storage-6](storage.md#storage-6)], when a client reads the project's environment [[environments-14](#environments-14)], when a chosen registry [[core-service-143](core-service.md#core-service-143)] is written into it and when a session reads the project's configuration [[environments-9](#environments-9)];
 - in `spex.yaml` only the format's value changes, and `spex.lock` becomes the empty lock those requests resolve to;
@@ -141,7 +141,7 @@ While an environment has no lock or lacks files its current lock names, and its 
 When a client sends `environment.get` for a spex repository, the core shall report the environment from the package manager’s current inspection [[17]] of its inputs and installed files ([DR-104](../decisions/104-spec-package-format-and-client-environments.md), [DR-111](../decisions/111-the-core-coordinates-as-git-does.md)):
 
 - For incompatible inputs [[environments-60](#environments-60)] or an unreadable file, infer no installation or placement from the old tree and report the library’s refusal [[28]] with `spex.yaml` taking precedence over `spex.lock`; while the global reset is available [[playbook-library-129](playbook-library.md#playbook-library-129)], say so and report the reset explanation instead of the refusal [[environments-9](#environments-9)].
-- Report the registry as `{origin, legacy: false}` (defaulting to the public registry [[14]]), omitting it if the library refuses `spex.yaml`.
+- Report the registry as `{origin}` (defaulting to the public registry [[14]]), omitting it if the library refuses `spex.yaml`.
 - List each request with its source and each resolved package with its version, source, dependents, entries provided by `main` and their placements [[15]].
 - A registry or Git package reads installed only with a matching record of its source, `main` and files and every locked file present [[7]].
 - Report missing path sources and the path root on this device, if any [[11]].
@@ -292,7 +292,7 @@ When an integration suite starts real cores on scratch homes against the stand-i
 
 #### environments-24
 
-When an integration suite runs an authoring session that writes a spec package at `spex-packages/<org>/<pkg>/` in a working folder, compiles its playbook, requests it by path, adds it and starts a session with it, then publishes it by name to the stand-in registry and requests the published version from a second scratch home, it shall assert each step's outcome, that a publish naming a package whose folder's manifest names another is refused naming both, and that the published release equals the folder's declared files [[environments-10](#environments-10)] [[environments-15](#environments-15)] [[20]], its compiler-owned paths absent from the preview, the registry and the second home's installed tree while its source, module, rebuild inputs and editable intermediates remain [[8]], its manifest carrying a `description` and a `license`, while a dry run of the folder with `license` taken out of its `meta.yaml` was refused naming the field with nothing reaching the registry [[environments-10](#environments-10)] [[environments-17](#environments-17)].
+When an integration suite runs an authoring session that writes a spec package at `spex-packages/<org>/<pkg>/` in a working folder, compiles its playbook, requests it by path, adds it and starts a session with it, then publishes it by name to the stand-in registry and requests the published version from a second scratch home, it shall assert each step's outcome, that a publish naming a package whose folder's manifest names another is refused naming both, and that the published release equals the folder's declared files [[environments-10](#environments-10)] [[environments-15](#environments-15)] [[20]], its compiler-owned paths, the compiler's build record and the playbook engine's environment manifest among them, absent from the preview, the registry and the second home's installed tree while its source, module, rebuild inputs and editable intermediates remain [[8]], its manifest carrying a `description` and a `license`, while a dry run of the folder with `license` taken out of its `meta.yaml` was refused naming the field with nothing reaching the registry [[environments-10](#environments-10)] [[environments-17](#environments-17)].
 
 #### environments-25
 
@@ -345,24 +345,25 @@ When a real core's environment migration moves a project's environment into its 
 
 ## References
 
-[6]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-5 "Spex environments-5"
-[7]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-7 "Spex environments-7"
-[8]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-1 "Spex environments-1"
-[9]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-26 "Spex environments-26"
-[10]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-8 "Spex environments-8"
-[11]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-2 "Spex environments-2"
-[12]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-59 "Spex environments-59"
-[14]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-38 "Spex environments-38"
-[15]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-6 "Spex environments-6"
-[17]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-64 "Spex environments-64"
-[18]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-41 "Spex environments-41"
-[19]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-16 "Spex environments-16"
-[20]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-12 "Spex environments-12"
-[21]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-13 "Spex environments-13"
-[22]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-65 "Spex environments-65"
-[23]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-47 "Spex environments-47"
-[24]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-27 "Spex environments-27"
-[27]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-49 "Spex environments-49"
-[28]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-80 "Spex environments-80"
-[29]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-84 "Spex environments-84"
-[30]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-99 "Spex environments-99"
+[6]: https://github.com/sublang-ai/spex/blob/cli-v10.0.0/specs/packages/environments.md#environments-5 "Spex environments-5"
+[7]: https://github.com/sublang-ai/spex/blob/cli-v10.0.0/specs/packages/environments.md#environments-7 "Spex environments-7"
+[8]: https://github.com/sublang-ai/spex/blob/cli-v10.0.0/specs/packages/environments.md#environments-1 "Spex environments-1"
+[9]: https://github.com/sublang-ai/spex/blob/cli-v10.0.0/specs/packages/environments.md#environments-26 "Spex environments-26"
+[10]: https://github.com/sublang-ai/spex/blob/cli-v10.0.0/specs/packages/environments.md#environments-8 "Spex environments-8"
+[11]: https://github.com/sublang-ai/spex/blob/cli-v10.0.0/specs/packages/environments.md#environments-2 "Spex environments-2"
+[12]: https://github.com/sublang-ai/spex/blob/cli-v10.0.0/specs/packages/environments.md#environments-59 "Spex environments-59"
+[14]: https://github.com/sublang-ai/spex/blob/cli-v10.0.0/specs/packages/environments.md#environments-38 "Spex environments-38"
+[15]: https://github.com/sublang-ai/spex/blob/cli-v10.0.0/specs/packages/environments.md#environments-6 "Spex environments-6"
+[17]: https://github.com/sublang-ai/spex/blob/cli-v10.0.0/specs/packages/environments.md#environments-64 "Spex environments-64"
+[18]: https://github.com/sublang-ai/spex/blob/cli-v10.0.0/specs/packages/environments.md#environments-41 "Spex environments-41"
+[19]: https://github.com/sublang-ai/spex/blob/cli-v10.0.0/specs/packages/environments.md#environments-16 "Spex environments-16"
+[20]: https://github.com/sublang-ai/spex/blob/cli-v10.0.0/specs/packages/environments.md#environments-12 "Spex environments-12"
+[21]: https://github.com/sublang-ai/spex/blob/cli-v10.0.0/specs/packages/environments.md#environments-13 "Spex environments-13"
+[22]: https://github.com/sublang-ai/spex/blob/cli-v10.0.0/specs/packages/environments.md#environments-65 "Spex environments-65"
+[23]: https://github.com/sublang-ai/spex/blob/cli-v10.0.0/specs/packages/environments.md#environments-47 "Spex environments-47"
+[24]: https://github.com/sublang-ai/spex/blob/cli-v10.0.0/specs/packages/environments.md#environments-27 "Spex environments-27"
+[27]: https://github.com/sublang-ai/spex/blob/cli-v10.0.0/specs/packages/environments.md#environments-49 "Spex environments-49"
+[28]: https://github.com/sublang-ai/spex/blob/cli-v10.0.0/specs/packages/environments.md#environments-80 "Spex environments-80"
+[29]: https://github.com/sublang-ai/spex/blob/cli-v10.0.0/specs/packages/environments.md#environments-84 "Spex environments-84"
+[30]: https://github.com/sublang-ai/spex/blob/cli-v10.0.0/specs/packages/environments.md#environments-99 "Spex environments-99"
+[31]: https://github.com/sublang-ai/spex/blob/cli-v10.0.0/specs/packages/environments.md#environments-109 "Spex environments-109"

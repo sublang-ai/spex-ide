@@ -226,7 +226,7 @@ Then choose **Refresh specs**, and review and commit what changed.
 To ask an agent, copy a request from the guard item. For your first guard,
 open a rule and choose **Guard this rule**. The requests use the guard
 skills, which you install for your agent. The latest `guard` skill needs Spex
-CLI 9.0.0 or later where the agent runs.
+CLI 10.0.0 or later where the agent runs.
 
 To remove a guard, first run `git status --short --ignored guards/<guard>`
 and look at any uncommitted, untracked or ignored file there, since Git cannot

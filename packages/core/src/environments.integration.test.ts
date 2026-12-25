@@ -981,14 +981,19 @@ test("environments-24: a playbook authored in a project compiles, is requested b
   assert.equal(catalog.triage?.from, pathToFileURL(join(folder, "playbooks", "triage", "triage.registry.mjs")).href);
 
   // The pipeline's history, verifier support, generated checks and
-  // introspection bundle are no folder release files (environments-1).
+  // introspection bundle are no folder release files, nor are the
+  // compiler's build record and the engine's environment manifest,
+  // which hold paths of this computer (environments-1).
   const playbookFolder = join(folder, "playbooks", "triage");
   const compilerOwn = [
     ".slc/builds/0001/triage.md", "triage.playbook/.slc/latest", "triage.playbook/.slc-verify/support.mjs",
     "triage.playbook/triage.fsm.coverage.test.ts", "triage.playbook/triage.fsm.introspect.test.ts",
     "triage.playbook/triage.gears-fsm.test.ts", "triage.playbook/triage.prompt-contract.test.ts",
-    "triage.fsm.bundle.mjs",
+    "triage.fsm.bundle.mjs", "triage.playbook/build-manifest.json", "triage.playbook/package.json",
   ];
+  const engineManifest = JSON.parse(readFileSync(join(playbookFolder, "triage.playbook", "package.json"), "utf8")) as Record<string, unknown>;
+  assert.equal(engineManifest.sublangArtifactEnvironment, 1, "the compile left the engine's own manifest");
+  writeFileSync(join(playbookFolder, "triage.playbook", "build-manifest.json"), JSON.stringify({ artifactDir: join(playbookFolder, "triage.playbook") }));
   for (const path of compilerOwn) {
     mkdirSync(dirname(join(playbookFolder, path)), { recursive: true });
     if (!existsSync(join(playbookFolder, path))) writeFileSync(join(playbookFolder, path), `${path}\n`);
@@ -2274,7 +2279,7 @@ test("environments-60 through a real core: the registry presents its own refresh
   // The access secret nears its expiry: the registry's next call
   // presents the one the host client refreshed first (environments-12,
   // git-host-4), never the file's stale one.
-  const registryCredentials = fileCredentialStore(home.dataDir, front.url, "registry");
+  const registryCredentials = fileCredentialStore(home.dataDir, front.url);
   const stale = (await registryCredentials.read())!;
   assert.ok(await registryCredentials.replace(stale, { ...stale, accessExpiresAt: Date.now() + 5_000 }));
   const grants = host.script.tokenGrants.length;

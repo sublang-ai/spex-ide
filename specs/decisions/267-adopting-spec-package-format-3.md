@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted (2026-12-21); revised (2026-12-24).
+Accepted (2026-12-21); revised (2026-12-25).
 Amends [DR-104](104-spec-package-format-and-client-environments.md), [DR-174](174-what-a-package-provides-is-placed.md).
 Amended by [DR-271](271-playbooks-come-from-the-registry.md).
 
@@ -20,7 +20,7 @@ The refusal is written for the terminal, and outside Playbooks a refused home lo
 
 - The IDE authors format 3 releases and uses the library’s public names for the entries in `main` [[environments-14](../packages/environments.md#environments-14)].
 - A project's environment that requests and locks nothing moves to format 2 by itself when the core comes to read it [[environments-107](../packages/environments.md#environments-107)].
-  This is an exception to the library's rule that only an explicit update replaces a format 1 lock [[1]]: the review that rule protects has no request to act on.
+  The library leaves that conversion for a host to ask for [[1]], and the IDE asks without the reader, since there is no request to review.
   Startup leaves every other refused input alone.
   The global Playbooks surface offers one explicit reset to the default playbooks [[playbook-library-129](../packages/playbook-library.md#playbook-library-129)].
   While that reset is available, one plain explanation of the cause and the reset’s effect replaces the library’s refusal [[environments-9](../packages/environments.md#environments-9)] and stands on every surface with a way to Playbooks [[playbook-library-132](../packages/playbook-library.md#playbook-library-132)].
@@ -38,4 +38,4 @@ A project's `spex.yaml` and `spex.lock` may show as changed in its Git working f
 
 ## References
 
-[1]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-80 "Spex environments-80"
+[1]: https://github.com/sublang-ai/spex/blob/cli-v10.0.0/specs/packages/environments.md#environments-80 "Spex environments-80"

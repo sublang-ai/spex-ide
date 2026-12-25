@@ -439,7 +439,7 @@ export interface EnvironmentState {
    * clone; null where none is paired. */
   pathRoot: string | null;
   /** The registry its packages come from and publish to. */
-  registry?: { origin: string; legacy: boolean };
+  registry?: { origin: string };
   /** For a project, whether its `spex.yaml` and `spex.lock` are both in
    * the code's `HEAD` in its working folder, false while either is not —
    * untracked, added but uncommitted, or no repository or commit at all —

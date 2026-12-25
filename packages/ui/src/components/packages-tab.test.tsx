@@ -139,8 +139,8 @@ function openAdd(section: ReturnType<typeof within>, tab: "registry" | "folder" 
 
 beforeEach(() => {
   environments = {
-    [PROJECT_ID]: { ...PROJECT_ENVIRONMENT, registry: { origin: REGISTRY, legacy: false } },
-    [OWN_KEY]: { ...OWN_ENVIRONMENT, registry: { origin: REGISTRY, legacy: false } },
+    [PROJECT_ID]: { ...PROJECT_ENVIRONMENT, registry: { origin: REGISTRY } },
+    [OWN_KEY]: { ...OWN_ENVIRONMENT, registry: { origin: REGISTRY } },
   };
   commandMock.mockReset();
   commandMock.mockImplementation(async (type: string, params?: Record<string, unknown>) => {
@@ -1578,7 +1578,7 @@ describe("playbook-library-119: each heading's registry and the account there", 
 
     // A spex.yaml naming another registry: the public one, then that
     // one by its display name, checked.
-    update(PROJECT_ID, { ...environments[PROJECT_ID]!, registry: { origin: OTHER_REGISTRY, legacy: false } });
+    update(PROJECT_ID, { ...environments[PROJECT_ID]!, registry: { origin: OTHER_REGISTRY } });
     await vi.waitFor(() => expect(projectSection().getByTestId("registry-chooser").textContent).toBe("Registry: Packages Example"));
     fireEvent.click(projectSection().getByTestId("registry-chooser"));
     await vi.waitFor(() => expect(entries()).toEqual(["Spex Example", "✓Packages Example", "Other…"]));
@@ -1670,7 +1670,7 @@ describe("playbook-library-113: Publish a folder package from its row", () => {
     requests: { ...PROJECT_ENVIRONMENT.requests, [NAME]: { kind: "path", path: PATH } },
     stale: ["acme/triage changed"],
     pathRoot: "/project",
-    registry: { origin: REGISTRY, legacy: false },
+    registry: { origin: REGISTRY },
   });
   function publishingReplies() {
     const base = commandMock.getMockImplementation()!;
@@ -1818,7 +1818,7 @@ describe("playbook-library-113: Publish a folder package from its row", () => {
     // A change of the records repository is not the registry's.
     act(() => useAppStore.setState({ records: { ...home(), repository: null } }));
     expect(row().queryByTestId("publish-summary")).not.toBeNull();
-    update(PROJECT_ID, { ...local(), registry: { origin: "https://second.test", legacy: false } });
+    update(PROJECT_ID, { ...local(), registry: { origin: "https://second.test" } });
     act(() => deliverServerMessageForTests({ type: "registry.state", state: account(true, { origin: "https://second.test" }) }));
     expect(row().queryByTestId("publish-summary")).toBeNull();
     choose(projectSection(), NAME, "publish");
@@ -1930,7 +1930,7 @@ describe("playbook-library-113: Publish a folder package from its row", () => {
     await renderTab({ registryAccounts: {} });
     choose(projectSection(), NAME, "publish");
     expect((await row().findByTestId("publish-signin-error")).textContent).toBe("Spex Example could not be reached");
-    update(PROJECT_ID, { ...local(), registry: { origin: OTHER_REGISTRY, legacy: false } });
+    update(PROJECT_ID, { ...local(), registry: { origin: OTHER_REGISTRY } });
     // Nothing judges the second registry before its own read lands.
     expect(row().queryByTestId("publish-signin")).toBeNull();
     expect(row().queryByTestId("publish-signin-error")).toBeNull();

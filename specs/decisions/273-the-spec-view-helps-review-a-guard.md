@@ -44,7 +44,7 @@ It runs no command, stores nothing, and asks the core for nothing it did not alr
 
 - A guard whose guard item has no row in the outline, whatever the library found, is named in a notice that scrolls with the outline, with the library's problem or the item's source.
 - A guard is removed by hand, and the guide says what to delete and what stays.
-- The guard skills run in the agent's own environment. The latest `guard` skill needs Spex CLI 9.0.0 there [[5]], which the IDE does not supply.
+- The guard skills run in the agent's own environment. The latest `guard` skill needs Spex CLI 10.0.0 there [[5]], which the IDE does not supply.
 
 ### Checks in the IDE
 
@@ -58,9 +58,9 @@ Running a check inside the IDE is reconsidered on evidence that people repeatedl
 
 ## References
 
-[1]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/guards.md#guards-16 "Spex guards-16"
-[2]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/guards.md#guards-76 "Spex guards-76"
+[1]: https://github.com/sublang-ai/spex/blob/cli-v10.0.0/specs/packages/guards.md#guards-16 "Spex guards-16"
+[2]: https://github.com/sublang-ai/spex/blob/cli-v10.0.0/specs/packages/guards.md#guards-76 "Spex guards-76"
 [3]: https://github.com/sublang-ai/playbook/blob/v21.0.0/reference/sdlc/inspect.md "Playbook INSPECT source"
 [4]: https://github.com/sublang-ai/playbook/blob/v21.0.0/reference/sdlc/code.md "Playbook CODE source"
-[5]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/CHANGELOG.md "Spex CLI 9.0.0 changelog"
-[6]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/lint.md#lint-10 "Spex lint-10"
+[5]: https://github.com/sublang-ai/spex/blob/cli-v10.0.0/CHANGELOG.md "Spex CLI 10.0.0 changelog"
+[6]: https://github.com/sublang-ai/spex/blob/cli-v10.0.0/specs/packages/lint.md#lint-10 "Spex lint-10"
