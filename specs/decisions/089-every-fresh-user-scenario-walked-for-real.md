@@ -7,7 +7,7 @@
 
 Accepted (2026-09-28).
 Amends [DR-015](015-reference-content.md), [DR-020](020-desktop-live-smoke.md), [DR-086](086-tests-in-tiers.md).
-Amended by [DR-270](270-release-from-a-dispatch.md).
+Amended by [DR-270](270-release-from-a-dispatch.md), [DR-277](277-two-live-journeys-gate-a-regular-release.md).
 
 ## Context
 
@@ -34,8 +34,7 @@ Amended by [DR-270](270-release-from-a-dispatch.md).
 - The regression pastes the app's own example source, compiles it for real on the compile player, registers it on the Register form's prefill, and runs one turn of it to its finish with both players engaged.
 - The example is slc's demo adapted to settle the two limits the bundled compiler asked about: the first agent's judgments count per loop, its last one in a loop being the conclusion, and the 2nd loop's commit ends the workflow without another review.
 - The Library credits slc's demo as the example's source; its normalized text, which the Prefill places and the compile reads, is kept by hand beside the source in slc's normalized form, and its displayed gears and state machine come from the same capture as the compiled fixture.
-- The chat-authored two-role changelog journey stays, as the harder case.
-- A player's question in either run, if one is asked, is answered through the Captain, as in (b).
+- A player's question in the run, if one is asked, is answered through the Captain, as in (b).
 - The checks prove the run path of a compiled playbook: a fixture compiled by the real `slc` is committed, regenerated whenever the playbook engine changes generation, and registered and run on substitute agents in the hermetic journeys.
 
 ### (b) The project a fresh user starts
@@ -56,7 +55,6 @@ For the live smoke and the regression:
 | --- | --- |
 | Provider-side: a refusal, a quota, an outage | retried, or waived with its reason recorded beside the release |
 | The bundled compiler refusing the app's own example on its first compile — the relay then lets the agent change the source, so a later compile is not of the example | blocks the release |
-| The compiler refusing the chat-authored source after the bounded relay — a model outcome | may be waived, the compiler's output attached and an issue filed against `slc` |
 | Any other app-side failure | blocks the release |
 
 ### Amended decisions

@@ -139,10 +139,10 @@ When preparing a release, the developer/agent shall run the automated smoke (`np
 
 #### release-21
 
-When preparing a regular app release, the developer/agent shall complete the manual smoke checklist (`docs/release-smoke.md`) — the residue no automation sees: the native notification and the dock badge of a settled turn, the desktop releasing the home on `Ctrl+C` in `npm start` [[app-shell-39](app-shell.md#app-shell-39)], and the packaged app as a local option ([DR-184](../decisions/184-native-desktop-tag-packages.md)) — with a failing step blocking the release until resolved:
+When preparing a regular app release, the developer/agent shall complete both rows of the manual smoke checklist (`docs/release-smoke.md`), the residue no automation sees ([DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)), a failing row blocking the release until resolved:
 
-- a beta app release is not gated on it ([DR-087](../decisions/087-beta-app-releases.md));
-- the checklist's local packaging pass is optional; both native packaging jobs remain publication gates [[release-39](#release-39)].
+- the native notification and the dock badge of a settled turn;
+- the desktop releasing the home on `Ctrl+C` in `npm start` [[app-shell-39](app-shell.md#app-shell-39)].
 
 #### release-22
 
@@ -154,14 +154,12 @@ When preparing an app release — beta or regular ([DR-087](../decisions/087-bet
 
 #### release-25
 
-When preparing a regular app release, the developer/agent shall run the regression (`npm run regression`) — the browser journeys' live lane on the machine's signed-in agents ([DR-086](../decisions/086-tests-in-tiers.md), [DR-089](../decisions/089-every-fresh-user-scenario-walked-for-real.md)): the app's own example source pasted, compiled for real, registered on the Register form's prefill and run to a finished turn with both players engaged; the chat-authored two-role playbook compiled, registered and run; and a project created from the palette with specs scaffolded, developed through a `/decide` intent and a `/code` intent queued behind it with the queue handing off between them; in every run, a player's question answered through the Captain — and record its outcome with the release, each failure judged by its class:
+When preparing a regular app release, the developer/agent shall run the regression (`npm run regression`) — two live browser journeys on the machine's signed-in agents ([DR-089](../decisions/089-every-fresh-user-scenario-walked-for-real.md), [DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)): the app's own example source pasted, compiled for real, registered on the Add form's prefill and run to a finished turn with both players engaged; and a project created from the palette with specs scaffolded, developed through a `/decide` intent and a `/code` intent queued behind it with the queue handing off between them; in both, a player's question answered through the Captain — and record its outcome with the release, each failure judged by its class:
 
-- the playbooks compile on the roster player the journey picks as the draft's agent, bound to `gpt-6-astra` at `xhigh`; the players that run playbooks and the Captain run on `claude`;
+- each journey's agents are those of its starting config [[release-66](#release-66)]: the example compiles on the compile player, its Captain and the players of its playbook running on `claude`, and the new project runs on the agents seeded for the machine's sign-ins;
 - a provider-side failure — a refusal, a quota, an outage — may be retried or waived with the reason recorded;
 - the bundled compiler refusing the app's own example on its first compile blocks the release, the relay then letting the agent change the source;
-- the compiler refusing the chat-authored source after the bounded relay, a model outcome, may be waived with the compiler's output attached and an issue filed against `slc`;
-- any other app-side failure blocks the release;
-- a beta app release is not gated on it ([DR-087](../decisions/087-beta-app-releases.md)).
+- any other app-side failure blocks the release.
 
 #### release-26
 
@@ -172,6 +170,42 @@ When preparing a beta app release (`app-vMAJOR.MINOR.PATCH-beta.N`) ([DR-087](..
 #### release-27
 
 When a beta app release is dispatched on `main` ([DR-087](../decisions/087-beta-app-releases.md)), the app release workflow shall prepare both shells with that pre-release version [[release-16](#release-16)], require full app validation [[release-18](#release-18)] and create a GitHub pre-release titled by [[release-11](#release-11)], with prepared notes [[release-5](#release-5)] under a line identifying the beta and its base version, without asserting unrecorded smoke results or requiring a beta changelog edit ([DR-220](../decisions/220-tags-own-release-versions.md)).
+
+#### release-68
+
+When recording the preparation of a regular app release, the developer/agent shall state in the record, beside each gate's outcome [[release-21](#release-21)] [[release-25](#release-25)] ([DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)):
+
+- the measured duration of each regression journey;
+- the time the manual rows took;
+- the adapters and models that served each journey, as its report names them [[release-67](#release-67)].
+
+### Live Journeys
+
+#### release-65
+
+When a developer/agent runs one of the live journeys' two commands on the machine's signed-in agents, the journey suite shall run exactly the journeys that command names ([DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)):
+
+| Command | Journeys |
+| --- | --- |
+| `npm run regression` | those marked for the regression: the app's own example and the new project [[release-25](#release-25)] |
+| `npm run e2e:live` | every live journey |
+
+- A live journey without the mark is no part of the regression.
+- Without either command, the suite runs the hermetic journeys and no live one.
+
+#### release-66
+
+When a live browser journey starts, the journey suite shall start the app from the config the core seeds on a first run [[core-service-3](core-service.md#core-service-3)], keeping no config of its own ([DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)):
+
+- a journey that compiles no playbook starts from the seed for the machine's sign-ins;
+- a journey that compiles one starts from the seed for Claude alone with one player added, the compile player, on Codex's `gpt-6-astra` at `xhigh` and bound to no role.
+
+#### release-67
+
+When a live browser journey ends, passed or failed, the journey suite shall attach to its report the adapter of each agent that served it with the model its settings name and the model its runtime reported, saying where the runtime reported none [[core-service-115](core-service.md#core-service-115)] ([DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)):
+
+- an authoring session's agent counts as one, since its compile runs on it;
+- the transcripts at each finished turn and each player's question are attached beside them.
 
 ### Merging into Main
 
@@ -186,6 +220,10 @@ When a pull request opens, reopens, receives a new head, is edited or closes, th
 #### release-57
 
 When a GitHub release is published or edited, or a maintainer requests an audit on the default branch, the artifact policy shall check the current published title and notes for prohibited AI attribution [[release-56](#release-56)] and report any failure on its workflow run.
+
+#### release-69
+
+When accepting a change to chat authoring — its prompt ([DR-058](../decisions/058-chat-assisted-playbook-authoring.md)), its compile and register directives [[playbook-library-57](playbook-library.md#playbook-library-57)] [[playbook-library-61](playbook-library.md#playbook-library-61)], the relay of a failed compile [[playbook-library-58](playbook-library.md#playbook-library-58)] or the switch of its agent [[playbook-library-55](playbook-library.md#playbook-library-55)] — the developer/agent shall run the live journey that authors a playbook in chat (`npm run e2e:live -- --grep playbook-library-78`) and record its result in the change's pull request ([DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)).
 
 #### release-29
 
@@ -369,6 +407,25 @@ When the app release suite checks an adoption against manifest, lock and tagged-
 - The declared CLI range admits the integrity-locked version, and every numbered CLI item reference names that version’s tag and an item present there [[release-53](#release-53)].
 - A reference to another tag or an absent item fails the check [[release-53](#release-53)].
 - A stable app release accepts a stable CLI and refuses a prerelease, while a beta app release may lock either [[release-53](#release-53)].
+
+### Live Journey Coverage
+
+#### release-70
+
+When the hermetic journeys boot what each live journey starts from on a new home, for a machine signed in to Claude and Codex, the test suite shall assert that the core reads the config as valid with these agents [[release-66](#release-66)]:
+
+| Start | On Codex | On `claude` |
+| --- | --- | --- |
+| without a compile | `dev.reviewer` | the Captain and every other player |
+| with a compile | the compile player, with `gpt-6-astra` at `xhigh` | the Captain and every other player |
+
+#### release-71
+
+When a hermetic journey has opened an authoring session and run the real Captain shell to a finished turn on substitute agents, the test suite shall assert that the account a live journey attaches names the authoring session's agent, the Captain and every player engaged, each with its adapter, its configured model, and the model its runtime reported or that it reported none [[release-67](#release-67)].
+
+#### release-72
+
+When the repository-system audit lists, running none, the journeys the regression, the whole live lane and the hermetic lane select, it shall verify that the regression holds exactly the app's own example and the new project, that the live lane holds the chat-authored journey as well, and that the hermetic lane holds none of the three [[release-65](#release-65)].
 
 ### Merge Gate
 

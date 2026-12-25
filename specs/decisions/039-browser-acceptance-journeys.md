@@ -7,7 +7,7 @@
 
 Accepted (2026-09-02) on the owner's ask for automated acceptance that simulates real users in typical scenarios.
 Amends [DR-020](020-desktop-live-smoke.md).
-Amended by [DR-086](086-tests-in-tiers.md).
+Amended by [DR-086](086-tests-in-tiers.md), [DR-277](277-two-live-journeys-gate-a-regular-release.md).
 
 ## Context
 
@@ -37,7 +37,7 @@ Amended by [DR-086](086-tests-in-tiers.md).
 ### Two lanes
 
 - Hermetic lane, the default: the substituted agents, deterministic and fast, run in CI and as a stage of the smoke suite.
-- Live lane, opt-in by environment: the same harness with the real adapters and the real Captain on the machine's sign-in, running only the journeys tagged live under the wait budget and the retry-or-waive rule of [DR-020](020-desktop-live-smoke.md); it is the regression regular app releases run, walking the fresh-user scenarios ([DR-086](086-tests-in-tiers.md)).
+- Live lane, opt-in by environment: the same harness with the real adapters and the real Captain on the machine's sign-in, running only the journeys tagged live under the wait budget and the retry-or-waive rule of [DR-020](020-desktop-live-smoke.md); regular app releases run the part of it marked as their regression ([DR-086](086-tests-in-tiers.md), [DR-277](277-two-live-journeys-gate-a-regular-release.md)).
 
 ### What stays
 
