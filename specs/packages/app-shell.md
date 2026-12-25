@@ -82,6 +82,7 @@ While at least one project session has an active turn, when the user initiates q
 When the desktop's main process receives `SIGINT` or `SIGTERM`, the app shall stop the core [[core-service-39](core-service.md#core-service-39)] without the active-turn confirmation of [[app-shell-7](#app-shell-7)] and exit with status 130 or 143 respectively once the core has stopped or after 10 seconds, whichever comes first ([DR-108](../decisions/108-the-root-lease-names-the-machine.md)):
 
 - a second signal during that wait exits at once with the same status;
+- a signal while the core is starting or the window opening stops the core once it has started, within the same 10 seconds, and reports no startup failure; one before Electron is ready, when the app holds no home yet, ends the app by Electron's own handling;
 - the core's stop releases the state root, so `Ctrl+C` in `npm start`, which reaches the app as one signal [[app-shell-26](#app-shell-26)], leaves no `.lease/` behind.
 
 ### Offline Operation

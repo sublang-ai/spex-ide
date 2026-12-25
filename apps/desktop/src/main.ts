@@ -31,6 +31,8 @@ import { frameNavigationAllowed } from "./frame-navigation.js";
 import { openSignInUrl } from "./open-external.js";
 import { resolveRevealTarget } from "./reveal-path.js";
 
+/** The core from the moment it starts, when it takes the home. */
+let starting: Promise<CoreService> | undefined;
 let service: CoreService | undefined;
 let window: BrowserWindow | undefined;
 let quitting = false;
@@ -73,11 +75,39 @@ const singleInstance = app.requestSingleInstanceLock();
 if (!singleInstance) {
   app.quit();
 } else {
-  // A terminal's Ctrl+C or a runner's SIGTERM stops the core the way a
-  // quit does — releasing the state root — without the active-turn
-  // confirmation, and exits 130 or 143 once the core has stopped or
-  // after a bounded wait (app-shell-39, DR-108). Electron would
-  // otherwise end the process at once, leaving `.lease/` behind.
+  app.on("second-instance", () => {
+    if (window) {
+      if (window.isMinimized()) window.restore();
+      window.focus();
+    }
+  });
+
+  // A startup refusal must reach the user, not vanish as an unhandled
+  // rejection with no window: another core holding the state root
+  // (core-service-61) or a failed migration (core-service-15) surfaces
+  // as a dialog naming the cause.
+  void main().catch((error: unknown) => {
+    // A stop during the start fails the start: the window's renderer
+    // went with it, say. The stop ends the process, once the core has
+    // released the home (app-shell-39).
+    if (quitting) return;
+    const message = error instanceof Error ? error.message : String(error);
+    console.error("Spex could not start:", message);
+    const i18n = reader();
+    dialog.showErrorBox(i18n._("Spex could not start"), message);
+    app.exit(1);
+  });
+}
+
+/**
+ * A terminal's Ctrl+C or a runner's SIGTERM stops the core the way a
+ * quit does — releasing the state root — without the active-turn
+ * confirmation, and exits 130 or 143 once the core has stopped or after
+ * a bounded wait (app-shell-39, DR-108). Electron installs signal
+ * handlers of its own on its way to ready, replacing any set before:
+ * set earlier, these would never run.
+ */
+function stopOnSignals(): void {
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.on(signal, () => {
       const status = signal === "SIGINT" ? 130 : 143;
@@ -93,25 +123,6 @@ if (!singleInstance) {
       });
     });
   }
-
-  app.on("second-instance", () => {
-    if (window) {
-      if (window.isMinimized()) window.restore();
-      window.focus();
-    }
-  });
-
-  // A startup refusal must reach the user, not vanish as an unhandled
-  // rejection with no window: another core holding the state root
-  // (core-service-61) or a failed migration (core-service-15) surfaces
-  // as a dialog naming the cause.
-  void main().catch((error: unknown) => {
-    const message = error instanceof Error ? error.message : String(error);
-    console.error("Spex could not start:", message);
-    const i18n = reader();
-    dialog.showErrorBox(i18n._("Spex could not start"), message);
-    app.exit(1);
-  });
 }
 
 function installApplicationMenu(): void {
@@ -154,6 +165,7 @@ async function main(): Promise<void> {
     return;
   }
   await app.whenReady();
+  stopOnSignals();
 
   if (process.platform === "darwin") {
     app.setAboutPanelOptions({
@@ -194,7 +206,7 @@ async function main(): Promise<void> {
   // This Electron run as Node is the runtime of the compiler and the
   // scaffold CLI alike, and sign-in runs the browser flow
   // (app-shell-15, app-shell-33).
-  service = await CoreService.start(
+  starting = CoreService.start(
     desktopCoreOptions({
       dataDir,
       userData: app.getPath("userData"),
@@ -203,6 +215,8 @@ async function main(): Promise<void> {
       moduleUrl: import.meta.url,
     }),
   );
+  service = await starting;
+  if (quitting) return;
 
   // The menu waits for the core: its one item of the shell's own text
   // reads the home's language choice (app-shell-29).
@@ -426,7 +440,8 @@ async function main(): Promise<void> {
 
 async function shutdown(): Promise<void> {
   try {
-    await service?.stop();
+    // A core still starting already holds the home.
+    await (await starting)?.stop();
   } catch {
     // Nothing actionable at quit time.
   }
