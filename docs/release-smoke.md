@@ -178,10 +178,12 @@ Captain with one neutral reply, and the transcripts at the question are
 attached.
 
 Needs Claude and Codex signed in, and Node.js 25.5 or later on `PATH`:
-a journey ignores `SPEX_NODE`, `SPEX_SLC` and every `SLC_*` variable, so
-the app's own compiler runs on the compile player, and it keeps its home
-and data home to itself, so nothing of yours is imported into it
-(release-73). It takes real model calls and may take hours;
+a journey runs with this machine's sign-ins and settings, but leaves out
+the `SPEX_NODE`, `SPEX_SLC` and `SLC_*` of the shell it is started from,
+and keeps its home and data home to itself, so a former playbook library
+is not imported into it (release-73). Variables that Claude Code's user
+settings set still reach each run, as in the app. It takes real model
+calls and may take hours;
 each journey attaches the Captain's and the players'
 transcripts, the agents it ran with, and a failed
 compile the compiler's output, which tells a
@@ -198,7 +200,7 @@ next run of the journeys, a `--list` included, replaces it. Judge each failure b
 
 | Failure | Outcome |
 | --- | --- |
-| Provider-side: a refusal, a quota, an outage | retried, or waived with its reason recorded beside the release |
+| Provider-side: a refusal, a quota, an outage | retried by hand, or waived with its reason recorded beside the release |
 | The bundled compiler refusing the app's own example on its first compile | blocks the release |
 | Any other app-side failure | blocks the release |
 
@@ -216,13 +218,14 @@ writes.
 
 ## 4. The manual rows — regular app releases
 
-What no automation sees (release-21). Both are required and need a Mac;
-note the time they take.
+What no automation sees (release-21). Both must succeed and need a Mac;
+no failure of either is waived, a provider-side one included: run the row
+again. Note the time they take.
 
 | Step | Expect |
 | --- | --- |
-| The notification and the badge: `SPEX_SMOKE_MANUAL=1 npm run smoke:desktop`, which holds the app open after its aborted turn | One native notification names the project and the aborted turn; the dock badge agrees with the Dashboard's attention, so with nothing waiting there is none. A failure blocks the release. |
-| `Ctrl+C` in `npm start` on a scratch home, by the commands below | The app quits without a confirmation, the command returns 130 after the Node restore, and the scratch home holds no `.lease`, only `.lease.retired/<token>/` ([DR-108](../specs/decisions/108-the-root-lease-names-the-machine.md)). A failure blocks the release. |
+| The notification and the badge: `SPEX_SMOKE_MANUAL=1 npm run smoke:desktop`, which holds the app open after its aborted turn | A native notification names the project and the aborted turn (app-shell-3); the dock badge shows the Dashboard's attention count, and none shows at zero (app-shell-4). |
+| `Ctrl+C` in `npm start` on a scratch home, by the commands below | The app quits without a confirmation, the command returns 130 after the Node restore, and the scratch home holds no `.lease`, only `.lease.retired/<token>/` ([DR-108](../specs/decisions/108-the-root-lease-names-the-machine.md)). |
 
 Both run beside a Spex already open. For the second, in one terminal:
 
@@ -236,8 +239,9 @@ echo $?; ls -A "$S/spex-home" "$S/spex-home/.lease.retired"
 `SPEX_HOME` alone would not do: the app would share the open Spex's
 user data, find its single-instance lock taken and quit. The two smoke
 variables together move the user data, and the home with it, to `$S`
-(app-shell-24), and the data home keeps a former playbook library out of
-the scratch home.
+(app-shell-24). The data home keeps a former playbook library out of the
+scratch home, unless Claude Code's user settings set `XDG_DATA_HOME`,
+which the app applies over it.
 
 ## 5. Beta app releases
 
@@ -266,7 +270,9 @@ clean-tree check exempts that directory, so a gate re-run needs no
 `--allow-dirty` over the record. A regular release's record also states
 each regression journey's measured duration, the time the manual rows
 took, and the agents each journey ran with, from the report's "adapters
-and models" attachment (release-68). Any red step blocks the release.
+and models" attachment (release-21, release-25). Any red step blocks the
+release, save a provider-side failure of the live smoke or the
+regression waived as sections 2 and 3 allow; nothing else is waived.
 
 ## 7. Native downloads
 
