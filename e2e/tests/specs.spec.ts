@@ -15,8 +15,8 @@
 // opened, a model file in the reader, the chip after the rule's text
 // changes on disk, and an axe scan with the block open; the guard's
 // committed check record reads checked, then model changed since check;
-// the commands with their folder, what the approval covers, and the
-// request an unguarded rule offers.
+// the commands with their folder, what the approval covers with a source
+// opened, and the request an unguarded rule offers.
 
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
@@ -327,9 +327,22 @@ test.describe("with a guard", () => {
     await expect(page.getByTestId(`guard-verify-${guard}`)).toHaveText(`spex verify ${guard}`);
     await expect(page.getByTestId(`guard-verify-all-${guard}`)).toHaveText("spex verify");
     await expect(page.getByTestId(`guard-command-${guard}`)).toHaveCount(0);
-    // What the approval covers: the rule's whole text, in place.
+    // What the approval covers: the rule's text in place, as a preview,
+    // and its source in the reader with the rule's heading in view.
     await page.getByRole("button", { name: `rule ${rule}`, exact: true }).click();
     await expect(page.getByTestId(`guard-covered-text-${guard}-${rule}`)).toContainText("[[lock-4](#lock-4)] orders them");
+    const source = page.getByRole("button", { name: `source of ${rule}`, exact: true });
+    await source.click();
+    await expect(page.getByTestId("guard-file-reader").getByRole("heading", { name: GUARD_FIXTURE.paths.spec })).toBeVisible();
+    const fromRule = page.getByTestId("guard-file-text").locator("span");
+    await expect(fromRule).toHaveText(new RegExp(`^### ${rule}\\n`), { useInnerText: false });
+    await expect(fromRule).toBeInViewport();
+    // The text from the heading on starts within the box, not above it.
+    expect((await fromRule.boundingBox())!.y).toBeGreaterThanOrEqual(
+      (await page.getByTestId("guard-file-text").boundingBox())!.y,
+    );
+    await page.getByRole("button", { name: "← Back to specs" }).click();
+    await expect(source).toBeFocused();
     const cases = page.getByTestId(`guard-cases-${guard}`);
     await expect(cases.getByRole("button")).toHaveCount(3);
     const waits = cases.getByRole("button", { name: `permitted ${GUARD_FIXTURE.waits}` });

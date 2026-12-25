@@ -113,19 +113,19 @@ While an expanded item is a guard's rule or a guard item, the spec view shall ad
 
 #### spec-view-70
 
-While an expanded item is a guard item, the spec view shall show the guard's block under the item's citation block, each row labeled in the citation block's label column and shown only where it holds an entry:
+While an expanded item is a guard item, the spec view shall show the guard's block under the item's citation block, its rows in this order, each labeled in the citation block's label column and shown only where it holds an entry:
 
 | Row | Holds |
 | --- | --- |
 | `approval` | the standing's phrase [[spec-view-69](#spec-view-69)]; for `cannot be read`, each problem in its own words as code |
 | `check record` | the guard's check in its tone [[spec-view-79](#spec-view-79)]; where the record names the versions of its model part, muted `Spex <spex> · TLC <tlc> · proofs <proofs>`; where the record cannot be read, the words `checked.json cannot be read:` and its cause as code |
-| `commands` | the commands to run in a terminal [[spec-view-81](#spec-view-81)] |
 | `covers` | the items the approval covers [[spec-view-80](#spec-view-80)] |
 | `cases` | each case in the item's order as a disclosure reading its kind, `permitted` or `forbidden`, and its label, closed at first; open, the case's own words, then its steps numbered from one, each as the event, its params as `name=value`, and after `->` its stated effect as `name=value` where it states one, as code; or the words `no steps read` where the guard holds none for it |
 | `review note` | `review.md` of the binding's folder where it holds one, as a link to the reader |
+| `commands` | the commands to run in a terminal [[spec-view-81](#spec-view-81)] |
 | `model` | each translation's file by its file name, as a link to the reader |
 | `proofs` | each proof file by its file name, as a link to the reader |
-| `binding` | the binding's name, then each file directly in its folder by its file name, as a link to the reader |
+| `binding` | the binding's name, then each other file directly in its folder by its file name, as a link to the reader |
 | `kept faults` | each kept fault's file by its file name, as a link to the reader |
 | `requests` | the requests to copy to an agent [[spec-view-82](#spec-view-82)] |
 
@@ -137,10 +137,10 @@ While an expanded item is a guard item, the spec view shall show the guard's blo
 While a guard's block is shown [[spec-view-70](#spec-view-70)], its `covers` row shall list each item the guard's approval covers — the guard item, the rule and each item either cites — for the person to review ([DR-273](../decisions/273-the-spec-view-helps-review-a-guard.md)):
 
 - each entry reads the item's part, `guard item`, `rule` or `cited`, then its ID as an in-view link;
-- an item the outline holds is a disclosure, closed at first, that shows its whole text as its file holds it, comments included;
-- an item the outline lacks, as one of `specs/meta.md`, is a link that opens its file in the reader at the item's heading [[spec-view-71](#spec-view-71)];
+- an item the outline holds is a disclosure, closed at first, that shows a preview: the text the outline reads for it, comments included, which can end before the words the approval records do;
+- each item the library found [[spec-view-74](#spec-view-74)], one the outline lacks as of `specs/meta.md` included, has a control `source` that opens its file in the reader at the item's heading [[spec-view-71](#spec-view-71)];
 - where the guard is `changed since approval`, an item reads `changed` or `added` as the library reports it [[spec-view-74](#spec-view-74)], and each item the approval records that is no longer covered is listed as `gone`;
-- the row says that an approval covers these items' words alone, and that a later approval in the terminal records them as the files then hold them.
+- the row says that an approval records these items' words alone, as their files hold them when it runs, that text opened in the row is a preview that can differ, and that the source is what the approval records.
 
 #### spec-view-81
 
@@ -167,11 +167,15 @@ While a guard's block is shown [[spec-view-70](#spec-view-70)], its `requests` r
 While an expanded behavior item of the project's own specs is named by no guard as its rule or guard item, the spec view shall offer on it one quiet disclosure, `Guard this rule`, closed at first, holding the requests to draft a guard for it, naming the item and its file, and to suggest rules to guard [[spec-view-82](#spec-view-82)]:
 
 - in a project with no guard, this is all the view shows of guards;
-- a test item, and an item of a placed spec [[spec-view-10](#spec-view-10)], offers none.
+- a behavior item is one under a section that names the external or internal group, in either language of the scaffold [[spec-view-12](#spec-view-12)];
+- a test item, an item under a section outside the package grammar, and an item of a placed spec [[spec-view-10](#spec-view-10)] offer none.
 
 #### spec-view-84
 
-While a guard of the tree [[spec-view-74](#spec-view-74)] has no guard item in the outline, the spec view shall show a notice over the outline naming the guard's folder, `guards/<guard>/`, with each of the library's problems in its own words as code.
+While a guard of the tree [[spec-view-74](#spec-view-74)] has no row in the outline for its guard item, whether the library found that item or not, the spec view shall show a notice at the head of the outline, scrolling with it, that names the guard's folder, `guards/<guard>/`, and says it has no guard item in the outline:
+
+- each of the library's problems follows in its own words as code;
+- where the library found the item, the control `source` opens its file in the reader at its heading [[spec-view-71](#spec-view-71)].
 
 #### spec-view-85
 
@@ -183,10 +187,11 @@ While an expanded item is one that a guard's approval both covers and records, i
 
 #### spec-view-71
 
-When a link to a guard's file, or to the file of an item the outline lacks [[spec-view-80](#spec-view-80)], is activated, the spec view shall replace itself with that file's text behind a Back control, as a record's reader does [[spec-view-7](#spec-view-7)]:
+When a link to a guard's file, or the source of an item [[spec-view-80](#spec-view-80)] [[spec-view-84](#spec-view-84)], is activated, the spec view shall replace itself with that file's text behind a Back control, as a record's reader does [[spec-view-7](#spec-view-7)]:
 
 - the reader is headed by the file's path from the project's root and shows the text as written, in a fixed-width face, scrolling in its own box, with no Edit control;
-- a file opened for one item is scrolled to that item's heading;
+- a file opened for one item is scrolled to the heading line the library gives for it [[spec-view-74](#spec-view-74)], never to a match in the text;
+- the reader takes the reply to its own request alone, never a late one to a request it has left;
 - the fetch, by `guards.read` for a guard's file [[spec-view-75](#spec-view-75)] and `specs.read` for a spec file [[spec-view-16](#spec-view-16)], shows in progress, and a failure shows in words with a retry;
 - Back returns to the specs as they stood and restores focus to the invoking link.
 
@@ -540,7 +545,7 @@ The core package shall take a file's package identifier from its basename [[meta
 
 For each parsed item, the core package shall report the fields the view presents:
 
-- the item's ID and its section-kind group — External Behavior external, Internal Behavior internal, Verification test — keeping the fixed three-group model ([DR-015](../decisions/015-reference-content.md));
+- the item's ID and its section-kind group — External Behavior or `外部行为` external, Internal Behavior or `内部行为` internal, Verification or `验证` test — keeping the fixed three-group model ([DR-015](../decisions/015-reference-content.md));
 - its containing `##` section heading, and its nearest `###` topic heading for `####` items;
 - its full markdown body, and a one-line plain-prose digest of the body's first paragraph — enclosed citations dropped whole, plain links reduced to their text, inline-code backtick markers stripped with the content kept, and the punctuation gaps closed — cut at the first sentence end or line break;
 - its citations, extracted in order and without duplicates from the enclosed inline item citations [[meta-16](../meta.md#meta-16)] of the body;
@@ -736,11 +741,13 @@ Where a fixture tree renders with a write wired and fixture reads serving text w
 
 #### spec-view-76
 
-Where a fixture project holds two guards the built CLI has approved, then variants of it with one guard's input edited, its approval record removed, its guard file naming a binding that is not there, its rule citing an item of `specs/meta.md` in place of the one it cited, a guard folder whose guard item is missing, no `guards/` folder, and each guard's check record written of its files, the test suite shall assert over the protocol:
+Where a fixture project holds two guards the built CLI has approved, then variants of it with one guard's input edited, its approval record removed, its guard file naming a binding that is not there, its rule citing an item of `specs/meta.md` in place of the one it cited, its rule holding a heading before its last words, its guard item's heading indented, a guard folder whose guard item is missing, no `guards/` folder, and each guard's check record written of its files, the test suite shall assert over the protocol:
 
 - `specs.get` carries each guard with its guard item, rule, cited items, cases with their steps, binding with the names of its folder's files, translations with proof files, kept faults and the state `approved` with no problem, beside the parsed tree [[spec-view-74](#spec-view-74)];
 - the variants carry the state `changed` with the edited input, the state `none`, and the state `unknown` with the problem and no binding, and the project with no `guards/` folder carries no guard and no notice [[spec-view-74](#spec-view-74)];
 - the variant whose rule cites another item carries that item with its path `specs/meta.md` and line, and names the input changed, the one added and the one gone [[spec-view-74](#spec-view-74)], the rule's text is carried whole [[spec-view-10](#spec-view-10)], and `specs.read` replies with the text of `meta.md` [[spec-view-16](#spec-view-16)];
+- the variants whose approved rule holds a heading inside a comment, or a deeper item's heading, before its last words name the rule as changed once those words are edited, though the outline's text of the rule ends before them, and carry the rule's heading line, from which the file `specs.read` replies with holds them [[spec-view-74](#spec-view-74)] [[spec-view-16](#spec-view-16)];
+- the variant whose guard item's heading is indented, which the outline does not read, carries that item with its line [[spec-view-74](#spec-view-74)];
 - the guard whose guard item is missing carries its folder's name, no guard item and the library's problem [[spec-view-74](#spec-view-74)];
 - each guard carries its check record's parts as `none` where it has none and `unknown` with a problem, and in the variant with the record all three parts `same` with the record's versions, then `code` and `faults` `changed` after a code file is edited, `model` and `faults` `changed` after a translation is edited, only `faults` `changed` after only a kept fault is edited, and all three `none` with the cause where the record cannot be read [[spec-view-74](#spec-view-74)];
 - `guards.read` replies with the text of a translation, a proof file, the binding's declaration and the approval record [[spec-view-75](#spec-view-75)];
@@ -753,13 +760,15 @@ Where a fixture tree carries a rule with an approved guard, a rule with two guar
 - each rule's row and each guard item's row carries the chip of its standing with its glyph, its word, its tone and its accessible name with each guard's check after its standing, the rule with two guards showing the worse standing, and a row no guard names carries none [[spec-view-68](#spec-view-68)];
 - activating a chip expands its row and moves focus onto its guard rows [[spec-view-68](#spec-view-68)];
 - a rule's citation block holds `guarded by` with each guard's link, standing, check in its tone and counts of cases, a guard item's holds `guards` with the rule's link or `no rule read`, each link jumps to its item, and the citation rows are unchanged [[spec-view-69](#spec-view-69)];
-- a guard item's block holds the approval row with each problem in its own words, each case closed at first and, opened, its words and its numbered steps with params and effect or `no steps read`, and the review note, model, proofs, binding and kept-fault rows only where they hold a file [[spec-view-70](#spec-view-70)];
+- a guard item's block holds the approval row with each problem in its own words, each case closed at first and, opened, its words and its numbered steps with params and effect or `no steps read`, and the review note, model, proofs, binding and kept-fault rows only where they hold a file, the review note listed once and before the commands, as are the covered items and the cases [[spec-view-70](#spec-view-70)];
 - a guard item's block holds `check record` directly after the approval row, reading each case of the phrase table as its check in its tone with no row for a guard not read whole [[spec-view-79](#spec-view-79)], the record's versions where it names them and the cause of a record that cannot be read as code [[spec-view-70](#spec-view-70)];
-- the block's `covers` row lists each item with its part and its mark, a disclosure shows an item's exact text, and an item of `meta.md` opens in the reader from `specs.read`, Back restoring the link's focus [[spec-view-80](#spec-view-80)] [[spec-view-71](#spec-view-71)];
+- the block's `covers` row says that its text is a preview, lists each item with its part and its mark, a disclosure shows the outline's text of an item, and `source` opens the item's file, `meta.md` included, in the reader from `specs.read`, Back restoring the control's focus [[spec-view-80](#spec-view-80)] [[spec-view-71](#spec-view-71)];
+- where a heading inside a comment, or a deeper heading, ends the preview early, the source stands at the item's heading with the later words present [[spec-view-80](#spec-view-80)] [[spec-view-71](#spec-view-71)];
+- the reader stands at the heading line the library gives though a quoted heading precedes it, and of two items of one file opened in turn it stands at the second whichever reply comes first [[spec-view-71](#spec-view-71)];
 - the `commands` row holds both `spex verify` commands whatever the check, `spex approve <guard>` only where an approval is due, and the working folder, each control copies its command and acknowledges, a copy that fails says so, and the refresh re-reads the tree [[spec-view-81](#spec-view-81)];
 - the `requests` row opens onto its texts naming the guard and the project, each copied whole by its control [[spec-view-82](#spec-view-82)];
-- an unguarded behavior item offers `Guard this rule` with the item's ID and file, in a tree with guards and in one with none, and a guarded, a test and a placed item offer none [[spec-view-83](#spec-view-83)];
-- a guard with no guard item shows in the notice with its folder and problem, and a tree with none shows no notice [[spec-view-84](#spec-view-84)];
+- an unguarded behavior item offers `Guard this rule` with the item's ID and file, in a tree with guards and in one with none, and a guarded, a test and a placed item offer none; under Chinese section headings the external and internal items offer it and those of the verification section, an unexpected section and no section offer none [[spec-view-83](#spec-view-83)];
+- a guard with no guard item shows in the notice with its folder and problem, one whose item the library alone found shows with a source that opens at its heading, the notices stand in the outline's scrolling box, and a tree with neither shows no notice [[spec-view-84](#spec-view-84)];
 - the rule and a cited item an approval records name its guard in `approval of`, and an item added since, one that is gone and the guard item itself name none [[spec-view-85](#spec-view-85)];
 - activating a file's link replaces the view with the reader headed by its path and holding its text as written, a fetch in progress and a failed one with a retry show, and Back restores the specs and the link's focus [[spec-view-71](#spec-view-71)];
 - `Guarded only` shows with the tree's count of guards, pressed leaves only rules and guard items in auto-expanded packages, combines with a group filter and the search, and is absent from a tree with no guard [[spec-view-72](#spec-view-72)];
@@ -811,7 +820,7 @@ When the data-plane suite parses a fixture tree holding `packages/tools.md` whos
 
 #### spec-view-78
 
-Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-journeys.md)) boots the served shell with the Academy example seeded and a guard the built CLI has approved written into it with its check record, when the journey opens the Specs tab, the test suite shall assert guards through the page: `Guarded only` shows with the count and, pressed, leaves the rule and the guard item [[spec-view-72](#spec-view-72)]; the rule's row carries `Guarded` and its package counts one guard [[spec-view-68](#spec-view-68)] [[spec-view-73](#spec-view-73)]; activating the chip shows `guarded by` with the guard as approved, and its link lands on the guard item [[spec-view-69](#spec-view-69)]; the guard item's block shows `check record` as `checked` with the record's versions [[spec-view-79](#spec-view-79)] [[spec-view-70](#spec-view-70)], and its cases, an opened case showing its words and steps [[spec-view-70](#spec-view-70)], the working folder with both `spex verify` commands [[spec-view-81](#spec-view-81)], and the rule's whole text among what the approval covers [[spec-view-80](#spec-view-80)]; a model file's link opens its text in the reader and Back returns to the guard item [[spec-view-71](#spec-view-71)]; after the journey edits the rule's text on disk and refreshes from the block [[spec-view-81](#spec-view-81)], the rule's row carries `Guard changed` [[spec-view-68](#spec-view-68)] and the guard's `check record` reads `model changed since check` [[spec-view-79](#spec-view-79)], the rule `changed` among what the approval covers [[spec-view-80](#spec-view-80)] and `spex approve <guard>` stands among the commands [[spec-view-81](#spec-view-81)]; an unguarded behavior item offers the request to draft a guard for it [[spec-view-83](#spec-view-83)]; and the page passes the accessibility scan with the guard's block and its requests open.
+Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-journeys.md)) boots the served shell with the Academy example seeded and a guard the built CLI has approved written into it with its check record, when the journey opens the Specs tab, the test suite shall assert guards through the page: `Guarded only` shows with the count and, pressed, leaves the rule and the guard item [[spec-view-72](#spec-view-72)]; the rule's row carries `Guarded` and its package counts one guard [[spec-view-68](#spec-view-68)] [[spec-view-73](#spec-view-73)]; activating the chip shows `guarded by` with the guard as approved, and its link lands on the guard item [[spec-view-69](#spec-view-69)]; the guard item's block shows `check record` as `checked` with the record's versions [[spec-view-79](#spec-view-79)] [[spec-view-70](#spec-view-70)], and its cases, an opened case showing its words and steps [[spec-view-70](#spec-view-70)], the working folder with both `spex verify` commands [[spec-view-81](#spec-view-81)], and the rule's preview among what the approval covers, its source opening in the reader with the rule's heading in view [[spec-view-80](#spec-view-80)] [[spec-view-71](#spec-view-71)]; a model file's link opens its text in the reader and Back returns to the guard item [[spec-view-71](#spec-view-71)]; after the journey edits the rule's text on disk and refreshes from the block [[spec-view-81](#spec-view-81)], the rule's row carries `Guard changed` [[spec-view-68](#spec-view-68)] and the guard's `check record` reads `model changed since check` [[spec-view-79](#spec-view-79)], the rule `changed` among what the approval covers [[spec-view-80](#spec-view-80)] and `spex approve <guard>` stands among the commands [[spec-view-81](#spec-view-81)]; an unguarded behavior item offers the request to draft a guard for it [[spec-view-83](#spec-view-83)]; and the page passes the accessibility scan with the guard's block and its requests open.
 
 ## References
 

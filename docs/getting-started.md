@@ -199,7 +199,9 @@ it, you approve its words, and `spex verify` checks it. See the
 In **Specs**, open the guarded rule and follow **guarded by** to its guard
 item. There you can read each item the approval covers, marked if it changed
 since the last approval, each case with its steps, and the binding's review
-note. The commands to run stand beside them with the folder to run them in:
+note. The text of an item there is a preview and can leave words out. Choose
+**source** beside it to read what the approval records. The commands to run
+follow with the folder to run them in:
 
 - `spex approve <guard>` writes the approval record at once, for the files
   as they are at that moment. Read its review as it prints.
@@ -214,12 +216,12 @@ open a rule and choose **Guard this rule**. The requests use the guard
 skills, which you install for your agent. The latest `guard` skill needs Spex
 CLI 9.0.0 or later where the agent runs.
 
-To remove a guard, first run `git status --short guards/<guard>` and look at
-any uncommitted or untracked file there. Then delete the folder
-`guards/<guard>/`. The rule and the guard item stay in your specs, so remove
-the guard item or cover it with another test. The binding under
-`guards/bindings/` and any probes in your tests stay too, since other guards
-may use them.
+To remove a guard, first run `git status --short --ignored guards/<guard>`
+and look at any uncommitted, untracked or ignored file there, since Git cannot
+bring those back. Then delete the folder `guards/<guard>/`. The rule and the
+guard item stay in your specs, so remove the guard item or cover it with
+another test. The binding under `guards/bindings/` and any probes in your
+tests stay too, since other guards may use them.
 
 ## Try a spec-first task
 

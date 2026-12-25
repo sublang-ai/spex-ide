@@ -7,13 +7,15 @@
 // rollups), search matching, inline-link resolution, and relative time
 // — no DOM, so logic stays testable without rendering.
 
-import type {
-  SpecFileInfo,
-  SpecGroup,
-  SpecGuardInfo,
-  SpecGuardValue,
-  SpecItemInfo,
-  SpecRecordInfo,
+import {
+  SPEC_SECTION_GROUPS,
+  type SpecFileInfo,
+  type SpecGroup,
+  type SpecGuardInfo,
+  type SpecGuardItemRef,
+  type SpecGuardValue,
+  type SpecItemInfo,
+  type SpecRecordInfo,
 } from "@sublang/spex-core/protocol";
 
 import { currentLocale, i18n } from "../i18n.js";
@@ -71,19 +73,11 @@ export const GROUP_DEFINITION: Record<SpecGroup, () => string> = {
 };
 
 /** The group a `##` section heading names under the package grammar
- * (meta-30); undefined for a section outside it, which keeps its own
- * words (spec-view-2). */
+ * (meta-30), by the core's own table, so in either language of the
+ * scaffold; undefined for a section outside it, which keeps its own
+ * words (spec-view-2) and whose items the core groups at a guess. */
 export function sectionGroup(section: string): SpecGroup | undefined {
-  switch (section.trim().toLowerCase()) {
-    case "external behavior":
-      return "external";
-    case "internal behavior":
-      return "internal";
-    case "verification":
-      return "test";
-    default:
-      return undefined;
-  }
+  return SPEC_SECTION_GROUPS.get(section);
 }
 
 // ---------------------------------------------------------------------------
@@ -807,7 +801,7 @@ export interface CoveredItem {
   role: "guard" | "rule" | "cited" | "gone";
   change?: "changed" | "added" | "gone";
   /** Where the project holds it; absent for one that is gone. */
-  path?: string;
+  source?: SpecGuardItemRef;
 }
 
 /** The items a guard's approval covers — its guard item, its rule and
@@ -818,7 +812,7 @@ export function coveredItems(guard: SpecGuardInfo): CoveredItem[] {
   const labels = guard.approval;
   const marked = labels.state === "changed";
   const items: CoveredItem[] = [];
-  const add = (ref: { id: string; path: string } | null, role: CoveredItem["role"]) => {
+  const add = (ref: SpecGuardItemRef | null, role: CoveredItem["role"]) => {
     if (!ref) return;
     const label = `item ${ref.id}`;
     const change = !marked
@@ -828,7 +822,7 @@ export function coveredItems(guard: SpecGuardInfo): CoveredItem[] {
         : labels.added.includes(label)
           ? "added"
           : undefined;
-    items.push({ id: ref.id, role, path: ref.path, ...(change ? { change } : {}) });
+    items.push({ id: ref.id, role, source: ref, ...(change ? { change } : {}) });
   };
   add(guard.item, "guard");
   add(guard.rule, "rule");
@@ -841,13 +835,13 @@ export function coveredItems(guard: SpecGuardInfo): CoveredItem[] {
   return items;
 }
 
-/** The guards whose guard item the outline has no row for, since the
- * library found none (spec-view-84). */
+/** The guards whose guard item the outline has no row for, whether the
+ * library found it or not (spec-view-84). */
 export function guardsWithoutItem(
   index: GuardIndex,
   itemIndex: Map<string, ItemLocation>,
 ): SpecGuardInfo[] {
-  return index.guards.filter((guard) => guard.item === null && !itemIndex.has(guard.name));
+  return index.guards.filter((guard) => !itemIndex.has(guardItemId(guard)));
 }
 
 /** A guard's guard item's ID: the item it read, else its folder's

@@ -88,6 +88,7 @@ import { Rich } from "./Rich.js";
 import {
   citationsDomId,
   guardRowsDomId,
+  SourceLink,
   itemDomId,
   SpecItemRows,
   GUARD_TONE,
@@ -321,8 +322,10 @@ function fileDomId(key: string): string {
  * standing over the specs as plain text (spec-view-71). */
 type GuardFileState = {
   path: string;
-  /** The item whose heading the text opens at. */
-  itemId?: string;
+  /** The 1-based line the text opens at. */
+  line?: number;
+  /** Which open this is: a reply to an earlier one is not taken. */
+  open: number;
   loading: boolean;
   text?: string;
   error?: string;
@@ -426,8 +429,9 @@ export function SpecView(props: SpecViewProps) {
   // A guard's file standing over the specs, and the link that opened it
   // (spec-view-71).
   const [guardFile, setGuardFile] = useState<GuardFileState | null>(null);
+  const guardOpens = useRef(0);
   const guardBackRef = useRef<HTMLButtonElement | null>(null);
-  const guardHeadingRef = useRef<HTMLSpanElement | null>(null);
+  const guardLineRef = useRef<HTMLSpanElement | null>(null);
   const guardReturnId = useRef<string | null>(null);
   // An item whose guard chip was activated: once expanded, its guard
   // rows take focus (spec-view-68).
@@ -641,12 +645,11 @@ export function SpecView(props: SpecViewProps) {
   }, [guardFilePath]);
 
   // A spec file opened for one item stands at that item's heading.
-  const guardFileText = guardFile?.text;
   useEffect(() => {
-    if (guardFileText !== undefined) {
-      guardHeadingRef.current?.scrollIntoView?.({ block: "start" });
+    if (guardFile?.text !== undefined) {
+      guardLineRef.current?.scrollIntoView?.({ block: "start" });
     }
-  }, [guardFileText]);
+  }, [guardFile]);
 
   useEffect(() => {
     if (!pendingCitations) return;
@@ -733,33 +736,25 @@ export function SpecView(props: SpecViewProps) {
   }
 
   /** Read a guard's file over the specs (spec-view-71), or a spec
-   * file at the item named; a Retry keeps the original invoker. */
-  function openGuardFile(path: string, returnFocusId?: string, itemId?: string) {
+   * file at the line given; a Retry keeps the original invoker. */
+  function openGuardFile(path: string, returnFocusId?: string, line?: number) {
     const readGuard = props.onReadGuardFile;
     if (!readGuard) return;
     if (returnFocusId) guardReturnId.current = returnFocusId;
     setLiveNote(i18n._("Opened {path}", { path }));
-    setGuardFile({ path, itemId, loading: true });
+    const open = (guardOpens.current += 1);
+    const settle = (read: { text: string } | { error: string }) =>
+      setGuardFile((current) =>
+        current?.open === open ? { path, line, open, loading: false, ...read } : current,
+      );
+    setGuardFile({ path, line, open, loading: true });
     const text = path.startsWith("specs/")
       ? readSpec(path.slice("specs/".length)).then((served) => served.markdown)
       : readGuard(path);
     text
-      .then((text) =>
-        setGuardFile((current) =>
-          current?.path === path ? { path, itemId, loading: false, text } : current,
-        ),
-      )
+      .then((text) => settle({ text }))
       .catch((cause: Error) =>
-        setGuardFile((current) =>
-          current?.path === path
-            ? {
-                path,
-                itemId,
-                loading: false,
-                error: cause.message || i18n._("could not read the file"),
-              }
-            : current,
-        ),
+        settle({ error: cause.message || i18n._("could not read the file") }),
       );
   }
 
@@ -1588,11 +1583,9 @@ export function SpecView(props: SpecViewProps) {
   ) : null;
   // A guard's file over the specs as plain text, behind Back
   // (spec-view-71); it edits nothing. A text opened for one item splits
-  // at its heading, which is scrolled to.
+  // at the line the library gives its heading, which is scrolled to.
   const guardLines = guardFile?.text?.split("\n");
-  const guardHeading = guardFile?.itemId
-    ? headingLine(guardFile.text ?? "", guardFile.itemId)
-    : undefined;
+  const guardLine = guardFile?.line === undefined ? undefined : guardFile.line - 1;
   const guardFileView = guardFile ? (
     <div
       className="relative mx-auto flex w-full min-h-0 max-w-3xl flex-1 flex-col gap-3 p-6"
@@ -1620,7 +1613,7 @@ export function SpecView(props: SpecViewProps) {
           <button
             type="button"
             data-testid="guard-file-retry"
-            onClick={() => openGuardFile(guardFile.path, undefined, guardFile.itemId)}
+            onClick={() => openGuardFile(guardFile.path, undefined, guardFile.line)}
             className="rounded-md border border-red-300 px-2 py-0.5 text-xs hover:bg-red-100 dark:border-red-800 dark:hover:bg-red-900"
           >
             {i18n._({ id: "Retry", comment: "read the record again" })}
@@ -1633,10 +1626,10 @@ export function SpecView(props: SpecViewProps) {
           aria-label={guardFile.path}
           className="min-h-0 flex-1 overflow-auto rounded border border-neutral-200 bg-white p-3 font-mono text-xs whitespace-pre dark:border-neutral-800 dark:bg-neutral-900"
         >
-          {guardLines && guardHeading !== undefined ? (
+          {guardLines && guardLine !== undefined ? (
             <>
-              {guardLines.slice(0, guardHeading).map((line) => `${line}\n`).join("")}
-              <span ref={guardHeadingRef}>{guardLines.slice(guardHeading).join("\n")}</span>
+              {guardLines.slice(0, guardLine).map((line) => `${line}\n`).join("")}
+              <span ref={guardLineRef}>{guardLines.slice(guardLine).join("\n")}</span>
             </>
           ) : (
             guardFile.text
@@ -2324,27 +2317,6 @@ export function SpecView(props: SpecViewProps) {
           </div>
         ) : null}
 
-        {lostGuards.map((guard) => (
-          <div
-            key={guard.name}
-            data-testid={`guard-lost-${guard.name}`}
-            className="text-xs text-neutral-500 [overflow-wrap:anywhere]"
-          >
-            <Rich
-              text={i18n._({
-                id: "The guard in <0/> has no guard item in the outline:",
-                comment: "a notice over the specs tree; the tag is the guard's folder, and the library's problem follows",
-              })}
-              components={[<code key="folder">{`guards/${guard.name}/`}</code>]}
-            />{" "}
-            {guard.problems.map((problem) => (
-              <code key={problem} className="mr-2 text-red-700 dark:text-red-300">
-                {problem}
-              </code>
-            ))}
-          </div>
-        ))}
-
         {(() => {
           // Item filters and search govern the outline alone, so they
           // ride inside its pane rather than over the whole surface
@@ -2550,6 +2522,32 @@ export function SpecView(props: SpecViewProps) {
               </div>
             ) : null;
 
+          // They scroll with the outline, so many of them leave the
+          // panes their height (spec-view-84).
+          const lostNotices = lostGuards.map((guard) => (
+            <div
+              key={guard.name}
+              data-testid={`guard-lost-${guard.name}`}
+              className="pb-2 text-xs text-neutral-500 [overflow-wrap:anywhere]"
+            >
+              <Rich
+                text={i18n._({
+                  id: "The guard in <0/> has no guard item in the outline.",
+                  comment: "a notice over the outline; the tag is the guard's folder, and the library's problem or a control opening the item's source follows",
+                })}
+                components={[<code key="folder">{`guards/${guard.name}/`}</code>]}
+              />{" "}
+              {guard.problems.map((problem) => (
+                <code key={problem} className="mr-2 text-red-700 dark:text-red-300">
+                  {problem}
+                </code>
+              ))}
+              {guard.item && props.onReadGuardFile ? (
+                <SourceLink from={guard.name} source={guard.item} onOpen={openGuardFile} />
+              ) : null}
+            </div>
+          ));
+
           const outline =
             tree.files.length > 0 ? (
               <>
@@ -2672,6 +2670,7 @@ export function SpecView(props: SpecViewProps) {
                 {/* Its own scroll box only beside the graph; stacked, the
                     split scrolls as one and an expanded header pins to it. */}
                 <div className="relative min-h-0 pr-1 @min-[49rem]/split:overflow-y-auto">
+                  {lostNotices}
                   <ul data-testid="specs-outline" className="flex flex-col">
                     {outline}
                   </ul>
@@ -2688,6 +2687,7 @@ export function SpecView(props: SpecViewProps) {
               {outlineControls}
               {jumpBack}
               {hiddenLine}
+              {lostNotices}
               <ul data-testid="specs-outline" className="flex flex-col">
                 {outline}
               </ul>

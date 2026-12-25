@@ -5,7 +5,7 @@
 
 ## Status
 
-Implemented on `feat/guard-review` (2026-12-24); the independent review and the pull request are pending.
+Implemented on `feat/guard-review` (2026-12-24), which started at `91320ca4`.
 
 ## Intent
 
@@ -16,7 +16,8 @@ The core runs no guard command, stores nothing new and gains no protocol command
 
 - [x] The guard item's block gathers the review material, the commands with their folder, and the requests.
 - [x] An unguarded behavior item offers the draft request, and an item an approval records names the guards that depend on it.
-- [x] A guard folder without its guard item shows in a notice.
+- [x] Each item an approval covers opens its source in the reader, and the text in the block says it is a preview.
+- [x] A guard whose guard item has no row in the outline shows in a notice.
 - [x] The guide, the changelog, both catalogs and the specs say so.
 - [ ] One independently reviewed pull request merges on green.
 
