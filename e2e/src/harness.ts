@@ -35,7 +35,7 @@ import type {
   RepositoryState,
   ServerMessage,
 } from "@sublang/spex-core";
-import { ARTIFACT_SCHEMAS, MIN_NODE_MAJOR, MIN_NODE_MINOR, suppliedCompiler, templatePath } from "@sublang/spex-core";
+import { ARTIFACT_SCHEMAS, MIN_NODE_MAJOR, MIN_NODE_MINOR, seedConfig, suppliedCompiler } from "@sublang/spex-core";
 import { defaultRunCommand } from "../../packages/core/dist/forge.js";
 import {
   DEMO_CONFIG,
@@ -259,12 +259,14 @@ export interface AppOptions {
   develop?: DevelopRunOptions;
   /**
    * A compile player (DR-086, release-25): the config is written
-   * before boot as the installed template's text with one more roster
-   * player, `compiler`, on this adapter, model and effort in cligent's
-   * protected auto mode — bound to no role, so no session runs it,
+   * before boot as the core's own seed for a home signed in to Claude
+   * alone (core-service-3), so every other agent runs on claude
+   * whatever the machine is signed in to (release-25), with one more
+   * roster player, `compiler`, on this adapter, model and effort in
+   * cligent's protected auto mode — bound to no role, so no session runs it,
    * for a journey to pick as a draft's agent so the conversation and
    * the compile run on its block while the Captain and every player a
-   * playbook runs keep the template's. Takes the place of `config`;
+   * playbook runs keep the seed's. Takes the place of `config`;
    * the boot refuses a config the core does not read as valid.
    */
   compiler?: { adapter: string; model: string; effort?: string };
@@ -311,10 +313,17 @@ export function repositoryOf(state: RecordsState, key: string): RepositoryState 
 /** The roster id `AppOptions.compiler` writes. */
 export const COMPILER_PLAYER = "compiler";
 
-/** The installed template's text (what `config: "none"` seeds) with
- * the compile player added under `players`, its comments kept. */
-function compilerConfig(compiler: NonNullable<AppOptions["compiler"]>): string {
-  const doc = parseDocument(readFileSync(templatePath(), "utf8"));
+/** Write what the core seeds a new home signed in to Claude alone,
+ * by the core's own seeding, with the compile player added under
+ * `players`, its comments kept. */
+function writeCompilerConfig(
+  path: string,
+  compiler: NonNullable<AppOptions["compiler"]>,
+  env: NodeJS.ProcessEnv,
+  home?: string,
+): void {
+  seedConfig(path, env, home, { claude: true, codex: false });
+  const doc = parseDocument(readFileSync(path, "utf8"));
   doc.setIn(
     ["players", COMPILER_PLAYER],
     doc.createNode({
@@ -324,7 +333,7 @@ function compilerConfig(compiler: NonNullable<AppOptions["compiler"]>): string {
       permissions: { mode: "auto" },
     }),
   );
-  return doc.toString();
+  writeFileSync(path, doc.toString());
 }
 
 /** The compile floor of DR-081, the core's own (the supplied slc
@@ -879,7 +888,8 @@ async function arrangeApp(
     };
   }
   if (options.compiler) {
-    writeFileSync(configPath, compilerConfig(options.compiler));
+    if (LIVE) writeCompilerConfig(configPath, options.compiler, process.env);
+    else writeCompilerConfig(configPath, options.compiler, options.env ?? {}, home);
   } else if (options.develop) {
     writeFileSync(configPath, DEVELOP_CONFIG);
   } else if ((options.config ?? "demo") === "demo") {
