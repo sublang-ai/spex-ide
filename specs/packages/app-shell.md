@@ -329,6 +329,13 @@ Where the host is macOS with Apple's command-line tools installed, when the sour
 
 Where the fresh-install smoke ([DR-086](../decisions/086-tests-in-tiers.md)) has cloned the committed tree into a scratch directory and installed it with `npm ci` on an empty npm cache, when the smoke runs that clone's root `npm start` with the acceptance variable naming a screenshot, the smoke user-data variable naming a scratch directory whose Spex home stores English as its language, and a scratch Spex home, the smoke shall assert the guarded launch in its installed shape: the command builds the workspaces, rebuilds the native module for Electron, launches the app, and returns zero after restoring the module for Node [[app-shell-26](#app-shell-26)]; the app took its lock and its state under the scratch directories, the developer's own Spex untouched [[app-shell-24](#app-shell-24)]; the render exited clean with the screenshot written; and the render reported the main window's minimum width as 600px [[app-shell-40](#app-shell-40)].
 
+#### app-shell-48
+
+Where the fresh-install smoke has rendered the desktop [[app-shell-35](#app-shell-35)], when the smoke interrupts the clone's desktop twice, each time on a fresh scratch Spex home once the running app's core is up and holds `.lease/`, the smoke shall assert that the home is left with no `.lease/` and one retired lease [[app-shell-39](#app-shell-39)]:
+
+- root `npm start`, sent `SIGINT` in its process group as a terminal's `Ctrl+C` does, returns 130 after restoring the module for Node [[app-shell-26](#app-shell-26)];
+- the app launched without that command, sent `SIGINT` and then `SIGTERM`, itself exits with 130 [[app-shell-39](#app-shell-39)].
+
 #### app-shell-49
 
 When the desktop's integration suite drives the app's shutdown over a real core, started through the shell's own option builder on a scratch home, the suite shall assert [[app-shell-39](#app-shell-39)]:
