@@ -135,7 +135,7 @@ function Disclosure({ project }: { project?: ProjectInfo }) {
             </ul>
           ) : null}
           {project ? null : <p className={MUTED}>{i18n._("A project's skill folders are on its Packages tab.")}</p>}
-          <p className={MUTED}>{i18n._("A run may load more or fewer skills, or a different copy with the same name.")}</p>
+          <p className={MUTED}>{i18n._("Only these folders are read. An agent may load skills from elsewhere, skip some of these, or use a different copy with the same name.")}</p>
           <button
             type="button"
             disabled={pending}

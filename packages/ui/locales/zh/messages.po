@@ -905,10 +905,6 @@ msgstr "只读步骤更改了仓库"
 msgid "A reply is needed. Answer or ask Captain to explain."
 msgstr "需要回复。请回答，或请 Captain 解释。"
 
-#: src/components/SkillFolders.tsx
-msgid "A run may load more or fewer skills, or a different copy with the same name."
-msgstr "运行时加载的技能可能更多或更少，也可能加载同名技能的另一份副本。"
-
 #: src/state/dashboard.ts
 msgid "A session failed"
 msgstr "有会话失败"
@@ -5058,6 +5054,10 @@ msgstr "只显示 ≥ {field} {count, plural, other {条引用的关系}}"
 #: src/components/SkillFolders.tsx
 msgid "Only the first {limit, number} entries by name were looked at"
 msgstr "只查看了按名称排序的前 {limit, number} 项"
+
+#: src/components/SkillFolders.tsx
+msgid "Only these folders are read. An agent may load skills from elsewhere, skip some of these, or use a different copy with the same name."
+msgstr "只读取这些文件夹。智能体可能还会从别处加载技能、不加载其中一些，或使用同名技能的另一份副本。"
 
 #. open a project from the records repository on this computer
 #. open this authoring session's workspace

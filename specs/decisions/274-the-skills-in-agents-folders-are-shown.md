@@ -30,7 +30,7 @@ The app shows the skills stored in the agents' skill folders, whoever put them t
 
 - A skill in another folder a runtime reads, such as Codex's own folder under its home, is not shown, nor is one deeper than a skill folder's immediate children.
 - Showing more waits for Cligent to publish the known local skill locations for inspection. The IDE keeps no table of its own.
-- A run may load more or fewer skills, or a different copy with the same name, and the list says so.
+- An agent may load skills from elsewhere, skip some of those listed, or use a different copy with the same name, and the list says so.
 
 ### Declined
 

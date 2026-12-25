@@ -905,10 +905,6 @@ msgstr "A read-only step changed the repository"
 msgid "A reply is needed. Answer or ask Captain to explain."
 msgstr "A reply is needed. Answer or ask Captain to explain."
 
-#: src/components/SkillFolders.tsx
-msgid "A run may load more or fewer skills, or a different copy with the same name."
-msgstr "A run may load more or fewer skills, or a different copy with the same name."
-
 #: src/state/dashboard.ts
 msgid "A session failed"
 msgstr "A session failed"
@@ -5058,6 +5054,10 @@ msgstr "Only pairs with ≥ {field} {count, plural, one {citation} other {citati
 #: src/components/SkillFolders.tsx
 msgid "Only the first {limit, number} entries by name were looked at"
 msgstr "Only the first {limit, number} entries by name were looked at"
+
+#: src/components/SkillFolders.tsx
+msgid "Only these folders are read. An agent may load skills from elsewhere, skip some of these, or use a different copy with the same name."
+msgstr "Only these folders are read. An agent may load skills from elsewhere, skip some of these, or use a different copy with the same name."
 
 #. open a project from the records repository on this computer
 #. open this authoring session's workspace
