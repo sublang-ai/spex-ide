@@ -188,6 +188,15 @@ export interface SessionPlayerSummary {
   toSetUp?: boolean;
 }
 
+/** The configurable notification events, each with the value the
+ * desktop app applies where the shared config stores none
+ * (app-shell-3); Settings shows the same (settings-6). */
+export const NOTIFICATION_DEFAULTS = {
+  player_finished: "off",
+  turn_finished: "desktop",
+  turn_aborted: "off",
+} as const;
+
 /** The player that plays a role by default where no entry binds it
  * (core-service-2, playbook-library-61): `dev.<role>`, the role
  * lowercased with each run outside ASCII letters, digits, `_` and `-`
@@ -353,6 +362,7 @@ export interface ConfigSummary {
   playbooks: PlaybookSummary[];
   /** The playbooks that stand aside, each with its cause. */
   standsAside: PlaybookStandingAside[];
+  /** As stored: an event absent here takes `NOTIFICATION_DEFAULTS`. */
   notifications?: Record<string, string>;
   theme?: string;
 }

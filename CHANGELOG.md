@@ -811,6 +811,7 @@ source; run source with `npm ci` and `npm start` (desktop) or
 - Choosing **Keep running** during a turn keeps the same window and session usable whether you choose Quit or close the last window. Closes [#79](https://github.com/sublang-ai/spex-ide/issues/79).
 - Quitting with an unsaved spec draft no longer leaves the window open without its core: the draft cancels the quit and Spex goes on working.
 - A desktop notification names the project it is about, as in “Turn finished — acme-web”.
+- **Settings** shows the notification a finished turn really gets when you have chosen none: `desktop`, not `off`. Choosing `off` there now turns it off.
 - A new home no longer takes over a Playbook config from a former location and then refuses it; it starts on a new config.
 - A leftover record file of a conversation saved by an earlier release no longer blocks syncing its records. It stays on this computer, unsynced, and removing its project first says so ([DR-254](specs/decisions/254-sessions-are-a-manifest-and-a-replay-log.md)).
 - A sync stopped while saving, over a file it refuses, offers **Retry** once you have fixed the file.

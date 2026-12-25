@@ -52,6 +52,8 @@ test("notificationFor honors sink preferences and hidden records", () => {
     }),
     null,
   );
+  // Unset, an aborted turn is silent and a finished one notifies.
+  assert.equal(notify(envelope({ type: "turn_aborted", turnId: 1 }), {}), null);
   const shown = notify(envelope({ type: "turn_finished", turnId: 1 }), {});
   assert.equal(shown?.event, "turn_finished");
   assert.equal(shown?.sink, "desktop");

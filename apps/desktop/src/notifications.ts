@@ -10,6 +10,7 @@
 
 import type { I18n } from "@lingui/core";
 import type { RecordEnvelope } from "@sublang/spex-core";
+import { NOTIFICATION_DEFAULTS } from "@sublang/spex-core/protocol";
 
 export type NotificationSink = "bell" | "desktop";
 
@@ -53,10 +54,9 @@ function questionText(value: unknown): string | undefined {
 /** Resolve a configured sink (off|bell|desktop), or null for silence. */
 function sinkFor(
   prefs: Record<string, string>,
-  event: string,
-  fallback: "off" | NotificationSink,
+  event: keyof typeof NOTIFICATION_DEFAULTS,
 ): NotificationSink | null {
-  const value = prefs[event] ?? fallback;
+  const value = prefs[event] ?? NOTIFICATION_DEFAULTS[event];
   if (value === "off") return null;
   return value === "bell" ? "bell" : "desktop";
 }
@@ -65,9 +65,9 @@ function sinkFor(
  * Map a record envelope to a notification, or null for silence.
  *
  * turn_finished / turn_aborted / player_finished honor the configured
- * notifications prefs (off|bell|desktop; defaults: turn_finished →
- * desktop, others → off). boss_question and failure are always shown
- * on the desktop sink — they are the app's own attention signals, not
+ * notifications prefs (off|bell|desktop), or NOTIFICATION_DEFAULTS
+ * where none is stored. boss_question and failure are always shown on
+ * the desktop sink — they are the app's own attention signals, not
  * config events.
  *
  * The title names the event and the session's project; `projectOf`
@@ -100,7 +100,7 @@ export function notificationFor(
 
   switch (record.type) {
     case "turn_finished": {
-      const sink = sinkFor(prefs, "turn_finished", "desktop");
+      const sink = sinkFor(prefs, "turn_finished");
       if (!sink) return null;
       return {
         event: "turn_finished",
@@ -111,7 +111,7 @@ export function notificationFor(
       };
     }
     case "turn_aborted": {
-      const sink = sinkFor(prefs, "turn_aborted", "off");
+      const sink = sinkFor(prefs, "turn_aborted");
       if (!sink) return null;
       return {
         event: "turn_aborted",
@@ -128,7 +128,7 @@ export function notificationFor(
       };
     }
     case "player_finished": {
-      const sink = sinkFor(prefs, "player_finished", "off");
+      const sink = sinkFor(prefs, "player_finished");
       if (!sink) return null;
       const result = record.result as { status?: string } | undefined;
       return {
