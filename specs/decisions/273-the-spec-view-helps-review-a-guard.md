@@ -21,9 +21,10 @@ It runs no command, stores nothing, and asks the core for nothing it did not alr
 
 ### Review
 
-- The guard item's block gathers what a review reads: each item the approval covers, whole and as written, with what changed, was added or is gone since the last approval; each case in its own words beside its steps; and the binding's review note.
-- It says what an approval covers and that a later approval in the terminal records the files as they then are, since they may differ from what was read.
-- The items open in place, and one the outline lacks, as an item of `meta.md`, opens in the plain-text reader, so no separate review surface is added.
+- The guard item's block gathers what a review reads, ahead of the commands: each item the approval covers, with what changed, was added or is gone since the last approval; each case in its own words beside its steps; and the binding's review note.
+- An item's text in the block is a preview and says so. It is the outline's reading, and the library, whose reading an approval records, can end the item elsewhere, as at a heading inside a comment or a deeper item's heading [[6]].
+- The source is what an approval records, so every item the approval covers opens it in the plain-text reader, at the path and heading line the library gives. The outline's parser does not copy the library's item boundaries, which would then have to be kept the same.
+- The block says what an approval covers and that it records the files as they are when it runs, since they may differ from what was read.
 - An item that an approval covers and records names the guards whose approvals an edit would make stale, apart from the guards that check it.
 
 ### Commands
@@ -37,11 +38,11 @@ It runs no command, stores nothing, and asks the core for nothing it did not alr
 - Four requests are offered as text to copy: suggest rules to guard, draft a guard for a rule, resume a guard, and explain a check's result the person pastes.
 - The view fills no composer, chooses no playbook or conversation and sends nothing.
 - Running a check is not a request: of the default playbooks, INSPECT leaves the repository unchanged [[3]] and CODE ends its work in a commit [[4]], so neither can leave a changed check record for the person to review.
-- A behavior item that no guard checks offers the draft request behind one quiet control, which is all a project without guards sees.
+- A behavior item that no guard checks, in either language of the scaffold, offers the draft request behind one quiet control, which is all a project without guards sees.
 
 ### Other limits
 
-- A guard folder whose guard item is missing has no row to stand on, so a notice over the outline names it with the library's problem.
+- A guard whose guard item has no row in the outline, whatever the library found, is named in a notice that scrolls with the outline, with the library's problem or the item's source.
 - A guard is removed by hand, and the guide says what to delete and what stays.
 - The guard skills run in the agent's own environment. The latest `guard` skill needs Spex CLI 9.0.0 there [[5]], which the IDE does not supply.
 
@@ -62,3 +63,4 @@ Running a check inside the IDE is reconsidered on evidence that people repeatedl
 [3]: https://github.com/sublang-ai/playbook/blob/v21.0.0/reference/sdlc/inspect.md "Playbook INSPECT source"
 [4]: https://github.com/sublang-ai/playbook/blob/v21.0.0/reference/sdlc/code.md "Playbook CODE source"
 [5]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/CHANGELOG.md "Spex CLI 9.0.0 changelog"
+[6]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/lint.md#lint-10 "Spex lint-10"

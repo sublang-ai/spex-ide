@@ -27,11 +27,11 @@ import { readPlacedMarker, readPlacedRecord } from "@sublang/spex/environment";
 
 import { defaultRunCommand, type RunCommand } from "./forge.js";
 import { i18n } from "./i18n.js";
-import type {
-  SpecFileInfo,
-  SpecGroup,
-  SpecRecordInfo,
-  SpecTreeState,
+import {
+  SPEC_SECTION_GROUPS,
+  type SpecFileInfo,
+  type SpecRecordInfo,
+  type SpecTreeState,
 } from "./protocol.js";
 
 /** Directories marking a legacy tree, per the scaffold package's
@@ -74,18 +74,6 @@ const FENCE = /^\s*(?:```|~~~)/;
 /** Innermost inline link, so the enclosed citation form
  * `[[<id>](<path>#<id>)]` (meta-16) captures the bare id. */
 const INLINE_LINK = /\[([^[\]]+)\]\(([^()\s]+)\)/g;
-
-/** Known `##` sections -> filter group (DR-015; meta-30).
- * Localized scaffolds translate the section headings; the zh names
- * mirror the scaffold/linter vocabulary. */
-const SECTION_GROUPS: ReadonlyMap<string, SpecGroup> = new Map([
-  ["External Behavior", "external"],
-  ["外部行为", "external"],
-  ["Internal Behavior", "internal"],
-  ["内部行为", "internal"],
-  ["Verification", "test"],
-  ["验证", "test"],
-]);
 
 // ---------------------------------------------------------------------------
 // Per-file parsing (pure text -> SpecFileInfo)
@@ -196,7 +184,7 @@ export function parseSpecFileText(text: string, key: string): SpecFileInfo {
     const body = [...open.body];
     while (body.length > 0 && body[0].trim() === "") body.shift();
     while (body.length > 0 && body[body.length - 1].trim() === "") body.pop();
-    let group = open.section === undefined ? undefined : SECTION_GROUPS.get(open.section);
+    let group = open.section === undefined ? undefined : SPEC_SECTION_GROUPS.get(open.section);
     if (group === undefined) {
       // Best-guess group for items outside the known behavior and
       // verification sections; the file notice flags the surprise.

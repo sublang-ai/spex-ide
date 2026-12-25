@@ -122,6 +122,7 @@ Product names and the role names Playbook defines stay as authored; everything e
 | approved / not approved / changed since approval | 已批准 / 未批准 / 批准后已更改 | a guard's standing |
 | check record | 检查记录 | a guard's committed `checked.json`, which `spex verify` writes |
 | review note | 审阅说明 | a binding's `review.md` |
+| preview / source (of an item) | 预览 / 原文 | the outline's reading of an item an approval covers / its file at the item's heading |
 | request (to an agent) | 请求 | text a person copies to an agent; skill names stay Latin |
 | checked / not checked | 已检查 / 未检查 | a guard's check |
 | code changed since check / model changed since check | 检查后代码已改 / 检查后模型已改 | a guard's check |

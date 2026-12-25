@@ -23,7 +23,7 @@ source; run source with `npm ci` and `npm start` (desktop) or
 
 - The spec view shows which rules are guarded: a shield chip on a guarded rule and its guard item, each guard's approval and check record, its cases with their steps, and its model, proofs, binding and kept faults, which open in a read-only reader. A `Guarded only` lens narrows the outline to them. The check status shows when kept faults have changed or were never checked.
 
-- Reviewing a guard in the spec view is easier: its guard item gathers the items an approval covers with what changed since, each case's own words, the review note, and `spex approve` and `spex verify` to copy with the folder to run them in. Requests to suggest, draft or resume a guard, or to explain a check's result, can be copied to an agent; a rule without a guard offers the draft request ([DR-273](specs/decisions/273-the-spec-view-helps-review-a-guard.md)).
+- Reviewing a guard in the spec view is easier: its guard item gathers the items an approval covers with what changed since and a way to open each one's source, each case's own words and the review note, then `spex approve` and `spex verify` to copy with the folder to run them in. Requests to suggest, draft or resume a guard, or to explain a check's result, can be copied to an agent; a rule without a guard offers the draft request ([DR-273](specs/decisions/273-the-spec-view-helps-review-a-guard.md)).
 
 - Fresh agent configs and new players use Claude Fable 5.2 or GPT-6 Astra on their direct providers, with no subagent model until you choose one. Custom routes keep provider-selected models. The bundled compiler receives the selected subagent and independent Claude Ultracode setting.
 

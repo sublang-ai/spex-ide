@@ -1278,6 +1278,10 @@ msgstr "always"
 msgid "An agent failed"
 msgstr "An agent failed"
 
+#: src/components/SpecItemRows.tsx
+msgid "An approval records these items' words alone, as their files hold them when it runs. Text opened here is a preview: the outline's reading, which can differ. The source is what the approval records."
+msgstr "An approval records these items' words alone, as their files hold them when it runs. Text opened here is a preview: the outline's reading, which can differ. The source is what the approval records."
+
 #. the historical folder was checked as an existing Git project root
 #: src/components/RecordsRepairs.tsx
 msgid "An existing project was found in this folder."
@@ -1361,10 +1365,6 @@ msgstr "Applying…"
 #: src/components/SpecItemRows.tsx
 msgid "approval"
 msgstr "approval"
-
-#: src/components/SpecItemRows.tsx
-msgid "Approval covers these items' words alone. A later approval in the terminal records them as the files then hold them."
-msgstr "Approval covers these items' words alone. A later approval in the terminal records them as the files then hold them."
 
 #. row label over the guards whose approval records this item
 #: src/components/SpecItemRows.tsx
@@ -6892,6 +6892,11 @@ msgstr "Some roles still name a Claude model, which {host} may bill as another m
 msgid "Something broke in the UI"
 msgstr "Something broke in the UI"
 
+#. control that opens a spec item's file at its heading, beside the item's ID
+#: src/components/SpecItemRows.tsx
+msgid "source"
+msgstr "source"
+
 #. pipeline stage: the authored workflow
 #. pipeline stage: the authored workflow
 #. pipeline stage: the authored workflow
@@ -6911,6 +6916,11 @@ msgstr "Source file path (overrides the text)"
 #: src/lib/drafts.ts
 msgid "Source missing"
 msgstr "Source missing"
+
+#. accessible name of the control that opens a spec item's file at its heading; it must contain the translation of 'source'
+#: src/components/SpecItemRows.tsx
+msgid "source of {id}"
+msgstr "source of {id}"
 
 #: src/components/SourcesTabs.tsx
 msgid "Sources: {issues, plural, one {# issue} other {# issues}} · {prs, plural, one {# PR} other {# PRs}} · {records, plural, one {# open record} other {# open records}}"
@@ -7515,10 +7525,10 @@ msgstr "The file's conversation is unavailable."
 msgid "The folder of your global packages is not on this computer"
 msgstr "The folder of your global packages is not on this computer"
 
-#. a notice over the specs tree; the tag is the guard's folder, and the library's problem follows
+#. a notice over the outline; the tag is the guard's folder, and the library's problem or a control opening the item's source follows
 #: src/components/SpecView.tsx
-msgid "The guard in <0/> has no guard item in the outline:"
-msgstr "The guard in <0/> has no guard item in the outline:"
+msgid "The guard in <0/> has no guard item in the outline."
+msgstr "The guard in <0/> has no guard item in the outline."
 
 #: src/components/RunView.tsx
 msgid "The last turn failed. Send a message to pick it up."

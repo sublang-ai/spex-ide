@@ -1278,6 +1278,10 @@ msgstr "无条件"
 msgid "An agent failed"
 msgstr "有智能体失败"
 
+#: src/components/SpecItemRows.tsx
+msgid "An approval records these items' words alone, as their files hold them when it runs. Text opened here is a preview: the outline's reading, which can differ. The source is what the approval records."
+msgstr "批准只记录这些条目的文字，以运行时文件中的文字为准。此处展开的文字是预览，即大纲读到的内容，可能与文件有出入。批准记录的是原文。"
+
 #. the historical folder was checked as an existing Git project root
 #: src/components/RecordsRepairs.tsx
 msgid "An existing project was found in this folder."
@@ -1361,10 +1365,6 @@ msgstr "应用中…"
 #: src/components/SpecItemRows.tsx
 msgid "approval"
 msgstr "批准"
-
-#: src/components/SpecItemRows.tsx
-msgid "Approval covers these items' words alone. A later approval in the terminal records them as the files then hold them."
-msgstr "批准只涵盖这些条目的文字。之后在终端批准时，记录的是届时文件中的文字。"
 
 #. row label over the guards whose approval records this item
 #: src/components/SpecItemRows.tsx
@@ -6892,6 +6892,11 @@ msgstr "有角色还写着 Claude 的模型名，{host} 可能按别的模型计
 msgid "Something broke in the UI"
 msgstr "界面出错了"
 
+#. control that opens a spec item's file at its heading, beside the item's ID
+#: src/components/SpecItemRows.tsx
+msgid "source"
+msgstr "原文"
+
 #. pipeline stage: the authored workflow
 #. pipeline stage: the authored workflow
 #. pipeline stage: the authored workflow
@@ -6911,6 +6916,11 @@ msgstr "源文件路径（优先于文本）"
 #: src/lib/drafts.ts
 msgid "Source missing"
 msgstr "源文缺失"
+
+#. accessible name of the control that opens a spec item's file at its heading; it must contain the translation of 'source'
+#: src/components/SpecItemRows.tsx
+msgid "source of {id}"
+msgstr "{id} 的原文"
 
 #: src/components/SourcesTabs.tsx
 msgid "Sources: {issues, plural, one {# issue} other {# issues}} · {prs, plural, one {# PR} other {# PRs}} · {records, plural, one {# open record} other {# open records}}"
@@ -7515,10 +7525,10 @@ msgstr "文件所属的对话不可用。"
 msgid "The folder of your global packages is not on this computer"
 msgstr "你的全局规约包所在的文件夹不在本机"
 
-#. a notice over the specs tree; the tag is the guard's folder, and the library's problem follows
+#. a notice over the outline; the tag is the guard's folder, and the library's problem or a control opening the item's source follows
 #: src/components/SpecView.tsx
-msgid "The guard in <0/> has no guard item in the outline:"
-msgstr "<0/> 中的守卫在大纲中没有守卫条目："
+msgid "The guard in <0/> has no guard item in the outline."
+msgstr "<0/> 中的守卫在大纲中没有守卫条目。"
 
 #: src/components/RunView.tsx
 msgid "The last turn failed. Send a message to pick it up."
