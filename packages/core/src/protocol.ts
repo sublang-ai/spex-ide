@@ -13,7 +13,7 @@ import type { AgentCapabilities, ApprovalDecision, ApprovalRequest, BrowserSetup
 import type { SessionRecord as RuntimeRecord } from "@sublang/playbook/session-assets";
 import { LANGUAGES, type Language } from "./language.js";
 
-export const PROTOCOL_VERSION = 37;
+export const PROTOCOL_VERSION = 38;
 
 /** The compile pipeline's phases and their human names, shared so the
  * core's thread lines and the UI's band name a phase alike. */
@@ -444,9 +444,11 @@ export interface EnvironmentState {
    * that export went into the working folder now paired; absent where it
    * wrote everything or went into another folder (environments-14): each skill a folder
    * the reader placed under its name kept out of an agent folder, that
-   * folder as the agent table names it, and each spec package an
-   * exported artifact of which it did not find on this device. */
-  unexported?: { skipped: { name: string; folder: string }[]; missing: string[] };
+   * folder as the agent table names it, each link at or above an agent
+   * folder, by its path from the project folder, that leads out of it
+   * and so took no skill, and each spec package an exported artifact of
+   * which it did not find on this device. */
+  unexported?: { skipped: { name: string; folder: string }[]; outside: string[]; missing: string[] };
 }
 export type EnvironmentRequest = (
   | { kind: "registry"; version: string }
@@ -491,14 +493,17 @@ export interface EnvironmentPackage {
        * recorded, so it is left standing as the reader's; "blocked": a
        * file of its basename under `specs/` that is not this package's
        * copy — or the copy of an earlier `<org>` placing the same `<pkg>`
-       * — holds the place; "no-specs": the root holds no `specs/`, so
+       * — holds the place, or a link there leads out of the project;
+       * "no-specs": the root holds no `specs/`, so
        * nothing is placed until it is scaffolded (environments-41). */
       state: "placed" | "edited" | "blocked" | "no-specs";
       /** Relative to the environment's root: the copy's
        * `specs/packages/<pkg>.md` while placed or edited, the blocking
-       * file while blocked, and the path it would take while the root
-       * holds no `specs/` (environments-41). */
+       * file or link while blocked, and the path it would take while the
+       * root holds no `specs/` (environments-41). */
       path: string;
+      /** While blocked, `path` is a link leading out of the project. */
+      outside?: true;
       /** Each package, `<org>/<pkg>`, whose spec the derivation's removed
        * links wait for, with the count of links waiting for it; empty
        * where none wait (environments-41). */
@@ -521,7 +526,8 @@ export interface PlaybookAvailability {
   intent: string | null;
   roles: string[];
   package: string;
-  version: string;
+  /** Absent where nothing on this device tells it. */
+  version?: string;
   source: "registry" | "path" | "git";
   /** The spex repository whose environment places it. */
   repository: string;

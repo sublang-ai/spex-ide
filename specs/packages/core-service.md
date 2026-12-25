@@ -53,7 +53,7 @@ On every load and reload:
 - Every playbook the project's environment or the global places [[environments-9](environments.md#environments-9)] composes — by the project's entry where one stands, else the global entry, else a default binding of each required role to the player `dev.<role>`: the role lowercased, runs outside ASCII letters, digits, `_` and `-` replaced by `-`, a suffix kept that starts with a letter, else boundary `-` and `_` trimmed and `role-` prefixed, `role` when nothing remains — so two playbooks naming one role share one player by default ([DR-032](../decisions/032-session-players.md), [DR-176](../decisions/176-global-playbooks-and-a-placed-playbook-runs.md)); the defaults are composed, written to no file, and reach the launcher as `from` does [[core-service-16](#core-service-16)].
 - A player a binding names, written or default, and the global file lacks composes as the Captain's block without its `instruction`, under that id, and is reported in the summary as a player to set up [[settings-46](settings.md#settings-46)]; it refuses no session.
 - Two placed playbooks of one command: one composes — the project's over the global, a written entry over a default, else the first by package name — and the other stands aside, reported with the one that composes; a written entry naming a playbook no environment of the session places, or whose module is absent on this device [[environments-9](environments.md#environments-9)], stands aside the same way, reported with its cause, and composes nothing.
-- A playbook both environments place, by one id, composes once: by the project's entry where one stands, else the global.
+- A playbook both environments place, by one id, composes once: from the project's package under a name the project's lock provides, missing or uncompiled files included [[environments-9](environments.md#environments-9)], and by the project's entry where one stands, else the global.
 - Only after successful lookup in both environments [[environments-9](environments.md#environments-9)] does an empty composition refuse the session with “No playbook runs in ⟨project⟩ — add a package that provides one”, or, while the global environment's packages are not installed, with their installation named as running or its failure given [[environments-14](environments.md#environments-14)].
 
 - On success, the resulting config state is broadcast to all connected clients.
@@ -815,7 +815,7 @@ The `packages/core` workspace package shall build as a headless Node package tha
 
 The core package shall define the WebSocket protocol — message schemas, protocol version, and TypeScript message types — in one module and export it from a dedicated entry point free of Node-only runtime imports, so the UI package consumes the protocol from that one entry point and never redefines it:
 
-- When the protocol changes incompatibly, the version carried by the hello message [[core-service-1](#core-service-1)] is bumped; the protocol whose records sync with one Git repository of the reader's is version 37 ([DR-275](../decisions/275-records-in-the-readers-git-repository.md)).
+- When the protocol changes incompatibly, the version carried by the hello message [[core-service-1](#core-service-1)] is bumped; the protocol whose records sync with one Git repository of the reader's is version 37 ([DR-275](../decisions/275-records-in-the-readers-git-repository.md)), and the one listing a playbook without a version where none is known [[playbook-library-29](playbook-library.md#playbook-library-29)] is version 38.
 - A closed vocabulary a client must hold against the runtime's own — the embedded runtime's failure-code list — is re-exported here unchanged rather than copied into a client ([DR-241](../decisions/241-reviewable-builtin-gears.md)).
 
 #### core-service-13
@@ -1643,12 +1643,12 @@ When a protocol integration client connects to the real core, the suite shall as
 [3]: https://github.com/sublang-ai/playbook/blob/main/specs/packages/playbook-cli.md#playbook-cli-94 "Playbook playbook-cli-94: modules supplied at launch"
 [4]: https://github.com/sublang-ai/playbook/blob/main/specs/packages/playbook-cli.md#playbook-cli-22 "Playbook playbook-cli-22: a reopen takes the module the session records"
 [5]: https://github.com/sublang-ai/playbook/blob/main/specs/packages/playbook-cli.md#playbook-cli-98 "Playbook playbook-cli-98: the machine identity facade"
-[6]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/storage.md#storage-2 "Spex storage-2"
-[7]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/storage.md#storage-57 "Spex storage-57"
-[8]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-1 "Spex environments-1"
-[9]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-39 "Spex environments-39"
-[10]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-38 "Spex environments-38"
-[11]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-8 "Spex environments-8"
-[12]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-27 "Spex environments-27"
+[6]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/storage.md#storage-2 "Spex storage-2"
+[7]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/storage.md#storage-57 "Spex storage-57"
+[8]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-1 "Spex environments-1"
+[9]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-39 "Spex environments-39"
+[10]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-38 "Spex environments-38"
+[11]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-8 "Spex environments-8"
+[12]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-27 "Spex environments-27"
 [13]: https://github.com/sublang-ai/playbook/blob/v21.0.0/specs/packages/playbook-cli.md#playbook-cli-53 "Playbook 21.0.0 playbook-cli-53: whose stopped work a new session takes up"
 [14]: https://github.com/sublang-ai/cligent/blob/v0.41.0/specs/packages/skills.md#skills-11 "Cligent skills-11: native skill folders"

@@ -253,8 +253,8 @@ export function withCode(phrase: (slot: string) => string, value: string): React
 }
 
 /** Where a row's playbook comes from (playbook-library-29): "from
- * <package> <version>", the source and the installed folder in its
- * tooltip. */
+ * <package> <version>", the version left out where it is not known, the
+ * source and the installed folder in its tooltip. */
 function FromLabel({ entry }: { entry: PlaybookAvailability }) {
   // The source in the Packages tab's words (playbook-library-92).
   const source =
@@ -275,10 +275,10 @@ function FromLabel({ entry }: { entry: PlaybookAvailability }) {
           (slot) =>
             i18n._({
               id: "from {package}",
-              comment: "a playbook row: the package and version it comes from, e.g. from acme/triage 1.2.0",
+              comment: "a playbook row: the package it comes from, with its version where known, e.g. from acme/triage 1.2.0",
               values: { package: slot },
             }),
-          `${entry.package} ${entry.version}`,
+          entry.version === undefined ? entry.package : `${entry.package} ${entry.version}`,
         )}
       </span>
     </span>

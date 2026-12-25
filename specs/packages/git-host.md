@@ -86,6 +86,6 @@ When an integration suite signs in at the stand-in registry [[git-host-12](#git-
 
 ## References
 
-[1]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/git-host.md#git-host-41 "Spex git-host-41"
-[2]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/storage.md#storage-19 "Spex storage-19"
-[3]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/git-host.md#git-host-40 "Spex git-host-40"
+[1]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/git-host.md#git-host-41 "Spex git-host-41"
+[2]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/storage.md#storage-19 "Spex storage-19"
+[3]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/git-host.md#git-host-40 "Spex git-host-40"

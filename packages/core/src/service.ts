@@ -349,7 +349,7 @@ function channelKey(channel: Channel): string {
  * classed by what it is, its own words kept. */
 function coreErrorOf(error: unknown): CoreError {
   if (error instanceof CoreError) return error;
-  const code: CoreError["code"] = error instanceof MediaTransferError ? "invalid_request" : error instanceof StorageFormatError ? "invalid_request" : (error as {code?:string})?.code === "PLAYBOOK_SESSION_LEASE_ACTIVE" ? "busy" : "internal";
+  const code: CoreError["code"] = error instanceof MediaTransferError ? "invalid_request" : error instanceof StorageFormatError ? "invalid_request" : ["PLAYBOOK_SESSION_LEASE_ACTIVE", "file_busy", "credentials_busy"].includes((error as {code?:string})?.code ?? "") ? "busy" : "internal";
   return new CoreError(code, error instanceof Error ? error.message : String(error));
 }
 
@@ -3781,7 +3781,7 @@ export class CoreService {
           intent: running?.intent ?? (typeof entry?.intent === "string" ? entry.intent : null),
           roles,
           package: location.package,
-          version: location.version,
+          ...(location.version !== null ? { version: location.version } : {}),
           source,
           repository: key,
           runs: running !== undefined,
@@ -3839,7 +3839,7 @@ export class CoreService {
         const awaited = (): boolean => [this.store.home.own(), ...(config === "project" && project ? [project.key] : [])].some((key) => this.environments.awaits(key, id));
         if (refusal && aside.package === undefined) refused.push({ config, playbook: id, reason: refusal });
         // One an installation still to come may place is neither.
-        else if (aside.package !== undefined || !awaited()) invalid.push({ config, playbook: id, reason: aside.reason, aside: true });
+        else if (!awaited()) invalid.push({ config, playbook: id, reason: aside.reason, aside: true });
       } catch (error) {
         invalid.push({ config, playbook: id, reason: reason(error) });
       }

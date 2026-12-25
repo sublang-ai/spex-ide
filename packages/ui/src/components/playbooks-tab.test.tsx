@@ -354,6 +354,20 @@ describe("playbook-library-1: what runs in the project, under the project's name
     expect(screen.queryByTestId("playbooks-global")).toBeNull();
   });
 
+  test("a name the project's lock provides shows the project's package under Global, its missing files and unknown version included", async () => {
+    await renderTab({
+      project: [{
+        ...CODE_GLOBAL, repository: PROJECT_ID, package: "acme/code", version: undefined, source: "git", placedBy: ["project", "own"],
+        runs: false, present: false, standsAside: { reason: "its files are not on this computer" },
+      }],
+      own: [{ ...CODE_GLOBAL, placedBy: ["project", "own"], runs: false }],
+    });
+    expect(screen.queryByTestId("playbooks-project")).toBeNull();
+    const code = cardOf("code", screen.getByTestId("playbooks-global"));
+    expect(within(code).getByTestId("playbook-from-code").textContent).toBe("from acme/code");
+    expect(within(code).getByTestId("playbook-aside-code").textContent).toBe("Stands aside · its files are not on this computer");
+  });
+
   test("a playbook whose command another package's takes stands aside, naming that package, in place of its roles", async () => {
     await renderTab({
       project: [

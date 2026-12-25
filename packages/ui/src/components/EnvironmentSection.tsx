@@ -740,6 +740,16 @@ export function EnvironmentSection({
                       })}
                     </li>
                   ))}
+                  {state.unexported.outside.map((link) => (
+                    <li key={`outside:${link}`} data-testid={`environment-unexported-outside-${link}`}>
+                      <span className="font-mono">{link}</span>
+                      {" — "}
+                      {i18n._({
+                        id: "A link that leads outside the project — nothing was placed through it",
+                        comment: "after the path of a link in the project folder, such as .claude/skills: the link points out of the project, so the packages' files were not placed there",
+                      })}
+                    </li>
+                  ))}
                   {state.unexported.missing.map((name) => (
                     <li key={name} data-testid={`environment-unexported-package-${name}`}>
                       <span className="font-mono">{name}</span>

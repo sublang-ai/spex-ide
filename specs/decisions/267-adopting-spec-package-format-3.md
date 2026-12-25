@@ -38,4 +38,4 @@ A project's `spex.yaml` and `spex.lock` may show as changed in its Git working f
 
 ## References
 
-[1]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-80 "Spex environments-80"
+[1]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-80 "Spex environments-80"

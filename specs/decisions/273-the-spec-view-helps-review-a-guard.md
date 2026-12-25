@@ -58,9 +58,9 @@ Running a check inside the IDE is reconsidered on evidence that people repeatedl
 
 ## References
 
-[1]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/guards.md#guards-16 "Spex guards-16"
-[2]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/guards.md#guards-76 "Spex guards-76"
+[1]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/guards.md#guards-16 "Spex guards-16"
+[2]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/guards.md#guards-76 "Spex guards-76"
 [3]: https://github.com/sublang-ai/playbook/blob/v21.0.0/reference/sdlc/inspect.md "Playbook INSPECT source"
 [4]: https://github.com/sublang-ai/playbook/blob/v21.0.0/reference/sdlc/code.md "Playbook CODE source"
 [5]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/CHANGELOG.md "Spex CLI 9.0.0 changelog"
-[6]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/lint.md#lint-10 "Spex lint-10"
+[6]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/lint.md#lint-10 "Spex lint-10"

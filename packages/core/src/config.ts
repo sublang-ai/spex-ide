@@ -1811,9 +1811,10 @@ export async function composeConfig(
     });
   }
   // Every placed playbook no entry binds, on its default binding, once
-  // by its id — the project's where both environments place it, a copy
-  // present here before one that is not (core-service-2). Any failure
-  // makes it stand aside; none invalidates the config.
+  // by its id — the project's where both environments place it under one
+  // name, else a copy present here before one that is not
+  // (core-service-2). Any failure makes it stand aside; none invalidates
+  // the config.
   const seen = new Set(Object.keys(playbookBlocks));
   for (const location of placed) {
     if (seen.has(location.id)) continue;
