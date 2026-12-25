@@ -163,6 +163,7 @@ function desktopFixture(
   outcomes = {},
   hangLaunch = false,
   gatedRestore = false,
+  stopMs = 25,
 ) {
   const temporary = tempDirectory(t, "spex-desktop-source-");
   const { directory } = temporary;
@@ -215,10 +216,17 @@ const grandchildSource = ${JSON.stringify(`
 const grandchild = spawn(process.execPath, ["-e", grandchildSource], {
   stdio: "ignore",
 });
+// Like the app, a second signal during the stop exits at once.
+let stopping = false;
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => {
     append({ stage: "launch-signal", signal, pid: process.pid });
-    setTimeout(() => process.exit(0), 25);
+    if (stopping) process.exit(0);
+    stopping = true;
+    setTimeout(() => {
+      append({ stage: "launch-stopped", pid: process.pid });
+      process.exit(0);
+    }, ${stopMs});
   });
 }
 append({ stage: "launch-ready", pid: process.pid, grandchildPid: grandchild.pid });
@@ -426,6 +434,34 @@ for (const [signal, exitCode, restoreFails] of [
     },
   );
 }
+
+integrationTest(
+  "a SIGINT delivered twice lets the app finish its stop (APP-SHELL-27)",
+  { skip: process.platform === "win32" },
+  async (t) => {
+    const fixture = desktopFixture(t, {}, true, false, 1_000);
+    const harness = startDesktopHarness(fixture);
+    const signalled = () =>
+      fixture.events().filter(({ stage }) => stage === "launch-signal");
+    await waitFor(
+      () => fixture.events().find(({ stage }) => stage === "launch-ready"),
+      "the fixture Electron process",
+    );
+
+    // The second follows only once the first is through, since a signal
+    // still pending absorbs its repeat.
+    harness.child.kill("SIGINT");
+    await waitFor(() => signalled().length > 0, "the fixture app to receive SIGINT");
+    harness.child.kill("SIGINT");
+
+    assert.deepEqual(await harness.output.exited, { code: 130, signal: null });
+    assert.deepEqual(signalled().map(({ signal }) => signal), ["SIGINT"]);
+    const stages = fixture.events().map(({ stage }) => stage);
+    assert.ok(stages.includes("launch-stopped"), "the app finished its stop");
+    assert.equal(stages.at(-1), "node-abi");
+    harness.complete();
+  },
+);
 
 integrationTest(
   "restore-time signals obey desktop failure precedence (APP-SHELL-27)",

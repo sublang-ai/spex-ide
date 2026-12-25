@@ -82,7 +82,7 @@ export async function runDesktop(options = {}) {
   const launchArgs = options.launchArgs ?? [];
   // A signalled launch stage that does not exit within this bound is
   // killed, so the Node ABI restore is never held by a hung app
-  // (app-shell-26 §5, DR-108).
+  // (app-shell-26 §6, DR-108).
   const escalationMs = options.escalationMs ?? 15_000;
 
   const steps = {
@@ -126,6 +126,11 @@ export async function runDesktop(options = {}) {
   let requestedSignal;
   let interruptionSignal;
   let restoreSignalReported = false;
+  // One Ctrl+C arrives twice, from the terminal and from npm, which
+  // passes on its own copy. The app exits at once on a second signal,
+  // its home still held, so the launch stage gets each signal once
+  // (app-shell-26 §7, DR-108).
+  const passedToLaunch = new Set();
 
   const signalHandlers = new Map();
   for (const signal of Object.keys(SIGNAL_EXIT_CODES)) {
@@ -139,6 +144,10 @@ export async function runDesktop(options = {}) {
           );
         }
         return;
+      }
+      if (activeStep?.id === "launch") {
+        if (passedToLaunch.has(signal)) return;
+        passedToLaunch.add(signal);
       }
       interruptionSignal ??= signal;
       stderr.write(`desktop: ${signal} received; stopping the active stage\n`);

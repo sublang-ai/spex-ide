@@ -109,6 +109,24 @@ for (const [signal, exitCode, stage] of [
   });
 }
 
+// app-shell-26 §7: the terminal and npm both deliver one Ctrl+C.
+test("a repeated signal reaches the launch stage once, a different one still does", async () => {
+  const run = harness({
+    launch: ({ signalSource }) => {
+      signalSource.emit("SIGINT");
+      signalSource.emit("SIGINT");
+      signalSource.emit("SIGTERM");
+      return { code: 130, signal: null };
+    },
+  });
+  assert.equal(await run.run(), 130);
+  assert.deepEqual(run.killed, [
+    { step: "launch", signal: "SIGINT" },
+    { step: "launch", signal: "SIGTERM" },
+  ]);
+  assert.equal(run.calls.at(-1), "node-abi");
+});
+
 test("an interrupt cannot cancel a restore already in progress", async () => {
   const run = harness({
     "node-abi": ({ signalSource }) => {
@@ -179,7 +197,7 @@ async function runHeld(run) {
   }
 }
 
-// app-shell-26 §5, DR-108: a signalled app that does not exit within the
+// app-shell-26 §6, DR-108: a signalled app that does not exit within the
 // bound is killed with its process group; one that exits in time is not.
 test("a launch that ignores the signal is killed after the bound and Node is still restored", async () => {
   const killed = [];

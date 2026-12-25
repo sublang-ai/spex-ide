@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted (2026-09-30).
+Accepted (2026-09-30); revised (2026-12-25).
 Amends [DR-036](036-file-state-store.md), [DR-045](045-unified-session-storage.md), [DR-103](103-the-home-and-its-groups.md).
 
 ## Context
@@ -49,7 +49,8 @@ Considered and declined:
 - **Publication never replaces**: before renaming its populated stage `.lease.stage.<token>/` to `.lease/`, a writer inspects the target without following links and renames only on a definite `ENOENT`; a contender that loses the race — its rename failing with `EEXIST` or `ENOTEMPTY` — re-evaluates the winner by the rule above, and any other staging or rename failure refuses at once, never read as a race.
 - **A storage Git command recovers a verifiably dead local owner** by that same rule instead of refusing every existing lease.
 - **The former layout's `.lock/`** is read by the same rule before [DR-103](103-the-home-and-its-groups.md)'s migration: a live owner, another machine's, or one the rule cannot verify keeps the core out; a dead owner of this machine is left for the migration.
-- **The desktop quits on `SIGINT` and `SIGTERM`** through its ordinary shutdown, without the active-turn confirmation, exiting 130 or 143 once the core has stopped or after a bounded wait; the source runner, having signalled the launch stage, waits a bounded time for it and then ends its process group, so the Node ABI restore is never held by a hung app.
+- **The desktop quits on `SIGINT` and `SIGTERM`** through its ordinary shutdown, without the active-turn confirmation, exiting 130 or 143 once the core has stopped or after a bounded wait; a second signal during that wait exits at once.
+- **The source runner turns one interruption into one stop**: a terminal's `Ctrl+C` reaches it both directly and through npm, so it passes each of the two signals to the launch stage once; it then waits a bounded time for that stage and ends its process group, so the Node ABI restore is never held by a hung app.
 - **Coordinated upgrade**: every writer sharing the home — the CLI and every Spex shell — stops before the first new writer runs, after the home snapshot of [DR-144](144-bounded-session-storage.md); an old binary reads a tagged owner as foreign and refuses takeover, and a legacy record whose host name has since changed still needs its lock directory moved aside by hand.
 
 ## Consequences
@@ -57,7 +58,8 @@ Considered and declined:
 - A renamed machine reclaims its own dead root lease, and the CLI and the core take each other's dead sessions over again once both are upgraded.
 - The home gains `.lease.retired/<token>/` directories, one per core start and per storage command, outside every clone and so never committed; a reader never sees a second writer behind a delayed reclaimer.
 - The core's refusal messages change wording, so the English and Chinese catalogs gain entries; the storage command's refusal keeps its `stop the Spex core` opening.
-- `Ctrl+C` in `npm start` releases the lease; a killed core still leaves `.lease/`, which the next start of this machine reclaims.
+- `Ctrl+C` in `npm start` releases the lease, and a deliberate second one does not force an immediate exit: the runner's bound is the way out of a hung app.
+- A killed core still leaves `.lease/`, which the next start of this machine reclaims.
 - Two developer Spex homes on one machine share one identity and keep separate leases.
 
 ## References

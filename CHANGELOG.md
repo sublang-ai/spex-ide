@@ -804,6 +804,7 @@ source; run source with `npm ci` and `npm start` (desktop) or
 
 ### Fixed
 
+- `Ctrl+C` in `npm start` releases the Spex home again. The terminal and npm each deliver the one keypress, and the second delivery made the running app exit before it had let go of the home. A second `Ctrl+C` no longer forces an immediate exit; an app that does not stop within 15 seconds is still killed.
 - A new home no longer takes over a Playbook config from a former location and then refuses it; it starts on a new config.
 - A leftover record file of a conversation saved by an earlier release no longer blocks syncing its records. It stays on this computer, unsynced, and removing its project first says so ([DR-254](specs/decisions/254-sessions-are-a-manifest-and-a-replay-log.md)).
 - A sync stopped while saving, over a file it refuses, offers **Retry** once you have fixed the file.

@@ -82,7 +82,7 @@ While at least one project session has an active turn, when the user initiates q
 When the desktop's main process receives `SIGINT` or `SIGTERM`, the app shall stop the core [[core-service-39](core-service.md#core-service-39)] without the active-turn confirmation of [[app-shell-7](#app-shell-7)] and exit with status 130 or 143 respectively once the core has stopped or after 10 seconds, whichever comes first ([DR-108](../decisions/108-the-root-lease-names-the-machine.md)):
 
 - a second signal during that wait exits at once with the same status;
-- the core's stop releases the state root, so `Ctrl+C` in `npm start` leaves no `.lease/` behind.
+- the core's stop releases the state root, so `Ctrl+C` in `npm start`, which reaches the app as one signal [[app-shell-26](#app-shell-26)], leaves no `.lease/` behind.
 
 ### Offline Operation
 
@@ -124,6 +124,7 @@ Where `npm ci` has installed the repository dependencies and built `better-sqlit
 4. A failed Node rebuild reports the restore failure with an actionable warning and any preceding stage failure, then selects the command outcome in this order: a signal that interrupted an active stage returns 130 or 143; otherwise, a preceding stage failure keeps its status; otherwise, a signal first received during restoration returns 130 or 143 even when restoration fails; otherwise, the restore failure returns 1.
 5. On Windows, the ABI rebuild stages return without rebuilding an addon, since legacy database reads use bundled Node SQLite ([DR-178](../decisions/178-native-windows-private-storage.md)).
 6. On a POSIX host, a signal forwarded to the launch stage's process group is followed, 15 seconds later if that stage has not exited, by `SIGKILL` to the same group, so the Node rebuild is never held by an app that ignores the signal ([DR-108](../decisions/108-the-root-lease-names-the-machine.md)).
+7. `SIGINT` and `SIGTERM` are each forwarded to the launch stage at most once, since the terminal and npm both deliver the same `Ctrl+C` and the app exits at once on a second signal [[app-shell-39](#app-shell-39)]: a deliberate second `Ctrl+C` therefore does not hurry the app, and the 15 seconds of step 6 bound the wait ([DR-108](../decisions/108-the-root-lease-names-the-machine.md)).
 
 #### app-shell-31
 
@@ -313,6 +314,7 @@ Where executable npm and Electron fixtures stand in for their external effects, 
 - a normal run invokes the repository-root build, Electron rebuild, app launch, and Node restore in order, forwarding the launch arguments unchanged [[app-shell-26](#app-shell-26)];
 - build, Electron-rebuild, launch, and restore failures take the required restore path, report both a stage and restore failure when they coincide, and return the required status [[app-shell-26](#app-shell-26)];
 - on a POSIX host, real SIGINT and SIGTERM delivery during launch terminates the detached fixture app and its grandchild, leaves neither orphaned, runs the Node restore, and returns 130 and 143 respectively [[app-shell-26](#app-shell-26)];
+- on a POSIX host, `SIGINT` delivered to the runner twice while the fixture app is still stopping reaches the app once, so an app that would exit at once on a second signal completes its stop, and the run restores Node and returns 130 [[app-shell-26](#app-shell-26)];
 - on a POSIX host, a signal first delivered during a failing restore waits for the restore and reports its failure; after otherwise successful stages it returns the signal status, while after an app-launch failure it also reports that failure and preserves its status [[app-shell-26](#app-shell-26)];
 - a launch stage that ignores the forwarded signal is killed with `SIGKILL` after the bounded wait and the run still restores Node and returns the signal status, while a stage that exits within the wait is never killed [[app-shell-26](#app-shell-26)].
 
