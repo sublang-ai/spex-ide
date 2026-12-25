@@ -61,7 +61,7 @@ const refresh = () => within(box()).getByRole<HTMLButtonElement>("button", { nam
 const folder = (label: string) => within(box()).getByTestId(`skill-folder-${label}`);
 const lines = (label: string) => within(folder(label)).queryAllByRole("listitem").map((line) => line.textContent);
 
-const CLOSING = "A run may load more or fewer skills, or a different copy with the same name.";
+const CLOSING = "Spex reads only these folders. An agent may load skills from elsewhere, skip some of those listed, or use a different copy with the same name.";
 const ELSEWHERE = "A project's skill folders are on its Packages tab.";
 
 describe("settings-77: the user's skill folders", () => {

@@ -134,8 +134,8 @@ function Disclosure({ project }: { project?: ProjectInfo }) {
               {read.folders.map((folder) => <Folder key={folder.path} folder={folder} />)}
             </ul>
           ) : null}
+          <p className={MUTED}>{i18n._("Spex reads only these folders. An agent may load skills from elsewhere, skip some of those listed, or use a different copy with the same name.")}</p>
           {project ? null : <p className={MUTED}>{i18n._("A project's skill folders are on its Packages tab.")}</p>}
-          <p className={MUTED}>{i18n._("A run may load more or fewer skills, or a different copy with the same name.")}</p>
           <button
             type="button"
             disabled={pending}

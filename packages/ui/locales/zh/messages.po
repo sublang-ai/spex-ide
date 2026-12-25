@@ -905,10 +905,6 @@ msgstr "只读步骤更改了仓库"
 msgid "A reply is needed. Answer or ask Captain to explain."
 msgstr "需要回复。请回答，或请 Captain 解释。"
 
-#: src/components/SkillFolders.tsx
-msgid "A run may load more or fewer skills, or a different copy with the same name."
-msgstr "运行时加载的技能可能更多或更少，也可能加载同名技能的另一份副本。"
-
 #: src/state/dashboard.ts
 msgid "A session failed"
 msgstr "有会话失败"
@@ -7072,6 +7068,10 @@ msgstr "Spex 本身跟随系统主题。"
 #: src/components/NavRail.tsx
 msgid "Spex navigation"
 msgstr "Spex 导航"
+
+#: src/components/SkillFolders.tsx
+msgid "Spex reads only these folders. An agent may load skills from elsewhere, skip some of those listed, or use a different copy with the same name."
+msgstr "Spex 只读取这些文件夹。智能体可能还会从别处加载技能，可能不加载这里列出的某些技能，也可能使用同名技能的另一份副本。"
 
 #: src/components/ProjectPalette.tsx
 msgid "Spex will create this folder and set up Git."
