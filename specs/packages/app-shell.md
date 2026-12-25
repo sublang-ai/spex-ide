@@ -27,7 +27,7 @@ While the main window is open, the app shall refuse to narrow it below 600px, so
 
 #### app-shell-3
 
-Where the shared config file's notification preferences enable an event kind, when a project session emits an event of that kind — a finished turn (`turn_finished`), a question awaiting the Boss's reply (`awaitBossReply`), or a failure — the app shall post a native desktop notification naming the project and the event:
+Where the shared config file's notification preferences enable an event kind, when a project session emits an event of that kind — a finished turn (`turn_finished`), an aborted turn (`turn_aborted`), a question awaiting the Boss's reply (`awaitBossReply`), or a failure — the app shall post a native desktop notification naming the project and the event:
 
 - Where the preferences disable an event kind, the app posts no notification for events of that kind.
 

@@ -141,7 +141,7 @@ When preparing a release, the developer/agent shall run the automated smoke (`np
 
 When preparing a regular app release, the developer/agent shall complete both rows of the manual smoke checklist (`docs/release-smoke.md`), the residue no automation sees ([DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)), a failing row blocking the release until resolved:
 
-- the native notification and the dock badge of a settled turn;
+- in the live desktop smoke held open after its aborted turn (`SPEX_SMOKE_MANUAL=1 npm run smoke:desktop`), the native notification of that turn [[app-shell-3](app-shell.md#app-shell-3)] and the dock badge agreeing with the attention count [[app-shell-4](app-shell.md#app-shell-4)];
 - the desktop releasing the home on `Ctrl+C` in `npm start` [[app-shell-39](app-shell.md#app-shell-39)].
 
 #### release-22
@@ -154,7 +154,7 @@ When preparing an app release — beta or regular ([DR-087](../decisions/087-bet
 
 #### release-25
 
-When preparing a regular app release, the developer/agent shall run the regression (`npm run regression`) — two live browser journeys on the machine's signed-in agents ([DR-089](../decisions/089-every-fresh-user-scenario-walked-for-real.md), [DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)): the app's own example source pasted, compiled for real, registered on the Add form's prefill and run to a finished turn with both players engaged; and a project created from the palette with specs scaffolded, developed through a `/decide` intent and a `/code` intent queued behind it with the queue handing off between them; in both, a player's question answered through the Captain — and record its outcome with the release, each failure judged by its class:
+When preparing a regular app release, the developer/agent shall run the regression (`npm run regression`) — two live browser journeys on the machine's signed-in agents ([DR-089](../decisions/089-every-fresh-user-scenario-walked-for-real.md), [DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)): the app's own example source pasted, compiled for real, registered on the Add form's prefill and run to a settled turn with two players engaged; and a project created from the palette with specs scaffolded, developed through a `/decide` intent and a `/code` intent queued behind it with the queue handing off between them; in both, a player's question answered through the Captain — and record its outcome with the release, each failure judged by its class:
 
 - each journey's agents are those of its starting config [[release-66](#release-66)]: the example compiles on the compile player, its Captain and the players of its playbook running on `claude`, and the new project runs on the agents seeded for the machine's sign-ins;
 - a provider-side failure — a refusal, a quota, an outage — may be retried or waived with the reason recorded;
@@ -177,7 +177,7 @@ When recording the preparation of a regular app release, the developer/agent sha
 
 - the measured duration of each regression journey;
 - the time the manual rows took;
-- the adapters and models that served each journey, as its report names them [[release-67](#release-67)].
+- the agents each journey ran with, as its report lists them [[release-67](#release-67)].
 
 ### Live Journeys
 
@@ -202,10 +202,18 @@ When a live browser journey starts, the journey suite shall start the app from t
 
 #### release-67
 
-When a live browser journey ends, passed or failed, the journey suite shall attach to its report the adapter of each agent that served it with the model its settings name and the model its runtime reported, saying where the runtime reported none [[core-service-115](core-service.md#core-service-115)] ([DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)):
+When a live browser journey ends, passed or failed, the journey suite shall attach to its report the agents the journey ran with — the Captain, every player of its config and each authoring session's agent — each with its adapter, the model its settings name and, where the conversation's record holds one, the model its runtime reported [[core-service-115](core-service.md#core-service-115)] ([DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)):
 
-- an authoring session's agent counts as one, since its compile runs on it;
-- the transcripts at each finished turn and each player's question are attached beside them.
+- being listed claims no call: that players engaged is what the journeys assert;
+- the model reported for an authoring session's agent is that of its conversation, never evidence of what compiled;
+- the transcripts at each player's question and each settled turn are attached beside the list, save that a turn handing off to a queued one is attached once finished.
+
+#### release-73
+
+When a live browser journey starts, the journey suite shall run the app in the machine's own environment, so its sign-ins serve, except for these ([DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)):
+
+- the Spex home and the XDG data home are the journey's own and name no former store or library, so the one-time import moves nothing of the developer's [[core-service-64](core-service.md#core-service-64)];
+- the variables that replace the app's compiler or its Node.js, or configure the compiler — `SPEX_SLC`, `SPEX_NODE` and every `SLC_*` — are left out, so a session's compile [[playbook-library-57](playbook-library.md#playbook-library-57)] runs the app's own compiler on the session's agent.
 
 ### Merging into Main
 
@@ -417,15 +425,27 @@ When the hermetic journeys boot what each live journey starts from on a new home
 | Start | On Codex | On `claude` |
 | --- | --- | --- |
 | without a compile | `dev.reviewer` | the Captain and every other player |
-| with a compile | the compile player, with `gpt-6-astra` at `xhigh` | the Captain and every other player |
+| with a compile | the compile player, with `gpt-6-astra` at `xhigh`, bound to no role | the Captain and every other player, `dev.reviewer` among them |
 
 #### release-71
 
-When a hermetic journey has opened an authoring session and run the real Captain shell to a finished turn on substitute agents, the test suite shall assert that the account a live journey attaches names the authoring session's agent, the Captain and every player engaged, each with its adapter, its configured model, and the model its runtime reported or that it reported none [[release-67](#release-67)].
+When a hermetic journey has opened an authoring session and run the real Captain shell to a finished turn on substitute agents, the test suite shall assert that the list a live journey attaches holds exactly the Captain, every player of the config and the authoring session's agent, each with its adapter, its configured model, and the model its runtime reported or that none is recorded, a player no call engaged among them [[release-67](#release-67)].
 
 #### release-72
 
 When the repository-system audit lists, running none, the journeys the regression, the whole live lane and the hermetic lane select, it shall verify that the regression holds exactly the app's own example and the new project, that the live lane holds the chat-authored journey as well, and that the hermetic lane holds none of the three [[release-65](#release-65)].
+
+#### release-74
+
+When a hermetic journey starts and closes the app as a live journey does, on substitute agents and a machine whose data home holds a former playbook library and whose environment names another compiler, another Node.js and another compile agent, the test suite shall assert that the former library stands unchanged, that the app resolves its own compiler, and that nothing configures the compiler ahead of the session's agent [[release-73](#release-73)].
+
+#### release-75
+
+When the repository-system audit reads the maintainers' documents, running no gate, it shall verify the following:
+
+- The checklist and the release playbook each name the regression with both its journeys [[release-25](#release-25)] and both manual rows [[release-21](#release-21)].
+- Both name what the preparation record states: each journey's duration, the time the manual rows took, and the agents each journey ran with [[release-68](#release-68)].
+- The development guide names the chat-authored journey's command, the changes accepted with it, and the pull request as the place of its result [[release-69](#release-69)].
 
 ### Merge Gate
 

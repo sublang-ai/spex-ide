@@ -36,7 +36,7 @@ Amended by [DR-086](086-tests-in-tiers.md), [DR-277](277-two-live-journeys-gate-
 
 ### Two lanes
 
-- Hermetic lane, the default: the substituted agents, deterministic and fast, run in CI and as a stage of the smoke suite.
+- Hermetic lane, the default: the substituted agents, deterministic and fast, run in CI.
 - Live lane, opt-in by environment: the same harness with the real adapters and the real Captain on the machine's sign-in, running only the journeys tagged live under the wait budget and the retry-or-waive rule of [DR-020](020-desktop-live-smoke.md); regular app releases run the part of it marked as their regression ([DR-086](086-tests-in-tiers.md), [DR-277](277-two-live-journeys-gate-a-regular-release.md)).
 
 ### What stays
@@ -46,7 +46,7 @@ Amended by [DR-086](086-tests-in-tiers.md), [DR-277](277-two-live-journeys-gate-
 
 ## Consequences
 
-- Playwright, axe-core, and a Chromium download join the development dependencies in a new `e2e` workspace; CI gains one job; the smoke suite gains a stage; the tagging gate now includes the journeys.
+- Playwright, axe-core, and a Chromium download join the development dependencies in a new `e2e` workspace; CI gains one job, and a release's full validation includes the journeys.
 - Journeys run at the scripted Captain's pace — seconds, not an LLM's minutes — so the suite stays a CI gate; only the live lane pays for real agents.
 - Defects the journeys reveal are fixed in the packages they belong to; the suite itself carries no product rule.
 

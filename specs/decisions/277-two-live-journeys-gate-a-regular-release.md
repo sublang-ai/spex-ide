@@ -39,16 +39,18 @@ Amends [DR-020](020-desktop-live-smoke.md), [DR-039](039-browser-acceptance-jour
   The new project starts from the seed for the machine's sign-ins, so with Claude and Codex both signed in its reviewer runs on Codex ([DR-154](154-the-seed-follows-playbooks-rule.md)).
   A journey that compiles starts from the seed for Claude alone with the compile player added, so its Captain and playbook players run on `claude`.
 - The hermetic lane checks, without agents, that the core reads each of these configs as valid.
-- Each journey reports the adapters and models that served it, since the seed follows the machine and the models follow the runtimes.
+- Each journey lists the agents it ran with, their adapters and models, since the seed follows the machine and the models follow the runtimes.
+  The list says what was configured and what a runtime reported, not who did the work: that players engaged is what a journey asserts.
+- It runs on the machine's sign-ins and on nothing else of the developer's: no former library or store is within its reach, and no setting of theirs replaces the app's compiler or the compile's agent.
 
 ### The manual rows
 
-- A settled turn's native notification and dock badge, and `Ctrl+C` in `npm start`: both are required.
+- A turn's native notification and dock badge, seen in the live desktop smoke held open, and `Ctrl+C` in `npm start`: both are required.
 - The local packaging row is removed.
 
 ### The record
 
-The preparation record of a regular release states each journey's measured duration, the time the manual rows took, and the adapters and models that served the journeys.
+The preparation record of a regular release states each journey's measured duration, the time the manual rows took, and the agents each journey ran with, by adapter and model.
 
 ### Considered and declined
 
