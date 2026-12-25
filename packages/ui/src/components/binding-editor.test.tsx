@@ -118,3 +118,44 @@ describe("playbook-library-4: the binding editor is the house popover", () => {
     expect(document.activeElement).toBe(anchor);
   });
 });
+
+describe("playbook-library-4: a role whose agent is set for this computer", () => {
+  const HERE = { "dev.coder": { adapter: "claude" as const, model: "claude-opus-5" } };
+  function open(extra: Partial<Parameters<typeof BindingEditorPopover>[0]>) {
+    const onSave = vi.fn(async () => {});
+    render(<BindingEditorPopover role="coder" position="code.coder" binding={BINDING} players={PLAYERS}
+      anchorRef={{ current: null }} onSave={onSave} onClose={() => {}} {...extra} />);
+    return onSave;
+  }
+
+  test("edits the role's tuning as ever and says that this computer does not use it", async () => {
+    const onSave = open({ globalAgents: HERE, binding: { ...BINDING, model: "claude-role" } });
+    expect(screen.getByTestId("binding-here-note").textContent).toBe("For your other computers: this one runs dev.coder on its own settings");
+    expect(screen.getByTestId("binding-model-mode")).toBeTruthy();
+    fireEvent.change(screen.getByTestId("binding-player"), { target: { value: "dev.reviewer" } });
+    expect(screen.queryByTestId("binding-here-note")).toBeNull();
+    // The pin stays in sight, and what is in sight is what is saved.
+    expect(screen.getByTestId("binding-model-mode")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("binding-save"));
+    await vi.waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ playerId: "dev.reviewer", model: "claude-role" })));
+  });
+
+  test("a project's editor, which names a player alone, needs no such note", () => {
+    open({ globalAgents: HERE, playerOnly: true });
+    expect(screen.queryByTestId("binding-here-note")).toBeNull();
+  });
+
+  test("a player the roster lacks follows the Captain set here", () => {
+    open({
+      players: [{ ...PLAYERS[0]!, toSetUp: true }, PLAYERS[1]!],
+      globalAgents: { captain: { adapter: "claude" } },
+    });
+    expect(screen.getByTestId("binding-here-note").textContent).toBe("For your other computers: this one runs Captain on its own settings");
+  });
+
+  test("another agent set here changes nothing for this role", () => {
+    open({ globalAgents: { captain: { adapter: "claude" } } });
+    expect(screen.queryByTestId("binding-here-note")).toBeNull();
+    expect(screen.getByTestId("binding-model-mode")).toBeTruthy();
+  });
+});

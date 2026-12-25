@@ -22,7 +22,8 @@ import {
   ATTENTION_RANK,
   type AttentionItem,
 } from "./state/dashboard.js";
-import { setCaptain } from "./lib/config-ops.js";
+import { globalAgentOf } from "./lib/agent-cards.js";
+import { setCaptain, setComputerAgent } from "./lib/config-ops.js";
 import { currentLocale, i18n } from "./i18n.js";
 import { causePhrase } from "./lib/failure-catalogue.js";
 import { keyLabel } from "./lib/shortcuts.js";
@@ -680,6 +681,8 @@ function WorkspaceSurface({
       // from the start view opens it.
       onNavigate={(surface) => (surface === "Playbooks" ? pickTab("playbooks") : onNavigate(surface))}
       onSaveCaptain={setCaptain}
+      globalCaptain={summary && globalAgentOf(summary, "captain")}
+      onSaveCaptainHere={(patch) => setComputerAgent("captain", patch)}
       next={
         nextIntent
           ? {

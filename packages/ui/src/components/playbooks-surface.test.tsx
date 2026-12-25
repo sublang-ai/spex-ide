@@ -448,6 +448,8 @@ describe("playbook-library-4/39: ✎ writes the global entry, with each role's t
             ...CODE.bindings,
             coder: { playerId: "dev.coder", display: "claude-opus-5 @ high", subagentModel: false, subagentEffort: false, from: "own" },
           },
+          // The core reports what the entry holds in both (playbook-library-4).
+          written: { own: { ...CODE.written!.own, coder: { playerId: "dev.coder", display: "claude-opus-5 @ high", subagentModel: false, subagentEffort: false } } },
         },
       ],
     };

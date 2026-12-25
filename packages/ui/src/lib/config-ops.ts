@@ -50,6 +50,14 @@ export function patchPlayer(
   });
 }
 
+/** Set an agent — `captain` or a player — for this computer alone, or
+ * return it to its global block with null (core-service-180, DR-276). */
+export function setComputerAgent(agentId: string, patch: AgentPatch | null): Promise<unknown> {
+  return useAppStore.getClient().command("config.edit", {
+    op: { kind: "computer.agent.set", agentId, patch },
+  });
+}
+
 /** Bind a role to a lane, with that role's own tuning. `false` picks
  * the provider default; null clears the override so the role inherits
  * the player's (DR-032). `repository` names whose config the entry is

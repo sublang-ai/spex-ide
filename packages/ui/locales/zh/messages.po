@@ -1240,6 +1240,11 @@ msgstr "所有项目都没有待办。下一个：<0>{title}</0> <1>（{project}
 msgid "All clear. Next up: <0>{title}</0> <1>({project})</1>"
 msgstr "没有待办。下一个：<0>{title}</0> <1>（{project}）</1>"
 
+#. scope of an agent's settings: the global ones, which every computer of yours uses
+#: src/components/AgentEditor.tsx
+msgid "All computers"
+msgstr "所有电脑"
+
 #. choose this computer's version for every record changed on both sides
 #: src/components/RecordsSync.tsx
 msgid "All here"
@@ -1352,6 +1357,11 @@ msgstr "来自 {name} 的小应用"
 #: src/App.tsx
 msgid "Applet from {name} {version}"
 msgstr "来自 {name} {version} 的小应用"
+
+#. the first choice in an agent's editor: whether its settings are for all computers or this computer only
+#: src/components/AgentEditor.tsx
+msgid "Applies to"
+msgstr "适用于"
 
 #. confirm: apply the chosen versions
 #. confirm: apply the chosen versions
@@ -3061,10 +3071,12 @@ msgid "Earlier step"
 msgstr "之前的步骤"
 
 #. editor mode: the plain text field
+#. open the editor of an agent set for this computer
 #. open the whole-file editor on the source
 #. open this file in the editor
 #. open this file in the editor
 #. row menu item: edit this intent's text and files
+#: src/components/AgentCards.tsx
 #: src/components/DraftSourceTab.tsx
 #: src/components/ProjectGroup.tsx
 #: src/components/SpecEditor.tsx
@@ -3073,6 +3085,7 @@ msgstr "之前的步骤"
 msgid "Edit"
 msgstr "编辑"
 
+#: src/components/AgentCards.tsx
 #: src/components/SettingsSurface.tsx
 msgid "Edit {id}"
 msgstr "编辑 {id}"
@@ -3511,6 +3524,11 @@ msgstr "用于发布和私有规约包"
 #: src/components/RunView.tsx
 msgid "For this conversation, from the next message"
 msgstr "仅限本对话，从下一条消息起生效"
+
+#. in a role's editor, above the role's own model and effort: the agent that plays it has settings for this computer only, so the role's tuning is not used here; {agent} is Captain or a player's id
+#: src/components/BindingEditor.tsx
+msgid "For your other computers: this one runs {agent} on its own settings"
+msgstr "以下设置用于其他电脑：{agent} 在本机使用自己的设置"
 
 #. a guard case's kind: the behavior must not happen
 #: src/components/SpecItemRows.tsx
@@ -5026,6 +5044,11 @@ msgstr "每个状态行为一条规范规约条目 — 编译器的中间阶段"
 msgid "One spec item per state behavior, from the last compile"
 msgstr "每个状态行为一条规约条目，来自上次编译"
 
+#. mark on an agent whose settings this computer sets for itself, apart from the global ones
+#: src/components/AgentCards.tsx
+msgid "Only on this computer"
+msgstr "仅在本机"
+
 #. graph threshold sentence; {field} is the number field holding {count}
 #: src/components/SpecGraph.tsx
 msgid "Only pairs with ≥ {field} {count, plural, one {citation} other {citations}}"
@@ -6062,6 +6085,11 @@ msgstr "从 spex.yaml 中移除 {name} 并卸载"
 msgid "Removes {name} from spex.yaml and uninstalls it. Conversations started with its playbooks stay readable but cannot continue without it."
 msgstr "从 spex.yaml 中移除 {name} 并卸载。用其规程开始的对话仍可阅读，但缺少它就无法继续。"
 
+#. tooltip of Same as global in an agent's editor
+#: src/components/AgentEditor.tsx
+msgid "Removes this computer's own settings of this agent"
+msgstr "移除此智能体在本机的单独设置"
+
 #. queue row control, busy: the removal is in flight
 #. the removal is in flight
 #. the removal is in flight
@@ -6396,7 +6424,9 @@ msgstr "与代理相同（由子代理推理强度决定）"
 msgid "Same as Captain"
 msgstr "与 Captain 相同"
 
+#. set this back to the global choice: a role's player under a project's Global heading, or an agent set for this computer only
 #. the first choice of a role's player under a project's Global heading: play it as the global binding does
+#: src/components/AgentEditor.tsx
 #: src/components/BindingEditor.tsx
 msgid "Same as global"
 msgstr "与全局一致"
@@ -7698,6 +7728,11 @@ msgstr "然后彻底退出并重新打开 Spex，详见「如何配置」。"
 msgid "These agents change:"
 msgstr "将要修改的智能体："
 
+#. in an agent card's one-model confirmation: the agents it passes over follow
+#: src/components/AgentCards.tsx
+msgid "These are set only on this computer and keep their settings:"
+msgstr "以下智能体仅在本机单独设置，保持不变："
+
 #: src/components/AgentCards.tsx
 msgid "These roles name a model of their own and are left as they are:"
 msgstr "这些角色在绑定里单独指定了模型，不会修改："
@@ -7745,6 +7780,16 @@ msgstr "此设置会批量修改所有用到 {name} 的 Captain 和 Player 的�
 #: src/components/SpecView.tsx
 msgid "This command refreshes the spec law and prints a migration prompt for an AI agent to apply:"
 msgstr "此命令会刷新规约规则并打印迁移提示词，由 AI 智能体执行迁移："
+
+#. in an agent's editor at All computers, where this computer sets that agent for itself: a save here does not change what it runs
+#: src/components/AgentEditor.tsx
+msgid "This computer keeps its own settings"
+msgstr "本机仍使用自己的设置"
+
+#. scope of an agent's settings: this computer's own, which never sync
+#: src/components/AgentEditor.tsx
+msgid "This computer only"
+msgstr "仅本机"
 
 #. under Started separately: why this project cannot sync until the reader combines both sides
 #: src/components/RecordsSync.tsx

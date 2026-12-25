@@ -5,13 +5,14 @@
 // writing the shared config with its comment kept, a refused edit,
 // readiness per adapter, and an outside edit reflected live.
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import type { Locator } from "@playwright/test";
 import { parse } from "yaml";
 
 import { AUTHORING_SOURCE } from "@sublang/spex-core/testing";
 
-import { test, expect, open, nav, clonePath } from "../src/harness";
+import { test, expect, open, nav, clonePath, newTaskTab } from "../src/harness";
 
 test.use({ appOptions: { project: true } });
 
@@ -116,6 +117,130 @@ test("settings-36: runtime model choices narrow tuning and preserve custom draft
   await expect.poll(() => readCaptain().adapter).toBe("codex");
   const switched = readCaptain();
   for (const key of ["model", "effort", "fastMode", "ultracode"]) expect(Object.hasOwn(switched, key)).toBe(false);
+});
+
+test("settings-82: an agent set for this computer keeps its own settings beside the global ones", async ({ page, app }) => {
+  test.setTimeout(90_000);
+  // The Captain and both players run on Claude.
+  await app.core.command("config.edit", { op: { kind: "player.set", playerId: "dev.reviewer", patch: { adapter: "claude", model: "claude-opus-5-5" } } });
+  await open(page, app);
+  await nav(page, "Settings").click();
+  const row = page.getByTestId("player-row-dev.coder");
+  const edit = row.getByTestId("player-edit-dev.coder");
+  const scope = row.getByRole("radiogroup", { name: "Applies to" });
+  const all = row.getByTestId("agent-form-all");
+  const here = row.getByTestId("agent-form-computer");
+  const model = (form: Locator) => form.getByTestId("agent-model-trigger");
+  const chooseCustom = async (form: Locator, value: string) => {
+    await model(form).click();
+    await form.getByRole("option", { name: "Custom model…" }).click();
+    await form.getByTestId("agent-model").fill(value);
+  };
+  const globalCoder = () => parse(app.readConfig()).players["dev.coder"];
+  const before = app.readConfig();
+
+  // The scope comes first; each keeps its own draft (settings-78).
+  await edit.click();
+  await expect(scope.getByRole("radio", { name: "All computers" })).toBeChecked();
+  await expect(model(all)).toHaveText("claude-opus-5-5");
+  await chooseCustom(all, "draft-for-all");
+  await scope.getByRole("radio", { name: "This computer only" }).click();
+  await expect(all).toBeHidden();
+  await expect(model(here)).toHaveText("claude-opus-5-5");
+  await model(here).click();
+  await here.getByRole("option", { name: /claude-fable-5-1/ }).click();
+  await scope.getByRole("radio", { name: "All computers" }).click();
+  await expect(all.getByTestId("agent-model")).toHaveValue("draft-for-all");
+  await scope.getByRole("radio", { name: "This computer only" }).click();
+  await expect(model(here)).toContainText("claude-fable-5-1");
+  await here.getByTestId("agent-save").click();
+  await expect(row.getByTestId("agent-editor")).toHaveCount(0);
+
+  // The row says so with the model chosen, over the file as it stood
+  // (settings-79).
+  await expect(row.getByTestId("player-here-dev.coder")).toHaveText("Only on this computer");
+  await expect(row.getByTestId("agent-chip")).toContainText("claude-fable-5-1");
+  expect(app.readConfig()).toBe(before);
+  await edit.click();
+  await expect(scope.getByRole("radio", { name: "This computer only" })).toBeChecked();
+  await expect(model(here)).toContainText("claude-fable-5-1");
+
+  // A save for all computers leaves what this one runs.
+  await scope.getByRole("radio", { name: "All computers" }).click();
+  await expect(row.getByTestId("agent-scope-note")).toHaveText("This computer keeps its own settings");
+  await chooseCustom(all, "claude-opus-5");
+  await all.getByTestId("agent-save").click();
+  await expect(row.getByTestId("agent-editor")).toHaveCount(0);
+  await expect.poll(() => globalCoder().model).toBe("claude-opus-5");
+  await expect(row.getByTestId("agent-chip")).toContainText("claude-fable-5-1");
+
+  // A card's one model passes it over and names it (settings-81).
+  await page.getByTestId("agent-change-claude").click();
+  await page.getByTestId("agent-unify-model-claude-trigger").click();
+  await page.getByTestId("agent-unify-model-claude-option").filter({ hasText: "Provider default" }).click();
+  await page.getByTestId("agent-unify-apply-claude").click();
+  await expect(page.getByTestId("agent-unify-kept")).toHaveText("dev.coder");
+  await page.getByTestId("agent-unify-confirm-claude-confirm").click();
+  await expect(page.getByTestId("agent-unify-done-claude")).toBeVisible();
+  expect(parse(app.readConfig()).captain.model).toBeUndefined();
+  expect(globalCoder().model).toBe("claude-opus-5");
+  await expect(row.getByTestId("agent-chip")).toContainText("claude-fable-5-1");
+
+  // Behind a third-party service its official name is listed, with the
+  // way to its editor, and is outside the batch. The reviewer's is in it.
+  await app.core.command("config.edit", { op: { kind: "player.set", playerId: "dev.reviewer", patch: { model: "claude-opus-5-5" } } });
+  mkdirSync(join(app.home, ".claude"), { recursive: true });
+  writeFileSync(join(app.home, ".claude", "settings.json"), JSON.stringify({ env: { ANTHROPIC_BASE_URL: "https://models.example.test" } }));
+  await page.getByTestId("agents-recheck").click();
+  const names = page.getByTestId("agent-official");
+  await expect(names).toBeVisible();
+  await names.getByTestId("agent-official-roles").locator("summary").click();
+  const listed = names.getByTestId("agent-official-list").getByRole("listitem").filter({ hasText: "dev.coder" });
+  await expect(listed).toContainText("claude-fable-5-1");
+  await expect(listed).toContainText("Only on this computer");
+  await names.getByTestId("agent-official-fix").click();
+  const cleared = names.getByTestId("agent-official-confirm-row");
+  await expect(cleared.filter({ hasText: "review.reviewer" })).toHaveCount(1);
+  await expect(cleared.filter({ hasText: /dev\.coder|code\.coder|review\.coder/ })).toHaveCount(0);
+  await names.getByTestId("agent-official-confirm-confirm").click();
+  // With it alone left, there is no batch to offer.
+  await expect(names.getByTestId("agent-official-fix")).toHaveCount(0);
+  expect(parse(app.readConfig()).players["dev.reviewer"].model).toBeUndefined();
+  expect(globalCoder().model).toBe("claude-opus-5");
+  await names.getByTestId("agent-official-roles").locator("summary").click();
+  await listed.getByRole("button", { name: "Edit dev.coder" }).click();
+  await expect(scope.getByRole("radio", { name: "This computer only" })).toBeChecked();
+  await expect(edit).toBeFocused();
+  await expect(edit).toBeInViewport();
+
+  // A new player's editor offers no scope; the Captain's in the run
+  // view does.
+  await page.getByTestId("player-add").click();
+  await expect(page.getByTestId("player-add-form").getByTestId("agent-editor")).toBeVisible();
+  await expect(page.getByTestId("player-add-form").getByRole("radiogroup", { name: "Applies to" })).toHaveCount(0);
+  await newTaskTab(page);
+  await page.getByTestId("captain-settings").click();
+  const popover = page.getByTestId("agent-popover");
+  await expect(popover.getByRole("radio", { name: "All computers" })).toBeChecked();
+  await popover.getByRole("radio", { name: "This computer only" }).click();
+  await expect(popover.getByTestId("agent-form-computer").getByTestId("agent-model-trigger")).toBeVisible();
+  await popover.getByRole("radio", { name: "This computer only" }).press("Escape");
+
+  // The block made invalid on disk: the form lists the player, and Same
+  // as global restores a config that composes (settings-80).
+  const prefsPath = join(app.dataDir, "local", "prefs.json");
+  const prefs = JSON.parse(readFileSync(prefsPath, "utf8"));
+  prefs.prefs.agents["dev.coder"].adapter = "no-such-agent";
+  writeFileSync(prefsPath, JSON.stringify(prefs));
+  await page.reload();
+  await nav(page, "Settings").click();
+  const broken = page.getByTestId("config-broken");
+  await expect(broken.getByTestId("broken-agent-dev.coder")).toContainText("Only on this computer");
+  await broken.getByTestId("broken-agent-global-dev.coder").click();
+  await expect(broken).toHaveCount(0);
+  await expect(row).toBeVisible();
+  await expect(row.getByTestId("player-here-dev.coder")).toHaveCount(0);
+  await expect(row.getByTestId("agent-chip")).toContainText("claude-opus-5");
 });
 
 test("settings-29: the Captain row's editor round-trips the shared config", async ({

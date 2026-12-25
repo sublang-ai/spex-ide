@@ -671,3 +671,77 @@ describe("DR-095, DR-272: Agent chooses while unset, Same as agent as a choice, 
     expect(copied.onSave.mock.calls[0][0]).toEqual(expect.objectContaining({ subagentModel: "inherit", subagentEffort: "max" }));
   });
 });
+
+describe("settings-78: whom an agent's settings apply to", () => {
+  const GLOBAL: ChipAgent = { adapter: "claude", model: "claude-opus-5" };
+  const HERE: ChipAgent = { adapter: "codex", model: "gpt-6-sol" };
+  const form = (scope: "all" | "computer") => within(screen.getByTestId(`agent-form-${scope}`));
+  const model = (scope: "all" | "computer") => form(scope).getByTestId("agent-model") as HTMLInputElement;
+
+  function renderScoped(agent?: ChipAgent, onSaveHere = vi.fn(async (_patch: AgentPatch | null) => {})) {
+    const onSave = saver();
+    render(<AgentEditor initial={GLOBAL} captain={GLOBAL} onSave={onSave}
+      computer={{ ...(agent ? { agent } : {}), captain: { adapter: "claude", model: "claude-here" }, onSave: onSaveHere }} />);
+    return { onSave, onSaveHere };
+  }
+
+  test("an agent on its global block opens at All computers, and this computer starts from it", async () => {
+    const { onSave, onSaveHere } = renderScoped();
+    const scopes = within(screen.getByRole("radiogroup", { name: "Applies to" })).getAllByRole("radio");
+    expect(scopes.map((scope) => [scope.textContent, scope.getAttribute("aria-checked")]))
+      .toEqual([["All computers", "true"], ["This computer only", "false"]]);
+    // The scope is the first choice.
+    expect(screen.getAllByRole("radio")[0]).toBe(scopes[0]);
+    expect(screen.queryByTestId("agent-form-computer")).toBeNull();
+    fireEvent.change(model("all"), { target: { value: "draft-all" } });
+
+    fireEvent.click(scopes[1]!);
+    expect(model("computer").value).toBe("claude-opus-5");
+    expect(screen.getByTestId("agent-form-all").hidden).toBe(true);
+    // The global values are a choice of their own here, savable as they stand.
+    expect((form("computer").getByTestId("agent-save") as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByTestId("agent-same-as-global")).toBeNull();
+    fireEvent.change(model("computer"), { target: { value: "draft-here" } });
+
+    fireEvent.click(scopes[0]!);
+    expect(model("all").value).toBe("draft-all");
+    fireEvent.click(scopes[1]!);
+    expect(model("computer").value).toBe("draft-here");
+    fireEvent.click(form("computer").getByTestId("agent-save"));
+    await vi.waitFor(() => expect(onSaveHere).toHaveBeenCalledWith(expect.objectContaining({ adapter: "claude", model: "draft-here" })));
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  test("an agent set here opens at This computer only, and All computers says so", async () => {
+    const { onSave, onSaveHere } = renderScoped(HERE);
+    expect(screen.getByTestId("agent-scope-computer").getAttribute("aria-checked")).toBe("true");
+    expect(model("computer").value).toBe("gpt-6-sol");
+    expect((form("computer").getByTestId("agent-save") as HTMLButtonElement).disabled).toBe(true);
+    // Each scope copies the Captain it runs beside.
+    fireEvent.click(form("computer").getByTestId("agent-same-as-captain"));
+    expect(model("computer").value).toBe("claude-here");
+
+    fireEvent.click(screen.getByTestId("agent-scope-all"));
+    expect(screen.getByTestId("agent-scope-note").textContent).toBe("This computer keeps its own settings");
+    expect(screen.queryByTestId("agent-same-as-global")).toBeNull();
+    expect(model("all").value).toBe("claude-opus-5");
+    fireEvent.change(model("all"), { target: { value: "claude-next" } });
+    fireEvent.click(form("all").getByTestId("agent-save"));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ model: "claude-next" }));
+    expect(onSaveHere).not.toHaveBeenCalled();
+  });
+
+  test("Same as global removes this computer's settings, and a refusal reads in place", async () => {
+    const onSaveHere = vi.fn(async (_patch: AgentPatch | null) => { throw new Error("the disk is full"); });
+    renderScoped(HERE, onSaveHere);
+    fireEvent.click(screen.getByTestId("agent-same-as-global"));
+    expect(onSaveHere).toHaveBeenCalledWith(null);
+    expect((await screen.findByRole("alert")).textContent).toBe("the disk is full");
+    expect((screen.getByTestId("agent-same-as-global") as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  test("an editor given no scope offers none", () => {
+    renderEditor(GLOBAL);
+    expect(screen.queryByRole("radiogroup", { name: "Applies to" })).toBeNull();
+  });
+});

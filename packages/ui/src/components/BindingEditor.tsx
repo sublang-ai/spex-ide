@@ -13,6 +13,7 @@
 
 import { useState, type RefObject } from "react";
 import type {
+  ConfigSummary,
   RoleBindingSummary,
   SessionPlayerSummary,
 } from "@sublang/spex-core/protocol";
@@ -50,6 +51,7 @@ export function BindingEditorPopover({
   playerOnly = false,
   sameAsGlobal,
   lanes = players,
+  globalAgents,
   anchorRef,
   onSave,
   onClose,
@@ -71,6 +73,9 @@ export function BindingEditorPopover({
   /** Every player the composition holds, with the positions each plays:
    * where a choice's lane is read, an offered one or not. */
   lanes?: SessionPlayerSummary[];
+  /** The agents this computer sets for itself (core-service-179): a
+   * role one plays runs here on its block alone, whatever is edited. */
+  globalAgents?: ConfigSummary["globalAgents"];
   anchorRef: RefObject<HTMLButtonElement | null>;
   onSave(next: BindingChange): Promise<unknown>;
   onClose(): void;
@@ -97,6 +102,9 @@ export function BindingEditorPopover({
   // "Same as global" plays on the global binding's player.
   const chosen = draft.playerId === SAME_AS_GLOBAL ? (sameAsGlobal?.playerId ?? binding.playerId) : draft.playerId;
   const lane = lanes.find((player) => player.id === chosen) ?? players.find((player) => player.id === chosen);
+  // The agent that plays the role: the player, or the Captain standing in
+  // for one your roster lacks.
+  const plays = lane && !lane.toSetUp ? chosen : "captain";
   const discovery = useAgentOptions(lane?.agent.adapter ?? "claude");
   const effectiveModel = draft.model === false ? "" : draft.model ?? lane?.agent.model ?? "";
   const tuning = modelTuning(discovery.options, effectiveModel);
@@ -183,6 +191,11 @@ export function BindingEditorPopover({
           {i18n._({ id: "Tuning lives in your players, in Settings", comment: "in a role's editor on a project's Playbooks tab: the project names a player alone, and each person tunes their own players in Settings" })}
         </p>
       ) : <>
+      {Object.hasOwn(globalAgents ?? {}, plays) ? (
+        <p data-testid="binding-here-note" className="text-xs text-neutral-500 dark:text-neutral-400">
+          {i18n._({ id: "For your other computers: this one runs {agent} on its own settings", comment: "in a role's editor, above the role's own model and effort: the agent that plays it has settings for this computer only, so the role's tuning is not used here; {agent} is Captain or a player's id", values: { agent: plays === "captain" ? "Captain" : plays } })}
+        </p>
+      ) : null}
       {/* Each model beside its effort, stacking at the floor
           (playbook-library-4, DR-095). */}
       <div className="@container">

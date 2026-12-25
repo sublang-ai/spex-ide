@@ -860,3 +860,72 @@ describe("settings-53: Settings opened at an agent's row", () => {
     expect(scrolled).toEqual(["agent-card-codex"]);
   });
 });
+
+describe("settings-78, settings-79, settings-80: agents set for this computer", () => {
+  const valid = CONFIG as Extract<ConfigState, { status: "valid" }>;
+  /** The coder set here: its row carries what runs, the global apart. */
+  const here: ConfigState = {
+    ...valid,
+    summary: {
+      ...valid.summary,
+      players: valid.summary.players.map((player) =>
+        player.id === "dev.coder" ? { ...player, agent: { adapter: "codex", model: "gpt-6-sol" } } : player),
+      globalAgents: { "dev.coder": valid.summary.players[0]!.agent },
+    },
+  };
+  function show(configState: ConfigState) {
+    useAppStore.setState({ configState, readiness: READINESS, refreshReadiness: vi.fn(async () => {}) });
+    return render(<SettingsSurface />);
+  }
+
+  test("the row is marked and shows what this computer runs; no other is", () => {
+    show(here);
+    const row = screen.getByTestId("player-row-dev.coder");
+    expect(within(row).getByTestId("player-here-dev.coder").textContent).toBe("Only on this computer");
+    expect(row.textContent).toContain("gpt-6-sol");
+    expect(screen.queryByTestId("player-here-dev.reviewer")).toBeNull();
+    expect(screen.queryByTestId("captain-here")).toBeNull();
+  });
+
+  test("each scope writes its own block, and Same as global removes this computer's", async () => {
+    show(here);
+    fireEvent.click(screen.getByTestId("player-edit-dev.coder"));
+    fireEvent.click(screen.getByTestId("agent-scope-all"));
+    const all = within(screen.getByTestId("agent-form-all"));
+    fireEvent.change(all.getByTestId("agent-model"), { target: { value: "claude-next" } });
+    fireEvent.click(all.getByTestId("agent-save"));
+    await vi.waitFor(() => expect(commandMock).toHaveBeenLastCalledWith("config.edit", {
+      op: { kind: "player.set", playerId: "dev.coder", patch: expect.objectContaining({ adapter: "claude", model: "claude-next" }) },
+    }));
+    // A landed save closes the editor.
+    await vi.waitFor(() => expect(screen.queryByTestId("agent-editor")).toBeNull());
+    fireEvent.click(screen.getByTestId("player-edit-dev.coder"));
+    fireEvent.click(screen.getByTestId("agent-same-as-global"));
+    await vi.waitFor(() => expect(commandMock).toHaveBeenLastCalledWith("config.edit", {
+      op: { kind: "computer.agent.set", agentId: "dev.coder", patch: null },
+    }));
+  });
+
+  test("the Captain is set for this computer from its row, and a new player's editor offers no scope", async () => {
+    show(CONFIG);
+    fireEvent.click(screen.getByTestId("captain-edit"));
+    fireEvent.click(screen.getByTestId("agent-scope-computer"));
+    fireEvent.click(within(screen.getByTestId("agent-form-computer")).getByTestId("agent-save"));
+    await vi.waitFor(() => expect(commandMock).toHaveBeenLastCalledWith("config.edit", {
+      op: { kind: "computer.agent.set", agentId: "captain", patch: expect.objectContaining({ adapter: "claude", model: "claude-opus-4-8" }) },
+    }));
+    await vi.waitFor(() => expect(screen.queryByTestId("agent-editor")).toBeNull());
+    fireEvent.click(screen.getByTestId("player-add"));
+    expect(screen.queryByTestId("agent-scope-all")).toBeNull();
+  });
+
+  test("a broken config lists each agent set here with the way back", async () => {
+    show({ status: "invalid", path: "/tmp/playbook.config.yaml", errors: ["On this computer only: bad"], computerAgents: ["captain", "dev.coder"] } as ConfigState);
+    const box = screen.getByTestId("config-broken");
+    expect(within(box).getByTestId("broken-agent-captain").textContent).toContain("Only on this computer");
+    fireEvent.click(within(box).getByTestId("broken-agent-global-dev.coder"));
+    await vi.waitFor(() => expect(commandMock).toHaveBeenLastCalledWith("config.edit", {
+      op: { kind: "computer.agent.set", agentId: "dev.coder", patch: null },
+    }));
+  });
+});
