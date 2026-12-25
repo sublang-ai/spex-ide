@@ -134,33 +134,40 @@ test("release-74: a live start leaves the former library and compiles on the app
       const { captain } = await startingConfig(app);
       expect(captain.adapter, "another agent than the compile player's").toBe("claude");
       const projectId = app.projectId!;
+      // Every compile asked for is of the app's own compiler, on no
+      // Node.js or agent the launching environment names.
       const compile = async (draftId: string) => {
         const from = app.core.mark();
+        compiles.length = 0;
         const instance = (await app.core.command("draft.create", { projectId, draftId })).instance!;
         await app.core.command("draft.player.set", { projectId, draftId, instance, playerId: COMPILER_PLAYER });
         await app.core.command("draft.source.write", { projectId, draftId, instance, content: "# Mine\n\nRoles:\n\n- Coder\n" });
         await expect(app.core.command("draft.compile", { projectId, draftId, instance })).rejects.toThrow();
+        expect(compiles).not.toEqual([]);
+        for (const { line, env } of compiles) {
+          expect(line).toContain(join("@sublang", "slc"));
+          expect(line).not.toContain("/another/");
+          expect(env).not.toHaveProperty("SLC_REVIEWER_AGENT");
+        }
         return from;
       };
       const from = await compile("mine");
-      const own = compiles.splice(0);
-      expect(own).not.toEqual([]);
-      for (const { line, env } of own) {
-        expect(line).toContain(join("@sublang", "slc"));
-        expect(line).not.toContain("/another/");
+      for (const { env } of compiles) {
         expect(env).toMatchObject({ SLC_AGENT: "codex", SLC_MODEL: "gpt-6-astra", SLC_EFFORT: "xhigh" });
-        expect(env).not.toHaveProperty("SLC_REVIEWER_AGENT");
       }
-      expectOwnCompile(app, "mine", from);
+      expectOwnCompile(app, "mine", from, false);
 
       // The app applies the machine's own settings, and the journey's
       // check tells such a compile apart.
       mkdirSync(join(home, ".claude"), { recursive: true });
       writeFileSync(join(home, ".claude", "settings.json"), JSON.stringify({ env: { SLC_AGENT: "claude-code" } }));
       const later = await compile("theirs");
-      expect(compiles).not.toEqual([]);
       for (const { env } of compiles) expect(env.SLC_AGENT).toBe("claude-code");
-      expect(() => expectOwnCompile(app, "theirs", later)).toThrow("agent: claude-code from the environment");
+      expect(() => expectOwnCompile(app, "theirs", later, false)).toThrow(/^invalid setup: .*agent: claude-code from the environment/);
+      // Where no compiler started, a failure stands and a pass does not.
+      const none = app.core.mark();
+      expectOwnCompile(app, "theirs", none, false);
+      expect(() => expectOwnCompile(app, "theirs", none, true)).toThrow(/^invalid setup: /);
     } finally {
       await app.close();
     }

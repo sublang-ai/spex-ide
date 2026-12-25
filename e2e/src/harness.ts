@@ -1330,20 +1330,31 @@ export function compiledOn(app: App, draftId: string, from: number): string[] {
   return lines.flatMap((line, at) => (line.startsWith("running: ") ? [`${lines[at - 1] ?? "agent: none"}; ${line}`] : []));
 }
 
-/** Refuse a draft's compiles since `from` unless each ran the app's own
- * compiler on the compile player's block (release-73): the machine's
- * Claude settings may name another of either, which the app rightly
- * applies, and such a compile is no evidence of the app's own. */
-export function expectOwnCompile(app: App, draftId: string, from: number): void {
+/** Refuse a draft's compiles since `from`, before their outcome is
+ * judged, unless each ran the app's own compiler on the compile
+ * player's block (release-76): the machine's Claude settings may name
+ * another of either, which the app rightly applies. Where no compiler
+ * started, a failure keeps its own diagnostic, and a pass is refused. */
+export function expectOwnCompile(app: App, draftId: string, from: number, passed: boolean): void {
   const ran = compiledOn(app, draftId, from);
   const cli = suppliedCompiler()?.cli;
   const own = (line: string) =>
     cli !== undefined && line.startsWith(`agent: ${COMPILER.adapter} from the block; `) && line.includes(` ${cli} playbook `);
-  if (ran.length > 0 && ran.every(own)) return;
+  if (ran.length === 0 ? !passed : ran.every(own)) return;
   throw new Error(
-    `${draftId} did not compile on the app's own compiler and the compile player's block; what compiled: ` +
-      `${ran.join(" | ") || "nothing the core published"}. Claude Code's user settings may name another (release-73)`,
+    `invalid setup: ${draftId} did not compile on the app's own compiler and the compile player, but on ` +
+      `${ran.join(" | ") || "nothing the core published"}. Its outcome says nothing of either and is no provider-side ` +
+      "failure to waive; see what Claude Code's user settings set (release-76)",
   );
+}
+
+/** Attach how a draft's failed compile ended, with the compiler's own
+ * output and what each compile since `from` ran on. */
+export async function attachCompile(app: App, draftId: string, from: number, label: string, ended: DraftCompileInfo | undefined): Promise<void> {
+  await test.info().attach(label, {
+    body: JSON.stringify({ ...ended, ran: compiledOn(app, draftId, from) }, null, 2).replaceAll("\\n", "\n"),
+    contentType: "text/plain",
+  });
 }
 
 // ---------------------------------------------------------------------------

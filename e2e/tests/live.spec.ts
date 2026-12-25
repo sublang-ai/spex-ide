@@ -43,11 +43,11 @@ import {
   answeringWith,
   attachRun,
   attachAgents,
+  attachCompile,
   awaitCaptainLine,
   captureCompiled,
   commitCount,
   commitIdentity,
-  compiledOn,
   expectEngaged,
   expectNoFailure,
   expectOwnCompile,
@@ -153,11 +153,12 @@ test.describe("the app's own example", () => {
     const first = await firstCompile(app, EXAMPLE_ID, from, 130 * 60_000);
     expect(first.by, "the first compile is the one asked for here").toBe("boss");
     if (first.outcome !== "ok") {
-      await test.info().attach("the example's first compile", {
-        body: JSON.stringify({ ...first, ran: compiledOn(app, EXAMPLE_ID, from) }, null, 2).replaceAll("\\n", "\n"),
-        contentType: "text/plain",
-      });
+      await attachCompile(app, EXAMPLE_ID, from, "the example's first compile", first);
       await attach("the thread after it");
+    }
+    // Judged, accepted and captured only as the app's own compile.
+    expectOwnCompile(app, EXAMPLE_ID, from, first.outcome === "ok");
+    if (first.outcome !== "ok") {
       throw new Error(
         `the example's first compile ended ${first.outcome}${first.phase ? ` at ${first.phase}` : ""}; ` +
           "class it by the compiler's output attached (DR-089): a provider-side cause in " +
@@ -165,8 +166,6 @@ test.describe("the app's own example", () => {
           "and the compiler refusing the example blocks the release",
       );
     }
-    // Accepted, and captured below, only as the app's own compile.
-    expectOwnCompile(app, EXAMPLE_ID, from);
     await expect(page.getByTestId("phase-link")).toHaveAttribute("data-status", "done");
     await expect(chip).toContainText("Compiled");
     // The example's two roles, in the casing the compiler emits
@@ -371,10 +370,13 @@ test.describe("the changelog playbook", () => {
       .toMatch(/^(done|stopped)$/);
     if (/three in a row/i.test(await band.innerText())) {
       await attach("the compile stopped");
+      const [draft] = await app.core.command("draft.list", {});
+      await attachCompile(app, "changelog", from, "the last compile", draft.compile);
+      expectOwnCompile(app, "changelog", from, false);
       throw new Error("the compile failed three times in a row; the compiler's output is attached");
     }
     await expect(page.getByTestId("draft-chip")).toContainText("Compiled", { timeout: TURN });
-    expectOwnCompile(app, "changelog", from);
+    expectOwnCompile(app, "changelog", from, true);
     // The derived roles are the two (playbook-library-60), in the
     // casing the compiler emits: the released slc derives canonical
     // lowercase ids from a `Roles:` source.
