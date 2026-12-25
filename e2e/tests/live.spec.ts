@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// The live lane — the regression of release-25 (DR-086, DR-089): the
+// The live lane's compile journeys (DR-086, DR-089, DR-277): the
 // machine's signed-in agents and the real Captain, run by `npm run
-// regression` (SPEX_E2E_LIVE=1) before a regular app release and never
-// in CI. The live smoke observes a real /code to live output and aborts
-// it (DR-089), so the lane does not repeat it. Both compiles run for
-// real with the released slc on the compile player the journey picks —
-// Codex's `gpt-6-astra` at `xhigh`, the only work the lane gives Codex
-// — and the compiled playbooks run on the template's claude players.
+// e2e:live` (SPEX_E2E_LIVE=1) and never in CI. Those tagged
+// `@regression` are also what `npm run regression` runs before a
+// regular app release (release-25, release-65). The live smoke observes
+// a real /code to live output and aborts it (DR-089), so the lane does
+// not repeat it. Both compiles run for real with the released slc on the
+// compile player the journey picks, and the compiled playbooks run on
+// the seed's claude players (release-66).
 // playbook-library-86 pastes the app's own example, a fixed source, so
 // a refusal of its first compile is the app's; with
 // SPEX_E2E_CAPTURE_COMPILED=<dir> it also
 // copies the compiler's output there, the capture that renews the
 // hermetic journey's committed fixture (playbook-library-87,
 // e2e/fixtures/compiled/README.md). playbook-library-78 authors a
-// two-role changelog playbook in chat, the harder case. A question a
+// two-role changelog playbook in chat; it gates no release and runs
+// when a change to chat authoring is accepted (release-69). A question a
 // player asks in either run is answered through the Captain with one
 // neutral reply, attached to the report (DR-089). The new-project
 // scenario lives in live-project.spec.ts.
@@ -32,10 +34,13 @@ import {
   send,
   git,
   LIVE,
+  LIVE_START,
+  COMPILER,
   COMPILER_PLAYER,
   EXAMPLE_ID,
   answeringWith,
   attachRun,
+  attachServed,
   awaitCaptainLine,
   captureCompiled,
   commitCount,
@@ -43,13 +48,10 @@ import {
   expectEngaged,
 } from "../src/harness";
 
-test.use({ appOptions: { config: "none", project: true } });
+test.use({ appOptions: LIVE_START.compile });
 
-/** The compile player (DR-086): a roster player on Codex's gpt-6-astra
- * at xhigh, bound to no role, which a journey alone picks as a draft's
- * agent; the Captain and every player a playbook runs stay on the
- * template's claude. */
-const COMPILER = { adapter: "codex", model: "gpt-6-astra", effort: "xhigh" } as const;
+// Passed or failed, the report says what served the journey (release-67).
+test.afterEach(({ app }) => attachServed(app));
 
 /** The example's title, its derived intent (playbook-library-61). */
 const EXAMPLE_TITLE = "Two-Agent Change-and-Review Workflow";
@@ -59,9 +61,7 @@ type Block = string | { adapter?: string } | undefined;
 const adapterOf = (block: Block) => (typeof block === "string" ? block : block?.adapter);
 
 test.describe("the app's own example", () => {
-  test.use({ appOptions: { config: "none", project: true, compiler: COMPILER } });
-
-  test("playbook-library-86 @live: the pasted example compiles for real, registers on the form's prefill, and runs", async ({
+  test("playbook-library-86 @live @regression: the pasted example compiles for real, registers on the form's prefill, and runs", async ({
     page,
     app,
   }) => {
@@ -254,8 +254,6 @@ test.describe("the app's own example", () => {
 });
 
 test.describe("the changelog playbook", () => {
-  test.use({ appOptions: { config: "none", project: true, compiler: COMPILER } });
-
   test("playbook-library-78 @live: a two-role changelog playbook is authored, compiled, added, and run", async ({
     page,
     app,

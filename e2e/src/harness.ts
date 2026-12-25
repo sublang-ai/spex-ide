@@ -258,10 +258,10 @@ export interface AppOptions {
    */
   develop?: DevelopRunOptions;
   /**
-   * A compile player (DR-086, release-25): the config is written
+   * A compile player (DR-086, release-66): the config is written
    * before boot as the core's own seed for a home signed in to Claude
    * alone (core-service-3), so every other agent runs on claude
-   * whatever the machine is signed in to (release-25), with one more
+   * whatever the machine is signed in to, with one more
    * roster player, `compiler`, on this adapter, model and effort in
    * cligent's protected auto mode — bound to no role, so no session runs it,
    * for a journey to pick as a draft's agent so the conversation and
@@ -312,6 +312,20 @@ export function repositoryOf(state: RecordsState, key: string): RepositoryState 
 
 /** The roster id `AppOptions.compiler` writes. */
 export const COMPILER_PLAYER = "compiler";
+
+/** The compile player (DR-086): Codex's gpt-6-astra at xhigh, bound to
+ * no role, which a journey alone picks as a draft's agent. */
+export const COMPILER = { adapter: "codex", model: "gpt-6-astra", effort: "xhigh" } as const;
+
+/** What the live journeys start from (release-66): the config the core
+ * seeds on a first run for the machine's sign-ins, and, for a journey
+ * that compiles, the seed for Claude alone with the compile player
+ * added. The hermetic lane boots each start (release-70), so a config
+ * the core refuses fails there and not at a release. */
+export const LIVE_START = {
+  newProject: { config: "none" },
+  compile: { config: "none", project: true, compiler: COMPILER },
+} as const satisfies Record<string, AppOptions>;
 
 /** Write what the core seeds a new home signed in to Claude alone,
  * by the core's own seeding, with the compile player added under
@@ -984,7 +998,11 @@ async function arrangeApp(
             : options.compiled
             ? fakeAdapterImports(compiledScript(options)).imports
             : options.develop
-            ? fakeAdapterImports(developRunScript({ delayMs: options.agentDelayMs ?? 400, ...options.develop })).imports
+            ? fakeAdapterImports({
+                ...developRunScript({ delayMs: options.agentDelayMs ?? 400, ...options.develop }),
+                // Claude names the model it runs and Codex none (DR-091).
+                reportModel: (requested) => requested?.startsWith("claude-") ? requested : undefined,
+              }).imports
             : options.ask
             ? fakeAdapterImports(askingScript({ delayMs: options.agentDelayMs ?? 1 })).imports
             : options.realCaptain
@@ -1726,6 +1744,69 @@ export async function attachRun(page: Page, label: string): Promise<void> {
       await textOf("player-grid"),
     ].join("\n"),
     contentType: "text/plain",
+  });
+}
+
+/** One agent that served a journey. */
+export interface ServedBy {
+  /** The authoring session or the conversation it worked in. */
+  work: string;
+  /** `captain` or the player's id. */
+  agent: string;
+  adapter: string;
+  /** The model its settings name, or the provider's default. */
+  model: string;
+  /** The model its runtime named, null where the runtime names none. */
+  reported: string | null;
+}
+
+/** The agents that served this home's work, as the core recorded it:
+ * the agent of each authoring session, which its compiles run on, and
+ * every agent that finished a call in a conversation. */
+export async function servedBy(app: App): Promise<ServedBy[]> {
+  const named = (model: string | false | undefined) => model || "provider default";
+  const served: ServedBy[] = [];
+  for (const draft of await app.core.command("draft.list", {})) {
+    const { records } = await app.core.command("draft.open", { projectId: draft.projectId, draftId: draft.id });
+    const reports = records.flatMap(({ record }) => {
+      const event = record.type === "player_event" ? record.event : undefined;
+      const model = event?.type === "init" ? (event.payload as { reportedModel?: unknown }).reportedModel : undefined;
+      return typeof model === "string" ? [model] : [];
+    });
+    served.push({
+      work: `authoring ${draft.id}`,
+      agent: draft.player ?? "captain",
+      adapter: draft.agent.adapter,
+      model: named(draft.agent.model),
+      reported: reports.at(-1) ?? null,
+    });
+  }
+  const config = await app.core.command("config.get", {});
+  const captain = config.status === "valid" ? config.summary.captain : undefined;
+  for (const session of await app.core.command("session.list", {})) {
+    const reports = session.agentReportedModels ?? {};
+    for (const agent of new Set([...Object.keys(session.agentActiveMs ?? {}), ...Object.keys(reports)])) {
+      const report = reports[agent];
+      const settings = report?.settings
+        ?? (agent === "captain" ? captain : session.players.find((player) => player.id === agent));
+      served.push({
+        work: `conversation ${session.title ?? session.id}`,
+        agent,
+        adapter: settings?.adapter ?? "unknown",
+        model: named(settings?.model),
+        reported: report?.model ?? null,
+      });
+    }
+  }
+  return served;
+}
+
+/** Attach the adapters and models that served the journey
+ * (release-67), for the release's record (release-68). */
+export async function attachServed(app: App): Promise<void> {
+  await test.info().attach("adapters and models", {
+    body: JSON.stringify(await servedBy(app), null, 2),
+    contentType: "application/json",
   });
 }
 

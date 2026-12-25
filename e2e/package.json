@@ -13,6 +13,7 @@
   "scripts": {
     "journeys": "playwright test",
     "journeys:live": "SPEX_E2E_LIVE=1 playwright test --grep @live",
+    "journeys:regression": "SPEX_E2E_LIVE=1 playwright test --grep @regression",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

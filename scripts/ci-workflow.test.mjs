@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
-// The repository-system audit of the merge gate (release-33, DR-145).
+// The repository-system audit of the merge gate (release-33, DR-145)
+// and of what the live journeys' commands select (release-72, DR-277).
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync, mkdirSync } from "node:fs";
@@ -343,6 +344,37 @@ test("release-33: each journey shard runs its third of the journeys and keeps it
   const report = steps.find((step) => typeof step.uses === "string" && step.uses.startsWith("actions/upload-artifact@"));
   assert.ok(report && report.if === "failure()", "a failed shard keeps its report");
   assert.equal(report.with.name, "journey-report-${{ matrix.os }}-${{ matrix.shard }}", "one artifact name per shard");
+});
+
+test("release-72: the regression holds its two live journeys and the live lane every one (release-65, DR-277)", () => {
+  const scripts = (dir) => JSON.parse(readFileSync(join(root, dir, "package.json"), "utf8")).scripts;
+  const tag = (name) => scripts("e2e")[name].match(/^SPEX_E2E_LIVE=1 playwright test --grep (@\w+)$/)?.[1];
+  // Playwright is asked for the list itself, never through the scripts:
+  // an option npm swallows would start real agents. The list reporter
+  // alone leaves the last run's report standing.
+  const list = (grep) => {
+    const { SPEX_E2E_LIVE: _, ...env } = process.env;
+    const run = spawnSync(process.execPath, [join(root, "node_modules/@playwright/test/cli.js"), "test", "--list", "--reporter=list", ...(grep ? ["--grep", grep] : [])], {
+      cwd: join(root, "e2e"), encoding: "utf8", env: grep ? { ...env, SPEX_E2E_LIVE: "1" } : env,
+    });
+    assert.equal(run.status, 0, run.stderr + run.stdout);
+    return run.stdout.split("\n").filter((line) => line.includes(" › ")).map((line) => line.split(" › ").at(-1));
+  };
+  const ids = (titles) => titles.map((title) => title.slice(0, title.indexOf(" @"))).sort();
+  const example = "playbook-library-86";
+  const project = "dashboard-63, run-view-150";
+  const authored = "playbook-library-78";
+
+  // The `--` lets an option reach Playwright, as for `e2e` above.
+  assert.equal(scripts("").regression, "npm run journeys:regression -w e2e --");
+  assert.equal(scripts("")["e2e:live"], "npm run journeys:live -w e2e --");
+  assert.deepEqual(ids(list(tag("journeys:regression"))), [project, example]);
+  const live = list(tag("journeys:live"));
+  for (const id of [example, project, authored]) assert.ok(ids(live).includes(id), id);
+  assert.ok(live.every((title) => title.includes("@live")));
+  const hermetic = list();
+  assert.ok(hermetic.length > 0);
+  assert.ok(!hermetic.some((title) => title.includes("@live")), "the hermetic lane runs no live journey");
 });
 
 test("release-33: the pre-push check refuses a conflict marker (release-35)", () => {

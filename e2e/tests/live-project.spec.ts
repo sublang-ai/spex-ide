@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
 // A new project developed through two intents (dashboard-63,
-// run-view-150): the regression's second scenario (DR-086, DR-089,
+// run-view-150): one of the regression's two journeys (DR-277,
 // release-25) on the machine's signed-in agents and the real Captain,
 // run by `npm run regression` (SPEX_E2E_LIVE=1) and never in CI. The
 // project starts where a fresh user starts one: created from the
@@ -26,8 +26,10 @@ import {
   open,
   git,
   LIVE,
+  LIVE_START,
   NEUTRAL_ANSWER,
   attachRun,
+  attachServed,
   awaitCaptainLine,
   awaitRun,
   callsServed,
@@ -38,9 +40,13 @@ import {
   surfaceEntry,
 } from "../src/harness";
 
-// The true first run: the core seeds its installed template, and the
-// journey creates its project through the page.
-test.use({ appOptions: { config: "none" } });
+// The true first run: the core seeds the config for the machine's
+// sign-ins (release-66), and the journey creates its project through
+// the page.
+test.use({ appOptions: LIVE_START.newProject });
+
+// Passed or failed, the report says what served the journey (release-67).
+test.afterEach(({ app }) => attachServed(app));
 
 const FIRST =
   "/decide How should this repository lay out a small JavaScript package with a sum(a, b) function: its module format, where the source and its tests live, and how npm test runs them? Keep it to what such a package needs.";
@@ -88,7 +94,7 @@ function commits(dir: string): number {
   }
 }
 
-test("dashboard-63, run-view-150 @live: a project created from the palette develops through /decide and /code", async ({
+test("dashboard-63, run-view-150 @live @regression: a project created from the palette develops through /decide and /code", async ({
   page,
   app,
 }) => {
@@ -116,9 +122,9 @@ test("dashboard-63, run-view-150 @live: a project created from the palette devel
     const config = await app.core.command("config.get", {});
     return config.status === "valid" && config.summary.playbooks.map((playbook) => playbook.id);
   }, { timeout: 2 * 60_000 }).toEqual(expect.arrayContaining(["code", "decide", "review"]));
-  // The seeded template's agents must be ready on this machine, or the
-  // lane proves nothing: fail early, naming what is not signed in.
-  await expect(home).not.toContainText(/aren't ready/i);
+  // The Captain's agent must be ready on this machine, or the lane
+  // proves nothing: fail early, naming what is not signed in.
+  await expect(home).not.toContainText(/is not ready/i);
   // The repository's own committer for the agents that commit there:
   // an unset identity makes the Captain ask, and the machine's signing
   // requirement can stall a commit — neither is the machine's to decide.
