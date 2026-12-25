@@ -285,6 +285,7 @@ release-25
 | Provider-side: a refusal, a quota, an outage | Run it again, or waive it with the reason recorded | Run it again until it succeeds |
 | Any other, the bundled compiler refusing the app's own example on its first compile included | Stop | Stop |
 
+- The release playbook retries once before a waiver.
 - Nothing else is waived: neither manual row ever is, nor a failure in
   another stage of the smoke, which is always a stop.
 - A stop blocks the release until the cause is removed and the gate
