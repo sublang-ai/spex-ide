@@ -74,13 +74,15 @@ the README on this machine:
   scratch home storing English as its language so the names hold on any
   system — writes a screenshot, and restores the module, all inside the
   clone: the developer tree's native module is never flipped.
-- A second `npm start`, on a scratch home of its own, gets `SIGINT` in
-  its process group once the app's core is up, as a terminal's `Ctrl+C`
-  delivers it: it returns 130 with the home's lease released and the
-  module restored. The app is then run alone and sent `SIGINT` and
-  `SIGTERM`, since the command returns 130 whatever the app itself
-  returned: the app exits 130, its home released too. Both add under a
-  minute.
+- On macOS and Linux, a second `npm start`, on a scratch home of its
+  own, gets `SIGINT` in its process group once the app's core is up, as a
+  terminal's `Ctrl+C` delivers it: it returns 130 with the home's lease
+  released and the module restored. On Linux npm is told to use `bash`
+  as its script shell for it: a `dash` there would die of the signal
+  itself and hide the command's status. The app is then run alone and
+  sent one `SIGINT`, since the command returns 130 whatever the app
+  itself returned: the app exits 130, its home released too. Both add
+  under a minute.
 
 - `--from=<stage>` resumes at a stage only after every earlier stage has
   passed on the current inputs; record the earlier results with the

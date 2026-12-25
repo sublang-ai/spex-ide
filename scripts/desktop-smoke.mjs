@@ -25,6 +25,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
+import { ESCALATION_MS } from "./desktop-runner.mjs";
 import { livePlayerOutput } from "./live-output.mjs";
 
 const root = dirname(fileURLToPath(new URL(".", import.meta.url)));
@@ -355,10 +356,15 @@ try {
   at("teardown");
   socket.close();
   stopApp("SIGTERM");
+  // The source runner's own wait, longer than the app's bound.
+  let grace;
   const code = await Promise.race([
     exited,
-    new Promise((resolve) => setTimeout(() => resolve("timeout"), 15_000)),
+    new Promise((resolve) => {
+      grace = setTimeout(() => resolve("timeout"), ESCALATION_MS);
+    }),
   ]);
+  clearTimeout(grace);
   if (code === "timeout") {
     stopApp("SIGKILL");
     throw new Error("app did not exit on SIGTERM");

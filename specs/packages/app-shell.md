@@ -331,10 +331,10 @@ Where the fresh-install smoke ([DR-086](../decisions/086-tests-in-tiers.md)) has
 
 #### app-shell-48
 
-Where the fresh-install smoke has rendered the desktop [[app-shell-35](#app-shell-35)], when the smoke interrupts the clone's desktop twice, each time on a fresh scratch Spex home once the running app's core is up and holds `.lease/`, the smoke shall assert that the home is left with no `.lease/` and one retired lease [[app-shell-39](#app-shell-39)]:
+Where the fresh-install smoke runs on a POSIX host and has rendered the desktop [[app-shell-35](#app-shell-35)], when it interrupts the clone's desktop twice, each time on a fresh scratch Spex home once the running app's core is up and holds `.lease/`, the smoke shall assert for each:
 
-- root `npm start`, sent `SIGINT` in its process group as a terminal's `Ctrl+C` does, returns 130 after restoring the module for Node [[app-shell-26](#app-shell-26)];
-- the app launched without that command, sent `SIGINT` and then `SIGTERM`, itself exits with 130 [[app-shell-39](#app-shell-39)].
+- root `npm start`, sent `SIGINT` in its process group as a terminal's `Ctrl+C` does — on Linux with `bash` as npm's script shell, since a `dash` there dies of the signal itself and hides the command's status — returns 130 after restoring the module for Node [[app-shell-26](#app-shell-26)] and leaves no `.lease/` and one retired lease [[app-shell-39](#app-shell-39)];
+- the app launched without that command, sent one `SIGINT`, itself exits with 130 and leaves no `.lease/` and one retired lease [[app-shell-39](#app-shell-39)].
 
 #### app-shell-49
 

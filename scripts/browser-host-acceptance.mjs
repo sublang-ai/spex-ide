@@ -12,6 +12,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright";
 import { parse } from "yaml";
+import { ESCALATION_MS } from "./desktop-runner.mjs";
 import { waitForBrowserPreparation } from "./browser-preparation.ts";
 import { ownConfigPath } from "./own-config.mjs";
 
@@ -84,9 +85,8 @@ try {
     try {
       await Promise.race([
         app.close(),
-        // Core shutdown permits ten seconds to settle and five more to
-        // reap children (core-service-39); leave time for Electron to exit.
-        new Promise((_, reject) => { deadline = setTimeout(() => reject(new Error("Desktop close timed out")), 20_000); }),
+        // The source runner's own wait, longer than the app's bound.
+        new Promise((_, reject) => { deadline = setTimeout(() => reject(new Error("Desktop close timed out")), ESCALATION_MS); }),
       ]);
     } finally {
       clearTimeout(deadline);
