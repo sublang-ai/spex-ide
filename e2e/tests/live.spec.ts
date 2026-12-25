@@ -22,7 +22,9 @@
 // neutral reply, attached to the report (DR-089). The new-project
 // scenario lives in live-project.spec.ts.
 
-import { resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import type { Page } from "@playwright/test";
 import { parse } from "yaml";
 
 import {
@@ -49,6 +51,7 @@ import {
   expectNoFailure,
   firstCompile,
   turnSettled,
+  type App,
 } from "../src/harness";
 
 test.use({ appOptions: LIVE_START.compile });
@@ -62,6 +65,22 @@ const EXAMPLE_TITLE = "Two-Agent Change-and-Review Workflow";
 /** An agent block as the config writes it: a shorthand or a block. */
 type Block = string | { adapter?: string } | undefined;
 const adapterOf = (block: Block) => (typeof block === "string" ? block : block?.adapter);
+
+/** A role's player on the Add form. */
+const playerFor = (page: Page, role: string) => page.getByTestId(new RegExp(`^register-player-${role}$`, "i"));
+
+/** Keep the players a proposal names (playbook-library-61) unless it
+ * leaves a role off claude — on the compile player, or on a new player,
+ * which carries the answering agent's block, even one named like a
+ * roster lane it would then overwrite — or gives both roles one: both
+ * roles then take the roster's own lanes for them. */
+async function twoPlayersOnClaude(page: Page, app: App): Promise<void> {
+  const roster = (parse(app.readConfig()) as { players: Record<string, Block> }).players;
+  const lanes = [await playerFor(page, "coder").inputValue(), await playerFor(page, "reviewer").inputValue()];
+  if (lanes[0] === lanes[1] || lanes.some((lane) => adapterOf(roster[lane]) !== "claude")) {
+    for (const role of ["coder", "reviewer"]) await playerFor(page, role).selectOption(`dev.${role}`);
+  }
+}
 
 test.describe("the app's own example", () => {
   test("playbook-library-86 @live @regression: the pasted example compiles for real, registers on the form's prefill, and runs", async ({
@@ -115,6 +134,7 @@ test.describe("the app's own example", () => {
     await expect(page.getByTestId("source-markdown")).toContainText(EXAMPLE_TITLE);
     const [draft] = await app.core.command("draft.list", {});
     expect(draft.id).toBe(EXAMPLE_ID);
+    expect(readFileSync(join(app.draftDir(EXAMPLE_ID), `${EXAMPLE_ID}.md`), "utf8")).toBe(text);
 
     // Compiled for real from the workspace's own control, asked by the
     // Boss, to Link (playbook-library-57). The source is fixed and the
@@ -168,21 +188,13 @@ test.describe("the app's own example", () => {
     await tabs.getByRole("tab", { name: "Add", exact: true }).click();
     const form = page.getByTestId("register-form");
     await expect(form).toBeVisible();
-    const playerFor = (role: string) => page.getByTestId(new RegExp(`^register-player-${role}$`, "i"));
     await expect(page.getByTestId(/^register-player-/)).toHaveCount(2);
     if (/Prefilled from the agent's proposal/.test(await form.innerText())) {
       // A proposal fills the form instead of the derived defaults: the
       // journey keeps it — its command included, which the agent may
-      // name otherwise than the id — moving both roles to the roster's
-      // own lanes for them where it leaves one off claude — on the
-      // compile player, or on a new lane carrying the compile player's
-      // block — or gives both one lane.
+      // name otherwise than the id — on two players of claude.
       await attach("the proposal");
-      const roster = (parse(app.readConfig()) as { players: Record<string, Block> }).players;
-      const lanes = [await playerFor("coder").inputValue(), await playerFor("reviewer").inputValue()];
-      if (lanes[0] === lanes[1] || lanes.some((lane) => adapterOf(roster[lane]) !== "claude")) {
-        for (const role of ["coder", "reviewer"]) await playerFor(role).selectOption(`dev.${role}`);
-      }
+      await twoPlayersOnClaude(page, app);
     } else {
       // The derived defaults, nothing typed or chosen: the draft's id
       // as the command, the example's title as the intent, and each
@@ -190,8 +202,8 @@ test.describe("the app's own example", () => {
       await expect(form).toContainText("Prefilled from the source and the compiled roles");
       await expect(page.getByTestId("register-command")).toHaveValue(EXAMPLE_ID);
       await expect(page.getByTestId("register-intent")).toHaveValue(EXAMPLE_TITLE);
-      await expect(playerFor("coder")).toHaveValue("dev.coder");
-      await expect(playerFor("reviewer")).toHaveValue("dev.reviewer");
+      await expect(playerFor(page, "coder")).toHaveValue("dev.coder");
+      await expect(playerFor(page, "reviewer")).toHaveValue("dev.reviewer");
     }
     // The command the session invokes is the one added.
     const command = await page.getByTestId("register-command").inputValue();
@@ -374,24 +386,10 @@ test.describe("the changelog playbook", () => {
     await tabs.getByRole("tab", { name: "Add", exact: true }).click();
     await expect(page.getByTestId("register-form")).toContainText("Prefilled from the agent's proposal");
     await expect(page.getByTestId("register-command")).toHaveValue("changelog");
-    const playerFor = (role: string) => page.getByTestId(new RegExp(`^register-player-${role}$`, "i"));
-    await expect(playerFor("coder")).not.toHaveValue("");
-    await expect(playerFor("reviewer")).not.toHaveValue("");
-    // The players that run the playbook stay on claude (DR-086): a role
-    // left on a lane that is not claude's — the compile player, or a
-    // new player, which carries the answering agent's block
-    // (playbook-library-61), even one named like a roster lane it would
-    // then overwrite — takes the template's player of its name.
-    const roster = (parse(app.readConfig()) as { players: Record<string, Block> }).players;
-    for (const [role, fallback] of [
-      ["coder", "dev.coder"],
-      ["reviewer", "dev.reviewer"],
-    ] as const) {
-      const select = playerFor(role);
-      if (adapterOf(roster[await select.inputValue()]) !== "claude") {
-        await select.selectOption(fallback);
-      }
-    }
+    await expect(playerFor(page, "coder")).not.toHaveValue("");
+    await expect(playerFor(page, "reviewer")).not.toHaveValue("");
+    // The players that run the playbook stay on claude (DR-086).
+    await twoPlayersOnClaude(page, app);
     await page.getByTestId("register-submit").click();
     await expect(page.getByTestId("playbooks-project").getByTestId("playbook-card-changelog")).toBeVisible({ timeout: 60_000 });
     await expect(page.getByTestId("draft-row-changelog").getByTestId("draft-chip")).toContainText("Added");
@@ -411,6 +409,7 @@ test.describe("the changelog playbook", () => {
       expect(adapterOf(config.players[player!]), `${player} runs on claude`).toBe("claude");
       players.add(player!);
     }
+    expect(players.size, "the two roles run on distinct players").toBe(2);
 
     // A new session's slash menu offers it.
     await newTaskTab(page);
@@ -419,8 +418,8 @@ test.describe("the changelog playbook", () => {
     await expect(page.getByRole("listbox")).toContainText("/changelog");
 
     // The added playbook runs (DR-086): a session's /changelog
-    // turn finishes with both role players engaged and the repository
-    // carrying a commit of its notes (playbook-library-14), any
+    // turn settles without failure, both role players engaged and the
+    // repository carrying a commit of its notes (playbook-library-14), any
     // player's question answered through the Captain.
     commitIdentity(app.projectDir);
     const head = git(app.projectDir, "rev-parse", "HEAD");
@@ -432,6 +431,7 @@ test.describe("the changelog playbook", () => {
     await awaitCaptainLine(page, "/changelog finished", 45 * 60_000, 1, answering);
     await turnSettled(page, app).finally(() => attachRun(page, "the run"));
     await expect(captain).not.toContainText(/turn failed/i);
+    await expectNoFailure(app);
     for (const player of players) await expectEngaged(page, player);
     expect(commitCount(app.projectDir)).toBeGreaterThan(commits);
     await test.info().attach("the commits", {

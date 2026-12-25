@@ -7,16 +7,17 @@
 // unseen until then. Each start boots here on a home as new as the live
 // journey's, the default playbooks still on their way.
 // The list of the agents a journey ran with (release-71) is read here
-// over a run of the real Captain shell on substitute agents, and a
-// developer's machine is shown untouched by a live start (release-74).
+// over a run of the real Captain shell on substitute agents, and what a
+// live start keeps out of the app's reach is checked at the compiler
+// process it asks for and on a former playbook library (release-74).
 
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import type { ConfigSummary } from "@sublang/spex-core";
-import { compilerAgentEnv } from "@sublang/spex-core";
 import { DEVELOP_RUN } from "@sublang/spex-core/testing";
+import { defaultSpawner, type LineSpawner } from "../../packages/core/dist/compile.js";
 
 import {
   test,
@@ -25,7 +26,6 @@ import {
   LIVE_START,
   expectNoFailure,
   journeyAgents,
-  liveEnv,
   newTaskTab,
   open,
   projectTab,
@@ -106,7 +106,7 @@ test.describe("the agents a journey ran with", () => {
   });
 });
 
-test("release-74: a live journey takes nothing of the developer's but the sign-ins", async () => {
+test("release-74: a live start leaves the former library and compiles on the app's own compiler", async () => {
   const home = mkdtempSync(join(tmpdir(), "spex-e2e-machine-"));
   try {
     const source = join(home, ".local", "share", "spex", "playbooks", "mine", "mine.md");
@@ -121,13 +121,27 @@ test("release-74: a live journey takes nothing of the developer's but the sign-i
       SLC_AGENT: "opencode",
       SLC_REVIEWER_AGENT: "opencode",
     };
-    const app = await startApp({ ...LIVE_START.compile, fresh: true, machine });
+    // The compiler process as the core asks for it, started never.
+    const compiles: { line: string; env: NodeJS.ProcessEnv }[] = [];
+    const compileSpawner: LineSpawner = async (command, args, cwd, onLine, signal, env) => {
+      if (args.includes("--version")) return defaultSpawner(command, args, cwd, onLine, signal, env);
+      compiles.push({ line: [command, ...args].join(" "), env: env ?? {} });
+      return 1;
+    };
+    const app = await startApp({ ...LIVE_START.compile, fresh: true, machine, compileSpawner });
     try {
-      await startingConfig(app);
-      const { slc } = await app.core.command("compile.check", {});
-      expect(slc.command.join(" ")).toContain(join("@sublang", "slc"));
-      const env = liveEnv(machine, home, app.dataDir);
-      expect(compilerAgentEnv(env, { adapter: "codex", model: "gpt-6-astra" })).toEqual({ SLC_AGENT: "codex", SLC_MODEL: "gpt-6-astra" });
+      const { captain } = await startingConfig(app);
+      const projectId = app.projectId!;
+      const draftId = "mine";
+      const instance = (await app.core.command("draft.create", { projectId, draftId })).instance!;
+      await app.core.command("draft.source.write", { projectId, draftId, instance, content: "# Mine\n\nRoles:\n\n- Coder\n" });
+      await expect(app.core.command("draft.compile", { projectId, draftId, instance })).rejects.toThrow();
+      expect(compiles).toHaveLength(1);
+      const [{ line, env }] = compiles;
+      expect(line).toContain(join("@sublang", "slc"));
+      expect(line).not.toContain("/another/");
+      expect(captain.adapter).toBe("claude");
+      expect(env.SLC_AGENT, "the compiler's name for the session's agent").toBe("claude-code");
       expect(env).not.toHaveProperty("SLC_REVIEWER_AGENT");
     } finally {
       await app.close();

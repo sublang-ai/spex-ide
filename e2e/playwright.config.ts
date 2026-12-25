@@ -15,7 +15,8 @@ export default defineConfig({
   testDir: "./tests",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 1 : 0,
+  // A live failure is judged by its class (DR-089), never retried away.
+  retries: process.env.CI && !live ? 1 : 0,
   // Each journey runs a browser and a real core; avoid host-dependent load.
   workers: 1,
   timeout: live ? 10 * 60_000 : 45_000,

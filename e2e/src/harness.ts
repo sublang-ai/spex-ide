@@ -37,6 +37,7 @@ import type {
   ServerMessage,
 } from "@sublang/spex-core";
 import { ARTIFACT_SCHEMAS, MIN_NODE_MAJOR, MIN_NODE_MINOR, seedConfig, suppliedCompiler } from "@sublang/spex-core";
+import type { LineSpawner } from "../../packages/core/dist/compile.js";
 import { defaultRunCommand } from "../../packages/core/dist/forge.js";
 import {
   DEMO_CONFIG,
@@ -275,6 +276,9 @@ export interface AppOptions {
    * core then runs in what a live journey makes of it, on substitute
    * agents (release-74). */
   machine?: NodeJS.ProcessEnv;
+  /** Stands in for the processes the toolchain check and a compile
+   * start, given what the core would start them with. */
+  compileSpawner?: LineSpawner;
 }
 
 /** The initial name of the global records folder (storage-2), fixed so
@@ -335,9 +339,10 @@ export const LIVE_START = {
 /** The environment a live journey's app runs in (release-73): the
  * machine's, so its sign-ins serve, but with a data home holding no
  * former library, which the core's one-time import would otherwise move
- * into the scratch home and lose with it, and without the variables
- * that replace the app's compiler or configure it ahead of the
- * session's agent: `SPEX_SLC`, `SPEX_NODE` and slc's own `SLC_*`. */
+ * into the scratch home and lose with it, and without the compiler
+ * overrides of the launching environment: `SPEX_SLC`, `SPEX_NODE` and
+ * slc's own `SLC_*`. What the core applies to a run from Claude's user
+ * settings (core-service-155) is the product's and stays. */
 export function liveEnv(machine: NodeJS.ProcessEnv, scratch: string, dataDir: string): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...machine, SPEX_HOME: dataDir, XDG_DATA_HOME: join(scratch, "xdg-data") };
   for (const name of Object.keys(env)) {
@@ -1032,6 +1037,7 @@ async function arrangeApp(
           discoverAgentModels: options.discoverAgentModels ?? (async (adapter) => fixtureModelDiscovery(adapter)),
           ...(options.realCaptain || options.park || options.failPlayer || options.ask || options.compiled || options.develop ? {} : { captainFactory: async (_composed: unknown, sessionId: string) => demoCaptain(sessionId, { governedCompletion: options.governedCompletion }) }),
           env: machineEnv ?? env,
+          ...(options.compileSpawner ? { compileSpawner: options.compileSpawner } : {}),
           ...(registryFetch ? { registryFetch } : {}),
           ...(options.registryDown ? { registryRepeatMs: 500 } : {}),
           // As in a live journey, the machine's HOME names the home.
@@ -1860,7 +1866,7 @@ export async function journeyAgents(app: App): Promise<JourneyAgent[]> {
 }
 
 /** Attach the agents the journey ran with (release-67), for the
- * release's record (release-68). */
+ * release's record (release-25). */
 export async function attachAgents(app: App): Promise<void> {
   await test.info().attach("adapters and models", {
     body: JSON.stringify(await journeyAgents(app), null, 2),

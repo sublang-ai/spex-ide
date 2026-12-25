@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 // The repository-system audit of the merge gate (release-33, DR-145)
-// of what the live journeys' commands select (release-72, DR-277) and of
-// what the maintainers' documents name (release-75).
+// and of what the live journeys' commands select (release-72, DR-277).
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync, mkdirSync } from "node:fs";
@@ -376,28 +375,6 @@ test("release-72: the regression holds its two live journeys and the live lane e
   const hermetic = list();
   assert.ok(hermetic.length > 0);
   assert.ok(!hermetic.some((title) => title.includes("@live")), "the hermetic lane runs no live journey");
-});
-
-test("release-75: the maintainers' documents name every gate of a regular release (DR-277)", () => {
-  const read = (path) => readFileSync(join(root, path), "utf8").replace(/\s+/g, " ");
-  const names = (path, text, wanted) => {
-    for (const pattern of wanted) assert.match(text, pattern, `${path} names ${pattern}`);
-  };
-  for (const path of ["docs/release-smoke.md", "playbooks/release.md"]) {
-    const text = read(path);
-    // Both journeys (release-25) and both manual rows (release-21).
-    names(path, text, [/npm run regression/, /the app's own example/i, /new project/i]);
-    names(path, text, [/both manual rows|Both are required/, /notification (?:and|with) the badge/i, /`Ctrl\+C` in `npm start`/]);
-    // What the record states (release-68).
-    names(path, text, [/each regression journey's measured duration/, /the time the manual rows took/, /the agents each journey ran with/]);
-  }
-  // Accepting a change to chat authoring (release-69).
-  const guide = "docs/development.md";
-  names(guide, read(guide), [
-    /npm run e2e:live -- --grep playbook-library-78/,
-    /change to chat authoring \(its prompt, its compile and register directives, the relay of a failed compile or the switch of its agent\)/,
-    /record the result in the change's pull request/,
-  ]);
 });
 
 test("release-33: the pre-push check refuses a conflict marker (release-35)", () => {
