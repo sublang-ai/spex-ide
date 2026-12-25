@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted (2026-09-02) on the owner's ask for automated acceptance that simulates real users in typical scenarios.
+Accepted (2026-09-02) on the owner's ask for automated acceptance that simulates real users in typical scenarios; revised (2026-12-25).
 Amends [DR-020](020-desktop-live-smoke.md).
 Amended by [DR-086](086-tests-in-tiers.md), [DR-277](277-two-live-journeys-gate-a-regular-release.md).
 
@@ -30,7 +30,8 @@ Amended by [DR-086](086-tests-in-tiers.md), [DR-277](277-two-live-journeys-gate-
 
 ### Journeys as test items
 
-- A journey is one typical user session, written as a test item in the package whose behaviors it verifies, asserting through the page alone — visible text, roles, accessible names, the address bar — plus the files a journey should leave on disk where the behavior is about persistence.
+- A journey is one typical user session, written as a test item in the package whose behaviors it verifies, asserting through the page — visible text, roles, accessible names, the address bar — plus the files a journey should leave on disk where the behavior is about persistence.
+  A transient outcome the page cannot hold — one a later event replaces there, or a turn's settlement — may be read from the state the core publishes to the page.
 - One journey may verify several packages; its assertions then split into one item per package, each citing its own package's behaviors, implemented by the same browser flow.
 - Accessibility is a journey: each surface is scanned by axe-core [[2]] at WCAG 2.1 AA, and the suite fails on serious or critical violations.
 

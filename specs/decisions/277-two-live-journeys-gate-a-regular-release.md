@@ -41,11 +41,13 @@ Amends [DR-020](020-desktop-live-smoke.md), [DR-039](039-browser-acceptance-jour
 - The hermetic lane checks, without agents, that the core reads each of these configs as valid.
 - Each journey lists the agents it ran with, their adapters and models, since the seed follows the machine and the models follow the runtimes.
   The list says what was configured and what a runtime reported, not who did the work: that players engaged is what a journey asserts.
-- It runs on the machine's sign-ins and on nothing else of the developer's: no former library or store is within its reach, and no setting of theirs replaces the app's compiler or the compile's agent.
+- It runs on the developer's machine, with their sign-ins and their settings, on purpose.
+  Two things are kept out: the former playbook library, which a new home would import and the scratch home's removal then delete, and the compiler overrides of the launching environment.
+  What the product itself applies to a run from the machine's settings is its behavior there and stays.
 
 ### The manual rows
 
-- A turn's native notification and dock badge, seen in the live desktop smoke held open, and `Ctrl+C` in `npm start`: both are required.
+- A turn's native notification and dock badge, seen in the live desktop smoke held open, and `Ctrl+C` in `npm start`: both must succeed and neither can be waived.
 - The local packaging row is removed.
 
 ### The record

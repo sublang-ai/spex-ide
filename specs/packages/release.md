@@ -139,7 +139,7 @@ When preparing a release, the developer/agent shall run the automated smoke (`np
 
 #### release-21
 
-When preparing a regular app release, the developer/agent shall complete both rows of the manual smoke checklist (`docs/release-smoke.md`), the residue no automation sees ([DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)), a failing row blocking the release until resolved:
+When preparing a regular app release, the developer/agent shall complete both rows of the manual smoke checklist (`docs/release-smoke.md`), the residue no automation sees ([DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)), and record each row's outcome and the time the rows took with the release, which stays blocked until both have succeeded, neither being open to waiver:
 
 - in the live desktop smoke held open after its aborted turn (`SPEX_SMOKE_MANUAL=1 npm run smoke:desktop`), the native notification of that turn [[app-shell-3](app-shell.md#app-shell-3)] and the dock badge agreeing with the attention count [[app-shell-4](app-shell.md#app-shell-4)];
 - the desktop releasing the home on `Ctrl+C` in `npm start` [[app-shell-39](app-shell.md#app-shell-39)].
@@ -157,7 +157,8 @@ When preparing an app release — beta or regular ([DR-087](../decisions/087-bet
 When preparing a regular app release, the developer/agent shall run the regression (`npm run regression`) — two live browser journeys on the machine's signed-in agents ([DR-089](../decisions/089-every-fresh-user-scenario-walked-for-real.md), [DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)): the app's own example source pasted, compiled for real, registered on the Add form's prefill and run to a settled turn with two players engaged; and a project created from the palette with specs scaffolded, developed through a `/decide` intent and a `/code` intent queued behind it with the queue handing off between them; in both, a player's question answered through the Captain — and record its outcome with the release, each failure judged by its class:
 
 - each journey's agents are those of its starting config [[release-66](#release-66)]: the example compiles on the compile player, its Captain and the players of its playbook running on `claude`, and the new project runs on the agents seeded for the machine's sign-ins;
-- a provider-side failure — a refusal, a quota, an outage — may be retried or waived with the reason recorded;
+- the record states each journey's measured duration and the agents it ran with, as its report lists them [[release-67](#release-67)];
+- a provider-side failure — a refusal, a quota, an outage — may be retried or waived with the reason recorded, the suite itself retrying none;
 - the bundled compiler refusing the app's own example on its first compile blocks the release, the relay then letting the agent change the source;
 - any other app-side failure blocks the release.
 
@@ -170,14 +171,6 @@ When preparing a beta app release (`app-vMAJOR.MINOR.PATCH-beta.N`) ([DR-087](..
 #### release-27
 
 When a beta app release is dispatched on `main` ([DR-087](../decisions/087-beta-app-releases.md)), the app release workflow shall prepare both shells with that pre-release version [[release-16](#release-16)], require full app validation [[release-18](#release-18)] and create a GitHub pre-release titled by [[release-11](#release-11)], with prepared notes [[release-5](#release-5)] under a line identifying the beta and its base version, without asserting unrecorded smoke results or requiring a beta changelog edit ([DR-220](../decisions/220-tags-own-release-versions.md)).
-
-#### release-68
-
-When recording the preparation of a regular app release, the developer/agent shall state in the record, beside each gate's outcome [[release-21](#release-21)] [[release-25](#release-25)] ([DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)):
-
-- the measured duration of each regression journey;
-- the time the manual rows took;
-- the agents each journey ran with, as its report lists them [[release-67](#release-67)].
 
 ### Live Journeys
 
@@ -210,10 +203,10 @@ When a live browser journey ends, passed or failed, the journey suite shall atta
 
 #### release-73
 
-When a live browser journey starts, the journey suite shall run the app in the machine's own environment, so its sign-ins serve, except for these ([DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)):
+When a live browser journey starts, the journey suite shall start the app on the environment it was launched in, so the machine's sign-ins and settings serve, except for these ([DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)):
 
 - the Spex home and the XDG data home are the journey's own and name no former store or library, so the one-time import moves nothing of the developer's [[core-service-64](core-service.md#core-service-64)];
-- the variables that replace the app's compiler or its Node.js, or configure the compiler — `SPEX_SLC`, `SPEX_NODE` and every `SLC_*` — are left out, so a session's compile [[playbook-library-57](playbook-library.md#playbook-library-57)] runs the app's own compiler on the session's agent.
+- the variables that replace the app's compiler or its Node.js, or configure the compiler — `SPEX_SLC`, `SPEX_NODE` and every `SLC_*` — are not passed on from that environment, while what the app itself applies to a run from the machine's settings [[core-service-155](core-service.md#core-service-155)] stands.
 
 ### Merging into Main
 
@@ -437,15 +430,7 @@ When the repository-system audit lists, running none, the journeys the regressio
 
 #### release-74
 
-When a hermetic journey starts and closes the app as a live journey does, on substitute agents and a machine whose data home holds a former playbook library and whose environment names another compiler, another Node.js and another compile agent, the test suite shall assert that the former library stands unchanged, that the app resolves its own compiler, and that nothing configures the compiler ahead of the session's agent [[release-73](#release-73)].
-
-#### release-75
-
-When the repository-system audit reads the maintainers' documents, running no gate, it shall verify the following:
-
-- The checklist and the release playbook each name the regression with both its journeys [[release-25](#release-25)] and both manual rows [[release-21](#release-21)].
-- Both name what the preparation record states: each journey's duration, the time the manual rows took, and the agents each journey ran with [[release-68](#release-68)].
-- The development guide names the chat-authored journey's command, the changes accepted with it, and the pull request as the place of its result [[release-69](#release-69)].
+When a hermetic journey starts the app as a live journey does, on substitute agents and a machine whose data home holds a former playbook library and whose launching environment names another compiler, another Node.js and another compile agent, compiles an authoring session's source and closes the app, the test suite shall assert that the compiler process the app asked for is its own compiler, on neither that Node.js nor that agent but on the session's, and that the former library stands unchanged [[release-73](#release-73)].
 
 ### Merge Gate
 
