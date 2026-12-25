@@ -122,6 +122,9 @@ test("settings-29: the Captain row's editor round-trips the shared config", asyn
   page,
   app,
 }) => {
+  const handmade = join(app.home, ".claude", "skills", "my-notes");
+  mkdirSync(handmade, { recursive: true });
+  writeFileSync(join(handmade, "SKILL.md"), "Read my notes first.\n");
   await open(page, app);
   await nav(page, "Settings").click();
 
@@ -164,6 +167,11 @@ test("settings-29: the Captain row's editor round-trips the shared config", asyn
   await expect(agents.getByTestId("agent-card-claude")).toBeVisible();
   await expect(agents.getByTestId("agent-card-codex")).toBeVisible();
   await expect(agents.getByTestId(/^agent-row-/)).toHaveCount(0);
+
+  // At its end, the skills in the user's folders (settings-76).
+  const skills = agents.getByTestId("skill-folders");
+  await skills.getByRole("button", { name: "Skill folders" }).click();
+  await expect(skills.getByTestId("skill-folder-~/.claude/skills")).toContainText("my-notes");
 
   // The shortcut sheet names the palette binding with this platform's
   // modifier, and the terminal theme stands last under its CLI name.

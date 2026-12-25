@@ -848,6 +848,16 @@ msgstr "运行所需的命令未安装"
 msgid "A follow-up message continues this intent."
 msgstr "再发一条消息即可继续该意图。"
 
+#. why a skill folder, or one entry of it, was not read
+#: src/components/SkillFolders.tsx
+msgid "A link that leads nowhere"
+msgstr "链接指向的位置不存在"
+
+#. why a project's skill folder, or one entry of it, was not read
+#: src/components/SkillFolders.tsx
+msgid "A link that leads out of the project's folder"
+msgstr "链接指向项目文件夹之外"
+
 #: src/lib/failure-catalogue.ts
 msgid "A nested workflow failed"
 msgstr "嵌套工作流失败"
@@ -878,6 +888,10 @@ msgstr "已存在名为 {id} 的 Player — 请在上方编辑。"
 msgid "A player per role, a command and an intent"
 msgstr "每个角色一个 Player、一条命令和一个意图"
 
+#: src/components/SkillFolders.tsx
+msgid "A project's skill folders are on its Packages tab."
+msgstr "项目的技能文件夹见该项目的“规约包”标签页。"
+
 #: src/lib/failure-catalogue.ts
 msgid "A read-only step changed the repository"
 msgstr "只读步骤更改了仓库"
@@ -885,6 +899,10 @@ msgstr "只读步骤更改了仓库"
 #: src/components/Composer.tsx
 msgid "A reply is needed. Answer or ask Captain to explain."
 msgstr "需要回复。请回答，或请 Captain 解释。"
+
+#: src/components/SkillFolders.tsx
+msgid "A run may load more or fewer skills, or a different copy with the same name."
+msgstr "运行时加载的技能可能更多或更少，也可能加载同名技能的另一份副本。"
 
 #: src/state/dashboard.ts
 msgid "A session failed"
@@ -2502,6 +2520,11 @@ msgstr "无法复制 — 请选中路径"
 #: src/components/ApprovalInbox.tsx
 msgid "Could not answer {tool} for {actor}: {reason}"
 msgstr "无法答复 {actor} 的 {tool} 请求：{reason}"
+
+#. why a skill folder, or one entry of it, was not read, with no better cause known
+#: src/components/SkillFolders.tsx
+msgid "Could not be read"
+msgstr "无法读取"
 
 #. a call's outcome: the inspection could not run
 #: src/lib/step-words.ts
@@ -4523,6 +4546,11 @@ msgstr "没有匹配的规约包"
 msgid "No packages yet"
 msgstr "还没有规约包"
 
+#. why a skill folder, or one entry of it, was not read
+#: src/components/SkillFolders.tsx
+msgid "No permission to read it"
+msgstr "没有读取权限"
+
 #. the task start's link to the project's Playbooks tab while no playbook runs in the project
 #: src/components/CaptainHome.tsx
 msgid "No playbooks available"
@@ -4584,6 +4612,11 @@ msgstr "此处没有规则或守卫条目"
 msgid "no rule read"
 msgstr "未读到规则"
 
+#. a skill folder that holds no skill
+#: src/components/SkillFolders.tsx
+msgid "No skills"
+msgstr "没有技能"
+
 #. draft state chip, at most 14 characters: nothing written to the draft's source file yet
 #: src/lib/drafts.ts
 msgid "No source"
@@ -4606,6 +4639,11 @@ msgstr "还没有规约"
 #: src/components/SpecItemRows.tsx
 msgid "no steps read"
 msgstr "未读到步骤"
+
+#. a skill folder that does not exist
+#: src/components/SkillFolders.tsx
+msgid "No such folder"
+msgstr "没有这个文件夹"
 
 #. the title of an artifact's language mark on the Packages tab: it has no text in the wanted language, so another stands
 #: src/components/PackageArtifacts.tsx
@@ -4647,6 +4685,11 @@ msgstr "规范化"
 #: src/components/PlaybooksTab.tsx
 msgid "Normalized text: the prose as workflow markdown, in slc's normalized form"
 msgstr "规范化文本：自由文本写成的工作流 markdown，采用 slc 的规范化形式"
+
+#. why a skill folder was not read: a file stands in its place
+#: src/components/SkillFolders.tsx
+msgid "Not a folder"
+msgstr "不是文件夹"
 
 #. what a file is, in the records' tree: Spex did not write it
 #: src/lib/records.ts
@@ -4732,6 +4775,11 @@ msgstr "不在本机上"
 #: src/components/EnvironmentSection.tsx
 msgid "Not on this computer: {path}"
 msgstr "不在本机：{path}"
+
+#. heads the entries of a skill folder that could not be looked at, each with its cause; whether they are skills is not known
+#: src/components/SkillFolders.tsx
+msgid "Not read:"
+msgstr "未读取："
 
 #. the adapter needs something before it can run
 #: src/components/AgentChip.tsx
@@ -4904,6 +4952,11 @@ msgstr "每个状态行为一条规约条目，来自上次编译"
 #: src/components/SpecGraph.tsx
 msgid "Only pairs with ≥ {field} {count, plural, one {citation} other {citations}}"
 msgstr "只显示 ≥ {field} {count, plural, other {条引用的关系}}"
+
+#. a skill folder with more entries than Spex looks at; {limit} is how many it looks at
+#: src/components/SkillFolders.tsx
+msgid "Only the first {limit, number} entries by name were looked at"
+msgstr "只查看了按名称排序的前 {limit, number} 项"
 
 #. open a project from the records repository on this computer
 #. open this authoring session's workspace
@@ -5639,10 +5692,12 @@ msgstr "读取中…"
 
 #. Refresh while the records repository's branches are read
 #. Refresh while the records repository's branches are read
+#. the skill folders are being read
 #. the tree is being read
 #: src/components/RecordsConnect.tsx
 #: src/components/RecordsExplorer.tsx
 #: src/components/RecordsSurface.tsx
+#: src/components/SkillFolders.tsx
 msgid "Reading…"
 msgstr "读取中…"
 
@@ -5732,8 +5787,10 @@ msgstr "参考："
 
 #. read the records repository's branches again
 #. read the records repository's branches again
+#. read the skill folders again
 #: src/components/RecordsConnect.tsx
 #: src/components/RecordsSurface.tsx
+#: src/components/SkillFolders.tsx
 msgid "Refresh"
 msgstr "刷新"
 
@@ -6695,6 +6752,11 @@ msgstr "无法确认登录"
 #: src/components/RegistrySignIn.tsx
 msgid "Signing in…"
 msgstr "登录中…"
+
+#. opens the list of the skills stored in the agents' skill folders
+#: src/components/SkillFolders.tsx
+msgid "Skill folders"
+msgstr "技能文件夹"
 
 #. what a folder is, in the records' tree: the installed packages' skills, placed where the agents read them
 #: src/lib/records.ts

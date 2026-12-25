@@ -516,10 +516,10 @@ msgstr "{path} 不是你的全局记录内的文件夹 — 请选择其中的文
 msgid "{path} is not a package Spex can publish: {issues} — fix them, then Retry"
 msgstr "{path} 不是 Spex 可以发布的规约包：{issues} — 请修正后重试"
 
-#. Config error; `skills` is the config file's own field name, refused because skills come from the packages a project adds in its spex.yaml
+#. Config error; {path} is the config file's own field, ending in `skills`, refused because each agent finds the skills in its own folders by itself
 #: src/config.ts
-msgid "{path} is not allowed: skills reach agents from the packages spex.yaml adds"
-msgstr "不允许使用 {path}：技能来自 spex.yaml 添加的规约包"
+msgid "{path} is not allowed: Spex passes no skill list to a run; agents load skills from their own folders"
+msgstr "不允许使用 {path}：Spex 不向运行传递技能列表；智能体从各自的文件夹加载技能"
 
 #. Refusal: the diff names a path the change does not hold; {name} is the change's file or folder
 #: src/records-sync.ts

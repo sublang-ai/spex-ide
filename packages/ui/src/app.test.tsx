@@ -1231,6 +1231,19 @@ describe("space-63: the page lists a project an open adds", () => {
     await screen.findByTestId(`sidebar-project-${GAMMA.id}`);
     expect(useAppStore.getState().currentProjectId).toBe("p1");
   });
+
+  test("a project paired with another folder is listed again at that folder", async () => {
+    let listed = [ALPHA, BETA];
+    commandMock.mockImplementation(async (type: string) =>
+      type === "project.list" ? listed : type === "session.list" ? SESSIONS : type === "ledger.get" ? LEDGER : defaultReply(type),
+    );
+    render(<App />);
+    listed = [{ ...ALPHA, path: "/tmp/elsewhere" }, BETA];
+    act(() => {
+      deliverServerMessageForTests({ type: "records.state", state: holding(repo("p1", "/tmp/elsewhere"), repo("p2", "/tmp/beta")) });
+    });
+    await vi.waitFor(() => expect(useAppStore.getState().projects.map((project) => project.path)).toEqual(["/tmp/elsewhere", "/tmp/beta"]));
+  });
 });
 
 describe("run-view-58, projects-4: the Overview tab pins the project's group", () => {

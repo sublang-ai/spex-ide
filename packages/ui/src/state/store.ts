@@ -805,14 +805,15 @@ function readFlags(key: string): Record<string, boolean> {
 }
 
 /** Whether a records state pairs other working folders than the page
- * lists as projects: a project was opened from the records repository. */
+ * lists as projects: a project was opened from the records repository,
+ * or one was paired with another folder. */
 export function projectsMoved(state: RecordsState, projects: readonly ProjectInfo[]): boolean {
-  const paired = new Set(
+  const paired = new Map(
     state.repositories
       .filter((repository) => !repository.own && repository.folder !== null)
-      .map((repository) => repository.key),
+      .map((repository) => [repository.key, repository.folder]),
   );
-  return paired.size !== projects.length || projects.some((project) => !paired.has(project.id));
+  return paired.size !== projects.length || projects.some((project) => paired.get(project.id) !== project.path);
 }
 
 /** Whether the page still shows the session `instance` names under
@@ -1434,7 +1435,7 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
         recordsReads += 1;
         set({ records: message.state, recordsError: undefined });
         for (const { key, sync } of message.state.repositories) if (sync.phase === "done") lastSyncs.delete(key);
-        // An open changed which projects there are.
+        // An open or a pairing changed which projects there are, or where.
         if (projectsMoved(message.state, get().projects)) void readProjects().catch(() => {});
         break;
       case "config.state":

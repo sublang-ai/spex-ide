@@ -942,14 +942,15 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   );
 }
 
-/** The refusal of the launcher's `skills` (DR-105): skills reach agents
- * from the packages a project's spex.yaml adds, never from a path in a
- * shared file (core-service-2, DR-104, DR-172). */
+/** The refusal of the launcher's `skills` (core-service-2, DR-105): a
+ * run is passed no skill list. An agent's runtime discovers skills in
+ * its own folders, where Spex places those of packages and a person
+ * puts their own (DR-274). */
 function skillsRefusal(path: string): string {
   return i18n._({
-    id: "{path} is not allowed: skills reach agents from the packages spex.yaml adds",
+    id: "{path} is not allowed: Spex passes no skill list to a run; agents load skills from their own folders",
     comment:
-      "Config error; `skills` is the config file's own field name, refused because skills come from the packages a project adds in its spex.yaml",
+      "Config error; {path} is the config file's own field, ending in `skills`, refused because each agent finds the skills in its own folders by itself",
     values: { path },
   });
 }

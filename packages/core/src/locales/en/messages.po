@@ -516,10 +516,10 @@ msgstr "{path} is not a folder inside your global records — pick a folder insi
 msgid "{path} is not a package Spex can publish: {issues} — fix them, then Retry"
 msgstr "{path} is not a package Spex can publish: {issues} — fix them, then Retry"
 
-#. Config error; `skills` is the config file's own field name, refused because skills come from the packages a project adds in its spex.yaml
+#. Config error; {path} is the config file's own field, ending in `skills`, refused because each agent finds the skills in its own folders by itself
 #: src/config.ts
-msgid "{path} is not allowed: skills reach agents from the packages spex.yaml adds"
-msgstr "{path} is not allowed: skills reach agents from the packages spex.yaml adds"
+msgid "{path} is not allowed: Spex passes no skill list to a run; agents load skills from their own folders"
+msgstr "{path} is not allowed: Spex passes no skill list to a run; agents load skills from their own folders"
 
 #. Refusal: the diff names a path the change does not hold; {name} is the change's file or folder
 #: src/records-sync.ts

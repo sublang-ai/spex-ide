@@ -34,6 +34,7 @@ import { noCheckNote, readinessWord, unconfirmedNote, unconfirmedWord } from "./
 import { Icon } from "./Icon.js";
 import { ModelField } from "./ModelField.js";
 import { Rich } from "./Rich.js";
+import { SkillFolders } from "./SkillFolders.js";
 
 const STANDING: readonly AdapterName[] = ["claude", "codex"];
 
@@ -709,6 +710,7 @@ export function AgentCards() {
       <Verdict readiness={readiness} />
       {standing.map((entry) => <AgentCard key={entry.adapter} entry={entry} state={configState} optionsEpoch={optionsEpoch} />)}
       {others.map((entry) => <OtherEntry key={entry.adapter} entry={entry} />)}
+      <SkillFolders />
     </section>
   );
 }
