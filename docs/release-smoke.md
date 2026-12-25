@@ -16,10 +16,11 @@ browser acceptance.
 Nothing below repeats those suites, and a prior full run is not required
 before dispatching.
 
-> **Warning: these commands can delete a former playbook library.**
-> Do not run any command below as written if `env` in your Claude Code
-> user settings (`settings.json` in `~/.claude` or `CLAUDE_CONFIG_DIR`)
-> sets `XDG_DATA_HOME` and that folder holds `spex/playbooks`. The app
+> **Warning: the smokes and the manual rows can delete a former playbook
+> library.** Do not run `npm run smoke`, `npm run smoke:desktop` or
+> section 4's `npm start` as written if `env` in your Claude Code user
+> settings (`settings.json` in `~/.claude` or `CLAUDE_CONFIG_DIR`) sets
+> `XDG_DATA_HOME` and that folder holds `spex/playbooks`. The app
 > applies the setting over the scratch data home it is given, moves the
 > library into the scratch Spex home, and the library is deleted with it.
 > Take the variable out of the settings for the run.
@@ -190,8 +191,9 @@ the `SPEX_NODE`, `SPEX_SLC` and `SLC_*` of the shell it is started from,
 and keeps its home and data home to itself, so a former playbook library
 is not imported into it (release-73). Variables that Claude Code's user
 settings set still reach each run, as in the app; where they name
-another compiler or compile agent, the example's journey fails and says
-what compiled. It takes real model
+another compiler or compile agent, a journey that compiles fails as an
+invalid setup, whether the compile passed or failed, and says what
+compiled (release-76). It takes real model
 calls and may take hours;
 each journey attaches the Captain's and the players'
 transcripts, the agents it ran with, and a failed
@@ -283,7 +285,7 @@ release-25
 | Failure | The live smoke or a regression journey | A manual row |
 | --- | --- | --- |
 | Provider-side: a refusal, a quota, an outage | Run it again, or waive it with the reason recorded | Run it again until it succeeds |
-| Any other, the bundled compiler refusing the app's own example on its first compile included | Stop | Stop |
+| Any other, a journey's invalid setup and the bundled compiler refusing the app's own example on its first compile included | Stop | Stop |
 
 - The release playbook retries once before a waiver.
 - Nothing else is waived: neither manual row ever is, nor a failure in
