@@ -218,7 +218,9 @@ async function main(): Promise<void> {
   };
   service.events.onRecord = (envelope) => {
     const prefs = service?.notificationPrefs() ?? {};
-    const notification = notificationFor(envelope, prefs, reader());
+    const notification = notificationFor(envelope, prefs, reader(), (sessionId) =>
+      service?.sessionProjectName(sessionId),
+    );
     if (notification?.sink === "bell") {
       shell.beep();
     } else if (notification && ElectronNotification.isSupported()) {

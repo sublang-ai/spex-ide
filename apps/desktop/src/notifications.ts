@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// Record-driven notification mapping (SHELL-2/3/4): pure logic so it
+// Record-driven notification mapping (app-shell-3): pure logic so it
 // is unit-testable without Electron.
 //
 // The shell's own words come from its catalog in the language the
@@ -70,6 +70,10 @@ function sinkFor(
  * on the desktop sink — they are the app's own attention signals, not
  * config events.
  *
+ * The title names the event and the session's project; `projectOf`
+ * answers that name from the core, asked only for a record that raises
+ * a notification.
+ *
  * `i18n` speaks the home's language already (app-shell-29): the caller
  * resolves and activates it, so this mapping stays pure.
  */
@@ -77,12 +81,22 @@ export function notificationFor(
   envelope: RecordEnvelope,
   prefs: Record<string, string>,
   i18n: I18n,
+  projectOf: (sessionId: string) => string | undefined,
 ): AppNotification | null {
   if (envelope.hidden) return null;
   const record = envelope.record as unknown as Record<string, unknown> & {
     type: string;
   };
   const sessionId = envelope.sessionId;
+  const titled = (event: string): string => {
+    const project = projectOf(sessionId);
+    if (!project) return event;
+    return i18n._({
+      id: "{event} — {project}",
+      comment: "Notification title: what happened, then the name of the project it happened in",
+      values: { event, project },
+    });
+  };
 
   switch (record.type) {
     case "turn_finished": {
@@ -91,7 +105,7 @@ export function notificationFor(
       return {
         event: "turn_finished",
         sink,
-        title: i18n._("Turn finished"),
+        title: titled(i18n._("Turn finished")),
         body: i18n._("The Captain finished your turn."),
         sessionId,
       };
@@ -102,7 +116,7 @@ export function notificationFor(
       return {
         event: "turn_aborted",
         sink,
-        title: i18n._("Turn aborted"),
+        title: titled(i18n._("Turn aborted")),
         body: String(
           record.reason ??
             i18n._({
@@ -120,7 +134,7 @@ export function notificationFor(
       return {
         event: "player_finished",
         sink,
-        title: i18n._("Player finished"),
+        title: titled(i18n._("Player finished")),
         body: i18n._("{playerId} {status}", {
           playerId: String(
             record.playerId ??
@@ -154,7 +168,7 @@ export function notificationFor(
         return {
           event: "boss_question",
           sink: "desktop",
-          title: i18n._("A player needs you"),
+          title: titled(i18n._("A player needs you")),
           body:
             questionText(payload?.pendingBossQuestion) ??
             i18n._("A playbook is waiting for your reply."),
@@ -168,7 +182,7 @@ export function notificationFor(
         return {
           event: "failure",
           sink: "desktop",
-          title: i18n._("Playbook failed"),
+          title: titled(i18n._("Playbook failed")),
           body: i18n._("A playbook entered its failed state and needs attention."),
           sessionId,
         };
@@ -179,7 +193,7 @@ export function notificationFor(
       return {
         event: "failure",
         sink: "desktop",
-        title: i18n._("Playbook error"),
+        title: titled(i18n._("Playbook error")),
         body: String(
           record.message ??
             i18n._({
