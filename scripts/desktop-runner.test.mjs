@@ -179,7 +179,7 @@ async function runHeld(run) {
   }
 }
 
-// app-shell-26 §5, DR-108: a signalled app that does not exit within the
+// app-shell-26 §6, DR-108: a signalled app that does not exit within the
 // bound is killed with its process group; one that exits in time is not.
 test("a launch that ignores the signal is killed after the bound and Node is still restored", async () => {
   const killed = [];

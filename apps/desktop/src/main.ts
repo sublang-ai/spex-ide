@@ -30,10 +30,23 @@ import { notificationFor } from "./notifications.js";
 import { frameNavigationAllowed } from "./frame-navigation.js";
 import { openSignInUrl } from "./open-external.js";
 import { resolveRevealTarget } from "./reveal-path.js";
+import { Shutdown, SIGNAL_STATUS } from "./shutdown.js";
 
+/** The core from the moment it starts, when it takes the home. */
+let starting: Promise<CoreService> | undefined;
 let service: CoreService | undefined;
 let window: BrowserWindow | undefined;
-let quitting = false;
+const shutdown = new Shutdown({
+  stop: async () => {
+    try {
+      await (await starting)?.stop();
+    } finally {
+      service = undefined;
+    }
+  },
+  quit: () => app.quit(),
+  exit: (status) => app.exit(status),
+});
 /** The main window's narrowest width: the spec view's stacked graph
  * keeps its 320px floor beside the open sidebar (app-shell-40). */
 const MAIN_WINDOW_MIN_WIDTH = 600;
@@ -73,27 +86,6 @@ const singleInstance = app.requestSingleInstanceLock();
 if (!singleInstance) {
   app.quit();
 } else {
-  // A terminal's Ctrl+C or a runner's SIGTERM stops the core the way a
-  // quit does — releasing the state root — without the active-turn
-  // confirmation, and exits 130 or 143 once the core has stopped or
-  // after a bounded wait (app-shell-39, DR-108). Electron would
-  // otherwise end the process at once, leaving `.lease/` behind.
-  for (const signal of ["SIGINT", "SIGTERM"] as const) {
-    process.on(signal, () => {
-      const status = signal === "SIGINT" ? 130 : 143;
-      if (quitting) {
-        app.exit(status);
-        return;
-      }
-      quitting = true;
-      const bound = setTimeout(() => app.exit(status), 10_000);
-      void shutdown().finally(() => {
-        clearTimeout(bound);
-        app.exit(status);
-      });
-    });
-  }
-
   app.on("second-instance", () => {
     if (window) {
       if (window.isMinimized()) window.restore();
@@ -106,6 +98,8 @@ if (!singleInstance) {
   // (core-service-61) or a failed migration (core-service-15) surfaces
   // as a dialog naming the cause.
   void main().catch((error: unknown) => {
+    // A shutdown during the start cuts it short; that is no failure.
+    if (shutdown.begun) return;
     const message = error instanceof Error ? error.message : String(error);
     console.error("Spex could not start:", message);
     const i18n = reader();
@@ -154,6 +148,9 @@ async function main(): Promise<void> {
     return;
   }
   await app.whenReady();
+  // Not sooner: on its way to ready Electron replaces the handlers of
+  // SIGINT and SIGTERM, so ones set earlier never run (app-shell-39).
+  endThroughShutdown();
 
   if (process.platform === "darwin") {
     app.setAboutPanelOptions({
@@ -191,10 +188,13 @@ async function main(): Promise<void> {
   const dataDir = isolatedUserData
     ? join(isolatedUserData, "spex-home")
     : process.env.SPEX_HOME?.trim() ? process.env.SPEX_HOME : join(homedir(), ".spex");
+  // Ending already, with no home held: take none.
+  if (shutdown.begun) return;
+
   // This Electron run as Node is the runtime of the compiler and the
   // scaffold CLI alike, and sign-in runs the browser flow
   // (app-shell-15, app-shell-33).
-  service = await CoreService.start(
+  starting = CoreService.start(
     desktopCoreOptions({
       dataDir,
       userData: app.getPath("userData"),
@@ -203,6 +203,8 @@ async function main(): Promise<void> {
       moduleUrl: import.meta.url,
     }),
   );
+  service = await starting;
+  if (shutdown.begun) return;
 
   // The menu waits for the core: its one item of the shell's own text
   // reads the home's language choice (app-shell-29).
@@ -389,15 +391,21 @@ async function main(): Promise<void> {
     console.log(
       JSON.stringify({ acceptance: state, consoleErrors }, null, 2),
     );
-    quitting = true;
-    await shutdown();
-    app.exit(consoleErrors.length > 0 || state.rootChildren === 0 ? 1 : 0);
-    return;
+    shutdown.begin(consoleErrors.length > 0 || state.rootChildren === 0 ? 1 : 0);
+  }
+}
+
+/** Send every way the app is asked to end through its one shutdown
+ * (app-shell-39, DR-108), from before the core takes the home. */
+function endThroughShutdown(): void {
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.on(signal, () => shutdown.begin(SIGNAL_STATUS[signal]));
   }
 
   app.on("before-quit", (event) => {
-    if (quitting) return;
-    if (service?.hasActiveTurns()) {
+    if (shutdown.over) return;
+    event.preventDefault();
+    if (!shutdown.begun && service?.hasActiveTurns()) {
       const i18n = reader();
       const choice = dialog.showMessageBoxSync({
         type: "warning",
@@ -409,26 +417,12 @@ async function main(): Promise<void> {
           "Quitting aborts the running turn; a message continues the conversation later.",
         ),
       });
-      if (choice === 0) {
-        event.preventDefault();
-        return;
-      }
+      if (choice === 0) return;
     }
-    event.preventDefault();
-    quitting = true;
-    void shutdown().then(() => app.quit());
+    shutdown.begin();
   });
 
   app.on("window-all-closed", () => {
     app.quit();
   });
-}
-
-async function shutdown(): Promise<void> {
-  try {
-    await service?.stop();
-  } catch {
-    // Nothing actionable at quit time.
-  }
-  service = undefined;
 }

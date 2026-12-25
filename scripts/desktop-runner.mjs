@@ -8,6 +8,11 @@ import { fileURLToPath } from "node:url";
 
 const defaultRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
+// How long a signalled launch stage may take to exit before it is killed,
+// so the Node ABI restore is never held by a hung app: longer than the
+// app's own bound, SHUTDOWN_BOUND_MS in apps/desktop/src/shutdown.ts
+// (app-shell-26 §6, DR-108).
+export const ESCALATION_MS = 35_000;
 const SIGNAL_EXIT_CODES = { SIGINT: 130, SIGTERM: 143 };
 
 class StepFailure extends Error {
@@ -80,10 +85,7 @@ export async function runDesktop(options = {}) {
   const stderr = options.stderr ?? process.stderr;
   const killProcess = options.killProcess ?? process.kill.bind(process);
   const launchArgs = options.launchArgs ?? [];
-  // A signalled launch stage that does not exit within this bound is
-  // killed, so the Node ABI restore is never held by a hung app
-  // (app-shell-26 §5, DR-108).
-  const escalationMs = options.escalationMs ?? 15_000;
+  const escalationMs = options.escalationMs ?? ESCALATION_MS;
 
   const steps = {
     build: {

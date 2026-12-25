@@ -79,10 +79,13 @@ While at least one project session has an active turn, when the user initiates q
 
 #### app-shell-39
 
-When the desktop's main process receives `SIGINT` or `SIGTERM`, the app shall stop the core [[core-service-39](core-service.md#core-service-39)] without the active-turn confirmation of [[app-shell-7](#app-shell-7)] and exit with status 130 or 143 respectively once the core has stopped or after 10 seconds, whichever comes first ([DR-108](../decisions/108-the-root-lease-names-the-machine.md)):
+When a quit, the last window's closing, `SIGINT` or `SIGTERM` asks the app to end, the app shall run one shutdown, which every later one of them joins: it stops the core [[core-service-39](core-service.md#core-service-39)], and nothing ends the process before that stop returns or 30 seconds have passed since the shutdown began ([DR-108](../decisions/108-the-root-lease-names-the-machine.md)):
 
-- a second signal during that wait exits at once with the same status;
-- the core's stop releases the state root, so `Ctrl+C` in `npm start` leaves no `.lease/` behind.
+- The first signal received, whether it began the shutdown or came during one, fixes the exit status, 130 for `SIGINT` and 143 for `SIGTERM`; later signals and quits change nothing, and an app that received no signal exits as a quit does.
+- A signal asks for no active-turn confirmation [[app-shell-7](#app-shell-7)]; one that arrives while that confirmation is open is taken once it closes.
+- A shutdown that begins while the core is starting waits for the start, then stops the core, and reports no startup failure; before Electron is ready, when the app holds no home yet, a signal ends it by Electron's own handling.
+- The 30 seconds exceed the ten a start may wait for a registry [[environments-102](environments.md#environments-102)] and the fifteen of the core's own stop [[core-service-39](core-service.md#core-service-39)] together, though local work in either has no bound of its own; nothing hurries them.
+- The core's stop retires the home's lease [[storage-26](storage.md#storage-26)], so on a POSIX host `Ctrl+C` in `npm start`, however many times it is delivered, leaves no `.lease/` behind; a shutdown cut at 30 seconds leaves it for the next start on the same machine to reclaim [[core-service-61](core-service.md#core-service-61)].
 
 ### Offline Operation
 
@@ -121,9 +124,10 @@ Where `npm ci` has installed the repository dependencies and built `better-sqlit
 1. A build failure returns non-zero without changing the native ABI.
 2. Once the Electron rebuild is attempted, normal app exit, command failure, SIGINT, and SIGTERM each lead through the Node rebuild before the command returns.
 3. An interrupted or failed build, Electron rebuild, or app launch returns non-zero after any required restore.
-4. A failed Node rebuild reports the restore failure with an actionable warning and any preceding stage failure, then selects the command outcome in this order: a signal that interrupted an active stage returns 130 or 143; otherwise, a preceding stage failure keeps its status; otherwise, a signal first received during restoration returns 130 or 143 even when restoration fails; otherwise, the restore failure returns 1.
+4. A failed Node rebuild reports the restore failure with an actionable warning and any preceding stage failure; whether or not the rebuild succeeded, the command outcome is selected in this order: a signal that interrupted an active stage returns 130 or 143, whatever status that stage itself returned; otherwise, a preceding stage failure keeps its status; otherwise, a signal first received during restoration returns 130 or 143; otherwise, a restore failure returns 1; otherwise, the command returns zero.
 5. On Windows, the ABI rebuild stages return without rebuilding an addon, since legacy database reads use bundled Node SQLite ([DR-178](../decisions/178-native-windows-private-storage.md)).
-6. On a POSIX host, a signal forwarded to the launch stage's process group is followed, 15 seconds later if that stage has not exited, by `SIGKILL` to the same group, so the Node rebuild is never held by an app that ignores the signal ([DR-108](../decisions/108-the-root-lease-names-the-machine.md)).
+6. On a POSIX host, a signal forwarded to the launch stage's process group is followed, 35 seconds later if that stage has not exited, by `SIGKILL` to the same group, so the Node rebuild is never held by an app that ignores the signal; the wait exceeds the app's own bound [[app-shell-39](#app-shell-39)], so an app that keeps it is never killed ([DR-108](../decisions/108-the-root-lease-names-the-machine.md)).
+7. On Windows, a signal ends the launched app at once, without its shutdown, and the home's lease is left for the next start to reclaim [[core-service-61](core-service.md#core-service-61)].
 
 #### app-shell-31
 
@@ -314,7 +318,8 @@ Where executable npm and Electron fixtures stand in for their external effects, 
 - build, Electron-rebuild, launch, and restore failures take the required restore path, report both a stage and restore failure when they coincide, and return the required status [[app-shell-26](#app-shell-26)];
 - on a POSIX host, real SIGINT and SIGTERM delivery during launch terminates the detached fixture app and its grandchild, leaves neither orphaned, runs the Node restore, and returns 130 and 143 respectively [[app-shell-26](#app-shell-26)];
 - on a POSIX host, a signal first delivered during a failing restore waits for the restore and reports its failure; after otherwise successful stages it returns the signal status, while after an app-launch failure it also reports that failure and preserves its status [[app-shell-26](#app-shell-26)];
-- a launch stage that ignores the forwarded signal is killed with `SIGKILL` after the bounded wait and the run still restores Node and returns the signal status, while a stage that exits within the wait is never killed [[app-shell-26](#app-shell-26)].
+- a launch stage that ignores the forwarded signal is killed with `SIGKILL` after the bounded wait and the run still restores Node and returns the signal status, while a stage that exits within the wait is never killed [[app-shell-26](#app-shell-26)];
+- the wait exceeds the app's own bound [[app-shell-26](#app-shell-26)].
 
 #### app-shell-32
 
@@ -323,6 +328,15 @@ Where the host is macOS with Apple's command-line tools installed, when the sour
 #### app-shell-35
 
 Where the fresh-install smoke ([DR-086](../decisions/086-tests-in-tiers.md)) has cloned the committed tree into a scratch directory and installed it with `npm ci` on an empty npm cache, when the smoke runs that clone's root `npm start` with the acceptance variable naming a screenshot, the smoke user-data variable naming a scratch directory whose Spex home stores English as its language, and a scratch Spex home, the smoke shall assert the guarded launch in its installed shape: the command builds the workspaces, rebuilds the native module for Electron, launches the app, and returns zero after restoring the module for Node [[app-shell-26](#app-shell-26)]; the app took its lock and its state under the scratch directories, the developer's own Spex untouched [[app-shell-24](#app-shell-24)]; the render exited clean with the screenshot written; and the render reported the main window's minimum width as 600px [[app-shell-40](#app-shell-40)].
+
+#### app-shell-49
+
+When the desktop's integration suite drives the app's shutdown over a real core, started through the shell's own option builder on a scratch home, the suite shall assert [[app-shell-39](#app-shell-39)]:
+
+- a signal while the core starts exits with its status only once the core has started and stopped, the home's lease retired;
+- repeated signals, a quit before or after a signal, and `SIGINT` before or after `SIGTERM` each stop the core once and exit once, with the first signal's status, the lease retired;
+- a quit alone stops the core and ends as a quit, naming no status;
+- over a stand-in whose stop never returns, the app ends at the bound with the first signal's status.
 
 #### app-shell-38
 
