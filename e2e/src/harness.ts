@@ -1332,19 +1332,25 @@ export function compiledOn(app: App, draftId: string, from: number): string[] {
 
 /** Refuse a draft's compiles since `from`, before their outcome is
  * judged, unless each ran the app's own compiler on the compile
- * player's block (release-76): the machine's Claude settings may name
- * another of either, which the app rightly applies. Where no compiler
- * started, a failure keeps its own diagnostic, and a pass is refused. */
+ * player's block (release-76). The machine's Claude settings may name
+ * another of either, which the app rightly applies: an invalid setup.
+ * Anything else not shown to be the app's own is unverified and may be
+ * the app's fault. Where no compiler started, a failure keeps its own
+ * diagnostic, and a pass is unverified. */
 export function expectOwnCompile(app: App, draftId: string, from: number, passed: boolean): void {
   const ran = compiledOn(app, draftId, from);
   const cli = suppliedCompiler()?.cli;
-  const own = (line: string) =>
-    cli !== undefined && line.startsWith(`agent: ${COMPILER.adapter} from the block; `) && line.includes(` ${cli} playbook `);
-  if (ran.length === 0 ? !passed : ran.every(own)) return;
+  const supplied = (line: string) => cli !== undefined && line.includes(` ${cli} playbook `);
+  const foreign = ran.filter((line) => !supplied(line) || !line.startsWith(`agent: ${COMPILER.adapter} from the block; `));
+  if (ran.length === 0 ? !passed : foreign.length === 0) return;
+  const what = `${draftId} compiled on ${foreign.join(" | ") || "nothing the core published"}`;
+  const overridden = (line: string) => (cli !== undefined && !supplied(line)) || /^agent: .* from the environment; /.test(line);
   throw new Error(
-    `invalid setup: ${draftId} did not compile on the app's own compiler and the compile player, but on ` +
-      `${ran.join(" | ") || "nothing the core published"}. That is the machine's setting, neither the app's ` +
-      "failure nor the provider's: remove it from Claude Code's user settings and run the journey again (release-76)",
+    foreign.length > 0 && foreign.every(overridden)
+      ? `invalid setup: ${what}. A variable in Claude Code's user settings names it, SPEX_SLC the compiler or an SLC_* one the ` +
+          "agent: neither the app's failure nor the provider's. The person whose machine it is takes it out for the run (release-76)"
+      : `unverified compile: ${what}, not shown to be the app's own compiler on the compile player. ` +
+          "This may be the app's fault and is no provider-side failure to waive (release-76)",
   );
 }
 

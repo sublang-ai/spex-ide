@@ -210,9 +210,14 @@ When a live browser journey starts, the journey suite shall start the app on the
 
 #### release-76
 
-When a live browser journey observes the outcome of a compile [[playbook-library-57](playbook-library.md#playbook-library-57)], passed or failed, the journey suite shall refuse the compile as an invalid setup, naming what compiled, unless the core's published progress [[core-service-96](core-service.md#core-service-96)] shows that it ran on the app's own compiler [[playbook-library-83](playbook-library.md#playbook-library-83)] and the compile player [[release-66](#release-66)] ([DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)):
+When a live browser journey observes the outcome of a compile [[playbook-library-57](playbook-library.md#playbook-library-57)], passed or failed, the journey suite shall refuse the compile, naming what compiled, unless the core's published progress [[core-service-96](core-service.md#core-service-96)] shows that it ran on the app's own compiler [[playbook-library-83](playbook-library.md#playbook-library-83)] and the compile player [[release-66](#release-66)] ([DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)):
 
-- the refusal comes before the compile is judged, accepted or captured, and is the machine's setting, neither the app's failure nor the provider's;
+| What the progress shows | What the refusal calls it |
+| --- | --- |
+| Another compiler, or an agent from the environment | An invalid setup: the machine's settings override the compile, neither the app's failure nor the provider's |
+| Nothing for a compile that passed, or anything else | An unverified compile, which may be the app's fault |
+
+- the refusal comes before the compile is judged, accepted or captured, and is never a provider-side failure;
 - the compiler's own output is attached where a failed compile ends the journey;
 - a compile that failed before a compiler started keeps its own diagnostic [[playbook-library-58](playbook-library.md#playbook-library-58)].
 
@@ -446,7 +451,7 @@ When the repository-system audit lists, running none, the journeys the regressio
 
 #### release-74
 
-When a hermetic journey starts the app as a live journey does, on substitute agents and a machine whose data home holds a former playbook library and whose launching environment names another compiler, another Node.js and another compile agent, compiles an authoring session's source on the compile player, compiles another once the machine's settings name a compile agent, and closes the app, the test suite shall assert that every compiler process the app asked for is its own compiler, not on that Node.js, the first source's on the compile player's block alone, and that the former library stands unchanged [[release-73](#release-73)], and that the check a live journey makes of what compiled lets the first stand, refuses the second, failed as it is, by the agent named, and lets a failure before any compiler started stand [[release-76](#release-76)].
+When a hermetic journey starts the app as a live journey does, on substitute agents and a machine whose data home holds a former playbook library and whose launching environment names another compiler, another Node.js and another compile agent, compiles an authoring session's source on the compile player, another on the Captain and a third once the machine's settings name a compile agent, and closes the app, the test suite shall assert that every compiler process the app asked for is its own compiler, not on that Node.js, the first source's on the compile player's block alone, and that the former library stands unchanged [[release-73](#release-73)], and that the check a live journey makes of what compiled lets the first stand, refuses the second as unverified and the third as an invalid setup, each failed as it is and by the agent named, and where no compiler is published lets a failure stand and refuses a pass as unverified [[release-76](#release-76)].
 
 #### release-75
 
