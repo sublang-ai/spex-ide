@@ -172,8 +172,9 @@ Hosts set limits of their own, and records only grow:
 | [Gitee](https://help.gitee.com/account/usage-quota), community edition | 50 MB | 500 MB, and 5 GB for all of yours |
 | [CNB](https://docs.cnb.cool/en/pricing.html), community edition | not stated | 100 GiB free for all of an organization's |
 
-Checked 24 December 2026; the hosts may change them. When a repository
-fills up, create another and choose **Change…**.
+Checked 24 December 2026; the hosts may change them. **Change…** sends the
+whole history to the new repository, so when one fills up, move to a host
+with more room.
 
 ## Moving from the Space
 
