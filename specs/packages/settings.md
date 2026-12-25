@@ -332,7 +332,7 @@ The Settings surface shall end its Agents section [[settings-5](#settings-5)], i
 - opening it reads the folders once, "Refresh" reads them again and is disabled while a read is pending, and nothing else reads them;
 - each folder shows by its label, its absolute path as the tooltip, with the names of the agents it serves and its skills by name, "No skills" where every entry was looked at and none is one, "No such folder" or why it was not read [[core-service-175](core-service.md#core-service-175)];
 - entries that were not read stand apart under "Not read:", each with its cause, and a bound that was reached is stated;
-- it shows no count, and closes with "A project's skill folders are on its Packages tab." and "Only these folders are read. An agent may load skills from elsewhere, skip some of these, or use a different copy with the same name.";
+- it shows no count, and closes with "Spex reads only these folders. An agent may load skills from elsewhere, skip some of those listed, or use a different copy with the same name." and "A project's skill folders are on its Packages tab.";
 - a read that fails shows its cause in place of the folders;
 - closing it, or a change of the connection, which closes it, drops what was read and any reply still to come;
 - it changes no skill, and no control or run depends on it.

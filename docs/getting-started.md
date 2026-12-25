@@ -124,8 +124,8 @@ folders, or on a project's **Packages** tab for the project's. The list
 covers the folders above and changes nothing. Spex looks only at the
 folders shown and only at what stands directly inside them, so a skill
 stored elsewhere, such as in Codex's own folder under its home, is not
-listed. An agent may also load skills from elsewhere, skip some of these,
-or use a different copy with the same name.
+listed. An agent may load skills from elsewhere, skip some of those
+listed, or use a different copy with the same name.
 
 Private packages never appear in search. Choose **Sign in** beside the
 registry and approve in your browser, or run `spex login`, which signs

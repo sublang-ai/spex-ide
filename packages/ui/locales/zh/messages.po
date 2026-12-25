@@ -5055,10 +5055,6 @@ msgstr "只显示 ≥ {field} {count, plural, other {条引用的关系}}"
 msgid "Only the first {limit, number} entries by name were looked at"
 msgstr "只查看了按名称排序的前 {limit, number} 项"
 
-#: src/components/SkillFolders.tsx
-msgid "Only these folders are read. An agent may load skills from elsewhere, skip some of these, or use a different copy with the same name."
-msgstr "只读取这些文件夹。智能体可能还会从别处加载技能、不加载其中一些，或使用同名技能的另一份副本。"
-
 #. open a project from the records repository on this computer
 #. open this authoring session's workspace
 #: src/components/PlaybookAuthoring.tsx
@@ -7072,6 +7068,10 @@ msgstr "Spex 本身跟随系统主题。"
 #: src/components/NavRail.tsx
 msgid "Spex navigation"
 msgstr "Spex 导航"
+
+#: src/components/SkillFolders.tsx
+msgid "Spex reads only these folders. An agent may load skills from elsewhere, skip some of those listed, or use a different copy with the same name."
+msgstr "Spex 只读取这些文件夹。智能体可能还会从别处加载技能，可能不加载这里列出的某些技能，也可能使用同名技能的另一份副本。"
 
 #: src/components/ProjectPalette.tsx
 msgid "Spex will create this folder and set up Git."

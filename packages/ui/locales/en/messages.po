@@ -5055,10 +5055,6 @@ msgstr "Only pairs with ≥ {field} {count, plural, one {citation} other {citati
 msgid "Only the first {limit, number} entries by name were looked at"
 msgstr "Only the first {limit, number} entries by name were looked at"
 
-#: src/components/SkillFolders.tsx
-msgid "Only these folders are read. An agent may load skills from elsewhere, skip some of these, or use a different copy with the same name."
-msgstr "Only these folders are read. An agent may load skills from elsewhere, skip some of these, or use a different copy with the same name."
-
 #. open a project from the records repository on this computer
 #. open this authoring session's workspace
 #: src/components/PlaybookAuthoring.tsx
@@ -7072,6 +7068,10 @@ msgstr "Spex itself follows your OS theme."
 #: src/components/NavRail.tsx
 msgid "Spex navigation"
 msgstr "Spex navigation"
+
+#: src/components/SkillFolders.tsx
+msgid "Spex reads only these folders. An agent may load skills from elsewhere, skip some of those listed, or use a different copy with the same name."
+msgstr "Spex reads only these folders. An agent may load skills from elsewhere, skip some of those listed, or use a different copy with the same name."
 
 #: src/components/ProjectPalette.tsx
 msgid "Spex will create this folder and set up Git."
