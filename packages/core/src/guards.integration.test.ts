@@ -291,6 +291,47 @@ test("specs.get carries the guards and guards.read serves their files over the p
     assert.equal(unknown.binding, null, "[spec-view-74] and no binding");
     assert.deepEqual(unknown.rule, at(GUARD_FIXTURE.rule), "[spec-view-74] the items are still read");
 
+    // The rule now cites an item of meta.md in place of the one it
+    // cited: what the view marks and opens is all served.
+    const metaText = "# meta: Spec Definition\n\n## Item syntax\n\n### meta-6\n\nEach spec item shall use the GEARS pattern.\n";
+    const recited = project();
+    writeFileSync(join(recited, "specs/meta.md"), metaText);
+    writeFileSync(
+      join(recited, P.spec),
+      GUARD_FIXTURE.spec.replace("[[lock-4](#lock-4)] orders them", "[[meta-6](../meta.md#meta-6)] orders them"),
+    );
+    const recitedTree = await treeOf(recited);
+    const recitedGuard = guardOf(recitedTree, GUARD_FIXTURE.guard);
+    assert.deepEqual(
+      recitedGuard.cited,
+      [{ id: "meta-6", path: "specs/meta.md", line: headingLine(metaText, "meta-6") }],
+      "[spec-view-74] a cited item of meta.md is carried with its file and line",
+    );
+    assert.deepEqual(
+      recitedGuard.approval,
+      { state: "changed", changed: [`item ${GUARD_FIXTURE.rule}`], added: ["item meta-6"], gone: ["item lock-4"] },
+      "[spec-view-74] an input changed, one added and one gone since the approval are each named",
+    );
+    const rule = recitedTree.files[0]?.items.find((item) => item.id === GUARD_FIXTURE.rule);
+    assert.equal(
+      rule?.text,
+      GUARD_FIXTURE.statement.replace("[[lock-4](#lock-4)]", "[[meta-6](../meta.md#meta-6)]"),
+      "[spec-view-10] the tree carries the rule's whole text",
+    );
+    const meta = await call("specs.read", { projectId: await register(recited), path: "meta.md" });
+    assert.equal(meta.ok, true, JSON.stringify(meta.error));
+    assert.equal((meta.result as { markdown: string }).markdown, metaText, "[spec-view-16] meta.md is served as written");
+
+    // A guard folder whose guard item is missing.
+    const lost = project({
+      [P.spec]: GUARD_FIXTURE.spec.replace(`### ${GUARD_FIXTURE.second}\n`, "### lock-11\n"),
+    });
+    const lostTree = await treeOf(lost);
+    const lostGuard = guardOf(lostTree, GUARD_FIXTURE.second);
+    assert.equal(lostGuard.item, null, "[spec-view-74] a guard whose guard item is missing is carried by its folder's name");
+    assert.deepEqual(lostGuard.problems, [`${GUARD_FIXTURE.second}: no spec item has this ID`], "[spec-view-74] with the library's problem");
+    assert.ok(!lostTree.files[0]?.items.some((item) => item.id === GUARD_FIXTURE.second));
+
     // No guards/ folder.
     const bare = project({ guards: null }, false);
     const bareTree = await treeOf(bare);
