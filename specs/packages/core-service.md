@@ -656,6 +656,35 @@ Where the `env` of Claude Code's user settings file — `settings.json` in `CLAU
 - a variable the file no longer sets goes back as it stood before the core first wrote it;
 - a stop puts every name it wrote back as the process held it.
 
+### Skill Folders
+
+#### core-service-174
+
+When a client sends `skills.get`, naming a project or none, the core service shall answer with each skill folder that Cligent publishes [[14]] for the adapters the app runs, read once for all the adapters that share it — the user folders under the device's home where no project is named, the project folders under the named project's working folder otherwise ([DR-274](../decisions/274-the-skills-in-agents-folders-are-shown.md)):
+
+- a folder carries the absolute path read, Cligent's short form of it as its label, its adapters and, once read, its skills;
+- a skill is an immediate child that is a directory, or a link to one, holding a regular file `SKILL.md`, listed by the child's own name; any other child is left out;
+- no file's content is read, nothing is written, and nothing is kept between two requests;
+- a request carrying a path is refused, and an unknown project is refused `not_found`.
+
+#### core-service-175
+
+When the core service reads a skill folder [[core-service-174](#core-service-174)], it shall tell what it could not read from what is not there, giving each cause as a code and no words:
+
+| Found | Answer |
+| --- | --- |
+| no such folder | the folder as `absent` |
+| a folder that could not be read | the folder as `unread` with its cause |
+| a folder that was read | the folder as `read`, its skills possibly none |
+| an entry of it that could not be looked at, a link to nothing among them | the entry's name with its cause, apart from the skills, the other entries standing |
+| more than 1000 entries | the first 1000 by name looked at, and that bound stated |
+
+- The causes are `denied`, `broken_link`, `outside` [[core-service-176](#core-service-176)], `not_folder` and `failed`.
+
+#### core-service-176
+
+When the core service reads a project's skill folders [[core-service-174](#core-service-174)], it shall resolve where a link leads and look at nothing it leads to outside the project's working folder: a skill folder, an entry of one or an entry's `SKILL.md` that a link leads outside is answered as not read, with the cause `outside`, or with the cause that kept the link from being resolved.
+
 ### Persistence
 
 #### core-service-10
@@ -855,7 +884,7 @@ The core package shall compose the session-player roster, the playbook registry,
 | Roster scope | only players some binding references reach the composed session, so an unused roster entry gates no run |
 | Legacy | a surviving `playbooks.<id>.players` block is refused in the launcher's own words |
 | Module | a `playbooks.<id>.from` is refused [[core-service-2](#core-service-2)], while the launcher accepts one and takes ahead of it each playbook's module supplied at launch [[3]], so a configuration naming no `from` composes in both — in the launcher with each module supplied at launch, or on a record-backed reopen with the module the session records [[4]] |
-| Skills | a `skills` list at the top level, on the Captain or on a player is refused [[core-service-2](#core-service-2)], while the launcher accepts one; a session's agents carry no supplied skills, and skills reach agents from the environments that place them [[11]] |
+| Skills | a `skills` list at the top level, on the Captain or on a player is refused [[core-service-2](#core-service-2)], while the launcher accepts one; a run is passed no skill list, and an agent's runtime finds skills in its own folders, where the environments place those of packages [[11]] |
 | Custom options | composition for a paired project validates each entry's options with its actual working folder, naming the playbook and retaining the validator's reason on refusal, before reporting valid or accepting a project config write; global composition without a working folder defers this check, and authored option slices stay unchanged for the shell's validation and normalization at construction |
 
 - For an omitted `cwd`, the existing successful `cwd: "/"` capability probe requires validation with the actual project folder and its rejection cannot fall back to the raw slice; where that probe rejects, a successful actual-folder candidate establishes injection, otherwise the raw slice must validate and retains the existing non-injected behavior without inferring an opaque validator's reason for rejecting either candidate [[core-service-29](#core-service-29)].
@@ -1393,6 +1422,26 @@ When the core reports readiness over the protocol with credentials satisfied, th
 | Installation-specific command, host or manual guidance | The home's language for Spex's wording, with the supplied diagnostic, commands, paths and instructions preserved [[core-service-111](#core-service-111)] |
 | Installation-specific verdict with no install remedy | No install command |
 
+### Skill Folder Coverage
+
+#### core-service-177
+
+When a client reads the skill folders of a real core over a scratch home and a scratch project, the integration suite shall assert:
+
+- the user folders and the project folders are those Cligent publishes for every adapter the app runs, a shared one once with all its adapters, each by its absolute path [[core-service-174](#core-service-174)];
+- a skill put there by hand shows in a project with no `spex.yaml` and no lock, and two copies of one name in two folders both show [[core-service-174](#core-service-174)];
+- a package's skill placed under an alias shows by the alias, and the answer stays the same once Spex's record of placed skills is damaged and once it is removed [[core-service-174](#core-service-174)];
+- a request with a path and one for an unknown project are refused [[core-service-174](#core-service-174)].
+
+#### core-service-178
+
+Where files have POSIX modes and links and the suite does not run as root, when a client reads skill folders in each state, the integration suite shall assert:
+
+- an absent, an empty and an unreadable folder, a file and a broken link in a folder's place each read as what they are [[core-service-175](#core-service-175)];
+- an unreadable entry and a broken link are listed with their causes apart from the skills beside them, a linked skill of the user's shows, and a directory without `SKILL.md` is left out [[core-service-174](#core-service-174)] [[core-service-175](#core-service-175)];
+- a folder of 1000 entries states no bound and one of 1001 does [[core-service-175](#core-service-175)];
+- in a project, a skill folder, the way to it, an entry and an entry's `SKILL.md` that lead outside are each not read, a link to nothing there reads as broken, and a link within the working folder is followed [[core-service-176](#core-service-176)].
+
 ### Batch Edit Coverage
 
 #### core-service-152
@@ -1601,3 +1650,4 @@ When a protocol integration client connects to the real core, the suite shall as
 [11]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-8 "Spex environments-8"
 [12]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-27 "Spex environments-27"
 [13]: https://github.com/sublang-ai/playbook/blob/v21.0.0/specs/packages/playbook-cli.md#playbook-cli-53 "Playbook 21.0.0 playbook-cli-53: whose stopped work a new session takes up"
+[14]: https://github.com/sublang-ai/cligent/blob/v0.41.0/specs/packages/skills.md#skills-11 "Cligent skills-11: native skill folders"

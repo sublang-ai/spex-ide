@@ -1,12 +1,12 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai> -->
 
-# DR-105: Modules and Skills Come from Environments
+# DR-105: Modules and Supplied Skills Come from Environments
 
 ## Status
 
-Accepted (2026-10-06), revised (2026-12-13).
-Amended by [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md), [DR-271](271-playbooks-come-from-the-registry.md).
+Accepted (2026-10-06), revised (2026-12-24).
+Amended by [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md), [DR-271](271-playbooks-come-from-the-registry.md), [DR-274](274-the-skills-in-agents-folders-are-shown.md).
 
 ## Context
 
@@ -25,8 +25,9 @@ Amended by [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md), [DR-271
 
 - **Modules at launch, end to end.** Spex's configurations name no `from` anywhere: wherever Spex or its suites hand a configuration to Playbook's launcher, each enabled playbook's module is supplied at launch — the one the session's environment exports, or, in a suite that launches before any environment is installed, one from the packages the suite supplies ([DR-271](271-playbooks-come-from-the-registry.md)); on a reopen through the shared loader, the one the session records — and a record-backed reopen through the CLI supplies none.
 - **No rewritten launcher config.** No launcher config is written beside a Spex config to name each module.
-- **Skills come from environments.** The core refuses a `skills` list at the top of the global configuration, on its Captain and on its players, naming the entry, as it refuses a `from`; a project's file holds only playbooks.
+- **The skills Spex supplies come from environments.** The core refuses a `skills` list at the top of the global configuration, on its Captain and on its players, naming the entry, as it refuses a `from`; a project's file holds only playbooks.
   Spex composes no supplied skills, so Playbook sends none and no session record carries a `skills` key.
+  An agent finds by itself the skills in its own folders, those a person put there among them ([DR-274](274-the-skills-in-agents-folders-are-shown.md)).
 - **The parity claim names its exceptions.** The core composes a configuration as the launcher does, except that it refuses a playbook's `from` and a `skills` list, which the launcher accepts, and composes default entries and players for placed playbooks ([DR-176](176-global-playbooks-and-a-placed-playbook-runs.md)).
 
 Considered and declined:

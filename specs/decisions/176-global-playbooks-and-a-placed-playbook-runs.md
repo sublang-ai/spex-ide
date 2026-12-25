@@ -5,9 +5,9 @@
 
 ## Status
 
-Accepted (2026-11-02).
+Accepted (2026-11-02); revised (2026-12-24).
 Amends [DR-032](032-session-players.md), [DR-058](058-chat-assisted-playbook-authoring.md), [DR-069](069-key-phrases-not-sentences.md), [DR-103](103-the-home-and-its-groups.md), [DR-104](104-spec-package-format-and-client-environments.md), [DR-105](105-playbook-17-5-0-adoption.md), [DR-165](165-one-package-manager-hosted-by-the-cli-and-the-app.md), [DR-172](172-surfaces-a-fresh-user-reads.md), [DR-174](174-what-a-package-provides-is-placed.md).
-Amended by [DR-218](218-write-a-playbook-before-publishing.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-271](271-playbooks-come-from-the-registry.md).
+Amended by [DR-218](218-write-a-playbook-before-publishing.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-271](271-playbooks-come-from-the-registry.md), [DR-274](274-the-skills-in-agents-folders-are-shown.md).
 
 ## Context
 
@@ -34,7 +34,7 @@ The app’s global Playbooks surface owns the global environment. Placed playboo
   It adds and removes a package, creates a playbook, and maps roles to players.
 - A project's Playbooks tab lists what runs in the project under two headings: ⟨project⟩, its packages' playbooks with their role → player mapping, and Global, the global playbooks as they come, each role overridable for this project.
   Every act on the tab is the project's; every act on the global page is global.
-- The project's Packages tab holds the project's packages alone; the global packages are managed on the global page.
+- The project's Packages tab holds the project's packages and no global one, with the project's skill folders shown beneath them ([DR-274](274-the-skills-in-agents-folders-are-shown.md)); the global packages are managed on the global page.
 - The rail reads Dashboard, Projects, Playbooks, Records, Settings; a remembered Playbooks surface opens the global page.
 
 ### "Global" is the word

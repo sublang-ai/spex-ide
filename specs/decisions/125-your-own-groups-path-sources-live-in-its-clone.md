@@ -7,12 +7,12 @@
 
 Accepted (2026-10-19) on the owner's choice; revised (2026-12-24).
 Amends [DR-103](103-the-home-and-its-groups.md), [DR-104](104-spec-package-format-and-client-environments.md).
-Amended by [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-275](275-records-in-the-readers-git-repository.md).
+Amended by [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-274](274-the-skills-in-agents-folders-are-shown.md), [DR-275](275-records-in-the-readers-git-repository.md).
 
 ## Context
 
 - The owner chose a path inside the global records clone over publishing each edit as a private prerelease.
-- Skills reach agents only through environments: Spex refuses a `skills` list in its configuration ([DR-105](105-playbook-17-5-0-adoption.md)) and exports each environment's skills into the agents' folders ([DR-124](124-skills-reach-every-agent.md)).
+- Spex supplies skills to agents only through environments: it refuses a `skills` list in its configuration ([DR-105](105-playbook-17-5-0-adoption.md)) and exports each environment's skills into the agents' folders ([DR-124](124-skills-reach-every-agent.md)).
 - The global environment is the one that reaches your own agents on every device, and the global records are what follows you there ([DR-275](275-records-in-the-readers-git-repository.md)).
 - A request there comes from the registry, from Git at a commit, or by a path.
 - The global records repository has no working folder on a device, so a path relative to one names nothing, or a folder only one device has, while the request syncs to every device.
