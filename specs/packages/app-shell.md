@@ -27,9 +27,18 @@ While the main window is open, the app shall refuse to narrow it below 600px, so
 
 #### app-shell-3
 
-Where the shared config file's notification preferences enable an event kind, when a project session emits an event of that kind — a finished turn (`turn_finished`), an aborted turn (`turn_aborted`), a question awaiting the Boss's reply (`awaitBossReply`), or a failure — the app shall post a native desktop notification naming the project and the event:
+When a project session records an event of a kind below, outside its hidden records, the app shall raise the alert the kind calls for, every notification being a native desktop one whose title names the event and the project ([DR-009](../decisions/009-at-hand-interaction.md)):
 
-- Where the preferences disable an event kind, the app posts no notification for events of that kind.
+| Event | Alert |
+| --- | --- |
+| a question awaiting the Boss's reply (`awaitBossReply`) | always a notification |
+| a failure: a run entering its failed state, or a runtime error | always a notification |
+| a finished turn (`turn_finished`) | the shared config's `notifications` preference, `desktop` where unset |
+| an aborted turn (`turn_aborted`), a player's finished step (`player_finished`) | the same preference, `off` where unset |
+
+- `desktop` posts the notification, `bell` sounds the system alert with no notification, and `off` raises nothing.
+- No preference governs a question or a failure.
+- Where the session's project is not registered in the home, the title names the event alone.
 
 #### app-shell-29
 
@@ -39,9 +48,10 @@ When the app composes text of its own — a notification's title and body [[app-
 
 #### app-shell-4
 
-While the attention count published by the Dashboard [[dashboard-9](dashboard.md#dashboard-9)] is non-zero, the app shall display that count as the dock or taskbar badge:
+Where the host platform is macOS, while the attention count published by the Dashboard [[dashboard-9](dashboard.md#dashboard-9)] is non-zero, the app shall display that count as its dock icon's badge:
 
 - When the attention count becomes zero, the app removes the badge.
+- On any other platform the app shows no dock or taskbar badge.
 
 #### app-shell-5
 
@@ -261,11 +271,11 @@ While a packaged app instance is running, when the test suite launches a second 
 
 #### app-shell-18
 
-Where a fixture playbook that raises an `awaitBossReply` question is enabled and the shared config enables that notification kind, when the test suite runs a session until the question is raised, the test suite shall assert that a native desktop notification is posted identifying the project session [[app-shell-3](#app-shell-3)]:
+Where the desktop's real core runs, on substitute agents, a playbook that asks the Boss a question, and the shared config sets every notification preference to `off`, when the test suite runs a session until the question is raised and then answers it, the test suite shall assert the alerts and the badge the shell raises:
 
-- While the question awaits a reply, the test suite asserts that the dock or taskbar badge displays the attention count [[app-shell-4](#app-shell-4)].
-- When the question is then answered, the test suite asserts that the badge is removed [[app-shell-4](#app-shell-4)].
-- Where the shared config disables that notification kind, the test suite asserts that the same fixture run posts no notification [[app-shell-3](#app-shell-3)].
+- the question's notification is posted with the event and the project in its title, and the turn that asked it, finishing under `off`, posts none [[app-shell-3](#app-shell-3)];
+- with `turn_finished` then set to `desktop` and `player_finished` to `bell`, the answering turn's end posts a notification with the event and the project in its title, and a player's finish sounds the alert and posts none [[app-shell-3](#app-shell-3)];
+- on macOS, the badge displays the attention count while the question awaits a reply and is removed once the question is answered and the answering turn seen; on any other platform none is set [[app-shell-4](#app-shell-4)].
 
 #### app-shell-30
 
