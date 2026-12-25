@@ -37,13 +37,16 @@ Chromium (after a one-time `npx playwright install chromium`). Maintainers use t
 
 `npm run e2e:live` runs every live journey, on this machine's signed-in
 agents: real model calls that may take hours. `npm run regression` runs
-the two of them a regular release requires. List what a command selects
-with `-- --list`; choose one journey with `-- --grep <item>`.
+the two of them a regular release requires. Before either, read the
+warning at the top of the [release smoke checklist](release-smoke.md).
+List what a command selects with `-- --list`; choose one journey with
+`-- --grep <item>`.
 
 A change to chat authoring (its prompt, its compile and register
 directives, the relay of a failed compile or the switch of its agent) is
 accepted with a run of the journey that authors a playbook in chat. No
-release runs it, so record the result in the change's pull request:
+release runs it, so record the result in the change's pull request, where
+its review checks for it:
 
 ```bash
 npm run build
