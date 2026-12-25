@@ -139,11 +139,7 @@ When preparing a release, the developer/agent shall run the automated smoke (`np
 
 #### release-21
 
-When preparing a regular app release, the developer/agent shall complete both rows of the manual smoke checklist (`docs/release-smoke.md`), the residue no automation sees ([DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)), and record each row's outcome, the class of each failure, also one a repeat then passes, and the time the rows took with the release, which stays blocked until both have succeeded, neither being open to waiver:
-
-- in the live desktop smoke held open after its aborted turn (`SPEX_SMOKE_MANUAL=1 npm run smoke:desktop`), the native notification of that turn [[app-shell-3](app-shell.md#app-shell-3)] and the dock badge agreeing with the attention count [[app-shell-4](app-shell.md#app-shell-4)];
-- the desktop releasing the home on `Ctrl+C` in `npm start` [[app-shell-39](app-shell.md#app-shell-39)];
-- a row that failed on the provider's side — a refusal, a quota, an outage — is run again, and one that failed otherwise once its cause is removed.
+When preparing a regular app release, the developer/agent shall require no manual check, the release being ready to dispatch once the smoke with its live stage [[release-20](#release-20)] [[release-22](#release-22)] and the regression [[release-25](#release-25)] have each passed or been waived as those items allow ([DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)).
 
 #### release-22
 
@@ -164,7 +160,7 @@ When preparing a regular app release, the developer/agent shall run the regressi
 
 #### release-26
 
-When preparing a beta app release (`app-vMAJOR.MINOR.PATCH-beta.N`) ([DR-087](../decisions/087-beta-app-releases.md)), the developer/agent shall select the intended revision [[release-15](#release-15)], run the smoke with its live stage [[release-20](#release-20)] [[release-22](#release-22)], and dispatch without the regression [[release-25](#release-25)] or the manual checklist [[release-21](#release-21)].
+When preparing a beta app release (`app-vMAJOR.MINOR.PATCH-beta.N`) ([DR-087](../decisions/087-beta-app-releases.md)), the developer/agent shall select the intended revision [[release-15](#release-15)], run the smoke with its live stage [[release-20](#release-20)] [[release-22](#release-22)], and dispatch without the regression [[release-25](#release-25)].
 
 - The historical beta.26 preparation record retains its authorized reused evidence; this does not change future releases' gates.
 
@@ -416,9 +412,9 @@ When the release-notes integration suite runs the actual notes command over isol
 
 When the Reviewer audits the preparation record of a regular release, the audit shall assert that the record holds what the release's gates require:
 
-- both manual rows succeeded, with the time they took [[release-21](#release-21)];
+- the gates the release requires, the smoke with its live stage and the regression, each passed or waived as its item allows [[release-21](#release-21)];
 - each regression journey's outcome, measured duration and agents [[release-25](#release-25)];
-- each failure of a regression journey or a manual row with a class its evidence supports, also one a repeat then passed, and no waiver but that of a provider-side failure of the live smoke or a regression journey, with its reason [[release-21](#release-21)] [[release-22](#release-22)] [[release-25](#release-25)].
+- each failure of a regression journey with a class its evidence supports, also one a repeat then passed, and no waiver but that of a provider-side failure of the live smoke or a regression journey, with its reason [[release-22](#release-22)] [[release-25](#release-25)].
 
 ### CLI Adoption Coverage
 

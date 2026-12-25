@@ -16,20 +16,25 @@ browser acceptance.
 Nothing below repeats those suites, and a prior full run is not required
 before dispatching.
 
-> **Warning: the smokes and the manual rows can delete a former playbook
-> library.** Do not run `npm run smoke`, `npm run smoke:desktop` or
-> section 4's `npm start` as written if `env` in your Claude Code user
-> settings (`settings.json` in `~/.claude` or `CLAUDE_CONFIG_DIR`) sets
-> `XDG_DATA_HOME` and that folder, or `~/.local/share` for an empty
-> value, holds `spex/playbooks`. The app applies the setting over the
-> scratch data home it is given, moves the library into the scratch Spex
-> home, and the library is deleted with it. Remove the variable from the
-> settings for the run; emptying it does not help.
+> **Warning: the smokes can delete a former playbook library.** Do not
+> run `npm run smoke` or `npm run smoke:desktop` as written if `env` in
+> your Claude Code user settings (`settings.json` in `~/.claude` or
+> `CLAUDE_CONFIG_DIR`) sets `XDG_DATA_HOME` and that folder, or
+> `~/.local/share` for an empty value, holds `spex/playbooks`. The app
+> applies the setting over the scratch data home it is given, moves the
+> library into the scratch Spex home, and the library is deleted with it.
+> Remove the variable from the settings for the run; emptying it does not
+> help.
 
-| Tag | Smoke | Live smoke | Regression | Manual rows |
-| --- | --- | --- | --- | --- |
-| `app-vX.Y.Z` | `npm run smoke -- --live` | its `live` stage | two live journeys (section 3) | both (section 4) |
-| `app-vX.Y.Z-beta.N` | `npm run smoke -- --live` | its `live` stage | no | no |
+| Tag | Smoke | Live smoke | Regression |
+| --- | --- | --- | --- |
+| `app-vX.Y.Z` | `npm run smoke -- --live` | its `live` stage | two live journeys (section 3) |
+| `app-vX.Y.Z-beta.N` | `npm run smoke -- --live` | its `live` stage | no |
+
+No release has a manual check (release-21). What that leaves unseen before
+publication is the candidate's native notification and dock badge: macOS
+delivers no notification from a source checkout's unsigned app, and the
+badge needs the same permission.
 
 An app release runs the smoke and the live smoke as one command: the live
 smoke is the smoke's last stage, run inside the fresh install (section
@@ -48,7 +53,7 @@ the build and the lint read the working tree while the
 fresh install clones `HEAD`, so the smoke refuses uncommitted changes
 unless `--allow-dirty` is given. The release records under
 `docs/releases/` are exempt: no stage reads them, and a release's record
-is written while its gates run (section 6).
+is written while its gates run (section 5).
 
 The fresh install (`scripts/install-smoke.mjs`) is a new user following
 the README on this machine:
@@ -131,12 +136,8 @@ system's temp directory, removed after a pass and kept, its path
 printed, after a failure or an interrupt. After a successful build,
 `SPEX_SMOKE_BUILD_READY=1 npm run smoke:desktop` reuses it while its
 build inputs remain unchanged; ABI setup and restoration still run.
-`SPEX_SMOKE_MANUAL=1` enables the scratch profile's abort notification
-and keeps the settled session open for inspection (section 4). Press
-Enter to finish; after five minutes the check fails and cleans up. No
-extra agent turn runs.
 
-Judge a failure by section 7.
+Judge a failure by section 6.
 
 The separate `npm run test:inspect-host` feature check exercises native
 screenshots, picked images, and Claude tool denial/one-time approval from
@@ -216,7 +217,7 @@ reported for the authoring agent is its conversation's, not the
 compile's. `npx playwright show-report` in `e2e` opens the report, with
 each journey's duration and attachments, after a pass or a failure; the
 next run of the journeys, a `--list` included, replaces it. Judge a
-failure by section 7; the suite itself retries none.
+failure by section 6; the suite itself retries none.
 
 The live lane also holds the chat-authored playbook's journey, which
 gates no release: it runs when a change to chat authoring is accepted
@@ -230,32 +231,7 @@ journey skips. The first journey above captures it: set
 changes generation or the example's text changes, and commit what it
 writes.
 
-## 4. The manual rows — regular app releases
-
-What no automation sees (release-21). Both must succeed and need a Mac;
-neither is ever waived (section 7). Note the time they take.
-
-| Step | Expect |
-| --- | --- |
-| The notification and the badge: `SPEX_SMOKE_MANUAL=1 npm run smoke:desktop`, which holds the app open after its aborted turn | A native notification names the project and the aborted turn (app-shell-3); the dock badge shows the Dashboard's attention count, and none shows at zero (app-shell-4). |
-| `Ctrl+C` in `npm start` on a scratch home, by the commands below | The app quits without a confirmation, the command returns 130 after the Node restore, and the scratch home holds no `.lease`, only `.lease.retired/<token>/` ([DR-108](../specs/decisions/108-the-root-lease-names-the-machine.md)). |
-
-Both run beside a Spex already open. For the second, in one terminal:
-
-```bash
-S=$(mktemp -d)
-SPEX_SMOKE_HANDSHAKE="$S/handshake.json" SPEX_SMOKE_USERDATA="$S" XDG_DATA_HOME="$S/data" npm start
-# press Ctrl+C here once the window shows, then:
-echo $?; ls -A "$S/spex-home" "$S/spex-home/.lease.retired"
-```
-
-`SPEX_HOME` alone would not do: the app would share the open Spex's
-user data, find its single-instance lock taken and quit. The two smoke
-variables together move the user data, and the home with it, to `$S`
-(app-shell-24). The data home keeps a former playbook library out of the
-scratch home, save in the case the warning at the top names.
-
-## 5. Beta app releases
+## 4. Beta app releases
 
 A beta ships for early trial without the regression
 ([DR-087](../specs/decisions/087-beta-app-releases.md)).
@@ -266,13 +242,13 @@ A beta ships for early trial without the regression
   from the tag. No version-only source change or PR is required.
 - Before dispatching: `npm run smoke -- --live`, the smoke with the live
   smoke as its last stage. The release workflow then requires full app
-  validation before it creates the tag. No regression, no manual rows.
+  validation before it creates the tag. No regression.
 - Notes use an optional exact-version section or generated commits since the
   previous published same-channel ancestor, never stale `[Unreleased]` text.
 - The GitHub release is a pre-release titled `Spex App vX.Y.Z-beta.N`.
   Notes do not infer local smoke outcomes from the beta version alone.
 
-## 6. Record
+## 5. Record
 
 Record each run — date, commit, stage timings, deviations, any waiver
 and its reason — in `docs/releases/<version>-preparation.md`, shaped like
@@ -280,33 +256,31 @@ the existing files there, as the release playbook
 ([`playbooks/release.md`](../playbooks/release.md)) does; the smoke's
 clean-tree check exempts that directory, so a gate re-run needs no
 `--allow-dirty` over the record. A regular release's record also states
-each regression journey's measured duration, the time the manual rows
-took, the class of each failure of either, also one a repeat then passes,
-and the agents each journey ran with, from the report's "adapters and
-models" attachment (release-21, release-25).
+each regression journey's measured duration, the class of each failure,
+also one a repeat then passes, and the agents each journey ran with, from
+the report's "adapters and models" attachment (release-25).
 
-## 7. When a gate fails
+## 6. When a gate fails
 
-The failure's class decides what follows, by release-21, release-22 and
-release-25
+The failure's class decides what follows, by release-22 and release-25
 ([DR-089](../specs/decisions/089-every-fresh-user-scenario-walked-for-real.md)):
 
-| Failure | The live smoke or a regression journey | A manual row |
-| --- | --- | --- |
-| Provider-side: a refusal, a quota, an outage | Run it again, or waive it with the reason recorded | Run it again until it succeeds |
-| A journey's invalid setup: the machine's settings override the compile, neither the app's failure nor the provider's | Record it as that and report which setting overrides the compile. The person whose machine it is takes it out for the run; then run the journey again | Does not occur |
-| A journey's unverified compile, which may be the app's fault | Record it as that and stop | Does not occur |
-| Any other, the bundled compiler refusing the app's own example on its first compile included | Stop | Stop |
+| Failure | The live smoke or a regression journey |
+| --- | --- |
+| Provider-side: a refusal, a quota, an outage | Run it again, or waive it with the reason recorded |
+| A journey's invalid setup: the machine's settings override the compile, neither the app's failure nor the provider's | Record it as that and report which setting overrides the compile. The person whose machine it is takes it out for the run; then run the journey again |
+| A journey's unverified compile, which may be the app's fault | Record it as that and stop |
+| Any other, the bundled compiler refusing the app's own example on its first compile included | Stop |
 
 - The release playbook retries once before a waiver.
-- Nothing else is waived: neither manual row ever is, nor a failure in
-  another stage of the smoke, which is always a stop.
+- Nothing else is waived: a failure in another stage of the smoke is
+  always a stop.
 - A stop blocks the release until the cause is removed and the gate
   passes. If removing it changed the source, that is a new revision to
   release (release-15): start again at section 1. Otherwise run the
   failed gate again and go on.
 
-## 8. Native downloads
+## 7. Native downloads
 
 Dispatch the `App Release` workflow on `main` with `app-vX.Y.Z` or
 `app-vX.Y.Z-beta.N` only after the preparation gates above pass. The tag

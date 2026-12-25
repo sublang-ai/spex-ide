@@ -9,7 +9,7 @@ workflow; nothing here is compiled in the repository.
 
 | Source | Command | What it does |
 | --- | --- | --- |
-| [`release.md`](release.md) | `/release` | Prepares one app release: selects the source revision and an unused tag, runs the gates the release kind requires (the smoke with its live stage, and for a regular release the regression and both manual rows), records their outcomes under `docs/releases/`, and stops before the release workflow is dispatched, which stays the Boss's act. |
+| [`release.md`](release.md) | `/release` | Prepares one app release: selects the source revision and an unused tag, runs the gates the release kind requires (the smoke with its live stage, and for a regular release the regression), records their outcomes under `docs/releases/`, and stops before the release workflow is dispatched, which stays the Boss's act. |
 
 ## Compile and register
 

@@ -71,6 +71,6 @@ For the live smoke and the regression:
 
 ## Consequences
 
-- An app release's local gates are `npm run smoke -- --live` and, for a regular release, the regression and the manual residue.
+- An app release's local gates are `npm run smoke -- --live` and, for a regular release, the regression.
 - The release package gains the smoke's `live` stage, the live smoke run through it, the regression's journeys, and the failure classes.
 - The playbook library gains the example's live journey and the hermetic compiled-fixture journey, and its example items name the example as adapted from slc's demo; the dashboard and run view's live journey starts from Create with `/decide` then `/code`, a hermetic handoff journey joins it, and the run view's observed `/code` journey leaves; the release checklist and the release playbook follow.

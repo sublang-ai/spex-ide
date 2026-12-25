@@ -23,7 +23,7 @@ Amended by [DR-089](089-every-fresh-user-scenario-walked-for-real.md), [DR-145](
 
 ## Decision
 
-Keep hermetic suites on pull requests and run every hermetic journey and native acceptance in full validation. Release preparation also checks a clean install, signed-in agent smoke and the manual acceptance cases applicable to the release.
+Keep hermetic suites on pull requests and run every hermetic journey and native acceptance in full validation. Release preparation also checks a clean install and a signed-in agent smoke, and for a regular release a regression with real agents.
 
 ### The checks run the journeys on the desktop's platform
 
