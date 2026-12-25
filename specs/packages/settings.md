@@ -345,6 +345,7 @@ Where the Settings surface is open, the Settings surface shall provide editors f
 
 - When a preference change is saved, the change appears under the corresponding top-level map in the shared config file.
 - A preference control is disabled while its edit is in flight and, once the edit lands, a transient "Saved ✓" status stands beside it — on the row beside the edit control for an agent editor, which has closed by then [[settings-1](#settings-1)] — so no edit goes unacknowledged ([DR-010](../decisions/010-interface-craft.md) §3).
+- A notification event with no stored preference shows the value the desktop app applies to it [[app-shell-3](app-shell.md#app-shell-3)], and changing one event writes no other event's default.
 - The `theme` editor is labeled as the terminal pane theme for CLI-run sessions only, stands last, and says Spex itself follows the OS theme.
 
 #### settings-37
@@ -589,6 +590,7 @@ Where the Settings surface renders against fixture state, the test suite shall a
 
 - the Captain stands as a collapsed row with an edit control and no removal, its editor opening on that control with Save and Cancel, Cancel and Escape closing it without a write and handing focus back to the control, and a player's editor opening closing the Captain's [[settings-1](#settings-1)];
 - a saved Captain edit closes its editor and shows the transient Saved status on the Captain's row, and a notification select is disabled while its edit is in flight and ticks once it lands [[settings-6](#settings-6)];
+- with no notification preference stored, the rows read `desktop` for a finished turn and `off` for an aborted turn and a finished player, and choosing `off` for the finished turn writes that preference alone [[settings-6](#settings-6)];
 - the language control lists System, English and 简体中文, shows the home's stored choice, is disabled while a change is in flight, and ticks once the write lands, through the whole app re-rendering in the new language as well [[settings-37](#settings-37)];
 - the terminal theme editor stands last under its CLI-only name [[settings-6](#settings-6)];
 - a seeded config names the created file, a reseeded one names the file it updated for the current sign-ins and never a creation, and a loaded one says nothing [[settings-9](#settings-9)];
