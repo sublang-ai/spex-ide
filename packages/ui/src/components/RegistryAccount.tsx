@@ -210,10 +210,10 @@ export function RegistryAccount({ repository }: { repository: string }) {
   const store = useAppStore;
   const registry = store((state) => state.environments[repository]?.registry);
   if (!registry) return null;
-  return <RegistryHeading key={registry.origin} repository={repository} origin={registry.origin} legacy={registry.legacy} />;
+  return <RegistryHeading key={registry.origin} repository={repository} origin={registry.origin} />;
 }
 
-function RegistryHeading({ repository, origin, legacy }: { repository: string; origin: string; legacy: boolean }) {
+function RegistryHeading({ repository, origin }: { repository: string; origin: string }) {
   const store = useAppStore;
   const account = useRegistrySignIn(origin, { read: true });
   const publicRegistry = usePublicRegistry();
@@ -231,9 +231,7 @@ function RegistryHeading({ repository, origin, legacy }: { repository: string; o
 
   async function choose(next: string): Promise<void> {
     setRefusal(undefined);
-    // A spex.yaml naming no registry keeps its former destination until
-    // one is chosen, the one it reads included (environments-38).
-    if (next === origin && !legacy) {
+    if (next === origin) {
       setOther(false);
       return;
     }

@@ -51,7 +51,7 @@ const REGISTRY = "https://spex.example";
  * repository. */
 const GLOBAL: EnvironmentState = environment({
   ...OWN_ENVIRONMENT,
-  registry: { origin: REGISTRY, legacy: false },
+  registry: { origin: REGISTRY },
   requests: {
     ...OWN_ENVIRONMENT.requests,
     "acme/notes": { kind: "registry", version: "^0.2.0" },
@@ -399,7 +399,7 @@ describe("playbook-library-92/113: a default playbook's package is one row among
   });
 
   test("with nothing requested, the surface reads No playbooks yet above Add…", async () => {
-    environments[OWN_KEY] = environment({ repository: OWN_KEY, registry: { origin: REGISTRY, legacy: false } });
+    environments[OWN_KEY] = environment({ repository: OWN_KEY, registry: { origin: REGISTRY } });
     lists = { project: null, own: [] };
     seed();
     render(<PlaybooksSurface />);

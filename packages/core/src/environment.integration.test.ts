@@ -408,7 +408,7 @@ test("environments-18: one stand-in registry answers at each instance relaying t
     // A home signed in to the first and the second registry accounts,
     // another to the third alone, each grant minted for registry use.
     const clientFor = (home: string, host: StandinHost): GitHostClient =>
-      new GitHostClient({ url: host.url, scope: "registry", label: "Spex on test", credentials: fileCredentialStore(join(scratch, home), host.url, "registry") });
+      new GitHostClient({ url: host.url, label: "Spex on test", credentials: fileCredentialStore(join(scratch, home), host.url) });
     const tokenAt = async (home: string, host: StandinHost): Promise<string> => {
       const signedIn = clientFor(home, host);
       await browserSignIn(signedIn);

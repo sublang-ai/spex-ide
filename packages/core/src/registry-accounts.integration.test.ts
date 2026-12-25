@@ -195,7 +195,7 @@ async function twoRegistries(t: TestContext, name: string, registryFetch?: typeo
   const home = await startHome(name, { project: false, ...(registryFetch ? { extra: { registryFetch: publicRegistryAt(R1.url, registryFetch) } } : {}) });
   t.after(() => home.stop());
   assert.deepEqual((await home.client.expectOk("environment.get", { repository: OWN_KEY })).registry,
-    { origin: PUBLIC_REGISTRY_ORIGIN, legacy: false }, "a manifest naming no registry uses the public one");
+    { origin: PUBLIC_REGISTRY_ORIGIN }, "a manifest naming no registry uses the public one");
   await registrySignIn(home, first);
   await registrySignIn(home, second);
   await selectRegistry(home, OWN_KEY, first.url);
@@ -299,15 +299,15 @@ test("environments-38, environments-5, environments-12, environments-3, environm
   ]);
   assert.equal(registryOf(lockOf(home, south), "acme/open"), first.url, "an install changes no lock");
 
-  // A `space` the library cannot read is refused naming it
+  // A `registry` the library cannot read is refused naming it
   // (environments-2), the files kept as they stand.
   const localYaml = join(environmentRoot(home.dataDir, local), "spex.yaml");
   const localText = readFileSync(localYaml, "utf8");
-  writeFileSync(localYaml, localText.replace("format: 2\n", "format: 2\nspace: http://example.com\n"));
+  writeFileSync(localYaml, localText.replace(`registry: ${first.url}\n`, "registry: http://example.com\n"));
   await home.client.expectOk("environment.resolve", { repository: local });
   state = await environmentOf(home, local, (candidate) => candidate.error !== null);
   // The library's own words name the field; the core says what to do.
-  const unreadable = /^spex\.yaml cannot be read: space: http on a host that is not loopback — check the Space address — fix the file, then Retry$/;
+  const unreadable = /^spex\.yaml cannot be read: registry: http on a host that is not loopback — check the registry address — fix the file, then Retry$/;
   assert.match(state.error ?? "", unreadable, "[core-service-145]");
   // A search and a publish are then refused with that reason, never sent
   // to a registry (environments-2, environments-10, environments-17).
@@ -394,7 +394,7 @@ test("environments-38, environments-12, git-host-4: registry revocation and a st
   try {
     await gate.reached;
     first.script.expireAccess();
-    const outside = new GitHostClient({ url: first.url, scope: "registry", label: "Spex on test", credentials: fileCredentialStore(home.dataDir, first.url, "registry") });
+    const outside = new GitHostClient({ url: first.url, label: "Spex on test", credentials: fileCredentialStore(home.dataDir, first.url) });
     assert.equal((await outside.me()).login, LOGIN);
   } finally {
     gate.release();
@@ -497,8 +497,8 @@ test("environments-38, environments-17, environments-12: searches use explicit r
   R2.script.refuseTokens(second.url);
   two = R2.script.received.length;
   await home.client.expectError("environment.search", { repository: south, query: "search" }, "invalid_request");
-  assert.ok(await fileCredentialStore(home.dataDir, first.url, "registry").read());
-  assert.equal(await fileCredentialStore(home.dataDir, second.url, "registry").read(), null);
+  assert.ok(await fileCredentialStore(home.dataDir, first.url).read());
+  assert.equal(await fileCredentialStore(home.dataDir, second.url).read(), null);
   assert.deepEqual(searched(R2, two), [["/api/v1/search", second.url, LOGIN, true]]);
 
   // Signed out there, the second's project still searches the second's

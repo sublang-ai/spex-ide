@@ -1094,5 +1094,5 @@ Where the harness boots two homes over one bare repository, the test suite shall
 
 ## References
 
-[1]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/storage.md#storage-2 "Spex storage-2"
-[2]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-8 "Spex environments-8"
+[1]: https://github.com/sublang-ai/spex/blob/cli-v10.0.0/specs/packages/storage.md#storage-2 "Spex storage-2"
+[2]: https://github.com/sublang-ai/spex/blob/cli-v10.0.0/specs/packages/environments.md#environments-8 "Spex environments-8"

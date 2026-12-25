@@ -40,7 +40,7 @@
     "@openclaw/fs-safe": "0.26.13",
     "@sublang/cligent": "^0.41.0",
     "@sublang/playbook": "^21.0.0",
-    "@sublang/spex": "9.0.0",
+    "@sublang/spex": "10.0.0",
     "better-sqlite3": "^12.11.1",
     "esbuild": "^0.28.2",
     "ws": "^8.18.0",

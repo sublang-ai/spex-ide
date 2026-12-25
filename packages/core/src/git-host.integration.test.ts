@@ -40,9 +40,8 @@ async function setup(options: { skew?: { ms: number } } = {}) {
   const holds = holdingFetch();
   const client = new GitHostClient({
     url: host.url,
-    scope: "registry",
     label: "Spex on test",
-    credentials: fileCredentialStore(home, host.url, "registry"),
+    credentials: fileCredentialStore(home, host.url),
     fetch: holds.fetch,
     ...(skew ? { now: () => Date.now() + skew.ms } : {}),
     onSignedOut: (kind) => signedOut.push(kind),
@@ -286,7 +285,7 @@ test("git-host-4: an access secret within a minute of expiring is refreshed once
   const t = await setup({ skew });
   try {
     await browserSignIn(t.client);
-    const store = fileCredentialStore(t.home, t.host.url, "registry");
+    const store = fileCredentialStore(t.home, t.host.url);
     const before = await store.read();
     skew.ms = 3_600_000 - 30_000;
     const from = t.host.script.requests.length;
@@ -373,7 +372,7 @@ test("git-host-10: sign-out revokes the device and removes the credential, reach
 test("git-host-10: another host's credential stays; a file of another format is refused", async () => {
   const t = await setup();
   try {
-    const other = fileCredentialStore(t.home, "https://elsewhere.example", "registry");
+    const other = fileCredentialStore(t.home, "https://elsewhere.example");
     assert.equal(other.replace(null, { access: "spexa_other", accessExpiresAt: 1, refresh: "spexr_other" }), true);
     await browserSignIn(t.client);
     await t.client.signOut();
@@ -413,7 +412,7 @@ test("storage-19, git-host-11: a credentials file the YAML parser would quote, o
   const { warnings, logged } = captureOutput(t);
   const host = await harness.startHost();
   const first = await harness.startHome("quoted-credentials", { project: false });
-  await browserSignIn(new GitHostClient({ url: host.url, scope: "registry", label: "Spex on test", credentials: fileCredentialStore(first.dataDir, host.url, "registry") }));
+  await browserSignIn(new GitHostClient({ url: host.url, label: "Spex on test", credentials: fileCredentialStore(first.dataDir, host.url) }));
   await first.stop();
   const file = credentialsPath(first.dataDir);
   const key = `registry:${host.url}`;
@@ -432,7 +431,7 @@ test("storage-19, git-host-11: a credentials file the YAML parser would quote, o
     writeFileSync(file, text, { mode: 0o600 });
     // The store refuses each read and write, naming the file and no
     // secret, and leaves it as it is (storage-19).
-    const store = fileCredentialStore(first.dataDir, host.url, "registry");
+    const store = fileCredentialStore(first.dataDir, host.url);
     const refused = (error: unknown): boolean => {
       const words = `${String(error)} ${JSON.stringify(error)}`;
       assert.ok(words.includes(file), words);
@@ -458,8 +457,8 @@ test("storage-19, git-host-11: a credentials file the YAML parser would quote, o
 test("storage-19: a credential write replaces or removes only the pair it names, another host's pair kept", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "spex-credentials-"));
   try {
-    const mine = fileCredentialStore(scratch, "https://host.example", "registry");
-    const other = fileCredentialStore(scratch, "https://elsewhere.example", "registry");
+    const mine = fileCredentialStore(scratch, "https://host.example");
+    const other = fileCredentialStore(scratch, "https://elsewhere.example");
     const a: StoredCredential = { access: "spexa_a", accessExpiresAt: 1, refresh: "spexr_a" };
     const b: StoredCredential = { access: "spexa_b", accessExpiresAt: 2, refresh: "spexr_b" };
     const kept: StoredCredential = { access: "spexa_other", accessExpiresAt: 3, refresh: "spexr_other" };
@@ -488,8 +487,8 @@ test("git-host-10, storage-19: a sign-out removes a malformed entry unless a wel
   try {
     const file = credentialsPath(t.home);
     const key = `registry:${t.host.url}`;
-    const store = fileCredentialStore(t.home, t.host.url, "registry");
-    const other = fileCredentialStore(t.home, "https://elsewhere.example", "registry");
+    const store = fileCredentialStore(t.home, t.host.url);
+    const other = fileCredentialStore(t.home, "https://elsewhere.example");
     const kept: StoredCredential = { access: "spexa_other", accessExpiresAt: 3, refresh: "spexr_other" };
     const newer: StoredCredential = { access: "spexa_newer", accessExpiresAt: Date.now() + 3_600_000, refresh: "spexr_newer" };
     const write = (entry: unknown): void => {
@@ -510,7 +509,6 @@ test("git-host-10, storage-19: a sign-out removes a malformed entry unless a wel
     // A well-formed pair stored after the sign-out's failed read stays.
     const racing = new GitHostClient({
       url: t.host.url,
-      scope: "registry",
       label: "Spex on test",
       fetch: t.holds.fetch,
       credentials: {
@@ -554,8 +552,8 @@ test("git-host-4: a held refresh, granted or refused, or a held refusal of a pai
   const skew = { ms: 0 };
   const t = await setup({ skew });
   try {
-    const store = fileCredentialStore(t.home, t.host.url, "registry");
-    const other = fileCredentialStore(t.home, "https://elsewhere.example", "registry");
+    const store = fileCredentialStore(t.home, t.host.url);
+    const other = fileCredentialStore(t.home, "https://elsewhere.example");
     const kept: StoredCredential = { access: "spexa_other", accessExpiresAt: 1, refresh: "spexr_other" };
     assert.equal(other.replace(null, kept), true);
     /** Hold the answer `match` picks, store `next` in place of the pair
@@ -603,8 +601,8 @@ test("git-host-4: a refusal reported from outside the client signs the device ou
   const skew = { ms: 0 };
   const t = await setup({ skew });
   try {
-    const store = fileCredentialStore(t.home, t.host.url, "registry");
-    const other = fileCredentialStore(t.home, "https://elsewhere.example", "registry");
+    const store = fileCredentialStore(t.home, t.host.url);
+    const other = fileCredentialStore(t.home, "https://elsewhere.example");
     const kept: StoredCredential = { access: "spexa_other", accessExpiresAt: 1, refresh: "spexr_other" };
     assert.equal(other.replace(null, kept), true);
     await browserSignIn(t.client);
@@ -646,8 +644,8 @@ test("git-host-4: a refusal reported from outside the client signs the device ou
 test("git-host-2, git-host-3: with the person's read held, a cancel stores nothing, and a pair stored meanwhile stays", async () => {
   const t = await setup();
   try {
-    const store = fileCredentialStore(t.home, t.host.url, "registry");
-    const other = fileCredentialStore(t.home, "https://elsewhere.example", "registry");
+    const store = fileCredentialStore(t.home, t.host.url);
+    const other = fileCredentialStore(t.home, "https://elsewhere.example");
     const kept: StoredCredential = { access: "spexa_other", accessExpiresAt: 1, refresh: "spexr_other" };
     assert.equal(other.replace(null, kept), true);
     const holdMe = () => t.holds.hold((path) => path === "/api/v1/whoami");
@@ -718,9 +716,8 @@ test("git-host-2, git-host-3: a person read that fails ends either flow failed, 
     // The stand-in issues the token; its person read is answered 403.
     const client = new GitHostClient({
       url: t.host.url,
-      scope: "registry",
       label: "Spex on test",
-      credentials: fileCredentialStore(t.home, t.host.url, "registry"),
+      credentials: fileCredentialStore(t.home, t.host.url),
       fetch: async (input, init) => {
         const path = new URL(input instanceof Request ? input.url : String(input)).pathname;
         if (path !== "/api/v1/whoami") return fetch(input, init);
@@ -751,7 +748,7 @@ test("git-host-11: no secret enters an error message", async () => {
   const t = await setup();
   try {
     await browserSignIn(t.client);
-    const stored = await fileCredentialStore(t.home, t.host.url, "registry").read();
+    const stored = await fileCredentialStore(t.home, t.host.url).read();
     assert.ok(stored);
     t.host.script.revokeDevices();
     try {

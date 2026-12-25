@@ -357,7 +357,7 @@ beforeEach(() => {
         return lists;
       case "environment.get":
         return { repository: String(params?.repository), language: null, requests: {}, packages: [], stale: null, conflicts: null, busy: null, error: null,
-          ...(missingRegistry ? {} : { registry: { origin: environmentRegistry ?? "https://spex.example", legacy: false } }) };
+          ...(missingRegistry ? {} : { registry: { origin: environmentRegistry ?? "https://spex.example" } }) };
       case "registry.orgs":
         return { orgs: [{ name: "me", path: "me", role: "Owner" }] };
       case "registry.get": {
@@ -1587,7 +1587,7 @@ describe("playbook-library-61: the Add tab", () => {
     const triage = { id: "triage", intent: "Triage a new issue", package: "acme/triage", version: "0.1.0", source: "path" as const, roles: ["Triager", "Verifier"] };
     lists = { project: null, own: [available({ id: "review", roles: ["host"] }), available({ ...triage, entry: ["own"] })] };
     const ownState = {
-      repository: OWN_KEY, registry: { origin: "https://spex.example", legacy: false }, language: null,
+      repository: OWN_KEY, registry: { origin: "https://spex.example" }, language: null,
       requests: { "acme/triage": { kind: "path" as const, path: "spex-packages/acme/triage" } },
       packages: [{ name: "acme/triage", version: "0.1.0", source: { kind: "path" as const, detail: "spex-packages/acme/triage" }, direct: true, requiredBy: [], artifacts: [{ id: "triage", kind: "playbook" as const, language: "en", fallback: false, provided: true }], exports: [], installed: true, missingPath: null }],
       stale: null, conflicts: null, busy: null, error: null, pathRoot: "/home/me/.spex/workspace/me/me-spex",
@@ -1674,7 +1674,7 @@ describe("playbook-library-93: Publish beneath the Add form", () => {
     checksum: "a".repeat(64),
     files: ["meta.yaml", "playbooks/triage/triage.md", "playbooks/triage/triage.playbook/triage.fsm.ts"],
   };
-  const CURRENT = { repository: PROJECT_ID, registry: { origin: "https://spex.example", legacy: false }, language: null, requests: {}, packages: [], stale: null, conflicts: null, busy: null, error: null, pathRoot: null };
+  const CURRENT = { repository: PROJECT_ID, registry: { origin: "https://spex.example" }, language: null, requests: {}, packages: [], stale: null, conflicts: null, busy: null, error: null, pathRoot: null };
 
   async function openAdd(draft: DraftInfo = COMPILED) {
     renderWorkspace(draft, { view: foldView(THREAD) });
@@ -1885,7 +1885,7 @@ describe("playbook-library-93: Its package beside Publish", () => {
         type: "environment.state",
         repository: PROJECT_ID,
         state: {
-          repository: PROJECT_ID, registry: { origin: "https://spex.example", legacy: false }, language: null,
+          repository: PROJECT_ID, registry: { origin: "https://spex.example" }, language: null,
           requests: { "acme/triage": { kind: "path", path: "spex-packages/acme/triage" } },
           packages: [], stale: null, conflicts: null, busy: null, error: null, pathRoot: "/work/demo",
         },
@@ -2065,7 +2065,7 @@ describe("playbook-library-121: publication setup owns publishing names and lice
     const registry = "https://spex.sublang.ai";
     const original = commandMock.getMockImplementation()!;
     commandMock.mockImplementation((type, ...args) => {
-      if (type === "environment.get") return Promise.resolve({ repository: PROJECT_ID, language: null, requests: {}, packages: [], stale: null, conflicts: null, busy: null, error: null, registry: { origin: registry, legacy: false } });
+      if (type === "environment.get") return Promise.resolve({ repository: PROJECT_ID, language: null, requests: {}, packages: [], stale: null, conflicts: null, busy: null, error: null, registry: { origin: registry } });
       if (type === "registry.get") return Promise.resolve({ origin: registry, displayName: "Package Registry", account: { id: "registry-person", login: "registry-person" }, signIn: { phase: "idle" }, error: null });
       if (type === "registry.orgs") return Promise.resolve({ orgs: [{ name: "zeta", path: "zeta", role: "Owner" }, { name: "registry-owned", path: "registry-owned", role: "Owner" }] });
       if (type === "draft.defaults") return Promise.resolve({ org: "other-group", license: "MIT" });
@@ -2082,7 +2082,7 @@ describe("playbook-library-121: publication setup owns publishing names and lice
     const registry = "https://spex.sublang.ai";
     const original = commandMock.getMockImplementation()!;
     commandMock.mockImplementation((type, ...args) => {
-      if (type === "environment.get") return Promise.resolve({ repository: PROJECT_ID, language: null, requests: {}, packages: [], stale: null, conflicts: null, busy: null, error: null, registry: { origin: registry, legacy: false } });
+      if (type === "environment.get") return Promise.resolve({ repository: PROJECT_ID, language: null, requests: {}, packages: [], stale: null, conflicts: null, busy: null, error: null, registry: { origin: registry } });
       if (type === "draft.defaults") return Promise.resolve({ org: "other-group", license: "MIT" });
       return original(type, ...args);
     });
@@ -2230,7 +2230,7 @@ describe("playbook-library-121: publication setup owns publishing names and lice
           origin, displayName: "Next Registry", account: { id: "next", login: "next" }, signIn: { phase: "idle" }, error: null,
         } },
         ...(change === "registry" ? { environments: { ...state.environments, [PROJECT_ID]: {
-          ...state.environments[PROJECT_ID]!, registry: { origin, legacy: false },
+          ...state.environments[PROJECT_ID]!, registry: { origin },
         } } } : {}),
       });
     });
