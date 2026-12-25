@@ -1,0 +1,82 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai> -->
+
+# DR-277: Two Live Journeys Gate a Regular Release
+
+## Status
+
+Accepted (2026-12-25).
+Amends [DR-020](020-desktop-live-smoke.md), [DR-039](039-browser-acceptance-journeys.md), [DR-086](086-tests-in-tiers.md), [DR-089](089-every-fresh-user-scenario-walked-for-real.md).
+
+## Context
+
+- The gates a regular release has beyond a beta's, the regression and the manual checklist, have never gated one: no regular release has shipped since 0.8.0, and no passing run of the regression's three journeys is on record.
+- Both compile journeys had come to fail within seconds, before any agent ran: the suite wrote a config of its own that the core refuses, in code no hermetic journey reached.
+- The real workflows are accepted live by Playbook and compilation in general by `slc`.
+  What the app owns at release time is that the assembled product does real work, and compiles and runs its own example.
+- The regression was the whole live lane, so every live journey added became a release gate.
+- The checklist's local packaging row was optional, while both native packages already gate publication.
+
+## Decision
+
+**A regular release walks two live journeys and two manual rows.**
+
+### The regression
+
+- It walks the project a fresh user starts and the app's own example, as [DR-089](089-every-fresh-user-scenario-walked-for-real.md) describes both, with its failure classes.
+- Its journeys are chosen by name: a live journey joins the gate only by being marked for it.
+  One command runs the regression and another the whole live lane, which is what stays apart from the hermetic one.
+
+### The chat-authored playbook
+
+- Its journey leaves the release gate, with no condition that brings it back at a release, and stays in the live lane.
+- Running it is part of accepting a change to chat authoring: the prompt, the compile and register directives, the failure relay or the switch of agents.
+  The result is recorded with that change.
+
+### What a live journey starts from
+
+- The config is the one the product seeds, never a copy the suite keeps.
+  The new project starts from the seed for the machine's sign-ins, so with Claude and Codex both signed in its reviewer runs on Codex ([DR-154](154-the-seed-follows-playbooks-rule.md)).
+  A journey that compiles starts from the seed for Claude alone with the compile player added, so its Captain and playbook players run on `claude`.
+- The hermetic lane checks, without agents, that the core reads each of these configs as valid.
+- Each journey lists the agents it ran with, their adapters and models, since the seed follows the machine and the models follow the runtimes.
+  The list says what was configured and what a runtime reported, not who did the work: that players engaged is what a journey asserts.
+- It runs on the developer's machine, with their sign-ins and their settings, on purpose.
+  Two things are kept out: the former playbook library, which a new home would import and the scratch home's removal then delete, and the compiler overrides of the launching environment.
+  What the product itself applies to a run from the machine's settings is its behavior there and stays.
+  A compile those settings send to another compiler or agent, passed or failed, is an invalid setup and fails the journey that observes its outcome: it is no evidence of the app's own, nor a provider-side failure to waive.
+  The person whose machine it is takes the setting out for the run; no agent preparing a release changes it.
+  A compile not shown to be the app's own for any other reason is refused as unverified, since the fault may be the product's.
+
+### The manual rows
+
+- A turn's native notification and dock badge, seen in the live desktop smoke held open, and `Ctrl+C` in `npm start`: both must succeed and neither can be waived.
+- The local packaging row is removed.
+
+### A failed gate
+
+For the gates a regular release has beyond a beta's:
+
+- Each failure is recorded with its class, also one a repeat then passes.
+- A provider-side failure of a regression journey may be retried or waived with its reason recorded; a manual row that fails so is run again.
+- Any other failure blocks the release until its cause is removed and the gate passes.
+
+### The record
+
+The preparation record of a regular release states each journey's measured duration, the time the manual rows took, and the agents each journey ran with, by adapter and model.
+
+### Considered and declined
+
+- Running the chat-authored journey at a release when chat authoring changed since the last one: the condition is judged late, when the change is no longer at hand, and by someone else.
+- Selecting the regression by leaving journeys out: each new live journey would then join the gate unless someone remembered to exclude it.
+
+## Consequences
+
+- A regular release no longer shows that a real model can write an acceptable source, issue the directives and repair a real compiler failure.
+  The hermetic journey of chat authoring covers the protocol, and the example covers the path once a source exists.
+  A model's behavior can change between two changes to chat authoring, and nothing here would notice.
+- Nobody is asked to look at the installed app before publication.
+- What compiled is checked only for a compile whose outcome the journey observes; where it observes none, the journey fails by its time limit and a person classes the failure from what it attached.
+- The gate still needs a machine signed in to Claude and Codex with Node.js 25.5 or later, and a Mac for the manual rows.
+- No saving of time is claimed until it is measured; the removed journey is estimated at 7 to 26 minutes of agent time on a clean pass.
+- A beta's gate, the smoke, full validation and native packaging are unchanged.

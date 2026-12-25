@@ -5,7 +5,8 @@
 
 What to run before dispatching a release, by tier
 ([DR-086](../specs/decisions/086-tests-in-tiers.md),
-[DR-089](../specs/decisions/089-every-fresh-user-scenario-walked-for-real.md)).
+[DR-089](../specs/decisions/089-every-fresh-user-scenario-walked-for-real.md),
+[DR-277](../specs/decisions/277-two-live-journeys-gate-a-regular-release.md)).
 Full automated validation belongs to the release workflow: dispatching it
 runs the channel's full CI on that exact commit before the tag is created
 (release-18, [DR-199](../specs/decisions/199-release-gated-full-validation.md),
@@ -15,9 +16,19 @@ browser acceptance.
 Nothing below repeats those suites, and a prior full run is not required
 before dispatching.
 
-| Tag | Smoke | Live smoke | Regression | Manual residue |
+> **Warning: the smokes and the manual rows can delete a former playbook
+> library.** Do not run `npm run smoke`, `npm run smoke:desktop` or
+> section 4's `npm start` as written if `env` in your Claude Code user
+> settings (`settings.json` in `~/.claude` or `CLAUDE_CONFIG_DIR`) sets
+> `XDG_DATA_HOME` and that folder, or `~/.local/share` for an empty
+> value, holds `spex/playbooks`. The app applies the setting over the
+> scratch data home it is given, moves the library into the scratch Spex
+> home, and the library is deleted with it. Remove the variable from the
+> settings for the run; emptying it does not help.
+
+| Tag | Smoke | Live smoke | Regression | Manual rows |
 | --- | --- | --- | --- | --- |
-| `app-vX.Y.Z` | `npm run smoke -- --live` | its `live` stage | yes | yes |
+| `app-vX.Y.Z` | `npm run smoke -- --live` | its `live` stage | two live journeys (section 3) | both (section 4) |
 | `app-vX.Y.Z-beta.N` | `npm run smoke -- --live` | its `live` stage | no | no |
 
 An app release runs the smoke and the live smoke as one command: the live
@@ -116,8 +127,7 @@ and keeps the settled session open for inspection (section 4). Press
 Enter to finish; after five minutes the check fails and cleans up. No
 extra agent turn runs.
 
-A provider-side failure may be retried or waived, its reason recorded
-beside the release; an app-side failure blocks the release.
+Judge a failure by section 7.
 
 The separate `npm run test:inspect-host` feature check exercises native
 screenshots, picked images, and Claude tool denial/one-time approval from
@@ -147,50 +157,61 @@ npm run build          # the journeys import the built core and server
 npm run regression
 ```
 
-The browser journeys' live lane: the served shell on a scratch home,
-this machine's real adapters and Captain, assertions through the page
-(release-25). Both compiles run on the `compiler` roster player, bound
-to `gpt-6-astra` at effort `xhigh` — the only work Codex gets — and the
-compiled playbooks run on the template's claude players.
+Two of the browser journeys' live lane, those marked `@regression`: the
+served shell on a scratch home, this machine's real adapters and Captain,
+assertions through the page (release-25). Each starts from the config the
+app itself seeds (release-66).
 
 1. The app's own example (playbook-library-86): the text the
    Prefill places is used as the source, compiled for real from the
    workspace's Compile, added on the Add tab, and
    run by its command — `/workflow` unless the agent
-   proposed another: the turn finishes with both players engaged and
-   a commit in the repository. Its first compile is the one judged:
-   once it fails, the relay lets the agent change the source, so the
-   journey stops there with the compiler's output attached.
-2. The chat-authored two-role changelog playbook
-   (playbook-library-78): authored in the draft's conversation,
-   compiled, added and run to a finished turn with both players
-   engaged and their commit in the repository — the harder case.
-3. A new project (dashboard-63, run-view-150): created from the
+   proposed another: the turn settles without failure, two players
+   engaged and a commit in the repository. Its first compile is the one
+   judged, by the core's own record of it: the relay of a failure lets
+   the agent change the source and compile again, so the journey stops
+   there with the first one's output attached. It
+   compiles on the `compiler` player, bound to `gpt-6-astra` at effort
+   `xhigh`; its Captain and the playbook's players run on `claude`.
+2. A new project (dashboard-63, run-view-150): created from the
    palette with specs scaffolded, then developed through a `/decide`
    intent started from the Dashboard and a `/code` intent queued behind
    it. Each settles after its review, the queue hands off without
    confirmation, the repository's tests pass with a commit from each
-   cycle, and History lists both intents.
+   cycle, and History lists both intents. Its agents are the ones a
+   first run seeds for this machine's sign-ins: with Claude and Codex
+   both signed in, the reviewer runs on Codex.
 
-In every run, a question a player asks is answered through the
+In both, a question a player asks is answered through the
 Captain with one neutral reply, and the transcripts at the question are
 attached.
 
-Needs Claude signed in for the Captain and the players that run
-playbooks, Codex for the compiles, and Node.js 25.5 or later on `PATH`
-or named by `SPEX_NODE`. It takes hours and real model
-calls; each journey attaches the Captain's and the players'
-transcripts, and a failed compile the compiler's output, which tells a
-provider-side cause in the compile's agent from the compiler refusing
-the source. Judge each failure by its class
-([DR-089](../specs/decisions/089-every-fresh-user-scenario-walked-for-real.md)):
+Needs Claude and Codex signed in, and Node.js 25.5 or later on `PATH`:
+a journey runs with this machine's sign-ins and settings, but leaves out
+the `SPEX_NODE`, `SPEX_SLC` and `SLC_*` of the shell it is started from,
+and keeps its home and data home to itself, so a former playbook library
+is not imported into it (release-73). Variables that Claude Code's user
+settings set still reach each run, as in the app; where they name
+another compiler or compile agent, a journey refuses each compile whose
+outcome it observes, passed or failed, as an invalid setup and says what
+compiled. It refuses as unverified any other that is not shown to be the
+app's own (release-76). The regression takes real model calls and may
+take hours; each journey attaches the Captain's and the players'
+transcripts, the agents it ran with, and a failed compile the compiler's
+output, which tells a provider-side cause in the compile's agent from the compiler refusing
+the source. "adapters and models" lists the Captain, every player of the
+journey's config and the authoring session's agent, each with its
+adapter, its configured model and the model its runtime reported, `null`
+where none is recorded. It does not say who was called, and the model
+reported for the authoring agent is its conversation's, not the
+compile's. `npx playwright show-report` in `e2e` opens the report, with
+each journey's duration and attachments, after a pass or a failure; the
+next run of the journeys, a `--list` included, replaces it. Judge a
+failure by section 7; the suite itself retries none.
 
-| Failure | Outcome |
-| --- | --- |
-| Provider-side: a refusal, a quota, an outage | retried, or waived with its reason recorded beside the release |
-| The bundled compiler refusing the app's own example on its first compile | blocks the release |
-| The compiler refusing the chat-authored source after the bounded relay | may be waived, the compiler's output attached and an issue filed against `slc` |
-| Any other app-side failure | blocks the release |
+The live lane also holds the chat-authored playbook's journey, which
+gates no release: it runs when a change to chat authoring is accepted
+([Developing Spex](development.md#build-and-test), release-69).
 
 Once a fixture is committed, the hermetic journeys run the example as
 the real `slc` compiled it (playbook-library-87); until then that
@@ -200,15 +221,30 @@ journey skips. The first journey above captures it: set
 changes generation or the example's text changes, and commit what it
 writes.
 
-## 4. The manual residue — regular app releases
+## 4. The manual rows — regular app releases
 
-What no automation sees (release-21).
+What no automation sees (release-21). Both must succeed and need a Mac;
+neither is ever waived (section 7). Note the time they take.
 
 | Step | Expect |
 | --- | --- |
-| A settled turn's notification and badge: `SPEX_SMOKE_MANUAL=1 npm run smoke:desktop` | The native notification follows the scratch preferences; the dock badge matches the Dashboard's attention, and a cleanly settled standalone session leaves both at zero. A failure blocks the release. |
-| Local package preview: `npm run package:mac -w apps/desktop` on macOS, or `npm run package:windows -w apps/desktop` on Windows | The DMG or installer in `apps/desktop/release/` carries the product icon; the packaged app boots to the Captain home and seeds the Academy example. Both native builds are required by the release workflow ([DR-184](../specs/decisions/184-native-desktop-tag-packages.md)). |
-| `Ctrl+C` in the terminal running `npm start` against a scratch home (`SPEX_HOME=$(mktemp -d) npm start`) | The app quits without a confirmation, the command returns 130 after the Node restore, and the scratch home holds no `.lease/`, only `.lease.retired/<token>/` ([DR-108](../specs/decisions/108-the-root-lease-names-the-machine.md)). A failure blocks the release. |
+| The notification and the badge: `SPEX_SMOKE_MANUAL=1 npm run smoke:desktop`, which holds the app open after its aborted turn | A native notification names the project and the aborted turn (app-shell-3); the dock badge shows the Dashboard's attention count, and none shows at zero (app-shell-4). |
+| `Ctrl+C` in `npm start` on a scratch home, by the commands below | The app quits without a confirmation, the command returns 130 after the Node restore, and the scratch home holds no `.lease`, only `.lease.retired/<token>/` ([DR-108](../specs/decisions/108-the-root-lease-names-the-machine.md)). |
+
+Both run beside a Spex already open. For the second, in one terminal:
+
+```bash
+S=$(mktemp -d)
+SPEX_SMOKE_HANDSHAKE="$S/handshake.json" SPEX_SMOKE_USERDATA="$S" XDG_DATA_HOME="$S/data" npm start
+# press Ctrl+C here once the window shows, then:
+echo $?; ls -A "$S/spex-home" "$S/spex-home/.lease.retired"
+```
+
+`SPEX_HOME` alone would not do: the app would share the open Spex's
+user data, find its single-instance lock taken and quit. The two smoke
+variables together move the user data, and the home with it, to `$S`
+(app-shell-24). The data home keeps a former playbook library out of the
+scratch home, save in the case the warning at the top names.
 
 ## 5. Beta app releases
 
@@ -221,7 +257,7 @@ A beta ships for early trial without the regression
   from the tag. No version-only source change or PR is required.
 - Before dispatching: `npm run smoke -- --live`, the smoke with the live
   smoke as its last stage. The release workflow then requires full app
-  validation before it creates the tag. No regression, no manual residue.
+  validation before it creates the tag. No regression, no manual rows.
 - Notes use an optional exact-version section or generated commits since the
   previous published same-channel ancestor, never stale `[Unreleased]` text.
 - The GitHub release is a pre-release titled `Spex App vX.Y.Z-beta.N`.
@@ -234,9 +270,34 @@ and its reason — in `docs/releases/<version>-preparation.md`, shaped like
 the existing files there, as the release playbook
 ([`playbooks/release.md`](../playbooks/release.md)) does; the smoke's
 clean-tree check exempts that directory, so a gate re-run needs no
-`--allow-dirty` over the record. Any red step blocks the release.
+`--allow-dirty` over the record. A regular release's record also states
+each regression journey's measured duration, the time the manual rows
+took, the class of each failure of either, also one a repeat then passes,
+and the agents each journey ran with, from the report's "adapters and
+models" attachment (release-21, release-25).
 
-## 7. Native downloads
+## 7. When a gate fails
+
+The failure's class decides what follows, by release-21, release-22 and
+release-25
+([DR-089](../specs/decisions/089-every-fresh-user-scenario-walked-for-real.md)):
+
+| Failure | The live smoke or a regression journey | A manual row |
+| --- | --- | --- |
+| Provider-side: a refusal, a quota, an outage | Run it again, or waive it with the reason recorded | Run it again until it succeeds |
+| A journey's invalid setup: the machine's settings override the compile, neither the app's failure nor the provider's | Record it as that and report which setting overrides the compile. The person whose machine it is takes it out for the run; then run the journey again | Does not occur |
+| A journey's unverified compile, which may be the app's fault | Record it as that and stop | Does not occur |
+| Any other, the bundled compiler refusing the app's own example on its first compile included | Stop | Stop |
+
+- The release playbook retries once before a waiver.
+- Nothing else is waived: neither manual row ever is, nor a failure in
+  another stage of the smoke, which is always a stop.
+- A stop blocks the release until the cause is removed and the gate
+  passes. If removing it changed the source, that is a new revision to
+  release (release-15): start again at section 1. Otherwise run the
+  failed gate again and go on.
+
+## 8. Native downloads
 
 Dispatch the `App Release` workflow on `main` with `app-vX.Y.Z` or
 `app-vX.Y.Z-beta.N` only after the preparation gates above pass. The tag

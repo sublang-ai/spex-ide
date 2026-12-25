@@ -9,7 +9,7 @@ workflow; nothing here is compiled in the repository.
 
 | Source | Command | What it does |
 | --- | --- | --- |
-| [`release.md`](release.md) | `/release` | Prepares one app release: reconciles the changelog with the commits, bumps both shell manifests, runs the gates the release kind requires (the smoke, the live smoke, and the regression for a regular release), records their outcomes under `docs/releases/`, and stops before the tag, which stays the Boss's act. |
+| [`release.md`](release.md) | `/release` | Prepares one app release: selects the source revision and an unused tag, runs the gates the release kind requires (the smoke with its live stage, and for a regular release the regression and both manual rows), records their outcomes under `docs/releases/`, and stops before the release workflow is dispatched, which stays the Boss's act. |
 
 ## Compile and register
 
@@ -18,5 +18,7 @@ workflow; nothing here is compiled in the repository.
 3. Register: one session player per role, then invoke it from a session on this repository, for example `/release regular 0.9.0` or `/release beta 0.9.0-beta.1`.
 
 The compiled artifacts live in the Spex home's library, not here: they
-depend on the installed playbook engine, so each maintainer compiles
-the source once per engine generation.
+depend on the installed playbook engine and on the source as it stood,
+so each maintainer compiles again when the engine changes generation and
+when the source here changes: a `/release` added earlier keeps running
+the text it was compiled from.

@@ -33,9 +33,11 @@ import type {
   CommandResults,
   RecordsState,
   RepositoryState,
+  DraftCompileInfo,
   ServerMessage,
 } from "@sublang/spex-core";
-import { ARTIFACT_SCHEMAS, MIN_NODE_MAJOR, MIN_NODE_MINOR, suppliedCompiler, templatePath } from "@sublang/spex-core";
+import { ARTIFACT_SCHEMAS, MIN_NODE_MAJOR, MIN_NODE_MINOR, seedConfig, suppliedCompiler } from "@sublang/spex-core";
+import type { LineSpawner } from "../../packages/core/dist/compile.js";
 import { defaultRunCommand } from "../../packages/core/dist/forge.js";
 import {
   DEMO_CONFIG,
@@ -258,16 +260,25 @@ export interface AppOptions {
    */
   develop?: DevelopRunOptions;
   /**
-   * A compile player (DR-086, release-25): the config is written
-   * before boot as the installed template's text with one more roster
-   * player, `compiler`, on this adapter, model and effort in cligent's
-   * protected auto mode — bound to no role, so no session runs it,
+   * A compile player (DR-086, release-66): the config is written
+   * before boot as the core's own seed for a home signed in to Claude
+   * alone (core-service-3), so every other agent runs on claude
+   * whatever the machine is signed in to, with one more
+   * roster player, `compiler`, on this adapter, model and effort in
+   * cligent's protected auto mode — bound to no role, so no session runs it,
    * for a journey to pick as a draft's agent so the conversation and
    * the compile run on its block while the Captain and every player a
-   * playbook runs keep the template's. Takes the place of `config`;
+   * playbook runs keep the seed's. Takes the place of `config`;
    * the boot refuses a config the core does not read as valid.
    */
   compiler?: { adapter: string; model: string; effort?: string };
+  /** A developer's machine as its environment, `HOME` included: the
+   * core then runs in what a live journey makes of it, on substitute
+   * agents (release-74). */
+  machine?: NodeJS.ProcessEnv;
+  /** Stands in for the processes the toolchain check and a compile
+   * start, given what the core would start them with. */
+  compileSpawner?: LineSpawner;
 }
 
 /** The initial name of the global records folder (storage-2), fixed so
@@ -311,10 +322,46 @@ export function repositoryOf(state: RecordsState, key: string): RepositoryState 
 /** The roster id `AppOptions.compiler` writes. */
 export const COMPILER_PLAYER = "compiler";
 
-/** The installed template's text (what `config: "none"` seeds) with
- * the compile player added under `players`, its comments kept. */
-function compilerConfig(compiler: NonNullable<AppOptions["compiler"]>): string {
-  const doc = parseDocument(readFileSync(templatePath(), "utf8"));
+/** The compile player (DR-086): Codex's gpt-6-astra at xhigh, bound to
+ * no role, which a journey alone picks as a draft's agent. */
+export const COMPILER = { adapter: "codex", model: "gpt-6-astra", effort: "xhigh" } as const;
+
+/** What the live journeys start from (release-66): the config the core
+ * seeds on a first run for the machine's sign-ins, and, for a journey
+ * that compiles, the seed for Claude alone with the compile player
+ * added. The hermetic lane boots each start (release-70), so a config
+ * the core refuses fails there and not at a release. */
+export const LIVE_START = {
+  newProject: { config: "none" },
+  compile: { config: "none", project: true, compiler: COMPILER },
+} as const satisfies Record<string, AppOptions>;
+
+/** The environment a live journey's app runs in (release-73): the
+ * machine's, so its sign-ins serve, but with a data home holding no
+ * former library, which the core's one-time import would otherwise move
+ * into the scratch home and lose with it, and without the compiler
+ * overrides of the launching environment: `SPEX_SLC`, `SPEX_NODE` and
+ * slc's own `SLC_*`. What the core applies to a run from Claude's user
+ * settings (core-service-155) is the product's and stays. */
+export function liveEnv(machine: NodeJS.ProcessEnv, scratch: string, dataDir: string): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...machine, SPEX_HOME: dataDir, XDG_DATA_HOME: join(scratch, "xdg-data") };
+  for (const name of Object.keys(env)) {
+    if (name.startsWith("SLC_") || name === "SPEX_SLC" || name === "SPEX_NODE") delete env[name];
+  }
+  return env;
+}
+
+/** Write what the core seeds a new home signed in to Claude alone,
+ * by the core's own seeding, with the compile player added under
+ * `players`, its comments kept. */
+function writeCompilerConfig(
+  path: string,
+  compiler: NonNullable<AppOptions["compiler"]>,
+  env: NodeJS.ProcessEnv,
+  home?: string,
+): void {
+  seedConfig(path, env, home, { claude: true, codex: false });
+  const doc = parseDocument(readFileSync(path, "utf8"));
   doc.setIn(
     ["players", COMPILER_PLAYER],
     doc.createNode({
@@ -324,7 +371,7 @@ function compilerConfig(compiler: NonNullable<AppOptions["compiler"]>): string {
       permissions: { mode: "auto" },
     }),
   );
-  return doc.toString();
+  writeFileSync(path, doc.toString());
 }
 
 /** The compile floor of DR-081, the core's own (the supplied slc
@@ -878,8 +925,11 @@ async function arrangeApp(
       return reached(input, init);
     };
   }
+  const machine = LIVE ? process.env : options.machine;
+  const machineEnv = machine && liveEnv(machine, scratch, dataDir);
   if (options.compiler) {
-    writeFileSync(configPath, compilerConfig(options.compiler));
+    if (machineEnv) writeCompilerConfig(configPath, options.compiler, machineEnv);
+    else writeCompilerConfig(configPath, options.compiler, options.env ?? {}, home);
   } else if (options.develop) {
     writeFileSync(configPath, DEVELOP_CONFIG);
   } else if ((options.config ?? "demo") === "demo") {
@@ -961,9 +1011,8 @@ async function arrangeApp(
     uiDist,
     core: LIVE
       ? {
-          // Real adapters and Captain; only what the run writes is
-          // redirected, so the machine's own sessions stay untouched.
-          env: { ...process.env, SPEX_HOME: dataDir },
+          // Real adapters and Captain on the machine's sign-ins.
+          env: machineEnv,
           own: E2E_OWN,
         }
       : {
@@ -974,7 +1023,11 @@ async function arrangeApp(
             : options.compiled
             ? fakeAdapterImports(compiledScript(options)).imports
             : options.develop
-            ? fakeAdapterImports(developRunScript({ delayMs: options.agentDelayMs ?? 400, ...options.develop })).imports
+            ? fakeAdapterImports({
+                ...developRunScript({ delayMs: options.agentDelayMs ?? 400, ...options.develop }),
+                // Claude names the model it runs and Codex none (DR-091).
+                reportModel: (requested) => requested?.startsWith("claude-") ? requested : undefined,
+              }).imports
             : options.ask
             ? fakeAdapterImports(askingScript({ delayMs: options.agentDelayMs ?? 1 })).imports
             : options.realCaptain
@@ -983,10 +1036,12 @@ async function arrangeApp(
           adapterRuntime: () => ({ usable: true }),
           discoverAgentModels: options.discoverAgentModels ?? (async (adapter) => fixtureModelDiscovery(adapter)),
           ...(options.realCaptain || options.park || options.failPlayer || options.ask || options.compiled || options.develop ? {} : { captainFactory: async (_composed: unknown, sessionId: string) => demoCaptain(sessionId, { governedCompletion: options.governedCompletion }) }),
-          env,
+          env: machineEnv ?? env,
+          ...(options.compileSpawner ? { compileSpawner: options.compileSpawner } : {}),
           ...(registryFetch ? { registryFetch } : {}),
           ...(options.registryDown ? { registryRepeatMs: 500 } : {}),
-          home,
+          // As in a live journey, the machine's HOME names the home.
+          ...(machineEnv ? {} : { home }),
           own: E2E_OWN,
           recordsQuietMs: options.recordsQuietMs ?? null,
           ...(recordsPublicAddress ? { recordsPublicAddress } : {}),
@@ -1211,16 +1266,101 @@ export async function runTurn(app: App, sessionId: string, text: string): Promis
  * stands (space-11) — a journey that sent a turn through the page
  * waits here before it syncs.
  */
-export async function settled(app: App): Promise<void> {
+export async function settled(app: App, timeout = 30_000): Promise<void> {
   await expect
     .poll(
       async () =>
         (await app.core.command("session.list", {})).every(
           (session) => !session.live && !session.turnActive,
         ),
-      { timeout: 30_000 },
+      { timeout },
     )
     .toBe(true);
+}
+
+/** Wait out a real turn's close: a playbook's finished line stands
+ * before the Captain's closing reply and the turn's settlement, either
+ * of which may still fail. */
+export async function turnSettled(page: Page, app: App): Promise<void> {
+  await settled(app, 10 * 60_000);
+  await expect(page.getByTestId("boss-composer")).toBeEnabled();
+}
+
+/** No session of this home holds a failure (core-service-32). */
+export async function expectNoFailure(app: App): Promise<void> {
+  const failed = (await app.core.command("session.list", {})).filter((session) => session.failed);
+  expect(failed.map((session) => session.title ?? session.id), "sessions holding a failure").toEqual([]);
+}
+
+/** The first compile of a draft to end past `from`, as the core
+ * published it: the relay of its failure may start another, which takes
+ * its place on the page and in the session. */
+export async function firstCompile(
+  app: App,
+  draftId: string,
+  from: number,
+  timeout: number,
+): Promise<DraftCompileInfo> {
+  let ended: DraftCompileInfo | undefined;
+  await expect
+    .poll(
+      () => {
+        for (const message of app.core.messages.slice(from)) {
+          if (message.type !== "draft.state" || message.draft.id !== draftId) continue;
+          const { compile } = message.draft;
+          if (compile && compile.outcome !== "running") {
+            ended = compile;
+            break;
+          }
+        }
+        return ended !== undefined;
+      },
+      { message: `the first compile of ${draftId} ended`, timeout, intervals: [1_000, 10_000] },
+    )
+    .toBe(true);
+  return ended!;
+}
+
+/** What each compile of a draft since `from` ran on, in the core's own
+ * published words (playbook-library-42): the agent with where it came
+ * from, then the compiler's command. */
+export function compiledOn(app: App, draftId: string, from: number): string[] {
+  const lines = app.core.messages.slice(from).flatMap((message) =>
+    message.type === "compile.progress" && message.playbookId === draftId ? [message.line] : []);
+  return lines.flatMap((line, at) => (line.startsWith("running: ") ? [`${lines[at - 1] ?? "agent: none"}; ${line}`] : []));
+}
+
+/** Refuse a draft's compiles since `from`, before their outcome is
+ * judged, unless each ran the app's own compiler on the compile
+ * player's block (release-76). The machine's Claude settings may name
+ * another of either, which the app rightly applies: an invalid setup.
+ * Anything else not shown to be the app's own is unverified and may be
+ * the app's fault. Where no compiler started, a failure keeps its own
+ * diagnostic, and a pass is unverified. */
+export function expectOwnCompile(app: App, draftId: string, from: number, passed: boolean): void {
+  const ran = compiledOn(app, draftId, from);
+  const cli = suppliedCompiler()?.cli;
+  const supplied = (line: string) => cli !== undefined && line.includes(` ${cli} playbook `);
+  const foreign = ran.filter((line) => !supplied(line) || !line.startsWith(`agent: ${COMPILER.adapter} from the block; `));
+  if (ran.length === 0 ? !passed : foreign.length === 0) return;
+  const what = `${draftId} compiled on ${foreign.join(" | ") || "nothing the core published"}`;
+  const overridden = (line: string) => (cli !== undefined && !supplied(line)) || /^agent: .* from the environment; /.test(line);
+  throw new Error(
+    foreign.length > 0 && foreign.every(overridden)
+      ? `invalid setup: ${what}. A variable in Claude Code's user settings names it, SPEX_SLC the compiler or an SLC_* one the ` +
+          "agent: neither the app's failure nor the provider's. The person whose machine it is takes it out for the run (release-76)"
+      : `unverified compile: ${what}, not shown to be the app's own compiler on the compile player. ` +
+          "This may be the app's fault and is no provider-side failure to waive (release-76)",
+  );
+}
+
+/** Attach how a draft's failed compile ended, with the compiler's own
+ * output and what each compile since `from` ran on. */
+export async function attachCompile(app: App, draftId: string, from: number, label: string, ended: DraftCompileInfo | undefined): Promise<void> {
+  await test.info().attach(label, {
+    body: JSON.stringify({ ...ended, ran: compiledOn(app, draftId, from) }, null, 2).replaceAll("\\n", "\n"),
+    contentType: "text/plain",
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -1716,6 +1856,63 @@ export async function attachRun(page: Page, label: string): Promise<void> {
       await textOf("player-grid"),
     ].join("\n"),
     contentType: "text/plain",
+  });
+}
+
+/** One agent a journey ran with. */
+export interface JourneyAgent {
+  /** `captain`, a player's id, or either as an authoring session's. */
+  agent: string;
+  adapter: string;
+  /** The model its settings name, or the provider's default. */
+  model: string;
+  /** The model its runtime reported, null where none is recorded. */
+  reported: string | null;
+}
+
+/** The agents this home's work ran with (release-67): the Captain and
+ * every player of the config, whether or not a call engaged them, and
+ * the agent of each authoring session. The model reported for the last
+ * is its conversation's, not its compile's. */
+export async function journeyAgents(app: App): Promise<JourneyAgent[]> {
+  const named = (model: string | false | undefined) => model || "provider default";
+  const agents: JourneyAgent[] = [];
+  const config = await app.core.command("config.get", {});
+  if (config.status === "valid") {
+    const sessions = await app.core.command("session.list", {});
+    const { captain, players } = config.summary;
+    for (const { id, agent } of [{ id: "captain", agent: captain }, ...players]) {
+      agents.push({
+        agent: id,
+        adapter: agent.adapter,
+        model: named(agent.model),
+        reported: sessions.map((session) => session.agentReportedModels?.[id]?.model).find(Boolean) ?? null,
+      });
+    }
+  }
+  for (const draft of await app.core.command("draft.list", {})) {
+    const { records } = await app.core.command("draft.open", { projectId: draft.projectId, draftId: draft.id });
+    const reports = records.flatMap(({ record }) => {
+      const event = record.type === "player_event" ? record.event : undefined;
+      const model = event?.type === "init" ? (event.payload as { reportedModel?: unknown }).reportedModel : undefined;
+      return typeof model === "string" ? [model] : [];
+    });
+    agents.push({
+      agent: `${draft.player ?? "captain"}, authoring ${draft.id}`,
+      adapter: draft.agent.adapter,
+      model: named(draft.agent.model),
+      reported: reports.at(-1) ?? null,
+    });
+  }
+  return agents;
+}
+
+/** Attach the agents the journey ran with (release-67), for the
+ * release's record (release-25). */
+export async function attachAgents(app: App): Promise<void> {
+  await test.info().attach("adapters and models", {
+    body: JSON.stringify(await journeyAgents(app), null, 2),
+    contentType: "application/json",
   });
 }
 

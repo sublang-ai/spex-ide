@@ -1,26 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// The live lane — the regression of release-25 (DR-086, DR-089): the
+// The live lane's compile journeys (DR-086, DR-089, DR-277): the
 // machine's signed-in agents and the real Captain, run by `npm run
-// regression` (SPEX_E2E_LIVE=1) before a regular app release and never
-// in CI. The live smoke observes a real /code to live output and aborts
-// it (DR-089), so the lane does not repeat it. Both compiles run for
-// real with the released slc on the compile player the journey picks —
-// Codex's `gpt-6-astra` at `xhigh`, the only work the lane gives Codex
-// — and the compiled playbooks run on the template's claude players.
+// e2e:live` (SPEX_E2E_LIVE=1) and never in CI. Those tagged
+// `@regression` are also what `npm run regression` runs before a
+// regular app release (release-25, release-65). The live smoke observes
+// a real /code to live output and aborts it (DR-089), so the lane does
+// not repeat it. Both compiles run for real with the released slc on the
+// compile player the journey picks, and the compiled playbooks run on
+// the seed's claude players (release-66).
 // playbook-library-86 pastes the app's own example, a fixed source, so
 // a refusal of its first compile is the app's; with
 // SPEX_E2E_CAPTURE_COMPILED=<dir> it also
 // copies the compiler's output there, the capture that renews the
 // hermetic journey's committed fixture (playbook-library-87,
 // e2e/fixtures/compiled/README.md). playbook-library-78 authors a
-// two-role changelog playbook in chat, the harder case. A question a
+// two-role changelog playbook in chat; it gates no release and runs
+// when a change to chat authoring is accepted (release-69). A question a
 // player asks in either run is answered through the Captain with one
 // neutral reply, attached to the report (DR-089). The new-project
 // scenario lives in live-project.spec.ts.
 
-import { resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import type { Page } from "@playwright/test";
 import { parse } from "yaml";
 
 import {
@@ -32,24 +36,30 @@ import {
   send,
   git,
   LIVE,
+  LIVE_START,
+  COMPILER,
   COMPILER_PLAYER,
   EXAMPLE_ID,
   answeringWith,
   attachRun,
+  attachAgents,
+  attachCompile,
   awaitCaptainLine,
   captureCompiled,
   commitCount,
   commitIdentity,
   expectEngaged,
+  expectNoFailure,
+  expectOwnCompile,
+  firstCompile,
+  turnSettled,
+  type App,
 } from "../src/harness";
 
-test.use({ appOptions: { config: "none", project: true } });
+test.use({ appOptions: LIVE_START.compile });
 
-/** The compile player (DR-086): a roster player on Codex's gpt-6-astra
- * at xhigh, bound to no role, which a journey alone picks as a draft's
- * agent; the Captain and every player a playbook runs stay on the
- * template's claude. */
-const COMPILER = { adapter: "codex", model: "gpt-6-astra", effort: "xhigh" } as const;
+// Passed or failed, the report lists the agents it ran with (release-67).
+test.afterEach(({ app }) => attachAgents(app));
 
 /** The example's title, its derived intent (playbook-library-61). */
 const EXAMPLE_TITLE = "Two-Agent Change-and-Review Workflow";
@@ -58,10 +68,24 @@ const EXAMPLE_TITLE = "Two-Agent Change-and-Review Workflow";
 type Block = string | { adapter?: string } | undefined;
 const adapterOf = (block: Block) => (typeof block === "string" ? block : block?.adapter);
 
-test.describe("the app's own example", () => {
-  test.use({ appOptions: { config: "none", project: true, compiler: COMPILER } });
+/** A role's player on the Add form. */
+const playerFor = (page: Page, role: string) => page.getByTestId(new RegExp(`^register-player-${role}$`, "i"));
 
-  test("playbook-library-86 @live: the pasted example compiles for real, registers on the form's prefill, and runs", async ({
+/** Keep the players a proposal names (playbook-library-61) unless it
+ * leaves a role off claude — on the compile player, or on a new player,
+ * which carries the answering agent's block, even one named like a
+ * roster lane it would then overwrite — or gives both roles one: both
+ * roles then take the roster's own lanes for them. */
+async function twoPlayersOnClaude(page: Page, app: App): Promise<void> {
+  const roster = (parse(app.readConfig()) as { players: Record<string, Block> }).players;
+  const lanes = [await playerFor(page, "coder").inputValue(), await playerFor(page, "reviewer").inputValue()];
+  if (lanes[0] === lanes[1] || lanes.some((lane) => adapterOf(roster[lane]) !== "claude")) {
+    for (const role of ["coder", "reviewer"]) await playerFor(page, role).selectOption(`dev.${role}`);
+  }
+}
+
+test.describe("the app's own example", () => {
+  test("playbook-library-86 @live @regression: the pasted example compiles for real, registers on the form's prefill, and runs", async ({
     page,
     app,
   }) => {
@@ -112,33 +136,31 @@ test.describe("the app's own example", () => {
     await expect(page.getByTestId("source-markdown")).toContainText(EXAMPLE_TITLE);
     const [draft] = await app.core.command("draft.list", {});
     expect(draft.id).toBe(EXAMPLE_ID);
+    expect(readFileSync(join(app.draftDir(EXAMPLE_ID), `${EXAMPLE_ID}.md`), "utf8")).toBe(text);
 
     // Compiled for real from the workspace's own control, asked by the
     // Boss, to Link (playbook-library-57). The source is fixed and the
     // compiler the app's, so this first compile is the one DR-089
     // judges: once it fails, the relay hands the output to the agent,
     // which may change the source, and a later compile is no longer of
-    // the app's example. The first failure stops the journey with the
-    // compiler's output attached, for the Releaser to class.
+    // the app's example. The core's own record of the first is read,
+    // since a later one takes its place in the band; its failure stops
+    // the journey with the compiler's output attached, for the Releaser
+    // to class.
+    const from = app.core.mark();
     await page.getByTestId("compile-button").click();
     await expect(page.getByTestId("compile-by")).toHaveText("asked by you");
-    const band = page.getByTestId("compile-band");
-    await expect
-      .poll(async () => band.getAttribute("data-outcome"), {
-        timeout: 130 * 60_000,
-        intervals: [10_000],
-      })
-      .not.toBe("running");
-    const outcome = await band.getAttribute("data-outcome");
-    if (outcome !== "ok") {
-      await attach("the example's first compile");
-      const failed = page.locator('[data-testid^="phase-"][data-status="failed"]');
-      const phase =
-        (await failed.count()) > 0
-          ? (await failed.first().getAttribute("data-testid"))!.replace(/^phase-/, "")
-          : undefined;
+    const first = await firstCompile(app, EXAMPLE_ID, from, 130 * 60_000);
+    expect(first.by, "the first compile is the one asked for here").toBe("boss");
+    if (first.outcome !== "ok") {
+      await attachCompile(app, EXAMPLE_ID, from, "the example's first compile", first);
+      await attach("the thread after it");
+    }
+    // Judged, accepted and captured only as the app's own compile.
+    expectOwnCompile(app, EXAMPLE_ID, from, first.outcome === "ok");
+    if (first.outcome !== "ok") {
       throw new Error(
-        `the example's first compile ended ${outcome}${phase ? ` at ${phase}` : ""}; ` +
+        `the example's first compile ended ${first.outcome}${first.phase ? ` at ${first.phase}` : ""}; ` +
           "class it by the compiler's output attached (DR-089): a provider-side cause in " +
           "the compile's agent — a refusal, a quota, an outage — is retried or waived, " +
           "and the compiler refusing the example blocks the release",
@@ -169,22 +191,13 @@ test.describe("the app's own example", () => {
     await tabs.getByRole("tab", { name: "Add", exact: true }).click();
     const form = page.getByTestId("register-form");
     await expect(form).toBeVisible();
-    const playerFor = (role: string) => page.getByTestId(new RegExp(`^register-player-${role}$`, "i"));
     await expect(page.getByTestId(/^register-player-/)).toHaveCount(2);
     if (/Prefilled from the agent's proposal/.test(await form.innerText())) {
       // A proposal fills the form instead of the derived defaults: the
       // journey keeps it — its command included, which the agent may
-      // name otherwise than the id — moving only a role it leaves off
-      // claude — on the compile player, or on a new lane carrying the
-      // compile player's block — to the roster's own lane for it.
+      // name otherwise than the id — on two players of claude.
       await attach("the proposal");
-      const roster = (parse(app.readConfig()) as { players: Record<string, Block> }).players;
-      for (const role of ["coder", "reviewer"]) {
-        const select = playerFor(role);
-        if (adapterOf(roster[await select.inputValue()]) !== "claude") {
-          await select.selectOption(`dev.${role}`);
-        }
-      }
+      await twoPlayersOnClaude(page, app);
     } else {
       // The derived defaults, nothing typed or chosen: the draft's id
       // as the command, the example's title as the intent, and each
@@ -192,8 +205,8 @@ test.describe("the app's own example", () => {
       await expect(form).toContainText("Prefilled from the source and the compiled roles");
       await expect(page.getByTestId("register-command")).toHaveValue(EXAMPLE_ID);
       await expect(page.getByTestId("register-intent")).toHaveValue(EXAMPLE_TITLE);
-      await expect(playerFor("coder")).toHaveValue("dev.coder");
-      await expect(playerFor("reviewer")).toHaveValue("dev.reviewer");
+      await expect(playerFor(page, "coder")).toHaveValue("dev.coder");
+      await expect(playerFor(page, "reviewer")).toHaveValue("dev.reviewer");
     }
     // The command the session invokes is the one added.
     const command = await page.getByTestId("register-command").inputValue();
@@ -219,9 +232,10 @@ test.describe("the app's own example", () => {
       expect(adapterOf(config.players[player!]), `${player} runs on claude`).toBe("claude");
       players.add(player!);
     }
+    expect(players.size, "the two roles run on distinct players").toBe(2);
 
     // A new session's slash menu offers its command, and its turn runs
-    // the added playbook to its finish with both role players
+    // the added playbook and settles without failure, both role players
     // engaged and the change committed (playbook-library-14), any
     // player's question answered through the Captain.
     await newTaskTab(page);
@@ -238,8 +252,9 @@ test.describe("the app's own example", () => {
     await expect(captain).toBeVisible();
     const answering = answeringWith(page);
     await awaitCaptainLine(page, `/${command} finished`, 60 * 60_000, 1, answering);
-    await attachRun(page, "the run");
+    await turnSettled(page, app).finally(() => attachRun(page, "the run"));
     await expect(captain).not.toContainText(/turn failed/i);
+    await expectNoFailure(app);
     for (const player of players) await expectEngaged(page, player);
     expect(commitCount(app.projectDir)).toBeGreaterThan(commits);
     await test.info().attach("the commits", {
@@ -254,8 +269,6 @@ test.describe("the app's own example", () => {
 });
 
 test.describe("the changelog playbook", () => {
-  test.use({ appOptions: { config: "none", project: true, compiler: COMPILER } });
-
   test("playbook-library-78 @live: a two-role changelog playbook is authored, compiled, added, and run", async ({
     page,
     app,
@@ -309,6 +322,7 @@ test.describe("the changelog playbook", () => {
       }),
     ).toBeVisible();
 
+    const from = app.core.mark();
     await composer.fill(
       "a two-role changelog playbook: Coder drafts release notes from the commits since the last tag and commits them; Reviewer checks them against the commits",
     );
@@ -356,9 +370,13 @@ test.describe("the changelog playbook", () => {
       .toMatch(/^(done|stopped)$/);
     if (/three in a row/i.test(await band.innerText())) {
       await attach("the compile stopped");
+      const [draft] = await app.core.command("draft.list", {});
+      await attachCompile(app, "changelog", from, "the last compile", draft.compile);
+      expectOwnCompile(app, "changelog", from, false);
       throw new Error("the compile failed three times in a row; the compiler's output is attached");
     }
     await expect(page.getByTestId("draft-chip")).toContainText("Compiled", { timeout: TURN });
+    expectOwnCompile(app, "changelog", from, true);
     // The derived roles are the two (playbook-library-60), in the
     // casing the compiler emits: the released slc derives canonical
     // lowercase ids from a `Roles:` source.
@@ -376,24 +394,10 @@ test.describe("the changelog playbook", () => {
     await tabs.getByRole("tab", { name: "Add", exact: true }).click();
     await expect(page.getByTestId("register-form")).toContainText("Prefilled from the agent's proposal");
     await expect(page.getByTestId("register-command")).toHaveValue("changelog");
-    const playerFor = (role: string) => page.getByTestId(new RegExp(`^register-player-${role}$`, "i"));
-    await expect(playerFor("coder")).not.toHaveValue("");
-    await expect(playerFor("reviewer")).not.toHaveValue("");
-    // The players that run the playbook stay on claude (DR-086): a role
-    // left on a lane that is not claude's — the compile player, or a
-    // new player, which carries the answering agent's block
-    // (playbook-library-61), even one named like a roster lane it would
-    // then overwrite — takes the template's player of its name.
-    const roster = (parse(app.readConfig()) as { players: Record<string, Block> }).players;
-    for (const [role, fallback] of [
-      ["coder", "dev.coder"],
-      ["reviewer", "dev.reviewer"],
-    ] as const) {
-      const select = playerFor(role);
-      if (adapterOf(roster[await select.inputValue()]) !== "claude") {
-        await select.selectOption(fallback);
-      }
-    }
+    await expect(playerFor(page, "coder")).not.toHaveValue("");
+    await expect(playerFor(page, "reviewer")).not.toHaveValue("");
+    // The players that run the playbook stay on claude (DR-086).
+    await twoPlayersOnClaude(page, app);
     await page.getByTestId("register-submit").click();
     await expect(page.getByTestId("playbooks-project").getByTestId("playbook-card-changelog")).toBeVisible({ timeout: 60_000 });
     await expect(page.getByTestId("draft-row-changelog").getByTestId("draft-chip")).toContainText("Added");
@@ -413,6 +417,7 @@ test.describe("the changelog playbook", () => {
       expect(adapterOf(config.players[player!]), `${player} runs on claude`).toBe("claude");
       players.add(player!);
     }
+    expect(players.size, "the two roles run on distinct players").toBe(2);
 
     // A new session's slash menu offers it.
     await newTaskTab(page);
@@ -421,25 +426,26 @@ test.describe("the changelog playbook", () => {
     await expect(page.getByRole("listbox")).toContainText("/changelog");
 
     // The added playbook runs (DR-086): a session's /changelog
-    // turn finishes with both role players engaged and the repository
-    // carrying a commit of its notes (playbook-library-14), any
+    // turn settles without failure, both role players engaged and its
+    // notes committed in CHANGELOG.md (playbook-library-14), any
     // player's question answered through the Captain.
     commitIdentity(app.projectDir);
     const head = git(app.projectDir, "rev-parse", "HEAD");
-    const commits = commitCount(app.projectDir);
     await send(page, "/changelog Draft release notes for the commits so far into CHANGELOG.md and commit them.");
     const captain = page.getByTestId("captain-pane");
     await expect(captain).toBeVisible();
     const answering = answeringWith(page);
     await awaitCaptainLine(page, "/changelog finished", 45 * 60_000, 1, answering);
-    await attachRun(page, "the run");
+    await turnSettled(page, app).finally(() => attachRun(page, "the run"));
     await expect(captain).not.toContainText(/turn failed/i);
+    await expectNoFailure(app);
     for (const player of players) await expectEngaged(page, player);
-    expect(commitCount(app.projectDir)).toBeGreaterThan(commits);
     await test.info().attach("the commits", {
       body: git(app.projectDir, "log", "--stat", `${head}..HEAD`),
       contentType: "text/plain",
     });
+    expect(git(app.projectDir, "diff", "--name-only", head, "HEAD").split("\n"), "files the run committed").toContain("CHANGELOG.md");
+    expect(git(app.projectDir, "show", "HEAD:CHANGELOG.md").trim(), "the committed notes").not.toBe("");
     await test.info().attach("questions answered", {
       body: String(answering.asked()),
       contentType: "text/plain",

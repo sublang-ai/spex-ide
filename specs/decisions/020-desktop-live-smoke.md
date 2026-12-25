@@ -6,7 +6,7 @@
 ## Status
 
 Accepted.
-Amended by [DR-036](036-file-state-store.md), [DR-039](039-browser-acceptance-journeys.md), [DR-086](086-tests-in-tiers.md), [DR-089](089-every-fresh-user-scenario-walked-for-real.md).
+Amended by [DR-036](036-file-state-store.md), [DR-039](039-browser-acceptance-journeys.md), [DR-086](086-tests-in-tiers.md), [DR-089](089-every-fresh-user-scenario-walked-for-real.md), [DR-277](277-two-live-journeys-gate-a-regular-release.md).
 
 ## Context
 
@@ -27,4 +27,4 @@ Amended by [DR-036](036-file-state-store.md), [DR-039](039-browser-acceptance-jo
 
 - A release candidate is exercised end to end on the real app with real agents before shipping, at the cost of a local, signed-in, non-hermetic run — bounded to minutes by the abort.
 - The handshake is a test seam in the shell; it changes nothing when the variable is absent, and the mutual exclusion keeps the acceptance path deterministic.
-- The app-shell package gains the handshake behavior; the release package records the split gates; the release checklist keeps the manual residue automation cannot see (notification and badge visuals, packaged-app launch, themes).
+- The app-shell package gains the handshake behavior; the release package records the split gates; the release checklist keeps the manual residue automation cannot see ([DR-277](277-two-live-journeys-gate-a-regular-release.md)).

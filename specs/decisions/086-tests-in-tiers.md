@@ -7,7 +7,7 @@
 
 Accepted (2026-09-28).
 Amends [DR-020](020-desktop-live-smoke.md), [DR-039](039-browser-acceptance-journeys.md), [DR-040](040-source-only-app-releases.md).
-Amended by [DR-089](089-every-fresh-user-scenario-walked-for-real.md), [DR-145](145-merge-on-green.md), [DR-199](199-release-gated-full-validation.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-270](270-release-from-a-dispatch.md).
+Amended by [DR-089](089-every-fresh-user-scenario-walked-for-real.md), [DR-145](145-merge-on-green.md), [DR-199](199-release-gated-full-validation.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-270](270-release-from-a-dispatch.md), [DR-277](277-two-live-journeys-gate-a-regular-release.md).
 
 ## Context
 
@@ -18,12 +18,12 @@ Amended by [DR-089](089-every-fresh-user-scenario-walked-for-real.md), [DR-145](
 - The live journey that compiles a two-role playbook for real is specified and gates nothing; the release rules never name it.
 - The manual checklist still lists steps the journeys have since automated: the first launch, the palette, the Specs tab, the Playbooks surface, Settings, the CLI-written session's deletion, Retry and Discard, and both themes' legibility.
 - On the current compiler a minimal workflow compiles in three to seven minutes; a real `/code` cycle with reviewing takes twenty to forty-five minutes; the owner accepts hours-long runs before a regular release and asks that a beta release skip them.
-- To spare the Claude budget, the owner allows compiles made for testing to run on Codex's `gpt-6-astra` at effort `xhigh`; every player and Captain binding stays on `claude`.
+- To spare the Claude budget, the owner allows compiles made for testing to run on Codex's `gpt-6-astra` at effort `xhigh`.
 - The suites themselves are not the gate's cost: 734 interface tests run in ten seconds, 337 core tests in two minutes, 62 journeys in eight minutes on one worker.
 
 ## Decision
 
-Keep hermetic suites on pull requests and run every journey and native acceptance in full validation. Release preparation also checks a clean install, signed-in agent smoke and the manual acceptance cases applicable to the release.
+Keep hermetic suites on pull requests and run every hermetic journey and native acceptance in full validation. Release preparation also checks a clean install, signed-in agent smoke and the manual acceptance cases applicable to the release.
 
 ### The checks run the journeys on the desktop's platform
 
@@ -34,15 +34,15 @@ Keep hermetic suites on pull requests and run every journey and native acceptanc
 
 The live desktop smoke keeps [DR-020](020-desktop-live-smoke.md)'s scope — the real Electron process, real config seeding, the example, one `/code` dispatched to a player's first live output, abort, teardown — and its retry-or-waive rule for provider-side failures; it runs in the installed shape as the smoke's `live` stage, `npm run smoke:desktop` running it from the developer tree during development ([DR-089](089-every-fresh-user-scenario-walked-for-real.md)).
 
-### The regression walks the three scenarios with real agents
+### The regression walks fresh-user scenarios with real agents
 
-The regression is the journeys' live lane — the served shell on a scratch home, the machine's real adapters and Captain, assertions through the page — walking the scenarios [DR-089](089-every-fresh-user-scenario-walked-for-real.md) lists and judging their failures by its classes.
+The regression is the part of the journeys' live lane marked for it ([DR-277](277-two-live-journeys-gate-a-regular-release.md)) — the served shell on a scratch home, the machine's real adapters and Captain, assertions through the page — walking the two scenarios [DR-089](089-every-fresh-user-scenario-walked-for-real.md) lists for it and judging their failures by its classes.
 
-- Its compiles run on a roster player bound to `gpt-6-astra` at `xhigh` that the journey picks as the draft's agent, so the block-driven compile path is exercised on the agent the owner chose; the players that run playbooks and the Captain stay on `claude`.
+- Its compile runs on a roster player bound to `gpt-6-astra` at `xhigh` that the journey picks as the draft's agent, so the block-driven compile path is exercised on the agent the owner chose; the compiled playbook's players and its Captain run on `claude`.
 - Each journey attaches the Captain's and the players' transcripts as evidence.
 
 ## Consequences
 
 - `npm run smoke` drops to about ten minutes, installs and launches the candidate exactly as a user would, and never touches the developer tree's native module.
 - The regression costs hours and real model calls, so it belongs to regular releases; [DR-087](087-beta-app-releases.md) lets a beta ship without it.
-- The release package names the tiers and their gates; app-shell and server-shell gain the install-shape launch items; the checklist document shrinks; full app validation runs a macOS journeys lane; the `e2e:live` script becomes `regression`.
+- The release package names the tiers and their gates; app-shell and server-shell gain the install-shape launch items; the checklist document shrinks; full app validation runs a macOS journeys lane.

@@ -35,6 +35,22 @@ For a focused browser investigation, `npm run e2e` drives the served UI in
 Chromium (after a one-time `npx playwright install chromium`). Maintainers use the
 [release smoke checklist](release-smoke.md).
 
+`npm run e2e:live` runs every live journey, on this machine's signed-in
+agents: real model calls that may take hours. `npm run regression` runs
+the two of them a regular release requires. List what a command selects
+with `-- --list`; choose one journey with `-- --grep <item>`.
+
+A change to chat authoring (its prompt, its compile and register
+directives, the relay of a failed compile or the switch of its agent) is
+accepted with a run of the journey that authors a playbook in chat. No
+release runs it, so record the result in the change's pull request, where
+its review checks for it:
+
+```bash
+npm run build
+npm run e2e:live -- --grep playbook-library-78
+```
+
 After editing specs, run `npm exec --offline -- spex lint` from the
 repository root.
 
