@@ -210,10 +210,10 @@ When a live browser journey starts, the journey suite shall start the app on the
 
 #### release-76
 
-When a compile of a live browser journey ends [[playbook-library-57](playbook-library.md#playbook-library-57)], passed or failed, the journey suite shall refuse it as an invalid setup, naming what compiled, unless the core's published progress [[core-service-96](core-service.md#core-service-96)] shows that it ran on the app's own compiler [[playbook-library-8](playbook-library.md#playbook-library-8)] and the compile player [[release-66](#release-66)] ([DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)):
+When a live browser journey observes the outcome of a compile [[playbook-library-57](playbook-library.md#playbook-library-57)], passed or failed, the journey suite shall refuse the compile as an invalid setup, naming what compiled, unless the core's published progress [[core-service-96](core-service.md#core-service-96)] shows that it ran on the app's own compiler [[playbook-library-83](playbook-library.md#playbook-library-83)] and the compile player [[release-66](#release-66)] ([DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)):
 
-- the refusal comes before the compile is judged, accepted or captured, and is never a provider-side failure;
-- the compiler's own output is attached to a failure either way;
+- the refusal comes before the compile is judged, accepted or captured, and is the machine's setting, neither the app's failure nor the provider's;
+- the compiler's own output is attached where a failed compile ends the journey;
 - a compile that failed before a compiler started keeps its own diagnostic [[playbook-library-58](playbook-library.md#playbook-library-58)].
 
 ### Merging into Main

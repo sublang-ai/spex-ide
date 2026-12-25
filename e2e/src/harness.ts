@@ -1343,8 +1343,8 @@ export function expectOwnCompile(app: App, draftId: string, from: number, passed
   if (ran.length === 0 ? !passed : ran.every(own)) return;
   throw new Error(
     `invalid setup: ${draftId} did not compile on the app's own compiler and the compile player, but on ` +
-      `${ran.join(" | ") || "nothing the core published"}. Its outcome says nothing of either and is no provider-side ` +
-      "failure to waive; see what Claude Code's user settings set (release-76)",
+      `${ran.join(" | ") || "nothing the core published"}. That is the machine's setting, neither the app's ` +
+      "failure nor the provider's: remove it from Claude Code's user settings and run the journey again (release-76)",
   );
 }
 
