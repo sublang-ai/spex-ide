@@ -7,13 +7,15 @@
 // rollups), search matching, inline-link resolution, and relative time
 // — no DOM, so logic stays testable without rendering.
 
-import type {
-  SpecFileInfo,
-  SpecGroup,
-  SpecGuardInfo,
-  SpecGuardValue,
-  SpecItemInfo,
-  SpecRecordInfo,
+import {
+  SPEC_SECTION_GROUPS,
+  type SpecFileInfo,
+  type SpecGroup,
+  type SpecGuardInfo,
+  type SpecGuardItemRef,
+  type SpecGuardValue,
+  type SpecItemInfo,
+  type SpecRecordInfo,
 } from "@sublang/spex-core/protocol";
 
 import { currentLocale, i18n } from "../i18n.js";
@@ -71,19 +73,11 @@ export const GROUP_DEFINITION: Record<SpecGroup, () => string> = {
 };
 
 /** The group a `##` section heading names under the package grammar
- * (meta-30); undefined for a section outside it, which keeps its own
- * words (spec-view-2). */
+ * (meta-30), by the core's own table, so in either language of the
+ * scaffold; undefined for a section outside it, which keeps its own
+ * words (spec-view-2) and whose items the core groups at a guess. */
 export function sectionGroup(section: string): SpecGroup | undefined {
-  switch (section.trim().toLowerCase()) {
-    case "external behavior":
-      return "external";
-    case "internal behavior":
-      return "internal";
-    case "verification":
-      return "test";
-    default:
-      return undefined;
-  }
+  return SPEC_SECTION_GROUPS.get(section);
 }
 
 // ---------------------------------------------------------------------------
@@ -794,6 +788,60 @@ export interface GuardIndex {
   /** File key → the guards whose rule or guard item it holds, each
    * once, in name order (spec-view-73). */
   perFile: Map<string, SpecGuardInfo[]>;
+  /** Item ID → the guards whose approval records it, in name order
+   * (spec-view-85). */
+  recording: Map<string, SpecGuardInfo[]>;
+}
+
+/** One item a guard's approval covers, and how it stands against the
+ * approval record: as recorded where `change` is absent
+ * (spec-view-80). */
+export interface CoveredItem {
+  id: string;
+  role: "guard" | "rule" | "cited" | "gone";
+  change?: "changed" | "added" | "gone";
+  /** Where the project holds it; absent for one that is gone. */
+  source?: SpecGuardItemRef;
+}
+
+/** The items a guard's approval covers — its guard item, its rule and
+ * each item either cites — then those the record holds that are gone,
+ * as the library reads them (spec-view-80). With no record nothing is
+ * marked: every item is new to it. */
+export function coveredItems(guard: SpecGuardInfo): CoveredItem[] {
+  const labels = guard.approval;
+  const marked = labels.state === "changed";
+  const items: CoveredItem[] = [];
+  const add = (ref: SpecGuardItemRef | null, role: CoveredItem["role"]) => {
+    if (!ref) return;
+    const label = `item ${ref.id}`;
+    const change = !marked
+      ? undefined
+      : labels.changed.includes(label)
+        ? "changed"
+        : labels.added.includes(label)
+          ? "added"
+          : undefined;
+    items.push({ id: ref.id, role, source: ref, ...(change ? { change } : {}) });
+  };
+  add(guard.item, "guard");
+  add(guard.rule, "rule");
+  for (const ref of guard.cited) add(ref, "cited");
+  if (marked) {
+    for (const label of labels.gone) {
+      items.push({ id: label.replace(/^item /, ""), role: "gone", change: "gone" });
+    }
+  }
+  return items;
+}
+
+/** The guards whose guard item the outline has no row for, whether the
+ * library found it or not (spec-view-84). */
+export function guardsWithoutItem(
+  index: GuardIndex,
+  itemIndex: Map<string, ItemLocation>,
+): SpecGuardInfo[] {
+  return index.guards.filter((guard) => !itemIndex.has(guardItemId(guard)));
 }
 
 /** A guard's guard item's ID: the item it read, else its folder's
@@ -813,6 +861,7 @@ export function buildGuardIndex(
   const asRule = new Map<string, SpecGuardInfo[]>();
   const asItem = new Map<string, SpecGuardInfo>();
   const perFile = new Map<string, SpecGuardInfo[]>();
+  const recording = new Map<string, SpecGuardInfo[]>();
   const inFile = (id: string | undefined, guard: SpecGuardInfo) => {
     const key = id === undefined ? undefined : itemIndex.get(id)?.fileKey;
     if (key === undefined) return;
@@ -830,8 +879,15 @@ export function buildGuardIndex(
     asItem.set(guardItemId(guard), guard);
     inFile(rule, guard);
     inFile(guardItemId(guard), guard);
+    // An approval record holds what it covers but what was added since.
+    if (guard.approval.state === "approved" || guard.approval.state === "changed") {
+      for (const covered of coveredItems(guard)) {
+        if (covered.change === "added" || covered.change === "gone") continue;
+        recording.set(covered.id, [...(recording.get(covered.id) ?? []), guard]);
+      }
+    }
   }
-  return { guards: sorted, asRule, asItem, perFile };
+  return { guards: sorted, asRule, asItem, perFile, recording };
 }
 
 /** Whether a guard names the item as its rule or its guard item. */
@@ -865,16 +921,6 @@ export function guardStepText(step: {
     ...params,
     ...(effect.length > 0 ? ["->", ...effect] : []),
   ].join(" ");
-}
-
-/** An approval input label, `item <id>` or `file <path>`, read apart
- * (spec-view-70). */
-export function approvalInput(
-  label: string,
-): { kind: "item" | "file"; value: string } | { kind: "other"; value: string } {
-  if (label.startsWith("item ")) return { kind: "item", value: label.slice(5) };
-  if (label.startsWith("file ")) return { kind: "file", value: label.slice(5) };
-  return { kind: "other", value: label };
 }
 
 // ---------------------------------------------------------------------------

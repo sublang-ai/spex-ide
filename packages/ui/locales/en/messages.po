@@ -1278,6 +1278,10 @@ msgstr "always"
 msgid "An agent failed"
 msgstr "An agent failed"
 
+#: src/components/SpecItemRows.tsx
+msgid "An approval records these items' words alone, as their files hold them when it runs. Text opened here is a preview: the outline's reading, which can differ. The source is what the approval records."
+msgstr "An approval records these items' words alone, as their files hold them when it runs. Text opened here is a preview: the outline's reading, which can differ. The source is what the approval records."
+
 #. the historical folder was checked as an existing Git project root
 #: src/components/RecordsRepairs.tsx
 msgid "An existing project was found in this folder."
@@ -1361,6 +1365,11 @@ msgstr "Applying…"
 #: src/components/SpecItemRows.tsx
 msgid "approval"
 msgstr "approval"
+
+#. row label over the guards whose approval records this item
+#: src/components/SpecItemRows.tsx
+msgid "approval of"
+msgstr "approval of"
 
 #: src/components/ApprovalInbox.tsx
 msgid "Approve once"
@@ -1810,6 +1819,11 @@ msgstr "Check agent readiness"
 msgid "Check browser"
 msgstr "Check browser"
 
+#. guard block row label: what the guard's committed check record holds of it as it stands
+#: src/components/SpecItemRows.tsx
+msgid "check record"
+msgstr "check record"
+
 #. a guard's check: the model, code and kept faults all match the check record
 #: src/lib/spec-view-model.ts
 msgid "checked"
@@ -1973,6 +1987,11 @@ msgstr "Citations of {id}"
 #: src/components/SpecView.tsx
 msgid "Citations: {summary}"
 msgstr "Citations: {summary}"
+
+#. an item a guard's approval covers: one its guard item or rule cites
+#: src/components/SpecItemRows.tsx
+msgid "cited"
+msgstr "cited"
 
 #. summary card heading over the items citing this one
 #: src/components/CitationPreview.tsx
@@ -2184,6 +2203,11 @@ msgstr "Combining…"
 #: src/components/PlaybookAuthoring.tsx
 msgid "Command"
 msgstr "Command"
+
+#. guard block row label: the commands a person copies to a terminal
+#: src/components/SpecItemRows.tsx
+msgid "commands"
+msgstr "commands"
 
 #. after adding an authored playbook to a project: {folder} is its package's folder in the project folder, e.g. spex-packages/acme/triage
 #: src/components/PlaybookAuthoring.tsx
@@ -2446,7 +2470,7 @@ msgstr "Copied {what}"
 
 #. the copy control, just after it copied
 #. the copy control, just after it copied
-#: src/components/SpecItemRows.tsx
+#: src/components/GuardRequests.tsx
 #: src/components/SpecView.tsx
 msgid "Copied ✓"
 msgstr "Copied ✓"
@@ -2466,8 +2490,8 @@ msgstr "Copies the Captain's adapter, model, effort, subagent model, subagent ef
 #. copy the command to the clipboard
 #. copy the command to the clipboard
 #. copy the command to the clipboard
+#: src/components/GuardRequests.tsx
 #: src/components/RecordsControls.tsx
-#: src/components/SpecItemRows.tsx
 #: src/components/SpecView.tsx
 msgid "Copy"
 msgstr "Copy"
@@ -2475,6 +2499,11 @@ msgstr "Copy"
 #: src/components/SpecItemRows.tsx
 msgid "Copy {id}"
 msgstr "Copy {id}"
+
+#. opens the texts a person can copy to an agent
+#: src/components/SpecItemRows.tsx
+msgid "Copy a request for an agent"
+msgstr "Copy a request for an agent"
 
 #. copy the terminal command beside it
 #: src/components/RecordsControls.tsx
@@ -2493,7 +2522,7 @@ msgstr "copy failed"
 
 #. the command could not be copied
 #. the command could not be copied
-#: src/components/SpecItemRows.tsx
+#: src/components/GuardRequests.tsx
 #: src/components/SpecView.tsx
 msgid "Copy failed"
 msgstr "Copy failed"
@@ -2506,6 +2535,10 @@ msgstr "Copy failed for {what}"
 #: src/components/SettingsSurface.tsx
 msgid "Copy path"
 msgstr "Copy path"
+
+#: src/components/GuardRequests.tsx
+msgid "Copy request: {title}"
+msgstr "Copy request: {title}"
 
 #. the live note where the page has no clipboard access: the terminal command stands beside the control to select
 #: src/components/RecordsControls.tsx
@@ -2610,6 +2643,11 @@ msgstr "Couldn't show it in the file manager"
 #: src/components/ProjectGroup.tsx
 msgid "Couldn't undo: {reason}"
 msgstr "Couldn't undo: {reason}"
+
+#. guard block row label: the items the guard's approval covers
+#: src/components/SpecItemRows.tsx
+msgid "covers"
+msgstr "covers"
 
 #. start a new repository at the typed path
 #: src/components/ProjectPalette.tsx
@@ -2900,6 +2938,16 @@ msgstr "Downloading code…"
 msgid "Draft"
 msgstr "Draft"
 
+#. a request a person copies to an agent; `guard skill` is the skill named guard, whose name stays as it is
+#: src/components/GuardRequests.tsx
+msgid "Draft a guard for the rule {rule} in {file}, with the guard skill. Leave the approval to me. If you do not have that skill, say so and stop."
+msgstr "Draft a guard for the rule {rule} in {file}, with the guard skill. Leave the approval to me. If you do not have that skill, say so and stop."
+
+#. title of a request to copy to an agent
+#: src/components/GuardRequests.tsx
+msgid "Draft a guard for this rule"
+msgstr "Draft a guard for this rule"
+
 #: src/components/AuthoringWorkspace.tsx
 msgid "Draft artifacts"
 msgstr "Draft artifacts"
@@ -3125,6 +3173,11 @@ msgstr "Enter to send · Shift+Enter for a new line"
 msgid "error"
 msgstr "error"
 
+#. beside the command spex verify with no guard named
+#: src/components/SpecItemRows.tsx
+msgid "every guard of the project"
+msgstr "every guard of the project"
+
 #. on the Records surface, beside the records repository's address
 #: src/components/RecordsConnect.tsx
 msgid "Everyone with access to this repository can read every conversation."
@@ -3191,6 +3244,16 @@ msgstr "Expand image"
 #: src/components/TrustedMedia.tsx
 msgid "Expand image {name}"
 msgstr "Expand image {name}"
+
+#. title of a request to copy to an agent: the person adds what spex verify printed
+#: src/components/GuardRequests.tsx
+msgid "Explain a check's result; paste the result after it"
+msgstr "Explain a check's result; paste the result after it"
+
+#. a request a person copies to an agent, pasting a check's printed result after it
+#: src/components/GuardRequests.tsx
+msgid "Explain this result for guard {guard} against its rule and cases. Distinguish what Spex established from your diagnosis. Do not rerun the check or change the project."
+msgstr "Explain this result for guard {guard} against its rule and cases. Distinguish what Spex established from your diagnosis. Do not rerun the check or change the project."
 
 #. tab: browse the files of a project's records
 #: src/components/RecordsPanel.tsx
@@ -3626,10 +3689,20 @@ msgstr "Guard broken"
 msgid "Guard changed"
 msgstr "Guard changed"
 
+#. an item a guard's approval covers: the test item that is the guard
+#: src/components/SpecItemRows.tsx
+msgid "guard item"
+msgstr "guard item"
+
 #. a guard item's chip: the rule it guards, then its standing
 #: src/components/SpecItemRows.tsx
 msgid "Guard of {rule} — {standing}"
 msgstr "Guard of {rule} — {standing}"
+
+#. quiet control on a behavior item no guard checks: shows requests to copy to an agent
+#: src/components/SpecItemRows.tsx
+msgid "Guard this rule"
+msgstr "Guard this rule"
 
 #. a guard item's chip where the guard names no rule that could be read
 #: src/components/SpecItemRows.tsx
@@ -4092,11 +4165,6 @@ msgstr "Language"
 msgid "Last active {when}"
 msgstr "Last active {when}"
 
-#. guard block row label: what the guard's committed check record holds of it as it stands
-#: src/components/SpecItemRows.tsx
-msgid "last check"
-msgstr "last check"
-
 #: src/components/CompileBand.tsx
 msgid "last output {age}"
 msgstr "last output {age}"
@@ -4234,6 +4302,11 @@ msgstr "Mark {title} reviewed"
 #: src/components/DashboardSurface.tsx
 msgid "Marking…"
 msgstr "Marking…"
+
+#. beside the command spex verify
+#: src/components/SpecItemRows.tsx
+msgid "may change the check record"
+msgstr "may change the check record"
 
 #: src/lib/records.ts
 msgid "May hold provider tokens — not shown"
@@ -5649,6 +5722,8 @@ msgid "read {age}"
 msgstr "read {age}"
 
 #. the specs tree was just re-read on request
+#. the specs tree was just re-read on request
+#: src/components/SpecItemRows.tsx
 #: src/components/SpecView.tsx
 msgid "read again"
 msgstr "read again"
@@ -5686,6 +5761,8 @@ msgid "reading specs…"
 msgstr "reading specs…"
 
 #. the specs tree is being re-read
+#. the specs tree is being re-read
+#: src/components/SpecItemRows.tsx
 #: src/components/SpecView.tsx
 msgid "reading…"
 msgstr "reading…"
@@ -5771,6 +5848,11 @@ msgstr "Records on this computer"
 msgid "Records repository"
 msgstr "Records repository"
 
+#. follows the IDs of the guards whose approval records the item being read
+#: src/components/SpecItemRows.tsx
+msgid "records this item: an edit here needs a new approval"
+msgstr "records this item: an edit here needs a new approval"
+
 #. the Overview's line on whether the project's records sync and when they last did
 #: src/components/ProjectsSurface.tsx
 msgid "Records: {state}"
@@ -5811,6 +5893,7 @@ msgstr "Refresh models"
 msgid "Refresh sources for {project}"
 msgstr "Refresh sources for {project}"
 
+#: src/components/SpecItemRows.tsx
 #: src/components/SpecView.tsx
 msgid "Refresh specs"
 msgstr "Refresh specs"
@@ -6039,6 +6122,11 @@ msgstr "Requested tool approval: {tool}"
 msgid "Requested tool approval: {tool} — {reason}"
 msgstr "Requested tool approval: {tool} — {reason}"
 
+#. guard block row label: texts a person copies to an agent
+#: src/components/SpecItemRows.tsx
+msgid "requests"
+msgstr "requests"
+
 #. Remove's confirm on a package other packages require; {packages} names them
 #: src/components/EnvironmentSection.tsx
 msgid "Required by {packages}"
@@ -6106,6 +6194,16 @@ msgstr "Restore the previous branch history."
 #: src/components/SessionRecovery.tsx
 msgid "Restoring…"
 msgstr "Restoring…"
+
+#. a request a person copies to an agent; `guard skill` is the skill named guard, whose name stays as it is
+#: src/components/GuardRequests.tsx
+msgid "Resume guard {guard}, with the guard skill. Leave the approval to me. If you do not have that skill, say so and stop."
+msgstr "Resume guard {guard}, with the guard skill. Leave the approval to me. If you do not have that skill, say so and stop."
+
+#. title of a request to copy to an agent
+#: src/components/GuardRequests.tsx
+msgid "Resume this guard"
+msgstr "Resume this guard"
 
 #: src/lib/records.ts
 msgid "resume tokens for this computer's agent conversations; they work nowhere else"
@@ -6184,9 +6282,18 @@ msgstr "Review"
 msgid "Review again"
 msgstr "Review again"
 
+#: src/components/SpecItemRows.tsx
+msgid "Review and commit what changed."
+msgstr "Review and commit what changed."
+
 #: src/lib/playbook-intent.ts
 msgid "review committed changes"
 msgstr "review committed changes"
+
+#. guard block row label: the note beside the binding saying what the tests exercise and miss
+#: src/components/SpecItemRows.tsx
+msgid "review note"
+msgstr "review note"
 
 #. stored-data notices that do not offer a project folder choice
 #. stored-data notices that do not offer a project folder choice
@@ -6208,6 +6315,11 @@ msgstr "Reviewed"
 msgid "roles: {roles}"
 msgstr "roles: {roles}"
 
+#. an item a guard's approval covers: the behavior item the guard checks
+#: src/components/SpecItemRows.tsx
+msgid "rule"
+msgstr "rule"
+
 #. Readiness guidance; `codex login` is the command and the variable name stays as it is
 #: src/lib/agent-cards.ts
 msgid "Run codex login, or set <0>OPENAI_API_KEY</0> (an official OpenAI key)."
@@ -6216,6 +6328,11 @@ msgstr "Run codex login, or set <0>OPENAI_API_KEY</0> (an official OpenAI key)."
 #: src/components/EndRun.tsx
 msgid "Run ended. Dropped “{title}”."
 msgstr "Run ended. Dropped “{title}”."
+
+#. before the folder the commands below are run in
+#: src/components/SpecItemRows.tsx
+msgid "Run in"
+msgstr "Run in"
 
 #. above the one terminal command that shows or mends why Git could not reach the records repository
 #: src/components/RecordsControls.tsx
@@ -6775,6 +6892,11 @@ msgstr "Some roles still name a Claude model, which {host} may bill as another m
 msgid "Something broke in the UI"
 msgstr "Something broke in the UI"
 
+#. control that opens a spec item's file at its heading, beside the item's ID
+#: src/components/SpecItemRows.tsx
+msgid "source"
+msgstr "source"
+
 #. pipeline stage: the authored workflow
 #. pipeline stage: the authored workflow
 #. pipeline stage: the authored workflow
@@ -6794,6 +6916,11 @@ msgstr "Source file path (overrides the text)"
 #: src/lib/drafts.ts
 msgid "Source missing"
 msgstr "Source missing"
+
+#. accessible name of the control that opens a spec item's file at its heading; it must contain the translation of 'source'
+#: src/components/SpecItemRows.tsx
+msgid "source of {id}"
+msgstr "source of {id}"
 
 #: src/components/SourcesTabs.tsx
 msgid "Sources: {issues, plural, one {# issue} other {# issues}} · {prs, plural, one {# PR} other {# PRs}} · {records, plural, one {# open record} other {# open records}}"
@@ -7092,6 +7219,16 @@ msgstr "subagent model"
 msgid "Subagent model"
 msgstr "Subagent model"
 
+#. title of a request to copy to an agent
+#: src/components/GuardRequests.tsx
+msgid "Suggest rules to guard"
+msgstr "Suggest rules to guard"
+
+#. a request a person copies to an agent; guard-candidates is a skill's name and stays as it is
+#: src/components/GuardRequests.tsx
+msgid "Suggest the rules most worth guarding in the project {project}, with the guard-candidates skill. Change no file. If you do not have that skill, say so and stop."
+msgstr "Suggest the rules most worth guarding in the project {project}, with the guard-candidates skill. Change no file. If you do not have that skill, say so and stop."
+
 #. history row tag: a later record replaced this one
 #. history row tag: a later record replaced this one
 #: src/components/ProjectGroup.tsx
@@ -7387,6 +7524,11 @@ msgstr "The file's conversation is unavailable."
 #: src/components/EnvironmentSection.tsx
 msgid "The folder of your global packages is not on this computer"
 msgstr "The folder of your global packages is not on this computer"
+
+#. a notice over the outline; the tag is the guard's folder, and the library's problem or a control opening the item's source follows
+#: src/components/SpecView.tsx
+msgid "The guard in <0/> has no guard item in the outline."
+msgstr "The guard in <0/> has no guard item in the outline."
 
 #: src/components/RunView.tsx
 msgid "The last turn failed. Send a message to pick it up."
@@ -8282,6 +8424,11 @@ msgstr "Write and try it here. Publish when you’re ready."
 #: src/components/CaptainHome.tsx
 msgid "Write clear specs. Build with playbooks."
 msgstr "Write clear specs. Build with playbooks."
+
+#. beside the command spex approve
+#: src/components/SpecItemRows.tsx
+msgid "writes the approval record at once"
+msgstr "writes the approval record at once"
 
 #. the lane's foot: the player is writing its reply
 #: src/components/PlayerPane.tsx

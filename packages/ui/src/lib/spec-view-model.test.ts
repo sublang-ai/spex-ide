@@ -19,6 +19,7 @@ import {
   buildCitationModel,
   buildDirTree,
   buildGuardIndex,
+  coveredItems,
   buildItemIndex,
   citationSummary,
   guardCheck,
@@ -405,6 +406,35 @@ describe("guards: standing, index and the lens (spec-view-68, spec-view-72, spec
       "lock-9",
     ]);
     expect(index.perFile.get("other")?.map((entry) => entry.name)).toEqual(["lock-9"]);
+  });
+
+  test("covered items carry their marks; an approval records all but the added ones", () => {
+    const changed = guard({
+      name: "lock-9",
+      item: ref("lock-9"),
+      rule: ref("lock-3"),
+      cited: [ref("lock-4"), ref("lock-5")],
+      approval: { state: "changed", changed: ["item lock-3"], added: ["item lock-5"], gone: ["item lock-2"] },
+    });
+    expect(coveredItems(changed).map(({ id, role, change }) => [id, role, change])).toEqual([
+      ["lock-9", "guard", undefined],
+      ["lock-3", "rule", "changed"],
+      ["lock-4", "cited", undefined],
+      ["lock-5", "cited", "added"],
+      ["lock-2", "gone", "gone"],
+    ]);
+    // Never approved: every input is new, so none is marked and no
+    // record holds any.
+    const fresh = guard({
+      name: "lock-10",
+      item: ref("lock-10"),
+      rule: ref("lock-3"),
+      approval: { state: "none", changed: [], added: ["item lock-10", "item lock-3"], gone: [] },
+    });
+    expect(coveredItems(fresh).every((entry) => entry.change === undefined)).toBe(true);
+    const index = buildGuardIndex([fresh, changed], new Map());
+    expect([...index.recording.keys()]).toEqual(["lock-9", "lock-3", "lock-4"]);
+    expect(index.recording.get("lock-3")?.map((entry) => entry.name)).toEqual(["lock-9"]);
   });
 
   test("a step reads as one code line; values as text, none, or bracketed lists", () => {

@@ -264,6 +264,8 @@ function Harness({
   onSeedExample,
   seedError,
   onReadGuardFile,
+  projectName,
+  projectPath,
 }: {
   tree?: SpecTreeState;
   loading?: boolean;
@@ -280,10 +282,14 @@ function Harness({
   onSeedExample?: () => void;
   seedError?: string;
   onReadGuardFile?: (path: string) => Promise<string>;
+  projectName?: string;
+  projectPath?: string;
 }) {
   const [viewState, setViewState] = useState(initialSpecViewState);
   return (
     <SpecView
+      projectName={projectName}
+      projectPath={projectPath}
       tree={tree}
       loading={loading}
       error={error}
@@ -3600,6 +3606,7 @@ describe("spec-view-77: guards in the spec view", () => {
         name: "lock-11",
         item: at("lock-11", "lock", 30),
         rule: at("lock-4", "lock", 12),
+        cited: [at("lock-1", "lock", 8), { id: "meta-6", path: "specs/meta.md", line: 7 }],
         cases: [
           {
             kind: "permitted",
@@ -3625,7 +3632,7 @@ describe("spec-view-77: guards in the spec view", () => {
         binding: {
           name: "lock",
           path: "guards/bindings/lock",
-          files: ["binding.mjs", "binding.yaml"],
+          files: ["binding.mjs", "binding.yaml", "review.md"],
         },
         translations: [
           {
@@ -3638,9 +3645,9 @@ describe("spec-view-77: guards in the spec view", () => {
         faults: [{ name: "grants-twice", path: "guards/lock-11/faults/grants-twice.patch" }],
         approval: {
           state: "changed",
-          changed: ["item lock-4", "file guards/lock-11/translations/a.tla"],
-          added: ["file src/lock.mjs"],
-          gone: [],
+          changed: ["item lock-4"],
+          added: ["item meta-6"],
+          gone: ["item lock-2"],
         },
       }),
       guard({
@@ -3667,6 +3674,21 @@ describe("spec-view-77: guards in the spec view", () => {
   };
   const expandItem = (id: string) =>
     fireEvent.click(screen.getByTestId(`item-toggle-${id}`));
+
+  /** The text from each point of the reader's text `run` scrolls to, on. */
+  const landings = async (run: (scrolled: string[]) => Promise<void>): Promise<string[]> => {
+    const scrolled: string[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      if (this.closest('[data-testid="guard-file-text"]')) scrolled.push(this.textContent ?? "");
+    };
+    try {
+      await run(scrolled);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+    return scrolled;
+  };
 
   test("each rule and guard item carries the chip of its standing; an unguarded row none", () => {
     render(<Harness tree={GUARDED} />);
@@ -3776,22 +3798,6 @@ describe("spec-view-77: guards in the spec view", () => {
     const approval = screen.getByTestId("guard-approval-lock-11");
     expect(approval.textContent).toContain("approval");
     expect(approval.textContent).toContain("changed since approval");
-    // Each input by its kind in words: an item as an in-view link, a
-    // guard's file as a link to the reader, another file as text.
-    const itemInput = screen.getByTestId("guard-input-lock-11-item lock-4");
-    expect(itemInput.textContent).toBe("changedlock-4");
-    expect(within(itemInput).getByTestId("guard-link-lock-11-approval-lock-4")).toBeTruthy();
-    const fileInput = screen.getByTestId(
-      "guard-input-lock-11-file guards/lock-11/translations/a.tla",
-    );
-    expect(
-      within(fileInput).getByTestId(
-        "guard-file-lock-11-approval-guards/lock-11/translations/a.tla",
-      ),
-    ).toBeTruthy();
-    const added = screen.getByTestId("guard-input-lock-11-file src/lock.mjs");
-    expect(added.textContent).toBe("addedsrc/lock.mjs");
-    expect(added.querySelector("button")).toBeNull();
     // The command, copied and acknowledged in words.
     expect(screen.getByTestId("guard-command-lock-11").textContent).toBe("spex approve lock-11");
     fireEvent.click(screen.getByTestId("guard-copy-lock-11"));
@@ -3808,6 +3814,8 @@ describe("spec-view-77: guards in the spec view", () => {
     expect(firstCase.textContent).toContain("a second taker waits");
     expect(screen.queryByTestId("guard-steps-lock-11-0")).toBeNull();
     fireEvent.click(firstCase);
+    // The case's own words stand beside its steps.
+    expect(screen.getByTestId("guard-words-lock-11-0").textContent).toBe("ann takes, bob takes");
     expect(firstCase.getAttribute("aria-expanded")).toBe("true");
     const steps = [...screen.getByTestId("guard-steps-lock-11-0").querySelectorAll("code")].map(
       (code) => code.textContent,
@@ -3828,6 +3836,13 @@ describe("spec-view-77: guards in the spec view", () => {
     expect(screen.getByTestId("guard-binding-lock-11").textContent).toBe(
       "bindinglockbinding.mjsbinding.yaml",
     );
+    // The review note is listed once, under its own name.
+    expect(screen.getByTestId("guard-review-lock-11").textContent).toBe("review notereview.md");
+    // What a person approves reads before the command that approves it.
+    const rows = ["approval", "check", "covers", "cases", "review", "commands", "model", "proofs", "binding", "faults"];
+    expect(
+      [...screen.getByTestId("guard-block-lock-11").children].slice(0, rows.length).map((row) => row.getAttribute("data-testid")),
+    ).toEqual(rows.map((row) => `guard-${row}-lock-11`));
     expect(screen.getByTestId("guard-faults-lock-11").textContent).toBe(
       "kept faultsgrants-twice.patch",
     );
@@ -3843,7 +3858,7 @@ describe("spec-view-77: guards in the spec view", () => {
     expect(problem.tagName.toLowerCase()).toBe("code");
     expect(problem.textContent).toBe("guards/bindings/nowhere: no such binding");
     expect(screen.queryByTestId("guard-command-gate-3")).toBeNull();
-    for (const row of ["cases", "model", "proofs", "binding", "faults"]) {
+    for (const row of ["cases", "review", "model", "proofs", "binding", "faults"]) {
       expect(screen.queryByTestId(`guard-${row}-gate-3`)).toBeNull();
     }
     // A rule carries no guard block.
@@ -3851,7 +3866,7 @@ describe("spec-view-77: guards in the spec view", () => {
     expect(screen.queryByTestId("guard-block-lock-4")).toBeNull();
   });
 
-  test("a guard item's block holds the last check row after its approval, phrased by the record's parts", async () => {
+  test("a guard item's block holds the check record row after its approval, phrased by the record's parts", async () => {
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, "clipboard", {
       value: { writeText },
@@ -3887,7 +3902,7 @@ describe("spec-view-77: guards in the spec view", () => {
       open("door");
       expandItem("door-2");
       const row = screen.getByTestId("guard-check-door-2");
-      expect(row.firstElementChild?.textContent).toBe("last check");
+      expect(row.firstElementChild?.textContent).toBe("check record");
       // Directly after the approval row (spec-view-70).
       expect(screen.getByTestId("guard-approval-door-2").nextElementSibling).toBe(row);
       const said = screen.getByTestId("guard-check-phrase-door-2");
@@ -3898,13 +3913,12 @@ describe("spec-view-77: guards in the spec view", () => {
       if (checked.versions) expect(versions?.textContent).toBe("Spex 7.0.0 · TLC 2.19 · proofs 1.6.0");
       else expect(versions).toBeNull();
       expect(versions?.className ?? "text-neutral-500").toContain("text-neutral-500");
-      // `spex verify` for every phrase but checked, with its copy control.
-      if (phrase === "checked") {
-        expect(screen.queryByTestId("guard-verify-door-2")).toBeNull();
-      } else {
-        expect(screen.getByTestId("guard-verify-door-2").textContent).toBe("spex verify");
-        expect(screen.getByTestId("guard-verify-door-2").tagName.toLowerCase()).toBe("code");
-      }
+      // Both `spex verify` commands stand whatever the record says: one
+      // that matches does not say the latest run passed (spec-view-81).
+      expect(screen.getByTestId("guard-verify-door-2").textContent).toBe("spex verify door-2");
+      expect(screen.getByTestId("guard-verify-all-door-2").textContent).toBe("spex verify");
+      expect(screen.getByTestId("guard-verify-door-2").tagName.toLowerCase()).toBe("code");
+      expect(screen.queryByTestId("guard-command-door-2")).toBeNull();
       expect(screen.queryByTestId("guard-check-unreadable-door-2")).toBeNull();
       unmount();
     }
@@ -3924,7 +3938,7 @@ describe("spec-view-77: guards in the spec view", () => {
     await waitFor(() =>
       expect(screen.getByTestId("guard-verify-copy-door-2").textContent).toBe("Copied ✓"),
     );
-    expect(writeText).toHaveBeenCalledWith("spex verify");
+    expect(writeText).toHaveBeenCalledWith("spex verify door-2");
     unmount();
 
     // A guard not read whole shows no check: no row, nothing in its
@@ -3939,6 +3953,371 @@ describe("spec-view-77: guards in the spec view", () => {
     expect(screen.getByTestId("guard-chip-door-1").getAttribute("aria-label")).toBe("Guarded by door-2 — approved");
     expandItem("gate-3");
     expect(screen.queryByTestId("guard-check-gate-3")).toBeNull();
+  });
+
+  test("the covers row lists what an approval covers, its marks, a preview of each text, and each source in the reader", async () => {
+    const META = "# meta\n\n### meta-1\n\nFirst.\n\n### meta-6\n\nEach item <!-- kept --> is GEARS.\n";
+    const onReadRecord = vi.fn(async () => META);
+    const onReadGuardFile = vi.fn(async () => A_TLA);
+    const scrolled: string[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.textContent ?? "");
+    };
+    try {
+      render(<Harness tree={GUARDED} onReadRecord={onReadRecord} onReadGuardFile={onReadGuardFile} />);
+      open("lock", "door");
+      expandItem("lock-11");
+      const row = screen.getByTestId("guard-covers-lock-11");
+      expect(row.textContent).toContain("An approval records these items' words alone, as their files hold them when it runs.");
+      expect(row.textContent).toContain("Text opened here is a preview: the outline's reading, which can differ. The source is what the approval records.");
+      const read = (id: string) => screen.getByTestId(`guard-covered-lock-11-${id}`).textContent;
+      expect(read("lock-11")).toBe("guard itemlock-11source");
+      expect(read("lock-4")).toBe("rulelock-4changedsource");
+      expect(read("lock-1")).toBe("citedlock-1source");
+      expect(read("meta-6")).toBe("citedmeta-6addedsource");
+      expect(read("lock-2")).toBe("lock-2gone");
+
+      // An item of the outline opens in place, as the outline reads it.
+      const toggle = screen.getByRole("button", { name: "guard item lock-11" });
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+      fireEvent.click(toggle);
+      expect(screen.getByTestId("guard-covered-text-lock-11-lock-11").textContent).toBe(
+        "The lock's second guard. [[lock-4](#lock-4)]",
+      );
+      // Each opens its source in the reader, at its heading; one the
+      // outline lacks has that alone.
+      expect(screen.queryByRole("button", { name: "cited meta-6" })).toBeNull();
+      const link = screen.getByRole("button", { name: "source of meta-6" });
+      expect(link).toBe(screen.getByTestId("guard-file-lock-11-meta-6-specs/meta.md"));
+      fireEvent.click(link);
+      await waitFor(() => expect(screen.getByTestId("guard-file-text").textContent).toBe(META));
+      expect(onReadRecord).toHaveBeenCalledWith("meta.md");
+      expect(onReadGuardFile).not.toHaveBeenCalled();
+      await waitFor(() =>
+        expect(scrolled).toContain("### meta-6\n\nEach item <!-- kept --> is GEARS.\n"),
+      );
+      fireEvent.click(screen.getByTestId("guard-file-back"));
+      expect(document.activeElement).toBe(screen.getByTestId("guard-file-lock-11-meta-6-specs/meta.md"));
+      expect(screen.getByTestId("guard-covered-text-lock-11-lock-11")).toBeTruthy();
+
+      // An approved guard's items carry no mark.
+      expandItem("door-2");
+      expect(screen.getByTestId("guard-covered-door-2-door-1").textContent).toBe("ruledoor-1source");
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
+  // Where the outline ends an item before the library does, as its core
+  // test shows of the same two texts (spec-view-76): the preview stops
+  // early, and the source holds the later words at the heading's line.
+  test.each([
+    ["a heading inside a comment", "<!--\n### Notes\n-->", "\n\n<!--"],
+    ["a deeper heading inside the item", "#### lock-5\n\nA retry is a second take.", ""],
+  ])("a preview can stop early and its source holds the later words: %s", async (_name, between, tail) => {
+    const statement = "The lock shall pass to the first waiting user.";
+    const later = "This includes a retry after a timeout.";
+    const text = `# lock\n\n## External Behavior\n\n### lock-1\n\nFree at first.\n\n### lock-4\n\n${statement}\n\n${between}\n\n${later}\n\n## Verification\n`;
+    const tree: SpecTreeState = {
+      ...GUARDED,
+      files: GUARDED.files.map((file) => ({
+        ...file,
+        items: file.items.map((item) => (item.id === "lock-4" ? { ...item, text: `${statement}${tail}` } : item)),
+      })),
+      guards: GUARDED.guards!.map((entry) =>
+        entry.name === "lock-11" ? { ...entry, rule: at("lock-4", "lock", 9) } : entry,
+      ),
+    };
+    const onReadRecord = vi.fn(async () => text);
+    const landed = await landings(async (scrolled) => {
+      render(<Harness tree={tree} onReadRecord={onReadRecord} onReadGuardFile={async () => A_TLA} />);
+      open("lock");
+      expandItem("lock-11");
+      fireEvent.click(screen.getByRole("button", { name: "rule lock-4" }));
+      expect(screen.getByTestId("guard-covered-text-lock-11-lock-4").textContent).not.toContain(later);
+      fireEvent.click(screen.getByRole("button", { name: "source of lock-4" }));
+      await waitFor(() => expect(screen.getByTestId("guard-file-text").textContent).toBe(text));
+      await waitFor(() => expect(scrolled.length).toBeGreaterThan(0));
+    });
+    expect(onReadRecord).toHaveBeenCalledWith("packages/lock.md");
+    expect(landed.at(-1)).toMatch(/^### lock-4\n/);
+    expect(landed.at(-1)).toContain(later);
+  });
+
+  test("the reader stands at the line the library gives, for the open still pending alone", async () => {
+    // A quoted heading stands before the real one.
+    const META = "# meta\n\n```text\n### meta-6\n```\n\n### meta-6\n\nSix.\n\n### meta-7\n\nSeven.\n";
+    const tree: SpecTreeState = {
+      ...GUARDED,
+      guards: GUARDED.guards!.map((entry) =>
+        entry.name === "lock-11"
+          ? { ...entry, cited: [...entry.cited, { id: "meta-7", path: "specs/meta.md", line: 11 }] }
+          : entry,
+      ),
+    };
+    // Which reply comes first: the abandoned open's, or the pending one's.
+    for (const order of [[0, 1], [1, 0]] as const) {
+      const replies: ((text: string) => void)[] = [];
+      const onReadRecord = () => new Promise<string>((resolve) => void replies.push(resolve));
+      const landed = await landings(async (scrolled) => {
+        render(<Harness tree={tree} onReadRecord={onReadRecord} onReadGuardFile={async () => A_TLA} />);
+        open("lock");
+        expandItem("lock-11");
+        const link = (id: string) => screen.getByTestId(`guard-file-lock-11-${id}-specs/meta.md`);
+        fireEvent.click(link("meta-6"));
+        fireEvent.click(screen.getByTestId("guard-file-back"));
+        fireEvent.click(link("meta-7"));
+        scrolled.length = 0;
+        for (const reply of order) {
+          await act(async () => replies[reply]!(META));
+          // The abandoned open's reply is not taken.
+          if (reply === 0 && order[0] === 0) expect(screen.queryByTestId("guard-file-text")).toBeNull();
+        }
+        expect(screen.getByTestId("guard-file-text").textContent).toBe(META);
+      });
+      expect(landed).toEqual(["### meta-7\n\nSeven.\n"]);
+      cleanup();
+    }
+    const landed = await landings(async (scrolled) => {
+      render(<Harness tree={tree} onReadRecord={async () => META} onReadGuardFile={async () => A_TLA} />);
+      open("lock");
+      expandItem("lock-11");
+      scrolled.length = 0;
+      fireEvent.click(screen.getByTestId("guard-file-lock-11-meta-6-specs/meta.md"));
+      await waitFor(() => expect(scrolled.length).toBeGreaterThan(0));
+    });
+    expect(landed).toEqual(["### meta-6\n\nSix.\n\n### meta-7\n\nSeven.\n"]);
+  });
+
+  test("the commands row names the folder, copies each command and re-reads the tree", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const onRefresh = vi.fn(async () => {});
+    render(<Harness tree={GUARDED} projectPath="/work/lock" onRefresh={onRefresh} />);
+    open("lock");
+    expandItem("lock-11");
+    const row = screen.getByTestId("guard-commands-lock-11");
+    expect(screen.getByTestId("guard-folder-lock-11").textContent).toBe("/work/lock");
+    expect(row.textContent).toContain("writes the approval record at once");
+    expect(row.textContent).toContain("may change the check record");
+    expect(row.textContent).toContain("Review and commit what changed.");
+    for (const [copy, command] of [
+      ["guard-copy-lock-11", "spex approve lock-11"],
+      ["guard-verify-copy-lock-11", "spex verify lock-11"],
+      ["guard-verify-all-copy-lock-11", "spex verify"],
+    ] as const) {
+      const control = screen.getByTestId(copy);
+      expect(control.getAttribute("aria-label")).toBe(`Copy command ${command}`);
+      fireEvent.click(control);
+      await waitFor(() => expect(screen.getByTestId(copy).textContent).toBe("Copied ✓"));
+      expect(writeText).toHaveBeenLastCalledWith(command);
+    }
+    // A copy that fails says so on its own control.
+    writeText.mockRejectedValueOnce(new Error("denied"));
+    fireEvent.click(screen.getByTestId("guard-copy-lock-11"));
+    await waitFor(() => expect(screen.getByTestId("guard-copy-lock-11").textContent).toBe("Copy failed"));
+    // The view's one refresh, at hand.
+    fireEvent.click(screen.getByTestId("guard-refresh-lock-11"));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("guard-refresh-lock-11").textContent).toBe("reading…");
+    expect(screen.getByTestId("specs-read-age").textContent).toBe("reading…");
+  });
+
+  test("the requests row opens onto texts to copy that name the guard and the project", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    render(<Harness tree={GUARDED} projectName="locks" projectPath="/work/lock" />);
+    open("lock");
+    expandItem("lock-11");
+    const toggle = screen.getByTestId("guard-requests-lock-11-toggle");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByTestId("guard-requests-lock-11-text-explain")).toBeNull();
+    fireEvent.click(toggle);
+    const texts = {
+      explain:
+        "Explain this result for guard lock-11 against its rule and cases. Distinguish what Spex established from your diagnosis. Do not rerun the check or change the project.",
+      resume:
+        "Resume guard lock-11, with the guard skill. Leave the approval to me. If you do not have that skill, say so and stop.",
+      suggest:
+        "Suggest the rules most worth guarding in the project locks, with the guard-candidates skill. Change no file. If you do not have that skill, say so and stop.",
+    };
+    for (const [key, text] of Object.entries(texts)) {
+      expect(screen.getByTestId(`guard-requests-lock-11-text-${key}`).textContent).toBe(text);
+      fireEvent.click(screen.getByTestId(`guard-requests-lock-11-copy-${key}`));
+      await waitFor(() =>
+        expect(screen.getByTestId(`guard-requests-lock-11-copy-${key}`).textContent).toBe("Copied ✓"),
+      );
+      expect(writeText).toHaveBeenLastCalledWith(text);
+    }
+    // The announcement names the request, not its whole text.
+    expect(liveText()).toBe("Copied Suggest rules to guard");
+  });
+
+  test("an unguarded behavior item alone offers how to begin, in a tree with guards and in one with none", () => {
+    const placed: SpecTreeState = {
+      ...GUARDED,
+      guards: [],
+      files: GUARDED.files.map((file) =>
+        file.key === "plain" ? { ...file, placed: { name: "acme/plain", version: "1.0.0" } } : file,
+      ),
+    };
+    const { unmount } = render(<Harness tree={GUARDED} projectName="locks" />);
+    open("lock", "door", "plain");
+    for (const id of ["lock-1", "lock-4", "lock-11", "door-1", "plain-1"]) expandItem(id);
+    expect(screen.getByTestId("guard-start-plain-1")).toBeTruthy();
+    for (const id of ["lock-4", "lock-11", "door-1"]) {
+      expect(screen.queryByTestId(`guard-start-${id}`)).toBeNull();
+    }
+    const toggle = screen.getByTestId("guard-start-lock-1-toggle");
+    expect(toggle.textContent).toBe("Guard this rule");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
+    expect(screen.getByTestId("guard-start-lock-1-text-draft").textContent).toBe(
+      "Draft a guard for the rule lock-1 in specs/packages/lock.md, with the guard skill. Leave the approval to me. If you do not have that skill, say so and stop.",
+    );
+    expect(screen.getByTestId("guard-start-lock-1-text-suggest").textContent).toContain("in the project locks");
+    unmount();
+
+    // With no guard that is all there is, and a placed spec offers none.
+    render(<Harness tree={placed} projectName="locks" />);
+    open("lock", "plain");
+    for (const id of ["lock-1", "lock-10", "plain-1"]) expandItem(id);
+    expect(screen.getByTestId("guard-start-lock-1")).toBeTruthy();
+    expect(screen.queryByTestId("guard-start-lock-10")).toBeNull();
+    expect(screen.queryByTestId("guard-start-plain-1")).toBeNull();
+    expect(screen.queryByTestId("filter-guarded")).toBeNull();
+    expect(document.querySelectorAll('[data-testid^="guard-"]')).toHaveLength(2);
+  });
+
+  test("the way in follows the section kinds the core reads, in Chinese as in English", () => {
+    const zh = (id: string, group: "external" | "internal" | "test", section: string) => ({
+      ...specItem(id, "external", "锁应由一名用户持有。"),
+      group,
+      section,
+    });
+    const file = pkg("suo", [
+      zh("suo-1", "external", "外部行为"),
+      zh("suo-2", "internal", "内部行为"),
+      zh("suo-3", "test", "验证"),
+      // The core serves an item under an unexpected section, or under
+      // none, as external at a guess.
+      zh("suo-4", "external", "说明"),
+      zh("suo-5", "external", ""),
+    ]);
+    const { unmount } = render(<Harness tree={{ ...GUARDED, files: [file], guards: [] }} projectName="locks" />);
+    open("suo");
+    for (const item of file.items) expandItem(item.id);
+    const offered = () => file.items.map((item) => item.id).filter((id) => screen.queryByTestId(`guard-start-${id}`));
+    expect(offered()).toEqual(["suo-1", "suo-2"]);
+    // The headings read by their groups, as the English ones do.
+    expect(screen.getByTestId("section-suo-1").textContent).toBe("External behavior · 1");
+    expect(screen.getByTestId("section-suo-4").textContent).toBe("说明 · 1");
+    unmount();
+    render(
+      <Harness
+        tree={{ ...GUARDED, files: [{ ...file, placed: { name: "acme/suo", version: "1.0.0" } }], guards: [] }}
+        projectName="locks"
+      />,
+    );
+    open("suo");
+    for (const item of file.items) expandItem(item.id);
+    expect(offered()).toEqual([]);
+  });
+
+  test("a guard whose item the library found and the outline did not shows in a notice that opens its source", async () => {
+    const text = "# lock\n\n ### lock-98\n\nThe lock's lost guard.\n";
+    const onReadRecord = vi.fn(async () => text);
+    const lost = Array.from({ length: 30 }, (_, index) =>
+      guard({ name: `lost-${index}`, approval: { state: "unknown", changed: [], added: [], gone: [] }, problems: ["gone"] }),
+    );
+    const landed = await landings(async (scrolled) => {
+      render(
+        <Harness
+          tree={{ ...GUARDED, guards: [...GUARDED.guards!, guard({ name: "lock-98", item: at("lock-98", "lock", 3) }), ...lost] }}
+          onReadRecord={onReadRecord}
+          onReadGuardFile={async () => A_TLA}
+        />,
+      );
+      const notice = screen.getByTestId("guard-lost-lock-98");
+      expect(notice.textContent?.trim()).toBe("The guard in guards/lock-98/ has no guard item in the outline. source");
+      expect(within(screen.getByTestId("guard-lost-lost-0")).queryByRole("button")).toBeNull();
+      // Every notice scrolls with the outline, graph shown or hidden.
+      const scrollsWithOutline = () =>
+        [...document.querySelectorAll('[data-testid^="guard-lost-"]')].every(
+          (entry) => entry.parentElement === screen.getByTestId("specs-outline").parentElement,
+        );
+      expect(scrollsWithOutline()).toBe(true);
+      expect(screen.getByTestId("specs-outline").parentElement?.className).toContain("overflow-y-auto");
+      fireEvent.click(screen.getByTestId("view-graph"));
+      expect(scrollsWithOutline()).toBe(true);
+      const link = screen.getByRole("button", { name: "source of lock-98" });
+      fireEvent.click(link);
+      await waitFor(() => expect(scrolled.at(-1)).toBe(" ### lock-98\n\nThe lock's lost guard.\n"));
+      fireEvent.click(screen.getByTestId("guard-file-back"));
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "source of lock-98" }));
+    });
+    expect(onReadRecord).toHaveBeenCalledWith("packages/lock.md");
+    expect(landed.length).toBeGreaterThan(0);
+  });
+
+  test("a guard folder whose guard item is missing shows in a notice with the library's problem", () => {
+    render(
+      <Harness
+        tree={{
+          ...GUARDED,
+          guards: [
+            ...GUARDED.guards!,
+            guard({
+              name: "lock-99",
+              approval: { state: "unknown", changed: [], added: [], gone: [] },
+              problems: ["lock-99: no spec item has this ID"],
+            }),
+          ],
+        }}
+      />,
+    );
+    const notice = screen.getByTestId("guard-lost-lock-99");
+    expect(notice.textContent?.trim()).toBe(
+      "The guard in guards/lock-99/ has no guard item in the outline. lock-99: no spec item has this ID",
+    );
+    expect(document.querySelectorAll('[data-testid^="guard-lost-"]')).toHaveLength(1);
+    cleanup();
+    render(<Harness tree={GUARDED} />);
+    expect(document.querySelectorAll('[data-testid^="guard-lost-"]')).toHaveLength(0);
+  });
+
+  test("an item an approval records names that guard apart from the guards protecting it", () => {
+    render(
+      <Harness
+        tree={{
+          ...GUARDED,
+          guards: GUARDED.guards!.map((entry) =>
+            entry.name === "lock-11"
+              ? { ...entry, cited: [...entry.cited, at("gate-1", "gate", 8)], approval: { ...entry.approval, added: ["item gate-1"], gone: ["item plain-1"] } }
+              : entry,
+          ),
+        }}
+      />,
+    );
+    open("lock", "gate", "plain");
+    for (const id of ["lock-1", "lock-4", "lock-11", "gate-1", "plain-1"]) expandItem(id);
+    // The guard item's own block says it.
+    expect(screen.queryByTestId("guard-approvals-lock-11")).toBeNull();
+    // Cited alone: no guard checks it, yet its edit needs an approval.
+    expect(screen.queryByTestId("guarded-by-lock-1")).toBeNull();
+    expect(screen.queryByTestId("guard-chip-lock-1")).toBeNull();
+    const cited = screen.getByTestId("guard-approvals-lock-1");
+    expect(cited.textContent).toBe("approval oflock-11records this item: an edit here needs a new approval");
+    // The rule: both rows, each guard whose approval records it.
+    expect(screen.getByTestId("guarded-by-lock-4")).toBeTruthy();
+    expect(screen.getByTestId("guard-approvals-lock-4").textContent).toContain("lock-10lock-11records");
+    // Not approved, or added since: no approval records it.
+    expect(screen.queryByTestId("guard-approvals-gate-1")).toBeNull();
+    // Recorded but no longer covered: an edit there undoes nothing.
+    expect(screen.queryByTestId("guard-approvals-plain-1")).toBeNull();
+    fireEvent.click(screen.getByTestId("guard-link-lock-1-approval-of-lock-11"));
+    expect(document.activeElement).toBe(screen.getByTestId("item-lock-11"));
   });
 
   test("a file's link opens the reader with its text; a fetch in flight and a failure show; Back restores focus", async () => {

@@ -17,13 +17,13 @@ import {
   type ReactNode,
 } from "react";
 
-import type { SpecGuardInfo, SpecItemInfo } from "@sublang/spex-core/protocol";
+import type { SpecGuardInfo, SpecGuardItemRef, SpecItemInfo } from "@sublang/spex-core/protocol";
 
 import type { CitationAnchors } from "./CitationPreview.js";
 
 import {
-  approvalInput,
   citationSummary,
+  coveredItems,
   groupOf,
   guardCheck,
   guardItemId,
@@ -37,6 +37,7 @@ import {
   CHECK_TONE,
   STANDING_PHRASE,
   type CitationModel,
+  type CoveredItem,
   type GuardCheck,
   type GuardIndex,
   type GuardStanding,
@@ -45,6 +46,15 @@ import {
   type SpecViewState,
 } from "../lib/spec-view-model.js";
 import { i18n } from "../i18n.js";
+import {
+  CopyControl,
+  draftRequest,
+  explainRequest,
+  GuardRequests,
+  resumeRequest,
+  suggestRequest,
+  type Clipboard,
+} from "./GuardRequests.js";
 import { Icon } from "./Icon.js";
 import { Markdown } from "./Markdown.js";
 
@@ -165,6 +175,43 @@ export function guardFileDomId(
   return `${prefix}-guardfile-${id}-${slot}-${path}`;
 }
 
+/** Open a file in the reader: its path from the project's root, the DOM
+ * id focus returns to, and the 1-based line to stand at. */
+export type OpenGuardFile = (path: string, returnFocusId?: string, line?: number) => void;
+
+/** A link to an item's own words: its file in the reader, at the
+ * heading line the library read (spec-view-80, spec-view-84). */
+export function SourceLink({
+  from,
+  source,
+  onOpen,
+  idPrefix,
+}: {
+  /** The guard item, or the guard, the link stands under. */
+  from: string;
+  source: SpecGuardItemRef;
+  onOpen: OpenGuardFile;
+  idPrefix?: string;
+}) {
+  const domId = guardFileDomId(from, source.id, source.path, idPrefix);
+  return (
+    <button
+      id={domId}
+      type="button"
+      data-testid={`guard-file-${from}-${source.id}-${source.path}`}
+      aria-label={i18n._({
+        id: "source of {id}",
+        values: { id: source.id },
+        comment: "accessible name of the control that opens a spec item's file at its heading; it must contain the translation of 'source'",
+      })}
+      onClick={() => onOpen(source.path, domId, source.line)}
+      className={`-mx-1 -my-1 rounded px-1 py-1 ${LINK_CLASS}`}
+    >
+      {i18n._({ id: "source", comment: "control that opens a spec item's file at its heading, beside the item's ID" })}
+    </button>
+  );
+}
+
 /** A row's DOM id, scoped by its host: the spec view owns one outline
  * per surface, while two Playbooks cards can hold open item lists at
  * once, so each list names its own rows. */
@@ -182,6 +229,17 @@ export function citationsDomId(id: string, prefix = "specv"): string {
  * a summary from an entry (spec-view-60). */
 export function summaryKey(id: string): string {
   return `summary:${id}`;
+}
+
+/** What the guard block and the requests need of the host (DR-273). */
+export interface GuardHost {
+  /** The project's name, for a request that names the project. */
+  project: string;
+  /** The working folder the commands are run in. */
+  folder?: string;
+  /** The host's one re-read, and where it stands (spec-view-8). */
+  refresh: "idle" | "reading" | "done";
+  onRefresh: () => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -217,6 +275,8 @@ export function SpecItemRows({
   guardedOnly,
   onOpenGuards,
   onOpenGuardFile,
+  guardHost,
+  draftable,
 }: {
   items: SpecItemInfo[];
   /** DOM-id scope for the rows; the spec view keeps the default. */
@@ -237,7 +297,7 @@ export function SpecItemRows({
   onToggleItem: (id: string) => void;
   /** Copy an item ID, where the host offers it; without it the chip
    * is a plain chip. */
-  onCopy?: (id: string) => void;
+  onCopy?: (text: string, said?: string) => void;
   onJump: (linkKey: string, targetId: string, originId: string) => void;
   onBodyLinkClick?: (itemId: string, event: ReactMouseEvent) => void;
   /** Raise the preview for an inline citation, where the host renders
@@ -268,9 +328,15 @@ export function SpecItemRows({
   /** Open an item onto its guard rows (spec-view-68). */
   onOpenGuards?: (id: string) => void;
   /** Open a guard's file in the reader, focus returning to the link
-   * with the DOM id given (spec-view-71); without it file names are
-   * plain text. */
-  onOpenGuardFile?: (path: string, returnFocusId: string) => void;
+   * with the DOM id given (spec-view-71), or a spec file at the line
+   * given; without it file names are plain text. */
+  onOpenGuardFile?: OpenGuardFile;
+  /** What guard commands and requests need of the host; without it a
+   * row offers no request. */
+  guardHost?: GuardHost;
+  /** Whether a guard can be drafted for this file's rules: a placed
+   * spec is changed where it comes from (spec-view-83). */
+  draftable?: boolean;
 }) {
   if (items.length === 0) return null;
   const query = search ?? "";
@@ -354,6 +420,8 @@ export function SpecItemRows({
           onOpenCitations ? () => onOpenCitations(item.id) : undefined
         }
         guards={guards}
+        guardHost={guardHost}
+        draftable={draftable}
         copiedText={copiedId}
         copyFailedText={copyFailedId}
         onCopyText={onCopy}
@@ -391,6 +459,8 @@ function ItemRow({
   onCopyText,
   onOpenGuards,
   onOpenGuardFile,
+  guardHost,
+  draftable,
 }: {
   item: SpecItemInfo;
   idPrefix?: string;
@@ -426,10 +496,12 @@ function ItemRow({
    * block's command (spec-view-70). */
   copiedText?: string;
   copyFailedText?: string;
-  onCopyText?: (text: string) => void;
+  onCopyText?: (text: string, said?: string) => void;
   /** Expand onto the guard rows (spec-view-68). */
   onOpenGuards?: () => void;
-  onOpenGuardFile?: (path: string, returnFocusId: string) => void;
+  onOpenGuardFile?: OpenGuardFile;
+  guardHost?: GuardHost;
+  draftable?: boolean;
 }) {
   const group = item.group;
   // The guards naming this item as their rule, and the guard whose
@@ -438,7 +510,26 @@ function ItemRow({
   const ownGuard = guards?.asItem.get(item.id);
   const naming = ownGuard ? [...ruleGuards, ownGuard] : ruleGuards;
   const standing = worstStanding(naming);
-  const hasGuardRows = naming.length > 0;
+  // The guards whose approval an edit of this item would undo, apart
+  // from which guard protects it; a guard item's own guard says so in
+  // its block (spec-view-85).
+  const recording = (guards?.recording.get(item.id) ?? []).filter(
+    (guard) => guard !== ownGuard,
+  );
+  const hasGuardRows = naming.length > 0 || recording.length > 0;
+  const clipboard: Clipboard = {
+    copied: copiedText,
+    copyFailed: copyFailedText,
+    onCopy: onCopyText,
+  };
+  // A behavior item no guard protects can be a guard's rule; one under
+  // an unexpected section is external at a guess only (spec-view-83).
+  const unguardedRule =
+    draftable === true &&
+    guardHost !== undefined &&
+    naming.length === 0 &&
+    item.group !== "test" &&
+    sectionGroup(item.section) !== undefined;
   // The row keeps a muted citation summary, collapsed or expanded
   // (spec-view-3) — complete in both directions, unlike the cross-file
   // file rollup — and where the host holds the card it is the
@@ -555,9 +646,7 @@ function ItemRow({
         id={guardFileDomId(item.id, slot, path, idPrefix)}
         type="button"
         data-testid={`guard-file-${item.id}-${slot}-${path}`}
-        onClick={() =>
-          onOpenGuardFile(path, guardFileDomId(item.id, slot, path, idPrefix))
-        }
+        onClick={() => onOpenGuardFile(path, guardFileDomId(item.id, slot, path, idPrefix))}
         className={`-mx-1 -my-1 rounded px-1 py-1 text-left font-mono text-xs [overflow-wrap:anywhere] ${LINK_CLASS}`}
       >
         {label}
@@ -829,19 +918,51 @@ function ItemRow({
                       </span>
                     </div>
                   ) : null}
+                  {recording.length > 0 ? (
+                    <div
+                      data-testid={`guard-approvals-${item.id}`}
+                      className="flex items-start gap-2"
+                    >
+                      <span className="w-20 shrink-0 text-neutral-500">
+                        {i18n._({ id: "approval of", comment: "row label over the guards whose approval records this item" })}
+                      </span>
+                      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+                        {recording.map((guard) => itemLink(guardItemId(guard), guard.name, "approval-of"))}
+                        <span className="text-neutral-500">
+                          {i18n._({ id: "records this item: an edit here needs a new approval", comment: "follows the IDs of the guards whose approval records the item being read" })}
+                        </span>
+                      </span>
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
             </div>
+          ) : null}
+          {unguardedRule ? (
+            <GuardRequests
+              title={i18n._({ id: "Guard this rule", comment: "quiet control on a behavior item no guard checks: shows requests to copy to an agent" })}
+              requests={[
+                draftRequest(item.id, `specs/${itemIndex.get(item.id)?.sourcePath ?? ""}`),
+                suggestRequest(guardHost.project),
+              ]}
+              testId={`guard-start-${item.id}`}
+              clipboard={clipboard}
+            />
           ) : null}
           {ownGuard ? (
             <GuardBlock
               guard={ownGuard}
               itemId={item.id}
+              itemText={(id) => itemIndex.get(id)?.item.text}
               itemLink={itemLink}
               fileLink={fileLink}
-              copied={copiedText}
-              copyFailed={copyFailedText}
-              onCopy={onCopyText}
+              sourceLink={(source) =>
+                onOpenGuardFile ? (
+                  <SourceLink from={item.id} source={source} onOpen={onOpenGuardFile} idPrefix={idPrefix} />
+                ) : null
+              }
+              host={guardHost}
+              clipboard={clipboard}
             />
           ) : null}
         </div>
@@ -903,89 +1024,128 @@ function GuardRow({
   );
 }
 
-const COPY_CONTROL_CLASS =
-  "rounded-md border border-neutral-300 px-2 py-0.5 text-xs text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800";
-
 /** A command as code with a control that copies it and acknowledges
  * in words (spec-view-70). */
 function CommandCopy({
   command,
   testId,
   copyTestId,
-  copied,
-  copyFailed,
-  onCopy,
+  clipboard,
 }: {
   command: string;
   testId: string;
   copyTestId: string;
-  copied?: string;
-  copyFailed?: string;
-  onCopy?: (text: string) => void;
+  clipboard: Clipboard;
 }) {
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-1.5">
       <code data-testid={testId} className="whitespace-nowrap font-mono">
         {command}
       </code>
-      {onCopy ? (
-        <button
-          type="button"
-          data-testid={copyTestId}
-          aria-label={i18n._("Copy command {command}", { command })}
-          onClick={() => onCopy(command)}
-          className={COPY_CONTROL_CLASS}
-        >
-          {copied === command
-            ? i18n._({ id: "Copied ✓", comment: "the copy control, just after it copied" })
-            : copyFailed === command
-              ? i18n._({ id: "Copy failed", comment: "the command could not be copied" })
-              : i18n._({ id: "Copy", comment: "copy the command to the clipboard" })}
-        </button>
-      ) : null}
+      <CopyControl
+        text={command}
+        label={i18n._("Copy command {command}", { command })}
+        testId={copyTestId}
+        clipboard={clipboard}
+      />
     </span>
   );
 }
 
-/** The guard's own block under its guard item (spec-view-70): its
- * approval, its last check, cases with their steps and files, each row only where it
- * holds an entry; it edits nothing. */
+/** One disclosure of the guard block: its caret and its words, closed
+ * at first (spec-view-70). */
+function Disclosure({
+  testId,
+  label,
+  open,
+  onToggle,
+  children,
+}: {
+  testId: string;
+  label?: string;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      data-testid={testId}
+      aria-expanded={open}
+      aria-label={label}
+      onClick={onToggle}
+      className="flex items-start gap-1 self-start rounded text-left hover:bg-neutral-50 dark:hover:bg-neutral-900"
+    >
+      <Icon
+        name="caretDown"
+        className={`mt-0.5 h-3 w-3 shrink-0 text-neutral-500 transition-transform ${open ? "" : "-rotate-90"}`}
+      />
+      {children}
+    </button>
+  );
+}
+
+/** The file of a binding's folder that says what its tests exercise and
+ * miss. */
+const REVIEW_NOTE = "review.md";
+
+const ROLE_WORD: Record<CoveredItem["role"], () => string> = {
+  guard: () => i18n._({ id: "guard item", comment: "an item a guard's approval covers: the test item that is the guard" }),
+  rule: () => i18n._({ id: "rule", comment: "an item a guard's approval covers: the behavior item the guard checks" }),
+  cited: () => i18n._({ id: "cited", comment: "an item a guard's approval covers: one its guard item or rule cites" }),
+  gone: () => "",
+};
+
+const CHANGE_WORD: Record<NonNullable<CoveredItem["change"]>, () => string> = {
+  changed: () => i18n._({ id: "changed", comment: "an input of a guard changed since its approval" }),
+  added: () => i18n._({ id: "added", comment: "an input of a guard was added since its approval" }),
+  gone: () => i18n._({ id: "gone", comment: "an input of a guard is gone since its approval" }),
+};
+
+/** The guard's own block under its guard item (spec-view-70): how it
+ * stands, what its approval covers, its cases with their steps and its
+ * review note, then the commands to run in a terminal, its other files
+ * and the requests for an agent; it runs and edits nothing (DR-273). */
 function GuardBlock({
   guard,
   itemId,
+  itemText,
   itemLink,
   fileLink,
-  copied,
-  copyFailed,
-  onCopy,
+  sourceLink,
+  host,
+  clipboard,
 }: {
   guard: SpecGuardInfo;
   itemId: string;
+  /** An item's text as the outline reads it; none for one it lacks. */
+  itemText: (id: string) => string | undefined;
   itemLink: (target: string, key: string, slot: string) => ReactNode;
   fileLink: (path: string, label: string, slot: string) => ReactNode;
-  copied?: string;
-  copyFailed?: string;
-  onCopy?: (text: string) => void;
+  sourceLink: (source: SpecGuardItemRef) => ReactNode;
+  host?: GuardHost;
+  clipboard: Clipboard;
 }) {
-  const [openCases, setOpenCases] = useState<ReadonlySet<number>>(new Set());
+  // The open disclosures: a case by its place, an item by its ID.
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (key: string) =>
+    setOpened((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   const standing = guardStanding(guard);
   const check = guardCheck(guard);
-  const command = `spex approve ${guard.name}`;
-  const kindWord = {
-    changed: () => i18n._({ id: "changed", comment: "an input of a guard changed since its approval" }),
-    added: () => i18n._({ id: "added", comment: "an input of a guard was added since its approval" }),
-    gone: () => i18n._({ id: "gone", comment: "an input of a guard is gone since its approval" }),
-  };
-  const inputs =
-    standing === "changed"
-      ? (["changed", "added", "gone"] as const).flatMap((kind) =>
-          guard.approval[kind].map((label) => ({ kind, label })),
-        )
-      : [];
+  const covered = coveredItems(guard);
   const proofs = guard.translations.flatMap((entry) =>
     entry.proof ? [entry.proof] : [],
   );
   const bindingDir = guard.binding?.path;
+  // The review note has its own row, so the binding's does not repeat it.
+  const reviewNote = guard.binding?.files.includes(REVIEW_NOTE)
+    ? `${guard.binding.path}/${REVIEW_NOTE}`
+    : undefined;
   return (
     <div
       data-testid={`guard-block-${itemId}`}
@@ -1000,33 +1160,6 @@ function GuardBlock({
         <span className={`font-medium ${GUARD_TONE[standing]}`}>
           {STANDING_PHRASE[standing]()}
         </span>
-        {inputs.map(({ kind, label }) => {
-          const input = approvalInput(label);
-          return (
-            <span
-              key={`${kind}:${label}`}
-              data-testid={`guard-input-${itemId}-${label}`}
-              className="inline-flex items-center gap-1"
-            >
-              <span className="text-neutral-500">{kindWord[kind]()}</span>
-              {input.kind === "item"
-                ? itemLink(input.value, label, "approval")
-                : input.kind === "file" && input.value.startsWith("guards/")
-                  ? fileLink(input.value, input.value, "approval")
-                  : <span className="font-mono">{input.value}</span>}
-            </span>
-          );
-        })}
-        {standing === "changed" || standing === "none" ? (
-          <CommandCopy
-            command={command}
-            testId={`guard-command-${itemId}`}
-            copyTestId={`guard-copy-${itemId}`}
-            copied={copied}
-            copyFailed={copyFailed}
-            onCopy={onCopy}
-          />
-        ) : null}
         {standing === "broken"
           ? guard.problems.map((problem) => (
               <code
@@ -1045,7 +1178,7 @@ function GuardBlock({
         // spec-view-79); the view runs no check.
         <GuardRow
           testId={`guard-check-${itemId}`}
-          label={i18n._({ id: "last check", comment: "guard block row label: what the guard's committed check record holds of it as it stands" })}
+          label={i18n._({ id: "check record", comment: "guard block row label: what the guard's committed check record holds of it as it stands" })}
         >
           <span
             data-testid={`guard-check-phrase-${itemId}`}
@@ -1071,16 +1204,65 @@ function GuardBlock({
               <code className="whitespace-pre-wrap break-words font-mono">{guard.checked.unreadable}</code>
             </span>
           ) : null}
-          {check !== "checked" ? (
-            <CommandCopy
-              command="spex verify"
-              testId={`guard-verify-${itemId}`}
-              copyTestId={`guard-verify-copy-${itemId}`}
-              copied={copied}
-              copyFailed={copyFailed}
-              onCopy={onCopy}
-            />
-          ) : null}
+        </GuardRow>
+      ) : null}
+      {covered.length > 0 ? (
+        <GuardRow
+          testId={`guard-covers-${itemId}`}
+          label={i18n._({ id: "covers", comment: "guard block row label: the items the guard's approval covers" })}
+        >
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="text-neutral-500">
+              {i18n._("An approval records these items' words alone, as their files hold them when it runs. Text opened here is a preview: the outline's reading, which can differ. The source is what the approval records.")}
+            </span>
+            {covered.map((entry) => {
+              const text = entry.role === "gone" ? undefined : itemText(entry.id);
+              const key = `item:${entry.id}`;
+              const open = text !== undefined && opened.has(key);
+              return (
+                <span
+                  key={entry.id}
+                  data-testid={`guard-covered-${itemId}-${entry.id}`}
+                  className="flex flex-col"
+                >
+                  <span className="flex flex-wrap items-center gap-x-2">
+                    {text !== undefined ? (
+                      <Disclosure
+                        testId={`guard-covered-toggle-${itemId}-${entry.id}`}
+                        label={`${ROLE_WORD[entry.role]()} ${entry.id}`}
+                        open={open}
+                        onToggle={() => toggle(key)}
+                      >
+                        <span className="text-neutral-500">{ROLE_WORD[entry.role]()}</span>
+                      </Disclosure>
+                    ) : entry.role !== "gone" ? (
+                      <span className="ml-4 text-neutral-500">{ROLE_WORD[entry.role]()}</span>
+                    ) : (
+                      <span className="ml-4" />
+                    )}
+                    {itemLink(entry.id, entry.id, "covers")}
+                    {entry.change ? (
+                      <span
+                        data-testid={`guard-change-${itemId}-${entry.id}`}
+                        className={`font-medium ${GUARD_TONE.changed}`}
+                      >
+                        {CHANGE_WORD[entry.change]()}
+                      </span>
+                    ) : null}
+                    {entry.source ? sourceLink(entry.source) : null}
+                  </span>
+                  {open ? (
+                    <span
+                      data-testid={`guard-covered-text-${itemId}-${entry.id}`}
+                      className="ml-4 select-text whitespace-pre-wrap py-0.5 [overflow-wrap:anywhere]"
+                    >
+                      {text}
+                    </span>
+                  ) : null}
+                </span>
+              );
+            })}
+          </span>
         </GuardRow>
       ) : null}
       {guard.cases.length > 0 ? (
@@ -1090,27 +1272,15 @@ function GuardBlock({
         >
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             {guard.cases.map((entry, index) => {
-              const open = openCases.has(index);
+              const key = `case:${index}`;
+              const open = opened.has(key);
               return (
                 <span key={index} className="flex flex-col">
-                  <button
-                    type="button"
-                    data-testid={`guard-case-${itemId}-${index}`}
-                    aria-expanded={open}
-                    onClick={() =>
-                      setOpenCases((current) => {
-                        const next = new Set(current);
-                        if (next.has(index)) next.delete(index);
-                        else next.add(index);
-                        return next;
-                      })
-                    }
-                    className="flex items-start gap-1 self-start rounded text-left hover:bg-neutral-50 dark:hover:bg-neutral-900"
+                  <Disclosure
+                    testId={`guard-case-${itemId}-${index}`}
+                    open={open}
+                    onToggle={() => toggle(key)}
                   >
-                    <Icon
-                      name="caretDown"
-                      className={`mt-0.5 h-3 w-3 shrink-0 text-neutral-500 transition-transform ${open ? "" : "-rotate-90"}`}
-                    />
                     {/* The kind and the label flow as one line of text,
                         wrapping together in a narrow pane. */}
                     <span className="min-w-0">
@@ -1121,23 +1291,32 @@ function GuardBlock({
                       </span>{" "}
                       <span>{entry.label}</span>
                     </span>
-                  </button>
+                  </Disclosure>
                   {open ? (
-                    <span
-                      data-testid={`guard-steps-${itemId}-${index}`}
-                      className="ml-4 flex flex-col gap-0.5 py-0.5"
-                    >
-                      {entry.steps ? (
-                        entry.steps.map((step, number) => (
-                          <code key={number} className="font-mono">
-                            {`${number + 1}. ${guardStepText(step)}`}
-                          </code>
-                        ))
-                      ) : (
-                        <span className="text-neutral-500">
-                          {i18n._({ id: "no steps read", comment: "a guard case whose steps could not be read" })}
-                        </span>
-                      )}
+                    // The case's own words, then the steps read for it.
+                    <span className="ml-4 flex flex-col gap-0.5 py-0.5">
+                      <span
+                        data-testid={`guard-words-${itemId}-${index}`}
+                        className="select-text [overflow-wrap:anywhere]"
+                      >
+                        {entry.words}
+                      </span>
+                      <span
+                        data-testid={`guard-steps-${itemId}-${index}`}
+                        className="flex flex-col gap-0.5"
+                      >
+                        {entry.steps ? (
+                          entry.steps.map((step, number) => (
+                            <code key={number} className="font-mono">
+                              {`${number + 1}. ${guardStepText(step)}`}
+                            </code>
+                          ))
+                        ) : (
+                          <span className="text-neutral-500">
+                            {i18n._({ id: "no steps read", comment: "a guard case whose steps could not be read" })}
+                          </span>
+                        )}
+                      </span>
                     </span>
                   ) : null}
                 </span>
@@ -1146,6 +1325,82 @@ function GuardBlock({
           </span>
         </GuardRow>
       ) : null}
+      {reviewNote ? (
+        <GuardRow
+          testId={`guard-review-${itemId}`}
+          label={i18n._({ id: "review note", comment: "guard block row label: the note beside the binding saying what the tests exercise and miss" })}
+        >
+          {fileLink(reviewNote, REVIEW_NOTE, "review")}
+        </GuardRow>
+      ) : null}
+      <GuardRow
+        testId={`guard-commands-${itemId}`}
+        label={i18n._({ id: "commands", comment: "guard block row label: the commands a person copies to a terminal" })}
+      >
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          {host?.folder ? (
+            <span className="text-neutral-500">
+              {i18n._({ id: "Run in", comment: "before the folder the commands below are run in" })}{" "}
+              <code data-testid={`guard-folder-${itemId}`} className="select-text font-mono text-neutral-800 [overflow-wrap:anywhere] dark:text-neutral-200">
+                {host.folder}
+              </code>
+            </span>
+          ) : null}
+          {standing === "changed" || standing === "none" ? (
+            <span className="flex flex-wrap items-center gap-x-2">
+              <CommandCopy
+                command={`spex approve ${guard.name}`}
+                testId={`guard-command-${itemId}`}
+                copyTestId={`guard-copy-${itemId}`}
+                clipboard={clipboard}
+              />
+              <span className="text-neutral-500">
+                {i18n._({ id: "writes the approval record at once", comment: "beside the command spex approve" })}
+              </span>
+            </span>
+          ) : null}
+          <span className="flex flex-wrap items-center gap-x-2">
+            <CommandCopy
+              command={`spex verify ${guard.name}`}
+              testId={`guard-verify-${itemId}`}
+              copyTestId={`guard-verify-copy-${itemId}`}
+              clipboard={clipboard}
+            />
+            <span className="text-neutral-500">
+              {i18n._({ id: "may change the check record", comment: "beside the command spex verify" })}
+            </span>
+          </span>
+          <span className="flex flex-wrap items-center gap-x-2">
+            <CommandCopy
+              command="spex verify"
+              testId={`guard-verify-all-${itemId}`}
+              copyTestId={`guard-verify-all-copy-${itemId}`}
+              clipboard={clipboard}
+            />
+            <span className="text-neutral-500">
+              {i18n._({ id: "every guard of the project", comment: "beside the command spex verify with no guard named" })}
+            </span>
+          </span>
+          <span className="text-neutral-500">
+            {i18n._("Review and commit what changed.")}{" "}
+            {host ? (
+              <button
+                type="button"
+                data-testid={`guard-refresh-${itemId}`}
+                disabled={host.refresh !== "idle"}
+                onClick={host.onRefresh}
+                className={`disabled:opacity-60 ${LINK_CLASS}`}
+              >
+                {host.refresh === "reading"
+                  ? i18n._({ id: "reading…", comment: "the specs tree is being re-read" })
+                  : host.refresh === "done"
+                    ? i18n._({ id: "read again", comment: "the specs tree was just re-read on request" })
+                    : i18n._("Refresh specs")}
+              </button>
+            ) : null}
+          </span>
+        </span>
+      </GuardRow>
       {guard.translations.length > 0 ? (
         <GuardRow
           testId={`guard-model-${itemId}`}
@@ -1168,7 +1423,7 @@ function GuardBlock({
           label={i18n._({ id: "binding", comment: "guard block row label: the binding through which the code is tested" })}
         >
           <span className="font-mono">{guard.binding.name}</span>
-          {guard.binding.files.map((name) => fileLink(`${bindingDir}/${name}`, name, "binding"))}
+          {guard.binding.files.filter((name) => name !== REVIEW_NOTE).map((name) => fileLink(`${bindingDir}/${name}`, name, "binding"))}
         </GuardRow>
       ) : null}
       {guard.faults.length > 0 ? (
@@ -1177,6 +1432,23 @@ function GuardBlock({
           label={i18n._({ id: "kept faults", comment: "guard block row label: the defects kept as patches the guard must catch" })}
         >
           {guard.faults.map((entry) => fileLink(entry.path, fileName(entry.path), "faults"))}
+        </GuardRow>
+      ) : null}
+      {host ? (
+        <GuardRow
+          testId={`guard-requests-row-${itemId}`}
+          label={i18n._({ id: "requests", comment: "guard block row label: texts a person copies to an agent" })}
+        >
+          <GuardRequests
+            title={i18n._({ id: "Copy a request for an agent", comment: "opens the texts a person can copy to an agent" })}
+            requests={[
+              explainRequest(guard.name),
+              resumeRequest(guard.name),
+              suggestRequest(host.project),
+            ]}
+            testId={`guard-requests-${itemId}`}
+            clipboard={clipboard}
+          />
         </GuardRow>
       ) : null}
     </div>

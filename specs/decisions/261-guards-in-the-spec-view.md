@@ -5,7 +5,8 @@
 
 ## Status
 
-Accepted (2026-12-10); revised (2026-12-21).
+Accepted (2026-12-10); revised (2026-12-24).
+Amended by [DR-273](273-the-spec-view-helps-review-a-guard.md).
 
 ## Context
 
@@ -21,7 +22,7 @@ Accepted (2026-12-10); revised (2026-12-21).
 - The core reads the project's guards with the CLI library's `readGuards` when it reads the spec tree, and sends them with the tree, so the outline and the guards are of one moment and one refresh.
 - The view shows what the files say: which items are rules and guard items, each guard's cases and steps, its files, how its inputs stand against its approval record, and how it stands against its check record.
 - The view shows what the committed check record holds of the guard as it stands, beside the approval standing, and runs no check: the record is as true as the project's commits.
-- A project with no guard shows nothing of this.
+- A project with no guard shows nothing of this but the request an unguarded behavior item offers ([DR-273](273-the-spec-view-helps-review-a-guard.md)).
 - Citations stay plain: the guard relationship is its own data and its own rows, no class of citation.
 
 ### A guard's standing
@@ -45,13 +46,13 @@ The check record’s model, code and faults parts determine the phrase and tone 
 - A guard the library does not read whole shows no check.
 - Emerald means that all three parts match, muted means no model or code check was recorded, and amber calls for another `spex verify`.
 - A record that cannot be read counts as none and says why.
-- The check stands beside the standing, never in its place: the chip's word and tone report the person's approval, and the check joins its accessible name, the `guarded by` entry and a `last check` row of the guard item's block, which names the versions and the command `spex verify` the reader copies.
+- The check stands beside the standing, never in its place: the chip's word and tone report the person's approval, and the check joins its accessible name, the `guarded by` entry and a `check record` row of the guard item's block, which names the versions.
 
 ### Where it stands
 
 - **On the row.** A rule's row and a guard item's row carry one chip, a shield and a word, `Guarded` on the rule and `Guard` on the guard item, or the standing's short words where the guard is not approved. It is the one at-a-glance mark, so below 28rem it keeps its glyph and gives up its word ([DR-041](041-chrome-that-fits.md)).
 - **With the citations.** The relationship is a citation with a role, so it stands in the citation block: `guarded by` on the rule, with each guard's standing and its counts of cases, and `guards` on the guard item, each entry a jump.
-- **On the guard item.** The guard's detail stands once, under the guard item, which already holds the cases in plain words: the approval, each case with its steps, the model, the proofs, the binding and the kept faults. A rule leads there in one jump.
+- **On the guard item.** The guard's detail stands once, under the guard item, which already holds the cases in plain words: the approval and what it covers, the check record, each case with its steps, the model, the proofs, the binding and the kept faults. A rule leads there in one jump.
 - **In the package row.** A package holding a rule or a guard item counts its guards after the citation rollup, in the tone of the worst standing among them.
 - **As a lens.** One control narrows the outline to rules and guard items, as the search narrows it, since finding what is guarded is the first question a reader has.
 - A side panel, a separate Guards tab and a mark in the graph were declined: details stay at hand on the item ([DR-009](009-at-hand-interaction.md), [DR-026](026-data-graphics-craft.md)), and the graph draws packages, not items.

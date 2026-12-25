@@ -1940,6 +1940,19 @@ export interface DraftSource {
 
 export type SpecGroup = "external" | "internal" | "test";
 
+/** The kind each `##` section heading of a package names (DR-015;
+ * meta-30), by its words verbatim; one absent is outside the grammar.
+ * Localized scaffolds translate the headings; the zh names mirror the
+ * scaffold/linter vocabulary. */
+export const SPEC_SECTION_GROUPS: ReadonlyMap<string, SpecGroup> = new Map([
+  ["External Behavior", "external"],
+  ["外部行为", "external"],
+  ["Internal Behavior", "internal"],
+  ["内部行为", "internal"],
+  ["Verification", "test"],
+  ["验证", "test"],
+]);
+
 export interface SpecItemInfo {
   /** Item ID, e.g. "run-view-9". */
   id: string;
@@ -2083,7 +2096,7 @@ export type SpecGuardApprovalState = "approved" | "changed" | "none" | "unknown"
 
 export interface SpecGuardApproval {
   state: SpecGuardApprovalState;
-  /** Input labels — `item <id>` or `file <path>` — in order. */
+  /** Input labels, `item <id>`, in order. */
   changed: string[];
   added: string[];
   gone: string[];

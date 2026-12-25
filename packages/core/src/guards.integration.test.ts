@@ -23,7 +23,7 @@ import { WebSocket } from "ws";
 
 import { CoreService } from "./service.js";
 import type { SpecGuardInfo, SpecTreeState } from "./protocol.js";
-import { GUARD_CHECK_VERSIONS, GUARD_FIXTURE, seedGuardFixture } from "./testing/guard-fixture.js";
+import { approveGuard, GUARD_CHECK_VERSIONS, GUARD_FIXTURE, seedGuardFixture } from "./testing/guard-fixture.js";
 import { scratchDir } from "./testing/scratch.js";
 
 const posixTest = process.platform === "win32" ? test.skip : test;
@@ -290,6 +290,83 @@ test("specs.get carries the guards and guards.read serves their files over the p
     assert.deepEqual(unknown.problems, ["guards/bindings/nowhere: no such binding"], "[spec-view-74] the problem in the library's words");
     assert.equal(unknown.binding, null, "[spec-view-74] and no binding");
     assert.deepEqual(unknown.rule, at(GUARD_FIXTURE.rule), "[spec-view-74] the items are still read");
+
+    // The rule now cites an item of meta.md in place of the one it
+    // cited: what the view marks and opens is all served.
+    const metaText = "# meta: Spec Definition\n\n## Item syntax\n\n### meta-6\n\nEach spec item shall use the GEARS pattern.\n";
+    const recited = project();
+    writeFileSync(join(recited, "specs/meta.md"), metaText);
+    writeFileSync(
+      join(recited, P.spec),
+      GUARD_FIXTURE.spec.replace("[[lock-4](#lock-4)] orders them", "[[meta-6](../meta.md#meta-6)] orders them"),
+    );
+    const recitedTree = await treeOf(recited);
+    const recitedGuard = guardOf(recitedTree, GUARD_FIXTURE.guard);
+    assert.deepEqual(
+      recitedGuard.cited,
+      [{ id: "meta-6", path: "specs/meta.md", line: headingLine(metaText, "meta-6") }],
+      "[spec-view-74] a cited item of meta.md is carried with its file and line",
+    );
+    assert.deepEqual(
+      recitedGuard.approval,
+      { state: "changed", changed: [`item ${GUARD_FIXTURE.rule}`], added: ["item meta-6"], gone: ["item lock-4"] },
+      "[spec-view-74] an input changed, one added and one gone since the approval are each named",
+    );
+    const rule = recitedTree.files[0]?.items.find((item) => item.id === GUARD_FIXTURE.rule);
+    assert.equal(
+      rule?.text,
+      GUARD_FIXTURE.statement.replace("[[lock-4](#lock-4)]", "[[meta-6](../meta.md#meta-6)]"),
+      "[spec-view-10] the tree carries the rule's whole text",
+    );
+    const meta = await call("specs.read", { projectId: await register(recited), path: "meta.md" });
+    assert.equal(meta.ok, true, JSON.stringify(meta.error));
+    assert.equal((meta.result as { markdown: string }).markdown, metaText, "[spec-view-16] meta.md is served as written");
+
+    // A guard folder whose guard item is missing.
+    const lost = project({
+      [P.spec]: GUARD_FIXTURE.spec.replace(`### ${GUARD_FIXTURE.second}\n`, "### lock-11\n"),
+    });
+    const lostTree = await treeOf(lost);
+    const lostGuard = guardOf(lostTree, GUARD_FIXTURE.second);
+    assert.equal(lostGuard.item, null, "[spec-view-74] a guard whose guard item is missing is carried by its folder's name");
+    assert.deepEqual(lostGuard.problems, [`${GUARD_FIXTURE.second}: no spec item has this ID`], "[spec-view-74] with the library's problem");
+    assert.ok(!lostTree.files[0]?.items.some((item) => item.id === GUARD_FIXTURE.second));
+
+    // The outline can end an item before the library does: at a heading
+    // inside a comment, and at a deeper item's heading. Words it leaves
+    // out are approved all the same, and the file at the library's line
+    // holds them.
+    const later = "This includes a retry after a timeout.";
+    for (const [example, between] of [
+      ["a heading inside a comment", "<!--\n### Notes\n-->"],
+      ["a deeper heading inside the item", "#### lock-5\n\nA retry is a second take."],
+    ] as const) {
+      const spec = GUARD_FIXTURE.spec.replace(
+        GUARD_FIXTURE.statement,
+        `${GUARD_FIXTURE.statement}\n\n${between}\n\n${later}`,
+      );
+      const short = project({ [P.spec]: spec }, false);
+      approveGuard(short, GUARD_FIXTURE.guard);
+      assert.equal(guardOf(await treeOf(short), GUARD_FIXTURE.guard).approval.state, "approved");
+      const now = spec.replace(later, "This excludes a retry after a timeout.");
+      writeFileSync(join(short, P.spec), now);
+      const shortTree = await treeOf(short);
+      const shortGuard = guardOf(shortTree, GUARD_FIXTURE.guard);
+      assert.deepEqual(shortGuard.approval.changed, [`item ${GUARD_FIXTURE.rule}`], `[spec-view-74] ${example}: the later words are of the rule the approval records`);
+      const outlined = shortTree.files[0]?.items.find((item) => item.id === GUARD_FIXTURE.rule);
+      assert.ok(outlined && !outlined.text.includes("a retry after a timeout"), `${example}: the outline's reading of the rule ends before them`);
+      const served = await call("specs.read", { projectId: await register(short), path: "packages/lock.md" });
+      const lines = (served.result as { markdown: string }).markdown.split("\n");
+      const from = shortGuard.rule?.line ?? 0;
+      assert.equal(lines[from - 1], `### ${GUARD_FIXTURE.rule}`, `[spec-view-74] ${example}: the rule is carried with its heading's line`);
+      assert.ok(lines.slice(from).join("\n").includes("This excludes a retry after a timeout."), `[spec-view-16] ${example}: the file served holds the later words`);
+    }
+
+    // The library reads an item where the outline has no row for it.
+    const indented = project({ [P.spec]: GUARD_FIXTURE.spec.replace(`### ${GUARD_FIXTURE.second}\n`, ` ### ${GUARD_FIXTURE.second}\n`) });
+    const indentedTree = await treeOf(indented);
+    assert.deepEqual(guardOf(indentedTree, GUARD_FIXTURE.second).item, at(GUARD_FIXTURE.second), "[spec-view-74] a guard item with an indented heading is carried with its line");
+    assert.ok(!indentedTree.files[0]?.items.some((item) => item.id === GUARD_FIXTURE.second));
 
     // No guards/ folder.
     const bare = project({ guards: null }, false);
