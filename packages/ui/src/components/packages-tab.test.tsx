@@ -477,13 +477,17 @@ describe("playbook-library-94: the chips", () => {
   test("Not in the agents' folders names each skill and package with its reason, Place skills again installing; no chip once nothing is left out", async () => {
     environments[PROJECT_ID] = {
       ...environments[PROJECT_ID]!,
-      unexported: { skipped: [{ name: "lint", folder: ".agents/skills" }], missing: ["acme/local-tools"] },
+      unexported: { skipped: [{ name: "lint", folder: ".agents/skills" }], outside: [".claude/skills"], missing: ["acme/local-tools"] },
     };
     await renderTab();
     const chip = projectSection().getByTestId("environment-unexported");
     expect(chip.textContent).toContain("Not in the agents' folders");
     expect(projectSection().getByTestId("environment-unexported-.agents/skills-lint").textContent).toBe(
       "lint — .agents/skills holds a folder of yours by that name",
+    );
+    // A link that leads out of the project took nothing.
+    expect(projectSection().getByTestId("environment-unexported-outside-.claude/skills").textContent).toBe(
+      ".claude/skills — A link that leads outside the project — nothing was placed through it",
     );
     expect(projectSection().getByTestId("environment-unexported-package-acme/local-tools").textContent).toBe(
       "acme/local-tools — Its files are not on this computer",
@@ -701,11 +705,15 @@ describe("playbook-library-94: a row's artifacts", () => {
     // placed beside the others; the spec's skill missed reads so too.
     update(PROJECT_ID, {
       ...environments[PROJECT_ID]!,
-      unexported: { skipped: [{ name: "review", folder: ".agents/skills" }, { name: "acme-kit", folder: ".claude/skills" }], missing: [] },
+      unexported: { skipped: [{ name: "review", folder: ".agents/skills" }, { name: "acme-kit", folder: ".claude/skills" }], outside: [], missing: [] },
     });
     expect(within(lines).getByTestId("env-skills-placed-acme/kit").textContent).toBe("skill: greet · placed for your agents");
     expect(within(lines).getByTestId("env-skills-unplaced-acme/kit").textContent).toBe("skill: review · not placedEnglish");
     expect(within(lines).getByTestId("env-artifact-acme/kit-kit").textContent).toBe("spec · not placed");
+    // Nor does any read placed while an agent folder's link leads out of
+    // the project.
+    update(PROJECT_ID, { ...environments[PROJECT_ID]!, unexported: { skipped: [], outside: [".claude"], missing: [] } });
+    expect(within(lines).queryByTestId("env-skills-placed-acme/kit")).toBeNull();
     // A package whose files are not here: its skills not placed, its
     // applet with no page to open.
     const away = projectSection().getByTestId("env-package-acme/away");
@@ -869,6 +877,8 @@ describe("playbook-library-94: a row's artifacts", () => {
     expect(spec.textContent).toBe("spec · edited in specs/ — left as yours · 1.1.0 waiting");
     placement({ state: "blocked", path: "specs/terms/glossary.md", waiting: [] });
     expect(spec.textContent).toBe("spec · not placed — specs/ holds glossary.md already");
+    placement({ state: "blocked", path: "specs/packages", outside: true, waiting: [] });
+    expect(spec.textContent).toBe("spec · not placed — specs/packages leads outside the project");
     placement({ state: "no-specs", path: "specs/packages/glossary.md", waiting: [] });
     expect(spec.textContent).toBe("spec · needs specs/ — scaffold first");
     expect(within(lines).getAllByRole("listitem")).toHaveLength(1);
@@ -1339,7 +1349,7 @@ describe("playbook-library-94: nothing waits on the core's other work", () => {
   test("every control stays available while the project's records sync: the sync refuses nothing", async () => {
     environments[PROJECT_ID] = {
       ...environments[PROJECT_ID]!,
-      unexported: { skipped: [{ name: "lint", folder: ".agents/skills" }], missing: [] },
+      unexported: { skipped: [{ name: "lint", folder: ".agents/skills" }], outside: [], missing: [] },
     };
     await renderTab({ records: home({ syncing: PROJECT_ID }) });
     expect(projectSection().queryByTestId("environment-progress")).toBeNull();
@@ -1382,7 +1392,7 @@ describe("playbook-library-94: nothing waits on the core's other work", () => {
     environments[PROJECT_ID] = {
       ...environments[PROJECT_ID]!,
       busy: "installing",
-      unexported: { skipped: [{ name: "lint", folder: ".agents/skills" }], missing: [] },
+      unexported: { skipped: [{ name: "lint", folder: ".agents/skills" }], outside: [], missing: [] },
     };
     await renderTab();
     expect(projectSection().getByTestId("environment-progress").textContent).toBe("Installing…");

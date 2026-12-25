@@ -394,7 +394,7 @@ export function approveGuard(projectDir: string, guard: string): void {
 }
 
 /** The versions a seeded check record names for its model part. */
-export const GUARD_CHECK_VERSIONS = { spex: "8.0.0", tlc: "2.19", proofs: "1.6.0" } as const;
+export const GUARD_CHECK_VERSIONS = { spex: "9.0.0", tlc: "2.19", proofs: "1.6.0" } as const;
 
 function sha256(bytes: Buffer | string): string {
   return createHash("sha256").update(bytes).digest("hex");

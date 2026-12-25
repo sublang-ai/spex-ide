@@ -1720,9 +1720,11 @@ export class EnvironmentManager {
       if (this.notInstalled(root, lock).some((name) => !report.left?.includes(name))) throw new VersionConflictError(installedDir(root));
       const exportedTo = this.workingFolder(state.key);
       const exported = await this.exportNow(root, state.key, lock, exportedTo);
+      // A link holding the line-ending rules keeps no skill out.
+      const outside = exported.outside.filter((link) => link !== ".gitattributes");
       this.removeFormerTrees(dir, root);
-      state.unexported = exported.skipped.length > 0 || exported.missing.length > 0
-        ? { folder: exportedTo, skipped: exported.skipped, missing: exported.missing }
+      state.unexported = exported.skipped.length > 0 || outside.length > 0 || exported.missing.length > 0
+        ? { folder: exportedTo, skipped: exported.skipped, outside, missing: exported.missing }
         : null;
       // The new tree stands even where the installer left one out.
       const left = report.left?.[0];
@@ -2371,10 +2373,11 @@ export class EnvironmentManager {
   }
 
   /** Where a session's playbooks come from (environments-9): the
-   * project's environment, else the global environment; a module
-   * missing on this device counts as none for `find`, while `placed`
-   * lists every playbook either places, the project's first, so each
-   * runs on its default binding where no entry binds it
+   * project's environment, else the global environment. A name the
+   * project's lock provides is the project's even while its module is
+   * missing here or not compiled. A missing module counts as none for `find`, while
+   * `placed` lists every playbook of the session, the project's first,
+   * so each runs on its default binding where no entry binds it
    * (core-service-2). */
   modulesFor(projectKey: string | null, forSession = false): PlaybookModules {
     const own = this.store.home.own();
@@ -2387,8 +2390,9 @@ export class EnvironmentManager {
   }
 
   /** Use the same placements for the playbook list and its entry checks. */
-  modulesFromLocations(ownLocations: Map<string, ModuleLocation>, project?: { key: string; locations: Map<string, ModuleLocation> }): PlaybookModules {
+  modulesFromLocations(globalLocations: Map<string, ModuleLocation>, project?: { key: string; locations: Map<string, ModuleLocation> }): PlaybookModules {
     const own = this.store.home.own();
+    const ownLocations = new Map([...globalLocations].filter(([name]) => !project?.locations.has(name)));
     const repository = project?.key ?? own;
     const placedOf = (locations: Map<string, ModuleLocation> | undefined, environment: "project" | "own", repository: string): PlacedPlaybook[] =>
       [...(locations?.values() ?? [])].map((location) => ({ ...location, environment, repository }));
@@ -2522,7 +2526,7 @@ export class EnvironmentManager {
     // What an export left out describes the folder it exported into, so
     // a folder paired since lists none of it (environments-14).
     const unexported = clone.unexported !== null && clone.unexported.folder === this.workingFolder(key)
-      ? { skipped: clone.unexported.skipped.map((entry) => ({ ...entry })), missing: [...clone.unexported.missing] }
+      ? { skipped: clone.unexported.skipped.map((entry) => ({ ...entry })), outside: [...clone.unexported.outside], missing: [...clone.unexported.missing] }
       : null;
     return {
       repository: key,
@@ -2570,7 +2574,8 @@ function specPlacementOf(placement: SpecPlacement): NonNullable<EnvironmentPacka
   if (state === "pending") return undefined;
   return {
     state,
-    path: placement.path,
+    path: placement.blockedBy?.outside ? placement.blockedBy.path : placement.path,
+    ...(placement.blockedBy?.outside ? { outside: true as const } : {}),
     waiting: placement.waiting.map(({ name, count }) => ({ name, count })),
     ...(placement.waitingVersion !== undefined ? { waitingVersion: placement.waitingVersion } : {}),
   };

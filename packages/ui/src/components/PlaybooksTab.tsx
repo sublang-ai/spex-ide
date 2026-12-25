@@ -197,7 +197,11 @@ export function PlaybooksTab({
 
   // The project's playbooks — those the global environment places too
   // list once, under Global — then the global ones (playbook-library-1).
-  const globalRows = rowsById(lists?.own ?? []);
+  // A name the project's lock provides is the project's in a session, so
+  // its row is the project's package.
+  const globalRows = rowsById((lists?.own ?? []).map(
+    (entry) => lists?.project?.find((held) => held.name === entry.name && held.id === entry.id) ?? entry,
+  ));
   const projectRows = rowsById((lists?.project ?? []).filter((entry) => !entry.placedBy.includes("own")));
   const everyRow = [...projectRows, ...globalRows];
   const { revealed, added } = useRevealedCard(everyRow, live.announce);

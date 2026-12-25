@@ -275,7 +275,8 @@ When continuing after Git selection, the host shall require Playbook's repositor
 The core shall write Spex-owned files as the one process holding the Spex home lease at `.lease/` [[core-service-61](core-service.md#core-service-61)], each write an atomic same-directory replacement or an append, while session mutations use Playbook's per-session lease and shared store [[1]], one shared store per spex repository's `sessions/`:
 
 - a versioned replacement names the bytes and existence it read and is refused where the file no longer holds them at the instant before its rename;
-- an independent process writing the same files keeps ordinary filesystem behavior: no lock holds it off a file, and what it writes outside that instant is never refused;
+- one made through the shared file library holds that library's lock on the file for its check and rename alone [[14]], and fails while another Spex process keeps the lock, a command awaiting that write refused in the library's words;
+- a process that takes no such lock keeps ordinary filesystem behavior: nothing holds it off a file, and what it writes outside that instant is never refused;
 - a replacement of a session's files takes that session's management lease for that write alone, releasing it once the write lands.
 
 ### storage-26
@@ -345,6 +346,7 @@ When an integration suite merges two real Git branches of the global records rep
 - a session in an earlier storage format, a schema 7 root past the per-file bound among them, validated with nothing reported and kept out of Git, its files unchanged [[storage-12](#storage-12)] [[storage-17](#storage-17)];
 - a format-2 intent and its dispatch selected alongside a session, with its captured runtime preserved through later edit, dispatch and close [[storage-4](#storage-4)] [[storage-11](#storage-11)];
 - no repetition of actions omitted from selected history [[storage-13](#storage-13)];
+- through a real core, a request refused as busy while another process holds the library's lock on `spex.yaml`, the file unchanged, and accepted once that process has ended [[storage-14](#storage-14)];
 - through the apply seam, a versioned replacement refused where a file changed while its session's lease was awaited — against the Save commit, and under `select` against Git's merge output as it stood when the selection began — the change kept and the index unchanged, a session's lease free once its write lands, and the index holding the validated tree [[storage-14](#storage-14)] [[storage-21](#storage-21)];
 - through the apply seam, a clone moved or removed while a lease is awaited refusing the write with no folder made at its former path, a held session lease refusing before any other unit is written, and a Git-checked-out CRLF file under `core.autocrlf` read as unchanged [[storage-14](#storage-14)];
 - through real filtered Git branches, selected LFS content and ordinary filtered bytes materialized exactly, with the candidate tree retained in the index; a missing or corrupt LFS object refusing locally before any live write and making no network request, recognized noncanonical pointer versions or whitespace refusing instead of being installed as ordinary bytes, and an intervening working-file change refusing replacement with its bytes preserved [[storage-14](#storage-14)] [[storage-21](#storage-21)];
@@ -422,14 +424,15 @@ When the integration suite makes a scratch clone a repository whose first commit
 
 [1]: https://github.com/sublang-ai/playbook/blob/main/specs/packages/session-storage.md "Shared Playbook session storage"
 [2]: https://github.com/sublang-ai/playbook/blob/main/specs/packages/playbook-cli.md#playbook-cli-98 "Playbook playbook-cli-98: the machine identity facade"
-[3]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/storage.md#storage-63 "Spex storage-63"
-[4]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/storage.md#storage-2 "Spex storage-2"
-[5]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-2 "Spex environments-2"
-[6]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-3 "Spex environments-3"
-[7]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-26 "Spex environments-26"
-[8]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-7 "Spex environments-7"
-[9]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-8 "Spex environments-8"
-[10]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/storage.md#storage-19 "Spex storage-19"
-[11]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/storage.md#storage-57 "Spex storage-57"
-[12]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/environments.md#environments-38 "Spex environments-38"
-[13]: https://github.com/sublang-ai/spex/blob/cli-v8.0.0/specs/packages/storage.md#storage-51 "Spex storage-51"
+[3]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/storage.md#storage-63 "Spex storage-63"
+[4]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/storage.md#storage-2 "Spex storage-2"
+[5]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-2 "Spex environments-2"
+[6]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-3 "Spex environments-3"
+[7]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-26 "Spex environments-26"
+[8]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-7 "Spex environments-7"
+[9]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-8 "Spex environments-8"
+[10]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/storage.md#storage-19 "Spex storage-19"
+[11]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/storage.md#storage-57 "Spex storage-57"
+[12]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/environments.md#environments-38 "Spex environments-38"
+[13]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/storage.md#storage-51 "Spex storage-51"
+[14]: https://github.com/sublang-ai/spex/blob/cli-v9.0.0/specs/packages/storage.md#storage-69 "Spex storage-69"

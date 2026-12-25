@@ -858,6 +858,11 @@ msgstr "A link that leads nowhere"
 msgid "A link that leads out of the project's folder"
 msgstr "A link that leads out of the project's folder"
 
+#. after the path of a link in the project folder, such as .claude/skills: the link points out of the project, so the packages' files were not placed there
+#: src/components/EnvironmentSection.tsx
+msgid "A link that leads outside the project — nothing was placed through it"
+msgstr "A link that leads outside the project — nothing was placed through it"
+
 #: src/lib/failure-catalogue.ts
 msgid "A nested workflow failed"
 msgstr "A nested workflow failed"
@@ -3549,7 +3554,7 @@ msgstr "from {name} {version}"
 msgid "From {name} {version} · placed by Spex"
 msgstr "From {name} {version} · placed by Spex"
 
-#. a playbook row: the package and version it comes from, e.g. from acme/triage 1.2.0
+#. a playbook row: the package it comes from, with its version where known, e.g. from acme/triage 1.2.0
 #: src/components/PlaybookCard.tsx
 msgid "from {package}"
 msgstr "from {package}"
@@ -6958,6 +6963,11 @@ msgstr "spec · needs specs/ — scaffold first"
 #: src/components/PackageArtifacts.tsx
 msgid "spec · not placed"
 msgstr "spec · not placed"
+
+#. a package's spec line on the Packages tab: its spec is not placed because a link on its way, {link} such as specs/packages, points out of the project
+#: src/components/PackageArtifacts.tsx
+msgid "spec · not placed — {link} leads outside the project"
+msgstr "spec · not placed — {link} leads outside the project"
 
 #. a package's spec line on the Packages tab: its spec is not placed because a file of the same name, {file} such as glossary.md, already stands in the project's specs/; keep specs/ and the file name as they are
 #: src/components/PackageArtifacts.tsx

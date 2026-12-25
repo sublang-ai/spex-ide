@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted (2026-10-10).
+Accepted (2026-10-10); revised (2026-12-24).
 Amends [DR-010](010-interface-craft.md), [DR-045](045-unified-session-storage.md), [DR-057](057-space-surface.md), [DR-058](058-chat-assisted-playbook-authoring.md), [DR-103](103-the-home-and-its-groups.md).
 Amended by [DR-144](144-bounded-session-storage.md).
 
@@ -44,6 +44,7 @@ The core coordinates shared state through filesystem and Git operations, leases 
 
 - Every write to a file the core owns is an append or a versioned write.
   A versioned write names the version it read — the file's bytes digest, the session's recorded instance, or the clone's `spex` commit — and is refused as a conflict, "changed meanwhile, retry", when the version differs at the instant of writing; the refusal is the command's reply, and the caller reads again.
+  A write made through the library the command line shares also holds that library's lock on its file for the check and the replacement alone, and is refused while another Spex process keeps the lock.
   An append — a session record under Playbook's per-session lease, an authoring record under the root lease — names no version, because one writer holds its file.
   Across devices, a file both sides appended is a unit changed on both sides, and the reader chooses, as Git conflicts on two additions at one place [[space-17](../packages/space.md#space-17)].
 
@@ -51,7 +52,7 @@ The core coordinates shared state through filesystem and Git operations, leases 
   A sync, check, join, move, removal, compile or install reports its progress and admits every command the first bullet does not refuse; what the gate would have refused is admitted and either succeeds, its own write versioned or appended, or is refused at its write by the rule above or by a session's lease.
 
 - A sync commits what is on disk, merges, and refuses a replacement whose pre-write check finds the file changed since Save, honoring a session's lease.
-  An independent process keeps ordinary filesystem behavior: the check is the core's own, made at the instant before its rename, and no lock holds another process off the file.
+  A process that takes no such lock, an earlier Spex included, keeps ordinary filesystem behavior: the check is the core's own, made at the instant before its rename, and no lock holds that process off the file.
   The apply step writes each unit under the version its Save step committed taking a session's lease for that instant as any writer of its records does ([DR-108](108-the-root-lease-names-the-machine.md)).
   Where any such write is refused, Apply records no merge commit and the Save commit stands.
   A unit changed since Save makes the selection obsolete: the units already written are local changes equal to the host's side, and the sync saves and merges again or stops for a retry.

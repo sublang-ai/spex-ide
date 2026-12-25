@@ -892,7 +892,7 @@ test("environments-62 through a real core: retained files of another lock are no
   assert.equal(after.error, null);
   assert.equal(await codeRuns(), true, "a successful resolve brings code back without restarting the core");
   assert.equal(configBefore.status, "valid", "an entry whose module is not here blocks nothing");
-  assert.match(JSON.stringify(configBefore), /no package of .* places a playbook code/);
+  assert.match(JSON.stringify(configBefore), /sublang\/code places it, but its files are not on this computer/);
   assert.equal(importedBefore, 0, "no retained registry was imported while its package was uninstalled");
   assert.ok(loaded.length > 0, "the installed registries were imported after recovery");
 
@@ -1326,7 +1326,7 @@ test("environments-62 through a real core: a project rebound to a second working
   assert.ok(!exclude().includes("/.agents/skills/lint/"));
   assert.equal(existsSync(join(second, ".claude", "skills", "tidy")), false);
   assert.equal(existsSync(join(second, ".agents", "skills", "tidy")), false);
-  assert.deepEqual(paired.unexported, { skipped: [{ name: "lint", folder: ".agents/skills" }], missing: ["acme/tidy"] });
+  assert.deepEqual(paired.unexported, { skipped: [{ name: "lint", folder: ".agents/skills" }], outside: [], missing: ["acme/tidy"] });
   assert.equal(paired.packages.find((pkg) => pkg.name === "acme/tidy")?.missingPath, "tools/tidy");
 
   // The reader moves their folder away and copies the path source in:
@@ -1356,7 +1356,7 @@ test("environments-62 through a real core: a project rebound to a second working
   for (const name of ["fmt", "lint"]) {
     for (const folder of [".claude/skills", ".agents/skills"]) assert.ok(existsSync(join(third, folder, name, "SKILL.md")), `third ${folder}/${name}`);
   }
-  assert.deepEqual(reinstalled.unexported, { skipped: [], missing: ["acme/tidy"] });
+  assert.deepEqual(reinstalled.unexported, { skipped: [], outside: [], missing: ["acme/tidy"] });
 
   // Rebound to a fourth whose path source states another version, the
   // lock is stale there and nothing is exported: the state names

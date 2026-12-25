@@ -8,8 +8,9 @@
 // your agents" or "· not placed"; the spec where the state reads it under
 // `specs/` (environments-14, environments-41) — "spec · in <path>",
 // "spec · edited in specs/ — left as yours" with the version waiting,
-// "spec · not placed — specs/ holds <pkg>.md already" or "spec · needs
-// specs/ — scaffold first" — followed by "<n> links wait for <org/pkg> ·
+// "spec · not placed — specs/ holds <pkg>.md already", "spec · not placed
+// — <link> leads outside the project" or "spec · needs specs/ — scaffold
+// first" — followed by "<n> links wait for <org/pkg> ·
 // Add" for each package its links wait for, Add requesting it as Add…'s
 // registry tab does, a version asked in place for one it does not list;
 // else, as the global environment and an older
@@ -53,13 +54,15 @@ export function hasArtifactLines(pkg: EnvironmentPackage | undefined): boolean {
 
 /** Whether an artifact's export stands in the agents' folders: its
  * package's files are here, the lock exports it, and the last export
- * neither missed its package nor kept any of its names out of a folder
- * the reader holds (environments-8, environments-14). */
+ * neither missed its package, nor kept any of its names out of a folder
+ * the reader holds, nor met an agent folder's link that leads out of the
+ * project (environments-8, environments-14). */
 function placed(pkg: EnvironmentPackage, artifact: Artifact, state: EnvironmentState): boolean {
   if (!pkg.installed || pkg.missingPath !== null) return false;
   if (state.unexported?.missing.includes(pkg.name)) return false;
   const names = pkg.exports.filter((entry) => entry.artifact === artifact.id).map((entry) => entry.name);
   if (names.length === 0) return false;
+  if (state.unexported?.outside.length) return false;
   const skipped = new Set((state.unexported?.skipped ?? []).map((entry) => entry.name));
   return !names.some((name) => skipped.has(name));
 }
@@ -144,6 +147,13 @@ function placementPhrase(placement: SpecPlacement): string {
             comment: "a package's spec line on the Packages tab: its placed copy in specs/ was edited, so installs leave it as the project's own; keep specs/ as it is",
           });
     case "blocked":
+      if (placement.outside) {
+        return i18n._({
+          id: "spec · not placed — {link} leads outside the project",
+          comment: "a package's spec line on the Packages tab: its spec is not placed because a link on its way, {link} such as specs/packages, points out of the project",
+          values: { link: placement.path },
+        });
+      }
       // The blocking file bears the spec's basename, <pkg>.md.
       return i18n._({
         id: "spec · not placed — specs/ holds {file} already",

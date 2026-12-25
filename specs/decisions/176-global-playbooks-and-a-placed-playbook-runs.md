@@ -56,6 +56,7 @@ The app’s global Playbooks surface owns the global environment. Placed playboo
 - A written entry stands above the default: the project's entry in that project, else the global one.
   A written entry whose package is gone stands aside with a note, and blocks no session; it leaves the config when the row is removed.
 - A playbook both environments place, by one id, is one playbook: it runs the project's entry where one stands, else the global, and lists once, under Global.
+  A name the project's lock provides is the project's even while its compiled files are not here, missing or never compiled, so the global package's playbook of that name stays out of the session.
 - One command, two playbooks: one runs — the project's over the global, a written entry over a default, else the first package by name — and the other's row reads that it stands aside, naming the package that runs.
 
 ### Roles map to players on the page of their scope

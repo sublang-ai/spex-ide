@@ -35,7 +35,7 @@
     "@opencode-ai/sdk": "*",
     "@sublang/playbook": "^21.0.0",
     "@sublang/slc": "^0.25.0",
-    "@sublang/spex": "8.0.0",
+    "@sublang/spex": "9.0.0",
     "@sublang/spex-core": "*",
     "dugite": "3.3.2"
   },
