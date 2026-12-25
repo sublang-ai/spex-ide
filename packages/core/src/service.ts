@@ -84,7 +84,7 @@ import { CoreError, SessionManager, assertRunsHere, currentSession, runsElsewher
 import { closedStats, foldConditions, foldLedgerDetail, intentTitle, queueSchedule, wasWorked } from "./ledger.js";
 import { CORE_STOP_REASON, runsElsewhere, type TurnControlKind } from "./control-record.js";
 import { StartedProcesses, StopBound } from "./process-tree.js";
-import { readStoredLanguage, Store, type ContinuationReading, type SpexRepository } from "./store.js";
+import { prefsFileOf, readStoredLanguage, Store, type ContinuationReading, type SpexRepository } from "./store.js";
 import { CloneWatches } from "./clone-watches.js";
 import { SessionScans, type SessionScan } from "./session-scans.js";
 import { ReplayTails } from "./replay-tails.js";
@@ -107,13 +107,16 @@ import {
 } from "./forge.js";
 import {
   applyConfigOp,
+  editComputerAgent,
   editConfigBatch,
   editConfigFile,
   editProjectConfigFile,
   rewriteLibraryPaths,
   type AgentBlock,
+  type AgentPatch,
   type ConfigBatchOp,
   type ConfigEditOp,
+  type EditResult,
 } from "./config-edit.js";
 import { migrateManagedLibraryConfig } from "./config-migrate.js";
 import { resolveArtifacts } from "./artifacts.js";
@@ -240,7 +243,7 @@ export interface CoreServiceOptions {
   /** Test seam (space-32): the records transport limit; 120 s by
    * default. */
   recordsTransportTimeoutMs?: number;
-  /** Test seam: how long after a turn's end the quiet sync runs, 30 s by
+  /** Test seam: how long after a turn's end or a save the quiet sync runs, 30 s by
    * default; null for no quiet sync at all. */
   recordsQuietMs?: number | null;
   /** Test seam: the HTTPS address strangers would read a records
@@ -533,6 +536,9 @@ export class CoreService {
    * cache validated by them at use (DR-111); none while no load of the
    * files has been published. */
   private configInputs?: ConfigInputs;
+  /** The agents set for this computer that {@link configState} was
+   * composed with, as stored: other preferences leave it standing. */
+  private composedAgents = "{}";
   private seeded = false;
   /** An untouched seed rewritten for the current credentials this run
    * (core-service-137), reported apart from a creation (settings-9). */
@@ -693,7 +699,7 @@ export class CoreService {
         this.queueLedgerChange([handoff.projectId]);
       });
     };
-    this.sessions.onTurnReleased = (projectId) => this.records.turnEnded(projectId);
+    this.sessions.onTurnReleased = (projectId) => this.records.syncLater(projectId);
     this.registry = new RegistryManager({ home: this.store.dir, label: `Spex on ${this.runtimeLabel}`, flow: options.signIn ?? "device", ...(options.registryFetch ? { fetch: options.registryFetch } : {}), broadcast: (state) => this.broadcast({ type: "registry.state", state }) });
     this.environments = new EnvironmentManager({
       store: this.store,
@@ -823,7 +829,7 @@ export class CoreService {
     this.authors.events.onSource = (message) => this.broadcast(message);
     this.authors.events.onProgress = (draftId, instance, line) => this.broadcast({ type: "compile.progress", playbookId: draftId, instance, line });
     this.authors.events.onHistory = (draftId, instance) => this.broadcast({ type: "draft.history-replaced", draftId, instance });
-    this.authors.events.onTurnEnded = (repository) => this.records.turnEnded(repository);
+    this.authors.events.onTurnEnded = (repository) => this.records.syncLater(repository);
     this.authors.events.onRemoved = (draftId, projectId, instance) => this.broadcast({ type: "draft.removed", draftId, projectId, ...(instance ? { instance } : {}) });
     this.media = new ApplicationMedia({
       home: this.store.dir,
@@ -1748,6 +1754,7 @@ export class CoreService {
     try {
       return await composeConfig(ownTop, this.options.loadModule, this.configPath, {
         modules,
+        agents: this.store.computerAgents(),
         ...(file === projectPath && resolve(projectPath) !== resolve(this.configPath) ? { project: { top: projectTop, path: projectPath } } : {}),
         cwd: this.store.getProject(projectId)?.path,
       });
@@ -1909,7 +1916,8 @@ export class CoreService {
   /** The first file the published config state no longer stands on;
    * the global config where no load has been published. */
   private cacheChanged(inputs = this.configInputs): string | undefined {
-    return inputs === undefined ? this.configPath : changedInput(inputs);
+    if (inputs === undefined) return this.configPath;
+    return changedInput(inputs) ?? (JSON.stringify(this.store.computerAgents()) !== this.composedAgents ? prefsFileOf(this.store.dir) : undefined);
   }
 
   private async reloadNow(generation: number, signIn?: SignInProbe): Promise<void> {
@@ -1929,6 +1937,7 @@ export class CoreService {
       if (generation !== this.reloadGeneration) return;
       if (changedInput(inputs) !== undefined) continue;
       this.composed = next.composed;
+      this.composedAgents = next.agents;
       this.configState = next.state;
       this.configInputs = inputs;
       // Each broadcast awaits more reads: the files are checked after
@@ -1943,6 +1952,24 @@ export class CoreService {
       this.broadcast({ type: "readiness.state", entries });
       return;
     }
+  }
+
+  /** Set an agent for this computer alone, or return it to the global
+   * block (core-service-180, DR-276): the block is stored once composed,
+   * unless another save changed what it was composed beside. */
+  private async setComputerAgent(agentId: string, patch: AgentPatch | null): Promise<EditResult> {
+    if (patch === null) {
+      this.store.setComputerAgent(agentId, undefined);
+      return { ok: true };
+    }
+    const agents = this.store.computerAgents();
+    const { block, ...result } = await editComputerAgent(this.configPath, agentId, patch, agents, this.options.loadModule, { modules: this.modules(null) });
+    if (!block) return result;
+    if (!isDeepStrictEqual(this.store.computerAgents(), agents)) {
+      return { ok: false, conflict: true, error: new VersionConflictError(prefsFileOf(this.store.dir)).message };
+    }
+    this.store.setComputerAgent(agentId, block);
+    return result;
   }
 
   /** Reseed from the credentials read now, probing none where no seed
@@ -1972,7 +1999,8 @@ export class CoreService {
   }
 
   /** The global config state, recording each file read in `inputs`. */
-  private async loadOwnConfig(inputs: ConfigInputs): Promise<{ state: ConfigState; composed: ComposedConfig | undefined }> {
+  private async loadOwnConfig(inputs: ConfigInputs): Promise<{ state: ConfigState; composed: ComposedConfig | undefined; agents: string }> {
+    const agents = this.store.computerAgents();
     let nextState: ConfigState;
     let nextComposed: ComposedConfig | undefined;
     // Read before any migration; the load reports the bytes it composed.
@@ -1987,6 +2015,7 @@ export class CoreService {
       try {
         const loaded = await loadConfig(this.configPath, this.options.loadModule, {
           modules: this.modulesRead(null, inputs),
+          agents,
           read: (version) => inputs.set(this.configPath, version),
         });
         nextComposed = loaded.composed;
@@ -2011,13 +2040,14 @@ export class CoreService {
           status: "invalid",
           path: this.configPath,
           errors: [message],
+          ...(Object.keys(agents).length > 0 ? { computerAgents: Object.keys(agents) } : {}),
         };
         // A turn in flight keeps the config it opened with (core-service-2);
         // opening a runtime is refused until the file is valid again.
         nextComposed = undefined;
       }
     }
-    return { state: nextState, composed: nextComposed };
+    return { state: nextState, composed: nextComposed, agents: JSON.stringify(agents) };
   }
 
   async readiness(signIn = this.options.agentSignIn): Promise<ReadinessEntry[]> {
@@ -2826,13 +2856,16 @@ export class CoreService {
       case "usage.days":
         return this.store.usageByDay();
       case "config.edit": {
-        if (!existsSync(this.configPath)) {
+        const op = command.op;
+        // An agent returns to the global block whatever stands there
+        // (core-service-180).
+        const toGlobal = op.kind === "computer.agent.set" && op.patch === null;
+        if (!toGlobal && !existsSync(this.configPath)) {
           throw new CoreError("invalid_config", i18n._({
             id: "config file is missing",
             comment: "Refusal: no config file exists at the path the core reads",
           }));
         }
-        const op = command.op as ConfigEditOp;
         // A project's file (playbook-library-3): its playbook entries
         // alone, composed on top of the global entries with the modules
         // its environment exports before the global modules.
@@ -2840,14 +2873,10 @@ export class CoreService {
           ? this.store.repository(command.repository)
           : undefined;
         if (command.repository !== undefined && command.repository !== this.store.home.own() && !target) throw noProject(command.repository);
-        const result = target
-          ? await editProjectConfigFile(target.configPath, this.configPath, op, this.options.loadModule, this.modules(target.key), this.projectConfigContext(target.key))
-          : await editConfigFile(
-            this.configPath,
-            op,
-            this.options.loadModule,
-            { modules: this.modules(null) },
-          );
+        let result: EditResult;
+        if (op.kind === "computer.agent.set") result = await this.setComputerAgent(op.agentId, op.patch as AgentPatch | null);
+        else if (target) result = await editProjectConfigFile(target.configPath, this.configPath, op as ConfigEditOp, this.options.loadModule, this.modules(target.key), this.projectConfigContext(target.key));
+        else result = await editConfigFile(this.configPath, op as ConfigEditOp, this.options.loadModule, { modules: this.modules(null) });
         // The file changed while the candidate composed: changed
         // meanwhile, retry (DR-111).
         if (result.conflict) throw new CoreError("conflict", result.error!);
@@ -2862,6 +2891,8 @@ export class CoreService {
             result.violation ? { violations: [result.violation] } : undefined,
           );
         }
+        if (op.kind !== "computer.agent.set") this.records.syncLater(target?.key ?? this.store.home.own());
+        if (op.kind === "player.delete") this.store.setComputerAgent(op.playerId, undefined);
         await this.reloadConfig();
         // The reply is the state the files stand at; the write stands
         // either way (DR-111).
@@ -2890,6 +2921,7 @@ export class CoreService {
             { violations: result.violations ?? [] },
           );
         }
+        this.records.syncLater(this.store.home.own());
         await this.reloadConfig();
         await this.settledConfig();
         this.authors.republish();
@@ -3698,11 +3730,11 @@ export class CoreService {
     const projectEntries = entriesOf(projectTop);
     const players = (ownTop && typeof ownTop.players === "object" && ownTop.players !== null ? ownTop.players : {}) as Record<string, unknown>;
     const captain = (ownTop && (typeof ownTop.captain === "string" ? { adapter: ownTop.captain } : ownTop.captain)) as { adapter?: string; model?: string } | null;
-    // What a binding effectively runs (playbook-library-1): the role's
-    // own pin, the provider default it chose, or its player's — the
-    // Captain's for a player your roster lacks (core-service-2).
+    // What a binding runs as the config files hold it (playbook-library-1):
+    // the role's own pin, the provider default it chose, or its player's —
+    // the Captain's for a player your roster lacks (core-service-2).
     const summaryOf = (playerId: string, binding: Record<string, unknown> | null): RoleBindingSummary => {
-      const player = players[playerId];
+      const player = Object.hasOwn(players, playerId) ? players[playerId] : undefined;
       const agent = (player === undefined ? captain ?? {} : typeof player === "string" ? { adapter: player } : player ?? {}) as { adapter?: string; model?: string };
       const tuning: Partial<RoleBindingSummary> = {};
       for (const field of ["model", "effort", "fastMode", "ultracode", "subagentModel", "subagentEffort"] as const) {
@@ -3711,6 +3743,15 @@ export class CoreService {
       }
       const display = tuning.model === false ? `${agent.adapter ?? "?"} default` : (typeof tuning.model === "string" ? tuning.model : agent.model ?? agent.adapter ?? "?");
       return { playerId, ...tuning, display };
+    };
+    // And as this computer runs it: an agent set here runs its own block
+    // alone (core-service-179).
+    const agents = this.store.computerAgents();
+    const runsHere = (binding: RoleBindingSummary): RoleBindingSummary => {
+      const agentId = Object.hasOwn(players, binding.playerId) ? binding.playerId : CAPTAIN_AGENT_ID;
+      if (!Object.hasOwn(agents, agentId)) return binding;
+      const block = agents[agentId] as { adapter?: string; model?: string } | null;
+      return { playerId: binding.playerId, display: block?.model ?? block?.adapter ?? "?" };
     };
     const bindingsOf = (entry: Record<string, unknown> | undefined): Record<string, RoleBindingSummary> | undefined => {
       if (!entry || typeof entry.roles !== "object" || entry.roles === null) return undefined;
@@ -3768,7 +3809,7 @@ export class CoreService {
           const written = projectWritten ? { roles: projectWritten, from: "project" as const } : ownWritten ? { roles: ownWritten, from: "own" as const } : undefined;
           for (const role of roles) {
             const binding = written?.roles[role];
-            bindings[role] = binding ? { ...binding, from: written!.from } : { ...summaryOf(defaultPlayerId(role), null), from: "default" };
+            bindings[role] = { ...runsHere(binding ?? summaryOf(defaultPlayerId(role), null)), from: binding ? written!.from : "default" };
           }
         }
         // The artifact's folder: the module stands in it, or in its
@@ -3845,9 +3886,10 @@ export class CoreService {
       }
     };
     const ownModules = this.environments.modulesFromLocations(global.locations);
+    const agents = this.store.computerAgents();
     for (const id of Object.keys(entries(ownTop))) {
       const only = { ...ownTop, playbooks: { [id]: entries(ownTop)[id] } };
-      await check("own", id, global.refusal, () => composeConfig(only, this.options.loadModule, this.configPath, { modules: ownModules, defaults: false }));
+      await check("own", id, global.refusal, () => composeConfig(only, this.options.loadModule, this.configPath, { modules: ownModules, agents, defaults: false }));
     }
     if (project) {
       // Only a successful project lookup can establish that a global
@@ -3858,7 +3900,7 @@ export class CoreService {
         const ownBase = { ...ownTop, playbooks: { ...entries(ownTop) } } as Record<string, unknown>;
         await check("project", id, project.refusal ?? global.refusal, () => composeConfig(
           { ...ownBase, playbooks: { [id]: (ownBase.playbooks as Record<string, unknown>)[id] ?? {} } },
-          this.options.loadModule, this.configPath, { modules, project: { top: projectOnly, path: project.path }, cwd: this.store.getProject(project.key)?.path, defaults: false },
+          this.options.loadModule, this.configPath, { modules, project: { top: projectOnly, path: project.path }, cwd: this.store.getProject(project.key)?.path, agents, defaults: false },
         ));
       }
     }

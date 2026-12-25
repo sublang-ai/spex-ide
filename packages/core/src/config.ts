@@ -111,6 +111,11 @@ export interface ComposeOptions {
   /** False composes the written entries alone, no placed playbook's
    * default: an entry checked on its own (playbook-library-2). */
   defaults?: boolean;
+  /** The agents this computer sets for itself, by `captain` or player
+   * id: each stands whole in place of the global block, a player's only
+   * where the config declares it (core-service-179, DR-276). Absent
+   * where the shared files alone are checked. */
+  agents?: Readonly<Record<string, unknown>>;
 }
 
 /** No environment at all: every written entry stands aside. */
@@ -384,6 +389,9 @@ export interface ComposedConfig {
   roster: ComposedPlayer[];
   initialVisible: string[];
   playbooks: ComposedPlaybook[];
+  /** The global agents of those this computer sets for itself; absent
+   * when none is (core-service-179). */
+  globalAgents?: Record<string, ResolvedAgent>;
   /** The players a binding names that the roster lacks, each playing on
    * the Captain's block without its instruction (core-service-2). */
   toSetUp: string[];
@@ -1667,6 +1675,23 @@ export async function composeConfig(
     return isPlainObject(entry) && entry.roles === undefined && Object.hasOwn(ownEntries, id) ? "own" : "project";
   };
 
+  // An agent this computer sets for itself stands whole in place of the
+  // global one, which stays checked and reported (core-service-179).
+  const globalAgents = new Map<string, ResolvedAgent>();
+  const running = (id: string, path: string, global: ResolvedAgent): ResolvedAgent => {
+    if (!options.agents || !Object.hasOwn(options.agents, id)) return global;
+    globalAgents.set(id, global);
+    try { return toResolvedAgent(resolveAgent(options.agents[id], path), path); }
+    catch (error) {
+      if (!(error instanceof ConfigViolation)) throw error;
+      throw new ConfigViolation(error.rule, error.field, i18n._({
+        id: "On this computer only: {reason}",
+        comment: "Config error: what is wrong is in the settings of an agent set for this computer only; {reason} is itself a message naming the agent",
+        values: { reason: error.message },
+      }));
+    }
+  };
+
   const captainBlock = resolveAgent(top.captain, "captain");
   if (
     typeof captainBlock.adapter !== "string" ||
@@ -1680,7 +1705,7 @@ export async function composeConfig(
       }),
     );
   }
-  const captainAgent = toResolvedAgent(captainBlock, "captain");
+  const captainAgent = running(RESERVED_CAPTAIN_ROLE_ID, "captain", toResolvedAgent(captainBlock, "captain"));
 
   // The Captain shell restricts control-call tools per the captain's
   // adapter (playbook 3.0, DR-019): without this field it fail-closes
@@ -1739,7 +1764,7 @@ export async function composeConfig(
           }),
         );
       }
-      sessionPlayers.set(playerId, toResolvedAgent(resolved, path));
+      sessionPlayers.set(playerId, running(playerId, path, toResolvedAgent(resolved, path)));
     }
   }
   // A player a binding names that the roster lacks plays on the
@@ -1747,6 +1772,10 @@ export async function composeConfig(
   // (core-service-2, settings-46): it refuses no session.
   const { instruction: _captainInstruction, ...standIn } = captainAgent;
   const playerOf = (playerId: string): ResolvedAgent => sessionPlayers.get(playerId) ?? standIn;
+  // A player running on a block of this computer: its own, or the
+  // Captain's it stands in on (core-service-179).
+  const setHere = (playerId: string): boolean =>
+    globalAgents.has(sessionPlayers.has(playerId) ? playerId : RESERVED_CAPTAIN_ROLE_ID);
 
   const standsAside: PlaybookStandingAside[] = [];
   const aside = (id: string, located: Pick<PlaybookModule, "package"> | undefined, reason: string, winner?: string): void => {
@@ -1875,9 +1904,9 @@ export async function composeConfig(
   for (const candidate of candidates) {
     if (losers.has(candidate)) continue;
     let composed: ComposedEntry;
-    if (candidate.written) composed = composeEntry(candidate, playerOf, options.cwd);
+    if (candidate.written) composed = composeEntry(candidate, playerOf, setHere, options.cwd);
     else {
-      try { composed = composeEntry(candidate, playerOf, options.cwd); }
+      try { composed = composeEntry(candidate, playerOf, setHere, options.cwd); }
       catch (error) { aside(candidate.id, candidate.located, reasonOf(error)); continue; }
     }
     for (const playerId of composed.players) {
@@ -1903,6 +1932,7 @@ export async function composeConfig(
     // a roleless catalog is a legal session with no player panes.
     initialVisible: players.map((player) => player.id),
     playbooks,
+    ...(globalAgents.size > 0 ? { globalAgents: Object.fromEntries(globalAgents) } : {}),
     toSetUp,
     standsAside,
     ...(top.notifications !== undefined
@@ -1920,6 +1950,7 @@ export async function composeConfig(
 function composeEntry(
   candidate: Candidate,
   playerOf: (playerId: string) => ResolvedAgent,
+  setHere: (playerId: string) => boolean,
   cwd: string | undefined,
 ): ComposedEntry {
   const { id, block, entry } = candidate;
@@ -2007,7 +2038,10 @@ function composeEntry(
   const named: string[] = [];
   for (const role of entry.requiredRoleIds) {
     const path = `playbooks.${id}.roles.${role}`;
-    const binding = resolveBinding(roleBlocks[role], path);
+    // The binding's own tuning is left out for a player set here, so no
+    // global change makes this computer's block invalid (core-service-179).
+    const written = resolveBinding(roleBlocks[role], path);
+    const binding = setHere(written.playerId) ? { playerId: written.playerId } : written;
     roleBindings[role] = binding;
     if (!named.includes(binding.playerId)) named.push(binding.playerId);
     // Inheritance resolves here, once: omitted takes the player's
@@ -2166,6 +2200,7 @@ export async function loadConfig(
   loadModule?: LoadModule,
   options: {
     modules?: PlaybookModules;
+    agents?: ComposeOptions["agents"];
     /** Told the version of the bytes composed — the file as migrated —
      * before composition begins, so a caller can check it still stands
      * (DR-111). */
@@ -2190,7 +2225,10 @@ export async function loadConfig(
   const bytes = readFileSync(path);
   options.read?.(sha256(bytes));
   const raw: unknown = parseYaml(bytes.toString("utf8"));
-  const composed = await composeConfig(raw, loadModule, path, { ...(options.modules ? { modules: options.modules } : {}) });
+  const composed = await composeConfig(raw, loadModule, path, {
+    ...(options.modules ? { modules: options.modules } : {}),
+    ...(options.agents ? { agents: options.agents } : {}),
+  });
   return { path, raw, composed };
 }
 
@@ -2265,6 +2303,9 @@ export function summarizeConfig(loaded: LoadedConfig): ConfigSummary {
   return {
     path: loaded.path,
     captain: agentSummary(loaded.composed.captainAgent),
+    ...(loaded.composed.globalAgents ? {
+      globalAgents: Object.fromEntries(Object.entries(loaded.composed.globalAgents).map(([id, agent]) => [id, agentSummary(agent)])),
+    } : {}),
     // Every declared player, bound or not: Settings lists an unbound
     // lane as bound to no role (settings-26), and a draft may pick it
     // as its agent (playbook-library-55); sessions keep `players`.

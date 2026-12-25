@@ -98,7 +98,7 @@ export interface RecordsHost {
   /** A clone's project was paired with its folder: its environment
    * installs and exports there. */
   environmentPaired: (repository: string) => void;
-  /** How long after a turn's end the quiet sync runs; 30 s by default,
+  /** How long after a turn's end or a save the quiet sync runs; 30 s by default,
    * null for no quiet sync at all. A test seam. */
   quietMs?: number | null;
   /** Test seam: the address strangers would read a repository at. */

@@ -36,10 +36,13 @@ import type { LineSpawner } from "./compile.js";
 import { defaultSpawner } from "./compile.js";
 import { stubSlcSource } from "./testing/stub-slc.js";
 import { restoringRecord } from "./control-record.js";
+import type { AgentPatch } from "./config-edit.js";
 import type {
   Command,
   CommandResults,
   CompileProgressMessage,
+  ConfigState,
+  ConfigSummary,
   Language,
   ReadinessEntry,
   RecordMessage,
@@ -6759,6 +6762,155 @@ test("core-service-101: Codex delegation reaches session projections and the ada
   assert.equal(inherited.captain.subagentEffort, undefined);
   assert.equal(inherited.catalog.code?.roles.coder?.subagentEffort, undefined);
   assert.equal(readFileSync(join(harness.dir, "playbook.config.yaml"), "utf8"), config);
+});
+
+test("core-service-181: the agents set for this computer run and are reported in place of the global ones, whose file stays every computer's", async (t) => {
+  const dir = scratchDir("spex-computer-agents-");
+  const configPath = join(dir, "playbook.config.yaml");
+  // A binding tuned beyond what Codex takes, a second player on Claude, and
+  // one whose id is an object prototype's key.
+  const config = VALID_CONFIG.replace(
+    "    roles:\n      coder: dev.coder\n",
+    "    roles:\n      coder:\n        player: dev.coder\n        model: claude-role\n        ultracode: true\n",
+  ).replace("    model: claude-test\nplaybooks:", "    model: claude-test\n    instruction: Global words.\n  constructor:\n    adapter: claude\n    model: claude-other\nplaybooks:")
+    .replace("      reviewer: dev.coder\n", "      reviewer: constructor\n");
+  writeFileSync(configPath, config);
+  const projectDir = join(dir, "project");
+  mkdirSync(projectDir);
+  execFileSync("git", ["init", "-q", projectDir]);
+  const dataDir = join(dir, "state");
+  const { imports, stats } = fakeAdapterImports({ fallback: { result: "not json on purpose" } });
+  let service!: CoreService;
+  let client!: Client;
+  const start = async (): Promise<void> => {
+    service = await startCoreWithRealPlaybooks({ token: "test", configPath, dataDir, adapterImports: imports, adapterRuntime: () => ({ usable: true }), env: {}, home: join(dir, "home"), watchConfig: false });
+    client = new Client(service.port());
+    await client.open();
+  };
+  const stop = async (): Promise<void> => { client.close(); await service.stop(); };
+  t.after(async () => { await stop(); rmSync(dir, { recursive: true, force: true }); });
+  await start();
+  const valid = (state: ConfigState) => {
+    assert.ok(state.status === "valid", JSON.stringify(state));
+    return state.summary;
+  };
+  const get = (projectId?: string): Promise<ConfigState> => client.expectOk("config.get", { ...(projectId ? { projectId } : {}) });
+  const agentOf = (summary: ConfigSummary, id: string) => summary.players.find((player) => player.id === id)?.agent;
+  const set = (agentId: string, patch: AgentPatch | null) => client.command("config.edit", { op: { kind: "computer.agent.set", agentId, patch } });
+  const setOk = async (agentId: string, patch: AgentPatch | null): Promise<ConfigState> => {
+    const reply = await set(agentId, patch);
+    assert.ok(reply.ok, JSON.stringify(reply));
+    return reply.result as ConfigState;
+  };
+  const prefsPath = join(dataDir, "local", "prefs.json");
+  const stored = (): unknown => (JSON.parse(readFileSync(prefsPath, "utf8")) as { prefs: Record<string, unknown> }).prefs.agents;
+  const project = await client.expectOk("project.register", { path: projectDir });
+  assert.equal("globalAgents" in valid(await get()), false, "none is set");
+
+  // What the rules refuse, and what no global file declares, stores nothing.
+  const refused = await set("dev.coder", { adapter: "codex", model: null, effort: "ultracode" });
+  assert.ok(!refused.ok && refused.error.code === "invalid_config", JSON.stringify(refused));
+  assert.deepEqual((refused.error.details?.violations as { rule: string; field: string }[]).map(({ rule, field }) => [rule, field]), [["tuning", "players.dev.coder.effort"]]);
+  const undeclared = await set("dev.nobody", { adapter: "codex" });
+  assert.ok(!undeclared.ok && undeclared.error.code === "invalid_config" && undeclared.error.message.includes("dev.nobody"), JSON.stringify(undeclared));
+  for (const malformed of [
+    { type: "config.edit", op: { kind: "computer.agent.set", agentId: "captain", patch: { model: "x" } }, repository: project.id },
+    { type: "config.batch", ops: [{ kind: "computer.agent.set", agentId: "captain", patch: { model: "x" } }], revision: "any" },
+  ]) {
+    const { type, ...fields } = malformed;
+    const reply = await client.command(type as "config.edit", fields as never);
+    assert.ok(!reply.ok && reply.error.code === "invalid_message", JSON.stringify(reply));
+  }
+  assert.equal(stored(), undefined);
+
+  // The Captain, that binding's player and the oddly named one, set here:
+  // the merge keeps what each patch leaves out.
+  await setOk("captain", { adapter: "codex", model: "codex-captain" });
+  await setOk("dev.coder", { adapter: "codex", model: "codex-here" });
+  const from = client.messages.length;
+  const reply = await setOk("constructor", { model: "claude-here" });
+  assert.equal(readFileSync(configPath, "utf8"), config, "the config file's bytes stand");
+  const blocks = {
+    captain: { adapter: "codex", model: "codex-captain" },
+    "dev.coder": { adapter: "codex", model: "codex-here", instruction: "Global words." },
+    constructor: { adapter: "claude", model: "claude-here" },
+  };
+  assert.deepEqual(stored(), blocks);
+  const globals = {
+    captain: { adapter: "claude", model: "claude-test" },
+    "dev.coder": { adapter: "claude", model: "claude-test", instruction: "Global words." },
+    constructor: { adapter: "claude", model: "claude-other" },
+  };
+  const broadcast = client.messages.slice(from).find((message) => message.type === "config.state");
+  assert.ok(broadcast?.type === "config.state" && broadcast.projects);
+  await stop();
+  await start();
+  for (const state of [reply, broadcast.state, broadcast.projects[project.id]!, await get(), await get(project.id)]) {
+    const summary = valid(state);
+    assert.deepEqual(summary.globalAgents, globals);
+    assert.deepEqual(summary.captain, blocks.captain);
+    assert.deepEqual(agentOf(summary, "dev.coder"), blocks["dev.coder"]);
+    assert.deepEqual(agentOf(summary, "constructor"), blocks.constructor);
+    assert.deepEqual(summary.playbooks.find(({ id }) => id === "code")?.roles.coder, { playerId: "dev.coder", display: "codex-here" }, "the role's own tuning is left out");
+  }
+  const row = (await client.expectOk("environment.playbooks", {})).own.find(({ id }) => id === "code");
+  assert.deepEqual(row?.bindings.coder, { playerId: "dev.coder", display: "codex-here", from: "own" }, "what this computer runs");
+  assert.deepEqual(row?.written?.own?.coder, { playerId: "dev.coder", model: "claude-role", ultracode: true, display: "claude-role" }, "what the file holds, for editing");
+  assert.ok((await client.expectOk("readiness.get", {})).find(({ adapter }) => adapter === "codex")?.usedBy.includes("captain"), "readiness names what this computer runs");
+
+  // The next session runs on them, its own tuning above.
+  const run = async (sessionId: string, turns: number): Promise<SessionExecutionProjection> => {
+    await client.expectOk("turn.submit", { sessionId, text: `turn ${turns}` });
+    await client.waitFor((m) => m.type === "session.state" && m.session.id === sessionId && m.session.turns === turns && m.session.live === false);
+    return (await readSessionManifest(join(projectSessions(dataDir, project.id), `${sessionId}.json`))).lastAppliedExecutionProjection as SessionExecutionProjection;
+  };
+  const session = await client.expectOk("session.create", { projectId: project.id });
+  await client.expectOk("subscribe", { channel: { kind: "session", sessionId: session.id } });
+  const applied = await run(session.id, 1);
+  assert.deepEqual([applied.captain.adapter, applied.captain.model], ["codex", { kind: "value", value: "codex-captain" }]);
+  assert.deepEqual([stats.runs.at(-1)?.agent, stats.runs.at(-1)?.model], ["codex", "codex-captain"], "the Captain's call went there");
+  const player = applied.players.find(({ id }) => id === "dev.coder");
+  assert.deepEqual([player?.adapter, player?.model], ["codex", { kind: "value", value: "codex-here" }]);
+  const role = applied.catalog.code?.roles.coder as { model: unknown; ultracode?: boolean };
+  assert.deepEqual([role.model, role.ultracode], [{ kind: "value", value: "codex-here" }, undefined], "without the binding's tuning");
+  await client.expectOk("session.agent.set", { sessionId: session.id, agentId: "dev.coder", model: "codex-session" });
+  const tuned = await run(session.id, 2);
+  assert.deepEqual((tuned.catalog.code?.roles.coder as { model: unknown }).model, { kind: "value", value: "codex-session" });
+
+  // A global edit of the same player changes the file alone.
+  const edited = valid(await client.expectOk("config.edit", { op: { kind: "player.set", playerId: "dev.coder", patch: { model: "claude-everywhere", ultracode: true } } }));
+  assert.match(readFileSync(configPath, "utf8"), /claude-everywhere/);
+  assert.deepEqual(agentOf(edited, "dev.coder"), blocks["dev.coder"]);
+  assert.deepEqual(edited.globalAgents?.["dev.coder"], { ...globals["dev.coder"], model: "claude-everywhere", ultracode: true });
+
+  // A block broken on disk names its agent; returning it makes the config
+  // valid, and a global edit reads no block meanwhile.
+  const bytes = JSON.parse(readFileSync(prefsPath, "utf8")) as { prefs: { agents: Record<string, unknown> } };
+  bytes.prefs.agents["dev.coder"] = { adapter: "codex", ultracode: true };
+  writeFileSync(prefsPath, JSON.stringify(bytes));
+  const broken = await get();
+  assert.ok(broken.status === "invalid", JSON.stringify(broken));
+  assert.match(broken.errors[0]!, /players\.dev\.coder.*ultracode/i);
+  assert.deepEqual(broken.computerAgents, ["captain", "dev.coder", "constructor"]);
+  const meanwhile = await client.expectOk("config.edit", { op: { kind: "theme.set", theme: "dark" } });
+  assert.equal(meanwhile.status, "invalid");
+  assert.match(readFileSync(configPath, "utf8"), /theme: dark/);
+  const mended = valid(await setOk("dev.coder", null));
+  assert.equal(agentOf(mended, "dev.coder")?.model, "claude-everywhere", "the global block again");
+  assert.deepEqual(Object.keys(mended.globalAgents ?? {}), ["captain", "constructor"]);
+  assert.equal(mended.playbooks.find(({ id }) => id === "code")?.roles.coder?.model, "claude-role", "the role's tuning again");
+
+  // A player deleted for all goes here with it; returning the last leaves
+  // no trace, and one never set changes nothing.
+  await client.expectOk("config.edit", { op: { kind: "playbook.role.bind", playbookId: "review", role: "reviewer", playerId: "dev.coder" } });
+  valid(await client.expectOk("config.edit", { op: { kind: "player.delete", playerId: "constructor" } }));
+  assert.deepEqual(stored(), { captain: blocks.captain });
+  const none = valid(await setOk("captain", null));
+  assert.equal("globalAgents" in none, false);
+  assert.equal(stored(), undefined);
+  const before = readFileSync(prefsPath, "utf8");
+  await setOk("captain", null);
+  assert.equal(readFileSync(prefsPath, "utf8"), before);
 });
 
 test("core-service-101: a session's own tuning reaches its runtime, its config file, and nothing else", async (t) => {

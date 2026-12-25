@@ -1807,7 +1807,9 @@ msgid "No repository this computer can see at {target}"
 msgstr "本机在 {target} 找不到可访问的仓库"
 
 #. Refusal: the config's roster holds no player with that id
+#. Refusal: the config's roster holds no player with that id
 #: src/authoring.ts
+#: src/config-edit.ts
 msgid "no roster player {playerId}"
 msgstr "名单中没有 Player {playerId}"
 
@@ -1872,6 +1874,11 @@ msgstr "没有发送任何内容。请选择“更换…”并填写另一个仓
 #: src/records-sync.ts
 msgid "On {branch}; check out spex in a terminal"
 msgstr "当前在 {branch} 分支上；请在终端中切换到 spex"
+
+#. Config error: what is wrong is in the settings of an agent set for this computer only; {reason} is itself a message naming the agent
+#: src/config.ts
+msgid "On this computer only: {reason}"
+msgstr "仅本机的设置：{reason}"
 
 #. Refusal; `.md` is the markdown file extension and stays as it is
 #: src/specs.ts

@@ -11,7 +11,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { parseDocument, YAMLMap, isMap, isScalar } from "yaml";
+import { parse as parseYaml, parseDocument, stringify, YAMLMap, isMap, isScalar } from "yaml";
 
 import { ConfigViolation, composeConfig, validateProjectConfig, type LoadModule, type PlaybookModules } from "./config.js";
 import { readVersioned, VersionConflictError, writePrivateVersionedBytes, type FileVersion } from "@sublang/spex/files";
@@ -272,6 +272,43 @@ export async function editConfigFile(
     return rejectedEdit(error);
   }
   return writeCandidate(path, candidate, version);
+}
+
+/**
+ * One agent of this computer as a patch leaves it (core-service-180,
+ * DR-276): merged as a Settings save merges, over the block set here,
+ * else over the agent's global one, and composed with the config; no
+ * file is written, the caller storing the block returned.
+ */
+export async function editComputerAgent(
+  path: string,
+  agentId: string,
+  patch: AgentPatch,
+  agents: Readonly<Record<string, unknown>>,
+  loadModule?: LoadModule,
+  options: { modules?: PlaybookModules } = {},
+): Promise<EditResult & { block?: AgentBlock }> {
+  try {
+    const { bytes, version } = readVersioned(path);
+    if (bytes === null) throw new VersionConflictError(path);
+    const top = parseYaml(bytes.toString("utf8")) as { captain?: unknown; players?: Record<string, unknown> | null } | null;
+    const players = top?.players ?? {};
+    const global = agentId === "captain" ? top?.captain : Object.hasOwn(players, agentId) ? players[agentId] : undefined;
+    if (global === undefined) {
+      throw new ConfigViolation("roster", `players.${agentId}`, i18n._({
+        id: "no roster player {playerId}",
+        comment: "Refusal: the config's roster holds no player with that id",
+        values: { playerId: agentId },
+      }));
+    }
+    const base = stringify({ captain: Object.hasOwn(agents, agentId) ? agents[agentId] : global });
+    const { captain: block } = parseYaml(applyConfigOp(base, { kind: "captain.set", patch })) as { captain: AgentBlock };
+    await composeConfig(top, loadModule, path, { ...options, agents: { ...agents, [agentId]: block } });
+    if (readVersioned(path).version !== version) throw new VersionConflictError(path);
+    return { ok: true, block };
+  } catch (error) {
+    return rejectedEdit(error);
+  }
 }
 
 /** The operations a `config.batch` takes (core-service-44). */

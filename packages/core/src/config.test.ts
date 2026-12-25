@@ -1247,3 +1247,16 @@ test("supported Ultracode remains independent through session projection and bin
   assert.equal(tuned.catalog.review.roles.coder.ultracode, false);
   assert.equal(executionConfig(composed, "/project").catalog.review.roles.coder.ultracode, true);
 });
+
+test("a role whose missing player stands in on the Captain's block of this computer takes that block alone", async () => {
+  const top = baseConfig();
+  top.captain = { adapter: "claude", model: "claude-test" };
+  delete roster(top)["dev.coder"];
+  codeRoles(top).coder = { player: "dev.coder", ultracode: true };
+  top.playbooks = { code: codeBlock(top) };
+  const composed = await compose(top, async () => ({ default: registryEntry() }), undefined, { agents: { captain: { adapter: "codex", model: "codex-here" }, "dev.gone": { adapter: "nonsense" } } });
+  assert.deepEqual(composed.toSetUp, ["dev.coder"]);
+  assert.deepEqual(composed.playbooks[0]?.roles, { coder: { playerId: "dev.coder" } });
+  assert.equal(composed.players[0]?.model, "codex-here");
+  assert.deepEqual(Object.keys(composed.globalAgents ?? {}), ["captain"], "a player the file does not declare is ignored");
+});

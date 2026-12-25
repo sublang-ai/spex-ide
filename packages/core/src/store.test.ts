@@ -243,6 +243,21 @@ test("storage-5: a preference write keeps what another writer wrote to the file 
   store.close();
 });
 
+test("storage-28: an agent set for this computer stands in the preferences after the home reopens, and returning the last removes the key", () => {
+  const options = { machineIdentity, dir: tempRoot(), own: "tester" };
+  const block = { adapter: "codex", model: "codex-here" };
+  const store = new Store(options);
+  store.setComputerAgent("captain", block);
+  store.close();
+  const reopened = new Store(options);
+  const stored = () => (JSON.parse(readFileSync(join(options.dir, "local", "prefs.json"), "utf8")) as { prefs: Record<string, unknown> }).prefs;
+  assert.deepEqual(reopened.computerAgents(), { captain: block });
+  assert.deepEqual(stored().agents, { captain: block });
+  reopened.setComputerAgent("captain", undefined);
+  assert.equal("agents" in stored(), false);
+  reopened.close();
+});
+
 test("storage-28: reopening preserves a parked run's identity and separate investigation, reads older parks and keeps a cleared reading absent", () => {
   const dir = tempRoot();
   const options = { machineIdentity, dir, own: "tester" };

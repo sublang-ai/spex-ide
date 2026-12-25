@@ -339,6 +339,11 @@ export interface MachineGraph {
 export interface ConfigSummary {
   path: string;
   captain: AgentSummary;
+  /** The global values of exactly the agents this computer sets for
+   * itself, by `captain` or player id, whose own entries here carry what
+   * they run on; absent when none is set (core-service-179, DR-276).
+   * An id may name an object prototype's key: read own keys alone. */
+  globalAgents?: Record<string, AgentSummary>;
   /** Every player the global configuration file declares, then each player a
    * binding names that the file lacks, flagged `toSetUp` (DR-032,
    * settings-46). */
@@ -369,7 +374,9 @@ export type ConfigState =
        * project's composition carries none. */
       revision?: string;
     }
-  | { status: "invalid"; path: string; errors: string[] }
+  /** `computerAgents`: the agents this computer sets for itself, where
+   * the global config is the invalid one and any is set (core-service-179). */
+  | { status: "invalid"; path: string; errors: string[]; computerAgents?: string[] }
   | { status: "missing"; path: string };
 
 /** A player a project's config names for a role that the global
@@ -549,8 +556,9 @@ export interface PlaybookAvailability {
    * entry, the global entry, or the default `dev.<role>`
    * (core-service-2, playbook-library-1). */
   bindings: Record<string, RoleBindingSummary & { from: PlaybookOrigin }>;
-  /** Each written entry's own role bindings, for editing: a project's
-   * names players alone, the global may carry tuning. */
+  /** Each written entry's own role bindings, for editing, as the files
+   * hold them whatever this computer sets (DR-276): a project's names
+   * players alone, the global may carry tuning. */
   written?: { project?: Record<string, RoleBindingSummary>; own?: Record<string, RoleBindingSummary> };
   /** The installed playbook artifact's folder on this device, or the
    * path source's (playbook-library-29). */
@@ -1160,6 +1168,9 @@ const roleBindOpSchema = z.object({
 
 export const configEditOpSchema = z.discriminatedUnion("kind", [
   captainSetOpSchema,
+  // `captain` or a player, for this computer alone; null returns it to
+  // the global block (core-service-180, DR-276).
+  z.object({ kind: z.literal("computer.agent.set"), agentId: playerIdSchema, patch: agentPatchSchema.nullable() }),
   z.object({
     kind: z.literal("notifications.set"),
     prefs: z.record(z.string(), z.string()),
@@ -1348,7 +1359,8 @@ export const commandSchema = z.discriminatedUnion("type", [
   /** `repository` names the spex repository whose config the op
    * writes — a project's or the global configuration (the default)
    * (playbook-library-3, DR-103). */
-  z.object({ type: z.literal("config.edit"), id, op: configEditOpSchema, repository: repositoryKeySchema.optional() }),
+  z.object({ type: z.literal("config.edit"), id, op: configEditOpSchema, repository: repositoryKeySchema.optional() })
+    .refine(({ op, repository }) => op.kind !== "computer.agent.set" || repository === undefined, { message: "computer.agent.set names no repository", path: ["repository"] }),
   /** Edits of the global configuration file applied all or none, against the
    * revision the client saw (core-service-44). */
   z.object({ type: z.literal("config.batch"), id, ops: z.array(configBatchOpSchema).min(1), revision: z.string().min(1) }),
