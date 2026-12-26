@@ -410,7 +410,7 @@ export interface CoreServiceEvents {
   /** Local hook for an embedding shell (notifications, badges). */
   onRecord?: (envelope: RecordEnvelope) => void;
   onSessionState?: (session: import("./protocol.js").SessionInfo) => void;
-  /** The shell reads attentionCount() when this core's ledger changes. */
+  /** The shell reads ledger() when this core's ledger changes. */
   onLedgerChange?: () => void;
 }
 
@@ -531,6 +531,7 @@ export class CoreService {
 
   private configState: ConfigState;
   private composed?: ComposedConfig;
+  private lastNotificationPrefs: Record<string, string> = {};
   /** The files {@link configState} was composed from: the state is a
    * cache validated by them at use (DR-111); none while no load of the
    * files has been published. */
@@ -641,9 +642,8 @@ export class CoreService {
     this.configState = { status: "missing", path: this.configPath };
     this.sessions = new SessionManager({
       approvalHandler: (sessionId) => this.approvals.handler({kind: "session", id: sessionId}, () => {
-        const session = this.store.describeSession(sessionId);
-        const project = session ? this.store.getProject(session.projectId) : undefined;
-        return {ownerLabel: session?.title ?? sessionId, ...(project ? {projectName: project.name} : {})};
+        const projectName = this.sessionProjectName(sessionId);
+        return {ownerLabel: this.store.describeSession(sessionId)?.title ?? sessionId, ...(projectName ? {projectName} : {})};
       }),
       cancelApprovals: (sessionId) => this.approvals.cancel({kind: "session", id: sessionId}),
       store: this.store,
@@ -1466,12 +1466,23 @@ export class CoreService {
     return this.store.interfaceLanguage();
   }
 
-  /** Config notification preferences (event -> off|bell|desktop). */
+  /** The stored notification preferences (event -> off|bell|desktop);
+   * one not stored takes `NOTIFICATION_DEFAULTS`. */
   notificationPrefs(): Record<string, string> {
-    const prefs = this.composed?.notifications;
-    return typeof prefs === "object" && prefs !== null
-      ? (prefs as Record<string, string>)
-      : {};
+    return this.lastNotificationPrefs;
+  }
+
+  /** The name of a session's project, or undefined where no registered
+   * project holds it: the embedding shell names it in its notifications
+   * (app-shell-3). */
+  sessionProjectName(sessionId: string): string | undefined {
+    const projectId = this.store.sessionRepository(sessionId);
+    return projectId && this.projectName(projectId);
+  }
+
+  /** The registered name for a ledger entry's project. */
+  projectName(projectId: string): string | undefined {
+    return this.store.getProject(projectId)?.name;
   }
 
   /** Projects whose turns would be interrupted by quitting this app. */
@@ -1811,6 +1822,10 @@ export class CoreService {
     if (generation !== this.reloadGeneration || this.cacheChanged(inputs) !== undefined) return false;
     await this.refreshReportedContinuations();
     if (generation !== this.reloadGeneration || this.cacheChanged(inputs) !== undefined) return false;
+    // Only an accepted global load replaces the shell's preferences.
+    if (this.configState.status === "valid") {
+      this.lastNotificationPrefs = this.configState.summary.notifications ?? {};
+    }
     this.broadcast({ type: "config.state", state: this.configState, ...(projects ? { projects } : {}) });
     for (const session of this.sessions.listSessions()) {
       this.broadcast({type: "session.state", session});

@@ -30,21 +30,22 @@ function finishedTurn(
     envelope,
     {},
     speak(resolveLanguage(choice, systemLanguages)),
+    () => "acme-web",
   );
 }
 
 test("a finished turn reads Chinese where the home chose zh", () => {
   const notification = finishedTurn("zh", ["en-US"]);
-  assert.equal(notification?.title, "本轮已完成");
+  assert.equal(notification?.title, "本轮已完成 — acme-web");
   assert.equal(notification?.body, "Captain 已完成本轮。");
 });
 
 test("with no stored choice the shell follows the system's languages", () => {
   const chinese = finishedTurn(null, ["zh-Hans-CN", "en-US"]);
-  assert.equal(chinese?.title, "本轮已完成");
+  assert.equal(chinese?.title, "本轮已完成 — acme-web");
   assert.equal(chinese?.body, "Captain 已完成本轮。");
 
   const english = finishedTurn(null, ["en-US"]);
-  assert.equal(english?.title, "Turn finished");
+  assert.equal(english?.title, "Turn finished — acme-web");
   assert.equal(english?.body, "The Captain finished your turn.");
 });

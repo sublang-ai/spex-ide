@@ -13,13 +13,18 @@ msgstr ""
 "Language-Team: \n"
 "Plural-Forms: \n"
 
+#. Notification title: what happened, then the name of the project it happened in
+#: src/notifications.ts
+msgid "{event} — {project}"
+msgstr "{event} — {project}"
+
 #: src/notifications.ts
 msgid "{playerId} {status}"
 msgstr "{playerId} {status}"
 
 #: src/notifications.ts
-msgid "A playbook entered its failed state and needs attention."
-msgstr "A playbook entered its failed state and needs attention."
+msgid "A failure needs your attention."
+msgstr "A failure needs your attention."
 
 #: src/notifications.ts
 msgid "A playbook is waiting for your reply."
@@ -28,6 +33,10 @@ msgstr "A playbook is waiting for your reply."
 #: src/notifications.ts
 msgid "A player needs you"
 msgstr "A player needs you"
+
+#: src/notifications.ts
+msgid "A session failed"
+msgstr "A session failed"
 
 #. Notification body when an aborted turn names no reason
 #: src/notifications.ts
@@ -42,14 +51,6 @@ msgstr "finished"
 #: src/shutdown.ts
 msgid "Keep running"
 msgstr "Keep running"
-
-#: src/notifications.ts
-msgid "Playbook error"
-msgstr "Playbook error"
-
-#: src/notifications.ts
-msgid "Playbook failed"
-msgstr "Playbook failed"
 
 #. Stands in for a player the record does not name
 #: src/notifications.ts
@@ -75,11 +76,6 @@ msgid "Quitting stops work in these projects. Send a message later to continue e
 msgstr "Quitting stops work in these projects. Send a message later to continue each conversation.\n"
 "\n"
 "{projects}"
-
-#. Notification body when a runtime error carries no message
-#: src/notifications.ts
-msgid "runtime error"
-msgstr "runtime error"
 
 #: src/main.ts
 msgid "Spex could not start"

@@ -19,7 +19,7 @@ import { WebSocket } from "ws";
 import { AGENT_RUNTIME_TARGETS } from "@sublang/cligent";
 
 import { CoreService, type CoreServiceOptions } from "./service.js";
-import { checkAdapterRuntime } from "./config.js";
+import { checkAdapterRuntime, loadConfig } from "./config.js";
 import type { InstallationProbe } from "./installation-readiness.js";
 import type { Command, CommandResults, ConfigState, ReadinessEntry, ServerMessage } from "./protocol.js";
 import { fakeAdapterImports } from "./testing/fake-adapter.js";
@@ -298,6 +298,27 @@ test("core-service-23: readiness with the config missing, and again invalid, hol
     assert.deepEqual(missing.map((e) => [e.adapter, e.usedBy]), [["claude", []], ["codex", []]], "missing: Claude and Codex alone");
   } finally {
     await stop(harness);
+  }
+});
+
+test("settings-18: unknown notification events and destinations leave the config untouched", async (t) => {
+  const harness = await start(WORKSHOP_CONFIG);
+  t.after(() => stop(harness));
+  const { client, configPath } = harness;
+  for (const [event, value, rule] of [
+    ["boss_question", "off", "structure"],
+    ["turn_finished", "desktp", "notifications"],
+  ]) {
+    const op = { kind: "notifications.set", prefs: { [event]: value } } as const;
+    const reply = await client.command("config.edit", { op });
+    assert.ok(!reply.ok && reply.error.code === "invalid_config", JSON.stringify(reply));
+    const violation = { rule, field: `notifications.${event}`, message: reply.error.message };
+    assert.deepEqual(reply.error.details?.violations, [violation]);
+    assert.equal(readFileSync(configPath, "utf8"), WORKSHOP_CONFIG);
+
+    const invalid = join(harness.home, "invalid.yaml");
+    writeFileSync(invalid, `${WORKSHOP_CONFIG}notifications:\n  ${event}: ${value}\n`);
+    await assert.rejects(loadConfig(invalid), violation);
   }
 });
 

@@ -7540,6 +7540,10 @@ msgstr "The default model can't be read right now: retry, or choose a specific m
 msgid "The default model can't be read right now."
 msgstr "The default model can't be read right now."
 
+#: src/components/SettingsSurface.tsx
+msgid "The desktop app always notifies you when a session’s first pending question or first unresolved failure appears in “Needs attention”. The three controls below apply to other events."
+msgstr "The desktop app always notifies you when a session’s first pending question or first unresolved failure appears in “Needs attention”. The three controls below apply to other events."
+
 #: src/components/RecordsSync.tsx
 msgid "The diff is cut here; the file is longer."
 msgstr "The diff is cut here; the file is longer."

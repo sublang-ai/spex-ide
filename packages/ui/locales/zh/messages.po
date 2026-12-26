@@ -7540,6 +7540,10 @@ msgstr "暂时读不到默认模型，请重试或选一个具体模型。"
 msgid "The default model can't be read right now."
 msgstr "暂时读不到默认模型。"
 
+#: src/components/SettingsSurface.tsx
+msgid "The desktop app always notifies you when a session’s first pending question or first unresolved failure appears in “Needs attention”. The three controls below apply to other events."
+msgstr "当某个会话的首个待答问题或首个未解决的失败出现在“需要关注”列表中时，桌面应用都会发送通知。下方三个选项只控制其他事件的通知。"
+
 #: src/components/RecordsSync.tsx
 msgid "The diff is cut here; the file is longer."
 msgstr "差异在此截断；文件更长。"
