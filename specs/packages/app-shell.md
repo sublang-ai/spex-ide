@@ -27,18 +27,19 @@ While the main window is open, the app shall refuse to narrow it below 600px, so
 
 #### app-shell-3
 
-When a project session records an event of a kind below, outside its hidden records, the app shall raise the alert the kind calls for, every notification being a native desktop one whose title names the event and the project ([DR-009](../decisions/009-at-hand-interaction.md)):
+When the embedded core delivers a non-hidden session record to the shell's notification hook, the shell shall raise the alert selected by the record ([DR-009](../decisions/009-at-hand-interaction.md)):
 
-| Event | Alert |
+| Record | Alert |
 | --- | --- |
-| a question awaiting the Boss's reply (`awaitBossReply`) | always a notification |
-| a failure: a run entering its failed state, or a runtime error | always a notification |
-| a finished turn (`turn_finished`) | the shared config's `notifications` preference, `desktop` where unset |
-| an aborted turn (`turn_aborted`), a player's finished step (`player_finished`) | the same preference, `off` where unset |
+| `captain_telemetry` on `playbook.fsm.state` reporting `awaitBossReply` or `failed` | `desktop` regardless of preferences |
+| `runtime_error`, including one from an intentional stop | `desktop` regardless of preferences |
+| `turn_finished` | the shared config's `notifications.turn_finished`, defaulting to `desktop` |
+| `turn_aborted` or `player_finished` | the corresponding `notifications` preference, defaulting to `off` |
+| any other record | none |
 
-- `desktop` posts the notification, `bell` sounds the system alert with no notification, and `off` raises nothing.
-- No preference governs a question or a failure.
-- Where the session's project is not registered in the home, the title names the event alone.
+- The state is the first readable name in `payload.to`, then `payload.state`, read as a string or from a string `stateId` or, failing that, `value`.
+- `desktop` posts a native notification whose title names the event and the project, or the event alone if the project name is unavailable.
+- `bell` sounds the system alert without posting a notification, and `off` raises nothing.
 
 #### app-shell-29
 
@@ -51,7 +52,6 @@ When the app composes text of its own — a notification's title and body [[app-
 Where the host platform is macOS, while the attention count published by the Dashboard [[dashboard-9](dashboard.md#dashboard-9)] is non-zero, the app shall display that count as its dock icon's badge:
 
 - When the attention count becomes zero, the app removes the badge.
-- On any other platform the app shows no dock or taskbar badge.
 
 #### app-shell-5
 
@@ -271,11 +271,11 @@ While a packaged app instance is running, when the test suite launches a second 
 
 #### app-shell-18
 
-Where the desktop's real core runs, on substitute agents, a playbook that asks the Boss a question, and the shared config sets every notification preference to `off`, when the test suite runs a session until the question is raised and then answers it, the test suite shall assert the alerts and the badge the shell raises:
+Where the desktop's real core runs a playbook on substitute agents with all notification preferences initially `off`, when the suite drives a session through `awaitBossReply` and its answer, the suite shall verify the shell's production handlers with macOS and Linux fixtures recording the OS calls:
 
 - the question's notification is posted with the event and the project in its title, and the turn that asked it, finishing under `off`, posts none [[app-shell-3](#app-shell-3)];
 - with `turn_finished` then set to `desktop` and `player_finished` to `bell`, the answering turn's end posts a notification with the event and the project in its title, and a player's finish sounds the alert and posts none [[app-shell-3](#app-shell-3)];
-- on macOS, the badge displays the attention count while the question awaits a reply and is removed once the question is answered and the answering turn seen; on any other platform none is set [[app-shell-4](#app-shell-4)].
+- the macOS fixture records a count of one for the waiting question, a fresh count of one after the answering turn finishes and zero once that turn is seen, while the Linux fixture records no badge calls [[app-shell-4](#app-shell-4)].
 
 #### app-shell-30
 
