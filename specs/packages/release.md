@@ -127,9 +127,9 @@ When preparing any release job that installs, validates or builds source, the re
 
 #### release-20
 
-When preparing a release, the developer/agent shall run the automated smoke (`npm run smoke`) ([DR-086](../decisions/086-tests-in-tiers.md)) and see it pass every stage — the build, the spec lint, the fresh install, and the source launch of both GUI shells:
+When preparing a release, the developer/agent shall run the automated smoke (`npm run smoke`) ([DR-086](../decisions/086-tests-in-tiers.md)) and require the build, spec lint, fresh install and source launches of both GUI shells to pass:
 
-- the fresh install clones the committed tree into a scratch directory, installs it with `npm ci` on an empty npm cache, and launches both shells by the README's own commands on a scratch Spex home: `npm run start:server`, given only the home and an ephemeral port, is walked over its printed token URL — the page served, the config seeded at the global records repository's `config/playbook.config.yaml` and valid with every template playbook, the default playbooks installed from the registry and the `/code` artifacts served, the readiness of the Captain's and each bound player's adapter reported, the compiler check naming the installed compiler, the Academy example seeded and its tree parsed — and stopped by SIGTERM; `npm start` renders the desktop in acceptance mode, its home storing English so the render's clicks by name hold on any system, and exits clean;
+- the fresh install clones the committed tree into a scratch directory, installs it with `npm ci` on an empty npm cache, and launches both shells by the README's own commands on a scratch Spex home: `npm run start:server`, given only the home and an ephemeral port, is walked over its printed token URL — the page served, the config seeded at the global records repository's `config/playbook.config.yaml` and valid with every template playbook, the default playbooks installed from the registry and the `/code` artifacts served, the readiness of the Captain's and each bound player's adapter reported, the compiler check naming the installed compiler, the Academy example seeded and its tree parsed — and stopped by SIGTERM; `npm start` renders the desktop in acceptance mode, its home storing English so the render's clicks by name hold on any system, and exits clean; and on a POSIX host the desktop, interrupted while it runs, releases its home [[app-shell-39](app-shell.md#app-shell-39)];
 - the smoke refuses a working tree with uncommitted changes outside the release records under `docs/releases/` unless `--allow-dirty` is given: the build and the lint read the working tree while the fresh install clones the committed one, and a release's record is written while its gates run;
 - the smoke re-runs neither the unit and integration suites nor the browser journeys: the release's full channel validation supplies that evidence before publication [[release-18](#release-18)];
 - with `--live` ([DR-089](../decisions/089-every-fresh-user-scenario-walked-for-real.md)), a `live` stage follows the fresh install: the live desktop smoke [[release-22](#release-22)], its driver taken from the fresh install's clone and run inside it on the machine's signed-in agents and a scratch Spex home;
@@ -139,17 +139,14 @@ When preparing a release, the developer/agent shall run the automated smoke (`np
 
 #### release-21
 
-When preparing a regular app release, the developer/agent shall complete both rows of the manual smoke checklist (`docs/release-smoke.md`), the residue no automation sees ([DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)), and record each row's outcome, the class of each failure, also one a repeat then passes, and the time the rows took with the release, which stays blocked until both have succeeded, neither being open to waiver:
-
-- in the live desktop smoke held open after its aborted turn (`SPEX_SMOKE_MANUAL=1 npm run smoke:desktop`), the native notification of that turn [[app-shell-3](app-shell.md#app-shell-3)] and the dock badge agreeing with the attention count [[app-shell-4](app-shell.md#app-shell-4)];
-- the desktop releasing the home on `Ctrl+C` in `npm start` [[app-shell-39](app-shell.md#app-shell-39)];
-- a row that failed on the provider's side — a refusal, a quota, an outage — is run again, and one that failed otherwise once its cause is removed.
+When preparing a regular app release, the developer/agent shall require no manual check and allow dispatch only after the smoke passes [[release-20](#release-20)], including a successful live stage [[release-22](#release-22)], and each regression journey passes or receives a permitted waiver [[release-25](#release-25)] ([DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)).
 
 #### release-22
 
-When preparing an app release — beta or regular ([DR-087](../decisions/087-beta-app-releases.md)) — the developer/agent shall run the live desktop smoke — the real desktop app walking config, example seeding, session, live playbook dispatch, and abort with signed-in agents ([DR-020](../decisions/020-desktop-live-smoke.md)) — in the installed shape, as the smoke's `live` stage (`npm run smoke -- --live`) [[release-20](#release-20)] ([DR-089](../decisions/089-every-fresh-user-scenario-walked-for-real.md)), and record its outcome with the release:
+When preparing an app release, the developer/agent shall run the live desktop smoke in the fresh install as the smoke's `live` stage (`npm run smoke -- --live`) [[release-20](#release-20)] and record its outcome ([DR-020](../decisions/020-desktop-live-smoke.md), [DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)):
 
-- a provider-side failure — a refusal, a quota, an outage — may be retried or waived with the reason recorded;
+- a pass requires valid seeded config, the Academy example, a session dispatching a real player on a signed-in agent, provider output from that player, the Boss's abort stopping that turn [[core-service-6](core-service.md#core-service-6)], release of its runtime [[core-service-91](core-service.md#core-service-91)] with the session reported continuable without recovery [[core-service-34](core-service.md#core-service-34)], then exit status 143 within the driver's 35-second wait after `SIGTERM` and retirement of the scratch home's root lease [[app-shell-39](app-shell.md#app-shell-39)], followed by successful restoration of the native module for Node;
+- a provider refusal, quota or outage permits a retry, with a waiver allowed only for a beta and only with the reason recorded;
 - any other failure blocks the release;
 - `npm run smoke:desktop` runs the same smoke from the developer tree during development and is not this gate.
 
@@ -164,7 +161,7 @@ When preparing a regular app release, the developer/agent shall run the regressi
 
 #### release-26
 
-When preparing a beta app release (`app-vMAJOR.MINOR.PATCH-beta.N`) ([DR-087](../decisions/087-beta-app-releases.md)), the developer/agent shall select the intended revision [[release-15](#release-15)], run the smoke with its live stage [[release-20](#release-20)] [[release-22](#release-22)], and dispatch without the regression [[release-25](#release-25)] or the manual checklist [[release-21](#release-21)].
+When preparing a beta app release (`app-vMAJOR.MINOR.PATCH-beta.N`) ([DR-087](../decisions/087-beta-app-releases.md)), the developer/agent shall select the intended revision [[release-15](#release-15)], run the smoke with its live stage [[release-20](#release-20)] [[release-22](#release-22)], and dispatch without the regression [[release-25](#release-25)].
 
 - The historical beta.26 preparation record retains its authorized reused evidence; this does not change future releases' gates.
 
@@ -414,11 +411,12 @@ When the release-notes integration suite runs the actual notes command over isol
 
 #### release-68
 
-When the Reviewer audits the preparation record of a regular release, the audit shall assert that the record holds what the release's gates require:
+When the Reviewer audits an app release's preparation record, the audit shall verify the local gates for its release kind:
 
-- both manual rows succeeded, with the time they took [[release-21](#release-21)];
-- each regression journey's outcome, measured duration and agents [[release-25](#release-25)];
-- each failure of a regression journey or a manual row with a class its evidence supports, also one a repeat then passed, and no waiver but that of a provider-side failure of the live smoke or a regression journey, with its reason [[release-21](#release-21)] [[release-22](#release-22)] [[release-25](#release-25)].
+- both kinds name the selected revision of `main` [[release-15](#release-15)] and show the build, lint, fresh install and source launches passed [[release-20](#release-20)];
+- a regular release shows the installed live smoke passed without waiver [[release-22](#release-22)] and both regression journeys passed or received permitted waivers [[release-25](#release-25)], with no manual gate [[release-21](#release-21)];
+- for each regression journey the record gives the outcome, duration, adapters and models, classifies every failure from its evidence even after a successful retry, and gives a provider-side reason for any waiver [[release-25](#release-25)];
+- a beta requires the smoke on the selected revision without a regression gate [[release-26](#release-26)] and shows the installed live stage passed or a provider-side failure was waived with its reason recorded [[release-22](#release-22)].
 
 ### CLI Adoption Coverage
 

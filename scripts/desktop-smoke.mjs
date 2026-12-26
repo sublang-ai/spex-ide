@@ -20,16 +20,15 @@
 // path printed after a failure or an interrupt.
 
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
-import { livePlayerOutput } from "./live-output.mjs";
+import { checkDesktopTeardown, installDesktopCleanup } from "./desktop-teardown.mjs";
+import { livePlayerOutput, releasedAfterAbort } from "./live-output.mjs";
 
 const root = dirname(fileURLToPath(new URL(".", import.meta.url)));
 const BUDGET_MS = 8 * 60_000;
-const manual = process.env.SPEX_SMOKE_MANUAL === "1";
 // A real but trivial coding task: the judge must classify this as
 // work, or the Captain answers it itself and no player ever runs.
 // The Academy copy is a throwaway scratch repo, so the edit is safe.
@@ -44,14 +43,16 @@ let lastError;
 /** Kill the app's whole process group; a bare child kill leaves
  * Electron's helpers (and the app itself) running. */
 function stopApp(signal) {
-  if (!electron?.pid) return;
+  if (!electron?.pid) return false;
+  // Failure cleanup still targets the group if the CLI died first.
+  if (signal !== "SIGKILL" && (electron.exitCode !== null || electron.signalCode !== null)) return false;
   try {
-    process.kill(-electron.pid, signal);
+    return process.kill(-electron.pid, signal);
   } catch {
     try {
-      electron.kill(signal);
+      return electron.kill(signal);
     } catch {
-      // Already gone.
+      return false;
     }
   }
 }
@@ -87,48 +88,24 @@ async function waitFor(check, budgetMs, what) {
 const flip = process.env.SPEX_SMOKE_ABI_READY !== "1";
 let electron;
 let scratch;
-let finished = false;
-
-/** Leave what the run made as its outcome asks, once: the scratch
- * profile removed after a pass and kept, its path printed, after a
- * failure; the native module restored either way. */
-function finish(failed) {
-  if (finished) return;
-  finished = true;
-  if (scratch) {
-    if (failed) process.stderr.write(`scratch kept for debugging: ${scratch}\n`);
-    else rmSync(scratch, { recursive: true, force: true });
-  }
-  if (flip) {
+const finish = installDesktopCleanup({
+  scratch: () => scratch,
+  interrupt(signal) {
+    process.stderr.write(`\ndesktop-smoke FAILED at ${stage}: interrupted by ${signal}\n`);
+    stopApp("SIGKILL");
+  },
+  restore() {
+    if (!flip) return true;
     at("abi-restore");
-    const restore = spawnSync(
-      "npm",
-      ["run", "rebuild:node", "-w", "apps/desktop"],
-      { cwd: root, stdio: "inherit" },
-    );
-    if (restore.status !== 0) {
-      process.stderr.write(
-        "WARNING: ABI restore failed — run `npm run rebuild:node -w apps/desktop`\n",
-      );
-      process.exitCode = 1;
-    }
-  }
-}
-
-// The app runs in a process group of its own, which a terminal's
-// interrupt does not reach, and a signal's default exit would skip
-// every cleanup: stop the app here, keep the scratch, restore the
-// module, and exit as the signal would.
-for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143]]) {
-  process.on(signal, () => {
-    if (!finished) {
-      process.stderr.write(`\ndesktop-smoke FAILED at ${stage}: interrupted by ${signal}\n`);
-      stopApp("SIGKILL");
-      finish(true);
-    }
-    process.exit(code);
-  });
-}
+    return new Promise((resolve) => {
+      const child = spawn("npm", ["run", "rebuild:node", "-w", "apps/desktop"], {
+        cwd: root, stdio: "inherit",
+      });
+      child.once("error", () => resolve(false));
+      child.once("close", (code) => resolve(code === 0));
+    });
+  },
+});
 
 try {
   if (flip) {
@@ -148,8 +125,8 @@ try {
     join(process.env.SPEX_SMOKE_SCRATCH_DIR || tmpdir(), "spex-desktop-smoke-"),
   );
   const handshakePath = join(scratch, "handshake.json");
-  // Spawn Electron directly, detached: `npm start` wraps the real
-  // process, so killing the wrapper would orphan the app.
+  // The Electron CLI forwards the signal and reports the app's status.
+  // Signal the detached group so both the CLI and app receive it.
   electron = spawn(
     join(root, "node_modules", ".bin", "electron"),
     ["."],
@@ -169,7 +146,9 @@ try {
       },
     },
   );
-  const exited = new Promise((resolve) => electron.once("exit", resolve));
+  const exited = new Promise((resolve) => {
+    electron.once("exit", (code, signal) => resolve({ code, signal }));
+  });
 
   const { wsUrl } = JSON.parse(
     readFileSync(
@@ -188,12 +167,12 @@ try {
   const socket = new WebSocket(wsUrl);
   const replies = new Map();
   const records = [];
-  const sessions = new Map();
+  let abortMessages;
   let seq = 0;
   socket.on("message", (data) => {
     const message = JSON.parse(String(data));
     if (message.type === "reply") replies.get(message.id)?.(message);
-    if (message.type === "session.state") sessions.set(message.session.id, message.session);
+    abortMessages?.push(message);
     if (message.type === "record") {
       records.push(message);
       const type = String(message.record?.type ?? "?");
@@ -241,14 +220,6 @@ try {
   if (config.summary.captain.adapter !== "claude") {
     throw new Error("seeded captain is not the single-vendor claude block");
   }
-  if (manual) {
-    await command("config.edit", {
-      op: {
-        kind: "notifications.set",
-        prefs: { ...config.summary.notifications, turn_aborted: "desktop" },
-      },
-    });
-  }
 
   at("playbooks");
   // The app opens before the default playbooks arrive from the registry
@@ -282,7 +253,7 @@ try {
   // first-token latency sit inside the budget (DR-020).
   const dispatched = await waitFor(
     () => {
-      const prompt = records.find((m) => m.record?.type === "player_prompt");
+      const prompt = records.find((m) => m.sessionId === session.id && m.record?.type === "player_prompt");
       if (prompt) return prompt;
       // The Captain finishing alone is a verdict, not a delay: the
       // task never reached a player, so say so now.
@@ -299,7 +270,7 @@ try {
   );
   const playerId = String(dispatched.record.playerId ?? "");
   say(`coder dispatched: ${playerId}`);
-  await waitFor(
+  const output = await waitFor(
     () => livePlayerOutput(records, dispatched),
     BUDGET_MS,
     "live agent output",
@@ -307,63 +278,18 @@ try {
   say("live agent output observed");
 
   at("abort");
-  const aborted = await command("turn.abort", { sessionId: session.id });
-  if (!aborted.aborted) throw new Error("the turn ended before the abort path could be exercised");
+  // Start collecting before sending: the terminal can precede the reply.
+  abortMessages = [];
+  const reply = await command("turn.abort", { sessionId: session.id });
   await waitFor(
-    () => records.find((m) => m.record?.type === "turn_aborted"),
+    () => releasedAfterAbort(abortMessages, output, reply),
     60_000,
-    "the aborted-turn record",
+    "the Boss abort and release of a continuable session",
   );
-  // The abort record precedes cleanup, which releases the runtime; a
-  // session still held afterwards is detached explicitly.
-  const stopped = await waitFor(
-    () => {
-      const state = sessions.get(session.id);
-      return state && !state.turnActive ? state : undefined;
-    },
-    60_000,
-    "turn cleanup after abort",
-  );
-  if (stopped.live) await command("session.dispose", { sessionId: session.id });
-  await waitFor(
-    () => {
-      const state = sessions.get(session.id);
-      return state && !state.live && !state.turnActive;
-    },
-    60_000,
-    "the released session",
-  );
-
-  if (manual) {
-    at("manual-review");
-    say(`scratch profile: ${scratch}; session: ${session.id}`);
-    const input = createInterface({ input: process.stdin, output: process.stdout });
-    let timer;
-    try {
-      await Promise.race([
-        input.question("Inspect history, notification and badge; press Enter to close.\n"),
-        new Promise((_, reject) => {
-          timer = setTimeout(() => reject(new Error("manual review timed out after 5 minutes")), 300_000);
-        }),
-      ]);
-    } finally {
-      clearTimeout(timer);
-      input.close();
-    }
-  }
 
   at("teardown");
   socket.close();
-  stopApp("SIGTERM");
-  const code = await Promise.race([
-    exited,
-    new Promise((resolve) => setTimeout(() => resolve("timeout"), 15_000)),
-  ]);
-  if (code === "timeout") {
-    stopApp("SIGKILL");
-    throw new Error("app did not exit on SIGTERM");
-  }
-
+  await checkDesktopTeardown(join(scratch, "userdata", "spex-home"), stopApp, exited);
   say("critical path complete");
 } catch (error) {
   process.stderr.write(`\ndesktop-smoke FAILED at ${stage}: ${error.message}\n`);
@@ -382,5 +308,5 @@ try {
   stopApp("SIGKILL");
   process.exitCode = 1;
 } finally {
-  finish(Boolean(process.exitCode));
+  await finish();
 }

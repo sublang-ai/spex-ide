@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted (2026-09-30).
+Accepted (2026-09-30); revised (2026-12-25).
 Amends [DR-036](036-file-state-store.md), [DR-045](045-unified-session-storage.md), [DR-103](103-the-home-and-its-groups.md).
 
 ## Context
@@ -49,7 +49,15 @@ Considered and declined:
 - **Publication never replaces**: before renaming its populated stage `.lease.stage.<token>/` to `.lease/`, a writer inspects the target without following links and renames only on a definite `ENOENT`; a contender that loses the race — its rename failing with `EEXIST` or `ENOTEMPTY` — re-evaluates the winner by the rule above, and any other staging or rename failure refuses at once, never read as a race.
 - **A storage Git command recovers a verifiably dead local owner** by that same rule instead of refusing every existing lease.
 - **The former layout's `.lock/`** is read by the same rule before [DR-103](103-the-home-and-its-groups.md)'s migration: a live owner, another machine's, or one the rule cannot verify keeps the core out; a dead owner of this machine is left for the migration.
-- **The desktop quits on `SIGINT` and `SIGTERM`** through its ordinary shutdown, without the active-turn confirmation, exiting 130 or 143 once the core has stopped or after a bounded wait; the source runner, having signalled the launch stage, waits a bounded time for it and then ends its process group, so the Node ABI restore is never held by a hung app.
+- **The desktop has one shutdown** for `SIGINT`, `SIGTERM` and quits.
+  Both Quit and closing the last window ask about active turns while the window can still stay open [[2]].
+  Shutdown commits at `will-quit`, after the windows close [[3]], so cancelling the confirmation or refusing to leave a draft keeps both window and core.
+  A signal bypasses both checks and the first signal fixes the exit status, 130 or 143 respectively.
+  No later signal or quit hurries shutdown because one `Ctrl+C` can reach the app through several launchers.
+- **The app exits when the core stops or the 30-second shutdown timer fires**, whichever happens first.
+  The timer needs the app's event loop to run, so synchronous startup work can delay it even after the app handles a signal.
+- **The POSIX source runner waits independently** and sends `SIGKILL` to the launch process group if the stage still runs 35 seconds after forwarding the signal, so Node ABI restoration can proceed.
+- **Windows gets no such promise from the source runner**: it can only end the app there, so the lease is recovered at the next start.
 - **Coordinated upgrade**: every writer sharing the home — the CLI and every Spex shell — stops before the first new writer runs, after the home snapshot of [DR-144](144-bounded-session-storage.md); an old binary reads a tagged owner as foreign and refuses takeover, and a legacy record whose host name has since changed still needs its lock directory moved aside by hand.
 
 ## Consequences
@@ -57,9 +65,15 @@ Considered and declined:
 - A renamed machine reclaims its own dead root lease, and the CLI and the core take each other's dead sessions over again once both are upgraded.
 - The home gains `.lease.retired/<token>/` directories, one per core start and per storage command, outside every clone and so never committed; a reader never sees a second writer behind a delayed reclaimer.
 - The core's refusal messages change wording, so the English and Chinese catalogs gain entries; the storage command's refusal keeps its `stop the Spex core` opening.
-- `Ctrl+C` in `npm start` releases the lease; a killed core still leaves `.lease/`, which the next start of this machine reclaims.
+- On POSIX, `Ctrl+C` in `npm start` lets the core retire the lease if shutdown completes.
+  A second interrupt cannot speed it up.
+- The active-turn dialog can delay signal handling and synchronous startup can delay the app's timer.
+  In either case the runner may kill the app first.
+- If the app ends with the lease still held, including on a Windows interrupt, the next start on this machine reclaims it.
 - Two developer Spex homes on one machine share one identity and keep separate leases.
 
 ## References
 
 [1]: https://github.com/sublang-ai/playbook/blob/main/specs/decisions/087-leases-name-the-machine.md "Playbook DR-087: Leases name the machine"
+[2]: https://github.com/electron/electron/blob/v44.0.0/docs/api/browser-window.md#event-close "Electron 44.0.0 BrowserWindow close event"
+[3]: https://github.com/electron/electron/blob/v44.0.0/docs/api/app.md#appquit "Electron 44.0.0 app.quit"

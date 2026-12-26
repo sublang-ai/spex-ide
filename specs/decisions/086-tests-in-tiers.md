@@ -23,7 +23,8 @@ Amended by [DR-089](089-every-fresh-user-scenario-walked-for-real.md), [DR-145](
 
 ## Decision
 
-Keep hermetic suites on pull requests and run every hermetic journey and native acceptance in full validation. Release preparation also checks a clean install, signed-in agent smoke and the manual acceptance cases applicable to the release.
+Keep hermetic suites on pull requests and run every hermetic journey and native acceptance in full validation.
+Release preparation also checks a clean install and a signed-in agent smoke, and for a regular release a regression with real agents.
 
 ### The checks run the journeys on the desktop's platform
 
@@ -32,7 +33,8 @@ Keep hermetic suites on pull requests and run every hermetic journey and native 
 
 ### The live smoke stays
 
-The live desktop smoke keeps [DR-020](020-desktop-live-smoke.md)'s scope — the real Electron process, real config seeding, the example, one `/code` dispatched to a player's first live output, abort, teardown — and its retry-or-waive rule for provider-side failures; it runs in the installed shape as the smoke's `live` stage, `npm run smoke:desktop` running it from the developer tree during development ([DR-089](089-every-fresh-user-scenario-walked-for-real.md)).
+The live desktop smoke keeps [DR-020](020-desktop-live-smoke.md)'s scope — the real Electron process, real config seeding, the example, one `/code` dispatched to a player's first live output, abort, teardown — under the release rules of [DR-277](277-two-live-journeys-gate-a-regular-release.md).
+It runs in the installed shape as the smoke's `live` stage, `npm run smoke:desktop` running it from the developer tree during development ([DR-089](089-every-fresh-user-scenario-walked-for-real.md)).
 
 ### The regression walks fresh-user scenarios with real agents
 

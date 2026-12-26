@@ -15,6 +15,7 @@
 // SPEX_INSPECT_APP_EXECUTABLE selects an already prepared packaged app.
 // SPEX_INSPECT_EVIDENCE_DIR retains safe screenshot/report artifacts.
 import assert from "node:assert/strict";
+import { ESCALATION_MS } from "./desktop-runner.mjs";
 import { nativeApprovalStage } from "./native-approval-stage.mjs";
 import { waitForBrowserPreparation } from "./browser-preparation.ts";
 import { ownConfigPath } from "./own-config.mjs";
@@ -93,7 +94,7 @@ async function closeApp() {
   let timer;
   try {
     await Promise.race([app.close(), new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new Error("Desktop close exceeded 15 seconds")), 15_000);
+      timer = setTimeout(() => reject(new Error(`Desktop close exceeded ${ESCALATION_MS / 1000} seconds`)), ESCALATION_MS);
     })]);
   } finally {
     clearTimeout(timer);

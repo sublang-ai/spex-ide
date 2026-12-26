@@ -806,6 +806,10 @@ source; run source with `npm ci` and `npm start` (desktop) or
 
 ### Fixed
 
+- On macOS and Linux, `Ctrl+C` in `npm start` lets Spex release its home even during startup, without asking about a running turn. Quitting and repeated interrupts share one shutdown. Its 30-second timer needs the app's event loop to run. An open confirmation can delay signal handling, and synchronous startup work can delay the timer even after Spex handles the signal. The launcher independently waits 35 seconds from forwarding the signal, then kills the app if it is still running. On Windows the interrupt ends the app immediately. The next start recovers any lease left behind.
+- The quit confirmation now names the projects with running turns.
+- Choosing **Keep running** during a turn keeps the same window and session usable whether you choose Quit or close the last window. Closes [#79](https://github.com/sublang-ai/spex-ide/issues/79).
+- Quitting with an unsaved spec draft no longer leaves the window open without its core: the draft cancels the quit and Spex goes on working.
 - A new home no longer takes over a Playbook config from a former location and then refuses it; it starts on a new config.
 - A leftover record file of a conversation saved by an earlier release no longer blocks syncing its records. It stays on this computer, unsynced, and removing its project first says so ([DR-254](specs/decisions/254-sessions-are-a-manifest-and-a-replay-log.md)).
 - A sync stopped while saving, over a file it refuses, offers **Retry** once you have fixed the file.

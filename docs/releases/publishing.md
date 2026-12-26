@@ -78,8 +78,7 @@ npm run build
 
 Source manifests retain development defaults. The helper's `check` command only
 validates tag syntax/channel, while `verify` checks prepared manifest/lock versions.
-The local smoke and manual acceptance scopes remain in
-[the release checklist](../release-smoke.md).
+The local gates remain in [the release checklist](../release-smoke.md).
 
 ## Local verification (2026-11-03)
 

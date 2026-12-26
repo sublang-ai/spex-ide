@@ -2797,14 +2797,24 @@ test(
       if (Date.now() > deadline) throw new Error("the coder never committed");
       await sleep(20);
     }
+    assert.deepEqual(harness.service.activeTurnProjects(), [project.name]);
+    t.mock.method(harness.service["store"], "getProject", () => undefined, { times: 1 });
+    assert.deepEqual(harness.service.activeTurnProjects(), [project.id]);
+    t.mock.method(harness.service["store"], "getProject", () => {
+      throw new Error("cannot read repository directory");
+    }, { times: 1 });
+    assert.deepEqual(harness.service.activeTurnProjects(), [project.id]);
     await client.expectOk("turn.abort", { sessionId: session.id });
     const stopped = await settledSession(client, session.id, 1);
+
+    assert.deepEqual(harness.service.activeTurnProjects(), []);
 
     // Playbook settles the stop at the saved step, so the conversation
     // continues and owes no recovery (core-service-6) ...
     assert.equal(stopped.recovery, undefined);
     assert.equal(stopped.continuable, true, stopped.continuationReason ?? "no reason given");
-    assert.ok(client.records("session").some(({ record }) => record.type === "turn_aborted"));
+    assert.ok(client.records("session").some(({ record }) =>
+      record.type === "turn_aborted" && record.turnId === 1 && record.reason === "aborted by the Boss"));
     // ... and the run it left parked publishes its controls, read at
     // that settlement as at any other (core-service-91, core-service-32).
     assert.equal(stopped.parked?.reason, "failure");

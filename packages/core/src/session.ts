@@ -1539,12 +1539,17 @@ export class SessionManager {
     await this.publish(sessionId);
     this.onLedgerChange(entry.info.projectId);
   }
+
+  activeTurns(): LiveSession[] {
+    return [...this.live.values()].filter((entry) => entry.turnActive);
+  }
+
   /** Abort every active turn with `reason` as a stop closes admission
    * (core-service-39, DR-134). Resolves once those turns, and any
    * release already in flight, have settled; undefined when there are
    * none. */
   abortAll(reason: string): Promise<void> | undefined {
-    const active = [...this.live.values()].filter((entry) => entry.turnActive);
+    const active = this.activeTurns();
     for (const entry of active) {
       try { this.stopActiveTurn(entry, reason); }
       catch (error) { console.error(`spex: turn not aborted at stop: ${String(error)}`); }

@@ -8,6 +8,12 @@ import { fileURLToPath } from "node:url";
 
 const defaultRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
+// From forwarding a signal to the launch stage, independently of the
+// app's 30-second shutdown timer (app-shell-26 §6, DR-108). A dialog
+// can delay signal handling and synchronous startup can block the app's
+// event loop even after it handles the signal. Either can leave the
+// runner to kill the stage so the Node ABI restore can proceed.
+export const ESCALATION_MS = 35_000;
 const SIGNAL_EXIT_CODES = { SIGINT: 130, SIGTERM: 143 };
 
 class StepFailure extends Error {
@@ -80,10 +86,7 @@ export async function runDesktop(options = {}) {
   const stderr = options.stderr ?? process.stderr;
   const killProcess = options.killProcess ?? process.kill.bind(process);
   const launchArgs = options.launchArgs ?? [];
-  // A signalled launch stage that does not exit within this bound is
-  // killed, so the Node ABI restore is never held by a hung app
-  // (app-shell-26 §5, DR-108).
-  const escalationMs = options.escalationMs ?? 15_000;
+  const escalationMs = options.escalationMs ?? ESCALATION_MS;
 
   const steps = {
     build: {
