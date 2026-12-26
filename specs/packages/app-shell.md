@@ -29,13 +29,13 @@ While the main window is open, the app shall refuse to narrow it below 600px, so
 
 When a project session emits a visible record of a kind below, the app shall apply that event's shared `notifications` preference [[core-service-2](core-service.md#core-service-2)] ([DR-009](../decisions/009-at-hand-interaction.md)):
 
-| Event | Default |
+| Event | When unset |
 | --- | --- |
 | a finished turn (`turn_finished`) | `desktop` |
 | an aborted turn (`turn_aborted`), a player's finished step (`player_finished`) | `off` |
 
 - `desktop` posts the notification, `bell` sounds the system alert with no notification, and `off` raises nothing.
-- The native desktop notification's title names the event and the session's project as the sidebar names it [[run-view-67](run-view.md#run-view-67)], or the event alone without a registered project.
+- The native desktop notification's title names the event and the registered name of the session's project, or the event alone without a registered project.
 
 #### app-shell-48
 
@@ -43,8 +43,9 @@ When a question or failure first appears in the Interrupted band of the embedded
 
 - The title names the event and the entry's project as in [[app-shell-3](#app-shell-3)].
 - A question uses the Captain’s relay if the entry carries it on first appearance and a generic request for a reply otherwise.
-- A failure uses a generic message.
-- Interruptions already present at startup and later readings of the same interruption stay silent.
+- A failure uses a generic title and body that also apply without a playbook run.
+- Interruptions present at startup stay silent.
+- Later readings of the same interruption stay silent, even after a gap or the addition of a run, turn or relay [[core-service-49](core-service.md#core-service-49)].
 
 #### app-shell-29
 
@@ -272,7 +273,8 @@ When the integration suite installs the shell's handlers on the real desktop cor
 - Restarting with the question outstanding posts nothing [[app-shell-48](#app-shell-48)] and immediately restores the macOS badge [[app-shell-4](#app-shell-4)].
 - With `turn_finished` set to `desktop` and `player_finished` to `bell`, the answering turn's end posts a notification naming the event and project and a player's finish sounds the alert alone [[app-shell-3](#app-shell-3)].
 - The macOS badge counts the question and then the finished intent and clears on its verdict, with no badge on other platforms [[app-shell-4](#app-shell-4)].
-- A failure posts once with the project and generic wording [[app-shell-48](#app-shell-48)].
+- A player failure and a Captain failure before dispatch each post once with the project and generic wording [[app-shell-48](#app-shell-48)].
+- With finished turns silenced, a watcher reload rejecting another event’s destination during a turn leaves its completion silent until a valid replacement changes the preference [[app-shell-3](#app-shell-3)].
 - On the recorded intentional abort, a failure posts only if the core publishes an interruption before the abort settles [[app-shell-48](#app-shell-48)], the badge ends clear [[app-shell-4](#app-shell-4)] and the abort itself follows its preference [[app-shell-3](#app-shell-3)].
 
 #### app-shell-30
