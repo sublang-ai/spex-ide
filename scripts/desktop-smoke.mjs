@@ -20,11 +20,11 @@
 // path printed after a failure or an interrupt.
 
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkDesktopTeardown } from "./desktop-teardown.mjs";
+import { checkDesktopTeardown, installDesktopCleanup } from "./desktop-teardown.mjs";
 import { livePlayerOutput, releasedAfterAbort } from "./live-output.mjs";
 
 const root = dirname(fileURLToPath(new URL(".", import.meta.url)));
@@ -88,49 +88,24 @@ async function waitFor(check, budgetMs, what) {
 const flip = process.env.SPEX_SMOKE_ABI_READY !== "1";
 let electron;
 let scratch;
-let finished = false;
-
-/** Leave what the run made as its outcome asks, once: the scratch
- * profile removed after a pass and kept, its path printed, after a
- * failure; the native module restored either way. */
-function finish(failed) {
-  if (finished) return;
-  finished = true;
-  if (flip) {
+const finish = installDesktopCleanup({
+  scratch: () => scratch,
+  interrupt(signal) {
+    process.stderr.write(`\ndesktop-smoke FAILED at ${stage}: interrupted by ${signal}\n`);
+    stopApp("SIGKILL");
+  },
+  restore() {
+    if (!flip) return true;
     at("abi-restore");
-    const restore = spawnSync(
-      "npm",
-      ["run", "rebuild:node", "-w", "apps/desktop"],
-      { cwd: root, stdio: "inherit" },
-    );
-    if (restore.status !== 0) {
-      process.stderr.write(
-        "WARNING: ABI restore failed — run `npm run rebuild:node -w apps/desktop`\n",
-      );
-      process.exitCode = 1;
-      failed = true;
-    }
-  }
-  if (scratch) {
-    if (failed) process.stderr.write(`scratch kept for debugging: ${scratch}\n`);
-    else rmSync(scratch, { recursive: true, force: true });
-  }
-}
-
-// The app runs in a process group of its own, which a terminal's
-// interrupt does not reach, and a signal's default exit would skip
-// every cleanup: stop the app here, keep the scratch, restore the
-// module, and exit as the signal would.
-for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143]]) {
-  process.on(signal, () => {
-    if (!finished) {
-      process.stderr.write(`\ndesktop-smoke FAILED at ${stage}: interrupted by ${signal}\n`);
-      stopApp("SIGKILL");
-      finish(true);
-    }
-    process.exit(code);
-  });
-}
+    return new Promise((resolve) => {
+      const child = spawn("npm", ["run", "rebuild:node", "-w", "apps/desktop"], {
+        cwd: root, stdio: "inherit",
+      });
+      child.once("error", () => resolve(false));
+      child.once("close", (code) => resolve(code === 0));
+    });
+  },
+});
 
 try {
   if (flip) {
@@ -333,5 +308,5 @@ try {
   stopApp("SIGKILL");
   process.exitCode = 1;
 } finally {
-  finish(Boolean(process.exitCode));
+  await finish();
 }

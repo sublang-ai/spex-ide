@@ -118,7 +118,7 @@ dispatches → the coder emits text, thinking or tool activity
 (initialization alone does not count) → the Boss’s abort stops that same
 turn → the core releases the session and reports that it can continue
 without recovery → teardown. An acknowledged request alone is insufficient.
-A runtime failure blocks a pass even if it releases the session.
+A runtime failure ending the turn cannot substitute for the Boss’s abort.
 The driver sends `SIGTERM` and requires the Electron CLI to
 report exit status 143 within 35 seconds. Before removing the profile it
 checks that `.lease/` is gone and that the same owner record is in

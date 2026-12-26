@@ -3,11 +3,12 @@
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { EventEmitter } from "node:events";
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { checkDesktopTeardown } from "./desktop-teardown.mjs";
+import { checkDesktopTeardown, installDesktopCleanup } from "./desktop-teardown.mjs";
 import { livePlayerOutput, releasedAfterAbort } from "./live-output.mjs";
 
 const prompt = { sessionId: "session", seq: 10, record: { turnId: 1, type: "player_prompt", playerId: "dev.coder" } };
@@ -122,4 +123,29 @@ test("live desktop teardown requires SIGTERM status and the same retired root le
   renameSync(retired, lease);
   writeFileSync(join(lease, "owner.json"), JSON.stringify({ token }));
   await checkDesktopTeardown(home, retire(retired), Promise.resolve(normal));
+});
+
+test("an interrupt during a successful Node restore keeps the live profile", async (t) => {
+  const profile = mkdtempSync(join(tmpdir(), "spex-restore-"));
+  t.after(() => rmSync(profile, { recursive: true, force: true }));
+  const host = new EventEmitter();
+  const messages = [];
+  host.stderr = { write: (message) => messages.push(message) };
+  host.exit = t.mock.fn();
+  const restore = Promise.withResolvers();
+  const rebuild = t.mock.fn(() => restore.promise);
+  const finish = installDesktopCleanup({
+    scratch: () => profile, interrupt: assert.fail, restore: rebuild,
+  }, host);
+
+  const done = finish();
+  assert.equal(rebuild.mock.callCount(), 1);
+  host.emit("SIGTERM");
+  assert.equal(host.exit.mock.callCount(), 0);
+  restore.resolve(true);
+  await done;
+  assert.equal(rebuild.mock.callCount(), 1);
+  assert.deepEqual(host.exit.mock.calls.map(({ arguments: args }) => args), [[143]]);
+  assert.equal(existsSync(profile), true);
+  assert.deepEqual(messages, [`scratch kept for debugging: ${profile}\n`]);
 });

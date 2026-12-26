@@ -2800,6 +2800,10 @@ test(
     assert.deepEqual(harness.service.activeTurnProjects(), [project.name]);
     t.mock.method(harness.service["store"], "getProject", () => undefined, { times: 1 });
     assert.deepEqual(harness.service.activeTurnProjects(), [project.id]);
+    t.mock.method(harness.service["store"], "getProject", () => {
+      throw new Error("cannot read repository directory");
+    }, { times: 1 });
+    assert.deepEqual(harness.service.activeTurnProjects(), [project.id]);
     await client.expectOk("turn.abort", { sessionId: session.id });
     const stopped = await settledSession(client, session.id, 1);
 

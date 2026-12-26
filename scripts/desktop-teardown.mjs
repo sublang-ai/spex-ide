@@ -1,9 +1,40 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-import { lstatSync, readFileSync } from "node:fs";
+import { lstatSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { ESCALATION_MS } from "./desktop-runner.mjs";
+
+/** Normal exit and interrupts share one restore. An interrupt can
+ * still change the outcome while that restore is running. */
+export function installDesktopCleanup({ scratch, interrupt, restore }, host = process) {
+  let finishing;
+  let interrupted;
+  async function cleanup() {
+    if (!await restore()) {
+      host.stderr.write("WARNING: ABI restore failed — run `npm run rebuild:node -w apps/desktop`\n");
+      host.exitCode = 1;
+    }
+    const profile = scratch();
+    if (!profile) return;
+    if (interrupted || host.exitCode) host.stderr.write(`scratch kept for debugging: ${profile}\n`);
+    else rmSync(profile, { recursive: true, force: true });
+  }
+  function finish() {
+    return finishing ??= cleanup();
+  }
+
+  for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143]]) {
+    host.on(signal, async () => {
+      if (interrupted) return;
+      interrupted = signal;
+      if (!finishing) interrupt(signal);
+      await finish();
+      host.exit(code);
+    });
+  }
+  return finish;
+}
 
 /** The live smoke's SIGTERM evidence, before the driver removes the
  * scratch profile. A timed-out shutdown can still return 143. */

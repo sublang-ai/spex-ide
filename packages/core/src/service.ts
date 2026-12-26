@@ -1477,7 +1477,14 @@ export class CoreService {
   /** Projects whose turns would be interrupted by quitting this app. */
   activeTurnProjects(): string[] {
     const ids = new Set(this.sessions.activeTurns().map(({ info }) => info.projectId));
-    return [...ids].map((id) => this.store.getProject(id)?.name || id);
+    return [...ids].map((id) => {
+      try {
+        return this.store.getProject(id)?.name || id;
+      } catch {
+        // An unreadable repository must not prevent quit confirmation.
+        return id;
+      }
+    });
   }
 
   async stop(): Promise<void> {
