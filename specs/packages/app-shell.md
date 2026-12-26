@@ -27,7 +27,7 @@ While the main window is open, the app shall refuse to narrow it below 600px, so
 
 #### app-shell-3
 
-When a project session emits a visible record of a kind below, the app shall apply that event's shared `notifications` preference [[core-service-2](core-service.md#core-service-2)] ([DR-009](../decisions/009-at-hand-interaction.md)):
+While a project session is live, when the embedded runtime emits a record of a kind below not marked hidden [[core-service-7](core-service.md#core-service-7)] [[core-service-8](core-service.md#core-service-8)], the app shall apply that event's shared `notifications` preference [[core-service-2](core-service.md#core-service-2)] ([DR-009](../decisions/009-at-hand-interaction.md)):
 
 | Event | When unset |
 | --- | --- |
@@ -39,14 +39,13 @@ When a project session emits a visible record of a kind below, the app shall app
 
 #### app-shell-51
 
-When the app reads the Interrupted band of the embedded core's attention queue [[core-service-49](core-service.md#core-service-49)], it shall post one native desktop notification regardless of preferences for each project, session and kind (question or failure) present in this reading and absent from the previous one ([DR-009](../decisions/009-at-hand-interaction.md)):
+When the embedded core announces a ledger change [[core-service-51](core-service.md#core-service-51)], the app shall read the Interrupted band of its attention queue [[core-service-49](core-service.md#core-service-49)] and post one native desktop notification regardless of preferences for each project, session and kind (question or failure) present in this reading and absent from the previous one ([DR-009](../decisions/009-at-hand-interaction.md)):
 
 - The title names the event and the entry's project as in [[app-shell-3](#app-shell-3)].
 - For a question, the body uses the Captain’s relay from the session’s first question entry in this reading, or a generic request for a reply if that entry carries none.
 - A failure uses a generic title and body that also apply without a playbook run.
 - The startup reading sets the baseline silently.
-- A second question or failure in a session with one of that kind still standing gets no separate notification.
-- An interruption that leaves the queue and returns is announced again.
+- Another notification for the same project, session and kind requires an intervening reading with no entry of that kind for that project and session.
 
 #### app-shell-29
 
@@ -284,7 +283,8 @@ When the integration suite installs the shell's handlers on the real desktop cor
 - With all preferences off, an intent's question posts once with the event, project and Captain's relay [[app-shell-51](#app-shell-51)] and the finished turn posts nothing [[app-shell-3](#app-shell-3)].
 - Parallel questions in one session prompt one generic request before the Captain replies and no second notification on the relay [[app-shell-51](#app-shell-51)].
 - Restarting with the question outstanding posts nothing [[app-shell-51](#app-shell-51)] and immediately restores the macOS badge [[app-shell-4](#app-shell-4)].
-- A question that leaves attention during a clarification and returns at settlement posts again [[app-shell-51](#app-shell-51)].
+- A question returning at settlement posts again after a reading during clarification showed no questions for that project and session [[app-shell-51](#app-shell-51)].
+- For a settled session with a question belonging to no intent, invalidating the watched config clears the macOS badge and repairing it restores the badge [[app-shell-4](#app-shell-4)] and posts the question again [[app-shell-51](#app-shell-51)] without waiting for unrelated activity.
 - With `turn_finished` set to `desktop` and `player_finished` to `bell`, the answering turn's end posts a notification naming the event and project and a player's finish sounds the alert alone [[app-shell-3](#app-shell-3)].
 - The macOS badge counts the question and then the finished intent and clears on its verdict, with no badge on other platforms [[app-shell-4](#app-shell-4)].
 - A player failure and a Captain failure before dispatch each post once with the project and generic wording [[app-shell-51](#app-shell-51)].

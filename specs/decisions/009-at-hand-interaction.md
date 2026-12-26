@@ -31,7 +31,7 @@ Amended by [DR-019](019-inline-agent-configuration.md), [DR-029](029-session-his
   Failures follow the same rule independently.
   The queue already present at startup sets the badge silently.
   The Captain alone supplies a question's wording ([DR-085](085-boss-talks-through-captain.md)).
-  The shared config's `notifications` preferences govern only the events Playbook defines there — a finished turn, an aborted turn and a finished player — and gain no key of the app's own ([DR-004](004-config-and-persistence.md)).
+  The shared config's `notifications` preferences govern only the embedded runtime's live events that Playbook defines there — a finished turn, an aborted turn and a finished player — and gain no key of the app's own ([DR-004](004-config-and-persistence.md)).
   Only macOS also shows the attention count on the dock.
 - **Creation flows may navigate; dependence may not.**
   Heavyweight creation (compiling a playbook) lives on its surface, but is discoverable from the flow (a "compile a new playbook" entry at the end of the slash menu).
@@ -43,8 +43,7 @@ Amended by [DR-019](019-inline-agent-configuration.md), [DR-029](029-session-his
 
 - Popovers duplicate slices of Settings; one shared validation path keeps them consistent.
 - The nav badge derives from the same attention rules [[dashboard-1](../packages/dashboard.md#dashboard-1)] as the Dashboard [[dashboard-9](../packages/dashboard.md#dashboard-9)], so the two never disagree.
-- A second question or failure in a session with one of that kind still standing gets no separate notification.
-- An interruption that leaves the queue and returns is announced again.
-- Even a brief interruption counts if the core publishes it before the turn settles.
+- Another notification for the same project, session and kind requires an intervening reading with no entry of that kind for that project and session.
+- Even a brief interruption counts if one reading lacks that kind for the project and session and the next includes it.
 - A reader who wants no notification of questions or failures can only silence Spex in the operating system.
 - Past transcripts reuse the run view rather than a separate viewer.
