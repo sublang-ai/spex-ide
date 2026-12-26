@@ -72,21 +72,26 @@ When a UI flow asks the native bridge to open a sign-in URL, the app shall open 
 
 #### app-shell-7
 
-While at least one project session has an active turn, when the user initiates quit, the app shall show a confirmation naming the projects with active turns and shall quit only after explicit confirmation:
+While at least one project session has an active turn, when the user chooses Quit or closes the last window, the app shall ask for confirmation before closing that window, naming the projects with active turns and explaining that a message continues the conversation later ([DR-051](../decisions/051-runtime-held-for-a-turn.md)):
 
-- When the user cancels that confirmation, the app keeps running with those sessions unaffected.
-- When the app quits, its shutdown disposes every live session's runtime [[core-service-39](core-service.md#core-service-39)] before the process exits, leaving no orphan agent processes, unless the shutdown's bound ends the process first [[app-shell-39](#app-shell-39)]; the confirmation says a message continues the conversation later ([DR-051](../decisions/051-runtime-held-for-a-turn.md)).
+- Only explicit confirmation lets the close proceed.
+- Choosing **Keep running** leaves the same window connected to its core with the sessions unaffected.
+- On quit the shutdown [[app-shell-39](#app-shell-39)] asks the core to attempt disposal of every live session's runtime [[core-service-39](core-service.md#core-service-39)].
 
 #### app-shell-39
 
-When `SIGINT` or `SIGTERM` arrives or a quit can no longer be cancelled, the app shall run one shutdown, which every later one of them joins: it stops the core [[core-service-39](core-service.md#core-service-39)] and ends the process once that stop returns or 30 seconds after the shutdown began, whichever comes first ([DR-108](../decisions/108-the-root-lease-names-the-machine.md)):
+When the app handles `SIGINT` or `SIGTERM` or a quit can no longer be cancelled, the app shall begin or join one shutdown that stops the core [[core-service-39](core-service.md#core-service-39)] and exits when that stop returns or the shutdown's 30-second timer fires, whichever happens first ([DR-108](../decisions/108-the-root-lease-names-the-machine.md)):
 
-- A quit, the last window's closing among its causes, can be cancelled by the active-turn confirmation [[app-shell-7](#app-shell-7)] and by a page whose leave guard holds an unsaved draft [[spec-view-49](spec-view.md#spec-view-49)]; a quit begins the shutdown only once every window has closed, so that page keeps its window and the core behind it.
-- A signal asks for no confirmation and heeds no page; one that arrives while the active-turn confirmation is open is handled only once that closes, and the shutdown begins then.
-- The first signal received, whether it began the shutdown or came during one, fixes the exit status, 130 for `SIGINT` and 143 for `SIGTERM`; later signals and quits change nothing, and a quit without a signal exits with zero.
-- A shutdown that begins while the core is starting waits for the start, then stops the core, and reports no startup failure; before Electron is ready, when the app holds no home yet, a signal ends it by Electron's own handling.
-- The 30 seconds exceed the ten a start may wait for a registry [[environments-102](environments.md#environments-102)] and the fifteen of the core's own stop [[core-service-39](core-service.md#core-service-39)] together, though local work in either has no bound of its own; nothing hurries them.
-- The core's stop retires the home's lease [[storage-26](storage.md#storage-26)], however many times one `Ctrl+C` is delivered; a process that ends before that stop returns leaves the lease for the next start on the same machine to reclaim [[core-service-61](core-service.md#core-service-61)].
+- A quit, including a last-window close, begins shutdown only after all windows have closed, so cancelling the active-turn confirmation [[app-shell-7](#app-shell-7)] or a page refusing to leave an unsaved draft [[spec-view-49](spec-view.md#spec-view-49)] preserves the window and core.
+- A signal bypasses both checks, though an open confirmation delays handling until it closes.
+- The first signal handled before exit fixes the status at 130 for `SIGINT` or 143 for `SIGTERM`, with later signals and quits leaving the status and timer unchanged.
+- A quit without a signal exits with zero.
+- A shutdown during startup waits for the core to start before stopping it and reports no startup failure.
+- Before Electron is ready, with no home held, Electron handles signals itself.
+- The timer starts with shutdown and exceeds the registry wait [[environments-102](environments.md#environments-102)] and the core's disposal wait [[core-service-39](core-service.md#core-service-39)] combined.
+- The timer can fire only while the app's event loop runs, so synchronous startup work can delay it.
+- The core's stop retires the home's lease [[storage-26](storage.md#storage-26)].
+- If the process ends with the lease still held, the next start on this machine reclaims it [[core-service-61](core-service.md#core-service-61)].
 
 ### Offline Operation
 
@@ -127,7 +132,8 @@ Where `npm ci` has installed the repository dependencies and built `better-sqlit
 3. An interrupted or failed build, Electron rebuild, or app launch returns non-zero after any required restore.
 4. A failed Node rebuild reports the restore failure with an actionable warning and any preceding stage failure; whether or not the rebuild succeeded, the command outcome is selected in this order: a signal that interrupted an active stage returns 130 or 143, whatever status that stage itself returned; otherwise, a preceding stage failure keeps its status; otherwise, a signal first received during restoration returns 130 or 143; otherwise, a restore failure returns 1; otherwise, the command returns zero.
 5. On Windows, the ABI rebuild stages return without rebuilding an addon, since legacy database reads use bundled Node SQLite ([DR-178](../decisions/178-native-windows-private-storage.md)).
-6. On a POSIX host, a signal forwarded to the launch stage's process group is followed, 35 seconds later if that stage has not exited, by `SIGKILL` to the same group, whatever the app is doing, so the Node rebuild is never held by an app that does not end: this last resort is longer than the app's own bound [[app-shell-39](#app-shell-39)], which runs from when the app handles the signal, so it cuts no app that handles it at once, but may cut one that handles it late, as while its active-turn confirmation is open, and leave the home's lease for the next start to reclaim [[core-service-61](core-service.md#core-service-61)] ([DR-108](../decisions/108-the-root-lease-names-the-machine.md)).
+6. On POSIX the runner sends `SIGKILL` to the launch process group if the stage still runs 35 seconds after the runner first forwards a signal ([DR-108](../decisions/108-the-root-lease-names-the-machine.md)).
+   Its wait is independent of the app's event loop and can expire before the app exits even after prompt signal handling [[app-shell-39](#app-shell-39)].
 7. On Windows, a signal ends the launched app at once, without its shutdown, and the home's lease is left for the next start to reclaim [[core-service-61](core-service.md#core-service-61)].
 
 #### app-shell-31
@@ -313,13 +319,13 @@ When checking a clean desktop installation, the integration suite shall verify t
 
 #### app-shell-27
 
-Where executable npm and Electron fixtures stand in for their external effects, when the source-run integration suite drives the desktop runner through its real process executor, the suite shall assert the guarded launch behavior of [[app-shell-26](#app-shell-26)]:
+Where executable npm and Electron fixtures stand in for their external effects, when the source-run integration suite drives the desktop runner through its real process executor, the suite shall assert:
 
 - a normal run invokes the repository-root build, Electron rebuild, app launch, and Node restore in order, forwarding the launch arguments unchanged [[app-shell-26](#app-shell-26)];
 - build, Electron-rebuild, launch, and restore failures take the required restore path, report both a stage and restore failure when they coincide, and return the required status [[app-shell-26](#app-shell-26)];
-- on a POSIX host, real SIGINT and SIGTERM delivery during launch terminates the detached fixture app and its grandchild, leaves neither orphaned, runs the Node restore, and returns 130 and 143 respectively [[app-shell-26](#app-shell-26)];
+- on a POSIX host, real SIGINT and SIGTERM delivery during launch terminates the cooperative fixture app and its grandchild without escalation, runs the Node restore, and returns 130 and 143 respectively [[app-shell-26](#app-shell-26)];
 - on a POSIX host, a signal first delivered during a failing restore waits for the restore and reports its failure; after otherwise successful stages it returns the signal status, while after an app-launch failure it also reports that failure and preserves its status [[app-shell-26](#app-shell-26)];
-- a launch stage that ignores the forwarded signal is killed with `SIGKILL` after the bounded wait and the run still restores Node and returns the signal status, while a stage that exits within the wait is never killed [[app-shell-26](#app-shell-26)].
+- on POSIX a fixture that stays alive after receiving `SIGTERM` receives `SIGKILL` after the configured wait, the Node restore runs and the command returns 143 [[app-shell-26](#app-shell-26)].
 
 #### app-shell-32
 
@@ -331,7 +337,7 @@ Where the fresh-install smoke ([DR-086](../decisions/086-tests-in-tiers.md)) has
 
 #### app-shell-48
 
-Where the fresh-install smoke runs on a POSIX host and has rendered the desktop [[app-shell-35](#app-shell-35)], when it interrupts the clone's desktop twice, each time on a fresh scratch Spex home once the running app's core is up and holds `.lease/`, the smoke shall assert for each:
+Where the fresh-install smoke runs on a POSIX host and has rendered the desktop, when it interrupts the clone's desktop twice, each time on a fresh scratch Spex home once the running app's core is up and holds `.lease/`, the smoke shall assert for each:
 
 - root `npm start`, sent `SIGINT` in its process group as a terminal's `Ctrl+C` does — on Linux with `bash` as npm's script shell, since a `dash` there dies of the signal itself and hides the command's status — returns 130 after restoring the module for Node [[app-shell-26](#app-shell-26)] and leaves no `.lease/` and one retired lease [[app-shell-39](#app-shell-39)];
 - the app launched without that command, sent one `SIGINT`, itself exits with 130 and leaves no `.lease/` and one retired lease [[app-shell-39](#app-shell-39)].
@@ -343,11 +349,14 @@ When the desktop's integration suite drives the app's shutdown over a real core,
 - a signal while the core starts ends the app with its status only once the core has started and stopped, the home's lease retired [[app-shell-39](#app-shell-39)];
 - repeated signals, a quit before or after a signal, and `SIGINT` before or after `SIGTERM` each stop the core once and end the app once, with the first signal's status, the lease retired [[app-shell-39](#app-shell-39)];
 - a quit alone stops the core, retires the lease and ends the app with zero [[app-shell-39](#app-shell-39)];
-- a start and stop that outlast the bound given are cut at it with the first signal's status, the lease still held [[app-shell-39](#app-shell-39)].
+- with startup held after lease acquisition, the shutdown timer requests exit with the first signal's status while the lease is held, and a later stop retires the lease without a second exit [[app-shell-39](#app-shell-39)].
 
 #### app-shell-50
 
-When the desktop's integration suite reads the wait the source runner declares and the bound the app's shutdown declares, the suite shall assert that the runner's is the longer [[app-shell-26](#app-shell-26)].
+Where Electron events and an active turn are simulated over a running core, when the desktop integration suite drives the shell's quit handlers through Quit and a direct last-window close, the suite shall assert for each path:
+
+- **Keep running** cancels the window close before the page unloads [[app-shell-7](#app-shell-7)] and leaves the window open, its existing core connection responsive and the lease held [[app-shell-39](#app-shell-39)];
+- after **Quit anyway**, a page veto still preserves the window and core, and a subsequent uncontested close stops the core once and retires the lease [[app-shell-39](#app-shell-39)].
 
 #### app-shell-38
 

@@ -19,7 +19,7 @@ Amended by [DR-270](270-release-from-a-dispatch.md), [DR-277](277-two-live-journ
 - (a): slc 0.12 asks two clarifications of slc's demo as vendored ([DR-015](015-reference-content.md)): which conclusion governs once the argument stops after the 3rd judgment, and what happens when the review still raises findings at the 2-loop limit.
 - (b): the regression's project is a repository the harness built and added with Add, while a fresh user creates one from the palette with specs scaffolded; it runs `/code` twice, never the `/decide` the README pairs with `/code`, and fails outright when a player asks the Boss a question, which real cycles do.
 - The regression's observed-and-aborted `/code` asserts what the live smoke asserts, at a slower tier — the kind of test DR-086 itself retires.
-- DR-086 waives provider-side failures and blocks on app-side ones; a compiler refusal fits neither cleanly — the compiler is the app's, a chat-authored source the model's — and went unclassified.
+- The earlier rules allowed waivers for provider-side failures and blocked on app-side ones, but a compiler refusal fits neither cleanly — the compiler is the app's, a chat-authored source the model's — and went unclassified.
 
 ## Decision
 
@@ -53,7 +53,8 @@ For the live smoke and the regression:
 
 | Failure | Outcome |
 | --- | --- |
-| Provider-side: a refusal, a quota, an outage | retried, or waived with its reason recorded beside the release |
+| Provider-side refusal, quota or outage in a regular release's live smoke | may retry, must pass ([DR-277](277-two-live-journeys-gate-a-regular-release.md)) |
+| Same cause in a beta's live smoke or either regression journey | retry or waive with the reason recorded beside the release |
 | The bundled compiler refusing the app's own example on its first compile — the relay then lets the agent change the source, so a later compile is not of the example | blocks the release |
 | Any other app-side failure | blocks the release |
 

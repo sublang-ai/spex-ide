@@ -6,11 +6,11 @@
 ## Status
 
 Accepted (2026-12-25); revised (2026-12-25).
-Amends [DR-020](020-desktop-live-smoke.md), [DR-039](039-browser-acceptance-journeys.md), [DR-086](086-tests-in-tiers.md), [DR-087](087-beta-app-releases.md), [DR-089](089-every-fresh-user-scenario-walked-for-real.md).
+Amends [DR-020](020-desktop-live-smoke.md), [DR-039](039-browser-acceptance-journeys.md), [DR-086](086-tests-in-tiers.md), [DR-087](087-beta-app-releases.md), [DR-089](089-every-fresh-user-scenario-walked-for-real.md), [DR-199](199-release-gated-full-validation.md).
 
 ## Context
 
-- The gates a regular release has beyond a beta's, the regression and the manual checklist, have never gated one: no regular release has shipped since 0.8.0, and no passing run of the regression's three journeys is on record.
+- The regression and the former manual checklist have never gated a regular release: no regular release has shipped since 0.8.0, and no passing run of the regression's three journeys is on record.
 - Both compile journeys had come to fail within seconds, before any agent ran: the suite wrote a config of its own that the core refuses, in code no hermetic journey reached.
 - The real workflows are accepted live by Playbook and compilation in general by `slc`.
   What the app owns at release time is that the assembled product does real work, and compiles and runs its own example.
@@ -19,7 +19,11 @@ Amends [DR-020](020-desktop-live-smoke.md), [DR-039](039-browser-acceptance-jour
 
 ## Decision
 
-**A regular release walks two live journeys and has no manual check.**
+**A regular release requires a passing live desktop smoke and two regression journeys, with no manual check.**
+
+The smoke's `live` stage must show real player output and a successful abort on the candidate, even if both regression journeys are waived.
+A provider-side failure of that stage may be retried but never waived for a regular release.
+For a beta it may be retried or waived with the reason recorded.
 
 ### The regression
 
@@ -50,15 +54,13 @@ Amends [DR-020](020-desktop-live-smoke.md), [DR-039](039-browser-acceptance-jour
 
 ### No manual check
 
-- Every gate of a regular release is a command that can pass before the release is dispatched; none asks a person to look or press a key.
+- The local preparation gates of a regular release are commands run before dispatch, with no manual inspection or keypress.
 - `Ctrl+C` in `npm start` is the smoke's: it interrupts the command and the app itself.
 - A turn's native notification and the dock badge gate nothing.
   On macOS a notification appears only from a code-signed app [[1]], and the badge needs the permission to show notifications [[2]]; the Electron of a source checkout is not signed so, and no signed build of the candidate exists unless one is dispatched for it.
 - The local packaging row is removed.
 
-### A failed gate
-
-For the gate a regular release has beyond a beta's, the regression:
+### A failed regression journey
 
 - Each failure is recorded with its class, also one a repeat then passes.
 - A provider-side failure may be retried or waived with its reason recorded.
@@ -76,15 +78,21 @@ The preparation record of a regular release states each journey's measured durat
 
 ## Consequences
 
+- A provider outage on release day holds a regular release until the live smoke passes.
 - A regular release no longer shows that a real model can write an acceptable source, issue the directives and repair a real compiler failure.
   The hermetic journey of chat authoring covers the protocol, and the example covers the path once a source exists.
   A model's behavior can change between two changes to chat authoring, and nothing here would notice.
-- Nobody is asked to look at the installed app before publication, so nobody sees the candidate's native notification or dock badge: a fault in delivering either would first show in a signed download.
+- The live desktop driver's removed manual mode was the only run that enabled the abort notification.
+  No packaged or source run in the checks now shows a notification's content or verifies a visible dock badge change.
+  Desktop tests check finished-turn titles and bodies in English and Chinese, a finished player's title and body and the text of a Boss question, leaving the abort payload unchecked.
+  Core tests observe the attention count fall from two to one and return to two during a retry, and check a zero ledger count.
+  The desktop badge test only reads the source for the connection between ledger changes and the badge setter.
 - The smoke interrupts by a signal to the process group, not a key pressed in a terminal, and on the machine the release is prepared on: one prepared on Linux interrupts no real app on macOS.
 - What compiled is checked only for a compile whose outcome the journey observes; where it observes none, the journey fails by its time limit and a person classes the failure from what it attached.
 - The gate still needs a machine signed in to Claude and Codex with Node.js 25.5 or later; it needs no Mac.
 - No saving of time is claimed until it is measured; the removed journey is estimated at 7 to 26 minutes of agent time on a clean pass.
-- A beta's gate, the smoke, full validation and native packaging are unchanged.
+- A beta keeps its waiver and skips the regression.
+  Full validation and native packaging still follow dispatch.
 
 ## References
 
