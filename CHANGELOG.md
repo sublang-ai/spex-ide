@@ -806,6 +806,8 @@ source; run source with `npm ci` and `npm start` (desktop) or
 
 ### Fixed
 
+- The desktop app notifies you once when a new question or failure appears in **Needs attention**, even with all three notification settings off. Items already there at startup stay silent.
+- Spex now refuses a config with an unknown notification event or destination. Correct the entry before starting a session.
 - A desktop notification names the project it is about, as in “Turn finished — acme-web”.
 - **Settings** shows the notification a finished turn really gets when you have chosen none: `desktop`, not `off`. Choosing `off` there now turns it off.
 - A new home no longer takes over a Playbook config from a former location and then refuses it; it starts on a new config.

@@ -612,8 +612,8 @@ describe("settings-6: every edit acknowledges in place", () => {
   });
 
   test.each([
-    ["en", "Questions and failures always trigger desktop notifications. The three controls below apply to other events."],
-    ["zh", "有问题需要你回答或任务失败时，Spex 总会发送桌面通知。下方三个选项只控制其他事件的通知。"],
+    ["en", "The desktop app always notifies you when a new question or failure appears in its attention queue. The three controls below apply to other events."],
+    ["zh", "桌面应用的“需要关注”列表中每次出现新的问题或失败时，Spex 都会发送通知。下方三个选项只控制其他事件的通知。"],
   ] as const)("%s explains which notifications the three controls govern", (language, explanation) => {
     activateLanguage(language);
     useAppStore.setState({ language: { choice: language, resolved: language } });

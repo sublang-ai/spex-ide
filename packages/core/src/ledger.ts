@@ -70,6 +70,11 @@ function relayText(text: string): string {
   return bounded(plain, 240);
 }
 
+// A restore can first report several interruptions at the same instant.
+function origin(seq: number, position?: number): string {
+  return position === undefined ? String(seq) : `${seq}:${position}`;
+}
+
 function interruption(title: string, park?: Park) {
   return {
     title: bounded(title.split(/\r\n?|\n/, 1)[0]!.trim(), 80),
@@ -85,6 +90,7 @@ function questionContext(title: string, question: QuestionPark) {
     ...(excerpt ? { questionExcerpt: excerpt } : {}),
     ...(question.turnId !== null ? { turnId: question.turnId } : {}),
     since: question.since,
+    onsetRecord: question.onsetRecord,
   };
 }
 
@@ -99,7 +105,7 @@ function controlPark(reason: "question" | "failure", park?: Park): AttentionEntr
 }
 
 function failureContext(
-  title: string, failure: { turnId: number | null; timestamp: number; park?: FailurePark },
+  title: string, failure: { turnId: number | null; timestamp: number; onsetRecord: string; park?: FailurePark },
   unparkedCause?: FailureCause,
   target?: AttentionEntry["controlPark"],
 ) {
@@ -112,6 +118,7 @@ function failureContext(
     ...(cause ? { cause } : {}),
     ...(turnId !== null ? { turnId } : {}),
     since: timestamp,
+    onsetRecord: failure.onsetRecord,
   };
 }
 
@@ -132,6 +139,7 @@ interface Park {
 }
 
 interface QuestionPark extends Park {
+  onsetRecord: string;
   relay?: string;
 }
 
@@ -287,7 +295,7 @@ function ledgerTurns(store: Store, sessionId: string): Turn[] {
  * a recorded position holding a run in its failure state that the
  * stream did not already show parked there — a run the Boss had
  * stopped himself stays the stop he made, not a new failure. */
-export interface RestoredFailure { seq: number; turnId: number; timestamp: number; runId?: string }
+export interface RestoredFailure { seq: number; position?: number; turnId: number; timestamp: number; runId?: string }
 
 /** Whether a trace is the Captain shell's own machine rather than a
  * playbook run: its moves park nothing (core-service-107), the rule
@@ -591,7 +599,7 @@ function foldConditionsDetail(
           const named = (record as { turnId?: number | null }).turnId ?? null;
           const at = { since: record.timestamp, turnId: named };
           const parkAt = { since: record.timestamp, turnId: turnOf(named) };
-          for (const run of restored.runs) {
+          for (const [position, run] of restored.runs.entries()) {
             const state = stateName(run.state);
             const prior = states.get(run.sessionId);
             if (run.playbookId) playbooks.set(run.sessionId, run.playbookId);
@@ -599,7 +607,7 @@ function foldConditionsDetail(
             const cause = readFailureCause(run);
             if (state === "failed") {
               if (typeof parkAt.turnId === "number" && !failedBefore.has(run.sessionId)) {
-                restoredFailures.push({ seq, turnId: parkAt.turnId, timestamp: record.timestamp, runId: run.sessionId });
+                restoredFailures.push({ seq, position, turnId: parkAt.turnId, timestamp: record.timestamp, runId: run.sessionId });
               }
               // A run the stream already showed parked is no new failure
               // of the restored turn (core-service-82): it keeps the park
@@ -625,7 +633,7 @@ function foldConditionsDetail(
               // the question it had — its onset and its turn — as a
               // re-stated failure park does: the restore raises no
               // question of its own turn for it (core-service-82).
-              parkedQuestions.set(run.sessionId, questionsBefore.get(run.sessionId) ?? { ...at });
+              parkedQuestions.set(run.sessionId, questionsBefore.get(run.sessionId) ?? { ...at, onsetRecord: origin(seq, position) });
             }
           }
           latestFailure = parkedFailures.size > 0
@@ -664,7 +672,7 @@ function foldConditionsDetail(
           // A retained question can be withheld pending reconciliation.
           // Use the questions the Captain actually offers on resumption.
           if (pendingQuestionCount(ledger)) {
-            parkedQuestions.set(leafId, { since, turnId: telemetry.turnId });
+            parkedQuestions.set(leafId, { since, onsetRecord: origin(seq), turnId: telemetry.turnId });
           }
           if (ledger.latestSubRuntimeStateId === "failed") {
             parkedFailures.set(leafId, { since, turnId: turnOf(telemetry.turnId) });
@@ -722,6 +730,7 @@ function foldConditionsDetail(
                 (fallbackQuestion?.turnId === telemetry.turnId ? fallbackQuestion : undefined);
               parkedQuestions.set(trace.sessionId, prior ?? {
                 since: telemetry.timestamp,
+                onsetRecord: origin(seq),
                 turnId: telemetry.turnId,
               });
               fallbackQuestion = undefined;
@@ -807,6 +816,7 @@ function foldConditionsDetail(
             if (parkedQuestions.size === 0) {
               fallbackQuestion ??= {
                 since: telemetry.timestamp,
+                onsetRecord: origin(seq),
                 turnId: telemetry.turnId,
               };
             }
@@ -817,6 +827,7 @@ function foldConditionsDetail(
         } else if (state === "awaitBossReply" && parkedQuestions.size === 0) {
           fallbackQuestion = fallbackQuestion ?? {
             since: telemetry.timestamp,
+            onsetRecord: origin(seq),
             turnId: telemetry.turnId,
           };
         } else if (stateName(telemetry.payload?.from) === "awaitBossReply") {
@@ -1038,7 +1049,7 @@ export function foldLedgerDetail(sources: LedgerSources): {
   // start of the attempt it lies in — a restore's report starts its turn
   // again under the same id — or, naming no turn, the end of the turn
   // before it.
-  type Failure = { turnId: number | null; timestamp: number; attempt: number; runId?: string };
+  type Failure = { onsetRecord: string; turnId: number | null; timestamp: number; attempt: number; runId?: string };
   const effectiveRuntimeErrors = (
     sessionId: string,
     fromTurnId: number,
@@ -1078,7 +1089,7 @@ export function foldLedgerDetail(sources: LedgerSources): {
       // read them, whatever the record's header.
       const fold = folded.get(seq);
       for (const failure of fold ?? []) {
-        failures.push({ ...failure, runId: failure.runId ?? detail.failureRuns.get(seq), attempt: latestStart.get(failure.turnId) ?? -1 });
+        failures.push({ ...failure, onsetRecord: origin(seq, failure.position), runId: failure.runId ?? detail.failureRuns.get(seq), attempt: latestStart.get(failure.turnId) ?? -1 });
       }
       // Otherwise a record without a presentation header is opaque and
       // says nothing, as the session's summary reads it (core-service-10).
@@ -1105,9 +1116,9 @@ export function foldLedgerDetail(sources: LedgerSources): {
       if (typeof turnId === "number") {
         const attempt = latestStart.get(turnId) ?? -1;
         if ((investigations.get(turnId) ?? -1) > attempt) continue;
-        failures.push({ turnId, timestamp: record.timestamp, runId: detail.failureRuns.get(seq), attempt });
+        failures.push({ onsetRecord: origin(seq), turnId, timestamp: record.timestamp, runId: detail.failureRuns.get(seq), attempt });
       } else if (turnId === undefined && between && started) {
-        failures.push({ turnId: null, timestamp: record.timestamp, runId: detail.failureRuns.get(seq), attempt: ended });
+        failures.push({ onsetRecord: origin(seq), turnId: null, timestamp: record.timestamp, runId: detail.failureRuns.get(seq), attempt: ended });
       }
     }
     return failures.filter(({ turnId }) => turnId === null || inRange(turnId));

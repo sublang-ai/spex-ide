@@ -53,8 +53,8 @@ msgid "Keep running"
 msgstr "继续运行"
 
 #: src/notifications.ts
-msgid "Playbook failed"
-msgstr "规程失败"
+msgid "A session failed"
+msgstr "有会话失败"
 
 #. Stands in for a player the record does not name
 #: src/notifications.ts

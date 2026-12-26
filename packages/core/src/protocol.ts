@@ -1072,9 +1072,20 @@ export interface AttentionEntry {
   sessionId: string;
   /** The turn the entry points at, when one is known. */
   turnId?: number;
+  /** Originating record sequence, qualified by position for a multi-run restore. */
+  onsetRecord?: string;
   /** When the condition began, ms epoch — longest waiting first. */
   since: number;
   stats?: IntentStats;
+}
+
+/** A run, turn or relay may become known after the interruption starts.
+ * Older cores supply only the onset time. Finished rows belong to their intent. */
+export function attentionKey(entry: AttentionEntry): string {
+  const origin = entry.band === "interrupted"
+    ? entry.onsetRecord ?? entry.since
+    : [entry.intentId, entry.since];
+  return JSON.stringify([entry.projectId, entry.sessionId, entry.kind, origin]);
 }
 
 /** The one cross-project ledger fold (DR-035): every open intent with

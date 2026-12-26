@@ -531,6 +531,7 @@ export class CoreService {
 
   private configState: ConfigState;
   private composed?: ComposedConfig;
+  private lastNotificationPrefs: Record<string, string> = {};
   /** The files {@link configState} was composed from: the state is a
    * cache validated by them at use (DR-111); none while no load of the
    * files has been published. */
@@ -1468,10 +1469,7 @@ export class CoreService {
   /** The stored notification preferences (event -> off|bell|desktop);
    * one not stored takes `NOTIFICATION_DEFAULTS`. */
   notificationPrefs(): Record<string, string> {
-    const prefs = this.composed?.notifications;
-    return typeof prefs === "object" && prefs !== null
-      ? (prefs as Record<string, string>)
-      : {};
+    return this.lastNotificationPrefs;
   }
 
   /** The name of a session's project, or undefined where no registered
@@ -1818,6 +1816,10 @@ export class CoreService {
     if (generation !== this.reloadGeneration || this.cacheChanged(inputs) !== undefined) return false;
     await this.refreshReportedContinuations();
     if (generation !== this.reloadGeneration || this.cacheChanged(inputs) !== undefined) return false;
+    // Only an accepted global load replaces the shell's preferences.
+    if (this.configState.status === "valid") {
+      this.lastNotificationPrefs = this.configState.summary.notifications ?? {};
+    }
     this.broadcast({ type: "config.state", state: this.configState, ...(projects ? { projects } : {}) });
     for (const session of this.sessions.listSessions()) {
       this.broadcast({type: "session.state", session});

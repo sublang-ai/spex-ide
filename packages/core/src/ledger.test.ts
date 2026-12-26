@@ -26,6 +26,7 @@ import { fakeAdapterImports, type FakeScript } from "./testing/fake-adapter.js";
 import { createScriptedCaptain } from "./testing/scripted-captain.js";
 import { appendHistorySession, askingScript, demoHistoryIntentId, seedHistorySession } from "./testing/demo.js";
 import {
+  attentionKey,
   UUID_PATTERN,
   type AssignedRuntime,
   type Command,
@@ -5007,10 +5008,13 @@ test("core-service-49/82: every newly failed run in one restored position keeps 
       state: { value: "failed", stateId: "failed", tags: [], status: "active" },
       pendingBossQuestions: [],
     })), 1530) as unknown as Record<string, unknown>);
+    const first = fold(store, [lane("s1", projectId, false)]).attention[0]!;
+    assert.equal(first.runId, "first-run");
     const other = survivor === "first-run" ? "second-run" : "first-run";
     moveRun(store, "s1", 1, 1600, "failed", "coding", other);
     const entry = fold(store, [lane("s1", projectId, false)]).attention.find((candidate) => candidate.kind === "failure");
     assert.ok(entry);
+    assert.equal(attentionKey(first) === attentionKey(entry), survivor === "first-run");
     assert.deepEqual([entry.runId, entry.since, entry.parked], [survivor, 1530, true]);
     store.close();
   }
@@ -5036,10 +5040,13 @@ test("core-service-49: a genuine failure without a run id still supplies the ide
   addSession(store, projectId, "s1");
   beginTurn(store, "s1", 1, "original work", 1000);
   append(store, "s1", { type: "runtime_error", turnId: 1, timestamp: 1100, message: "run failed before its trace" });
+  const initial = fold(store, [lane("s1", projectId, true)]).attention[0]!;
+  assert.equal(initial.runId, undefined);
   moveRun(store, "s1", 1, 1200, "coding", "failed", "only-run");
   finishTurn(store, "s1", 1, 1300);
   const entry = fold(store, [lane("s1", projectId, false)]).attention.find((candidate) => candidate.kind === "failure");
   assert.ok(entry);
+  assert.equal(attentionKey(initial), attentionKey(entry));
   assert.deepEqual([entry.runId, entry.since, entry.parked], ["only-run", 1100, true]);
   store.close();
 });

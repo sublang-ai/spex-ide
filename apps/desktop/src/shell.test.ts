@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 
 import { mergeEnv, parseEnvOutput } from "./shell-env.js";
 import { speak } from "./i18n.js";
-import { newInterruptions, notificationFor } from "./notifications.js";
+import { trackInterruptions, notificationFor } from "./notifications.js";
 import type { AttentionEntry, RecordEnvelope } from "@sublang/spex-core";
 
 function envelope(record: Record<string, unknown>, hidden = false): RecordEnvelope {
@@ -85,20 +85,40 @@ test("notificationFor maps player_finished behind its off-by-default pref", () =
   assert.equal(belled?.sink, "bell");
 });
 
-test("interruptions follow the ledger onset, not order, relay text, stats or the badge count", () => {
-  const question: AttentionEntry = {
-    band: "interrupted", kind: "question", projectId: "p", sessionId: "s",
-    title: "Work", since: 1, turnId: 1, runId: "r",
-  };
-  const failure: AttentionEntry = { ...question, kind: "failure", runId: "another" };
-  const next = { ...question, since: 2 };
-  const finished: AttentionEntry = { ...question, band: "finished", kind: "review" };
-  assert.deepEqual(newInterruptions([], [question, failure, finished]), [question, failure]);
-  assert.deepEqual(newInterruptions([question, failure], [
-    failure, { ...question, questionExcerpt: "Relay", title: "Renamed" },
-  ]), []);
-  assert.deepEqual(newInterruptions([question], [next]), [next]);
-  assert.deepEqual(newInterruptions([question], [failure]), [failure]);
+const failure: AttentionEntry = {
+  band: "interrupted", kind: "failure", projectId: "p", sessionId: "s",
+  title: "Work", since: 1100, onsetRecord: "2",
+};
+const identified = { ...failure, runId: "r", turnId: 1, parked: true as const };
+
+test("an intermediate reading before the failure trace or question relay posts only once", () => {
+  const read = trackInterruptions([]);
+  const question: AttentionEntry = { ...failure, kind: "question", onsetRecord: "3" };
+  const finished: AttentionEntry = { ...failure, band: "finished", kind: "review" };
+  assert.deepEqual(read([question, failure, finished]), [question, failure]);
+  assert.deepEqual(read([identified, { ...question, runId: "q", turnId: 2, questionExcerpt: "Relay", title: "Renamed" }]), []);
+});
+
+test("enriching an interruption present at startup stays silent", () => {
+  const read = trackInterruptions([failure]);
+  assert.deepEqual(read([identified]), []);
+});
+
+test("restoring the same interruption after a gap stays silent, a new onset posts", () => {
+  const read = trackInterruptions([]);
+  assert.deepEqual(read([identified]), [identified]);
+  assert.deepEqual(read([]), []);
+  assert.deepEqual(read([identified]), []);
+  const next = { ...identified, since: 1200, onsetRecord: "4" };
+  assert.deepEqual(read([next]), [next]);
+});
+
+test("different runs first reported in one restore each post once", () => {
+  const read = trackInterruptions([]);
+  const first = { ...identified, onsetRecord: "5:0" };
+  const second = { ...identified, onsetRecord: "5:1", runId: "other" };
+  assert.deepEqual(read([first]), [first]);
+  assert.deepEqual(read([second]), [second]);
 });
 
 test("record notifications name the project, or the event alone without one (app-shell-3)", () => {

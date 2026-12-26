@@ -53,8 +53,8 @@ msgid "Keep running"
 msgstr "Keep running"
 
 #: src/notifications.ts
-msgid "Playbook failed"
-msgstr "Playbook failed"
+msgid "A session failed"
+msgstr "A session failed"
 
 #. Stands in for a player the record does not name
 #: src/notifications.ts

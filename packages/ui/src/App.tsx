@@ -9,6 +9,7 @@
 import { useShallow } from "zustand/react/shallow";
 import { ApprovalInbox, ApprovalFeedback } from "./components/ApprovalInbox.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { attentionKey } from "@sublang/spex-core/protocol";
 import type { EnvironmentState, IntentInfo, LedgerState, PlaybookAvailability, RecordsState, SessionInfo } from "@sublang/spex-core/protocol";
 
 import {
@@ -203,7 +204,7 @@ function Announcer({ ledger }: { ledger: LedgerState | undefined }) {
       const newQuestions: string[] = [];
       for (const entry of ledger.attention) {
         if (entry.kind !== "question") continue;
-        const key = JSON.stringify([entry.sessionId, entry.turnId, entry.since]);
+        const key = attentionKey(entry);
         if (questions.has(key)) continue;
         questions.add(key);
         if (previous && !previous.questions.has(key)) {

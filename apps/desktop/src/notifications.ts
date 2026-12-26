@@ -3,7 +3,7 @@
 
 import type { I18n } from "@lingui/core";
 import type { CoreService, RecordEnvelope } from "@sublang/spex-core";
-import { NOTIFICATION_DEFAULTS, type AttentionEntry } from "@sublang/spex-core/protocol";
+import { attentionKey, NOTIFICATION_DEFAULTS, type AttentionEntry } from "@sublang/spex-core/protocol";
 
 export type NotificationSink = "bell" | "desktop";
 
@@ -109,21 +109,21 @@ export function notificationFor(
   }
 }
 
-// Presentation and stats may change while the same interruption stands.
-function interruptionId(entry: AttentionEntry): string {
-  return JSON.stringify([entry.projectId, entry.sessionId, entry.kind, entry.runId, entry.turnId, entry.since]);
-}
-
-function interrupted(entry: AttentionEntry): boolean {
-  return entry.band === "interrupted" && (entry.kind === "question" || entry.kind === "failure");
-}
-
-export function newInterruptions(
-  previous: readonly AttentionEntry[],
-  current: readonly AttentionEntry[],
-): AttentionEntry[] {
-  const standing = new Set(previous.filter(interrupted).map(interruptionId));
-  return current.filter((entry) => interrupted(entry) && !standing.has(interruptionId(entry)));
+/** One history for the lifetime of the handlers. Consume the startup
+ * reading silently and retain identities across temporary absences. */
+export function trackInterruptions(startup: readonly AttentionEntry[]) {
+  const seen = new Set<string>();
+  function read(entries: readonly AttentionEntry[]): AttentionEntry[] {
+    return entries.filter((entry) => {
+      if (entry.band !== "interrupted" || (entry.kind !== "question" && entry.kind !== "failure")) return false;
+      const key = attentionKey(entry);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
+  read(startup);
+  return read;
 }
 
 interface DesktopOperations {
@@ -167,26 +167,18 @@ export function installNotificationHandlers(
     return attention;
   }
 
-  let previous = readLedger();
-  // A clarification or recovery can temporarily hide an interruption.
-  // Keep only identities across those gaps, including the startup baseline.
-  const seen = new Set(previous.filter(interrupted).map(interruptionId));
+  const newInterruptions = trackInterruptions(readLedger());
   service.events.onLedgerChange = () => {
-    const current = readLedger();
-    for (const entry of newInterruptions(previous, current)) {
-      const id = interruptionId(entry);
-      if (seen.has(id)) continue;
-      seen.add(id);
+    for (const entry of newInterruptions(readLedger())) {
       const i18n = reader();
       const project = service.projectName(entry.projectId);
       if (entry.kind === "question") {
         post(titled(i18n, i18n._("A player needs you"), project),
           entry.questionExcerpt ?? i18n._("A playbook is waiting for your reply."));
       } else {
-        post(titled(i18n, i18n._("Playbook failed"), project),
+        post(titled(i18n, i18n._("A session failed"), project),
           i18n._("A failure needs your attention."));
       }
     }
-    previous = current;
   };
 }

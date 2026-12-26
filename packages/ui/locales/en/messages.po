@@ -5676,8 +5676,8 @@ msgid "Puts the skills in the agents' folders again"
 msgstr "Puts the skills in the agents' folders again"
 
 #: src/components/SettingsSurface.tsx
-msgid "Questions and failures always trigger desktop notifications. The three controls below apply to other events."
-msgstr "Questions and failures always trigger desktop notifications. The three controls below apply to other events."
+msgid "The desktop app always notifies you when a new question or failure appears in its attention queue. The three controls below apply to other events."
+msgstr "The desktop app always notifies you when a new question or failure appears in its attention queue. The three controls below apply to other events."
 
 #. capture control: put this artifact in the queue
 #. capture control: put this artifact in the queue

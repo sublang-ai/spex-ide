@@ -12,6 +12,7 @@
 // reader-owned project disclosure preference.
 
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { attentionKey } from "@sublang/spex-core/protocol";
 import type {
   AttentionEntry,
   DerivedIntent,
@@ -212,11 +213,6 @@ function Interruption({
       )}
     </>
   );
-}
-
-function entryKey(entry: AttentionEntry) {
-  const park = entryPark(entry);
-  return JSON.stringify([entry.sessionId, entry.intentId, entry.kind, park?.reason, park?.runId, entry.since]);
 }
 
 function AttentionRow({
@@ -659,7 +655,7 @@ export function DashboardSurface({
     if (!handOff && !fromAllClear) return;
     // A successful control can return before the ledger drops its
     // entry. Wait for the published change before handing focus on.
-    if (handOff && attention.some((entry) => entryKey(entry) === handOff.key)) return;
+    if (handOff && attention.some((entry) => attentionKey(entry) === handOff.key)) return;
     const box = queueRef.current;
     if (!box) return;
     const rows = Array.from(box.querySelectorAll<HTMLElement>("[data-band]"));
@@ -756,7 +752,7 @@ export function DashboardSurface({
         >
           {attention.map((entry, index) => (
             <AttentionRow
-              key={entryKey(entry)}
+              key={attentionKey(entry)}
               entry={entry}
               ending={entry.controlPark && entry.kind === "finish" ? finishedEnding(entry,
                 sessions.find((session) => session.id === entry.sessionId), connection === "open",
@@ -776,7 +772,7 @@ export function DashboardSurface({
                   : Promise.resolve()
               }
               onReviewed={() => markReviewed(entry)}
-              onClosed={() => setHandOff({ index, key: entryKey(entry) })}
+              onClosed={() => setHandOff({ index, key: attentionKey(entry) })}
             />
           ))}
           {/* No false all-clear (dashboard-8): the box says it is

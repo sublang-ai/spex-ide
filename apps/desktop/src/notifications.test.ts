@@ -61,7 +61,7 @@ async function start(
   t: TestContext,
   { scratch, configPath }: ReturnType<typeof fixture>,
   platform: NodeJS.Platform,
-  options: Pick<CoreServiceOptions, "captainFactory" | "adapterImports"> = {},
+  options: Pick<CoreServiceOptions, "captainFactory" | "adapterImports" | "watchConfig"> = {},
 ) {
   const service = await startCoreWithRealPlaybooks({
     ...desktopCoreOptions({
@@ -188,10 +188,72 @@ test("app-shell-18: a real failure posts once with no badge outside macOS", asyn
   await app.settled(sessionId, 1);
   await app.until("the failure", () => app.posted.length > 0);
   app.service.events.onLedgerChange?.();
-  assert.equal(app.service.ledger().attention[0]?.cause?.code, "player-failed");
-  assert.deepEqual(app.posted, [{ title: "Playbook failed — acme-web", body: "A failure needs your attention." }]);
+  const cause = app.service.ledger().attention[0]?.cause;
+  assert.equal(cause?.code, "player-failed", JSON.stringify(cause));
+  assert.deepEqual(app.posted, [{ title: "A session failed — acme-web", body: "A failure needs your attention." }]);
   assert.equal(app.beeps, 0);
   assert.deepEqual(app.badges, []);
+});
+
+test("app-shell-18: a Captain sign-in failure before dispatch names no playbook", async (t) => {
+  const home = fixture();
+  const app = await start(t, home, "linux", {
+    captainFactory: async () => createScriptedCaptain(async (turn, context) => {
+      await context.callCaptain(turn.prompt, { visibility: "hidden" });
+    }),
+    adapterImports: fakeAdapterImports({
+      fallback: { result: "adapter sign-in expired", status: "error" },
+    }).imports,
+  });
+  const { sessionId } = await app.create(home.projectDir);
+  await app.command("turn.submit", { sessionId, text: "fail the first attempt" });
+  await app.settled(sessionId, 1);
+  await app.until("the failure", () => app.posted.length > 0);
+  const entry = app.service.ledger().attention[0]!;
+  assert.equal(entry.kind, "failure");
+  assert.equal(entry.runId, undefined);
+  assert.equal(entry.playbookId, undefined);
+  assert.ok(app.messages.some((m) => m.type === "record" && m.record.type === "runtime_error" &&
+    String(m.record.message).includes("adapter sign-in expired")));
+  assert.deepEqual(app.posted, [{ title: "A session failed — acme-web", body: "A failure needs your attention." }]);
+});
+
+test("app-shell-18: an invalid watcher reload keeps a running turn silent until a valid replacement", async (t) => {
+  const home = fixture();
+  let started = false;
+  let finish!: () => void;
+  const hold = new Promise<void>((resolve) => { finish = resolve; });
+  const app = await start(t, home, "linux", {
+    watchConfig: true,
+    captainFactory: async () => createScriptedCaptain(async () => {
+      started = true;
+      await hold;
+    }),
+  });
+  const { sessionId } = await app.create(home.projectDir);
+  await app.command("turn.submit", { sessionId, text: "Wait for the edit" });
+  try {
+    await app.until("the Captain", () => started);
+    writeFileSync(home.configPath, CONFIG.replace("player_finished: off", "player_finished: desktp"));
+    await app.until("the watcher rejection", () => app.messages.some((m) =>
+      m.type === "config.state" && m.state.status === "invalid" &&
+      m.state.errors.some((error) => error.includes("notifications.player_finished"))));
+  } finally {
+    finish();
+  }
+  await app.settled(sessionId, 1);
+  assert.ok(app.messages.some((m) => m.type === "record" && m.record.type === "turn_finished"));
+  assert.deepEqual(app.posted, []);
+  assert.equal(app.beeps, 0);
+
+  // Omitting the preference in a valid replacement restores the desktop default.
+  const from = app.messages.length;
+  writeFileSync(home.configPath, CONFIG.replace("  turn_finished: off", ""));
+  await app.until("the valid replacement", () => app.messages.slice(from).some((m) =>
+    m.type === "config.state" && m.state.status === "valid" && m.state.summary.notifications?.turn_finished === undefined));
+  await app.command("turn.submit", { sessionId, text: "Finish again" });
+  await app.settled(sessionId, 2);
+  assert.deepEqual(app.posted, [{ title: "Turn finished — acme-web", body: "The Captain finished your turn." }]);
 });
 
 test("app-shell-18: parallel questions under clarifying use generic wording without a relay", async (t) => {
@@ -262,7 +324,7 @@ for (const sink of ["off", "desktop"]) {
     // publish a failure. Only that reading can also raise a failure alert.
     const expected = [];
     if (app.badges.includes(1)) {
-      expected.push({ title: "Playbook failed — acme-web", body: "A failure needs your attention." });
+      expected.push({ title: "A session failed — acme-web", body: "A failure needs your attention." });
     }
     if (sink === "desktop") {
       expected.push({ title: "Turn aborted — acme-web", body: "aborted by the Boss" });
