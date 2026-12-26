@@ -7,8 +7,8 @@ import { readFileSync } from "node:fs";
 
 import { mergeEnv, parseEnvOutput } from "./shell-env.js";
 import { speak } from "./i18n.js";
-import { notificationFor } from "./notifications.js";
-import type { RecordEnvelope } from "@sublang/spex-core";
+import { newInterruptions, notificationFor } from "./notifications.js";
+import type { AttentionEntry, RecordEnvelope } from "@sublang/spex-core";
 
 function envelope(record: Record<string, unknown>, hidden = false): RecordEnvelope {
   return {
@@ -85,100 +85,28 @@ test("notificationFor maps player_finished behind its off-by-default pref", () =
   assert.equal(belled?.sink, "bell");
 });
 
-test("notificationFor surfaces boss questions with the question text", () => {
-  const notification = notify(
-    envelope({
-      type: "captain_telemetry",
-      topic: "playbook.fsm.state",
-      payload: { to: "awaitBossReply", pendingBossQuestion: "Which flow?" },
-    }),
-    {},
-  );
-  assert.equal(notification?.event, "boss_question");
-  assert.equal(notification?.sink, "desktop");
-  assert.equal(notification?.body, "Which flow?");
+test("interruptions follow the ledger onset, not order, relay text, stats or the badge count", () => {
+  const question: AttentionEntry = {
+    band: "interrupted", kind: "question", projectId: "p", sessionId: "s",
+    title: "Work", since: 1, turnId: 1, runId: "r",
+  };
+  const failure: AttentionEntry = { ...question, kind: "failure", runId: "another" };
+  const next = { ...question, since: 2 };
+  const finished: AttentionEntry = { ...question, band: "finished", kind: "review" };
+  assert.deepEqual(newInterruptions([], [question, failure, finished]), [question, failure]);
+  assert.deepEqual(newInterruptions([question, failure], [
+    failure, { ...question, questionExcerpt: "Relay", title: "Renamed" },
+  ]), []);
+  assert.deepEqual(newInterruptions([question], [next]), [next]);
+  assert.deepEqual(newInterruptions([question], [failure]), [failure]);
 });
 
-test("notificationFor folds the 2.0 shell's object-shaped telemetry", () => {
-  // The real captain shell reports states as rich objects and the
-  // pending question as a {player, question, …} record; the string
-  // forms above come from the fake harness and older playbooks.
-  const notification = notify(
-    envelope({
-      type: "captain_telemetry",
-      topic: "playbook.fsm.state",
-      payload: {
-        event: { type: "NEEDS_BOSS" },
-        to: {
-          value: "awaitBossReply",
-          activeStateIds: ["awaitBossReply"],
-          tags: ["playbook.parked"],
-          stateId: "awaitBossReply",
-        },
-        pendingBossQuestion: {
-          player: "coder",
-          question: "Should I migrate the legacy sessions?",
-          resumeStateId: "coding",
-        },
-      },
-    }),
-    {},
-  );
-  assert.equal(notification?.event, "boss_question");
-  assert.equal(
-    notification?.body,
-    "Should I migrate the legacy sessions?",
-  );
-  // A non-parked object state stays silent.
-  assert.equal(
-    notify(
-      envelope({
-        type: "captain_telemetry",
-        topic: "playbook.fsm.state",
-        payload: { to: { stateId: "coding", value: "coding" } },
-      }),
-      {},
-    ),
-    null,
-  );
-});
-
-test("boss questions and failures are always desktop notifications", () => {
-  const failure = notify(
-    envelope({ type: "runtime_error", message: "boom" }),
-    { turn_finished: "off", turn_aborted: "off", player_finished: "off" },
-  );
-  assert.equal(failure?.event, "failure");
-  assert.equal(failure?.sink, "desktop");
-});
-
-test("notificationFor surfaces the 2.0 shell's failed state", () => {
-  const failure = notify(
-    envelope({
-      type: "captain_telemetry",
-      topic: "playbook.fsm.state",
-      payload: { to: { stateId: "failed", value: "failed" } },
-    }),
-    {},
-  );
-  assert.equal(failure?.event, "failure");
-  assert.equal(failure?.sink, "desktop");
-});
-
-test("every notification's title names the project, or the event alone without one (app-shell-3)", () => {
-  const state = (stateId: string) => ({
-    type: "captain_telemetry",
-    topic: "playbook.fsm.state",
-    payload: { to: { stateId } },
-  });
+test("record notifications name the project, or the event alone without one (app-shell-3)", () => {
   const all = { turn_finished: "desktop", turn_aborted: "desktop", player_finished: "desktop" };
   for (const [record, event] of [
     [{ type: "turn_finished" }, "Turn finished"],
     [{ type: "turn_aborted" }, "Turn aborted"],
     [{ type: "player_finished" }, "Player finished"],
-    [state("awaitBossReply"), "A player needs you"],
-    [state("failed"), "Playbook failed"],
-    [{ type: "runtime_error" }, "Playbook error"],
   ] as const) {
     assert.equal(notify(envelope(record), all, "acme {web}")?.title, `${event} — acme {web}`);
     assert.equal(notify(envelope(record), all)?.title, event);
@@ -189,11 +117,4 @@ test("main process installs external-navigation guards", () => {
   const source = readFileSync(new URL("../src/main.ts", import.meta.url), "utf8");
   assert.match(source, /setWindowOpenHandler/);
   assert.match(source, /will-navigate/);
-});
-
-test("the dock badge reads the core's one attention count, re-read whenever it moves (app-shell-4)", () => {
-  const source = readFileSync(new URL("../src/main.ts", import.meta.url), "utf8");
-  // Behind the macOS check: no other platform gets a badge.
-  assert.match(source, /service\.events\.onLedgerChange = \(\) => \{\s*if \(process\.platform === "darwin"\) \{\s*app\.setBadgeCount\(service\?\.attentionCount\(\) \?\? 0\)/);
-  assert.doesNotMatch(source, /ledger\(\)\.badge/);
 });

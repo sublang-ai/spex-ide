@@ -611,6 +611,18 @@ describe("settings-6: every edit acknowledges in place", () => {
     ).toBe("Saved ✓");
   });
 
+  test.each([
+    ["en", "Questions and failures always trigger desktop notifications. The three controls below apply to other events."],
+    ["zh", "有问题需要你回答或任务失败时，Spex 总会发送桌面通知。下方三个选项只控制其他事件的通知。"],
+  ] as const)("%s explains which notifications the three controls govern", (language, explanation) => {
+    activateLanguage(language);
+    useAppStore.setState({ language: { choice: language, resolved: language } });
+    renderSettings();
+    const section = within(screen.getByTestId("notifications-section"));
+    expect(section.getByText(explanation)).toBeTruthy();
+    expect(section.getAllByRole("combobox")).toHaveLength(3);
+  });
+
   test("an unset notification reads the value the app applies, and a change writes that event alone", async () => {
     commandMock.mockImplementation(async () => CONFIG);
     renderSettings();

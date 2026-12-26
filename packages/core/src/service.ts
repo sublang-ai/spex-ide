@@ -410,7 +410,7 @@ export interface CoreServiceEvents {
   /** Local hook for an embedding shell (notifications, badges). */
   onRecord?: (envelope: RecordEnvelope) => void;
   onSessionState?: (session: import("./protocol.js").SessionInfo) => void;
-  /** The shell reads attentionCount() when this core's ledger changes. */
+  /** The shell reads ledger() when this core's ledger changes. */
   onLedgerChange?: () => void;
 }
 
@@ -1478,8 +1478,13 @@ export class CoreService {
    * project holds it: the embedding shell names it in its notifications
    * (app-shell-3). */
   sessionProjectName(sessionId: string): string | undefined {
-    const session = this.store.describeSession(sessionId);
-    return session && this.store.getProject(session.projectId)?.name;
+    const projectId = this.store.sessionRepository(sessionId);
+    return projectId && this.projectName(projectId);
+  }
+
+  /** The registered name for a ledger entry's project. */
+  projectName(projectId: string): string | undefined {
+    return this.store.getProject(projectId)?.name;
   }
 
   /** True while any live session has an active boss turn. */

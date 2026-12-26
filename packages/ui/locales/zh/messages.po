@@ -5675,6 +5675,10 @@ msgstr "把这项任务放入消息 — 发送即开始"
 msgid "Puts the skills in the agents' folders again"
 msgstr "将技能重新放入智能体文件夹"
 
+#: src/components/SettingsSurface.tsx
+msgid "Questions and failures always trigger desktop notifications. The three controls below apply to other events."
+msgstr "有问题需要你回答或任务失败时，Spex 总会发送桌面通知。下方三个选项只控制其他事件的通知。"
+
 #. capture control: put this artifact in the queue
 #. capture control: put this artifact in the queue
 #. capture control: put this artifact in the queue

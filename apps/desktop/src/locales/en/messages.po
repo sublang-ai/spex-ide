@@ -23,8 +23,8 @@ msgid "{playerId} {status}"
 msgstr "{playerId} {status}"
 
 #: src/notifications.ts
-msgid "A playbook entered its failed state and needs attention."
-msgstr "A playbook entered its failed state and needs attention."
+msgid "A failure needs your attention."
+msgstr "A failure needs your attention."
 
 #: src/notifications.ts
 msgid "A playbook is waiting for your reply."
@@ -53,10 +53,6 @@ msgid "Keep running"
 msgstr "Keep running"
 
 #: src/notifications.ts
-msgid "Playbook error"
-msgstr "Playbook error"
-
-#: src/notifications.ts
 msgid "Playbook failed"
 msgstr "Playbook failed"
 
@@ -76,11 +72,6 @@ msgstr "Quit anyway"
 #: src/main.ts
 msgid "Quitting aborts the running turn; a message continues the conversation later."
 msgstr "Quitting aborts the running turn; a message continues the conversation later."
-
-#. Notification body when a runtime error carries no message
-#: src/notifications.ts
-msgid "runtime error"
-msgstr "runtime error"
 
 #: src/main.ts
 msgid "Spex could not start"

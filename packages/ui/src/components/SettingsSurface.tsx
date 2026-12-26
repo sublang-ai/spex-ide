@@ -974,6 +974,9 @@ export function SettingsSurface({
         <h2 className="text-sm font-semibold text-neutral-500">
           {i18n._("Notifications")}
         </h2>
+        <p className="text-xs text-neutral-600 dark:text-neutral-400">
+          {i18n._("Questions and failures always trigger desktop notifications. The three controls below apply to other events.")}
+        </p>
         <div className="flex flex-col gap-1.5">
           {NOTIFICATION_EVENTS.map((event) => {
             const key = `notifications:${event}`;

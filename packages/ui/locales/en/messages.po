@@ -5675,6 +5675,10 @@ msgstr "Put this task in the message — Send starts it"
 msgid "Puts the skills in the agents' folders again"
 msgstr "Puts the skills in the agents' folders again"
 
+#: src/components/SettingsSurface.tsx
+msgid "Questions and failures always trigger desktop notifications. The three controls below apply to other events."
+msgstr "Questions and failures always trigger desktop notifications. The three controls below apply to other events."
+
 #. capture control: put this artifact in the queue
 #. capture control: put this artifact in the queue
 #. capture control: put this artifact in the queue

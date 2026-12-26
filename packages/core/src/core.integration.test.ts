@@ -692,6 +692,14 @@ test("CORE-20: hidden records reach only debug subscribers", async () => {
 // ---------------------------------------------------------------------------
 
 const DEFECT_CONFIGS: { name: string; pattern: RegExp; config: string }[] = [
+  ...[
+    { value: "[]", pattern: /notifications must be an object/ },
+    { value: "{boss_question: off}", pattern: /Unknown config field notifications\.boss_question/ },
+    { value: "{turn_finished: desktp}", pattern: /notifications\.turn_finished must be one of: off, bell, desktop/ },
+    { value: "{player_finished: false}", pattern: /notifications\.player_finished must be one of: off, bell, desktop/ },
+  ].map(({ value, pattern }) => ({
+    name: `notifications: ${value}`, pattern, config: `${VALID_CONFIG}\nnotifications: ${value}\n`,
+  })),
   // A playbook's module comes from an environment, never from a path in
   // a shared file (core-service-2, environments-9).
   {

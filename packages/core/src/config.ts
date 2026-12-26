@@ -33,7 +33,7 @@ import {
 import type { ModuleLocation } from "@sublang/spex/environment";
 import { importFreshArtifact } from "@sublang/playbook/artifact-environment";
 import { isUltracodeSupported } from "@sublang/playbook/playbook-captain";
-import { isKnownPlayerAdapter, KNOWN_PLAYER_ADAPTERS } from "@sublang/cligent/tmux-play";
+import { isKnownPlayerAdapter, KNOWN_PLAYER_ADAPTERS, NOTIFICATION_EVENTS, NOTIFICATION_SINKS } from "@sublang/cligent/tmux-play";
 import { installationFaults, installationProbe, type InstallationProbe } from "./installation-readiness.js";
 import { SUPPORTED_ARTIFACT_SCHEMAS } from "@sublang/playbook/xstate-runtime";
 import { seedConfigText } from "@sublang/playbook/seed-config";
@@ -781,6 +781,24 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   );
 }
 
+function validateNotifications(value: unknown): void {
+  if (value === undefined) return;
+  if (!isPlainObject(value)) {
+    throw new ConfigViolation("structure", "notifications", i18n._("notifications must be an object"));
+  }
+  for (const [event, sink] of Object.entries(value)) {
+    const field = `notifications.${event}`;
+    if (!NOTIFICATION_EVENTS.some((key) => key === event)) {
+      throw new ConfigViolation("structure", field, i18n._("Unknown config field {field}", { field }));
+    }
+    if (!NOTIFICATION_SINKS.some((choice) => choice === sink)) {
+      throw new ConfigViolation("notifications", field, i18n._("{field} must be one of: {values}", {
+        field, values: NOTIFICATION_SINKS.join(", "),
+      }));
+    }
+  }
+}
+
 /** The refusal of the launcher's `skills` (core-service-2, DR-105): a
  * run is passed no skill list. An agent's runtime discovers skills in
  * its own folders, where Spex places those of packages and a person
@@ -1463,6 +1481,7 @@ export async function composeConfig(
       }),
     );
   }
+  validateNotifications(ownTop.notifications);
   if (Object.hasOwn(ownTop, "skills")) throw new ConfigViolation("skills", "skills", skillsRefusal("skills"));
   // A session's configuration is yours with the project's on top
   // (core-service-2); the project's file is checked before it layers.

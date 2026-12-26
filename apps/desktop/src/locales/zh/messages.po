@@ -23,8 +23,8 @@ msgid "{playerId} {status}"
 msgstr "{playerId} {status}"
 
 #: src/notifications.ts
-msgid "A playbook entered its failed state and needs attention."
-msgstr "规程进入失败状态，需要你处理。"
+msgid "A failure needs your attention."
+msgstr "任务失败，需要你处理。"
 
 #: src/notifications.ts
 msgid "A playbook is waiting for your reply."
@@ -53,10 +53,6 @@ msgid "Keep running"
 msgstr "继续运行"
 
 #: src/notifications.ts
-msgid "Playbook error"
-msgstr "运行时错误"
-
-#: src/notifications.ts
 msgid "Playbook failed"
 msgstr "规程失败"
 
@@ -76,11 +72,6 @@ msgstr "仍要退出"
 #: src/main.ts
 msgid "Quitting aborts the running turn; a message continues the conversation later."
 msgstr "退出会中止正在运行的轮次；之后发送消息可继续对话。"
-
-#. Notification body when a runtime error carries no message
-#: src/notifications.ts
-msgid "runtime error"
-msgstr "运行时错误"
 
 #: src/main.ts
 msgid "Spex could not start"
