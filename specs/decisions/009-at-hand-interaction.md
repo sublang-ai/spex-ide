@@ -28,7 +28,7 @@ Amended by [DR-019](019-inline-agent-configuration.md), [DR-029](029-session-his
   Every attention entry carries the act that clears it on its own row, so clearing a summons needs no surface switch ([DR-066](066-every-summons-has-a-door.md)).
 - **The desktop calls the reader back, naming the project.**
   The shell raises its alerts from the session records the embedded core delivers to it, one record at a time.
-  A record that reports a run waiting for the Boss's reply, a run entering its failed state or a runtime error posts a native notification whatever the preferences say.
+  The question and failure records it designates [[app-shell-3](../packages/app-shell.md#app-shell-3)] post a native notification whatever the preferences say.
   The shared config's `notifications` preferences govern only the events Playbook defines there — a finished turn, an aborted turn and a finished player — and gain no key of the app's own ([DR-004](004-config-and-persistence.md)).
 - **Creation flows may navigate; dependence may not.**
   Heavyweight creation (compiling a playbook) lives on its surface, but is discoverable from the flow (a "compile a new playbook" entry at the end of the slash menu).
