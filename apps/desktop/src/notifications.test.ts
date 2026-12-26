@@ -473,6 +473,84 @@ for (const fallback of [false, true]) {
   });
 }
 
+test("core-service-77: settlement observes the project after a pending reload", async (t) => {
+  const home = fixture();
+  const app = await start(t, home, "darwin");
+  const { sessionId, projectId } = await app.create(home.projectDir);
+  const { configPath } = app.service["store"].repository(projectId)!;
+  mkdirSync(dirname(configPath), { recursive: true });
+
+  // Queue the reload in the same stack that enters settlement, so
+  // settledConfig drains it before its debounce timer can fire.
+  const sessions = app.service["sessions"];
+  const publish = sessions.onSessionState;
+  t.mock.method(sessions, "onSessionState", (session: CommandResults["session.list"][number]) => {
+    if (!session.live && !session.turnActive) {
+      const settle = app.service["settledConfig"].bind(app.service);
+      t.mock.method(app.service as unknown as { settledConfig(): Promise<void> }, "settledConfig", async () => {
+        await settle();
+        // The reload has committed and checked its inputs. Settlement
+        // has yet to observe the session.
+        writeFileSync(configPath, "captain: [");
+      }, { times: 1 });
+      app.service["scheduleReload"]();
+    }
+    return publish(session);
+  });
+
+  await app.command("turn.submit", { sessionId, text: ASKING.request });
+  await app.settled(sessionId, 1);
+  // The reload broadcasts while the manager still reserves the turn.
+  const from = app.messages.map((m) => m.type).lastIndexOf("config.state");
+  assert.ok(from >= 0);
+  const [reload, settlement] = app.messages.slice(from).flatMap((m) => m.type === "session.state" &&
+    m.session.id === sessionId && m.session.turns === 1 && !m.session.live ? [m.session] : []);
+  assert.ok(reload.turnActive);
+  assert.ok(!settlement.turnActive);
+  assert.ok(reload.continuable);
+  assert.ok(settlement.continuationReason?.includes(configPath), settlement.continuationReason ?? "missing refusal");
+  assert.ok(!settlement.continuable);
+  const listed = (await app.command("session.list", {})).find(({ id }) => id === sessionId)!;
+  assert.equal(listed.continuationReason, settlement.continuationReason);
+  assert.ok(!listed.continuable);
+});
+
+test("core-service-77: a listing held on A observes B after another listing completes", async (t) => {
+  const home = fixture();
+  const app = await start(t, home, "darwin");
+  const a = await app.create(home.projectDir);
+  const b = await askQuestion(app, fixture("other").projectDir);
+  const store = app.service["store"];
+  const { configPath } = store.repository(b.projectId)!;
+  mkdirSync(dirname(configPath), { recursive: true });
+
+  const sessions = app.service["sessions"];
+  const read = sessions.readRetainedAdapters.bind(sessions);
+  let held = false;
+  let resume!: () => void;
+  const hold = new Promise<void>((resolve) => { resume = resolve; });
+  t.mock.method(sessions, "readRetainedAdapters", async (session: { id: string }, ...args: unknown[]) => {
+    await read(session, ...args);
+    if (!held && session.id === a.sessionId) {
+      held = true;
+      await hold;
+    }
+  });
+  const first = app.command("session.list", {});
+  try {
+    await app.until("the first listing to reach A", () => held);
+    const second = await app.command("session.list", {});
+    assert.ok(second.find(({ id }) => id === b.sessionId)?.continuable);
+    writeFileSync(configPath, "captain: [");
+  } finally {
+    resume();
+  }
+  const listed = (await first).find(({ id }) => id === b.sessionId)!;
+  assert.ok(listed.continuationReason?.includes(configPath), listed.continuationReason ?? "missing refusal");
+  assert.ok(!listed.continuable);
+  assert.equal(store.describeSession(b.sessionId)?.continuationReason, listed.continuationReason);
+});
+
 test("app-shell-18: only the last overlapping repair restores and announces the question", async (t) => {
   const home = fixture();
   const app = await start(t, home, "darwin");

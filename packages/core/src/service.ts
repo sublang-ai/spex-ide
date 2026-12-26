@@ -1840,7 +1840,7 @@ export class CoreService {
 
   /** Deterministic continuation admission, without opening a runtime or
    * touching hints/leases. The reading is volatile; admission checks again. */
-  private async readContinuations(ids = this.store.listSessions().map(({id}) => id), sequence = ++this.continuationSequence): Promise<Map<string, ContinuationReading>> {
+  private async readContinuations(ids = this.store.listSessions().map(({id}) => id)): Promise<Map<string, ContinuationReading>> {
     const ownInputs = this.configInputs;
     const inputs: ConfigInputs = new Map(ownInputs);
     const homeFile = join(this.store.dir, "home.yaml");
@@ -1848,6 +1848,7 @@ export class CoreService {
     const readings = new Map<string, ContinuationReading>();
     const configurations = new Map<string, Promise<ComposedConfig>>();
     for (const id of ids) {
+      const sequence = ++this.continuationSequence;
       const session = this.store.sessionInputs(id);
       if (!session) continue;
       const reading: ContinuationReading = {sequence};
@@ -1905,14 +1906,14 @@ export class CoreService {
    * unprovable reading as history-only; a later read checks it afresh. */
   private async reportedContinuations(ids = this.store.listSessions().map(({id}) => id), settleConfig = false): Promise<Map<string, ContinuationReading>> {
     for (let attempt = 0; ; attempt += 1) {
-      const sequence = ++this.continuationSequence;
+      const fallbackSequence = ++this.continuationSequence;
       try {
         if (settleConfig) await this.settledConfig();
-        return await this.readContinuations(ids, sequence);
+        return await this.readContinuations(ids);
       } catch (error) {
         if (attempt === 0 && error instanceof CoreError && error.code === "conflict") continue;
         const reason = error instanceof Error ? error.message : String(error);
-        return new Map(ids.map((id) => [id, {sequence, refusal: reason}]));
+        return new Map(ids.map((id) => [id, {sequence: fallbackSequence, refusal: reason}]));
       }
     }
   }
