@@ -284,6 +284,7 @@ When the integration suite installs the shell's handlers on the real desktop cor
 - Parallel questions in one session prompt one generic request before the Captain replies and no second notification on the relay [[app-shell-51](#app-shell-51)].
 - Restarting with the question outstanding posts nothing [[app-shell-51](#app-shell-51)] and immediately restores the macOS badge [[app-shell-4](#app-shell-4)].
 - A question returning at settlement posts again after a reading during clarification showed no questions for that project and session [[app-shell-51](#app-shell-51)].
+- For a settled session whose unbound question is absent from a reading under invalid config, repair alone takes the macOS badge from clear to one [[app-shell-4](#app-shell-4)] and posts the question [[app-shell-51](#app-shell-51)] whether it was announced before invalidation or first raised and settled between readings.
 - With `turn_finished` set to `desktop` and `player_finished` to `bell`, the answering turn's end posts a notification naming the event and project and a player's finish sounds the alert alone [[app-shell-3](#app-shell-3)].
 - The macOS badge counts the question and then the finished intent and clears on its verdict, with no badge on other platforms [[app-shell-4](#app-shell-4)].
 - A player failure and a Captain failure before dispatch each post once with the project and generic wording [[app-shell-51](#app-shell-51)].

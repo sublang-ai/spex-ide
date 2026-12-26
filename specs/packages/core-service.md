@@ -601,6 +601,7 @@ When a client sends `ledger.history` for a project, the core service shall reply
 When any of the following occurs, the core service shall announce a change to the ledger [[core-service-49](#core-service-49)] to the embedding shell and broadcast `intents.changed` naming the affected project to subscribed clients so each consumer can read the updated ledger ([DR-035](../decisions/035-intent-ledger.md)):
 
 - A write to the intents table [[core-service-52](#core-service-52)].
+- A reading of whether sessions continue [[core-service-32](#core-service-32)] that changes a project's current conversation [[core-service-93](#core-service-93)], including to or from none, whatever prompted it.
 - A session event that can change a derived intent state — acceptance or settlement of a recovery [[core-service-98](#core-service-98)], a turn's start, finish or abort, a runtime's release, or an interruption-condition record.
 
 ### Intent Storage
