@@ -1466,12 +1466,27 @@ export class CoreService {
     return this.store.interfaceLanguage();
   }
 
-  /** Config notification preferences (event -> off|bell|desktop). */
+  /** The stored notification preferences (event -> off|bell|desktop);
+   * one not stored takes `NOTIFICATION_DEFAULTS`. */
   notificationPrefs(): Record<string, string> {
     const prefs = this.composed?.notifications;
     return typeof prefs === "object" && prefs !== null
       ? (prefs as Record<string, string>)
       : {};
+  }
+
+  /** The name of a session's project, or undefined where no registered
+   * project holds it: the embedding shell names it in its notifications
+   * (app-shell-3). */
+  sessionProjectName(sessionId: string): string | undefined {
+    const session = this.store.sessionInputs(sessionId);
+    if (!session) return undefined;
+    try {
+      return this.store.getProject(session.projectId)?.name;
+    } catch {
+      // An unreadable workspace must not interrupt record delivery.
+      return undefined;
+    }
   }
 
   /** Projects whose turns would be interrupted by quitting this app. */

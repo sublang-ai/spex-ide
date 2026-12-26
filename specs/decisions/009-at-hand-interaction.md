@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted.
+Accepted; revised (2026-12-25).
 Amended by [DR-019](019-inline-agent-configuration.md), [DR-029](029-session-history-home.md), [DR-035](035-intent-ledger.md), [DR-066](066-every-summons-has-a-door.md), [DR-067](067-tuning-for-one-conversation.md).
 
 ## Context
@@ -22,8 +22,14 @@ Amended by [DR-019](019-inline-agent-configuration.md), [DR-029](029-session-his
   Wherever an agent is shown (the Captain's identity, a player, a role binding), its chip opens an **anchored popover** with the agent's editor in place ([DR-019](019-inline-agent-configuration.md)), with the same fail-closed validation as Settings; an in-place editor that writes a scope other than the default names the scope it writes ([DR-067](067-tuning-for-one-conversation.md)).
   Full editors (Settings, Playbooks) remain the canonical deep views; in-place popovers cover the common 90%.
 - **Attention is visible from anywhere.**
-  The Dashboard navigation entry carries a badge with the count of sessions needing a human (questions, failures) across every project, consistent with the dock badge, the aggregate view owning the aggregate signal ([DR-029](029-session-history-home.md)); inside Projects the same rules mark the project and session rows that need one.
+  The Dashboard navigation badge counts attention entries across projects, including finished work [[dashboard-9](../packages/dashboard.md#dashboard-9)].
+  The macOS dock badge shows the same count.
+  Inside Projects the same rules mark the corresponding project and session rows ([DR-029](029-session-history-home.md)).
   Every attention entry carries the act that clears it on its own row, so clearing a summons needs no surface switch ([DR-066](066-every-summons-has-a-door.md)).
+- **The desktop calls the reader back, naming the project.**
+  The shell raises its alerts from the session records the embedded core delivers to it, one record at a time.
+  The question and failure records it designates [[app-shell-3](../packages/app-shell.md#app-shell-3)] post a native notification whatever the preferences say.
+  The shared config's `notifications` preferences govern only the events Playbook defines there — a finished turn, an aborted turn and a finished player — and gain no key of the app's own ([DR-004](004-config-and-persistence.md)).
 - **Creation flows may navigate; dependence may not.**
   Heavyweight creation (compiling a playbook) lives on its surface, but is discoverable from the flow (a "compile a new playbook" entry at the end of the slash menu).
 - **Nothing the user produced becomes unreachable.**
@@ -34,4 +40,5 @@ Amended by [DR-019](019-inline-agent-configuration.md), [DR-029](029-session-his
 
 - Popovers duplicate slices of Settings; one shared validation path keeps them consistent.
 - The nav badge derives from the same attention rules [[dashboard-1](../packages/dashboard.md#dashboard-1)] as the Dashboard [[dashboard-9](../packages/dashboard.md#dashboard-9)], so the two never disagree.
+- Readers can silence the preference-independent notifications through the operating system.
 - Past transcripts reuse the run view rather than a separate viewer.

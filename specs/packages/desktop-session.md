@@ -20,13 +20,13 @@ Where the packaged desktop app is installed with a valid shared config, when the
 
 ### desktop-session-2
 
-Where the shared config enables the awaiting-reply notification kind, while the app window is not focused, when a session begins awaiting a Boss reply, the attention shall surface at every layer the Boss can see: an OS notification and dock badge from the shell, and the composer's awaiting state in the run view.
+While the app window is unfocused and a Boss question is pending, when the embedded core delivers a non-hidden `captain_telemetry` record on `playbook.fsm.state` reporting `awaitBossReply` to the shell's notification hook, the app shall surface the wait through an OS notification regardless of preferences [[app-shell-3](app-shell.md#app-shell-3)], the macOS dock badge [[app-shell-4](app-shell.md#app-shell-4)] and the composer's waiting banner until the runtime clears the questions [[run-view-9](run-view.md#run-view-9)].
 
 ## Verification
 
 ### desktop-session-3
 
-Where a packaged build is installed with an agent backed by a fake adapter and the shared config enables the awaiting-reply notification kind, when the acceptance suite launches the app, starts a session, and completes a Boss turn, the suite shall assert the whole chain end to end: the run view presents every non-hidden record received over the WebSocket protocol [[desktop-session-1](#desktop-session-1)]; and while the session awaits the Boss's reply with the window unfocused, the OS notification, dock badge, and composer awaiting state all surface [[desktop-session-2](#desktop-session-2)].
+Where a packaged build is installed with an agent backed by a fake adapter, when the acceptance suite launches the app, starts a session, and completes a Boss turn, the suite shall assert the whole chain end to end: the run view presents every non-hidden record received over the WebSocket protocol [[desktop-session-1](#desktop-session-1)]; and for a pending question reported to the shell by non-hidden `playbook.fsm.state` telemetry naming `awaitBossReply` with the window unfocused, the OS notification, on macOS the dock badge, and the composer's awaiting state all surface [[desktop-session-2](#desktop-session-2)].
 
 ### desktop-session-4
 

@@ -13,6 +13,11 @@ msgstr ""
 "Language-Team: \n"
 "Plural-Forms: \n"
 
+#. Notification title: what happened, then the name of the project it happened in
+#: src/notifications.ts
+msgid "{event} — {project}"
+msgstr "{event} — {project}"
+
 #: src/notifications.ts
 msgid "{playerId} {status}"
 msgstr "{playerId} {status}"
