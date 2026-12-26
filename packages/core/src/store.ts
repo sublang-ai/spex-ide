@@ -154,6 +154,7 @@ export interface ContinuationCheck {
 
 /** Volatile results of projecting the current config onto a session. */
 export interface ContinuationReading {
+  readonly sequence: number;
   refusal?: string;
   retainedAdapters?: SessionInfo["retainedAdapters"];
 }
@@ -2054,9 +2055,13 @@ export class Store {
     else this.continuationChecks.delete(id);
   }
 
+  continuationSequence(id: string): number {
+    return this.continuationReadings.get(id)?.sequence ?? 0;
+  }
+
   setContinuationReading(id: string, reading: ContinuationReading): void {
-    if (this.sessions.has(id) && (reading.refusal !== undefined || reading.retainedAdapters)) this.continuationReadings.set(id, reading);
-    else this.continuationReadings.delete(id);
+    // Even an empty reading supersedes earlier ones until unlistSession.
+    if (this.sessions.has(id)) this.continuationReadings.set(id, reading);
   }
 
   /** The first context predates conversation tuning. Never skip an

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import type { Command, CommandResults, CoreServiceOptions, ReplyMessage, ServerMessage } from "@sublang/spex-core";
 import {
@@ -395,6 +395,83 @@ test("app-shell-18: repair alone posts the first question raised and settled und
   assert.deepEqual(app.posted, [{ title: "A player needs you — acme-web", body: ASKING.relay }]);
   assert.deepEqual(changesSinceInvalid(app.messages), [...beforeRepair, [projectId]]);
 });
+
+for (const fallback of [false, true]) {
+  test(`core-service-77: a listing held across settlement preserves ${fallback ? "the older question" : "empty attention"}`, async (t) => {
+    const home = fixture();
+    let olderId: string | undefined;
+    if (fallback) {
+      const first = await start(t, home, "darwin");
+      const older = await askQuestion(first, home.projectDir);
+      olderId = older.sessionId;
+      const { sessionsDir } = first.service["store"].repository(older.projectId)!;
+      await first.stop();
+      await interruptDemoSession(sessionsDir, olderId, ASKING.answer);
+    }
+
+    let finish!: () => void;
+    const turn = new Promise<void>((resolve) => { finish = resolve; });
+    const app = await start(t, home, "darwin", {
+      captainFactory: async () => createScriptedCaptain(async () => turn),
+    });
+    const { sessionId, projectId } = await app.create(home.projectDir);
+    const other = await app.create(fixture("other").projectDir);
+    const store = app.service["store"];
+    if (olderId) assert.equal(store.describeSession(olderId)?.recovery?.state, "uncertain");
+    const { configPath } = store.repository(projectId)!;
+    let listing: Promise<CommandResults["session.list"]> | undefined;
+    let resume!: () => void;
+    const hold = new Promise<void>((resolve) => { resume = resolve; });
+    try {
+      await app.command("turn.submit", { sessionId, text: fallback ? "Finish this turn" : ASKING.request });
+      mkdirSync(dirname(configPath), { recursive: true });
+      writeFileSync(configPath, "captain: [");
+      await app.service.reloadConfig();
+      await drainLedger(app);
+
+      // Listings visit sessions in creation order. Hold the other live
+      // session's read after the running turn has been read without a refusal.
+      const sessions = app.service["sessions"];
+      const read = sessions.readRetainedAdapters.bind(sessions);
+      let held = false;
+      t.mock.method(sessions, "readRetainedAdapters", async (session: { id: string }, ...args: unknown[]) => {
+        await read(session, ...args);
+        if (session.id === other.sessionId) {
+          held = true;
+          await hold;
+        }
+      });
+      listing = app.command("session.list", {});
+      await app.until("the listing to reach the other project", () => held);
+      finish();
+      await app.settled(sessionId, 1);
+      await drainLedger(app);
+      const settled = store.describeSession(sessionId)!;
+      assert.equal(settled.parked?.reason, fallback ? undefined : "question");
+      assert.ok(settled.continuationReason?.includes(configPath), settled.continuationReason);
+      const attention = app.service.ledger().attention;
+      assert.deepEqual(attention.map(({ sessionId, kind }) => [sessionId, kind]), olderId ? [[olderId, "question"]] : []);
+      assert.equal(app.badges.at(-1), olderId ? 1 : 0);
+      const before = app.messages.length;
+      const badges = app.badges.length;
+      const posted = app.posted.length;
+
+      resume();
+      const listed = (await listing).find(({ id }) => id === sessionId)!;
+      await drainLedger(app);
+      assert.equal(listed.continuationReason, settled.continuationReason);
+      assert.ok(!listed.continuable);
+      assert.deepEqual(app.service.ledger().attention, attention);
+      assert.deepEqual(app.messages.slice(before).filter((m) => m.type === "intents.changed"), []);
+      assert.equal(app.badges.length, badges);
+      assert.equal(app.posted.length, posted);
+    } finally {
+      finish();
+      resume();
+      await listing;
+    }
+  });
+}
 
 test("app-shell-18: only the last overlapping repair restores and announces the question", async (t) => {
   const home = fixture();

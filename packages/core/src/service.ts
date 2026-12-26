@@ -557,6 +557,7 @@ export class CoreService {
   private ledgerTimer?: NodeJS.Timeout;
   /** A superseded reload commits nothing. */
   private reloadGeneration = 0;
+  private continuationSequence = 0;
   /** The reload in flight, awaited before a runtime opens (core-service-92). */
   private reloading?: Promise<void>;
   private stopping = false;
@@ -1839,7 +1840,7 @@ export class CoreService {
 
   /** Deterministic continuation admission, without opening a runtime or
    * touching hints/leases. The reading is volatile; admission checks again. */
-  private async readContinuations(ids = this.store.listSessions().map(({id}) => id)): Promise<Map<string, ContinuationReading>> {
+  private async readContinuations(ids = this.store.listSessions().map(({id}) => id), sequence = ++this.continuationSequence): Promise<Map<string, ContinuationReading>> {
     const ownInputs = this.configInputs;
     const inputs: ConfigInputs = new Map(ownInputs);
     const homeFile = join(this.store.dir, "home.yaml");
@@ -1849,7 +1850,7 @@ export class CoreService {
     for (const id of ids) {
       const session = this.store.sessionInputs(id);
       if (!session) continue;
-      const reading: ContinuationReading = {};
+      const reading: ContinuationReading = {sequence};
       readings.set(id, reading);
       const check = this.store.hasContinuableCheckpoint(id);
       const folder = this.store.home.folderOf(session.projectId);
@@ -1890,7 +1891,10 @@ export class CoreService {
     if (readings.size === 0) return;
     const current = () => new Map(this.sessions.listLanes().map(({projectId, sessionId}) => [projectId, sessionId]));
     const before = current();
-    for (const [id, reading] of readings) this.store.setContinuationReading(id, reading);
+    for (const [id, reading] of readings) {
+      if (reading.sequence < this.store.continuationSequence(id)) continue;
+      this.store.setContinuationReading(id, reading);
+    }
     const after = current();
     const changed = [...new Set([...before.keys(), ...after.keys()])].filter((id) => before.get(id) !== after.get(id));
     if (changed.length > 0) this.queueLedgerChange(changed);
@@ -1901,13 +1905,14 @@ export class CoreService {
    * unprovable reading as history-only; a later read checks it afresh. */
   private async reportedContinuations(ids = this.store.listSessions().map(({id}) => id), settleConfig = false): Promise<Map<string, ContinuationReading>> {
     for (let attempt = 0; ; attempt += 1) {
+      const sequence = ++this.continuationSequence;
       try {
         if (settleConfig) await this.settledConfig();
-        return await this.readContinuations(ids);
+        return await this.readContinuations(ids, sequence);
       } catch (error) {
         if (attempt === 0 && error instanceof CoreError && error.code === "conflict") continue;
         const reason = error instanceof Error ? error.message : String(error);
-        return new Map(ids.map((id) => [id, {refusal: reason}]));
+        return new Map(ids.map((id) => [id, {sequence, refusal: reason}]));
       }
     }
   }
