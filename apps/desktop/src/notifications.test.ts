@@ -1,0 +1,368 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
+
+import { test, type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import type { Command, CommandResults, CoreServiceOptions, ReplyMessage, ServerMessage } from "@sublang/spex-core";
+import {
+  ASKING, askingScript, createScriptedCaptain, failingScript, fakeAdapterImports, startCoreWithRealPlaybooks,
+} from "@sublang/spex-core/testing";
+
+import { desktopCoreOptions } from "./core-options.js";
+import { speak } from "./i18n.js";
+import { installNotificationHandlers } from "./notifications.js";
+
+const CONFIG = `
+captain:
+  adapter: claude
+  model: claude-test
+players:
+  dev.coder:
+    adapter: claude
+    model: claude-test
+playbooks:
+  code:
+    roles:
+      coder: dev.coder
+  review:
+    roles:
+      coder: dev.coder
+      reviewer: dev.coder
+notifications:
+  player_finished: off
+  turn_finished: off
+  turn_aborted: off
+`;
+
+// Stop the core before removing its home, including on assertion failure.
+const scratchRoot = mkdtempSync(join(tmpdir(), "spex-desktop-notifications-"));
+test.after(() => rmSync(scratchRoot, { recursive: true, force: true }));
+
+function fixture() {
+  const scratch = mkdtempSync(join(scratchRoot, "case-"));
+  const projectDir = join(scratch, "acme-web");
+  mkdirSync(projectDir);
+  const git = (...args: string[]) => execFileSync("git", ["-C", projectDir, ...args]);
+  git("init", "-q");
+  for (const [key, value] of [["user.name", "Spex Test"], ["user.email", "spex@example.test"], ["commit.gpgsign", "false"]]) git("config", key!, value!);
+  git("commit", "-q", "--allow-empty", "-m", "baseline");
+  const configPath = join(scratch, "playbook.config.yaml");
+  writeFileSync(configPath, CONFIG);
+
+  return { scratch, projectDir, configPath };
+}
+
+async function start(
+  t: TestContext,
+  { scratch, configPath }: ReturnType<typeof fixture>,
+  platform: NodeJS.Platform,
+  options: Pick<CoreServiceOptions, "captainFactory" | "adapterImports" | "watchConfig"> = {},
+) {
+  const service = await startCoreWithRealPlaybooks({
+    ...desktopCoreOptions({
+      dataDir: join(scratch, "home"),
+      userData: join(scratch, "userdata"),
+      systemLanguages: ["en-US"],
+      execPath: process.execPath,
+      moduleUrl: import.meta.url,
+    }),
+    dataDir: join(scratch, "home"),
+    token: "test",
+    configPath,
+    env: {},
+    home: join(scratch, "user"),
+    own: "tester",
+    watchConfig: false,
+    adapterImports: fakeAdapterImports(askingScript()).imports,
+    adapterRuntime: () => ({ usable: true }),
+    agentSignIn: async () => ({ state: "signed-out" }),
+    ...options,
+  });
+  const posted: { title: string; body: string }[] = [];
+  const badges: number[] = [];
+  let beeps = 0;
+  installNotificationHandlers(service, () => speak("en"), {
+    platform,
+    setBadgeCount: (count) => badges.push(count),
+    beep: () => { beeps += 1; },
+    Notification: class {
+      static isSupported() { return true; }
+      constructor(private options: { title: string; body: string }) {}
+      on() {}
+      show() { posted.push(this.options); }
+    },
+    focusWindow() {},
+  });
+
+  const messages: ServerMessage[] = [];
+  const socket = new WebSocket(`ws://127.0.0.1:${service.port()}/?token=test`);
+  let stopped = false;
+  const stop = async () => {
+    if (stopped) return;
+    stopped = true;
+    socket.close();
+    await service.stop();
+  };
+  t.after(stop);
+  socket.addEventListener("message", (event) => messages.push(JSON.parse(String(event.data))));
+  const until = async <T>(what: string, check: () => T | undefined | false): Promise<T> => {
+    const deadline = Date.now() + 60_000;
+    for (;;) {
+      const found = check();
+      if (found) return found;
+      assert.ok(Date.now() < deadline, `timed out waiting for ${what}; posted ${JSON.stringify(posted)}, badges ${badges}`);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  };
+  await until("the socket", () => socket.readyState === WebSocket.OPEN);
+  let nextId = 0;
+  const command = async <T extends Command["type"]>(
+    type: T,
+    fields: Omit<Extract<Command, { type: T }>, "type" | "id">,
+  ): Promise<CommandResults[T]> => {
+    const id = `c${(nextId += 1)}`;
+    socket.send(JSON.stringify({ type, id, ...fields }));
+    const reply = await until(type, () => messages.find((message): message is ReplyMessage =>
+      message.type === "reply" && message.id === id));
+    if (!reply.ok) assert.fail(`${type}: ${reply.error.message}`);
+    return reply.result as CommandResults[T];
+  };
+  const create = async (path: string) => {
+    const project = await command("project.register", { path });
+    const session = await command("session.create", { projectId: project.id });
+    await command("subscribe", { channel: { kind: "session", sessionId: session.id } });
+    return { sessionId: session.id, projectId: project.id };
+  };
+  const settled = (sessionId: string, turns: number) =>
+    until(`turn ${turns} to settle`, () => messages.some((message) =>
+      message.type === "session.state" && message.session.id === sessionId &&
+      message.session.turns === turns && !message.session.turnActive && !message.session.live));
+  return { service, messages, posted, badges, get beeps() { return beeps; }, stop, command, create, settled, until };
+}
+
+test("app-shell-18: the Captain's relay posts once, a restart restores the badge silently and the answer follows preferences", { timeout: 180_000 }, async (t) => {
+  const home = fixture();
+  const first = await start(t, home, "darwin");
+  assert.deepEqual(first.badges, [0]);
+  // The intent remains Working until settlement, so the relay is
+  // already in the entry on its first appearance.
+  const { sessionId, projectId } = await first.create(home.projectDir);
+  const intent = await first.command("intent.queue", { projectId, text: ASKING.request });
+  await first.command("turn.submit", { sessionId, text: ASKING.request, intentId: intent.id });
+  await first.settled(sessionId, 1);
+  await first.until("the question", () => first.badges.at(-1) === 1);
+  first.service.events.onLedgerChange?.();
+  assert.equal(first.service.ledger().attention[0]?.questionExcerpt, ASKING.relay);
+  assert.deepEqual(first.posted, [{ title: "A player needs you — acme-web", body: ASKING.relay }]);
+  assert.equal(first.beeps, 0);
+  await first.stop();
+
+  const next = await start(t, home, "darwin");
+  assert.deepEqual(next.badges, [1]);
+  next.service.events.onLedgerChange?.();
+  assert.deepEqual(next.posted, []);
+  await next.command("config.edit", { op: { kind: "notifications.set", prefs: {
+    player_finished: "bell", turn_finished: "desktop", turn_aborted: "off",
+  } } });
+  next.badges.length = 0;
+  await next.command("turn.submit", { sessionId, text: ASKING.answer });
+  await next.settled(sessionId, 2);
+  await next.until("the finished intent", () =>
+    next.badges.at(-1) === 1 && next.service.ledger().attention[0]?.kind === "finish");
+  assert.deepEqual(next.posted, [{ title: "Turn finished — acme-web", body: "The Captain finished your turn." }]);
+  assert.ok(next.beeps > 0);
+  await next.command("intent.close", { intentId: intent.id, as: "done" });
+  await next.until("the badge to clear", () => next.badges.at(-1) === 0);
+});
+
+test("app-shell-18: a question that leaves attention during clarification posts again on return", async (t) => {
+  const home = fixture();
+  let finish!: () => void;
+  const hold = new Promise<void>((resolve) => { finish = resolve; });
+  const app = await start(t, home, "darwin", {
+    captainFactory: async () => createScriptedCaptain(async (turn, _context, session) => {
+      if (turn.prompt === "Plan it") {
+        await session.emitTelemetry({
+          topic: "playbook.fsm.state",
+          payload: { from: "planAnalysis", to: "awaitBossReply" },
+        });
+      } else {
+        await hold;
+      }
+    }),
+  });
+  const { sessionId, projectId } = await app.create(home.projectDir);
+  const intent = await app.command("intent.queue", { projectId, text: "Plan it" });
+  await app.command("turn.submit", { sessionId, text: "Plan it", intentId: intent.id });
+  await app.settled(sessionId, 1);
+  await app.until("the question", () => app.badges.at(-1) === 1);
+  assert.equal(app.posted.length, 1);
+  try {
+    await app.command("turn.submit", { sessionId, text: "What do you mean by target?" });
+    await app.until("the question to leave attention", () => app.badges.at(-1) === 0);
+  } finally {
+    finish();
+  }
+  await app.settled(sessionId, 2);
+  await app.until("the question to return", () => app.badges.at(-1) === 1);
+  assert.deepEqual(app.posted.map(({ title }) => title), Array(2).fill("A player needs you — acme-web"));
+});
+
+test("app-shell-18: a real failure posts once with no badge outside macOS", async (t) => {
+  const home = fixture();
+  const app = await start(t, home, "linux", { adapterImports: fakeAdapterImports(failingScript()).imports });
+  const { sessionId } = await app.create(home.projectDir);
+  await app.command("turn.submit", { sessionId, text: "Add a line to work.txt" });
+  await app.settled(sessionId, 1);
+  await app.until("the failure", () => app.posted.length > 0);
+  app.service.events.onLedgerChange?.();
+  const cause = app.service.ledger().attention[0]?.cause;
+  assert.equal(cause?.code, "player-failed", JSON.stringify(cause));
+  assert.deepEqual(app.posted, [{ title: "A session failed — acme-web", body: "A failure needs your attention." }]);
+  assert.equal(app.beeps, 0);
+  assert.deepEqual(app.badges, []);
+});
+
+test("app-shell-18: a Captain sign-in failure before dispatch names no playbook", async (t) => {
+  const home = fixture();
+  const app = await start(t, home, "linux", {
+    captainFactory: async () => createScriptedCaptain(async (turn, context) => {
+      await context.callCaptain(turn.prompt, { visibility: "hidden" });
+    }),
+    adapterImports: fakeAdapterImports({
+      fallback: { result: "adapter sign-in expired", status: "error" },
+    }).imports,
+  });
+  const { sessionId } = await app.create(home.projectDir);
+  await app.command("turn.submit", { sessionId, text: "fail the first attempt" });
+  await app.settled(sessionId, 1);
+  await app.until("the failure", () => app.posted.length > 0);
+  const entry = app.service.ledger().attention[0]!;
+  assert.equal(entry.kind, "failure");
+  assert.equal(entry.runId, undefined);
+  assert.equal(entry.playbookId, undefined);
+  assert.ok(app.messages.some((m) => m.type === "record" && m.record.type === "runtime_error" &&
+    String(m.record.message).includes("adapter sign-in expired")));
+  assert.deepEqual(app.posted, [{ title: "A session failed — acme-web", body: "A failure needs your attention." }]);
+});
+
+test("app-shell-18: an invalid watcher reload keeps a running turn silent until a valid replacement", async (t) => {
+  const home = fixture();
+  let started = false;
+  let finish!: () => void;
+  const hold = new Promise<void>((resolve) => { finish = resolve; });
+  const app = await start(t, home, "linux", {
+    watchConfig: true,
+    captainFactory: async () => createScriptedCaptain(async () => {
+      started = true;
+      await hold;
+    }),
+  });
+  const { sessionId } = await app.create(home.projectDir);
+  await app.command("turn.submit", { sessionId, text: "Wait for the edit" });
+  try {
+    await app.until("the Captain", () => started);
+    writeFileSync(home.configPath, CONFIG.replace("player_finished: off", "player_finished: desktp"));
+    await app.until("the watcher rejection", () => app.messages.some((m) =>
+      m.type === "config.state" && m.state.status === "invalid" &&
+      m.state.errors.some((error) => error.includes("notifications.player_finished"))));
+  } finally {
+    finish();
+  }
+  await app.settled(sessionId, 1);
+  assert.ok(app.messages.some((m) => m.type === "record" && m.record.type === "turn_finished"));
+  assert.deepEqual(app.posted, []);
+  assert.equal(app.beeps, 0);
+
+  // Omitting the preference in a valid replacement restores the desktop default.
+  const from = app.messages.length;
+  writeFileSync(home.configPath, CONFIG.replace("  turn_finished: off", ""));
+  await app.until("the valid replacement", () => app.messages.slice(from).some((m) =>
+    m.type === "config.state" && m.state.status === "valid" && m.state.summary.notifications?.turn_finished === undefined));
+  await app.command("turn.submit", { sessionId, text: "Finish again" });
+  await app.settled(sessionId, 2);
+  assert.deepEqual(app.posted, [{ title: "Turn finished — acme-web", body: "The Captain finished your turn." }]);
+});
+
+test("app-shell-18: parallel questions under clarifying use generic wording without a relay", async (t) => {
+  const home = fixture();
+  let relay!: () => void;
+  const hold = new Promise<void>((resolve) => { relay = resolve; });
+  const reply = "Which branch and target should we use?";
+  const app = await start(t, home, "win32", {
+    adapterImports: fakeAdapterImports({
+      rules: [], fallback: { result: JSON.stringify({ action: "respond", text: reply }) },
+    }).imports,
+    captainFactory: async () => createScriptedCaptain(async (_turn, _context, session) => {
+      await session.emitTelemetry({
+        topic: "playbook.fsm.state",
+        payload: { from: "analysing", to: "clarifying", pendingBossQuestions: [
+          { question: "Which target?" }, { question: "Which branch?" },
+        ] },
+      });
+      await hold;
+    }),
+  });
+  const { sessionId } = await app.create(home.projectDir);
+  await app.command("turn.submit", { sessionId, text: "Analyse it" });
+  try {
+    await app.until("the question", () => app.posted.length > 0);
+  } finally {
+    relay();
+  }
+  await app.settled(sessionId, 1);
+  app.service.events.onLedgerChange?.();
+  assert.equal(app.service.ledger().attention[0]?.questionExcerpt, reply);
+  assert.deepEqual(app.posted, [{ title: "A player needs you — acme-web", body: "A playbook is waiting for your reply." }]);
+  assert.deepEqual(app.badges, []);
+});
+
+for (const sink of ["off", "desktop"]) {
+  test(`app-shell-18: the recorded Boss abort follows the badge and its own preference (${sink})`, async (t) => {
+    const home = fixture();
+    const records = JSON.parse(readFileSync(new URL(
+      "../../../packages/ui/src/fixtures/records/develop-abort.json", import.meta.url,
+    ), "utf8")) as { record: { type: string; topic: string; payload: unknown; message: string } }[];
+    let ready = false;
+    const app = await start(t, home, "darwin", {
+      captainFactory: async () => createScriptedCaptain(async (_turn, context, session) => {
+        ready = true;
+        await new Promise<void>((resolve) => context.signal.addEventListener("abort", () => resolve(), { once: true }));
+        // Replay the run and Captain transitions. The real runtime writes
+        // the matching runtime_error and turn_aborted from the rejection.
+        for (const { record } of records) {
+          if (record.type === "captain_telemetry") await session.emitTelemetry({ topic: record.topic, payload: record.payload });
+          if (record.type === "runtime_error") throw new Error(record.message);
+        }
+      }),
+    });
+    const { sessionId } = await app.create(home.projectDir);
+    await app.command("config.edit", { op: { kind: "notifications.set", prefs: {
+      player_finished: "off", turn_finished: "off", turn_aborted: sink,
+    } } });
+    await app.command("turn.submit", { sessionId, text: "Develop" });
+    await app.until("the Captain", () => ready);
+    await app.command("turn.abort", { sessionId });
+    await app.settled(sessionId, 1);
+    app.service.events.onLedgerChange?.();
+    const types = app.messages.flatMap((m) => m.type === "record" ? [m.record.type] : []);
+    assert.ok(types.includes("runtime_error") && types.includes("turn_aborted"));
+    assert.equal(app.badges.at(-1), 0);
+    // Between runtime_error and turn_aborted the ledger can briefly
+    // publish a failure. Only that reading can also raise a failure alert.
+    const expected = [];
+    if (app.badges.includes(1)) {
+      expected.push({ title: "A session failed — acme-web", body: "A failure needs your attention." });
+    }
+    if (sink === "desktop") {
+      expected.push({ title: "Turn aborted — acme-web", body: "aborted by the Boss" });
+    }
+    assert.deepEqual(app.posted, expected);
+    assert.equal(app.beeps, 0);
+  });
+}

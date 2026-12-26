@@ -23,6 +23,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  NOTIFICATION_DEFAULTS,
   PROTOCOL_VERSION,
   type AgentBlockInput,
   type ConfigEditOpInput,
@@ -55,11 +56,7 @@ import { appVersion } from "../lib/version.js";
 import { PlayerName } from "./AgentMark.js";
 import { playerNamer } from "../lib/player-names.js";
 
-const NOTIFICATION_EVENTS = [
-  "player_finished",
-  "turn_finished",
-  "turn_aborted",
-] as const;
+const NOTIFICATION_EVENTS = Object.keys(NOTIFICATION_DEFAULTS) as (keyof typeof NOTIFICATION_DEFAULTS)[];
 const SINKS = ["off", "bell", "desktop"] as const;
 
 /** The one acknowledgment a landed edit gets (settings-6). A function,
@@ -977,6 +974,9 @@ export function SettingsSurface({
         <h2 className="text-sm font-semibold text-neutral-500">
           {i18n._("Notifications")}
         </h2>
+        <p className="text-xs text-neutral-600 dark:text-neutral-400">
+          {i18n._("The desktop app always notifies you when a session’s first pending question or first unresolved failure appears in “Needs attention”. The three controls below apply to other events.")}
+        </p>
         <div className="flex flex-col gap-1.5">
           {NOTIFICATION_EVENTS.map((event) => {
             const key = `notifications:${event}`;
@@ -994,7 +994,7 @@ export function SettingsSurface({
                   aria-label={i18n._("{label} — where to notify", {
                     label: NOTIFICATION_LABELS[event]?.() ?? event,
                   })}
-                  value={summary.notifications?.[event] ?? "off"}
+                  value={summary.notifications?.[event] ?? NOTIFICATION_DEFAULTS[event]}
                   disabled={pending === key}
                   onChange={(changeEvent) =>
                     edit(
