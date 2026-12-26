@@ -28,13 +28,14 @@ before dispatching.
 
 | Tag | Smoke | Live smoke | Regression |
 | --- | --- | --- | --- |
-| `app-vX.Y.Z` | `npm run smoke -- --live` | its `live` stage | two live journeys (section 3) |
-| `app-vX.Y.Z-beta.N` | `npm run smoke -- --live` | its `live` stage | no |
+| `app-vX.Y.Z` | `npm run smoke -- --live` | must pass | two live journeys (section 3) |
+| `app-vX.Y.Z-beta.N` | `npm run smoke -- --live` | provider waiver allowed (section 6) | no |
 
-No release has a manual check (release-21). What that leaves unseen before
-publication is the candidate's native notification and dock badge: macOS
-delivers no notification from a source checkout's unsigned app, and the
-badge needs the same permission.
+A regular release needs a successful live desktop run even if both
+regression journeys are waived. No release has a manual check (release-21).
+The checks leave the candidate's native notification and dock badge unseen.
+On macOS the source checkout lacks the signing required for notifications,
+and the badge needs notification permission.
 
 An app release runs the smoke and the live smoke as one command: the live
 smoke is the smoke's last stage, run inside the fresh install (section
@@ -115,15 +116,18 @@ socket: seeded config valid → `/code` installed from the registry →
 Academy seeds and parses → session starts → a minimal `/code` turn
 dispatches → the coder emits text, thinking or tool activity
 (initialization alone does not count) → abort → released session →
-clean teardown, with the clone's native
-module flipped to Electron and restored by the driver. Needs a locally
-signed-in Claude adapter; budget ~5–8 minutes beyond the smoke's own.
+teardown. The driver sends `SIGTERM` and requires the Electron CLI to
+report exit status 143 within 35 seconds. Before removing the profile it
+checks that `.lease/` is gone and that the same owner record is in
+`.lease.retired/<token>/`. The driver flips the clone's native module to
+Electron and restores it for Node. Allow about 5–8 minutes beyond the
+smoke itself and use a locally signed-in Claude adapter.
 
 - The stage takes over the fresh install's scratch directory, and the
   app's scratch profile — its home, user data and XDG homes, and the
-  Academy project it ran in — is made inside it: removed when the stage
-  passes, kept with its path printed when it fails or is interrupted,
-  kept always with `--keep`. An interrupt (Ctrl-C, or SIGTERM to the
+  Academy project it ran in — is made inside it. The driver removes that
+  profile after a pass and prints its location on failure or interruption.
+  `--keep` retains the enclosing fresh install. An interrupt (Ctrl-C, or SIGTERM to the
   smoke) stops the app and restores the clone's native module first.
 - A live run resumes only up to the fresh install
   (`--from=fresh-install`), whose clone the stage needs.
@@ -262,17 +266,18 @@ the report's "adapters and models" attachment (release-25).
 
 ## 6. When a gate fails
 
-The failure's class decides what follows, by release-22 and release-25
-([DR-089](../specs/decisions/089-every-fresh-user-scenario-walked-for-real.md)):
+Apply release-21, release-22 and release-25
+([DR-277](../specs/decisions/277-two-live-journeys-gate-a-regular-release.md)).
 
 | Failure | The live smoke or a regression journey |
 | --- | --- |
-| Provider-side: a refusal, a quota, an outage | Run it again, or waive it with the reason recorded |
+| Provider refusal, quota or outage in a regular release's live smoke | Retry or stop. The release waits for a pass, even during an outage. No waiver is allowed. |
+| Same cause in a beta's live smoke or a regression journey | Retry or waive it with the reason recorded. |
 | A journey's invalid setup: the machine's settings override the compile, neither the app's failure nor the provider's | Record it as that and report which setting overrides the compile. The person whose machine it is takes it out for the run; then run the journey again |
 | A journey's unverified compile, which may be the app's fault | Record it as that and stop |
 | Any other, the bundled compiler refusing the app's own example on its first compile included | Stop |
 
-- The release playbook retries once before a waiver.
+- The release playbook retries once before any permitted waiver.
 - Nothing else is waived: a failure in another stage of the smoke is
   always a stop.
 - A stop blocks the release until the cause is removed and the gate
@@ -283,9 +288,9 @@ The failure's class decides what follows, by release-22 and release-25
 ## 7. Native downloads
 
 Dispatch the `App Release` workflow on `main` with `app-vX.Y.Z` or
-`app-vX.Y.Z-beta.N` only after the preparation gates above pass. The tag
-supplies both shell versions; source manifests may still carry development
-defaults. See [Publishing an app release](releases/publishing.md).
+`app-vX.Y.Z-beta.N` only after the local gates pass or receive a permitted
+waiver. The tag supplies both shell versions. Source manifests may still
+carry development defaults. See [Publishing an app release](releases/publishing.md).
 The workflow validates the version and notes, then runs full app validation
 and builds on macOS and Windows native runners, all at the dispatched commit.
 Only after all succeed does it create the tag and publish one release:

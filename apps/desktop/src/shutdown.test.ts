@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// The desktop's one shutdown over a real core (app-shell-39,
-// app-shell-49): whatever asks the app to end, and however often, the
-// core stops once, its home's lease is retired and the app ends once,
-// with the first signal's status.
+// The desktop's shutdown and quit handlers over a real core (app-shell-49,
+// app-shell-50). Electron events are supplied in their documented order.
 
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,8 +17,28 @@ import { CoreService } from "@sublang/spex-core";
 import { desktopCoreOptions } from "./core-options.js";
 import { Shutdown, SHUTDOWN_BOUND_MS, type StopSignal } from "./shutdown.js";
 
+function latch() {
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => { release = resolve; });
+  return { wait, release };
+}
+
 /** A real core starting on a scratch home and the shutdown over it. */
-function startingApp(t: TestContext, boundMs?: number) {
+function startingApp(t: TestContext, { boundMs, holdStart = false }: {
+  boundMs?: number;
+  holdStart?: boolean;
+} = {}) {
+  const paused = latch();
+  const resume = latch();
+  if (holdStart) {
+    // Boot reloads the config after opening the store and before listening.
+    const reload = CoreService.prototype.reloadConfig;
+    t.mock.method(CoreService.prototype, "reloadConfig", async function (this: CoreService) {
+      paused.release();
+      await resume.wait;
+      await reload.call(this);
+    }, { times: 1 });
+  }
   const scratch = mkdtempSync(join(tmpdir(), "spex-desktop-shutdown-"));
   const home = join(scratch, "home");
   const starting = CoreService.start({
@@ -39,30 +58,53 @@ function startingApp(t: TestContext, boundMs?: number) {
     },
     home: join(scratch, "user"),
     watchConfig: false,
+    agentSignIn: async () => ({ state: "signed-out" }),
     adapterRuntime: () => ({ usable: true }),
   });
   const state = { started: false, stops: 0 };
+  let stopping: Promise<void> | undefined;
   const watched = starting.then((service) => {
     state.started = true;
     const stop = service.stop.bind(service);
-    service.stop = () => { state.stops += 1; return stop(); };
+    service.stop = () => {
+      state.stops += 1;
+      stopping = stop();
+      return stopping;
+    };
     return service;
   });
   const leaseHeld = (): boolean => existsSync(join(home, ".lease"));
   const ends: Array<{ status: number; leaseHeld: boolean }> = [];
-  let ended!: () => void;
-  const end = new Promise<void>((resolve) => { ended = resolve; });
+  const ended = latch();
   const shutdown = new Shutdown((status) => {
     ends.push({ status, leaseHeld: leaseHeld() });
-    ended();
+    ended.release();
   }, boundMs);
   shutdown.core = watched;
   t.after(async () => {
-    await (await watched).stop().catch(() => {});
-    rmSync(scratch, { recursive: true, force: true });
+    resume.release();
+    try {
+      const service = await watched;
+      await (stopping ?? service.stop());
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
   });
   return {
-    shutdown, started: watched, state, end, ends, leaseHeld,
+    shutdown, started: watched, state, end: ended.wait, ends, leaseHeld,
+    resume: resume.release,
+    async waitForPause() {
+      await Promise.race([paused.wait, watched]);
+      assert.equal(state.started, false, "startup missed the pause");
+      assert.ok(leaseHeld());
+    },
+    async waitForStop() {
+      await watched;
+      assert.ok(stopping);
+      await stopping;
+      // Let the shutdown's continuation run before checking for a second exit.
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    },
     retired: () => readdirSync(join(home, ".lease.retired")).length,
   };
 }
@@ -73,13 +115,12 @@ const ask = (shutdown: Shutdown, what: StopSignal | "quit"): void =>
   what === "quit" ? shutdown.begin() : shutdown.signal(what);
 
 test("app-shell-49: a signal while the core starts waits for the start, then stops it", { timeout: 60_000 }, async (t) => {
-  const app = startingApp(t);
-  // The lease is taken part-way through the start.
-  while (!app.leaseHeld()) await sleep(1);
-  assert.equal(app.state.started, false);
+  const app = startingApp(t, { holdStart: true });
+  await app.waitForPause();
   app.shutdown.signal("SIGINT");
   assert.equal(app.shutdown.begun, true);
   assert.deepEqual(app.ends, []);
+  app.resume();
   await app.end;
   assert.deepEqual(app.state, { started: true, stops: 1 });
   assert.deepEqual(app.ends, [{ status: 130, leaseHeld: false }]);
@@ -109,18 +150,108 @@ for (const [name, asks, status] of [
   });
 }
 
-test("app-shell-49: a start and stop that outlast the bound are cut at it", { timeout: 60_000 }, async (t) => {
-  const app = startingApp(t, 1);
-  while (!app.leaseHeld()) await sleep(1);
+test("app-shell-49: the timer requests exit while startup is paused", { timeout: 60_000 }, async (t) => {
+  const app = startingApp(t, { holdStart: true, boundMs: 50 });
+  await app.waitForPause();
   app.shutdown.signal("SIGTERM");
   app.shutdown.signal("SIGINT");
   await app.end;
   assert.deepEqual(app.ends, [{ status: 143, leaseHeld: true }]);
-  // The stop returning later ends nothing twice.
-  while (app.leaseHeld()) await sleep(5);
-  await sleep(20);
+  app.resume();
+  await app.waitForStop();
+  assert.equal(app.retired(), 1);
+  assert.equal(app.state.stops, 1);
   assert.equal(app.ends.length, 1);
 });
+
+// Electron 44: Quit attempts to close the window, bypassing
+// window-all-closed. Only a direct close emits window-all-closed.
+for (const path of ["Quit", "last window"] as const) {
+  test(`app-shell-50: Keep running preserves the window and core on ${path}`, { timeout: 60_000 }, async (t) => {
+    const app = startingApp(t);
+    const service = await app.started;
+    t.mock.method(service, "hasActiveTurns", () => true);
+    const window = new EventEmitter();
+    const electron = Object.assign(new EventEmitter(), {
+      quit() {
+        const before = new Event("before-quit", { cancelable: true });
+        electron.emit("before-quit", before);
+        if (before.defaultPrevented || (open && !close())) return;
+        const will = new Event("will-quit", { cancelable: true });
+        electron.emit("will-quit", will);
+        assert.ok(will.defaultPrevented, "Electron would exit before shutdown");
+      },
+    });
+    const socket = new WebSocket(`ws://127.0.0.1:${service.port()}/?token=${service.token()}`);
+    t.after(() => socket.close());
+    await new Promise<void>((resolve, reject) => {
+      socket.onopen = () => resolve();
+      socket.onerror = () => reject(new Error("could not connect to core"));
+    });
+
+    let open = true;
+    let closes = 0;
+    let pageVeto = false;
+    let unloads = 0;
+    function close() {
+      closes++;
+      const event = new Event("close", { cancelable: true });
+      window.emit("close", event);
+      if (event.defaultPrevented) return false;
+      unloads++;
+      if (pageVeto) return false;
+      open = false;
+      window.emit("closed");
+      return true;
+    }
+    function attempt() {
+      if (path === "Quit") electron.quit();
+      else if (close()) electron.emit("window-all-closed");
+    }
+
+    let questions = 0;
+    let confirmed = false;
+    app.shutdown.handleQuit(electron);
+    app.shutdown.guardWindow(window, service, () => {
+      questions++;
+      return confirmed;
+    });
+
+    for (const quitAnyway of [false, true]) {
+      confirmed = quitAnyway;
+      // First, only Keep running can save the window. Next, the page
+      // refuses to discard a draft after Quit anyway.
+      pageVeto = quitAnyway;
+      attempt();
+      assert.equal(closes, confirmed ? 2 : 1);
+      assert.equal(questions, closes);
+      assert.equal(unloads, confirmed ? 1 : 0);
+      assert.ok(open && app.leaseHeld());
+      assert.equal(app.shutdown.begun, false);
+      assert.equal(app.state.stops, 0);
+      // The original connection still serves requests after either veto.
+      const reply = await new Promise<{ ok: boolean }>((resolve, reject) => {
+        const id = String(closes);
+        socket.onmessage = ({ data }) => {
+          const message = JSON.parse(String(data));
+          if (message.type === "reply" && message.id === id) resolve(message);
+        };
+        socket.onclose = () => reject(new Error("core disconnected on cancellation"));
+        socket.send(JSON.stringify({ type: "ledger.get", id }));
+      });
+      assert.ok(reply.ok);
+    }
+    socket.close();
+    pageVeto = false;
+    attempt();
+    assert.equal(questions, 3);
+    assert.equal(open, false);
+    await app.end;
+    assert.deepEqual(app.ends, [{ status: 0, leaseHeld: false }]);
+    assert.equal(app.state.stops, 1);
+    assert.equal(app.retired(), 1);
+  });
+}
 
 /** A shutdown over a stop of the test's own. */
 function over(stop: () => Promise<void>, boundMs: number) {
@@ -129,6 +260,16 @@ function over(stop: () => Promise<void>, boundMs: number) {
   shutdown.core = Promise.resolve({ stop });
   return { shutdown, ends };
 }
+
+test("a signal skips the active-turn question even if a window close follows", async () => {
+  const { shutdown, ends } = over(() => Promise.resolve(), 1_000);
+  const window = new EventEmitter();
+  shutdown.guardWindow(window, { hasActiveTurns: () => true }, () => assert.fail("prompted"));
+  shutdown.signal("SIGTERM");
+  window.emit("close", new Event("close", { cancelable: true }));
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.deepEqual(ends, [143]);
+});
 
 test("a stop that never returns is cut at the bound", { timeout: 10_000 }, async () => {
   const { shutdown, ends } = over(() => new Promise(() => {}), 100);
@@ -165,7 +306,7 @@ test("a signal takes precedence over the status the app ends itself with", { tim
   }
 });
 
-test("app-shell-50: the source runner waits longer than the app's bound", async () => {
+test("the source runner declares a longer wait than the app", async () => {
   // Outside this package's sources, so named at run time.
   const runner = new URL("../../../scripts/desktop-runner.mjs", import.meta.url).href;
   const { ESCALATION_MS } = await import(runner) as { ESCALATION_MS: number };

@@ -24,7 +24,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ESCALATION_MS } from "./desktop-runner.mjs";
+import { checkDesktopTeardown } from "./desktop-teardown.mjs";
 import { livePlayerOutput } from "./live-output.mjs";
 
 const root = dirname(fileURLToPath(new URL(".", import.meta.url)));
@@ -43,14 +43,16 @@ let lastError;
 /** Kill the app's whole process group; a bare child kill leaves
  * Electron's helpers (and the app itself) running. */
 function stopApp(signal) {
-  if (!electron?.pid) return;
+  if (!electron?.pid) return false;
+  // Failure cleanup still targets the group if the CLI died first.
+  if (signal !== "SIGKILL" && (electron.exitCode !== null || electron.signalCode !== null)) return false;
   try {
-    process.kill(-electron.pid, signal);
+    return process.kill(-electron.pid, signal);
   } catch {
     try {
-      electron.kill(signal);
+      return electron.kill(signal);
     } catch {
-      // Already gone.
+      return false;
     }
   }
 }
@@ -147,8 +149,8 @@ try {
     join(process.env.SPEX_SMOKE_SCRATCH_DIR || tmpdir(), "spex-desktop-smoke-"),
   );
   const handshakePath = join(scratch, "handshake.json");
-  // Spawn Electron directly, detached: `npm start` wraps the real
-  // process, so killing the wrapper would orphan the app.
+  // The Electron CLI forwards the signal and reports the app's status.
+  // Signal the detached group so both the CLI and app receive it.
   electron = spawn(
     join(root, "node_modules", ".bin", "electron"),
     ["."],
@@ -168,7 +170,9 @@ try {
       },
     },
   );
-  const exited = new Promise((resolve) => electron.once("exit", resolve));
+  const exited = new Promise((resolve) => {
+    electron.once("exit", (code, signal) => resolve({ code, signal }));
+  });
 
   const { wsUrl } = JSON.parse(
     readFileSync(
@@ -327,21 +331,7 @@ try {
 
   at("teardown");
   socket.close();
-  stopApp("SIGTERM");
-  // The source runner's own wait, longer than the app's bound.
-  let grace;
-  const code = await Promise.race([
-    exited,
-    new Promise((resolve) => {
-      grace = setTimeout(() => resolve("timeout"), ESCALATION_MS);
-    }),
-  ]);
-  clearTimeout(grace);
-  if (code === "timeout") {
-    stopApp("SIGKILL");
-    throw new Error("app did not exit on SIGTERM");
-  }
-
+  await checkDesktopTeardown(join(scratch, "userdata", "spex-home"), stopApp, exited);
   say("critical path complete");
 } catch (error) {
   process.stderr.write(`\ndesktop-smoke FAILED at ${stage}: ${error.message}\n`);

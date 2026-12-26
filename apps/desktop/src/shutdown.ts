@@ -1,25 +1,47 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// The desktop's one shutdown (app-shell-39, DR-108), apart from Electron
-// so its rule is tested without launching the app. A quit nothing can
-// cancel any more and a signal begin it or join it; the process ends once
-// the core has stopped or the bound has passed. Nothing hurries it: one
-// Ctrl+C can be delivered more than once, by the terminal and by each
-// launcher passing it on.
+// A quit past cancellation and a signal share one shutdown (app-shell-39,
+// DR-108). One Ctrl+C can arrive several times through the launchers.
 
-/** Longer than a start may wait for a registry, ten seconds
- * (environments-102), and the core's own stop, fifteen
- * (core-service-39), can take one after the other. It runs from when the
- * app handles the request; the source runner's longer wait
- * (scripts/desktop-runner.mjs, app-shell-26 §6) runs from when the
- * signal is passed on. */
+/** Longer than the registry and disposal waits combined. This timer can
+ * fire only when the app's event loop runs. Synchronous startup can
+ * delay it even after a signal was handled, while the source runner's
+ * independent wait runs from forwarding the signal (app-shell-26 §6). */
 export const SHUTDOWN_BOUND_MS = 30_000;
 
 const SIGNAL_STATUS = { SIGINT: 130, SIGTERM: 143 } as const;
 export type StopSignal = keyof typeof SIGNAL_STATUS;
 
+type Cancellable = { preventDefault(): void };
+
 export class Shutdown {
+  /** Both Quit and a direct close reach the window before beforeunload.
+   * Asking at before-quit would be too late for a direct close. */
+  guardWindow(
+    window: { on(event: "close", listener: (event: Cancellable) => void): void },
+    core: { hasActiveTurns(): boolean },
+    confirmQuit: () => boolean,
+  ): void {
+    window.on("close", (event) => {
+      if (!this.begun && core.hasActiveTurns() && !confirmQuit()) event.preventDefault();
+    });
+  }
+
+  /** Direct close needs an explicit quit. Electron skips window-all-closed
+   * for Quit and emits will-quit only after every window has closed. */
+  handleQuit(app: {
+    on(event: "window-all-closed", listener: () => void): void;
+    on(event: "will-quit", listener: (event: Cancellable) => void): void;
+    quit(): void;
+  }): void {
+    app.on("window-all-closed", () => app.quit());
+    app.on("will-quit", (event) => {
+      event.preventDefault();
+      this.begin();
+    });
+  }
+
   /** The core from the moment it starts, when it takes the home; a
    * shutdown waits for that start, then stops it. */
   core: Promise<{ stop(): Promise<void> }> | undefined;

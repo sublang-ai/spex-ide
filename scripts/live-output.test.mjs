@@ -2,7 +2,12 @@
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
+import { checkDesktopTeardown } from "./desktop-teardown.mjs";
 import { livePlayerOutput } from "./live-output.mjs";
 
 const prompt = { sessionId: "session", seq: 10, record: { type: "player_prompt", playerId: "dev.coder" } };
@@ -52,4 +57,41 @@ test("player or enclosing turn completion fails without waiting for a timeout", 
   ]) {
     assert.throws(() => livePlayerOutput([{ sessionId: "session", seq: 11, record }], prompt), /before provider output/);
   }
+});
+
+test("live desktop teardown requires SIGTERM status and the same retired root lease", async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "spex-teardown-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const token = randomUUID();
+  const lease = join(home, ".lease");
+  const retired = join(home, ".lease.retired", token);
+  const normal = { code: 143, signal: null };
+  mkdirSync(lease);
+  writeFileSync(join(lease, "owner.json"), JSON.stringify({ token }));
+  const send = (signal) => {
+    assert.equal(signal, "SIGTERM");
+    return true;
+  };
+  await assert.rejects(checkDesktopTeardown(home, () => false, normal), /could not send/);
+  await assert.rejects(checkDesktopTeardown(home, send, new Promise(() => {}), 10), /did not exit/);
+  for (const exit of [{ code: 0 }, { code: 1 }, { code: 130 }, { code: null, signal: "SIGTERM" }]) {
+    await assert.rejects(checkDesktopTeardown(home, send, { signal: null, ...exit }), /expected exit 143/);
+  }
+  await assert.rejects(checkDesktopTeardown(home, send, normal), /lease held/);
+  mkdirSync(join(home, ".lease.retired"));
+  const retire = (destination) => (signal) => {
+    renameSync(lease, destination);
+    return send(signal);
+  };
+  const other = join(home, ".lease.retired", randomUUID());
+  await assert.rejects(checkDesktopTeardown(home, retire(other), normal), /ENOENT/);
+  renameSync(other, lease);
+  await assert.rejects(checkDesktopTeardown(home, (signal) => {
+    retire(retired)(signal);
+    writeFileSync(join(retired, "owner.json"), "{}");
+    return true;
+  }, normal), /does not match/);
+  renameSync(retired, lease);
+  writeFileSync(join(lease, "owner.json"), JSON.stringify({ token }));
+  await checkDesktopTeardown(home, retire(retired), Promise.resolve(normal));
 });

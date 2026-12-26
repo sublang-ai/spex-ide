@@ -25,12 +25,24 @@ When the caller gives the request, Captain shall relay the complete caller input
 Prepare the release described above; read `specs/packages/release.md` and `docs/release-smoke.md` first and follow them exactly.
 Step 1 — source and version selection. Select the head of `main` as the source revision and an unused `app-v<version>` tag. Review notable changes since the previous published app release. Do not bump shell manifests, move `[Unreleased]`, or create a version-only commit: CI derives both shell versions and lockfile entries from the tag before installation and validation. An exact-version changelog section may supply curated notes if already present; otherwise CI generates the commit range since the previous published same-channel ancestor. Validate the requested tag with `node scripts/release-version.mjs check --tag=app-v<version>`.
 
-Step 2 — the gates, in this order, each run to completion and its outcome recorded as you go in `docs/releases/<version>-preparation.md`, shaped like the existing files there: `npm run smoke -- --live`, the smoke with the live smoke as its last stage; for a regular release also `npm run regression`, whose two journeys are the app's own example and the new project. A regression journey refused as an invalid setup is recorded as that, neither the app's failure nor the provider's: do not change the setting; report blocked, naming the setting that overrides the compile, and run the journey again once the person whose machine it is has taken it out for the run. One refused as an unverified compile is recorded as that, may be the app's fault, and is a stop. Judge each failure by its class in `docs/release-smoke.md`: a failure on the provider's side may be retried once and, if it recurs, waived with the reason written beside the gate; any other failure — the compiler refusing the app's own example on its first compile among them — is the app's, is not waived: record it and stop. Record the commit each gate ran against, the stage timings, and every deviation; for a regular release also each regression journey's outcome and measured duration, the class of each failure, also one a repeat then passes, and the agents each journey ran with, by adapter and model. Commit the record as `docs(release): Record the <version> gates`.
+Step 2 — run the local gates in order and record each outcome as you go in `docs/releases/<version>-preparation.md`, shaped like the existing files there.
+Run `npm run smoke -- --live`. All stages before the live stage must pass.
+For a regular release the live stage must also pass. You may retry a provider failure, but never waive it. Report blocked if the stage cannot pass.
+For a regular release also run `npm run regression`, whose two journeys are the app's own example and the new project.
+
+Judge each failure by its class in `docs/release-smoke.md`.
+Only for a beta's live stage or a regression journey, retry a provider-side failure once and, if it recurs, you may waive it with the reason written beside the gate.
+Record a journey refused for invalid setup as such and report blocked, naming the setting that overrides the compile. Leave the setting to the machine's owner and run the journey again once they remove it for the run.
+Record an unverified compile as such and stop because the app may be at fault.
+Record any other failure and stop, including the compiler refusing the app's own example on its first compile.
+
+Record the commit each gate ran against, the stage timings and every deviation. For a regular release also record each regression journey's outcome, measured duration, agents by adapter and model, and the class of each failure, including one a repeat then passes.
+Commit the record as `docs(release): Record the <version> gates`.
 Report the prepared version, the commits you made, each gate's outcome with any waiver and its reason, and the exact `gh workflow run app-release.yml --ref main -f tag=app-v<version>` command the Boss would run once the record is merged — or, when a gate blocked, which gate, its evidence, and what would unblock it.
 ```
 
 The result has two semantic outcomes: prepared and blocked.
-Each outcome requires affirmative support in Releaser's result: prepared requires every required gate recorded green or waived as its failure class allows, and blocked names the gate and its evidence; no outcome depends on a fixed presentation format of Releaser's reply.
+Each outcome requires affirmative support in Releaser's result: prepared requires every local gate recorded green or waived as its release kind and failure class allow, including a passing live stage for a regular release, and blocked names the gate and its evidence; no outcome depends on a fixed presentation format of Releaser's reply.
 
 After Releaser reports prepared, Captain shall give Reviewer the following instruction, appending Releaser's complete result and the original request in quotes (`>`):
 
@@ -38,7 +50,10 @@ After Releaser reports prepared, Captain shall give Reviewer the following instr
 Review the release preparation for the request below against `specs/packages/release.md`.
 Check the selected source revision and unused tag identify the intended release; any curated exact-version notes must describe only landed changes.
 Check the tag parser accepts the requested app version; source manifests need no bump because CI prepares the versions consistently before validation and packaging.
-Check the preparation record names every gate the release kind requires, that each is green or waived as its failure class in `docs/release-smoke.md` allows, and that no app-side failure was waived.
+Check that the record shows the build, lint, fresh install and source launches passed on the selected revision.
+For a beta, check the installed live stage passed or has a documented provider waiver. Require no regression.
+For a regular release, require a passing installed live stage without waiver and both regression journeys passed or waived. No manual check is required.
+Accept a waiver only for a provider failure that recurred after a retry, with the reason recorded and supported by the evidence.
 For a regular release, check that the record states each regression journey's outcome, duration and agents, by adapter and model, and that each failure has a class its evidence supports, also one a repeat then passed.
 Raise only findings that would make the release wrong; number them; approve when there are none.
 ```

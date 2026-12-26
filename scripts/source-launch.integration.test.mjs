@@ -161,7 +161,7 @@ function capture(child) {
 function desktopFixture(
   t,
   outcomes = {},
-  hangLaunch = false,
+  launchMode = "exit",
   gatedRestore = false,
 ) {
   const temporary = tempDirectory(t, "spex-desktop-source-");
@@ -199,7 +199,7 @@ import { appendFileSync } from "node:fs";
 const append = (event) => appendFileSync(${JSON.stringify(log)}, JSON.stringify(event) + "\\n");
 const args = process.argv.slice(2);
 append({ stage: "launch", args, cwd: process.cwd(), pid: process.pid });
-if (!${JSON.stringify(hangLaunch)}) process.exit(${outcomes.launch ?? 0});
+if (${JSON.stringify(launchMode)} === "exit") process.exit(${outcomes.launch ?? 0});
 const grandchildSource = ${JSON.stringify(`
   const { appendFileSync } = require("node:fs");
   const append = (event) => appendFileSync(${JSON.stringify(log)}, JSON.stringify(event) + "\\n");
@@ -218,7 +218,7 @@ const grandchild = spawn(process.execPath, ["-e", grandchildSource], {
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => {
     append({ stage: "launch-signal", signal, pid: process.pid });
-    setTimeout(() => process.exit(0), 25);
+    if (${JSON.stringify(launchMode)} === "cooperate") setTimeout(() => process.exit(0), 25);
   });
 }
 append({ stage: "launch-ready", pid: process.pid, grandchildPid: grandchild.pid });
@@ -251,16 +251,23 @@ async function runDesktopFixture(fixture, launchArgs = []) {
   return { code, stdout, stderr };
 }
 
-function startDesktopHarness(fixture) {
+function startDesktopHarness(fixture, escalationMs) {
   const path = join(fixture.directory, "run-desktop.mjs");
+  const signals = join(fixture.directory, "signals.jsonl");
   writeFileSync(
     path,
-    `import { runDesktop } from ${JSON.stringify(pathToFileURL(join(root, "scripts", "desktop-runner.mjs")).href)};
+    `import { appendFileSync } from "node:fs";
+import { runDesktop } from ${JSON.stringify(pathToFileURL(join(root, "scripts", "desktop-runner.mjs")).href)};
 process.exitCode = await runDesktop({
   root: ${JSON.stringify(root)},
   desktopDir: ${JSON.stringify(desktopDir)},
   npmCommand: ${JSON.stringify(fixture.npmCommand)},
   electronBinary: ${JSON.stringify(fixture.electronBinary)},
+  escalationMs: ${JSON.stringify(escalationMs)},
+  killProcess(pid, signal) {
+    process.kill(pid, signal);
+    appendFileSync(${JSON.stringify(signals)}, JSON.stringify({ pid, signal, at: performance.now() }) + "\\n");
+  },
 });
 `,
   );
@@ -282,6 +289,7 @@ process.exitCode = await runDesktop({
   });
   return {
     child,
+    signals: () => readEvents(signals),
     complete: () => (complete = true),
     output: capture(child),
   };
@@ -373,7 +381,7 @@ for (const [signal, exitCode, restoreFails] of [
       const fixture = desktopFixture(
         t,
         restoreFails ? { "node-abi": 5 } : {},
-        true,
+        "cooperate",
       );
       const harness = startDesktopHarness(fixture);
       let ready;
@@ -399,6 +407,7 @@ for (const [signal, exitCode, restoreFails] of [
             ),
         `the fixture grandchild to receive ${signal}`,
       );
+      assert.deepEqual(harness.signals().map((sent) => sent.signal), [signal]);
       const events = fixture.events();
       assert.deepEqual(
         events
@@ -428,6 +437,32 @@ for (const [signal, exitCode, restoreFails] of [
 }
 
 integrationTest(
+  "desktop escalates a real launch that stays alive after SIGTERM (APP-SHELL-27)",
+  { skip: process.platform === "win32" },
+  async (t) => {
+    const fixture = desktopFixture(t, {}, "ignore");
+    const wait = 500;
+    const harness = startDesktopHarness(fixture, wait);
+    const launch = await waitFor(() => {
+      const events = fixture.events();
+      return events.some(({ stage }) => stage === "grandchild-ready") &&
+        events.find(({ stage }) => stage === "launch-ready");
+    }, "the stubborn launch");
+    harness.child.kill("SIGTERM");
+    assert.deepEqual(await harness.output.exited, { code: 143, signal: null });
+    const sent = harness.signals();
+    assert.deepEqual(sent.map(({ pid, signal }) => [pid, signal]), [
+      [-launch.pid, "SIGTERM"], [-launch.pid, "SIGKILL"],
+    ]);
+    assert.ok(sent[1].at - sent[0].at >= wait - 5, "escalated before the configured wait");
+    assert.ok(fixture.events().some(({ stage, signal }) => stage === "launch-signal" && signal === "SIGTERM"));
+    assert.equal(fixture.events().at(-1).stage, "node-abi");
+    await waitFor(() => !isAlive(launch.pid) && !isAlive(launch.grandchildPid), "the process group to exit");
+    harness.complete();
+  },
+);
+
+integrationTest(
   "restore-time signals obey desktop failure precedence (APP-SHELL-27)",
   { skip: process.platform === "win32" },
   async (t) => {
@@ -441,7 +476,7 @@ integrationTest(
     ];
 
     for (const expected of cases) {
-      const fixture = desktopFixture(t, expected.outcomes, false, true);
+      const fixture = desktopFixture(t, expected.outcomes, "exit", true);
       const harness = startDesktopHarness(fixture);
       await waitFor(
         () => fixture.events().find(({ stage }) => stage === "node-abi-ready"),

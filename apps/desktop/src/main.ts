@@ -279,6 +279,21 @@ async function main(): Promise<void> {
     },
   });
 
+  shutdown.guardWindow(window, service, () => {
+    const i18n = reader();
+    const choice = dialog.showMessageBoxSync({
+      type: "warning",
+      buttons: [i18n._("Keep running"), i18n._("Quit anyway")],
+      defaultId: 0,
+      cancelId: 0,
+      message: i18n._("A playbook turn is still running."),
+      detail: i18n._(
+        "Quitting aborts the running turn; a message continues the conversation later.",
+      ),
+    });
+    return choice === 1;
+  });
+
   // The core may still be stopping once the window has closed; a
   // notification or a second instance then finds no window to show.
   window.on("closed", () => {
@@ -329,8 +344,8 @@ async function main(): Promise<void> {
   // Closing the window while it loads, as a quit does, ends the load;
   // that is no failure to start.
   let closing = false;
-  window.once("close", () => {
-    closing = true;
+  window.on("close", (event) => {
+    closing = !event.defaultPrevented;
   });
   try {
     await window.loadFile(join(app.getAppPath(), "ui-dist", "index.html"), {
@@ -408,30 +423,5 @@ function endThroughShutdown(): void {
     process.on(signal, () => shutdown.signal(signal));
   }
 
-  app.on("before-quit", (event) => {
-    if (shutdown.begun || !service?.hasActiveTurns()) return;
-    const i18n = reader();
-    const choice = dialog.showMessageBoxSync({
-      type: "warning",
-      buttons: [i18n._("Keep running"), i18n._("Quit anyway")],
-      defaultId: 0,
-      cancelId: 0,
-      message: i18n._("A playbook turn is still running."),
-      detail: i18n._(
-        "Quitting aborts the running turn; a message continues the conversation later.",
-      ),
-    });
-    if (choice === 0) event.preventDefault();
-  });
-
-  // Every window has closed, so no page can cancel the quit any more: one
-  // with an unsaved draft keeps its window, and until here its core.
-  app.on("will-quit", (event) => {
-    event.preventDefault();
-    shutdown.begin();
-  });
-
-  app.on("window-all-closed", () => {
-    app.quit();
-  });
+  shutdown.handleQuit(app);
 }
