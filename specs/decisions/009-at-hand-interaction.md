@@ -22,12 +22,15 @@ Amended by [DR-019](019-inline-agent-configuration.md), [DR-029](029-session-his
   Wherever an agent is shown (the Captain's identity, a player, a role binding), its chip opens an **anchored popover** with the agent's editor in place ([DR-019](019-inline-agent-configuration.md)), with the same fail-closed validation as Settings; an in-place editor that writes a scope other than the default names the scope it writes ([DR-067](067-tuning-for-one-conversation.md)).
   Full editors (Settings, Playbooks) remain the canonical deep views; in-place popovers cover the common 90%.
 - **Attention is visible from anywhere.**
-  The Dashboard navigation entry carries a badge with the count of sessions needing a human (questions, failures) across every project, consistent with the dock badge, the aggregate view owning the aggregate signal ([DR-029](029-session-history-home.md)); inside Projects the same rules mark the project and session rows that need one.
+  The Dashboard badge counts attention entries across projects, including finished work awaiting a verdict or review ([DR-035](035-intent-ledger.md)).
+  The same rules mark the project and session rows that need attention ([DR-029](029-session-history-home.md)).
   Every attention entry carries the act that clears it on its own row, so clearing a summons needs no surface switch ([DR-066](066-every-summons-has-a-door.md)).
 - **The desktop calls the reader back, naming the project.**
-  A question awaiting the Boss and a failure always post a native notification: they are the app's own attention signals, and no preference turns them off.
+  Each new interruption in the desktop core's attention queue always prompts one native notification, naming the question or failure and its project as the sidebar does.
+  The queue already present at startup sets the badge silently.
+  The Captain alone supplies a question's wording ([DR-085](085-boss-talks-through-captain.md)).
   The shared config's `notifications` preferences govern only the events Playbook defines there — a finished turn, an aborted turn and a finished player — and gain no key of the app's own ([DR-004](004-config-and-persistence.md)).
-  The attention count is a badge on the macOS dock; on other platforms the app draws none, and the notifications and the Dashboard's badge remain.
+  Only macOS also shows the attention count on the dock.
 - **Creation flows may navigate; dependence may not.**
   Heavyweight creation (compiling a playbook) lives on its surface, but is discoverable from the flow (a "compile a new playbook" entry at the end of the slash menu).
 - **Nothing the user produced becomes unreachable.**
@@ -38,5 +41,6 @@ Amended by [DR-019](019-inline-agent-configuration.md), [DR-029](029-session-his
 
 - Popovers duplicate slices of Settings; one shared validation path keeps them consistent.
 - The nav badge derives from the same attention rules [[dashboard-1](../packages/dashboard.md#dashboard-1)] as the Dashboard [[dashboard-9](../packages/dashboard.md#dashboard-9)], so the two never disagree.
+- Even a brief interruption counts if the core publishes it before the turn settles.
 - A reader who wants no notification of questions or failures can only silence Spex in the operating system.
 - Past transcripts reuse the run view rather than a separate viewer.

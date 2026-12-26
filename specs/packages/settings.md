@@ -345,6 +345,7 @@ Where the Settings surface is open, the Settings surface shall provide editors f
 
 - When a preference change is saved, the change appears under the corresponding top-level map in the shared config file.
 - A preference control is disabled while its edit is in flight and, once the edit lands, a transient "Saved ✓" status stands beside it — on the row beside the edit control for an agent editor, which has closed by then [[settings-1](#settings-1)] — so no edit goes unacknowledged ([DR-010](../decisions/010-interface-craft.md) §3).
+- In each interface language [[localization-1](localization.md#localization-1)], the notifications editor explains that questions and failures always trigger desktop notifications [[app-shell-48](app-shell.md#app-shell-48)] and that the three controls govern the remaining events [[app-shell-3](app-shell.md#app-shell-3)].
 - A notification event with no stored preference shows the value the desktop app applies to it [[app-shell-3](app-shell.md#app-shell-3)], and changing one event writes no other event's default.
 - The `theme` editor is labeled as the terminal pane theme for CLI-run sessions only, stands last, and says Spex itself follows the OS theme.
 
@@ -434,6 +435,7 @@ Where the Settings surface is open, the Settings surface shall print the app's v
 
 Where the core service validates the shared config — at load for session composition and on a Settings save command — the core service shall use a single validation module applying one launcher-parity rule set ([DR-019](../decisions/019-inline-agent-configuration.md)) with stable rule identifiers in both paths: inline agent blocks with scalar adapter ids normalizing to bare-adapter blocks, adapter ids bounded by the embedded runtime's known set, and reasoning efforts bounded by each adapter's vocabulary:
 
+- The same check rejects unknown notification events and invalid destinations [[core-service-2](core-service.md#core-service-2)].
 - A config rejected at load time is rejected on save with the same rule identifier, and vice versa; the retired `profiles` map and `profile` key are the one asymmetry — migrated in place at load, rejected in a save [[settings-2](#settings-2)].
 
 #### settings-12
@@ -538,7 +540,7 @@ Where captain agent-block edits [[settings-1](#settings-1)] are exercised throug
 
 #### settings-18
 
-Where validation is exercised, given fixture edits the playbook launcher rejects — at minimum one reintroducing a retired `profile` key, one whose effort falls outside the selected adapter's vocabulary, and one naming an adapter outside the embedded runtime's set, including each retired adapter at a runtime upgrade [[settings-2](#settings-2)] — the test suite shall assert for each fixture that the save command is rejected with a violation carrying a rule identifier and field location [[settings-12](#settings-12)], that the shared config file's bytes are unchanged [[settings-3](#settings-3)], and that for the effort and adapter fixtures loading a config with the same defect reports the same rule identifier as the rejected save [[settings-11](#settings-11)].
+Where validation is exercised, given fixture edits the playbook launcher rejects — at minimum one reintroducing a retired `profile` key, one naming an unknown notification event, one naming an invalid notification destination, one whose effort falls outside the selected adapter's vocabulary, and one naming an adapter outside the embedded runtime's set, including each retired adapter at a runtime upgrade [[settings-2](#settings-2)] — the test suite shall assert for each fixture that the save command is rejected with a violation carrying a rule identifier and field location [[settings-12](#settings-12)], that the shared config file's bytes are unchanged [[settings-3](#settings-3)], and that for the notification, effort and adapter fixtures loading a config with the same defect reports the same rule identifier as the rejected save [[settings-11](#settings-11)].
 
 ### Readiness Coverage
 
@@ -590,6 +592,7 @@ Where the Settings surface renders against fixture state, the test suite shall a
 
 - the Captain stands as a collapsed row with an edit control and no removal, its editor opening on that control with Save and Cancel, Cancel and Escape closing it without a write and handing focus back to the control, and a player's editor opening closing the Captain's [[settings-1](#settings-1)];
 - a saved Captain edit closes its editor and shows the transient Saved status on the Captain's row, and a notification select is disabled while its edit is in flight and ticks once it lands [[settings-6](#settings-6)];
+- in English and Simplified Chinese the editor explains that questions and failures always notify on the desktop and the three controls apply to the other events [[settings-6](#settings-6)];
 - with no notification preference stored, the rows read `desktop` for a finished turn and `off` for an aborted turn and a finished player, and choosing `off` for the finished turn writes that preference alone [[settings-6](#settings-6)];
 - the language control lists System, English and 简体中文, shows the home's stored choice, is disabled while a change is in flight, and ticks once the write lands, through the whole app re-rendering in the new language as well [[settings-37](#settings-37)];
 - the terminal theme editor stands last under its CLI-only name [[settings-6](#settings-6)];
