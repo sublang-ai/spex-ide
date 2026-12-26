@@ -659,7 +659,7 @@ export class CoreService {
     };
     this.sessions.onSessionState = async (session) => {
       if (!session.live && !session.turnActive && !session.externalWriter) {
-        await this.refreshReportedContinuations([session.id], true);
+        this.applyContinuationReadings(await this.reportedContinuations([session.id], true));
         // The manager keeps its settlement reservation until this
         // publication finishes; it is not a still-active turn here.
         const current = this.sessions.getLive(session.id)
@@ -1330,7 +1330,7 @@ export class CoreService {
     const projectIds = new Set<string>();
     // A read of every session answers a pairing too, which changes what
     // can continue with no session changed; a named one, what it changed.
-    await this.refreshReportedContinuations(ids ? changed.map(({ id }) => id) : undefined);
+    this.applyContinuationReadings(await this.reportedContinuations(ids ? changed.map(({ id }) => id) : undefined));
     for (const { id: sessionId, appended, replaced, unlistedProjectId } of changed) {
       if (unlistedProjectId) {
         this.broadcast({ type: "session.removed", sessionId, projectId: unlistedProjectId });
@@ -1646,7 +1646,7 @@ export class CoreService {
       throw new CoreError("invalid_config", cause instanceof Error ? cause.message : String(cause));
     }
     this.store.setSessionAgentSettingsMap(session.id, next);
-    await this.refreshContinuationReadings([session.id]);
+    this.applyContinuationReadings(await this.readContinuations([session.id]));
     const updated = this.sessions.listSessions().find(({id}) => id === session.id) ?? this.store.describeSession(session.id);
     if (!updated) throw noSession(session.id);
     this.broadcast({ type: "session.state", session: updated });
@@ -1820,8 +1820,11 @@ export class CoreService {
   private async broadcastConfig(generation: number, inputs = this.configInputs): Promise<boolean> {
     const projects = await this.projectConfigStates();
     if (generation !== this.reloadGeneration || this.cacheChanged(inputs) !== undefined) return false;
-    await this.refreshReportedContinuations();
+    const readings = await this.reportedContinuations();
     if (generation !== this.reloadGeneration || this.cacheChanged(inputs) !== undefined) return false;
+    // Applied only now: a superseded reload writes nothing, so its
+    // successor still sees, and announces, the change it brings.
+    this.applyContinuationReadings(readings);
     // Only an accepted global load replaces the shell's preferences.
     if (this.configState.status === "valid") {
       this.lastNotificationPrefs = this.configState.summary.notifications ?? {};
@@ -1836,7 +1839,7 @@ export class CoreService {
 
   /** Deterministic continuation admission, without opening a runtime or
    * touching hints/leases. The reading is volatile; admission checks again. */
-  private async refreshContinuationReadings(ids = this.store.listSessions().map(({id}) => id)): Promise<void> {
+  private async readContinuations(ids = this.store.listSessions().map(({id}) => id)): Promise<Map<string, ContinuationReading>> {
     const ownInputs = this.configInputs;
     const inputs: ConfigInputs = new Map(ownInputs);
     const homeFile = join(this.store.dir, "home.yaml");
@@ -1876,23 +1879,34 @@ export class CoreService {
     }
     const changed = changedInput(inputs);
     if (ownInputs !== this.configInputs || changed !== undefined) throw changedMeanwhile(changed ?? this.configPath);
+    return readings;
+  }
+
+  /** The one place continuation readings are written. A reading that
+   * changes which conversation is a project's current one changes its
+   * attention entries, so that project's ledger change is announced
+   * here, whoever asked for the reading (core-service-51). */
+  private applyContinuationReadings(readings: Map<string, ContinuationReading>): void {
+    const current = () => new Map(this.sessions.listLanes().map(({projectId, sessionId}) => [projectId, sessionId]));
+    const before = current();
     for (const [id, reading] of readings) this.store.setContinuationReading(id, reading);
+    const after = current();
+    const changed = [...new Set([...before.keys(), ...after.keys()])].filter((id) => before.get(id) !== after.get(id));
+    if (changed.length > 0) this.queueLedgerChange(changed);
   }
 
   /** An editor race must not lose a turn's settlement, a rescan's
    * records or ledger notifications. Retry once, otherwise publish an
    * unprovable reading as history-only; a later read checks it afresh. */
-  private async refreshReportedContinuations(ids = this.store.listSessions().map(({id}) => id), settleConfig = false): Promise<void> {
+  private async reportedContinuations(ids = this.store.listSessions().map(({id}) => id), settleConfig = false): Promise<Map<string, ContinuationReading>> {
     for (let attempt = 0; ; attempt += 1) {
       try {
         if (settleConfig) await this.settledConfig();
-        await this.refreshContinuationReadings(ids);
-        return;
+        return await this.readContinuations(ids);
       } catch (error) {
         if (attempt === 0 && error instanceof CoreError && error.code === "conflict") continue;
         const reason = error instanceof Error ? error.message : String(error);
-        for (const id of ids) this.store.setContinuationReading(id, {refusal: reason});
-        return;
+        return new Map(ids.map((id) => [id, {refusal: reason}]));
       }
     }
   }
@@ -2681,7 +2695,7 @@ export class CoreService {
       }
       case "session.list":
         await this.settledConfig();
-        await this.refreshContinuationReadings();
+        this.applyContinuationReadings(await this.readContinuations());
         return this.sessions.listSessions();
       case "session.create": {
         const context = this.projectConfigContext(command.projectId);

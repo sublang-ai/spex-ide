@@ -43,9 +43,9 @@ notifications:
 const scratchRoot = mkdtempSync(join(tmpdir(), "spex-desktop-notifications-"));
 test.after(() => rmSync(scratchRoot, { recursive: true, force: true }));
 
-function fixture() {
+function fixture(name = "acme-web") {
   const scratch = mkdtempSync(join(scratchRoot, "case-"));
-  const projectDir = join(scratch, "acme-web");
+  const projectDir = join(scratch, name);
   mkdirSync(projectDir);
   const git = (...args: string[]) => execFileSync("git", ["-C", projectDir, ...args]);
   git("init", "-q");
@@ -110,13 +110,14 @@ async function start(
   };
   t.after(stop);
   socket.addEventListener("message", (event) => messages.push(JSON.parse(String(event.data))));
+  const poll = setTimeout; // Keep polling the socket while the ledger debounce is paused.
   const until = async <T>(what: string, check: () => T | undefined | false): Promise<T> => {
     const deadline = Date.now() + 60_000;
     for (;;) {
       const found = check();
       if (found) return found;
       assert.ok(Date.now() < deadline, `timed out waiting for ${what}; posted ${JSON.stringify(posted)}, badges ${badges}`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => poll(resolve, 20));
     }
   };
   await until("the socket", () => socket.readyState === WebSocket.OPEN);
@@ -249,6 +250,138 @@ test("app-shell-18: a Captain sign-in failure before dispatch names no playbook"
   assert.ok(app.messages.some((m) => m.type === "record" && m.record.type === "runtime_error" &&
     String(m.record.message).includes("adapter sign-in expired")));
   assert.deepEqual(app.posted, [{ title: "A session failed — acme-web", body: "A failure needs your attention." }]);
+});
+
+const INVALID = CONFIG.replace("player_finished: off", "player_finished: desktp");
+
+// Wait out any queued publication, then fence its socket messages with a
+// reply on the same stream. A local badge update can precede delivery.
+async function drainLedger(app: Awaited<ReturnType<typeof start>>) {
+  await app.until("ledger publication", () => !app.service["ledgerTimer"]);
+  await app.command("ledger.get", {});
+}
+
+function changesSinceInvalid(messages: ServerMessage[]) {
+  const from = messages.findIndex((m) => m.type === "config.state" && m.state.status === "invalid");
+  assert.ok(from >= 0);
+  return messages.slice(from).filter((m) => m.type === "intents.changed").map((m) => m.projectIds);
+}
+
+test("app-shell-18: reloads announce only a changed conversation and repost its returning question", async (t) => {
+  const home = fixture();
+  const app = await start(t, home, "darwin");
+  await app.create(fixture("other").projectDir); // A live session remains current.
+  const { sessionId, projectId } = await app.create(home.projectDir);
+  await app.command("turn.submit", { sessionId, text: ASKING.request });
+  await app.settled(sessionId, 1);
+  await drainLedger(app);
+  const [question] = app.service.ledger().attention;
+  assert.equal(question?.kind, "question");
+  assert.equal(question.sessionId, sessionId);
+  assert.equal(question.intentId, undefined);
+  assert.equal(app.badges.at(-1), 1);
+  assert.equal(app.posted.length, 1);
+
+  writeFileSync(home.configPath, INVALID);
+  await app.service.reloadConfig();
+  await drainLedger(app);
+  assert.deepEqual(app.service.ledger().attention, []);
+  assert.equal(app.badges.at(-1), 0);
+  assert.equal(app.posted.length, 1);
+  assert.deepEqual(changesSinceInvalid(app.messages), [[projectId]]);
+
+  writeFileSync(home.configPath, CONFIG);
+  await app.service.reloadConfig();
+  await drainLedger(app);
+  assert.deepEqual(app.service.ledger().attention, [question]);
+  assert.equal(app.badges.at(-1), 1);
+  assert.deepEqual(app.posted.slice(1), [{ title: "A player needs you — acme-web", body: ASKING.relay }]);
+  assert.deepEqual(changesSinceInvalid(app.messages), [[projectId], [projectId]]);
+
+  await app.service.reloadConfig();
+  await drainLedger(app);
+  assert.deepEqual(changesSinceInvalid(app.messages), [[projectId], [projectId]]);
+});
+
+test("app-shell-18: repair alone posts the first question raised and settled under invalid config", async (t) => {
+  const home = fixture();
+  let ask!: () => void;
+  const hold = new Promise<void>((resolve) => { ask = resolve; });
+  const app = await start(t, home, "darwin", {
+    // The fixture runs before the real shell dispatches the asking script.
+    captainFactory: async () => createScriptedCaptain(async () => hold),
+  });
+  const { sessionId, projectId } = await app.create(home.projectDir);
+  await app.command("turn.submit", { sessionId, text: ASKING.request });
+  try {
+    writeFileSync(home.configPath, INVALID);
+    await app.service.reloadConfig();
+    await drainLedger(app);
+    // Hold the debounce until settlement, however long the turn takes.
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+  } finally {
+    ask();
+  }
+  await app.settled(sessionId, 1);
+  t.mock.timers.runAll();
+  t.mock.timers.reset();
+  await drainLedger(app);
+  assert.deepEqual(app.service.ledger().attention, []);
+  assert.equal(app.badges.at(-1), 0);
+  assert.deepEqual(app.posted, []);
+
+  const beforeRepair = changesSinceInvalid(app.messages);
+  writeFileSync(home.configPath, CONFIG);
+  await app.service.reloadConfig();
+  await drainLedger(app);
+  const [question] = app.service.ledger().attention;
+  assert.equal(question?.kind, "question");
+  assert.equal(question.sessionId, sessionId);
+  assert.equal(question.intentId, undefined);
+  assert.equal(app.badges.at(-1), 1);
+  assert.deepEqual(app.posted, [{ title: "A player needs you — acme-web", body: ASKING.relay }]);
+  assert.deepEqual(changesSinceInvalid(app.messages), [...beforeRepair, [projectId]]);
+});
+
+test("app-shell-18: only the last overlapping repair restores and announces the question", async (t) => {
+  const home = fixture();
+  const app = await start(t, home, "darwin");
+  const { sessionId, projectId } = await app.create(home.projectDir);
+  await app.command("turn.submit", { sessionId, text: ASKING.request });
+  await app.settled(sessionId, 1);
+  await drainLedger(app);
+  writeFileSync(home.configPath, INVALID);
+  await app.service.reloadConfig();
+  await drainLedger(app);
+  assert.equal(app.badges.at(-1), 0);
+
+  // Start the second reload during the first check, but keep it from
+  // publishing until the superseded reload has returned.
+  const sessions = app.service["sessions"];
+  const check = sessions.checkContinuation.bind(sessions);
+  let resume!: () => void;
+  const hold = new Promise<void>((resolve) => { resume = resolve; });
+  let last: Promise<void> | undefined;
+  t.mock.method(sessions, "checkContinuation", async (...args: unknown[]) => {
+    await check(...args);
+    if (!last) last = app.service.reloadConfig();
+    else await hold;
+  });
+  writeFileSync(home.configPath, CONFIG);
+  try {
+    await app.service.reloadConfig();
+    assert.ok(last);
+    await drainLedger(app);
+    assert.deepEqual(app.service.ledger().attention, []);
+    assert.deepEqual(changesSinceInvalid(app.messages), [[projectId]]);
+  } finally {
+    resume();
+  }
+  await last;
+  await drainLedger(app);
+  assert.deepEqual(changesSinceInvalid(app.messages), [[projectId], [projectId]]);
+  assert.equal(app.badges.at(-1), 1);
+  assert.equal(app.posted.length, 2);
 });
 
 test("app-shell-18: an invalid watcher reload keeps a running turn silent until a valid replacement", async (t) => {
