@@ -10,7 +10,7 @@ import { join } from "node:path";
 
 import type { Command, CommandResults, CoreServiceOptions, ReplyMessage, ServerMessage } from "@sublang/spex-core";
 import {
-  ASKING, askingScript, createScriptedCaptain, failingScript, fakeAdapterImports, startCoreWithRealPlaybooks,
+  ASKING, askingScript, createScriptedCaptain, failingScript, fakeAdapterImports, interruptDemoSession, startCoreWithRealPlaybooks,
 } from "@sublang/spex-core/testing";
 
 import { desktopCoreOptions } from "./core-options.js";
@@ -267,17 +267,22 @@ function changesSinceInvalid(messages: ServerMessage[]) {
   return messages.slice(from).filter((m) => m.type === "intents.changed").map((m) => m.projectIds);
 }
 
-test("app-shell-18: reloads announce only a changed conversation and repost its returning question", async (t) => {
-  const home = fixture();
-  const app = await start(t, home, "darwin");
-  await app.create(fixture("other").projectDir); // A live session remains current.
-  const { sessionId, projectId } = await app.create(home.projectDir);
+async function askQuestion(app: Awaited<ReturnType<typeof start>>, path: string) {
+  const { sessionId, projectId } = await app.create(path);
   await app.command("turn.submit", { sessionId, text: ASKING.request });
   await app.settled(sessionId, 1);
   await drainLedger(app);
   const [question] = app.service.ledger().attention;
   assert.equal(question?.kind, "question");
   assert.equal(question.sessionId, sessionId);
+  return { sessionId, projectId, question };
+}
+
+test("app-shell-18: reloads announce only a changed conversation and repost its returning question", async (t) => {
+  const home = fixture();
+  const app = await start(t, home, "darwin");
+  await app.create(fixture("other").projectDir); // A live session remains current.
+  const { projectId, question } = await askQuestion(app, home.projectDir);
   assert.equal(question.intentId, undefined);
   assert.equal(app.badges.at(-1), 1);
   assert.equal(app.posted.length, 1);
@@ -298,9 +303,57 @@ test("app-shell-18: reloads announce only a changed conversation and repost its 
   assert.deepEqual(app.posted.slice(1), [{ title: "A player needs you — acme-web", body: ASKING.relay }]);
   assert.deepEqual(changesSinceInvalid(app.messages), [[projectId], [projectId]]);
 
+  const badgeUpdates = app.badges.length;
   await app.service.reloadConfig();
   await drainLedger(app);
+  assert.equal(app.badges.length, badgeUpdates);
   assert.deepEqual(changesSinceInvalid(app.messages), [[projectId], [projectId]]);
+});
+
+test("core-service-77: pairing alone announces an uncertain conversation's standing question", async (t) => {
+  const home = fixture();
+  const first = await start(t, home, "darwin");
+  const { sessionId, projectId } = await askQuestion(first, home.projectDir);
+  const store = first.service["store"];
+  const { sessionsDir } = store.repository(projectId)!;
+  const pairs = store.home;
+  await first.stop();
+  await interruptDemoSession(sessionsDir, sessionId, ASKING.answer);
+  pairs.unpairAndSave(projectId);
+
+  const app = await start(t, home, "darwin");
+  await drainLedger(app);
+  assert.deepEqual(app.service.ledger().attention, []);
+  assert.deepEqual(app.badges, [0]);
+  assert.deepEqual(app.posted, []);
+
+  await app.command("project.rebind", { projectId, path: home.projectDir });
+  await drainLedger(app);
+  assert.deepEqual(app.messages.filter((m) => m.type === "intents.changed").map((m) => m.projectIds), [[projectId]]);
+  assert.equal(app.service.ledger().attention[0]?.sessionId, sessionId);
+  assert.deepEqual(app.badges, [0, 1]);
+  assert.deepEqual(app.posted, [{ title: "A player needs you — acme-web", body: ASKING.relay }]);
+});
+
+test("core-service-77: a reading replaces the current conversation at the same badge count", async (t) => {
+  const home = fixture();
+  const first = await start(t, home, "darwin");
+  const older = await askQuestion(first, home.projectDir);
+  const { sessionId, projectId } = await askQuestion(first, home.projectDir);
+  const { sessionsDir } = first.service["store"].repository(projectId)!;
+  await first.stop();
+  // Only the older conversation stays eligible through its recovery boundary.
+  await interruptDemoSession(sessionsDir, older.sessionId, ASKING.answer);
+
+  const app = await start(t, home, "darwin");
+  await drainLedger(app);
+  assert.equal(app.service.ledger().attention[0]?.sessionId, sessionId);
+  writeFileSync(home.configPath, INVALID);
+  await app.service.reloadConfig();
+  await drainLedger(app);
+  assert.equal(app.service.ledger().attention[0]?.sessionId, older.sessionId);
+  assert.deepEqual(changesSinceInvalid(app.messages), [[projectId]]);
+  assert.deepEqual(app.badges, [1, 1]);
 });
 
 test("app-shell-18: repair alone posts the first question raised and settled under invalid config", async (t) => {

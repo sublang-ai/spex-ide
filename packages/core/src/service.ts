@@ -1887,6 +1887,7 @@ export class CoreService {
    * attention entries, so that project's ledger change is announced
    * here, whoever asked for the reading (core-service-51). */
   private applyContinuationReadings(readings: Map<string, ContinuationReading>): void {
+    if (readings.size === 0) return;
     const current = () => new Map(this.sessions.listLanes().map(({projectId, sessionId}) => [projectId, sessionId]));
     const before = current();
     for (const [id, reading] of readings) this.store.setContinuationReading(id, reading);
@@ -2501,6 +2502,7 @@ export class CoreService {
         // for it.
         void this.environments.paired(project.id).catch(() => {});
         await this.syncForeignSessions();
+        this.queueLedgerChange([project.id]);
         for (const session of this.sessions.listSessions()) {
           if (session.projectId !== project.id) continue;
           this.broadcast({type: "session.state", session});
