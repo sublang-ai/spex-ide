@@ -763,6 +763,10 @@ Where the host shell names a legacy SQLite store that neither the state root's o
 
 ### Shutdown
 
+#### core-service-184
+
+When the host shell asks which projects quitting would interrupt, the core shall list each project with a locally active turn once, using the name the home knows or the project ID if the name is unavailable.
+
 #### core-service-39
 
 When a host shell stops the core service, the core service shall persist every live session's Captain snapshot [[core-service-72](#core-service-72)] and attempt disposal of its runtime, close its endpoint and its store, and report the disposal failures to the host once every session has been attempted:
@@ -1603,6 +1607,7 @@ When the integration suite ends a failed run in an unbound session through the r
 When an integration suite aborts a real session's turn while a scripted call is in flight — its player's, with the phase committed, or the Captain's own decision call — it shall verify the saved stop [[core-service-6](#core-service-6)]:
 
 - in either case the turn-aborted record streams, and the settled session lists continuable with no recovery owed [[core-service-6](#core-service-6)] [[core-service-32](#core-service-32)];
+- the host shell sees the player's project by name during the call, by ID when the name is unavailable and no active project after settlement [[core-service-184](#core-service-184)];
 - the player's stop leaves its summary carrying the park's reason, the actions the stopped run advertised in order, and the shell's own ending, kept with the preferences as at any settlement [[core-service-91](#core-service-91)] [[core-service-32](#core-service-32)];
 - the Captain's stop, which moves the shell's own machine to its failure state, keeps no park and leaves its dispatched intent Queued with the next row `stopped`, manual start available, and no summons [[core-service-107](#core-service-107)] [[core-service-49](#core-service-49)].
 

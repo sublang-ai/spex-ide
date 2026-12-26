@@ -83,10 +83,9 @@ The preparation record of a regular release states each journey's measured durat
   The hermetic journey of chat authoring covers the protocol, and the example covers the path once a source exists.
   A model's behavior can change between two changes to chat authoring, and nothing here would notice.
 - The live desktop driver's removed manual mode was the only run that enabled the abort notification.
-  No packaged or source run in the checks now shows a notification's content or verifies a visible dock badge change.
-  Desktop tests check finished-turn titles and bodies in English and Chinese, a finished player's title and body and the text of a Boss question, leaving the abort payload unchecked.
-  Core tests observe the attention count fall from two to one and return to two during a retry, and check a zero ledger count.
-  The desktop badge test only reads the source for the connection between ledger changes and the badge setter.
+  Tests check selected notification payloads and ledger counts, leaving the abort payload unchecked.
+  The badge test only reads the source linking the ledger to the badge.
+  No run verifies that the operating system displays a notification or changes the badge.
 - The smoke interrupts by a signal to the process group, not a key pressed in a terminal, and on the machine the release is prepared on: one prepared on Linux interrupts no real app on macOS.
 - What compiled is checked only for a compile whose outcome the journey observes; where it observes none, the journey fails by its time limit and a person classes the failure from what it attached.
 - The gate still needs a machine signed in to Claude and Codex with Node.js 25.5 or later; it needs no Mac.

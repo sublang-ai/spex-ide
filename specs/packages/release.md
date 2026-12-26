@@ -145,7 +145,7 @@ When preparing a regular app release, the developer/agent shall require no manua
 
 When preparing an app release, the developer/agent shall run the live desktop smoke in the fresh install as the smoke's `live` stage (`npm run smoke -- --live`) [[release-20](#release-20)] and record its outcome ([DR-020](../decisions/020-desktop-live-smoke.md), [DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)):
 
-- a pass requires valid seeded config, the Academy example, a session dispatching a real player on a signed-in agent, provider output from that player, a successful abort and session release, then exit status 143 within the driver's 35-second wait after `SIGTERM` and retirement of the scratch home's root lease [[app-shell-39](app-shell.md#app-shell-39)];
+- a pass requires valid seeded config, the Academy example, a session dispatching a real player on a signed-in agent, provider output from that player, the Boss's abort stopping that turn [[core-service-6](core-service.md#core-service-6)], release of its runtime [[core-service-91](core-service.md#core-service-91)] with the session reported continuable without recovery [[core-service-34](core-service.md#core-service-34)], then exit status 143 within the driver's 35-second wait after `SIGTERM` and retirement of the scratch home's root lease [[app-shell-39](app-shell.md#app-shell-39)], followed by successful restoration of the native module for Node;
 - a provider refusal, quota or outage permits a retry, with a waiver allowed only for a beta and only with the reason recorded;
 - any other failure blocks the release;
 - `npm run smoke:desktop` runs the same smoke from the developer tree during development and is not this gate.

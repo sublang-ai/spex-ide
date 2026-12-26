@@ -74,6 +74,7 @@ When a UI flow asks the native bridge to open a sign-in URL, the app shall open 
 
 While at least one project session has an active turn, when the user chooses Quit or closes the last window, the app shall ask for confirmation before closing that window, naming the projects with active turns and explaining that a message continues the conversation later ([DR-051](../decisions/051-runtime-held-for-a-turn.md)):
 
+- The confirmation lists the project names the core supplies, using the project ID where the home has no name [[core-service-184](core-service.md#core-service-184)].
 - Only explicit confirmation lets the close proceed.
 - Choosing **Keep running** leaves the same window connected to its core with the sessions unaffected.
 - On quit the shutdown [[app-shell-39](#app-shell-39)] asks the core to attempt disposal of every live session's runtime [[core-service-39](core-service.md#core-service-39)].
@@ -353,8 +354,9 @@ When the desktop's integration suite drives the app's shutdown over a real core,
 
 #### app-shell-50
 
-Where Electron events and an active turn are simulated over a running core, when the desktop integration suite drives the shell's quit handlers through Quit and a direct last-window close, the suite shall assert for each path:
+Where Electron events and active turns in two projects are simulated over a running core, when the desktop integration suite drives the shell's quit handlers through Quit and a direct last-window close, the suite shall assert for each path:
 
+- the confirmation names both projects [[app-shell-7](#app-shell-7)] in both interface languages [[app-shell-29](#app-shell-29)];
 - **Keep running** cancels the window close before the page unloads [[app-shell-7](#app-shell-7)] and leaves the window open, its existing core connection responsive and the lease held [[app-shell-39](#app-shell-39)];
 - after **Quit anyway**, a page veto still preserves the window and core, and a subsequent uncontested close stops the core once and retires the lease [[app-shell-39](#app-shell-39)].
 
