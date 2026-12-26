@@ -1830,6 +1830,8 @@ export class CoreService {
     for (const session of this.sessions.listSessions()) {
       this.broadcast({type: "session.state", session});
       this.events.onSessionState?.(session);
+      // Continuation eligibility can change which session supplies the project's attention.
+      this.queueLedgerChange([session.projectId]);
     }
     return true;
   }
