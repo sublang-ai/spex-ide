@@ -1474,11 +1474,10 @@ export class CoreService {
       : {};
   }
 
-  /** True while any live session has an active boss turn. */
-  hasActiveTurns(): boolean {
-    return this.sessions
-      .listSessions()
-      .some((session) => session.live && this.sessions.getLive(session.id)?.turnActive);
+  /** Projects whose turns would be interrupted by quitting this app. */
+  activeTurnProjects(): string[] {
+    const ids = new Set(this.sessions.activeTurns().map(({ info }) => info.projectId));
+    return [...ids].map((id) => this.store.getProject(id)?.name || id);
   }
 
   async stop(): Promise<void> {

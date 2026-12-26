@@ -25,7 +25,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkDesktopTeardown } from "./desktop-teardown.mjs";
-import { livePlayerOutput } from "./live-output.mjs";
+import { livePlayerOutput, releasedAfterAbort } from "./live-output.mjs";
 
 const root = dirname(fileURLToPath(new URL(".", import.meta.url)));
 const BUDGET_MS = 8 * 60_000;
@@ -96,10 +96,6 @@ let finished = false;
 function finish(failed) {
   if (finished) return;
   finished = true;
-  if (scratch) {
-    if (failed) process.stderr.write(`scratch kept for debugging: ${scratch}\n`);
-    else rmSync(scratch, { recursive: true, force: true });
-  }
   if (flip) {
     at("abi-restore");
     const restore = spawnSync(
@@ -112,7 +108,12 @@ function finish(failed) {
         "WARNING: ABI restore failed — run `npm run rebuild:node -w apps/desktop`\n",
       );
       process.exitCode = 1;
+      failed = true;
     }
+  }
+  if (scratch) {
+    if (failed) process.stderr.write(`scratch kept for debugging: ${scratch}\n`);
+    else rmSync(scratch, { recursive: true, force: true });
   }
 }
 
@@ -191,12 +192,12 @@ try {
   const socket = new WebSocket(wsUrl);
   const replies = new Map();
   const records = [];
-  const sessions = new Map();
+  let abortMessages;
   let seq = 0;
   socket.on("message", (data) => {
     const message = JSON.parse(String(data));
     if (message.type === "reply") replies.get(message.id)?.(message);
-    if (message.type === "session.state") sessions.set(message.session.id, message.session);
+    abortMessages?.push(message);
     if (message.type === "record") {
       records.push(message);
       const type = String(message.record?.type ?? "?");
@@ -277,7 +278,7 @@ try {
   // first-token latency sit inside the budget (DR-020).
   const dispatched = await waitFor(
     () => {
-      const prompt = records.find((m) => m.record?.type === "player_prompt");
+      const prompt = records.find((m) => m.sessionId === session.id && m.record?.type === "player_prompt");
       if (prompt) return prompt;
       // The Captain finishing alone is a verdict, not a delay: the
       // task never reached a player, so say so now.
@@ -294,7 +295,7 @@ try {
   );
   const playerId = String(dispatched.record.playerId ?? "");
   say(`coder dispatched: ${playerId}`);
-  await waitFor(
+  const output = await waitFor(
     () => livePlayerOutput(records, dispatched),
     BUDGET_MS,
     "live agent output",
@@ -302,31 +303,13 @@ try {
   say("live agent output observed");
 
   at("abort");
-  const aborted = await command("turn.abort", { sessionId: session.id });
-  if (!aborted.aborted) throw new Error("the turn ended before the abort path could be exercised");
+  // Start collecting before sending: the terminal can precede the reply.
+  abortMessages = [];
+  const reply = await command("turn.abort", { sessionId: session.id });
   await waitFor(
-    () => records.find((m) => m.record?.type === "turn_aborted"),
+    () => releasedAfterAbort(abortMessages, output, reply),
     60_000,
-    "the aborted-turn record",
-  );
-  // The abort record precedes cleanup, which releases the runtime; a
-  // session still held afterwards is detached explicitly.
-  const stopped = await waitFor(
-    () => {
-      const state = sessions.get(session.id);
-      return state && !state.turnActive ? state : undefined;
-    },
-    60_000,
-    "turn cleanup after abort",
-  );
-  if (stopped.live) await command("session.dispose", { sessionId: session.id });
-  await waitFor(
-    () => {
-      const state = sessions.get(session.id);
-      return state && !state.live && !state.turnActive;
-    },
-    60_000,
-    "the released session",
+    "the Boss abort and release of a continuable session",
   );
 
   at("teardown");

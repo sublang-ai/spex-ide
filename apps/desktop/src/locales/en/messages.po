@@ -25,10 +25,6 @@ msgstr "A playbook entered its failed state and needs attention."
 msgid "A playbook is waiting for your reply."
 msgstr "A playbook is waiting for your reply."
 
-#: src/main.ts
-msgid "A playbook turn is still running."
-msgstr "A playbook turn is still running."
-
 #: src/notifications.ts
 msgid "A player needs you"
 msgstr "A player needs you"
@@ -43,7 +39,7 @@ msgstr "aborted"
 msgid "finished"
 msgstr "finished"
 
-#: src/main.ts
+#: src/shutdown.ts
 msgid "Keep running"
 msgstr "Keep running"
 
@@ -64,13 +60,21 @@ msgstr "player"
 msgid "Player finished"
 msgstr "Player finished"
 
-#: src/main.ts
+#: src/shutdown.ts
 msgid "Quit anyway"
 msgstr "Quit anyway"
 
-#: src/main.ts
-msgid "Quitting aborts the running turn; a message continues the conversation later."
-msgstr "Quitting aborts the running turn; a message continues the conversation later."
+#: src/shutdown.ts
+msgid "Quit while work is running?"
+msgstr "Quit while work is running?"
+
+#: src/shutdown.ts
+msgid "Quitting stops work in these projects. Send a message later to continue each conversation.\n"
+"\n"
+"{projects}"
+msgstr "Quitting stops work in these projects. Send a message later to continue each conversation.\n"
+"\n"
+"{projects}"
 
 #. Notification body when a runtime error carries no message
 #: src/notifications.ts

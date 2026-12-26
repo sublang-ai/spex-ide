@@ -25,10 +25,6 @@ msgstr "规程进入失败状态，需要你处理。"
 msgid "A playbook is waiting for your reply."
 msgstr "规程正在等待你的回复。"
 
-#: src/main.ts
-msgid "A playbook turn is still running."
-msgstr "仍有规程轮次正在运行。"
-
 #: src/notifications.ts
 msgid "A player needs you"
 msgstr "Player 需要你的答复"
@@ -43,7 +39,7 @@ msgstr "已中止"
 msgid "finished"
 msgstr "已完成"
 
-#: src/main.ts
+#: src/shutdown.ts
 msgid "Keep running"
 msgstr "继续运行"
 
@@ -64,13 +60,21 @@ msgstr "Player"
 msgid "Player finished"
 msgstr "Player 已完成"
 
-#: src/main.ts
+#: src/shutdown.ts
 msgid "Quit anyway"
 msgstr "仍要退出"
 
-#: src/main.ts
-msgid "Quitting aborts the running turn; a message continues the conversation later."
-msgstr "退出会中止正在运行的轮次；之后发送消息可继续对话。"
+#: src/shutdown.ts
+msgid "Quit while work is running?"
+msgstr "仍有工作在进行，要退出吗？"
+
+#: src/shutdown.ts
+msgid "Quitting stops work in these projects. Send a message later to continue each conversation.\n"
+"\n"
+"{projects}"
+msgstr "退出会中止以下项目中正在进行的工作。之后可发送消息继续各个对话。\n"
+"\n"
+"{projects}"
 
 #. Notification body when a runtime error carries no message
 #: src/notifications.ts

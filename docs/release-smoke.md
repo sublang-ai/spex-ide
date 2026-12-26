@@ -115,8 +115,11 @@ the real desktop app and walks the critical path over the app's own
 socket: seeded config valid → `/code` installed from the registry →
 Academy seeds and parses → session starts → a minimal `/code` turn
 dispatches → the coder emits text, thinking or tool activity
-(initialization alone does not count) → abort → released session →
-teardown. The driver sends `SIGTERM` and requires the Electron CLI to
+(initialization alone does not count) → the Boss’s abort stops that same
+turn → the core releases the session and reports that it can continue
+without recovery → teardown. An acknowledged request alone is insufficient.
+A runtime failure blocks a pass even if it releases the session.
+The driver sends `SIGTERM` and requires the Electron CLI to
 report exit status 143 within 35 seconds. Before removing the profile it
 checks that `.lease/` is gone and that the same owner record is in
 `.lease.retired/<token>/`. The driver flips the clone's native module to
@@ -125,10 +128,11 @@ smoke itself and use a locally signed-in Claude adapter.
 
 - The stage takes over the fresh install's scratch directory, and the
   app's scratch profile — its home, user data and XDG homes, and the
-  Academy project it ran in — is made inside it. The driver removes that
-  profile after a pass and prints its location on failure or interruption.
-  `--keep` retains the enclosing fresh install. An interrupt (Ctrl-C, or SIGTERM to the
-  smoke) stops the app and restores the clone's native module first.
+  Academy project it ran in — is made inside it. The driver removes the
+  profile only after the stage passes, including the restore for Node.
+  On failure, including a failed restore, or interruption, it keeps the
+  profile and prints its path. An interrupt (Ctrl-C or SIGTERM) stops the
+  app before the restore. `--keep` retains the enclosing fresh install.
 - A live run resumes only up to the fresh install
   (`--from=fresh-install`), whose clone the stage needs.
 - `npm run smoke -- --live --dry-run` names the stages without running

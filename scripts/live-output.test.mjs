@@ -8,12 +8,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { checkDesktopTeardown } from "./desktop-teardown.mjs";
-import { livePlayerOutput } from "./live-output.mjs";
+import { livePlayerOutput, releasedAfterAbort } from "./live-output.mjs";
 
-const prompt = { sessionId: "session", seq: 10, record: { type: "player_prompt", playerId: "dev.coder" } };
+const prompt = { sessionId: "session", seq: 10, record: { turnId: 1, type: "player_prompt", playerId: "dev.coder" } };
 const event = (seq, type, payload = {}) => ({
   sessionId: "session", seq,
-  record: { type: "player_event", playerId: "dev.coder", event: { type, payload } },
+  record: { turnId: 1, type: "player_event", playerId: "dev.coder", event: { type, payload } },
 });
 
 test("initialization followed by interruption does not pass the live gate", () => {
@@ -55,8 +55,36 @@ test("player or enclosing turn completion fails without waiting for a timeout", 
     { type: "player_finished", playerId: "dev.coder", result: { status: "error" } },
     { type: "turn_finished" }, { type: "turn_aborted" },
   ]) {
-    assert.throws(() => livePlayerOutput([{ sessionId: "session", seq: 11, record }], prompt), /before provider output/);
+    assert.throws(() => livePlayerOutput([{ sessionId: "session", seq: 11, record: { turnId: 1, ...record } }], prompt), /before provider output/);
   }
+});
+
+test("live smoke requires the dispatched turn's Boss abort and a continuable release", () => {
+  const output = livePlayerOutput([event(11, "text", { content: "Ready" })], prompt);
+  const reply = { aborted: true };
+  const terminal = {
+    type: "record", sessionId: "session", seq: 12,
+    record: { type: "turn_aborted", turnId: 1, reason: "aborted by the Boss" },
+  };
+  const release = {
+    type: "session.state",
+    session: { id: "session", live: false, turnActive: false, continuable: true, parked: { reason: "failure" } },
+  };
+  const failure = { ...terminal, record: { ...terminal.record, reason: "runtime failure" } };
+  const uncertain = {
+    ...release, session: { ...release.session, continuable: false, recovery: { state: "uncertain" } },
+  };
+  const check = (...messages) => releasedAfterAbort(messages, output, reply);
+  assert.throws(() => check(failure, uncertain), /runtime failure/);
+  assert.throws(() => check(failure, release), /runtime failure/);
+  assert.throws(() => check(terminal, uncertain), /cannot continue/);
+  assert.throws(() => check(terminal, { ...release, session: { ...release.session, continuable: false } }), /cannot continue/);
+  assert.throws(() => releasedAfterAbort([terminal, release], output, { aborted: false }), /ended before/);
+  assert.equal(check({ ...terminal, sessionId: "other" }, release), false);
+  assert.equal(check({ ...terminal, record: { ...terminal.record, turnId: 2 } }, release), false);
+  assert.equal(check(release, terminal), false);
+  assert.equal(check(terminal, { ...release, session: { ...release.session, live: true } }), false);
+  assert.equal(check(terminal, release), true);
 });
 
 test("live desktop teardown requires SIGTERM status and the same retired root lease", async (t) => {

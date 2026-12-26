@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
+import type { I18n } from "@lingui/core";
+import type { MessageBoxSyncOptions } from "electron";
+
 // A quit past cancellation and a signal share one shutdown (app-shell-39,
 // DR-108). One Ctrl+C can arrive several times through the launchers.
 
@@ -20,11 +23,27 @@ export class Shutdown {
    * Asking at before-quit would be too late for a direct close. */
   guardWindow(
     window: { on(event: "close", listener: (event: Cancellable) => void): void },
-    core: { hasActiveTurns(): boolean },
-    confirmQuit: () => boolean,
+    core: { activeTurnProjects(): string[] },
+    reader: () => I18n,
+    show: (options: MessageBoxSyncOptions) => number,
   ): void {
     window.on("close", (event) => {
-      if (!this.begun && core.hasActiveTurns() && !confirmQuit()) event.preventDefault();
+      if (this.begun) return;
+      const projects = core.activeTurnProjects();
+      if (!projects.length) return;
+      const i18n = reader();
+      const choice = show({
+        type: "warning",
+        buttons: [i18n._("Keep running"), i18n._("Quit anyway")],
+        defaultId: 0,
+        cancelId: 0,
+        message: i18n._("Quit while work is running?"),
+        detail: i18n._(
+          "Quitting stops work in these projects. Send a message later to continue each conversation.\n\n{projects}",
+          { projects: projects.join("\n") },
+        ),
+      });
+      if (choice !== 1) event.preventDefault();
     });
   }
 

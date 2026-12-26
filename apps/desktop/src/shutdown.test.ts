@@ -15,6 +15,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { CoreService } from "@sublang/spex-core";
 
 import { desktopCoreOptions } from "./core-options.js";
+import { speak } from "./i18n.js";
 import { Shutdown, SHUTDOWN_BOUND_MS, type StopSignal } from "./shutdown.js";
 
 function latch() {
@@ -170,7 +171,7 @@ for (const path of ["Quit", "last window"] as const) {
   test(`app-shell-50: Keep running preserves the window and core on ${path}`, { timeout: 60_000 }, async (t) => {
     const app = startingApp(t);
     const service = await app.started;
-    t.mock.method(service, "hasActiveTurns", () => true);
+    t.mock.method(service, "activeTurnProjects", () => ["Atlas", "星河"]);
     const window = new EventEmitter();
     const electron = Object.assign(new EventEmitter(), {
       quit() {
@@ -212,12 +213,20 @@ for (const path of ["Quit", "last window"] as const) {
     let questions = 0;
     let confirmed = false;
     app.shutdown.handleQuit(electron);
-    app.shutdown.guardWindow(window, service, () => {
+    let language: "en" | "zh" = "en";
+    app.shutdown.guardWindow(window, service, () => speak(language), (options) => {
       questions++;
-      return confirmed;
+      const english = language === "en";
+      assert.equal(options.message, english ? "Quit while work is running?" : "仍有工作在进行，要退出吗？");
+      assert.equal(options.detail, english
+        ? "Quitting stops work in these projects. Send a message later to continue each conversation.\n\nAtlas\n星河"
+        : "退出会中止以下项目中正在进行的工作。之后可发送消息继续各个对话。\n\nAtlas\n星河");
+      assert.deepEqual(options.buttons, english ? ["Keep running", "Quit anyway"] : ["继续运行", "仍要退出"]);
+      return confirmed ? 1 : 0;
     });
 
     for (const quitAnyway of [false, true]) {
+      language = quitAnyway ? "zh" : "en";
       confirmed = quitAnyway;
       // First, only Keep running can save the window. Next, the page
       // refuses to discard a draft after Quit anyway.
@@ -264,7 +273,7 @@ function over(stop: () => Promise<void>, boundMs: number) {
 test("a signal skips the active-turn question even if a window close follows", async () => {
   const { shutdown, ends } = over(() => Promise.resolve(), 1_000);
   const window = new EventEmitter();
-  shutdown.guardWindow(window, { hasActiveTurns: () => true }, () => assert.fail("prompted"));
+  shutdown.guardWindow(window, { activeTurnProjects: () => ["Atlas"] }, () => speak("en"), () => assert.fail("prompted"));
   shutdown.signal("SIGTERM");
   window.emit("close", new Event("close", { cancelable: true }));
   await new Promise<void>((resolve) => setImmediate(resolve));

@@ -279,20 +279,7 @@ async function main(): Promise<void> {
     },
   });
 
-  shutdown.guardWindow(window, service, () => {
-    const i18n = reader();
-    const choice = dialog.showMessageBoxSync({
-      type: "warning",
-      buttons: [i18n._("Keep running"), i18n._("Quit anyway")],
-      defaultId: 0,
-      cancelId: 0,
-      message: i18n._("A playbook turn is still running."),
-      detail: i18n._(
-        "Quitting aborts the running turn; a message continues the conversation later.",
-      ),
-    });
-    return choice === 1;
-  });
+  shutdown.guardWindow(window, service, reader, (options) => dialog.showMessageBoxSync(options));
 
   // The core may still be stopping once the window has closed; a
   // notification or a second instance then finds no window to show.
