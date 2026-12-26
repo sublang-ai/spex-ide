@@ -1820,6 +1820,7 @@ export class CoreService {
   private async broadcastConfig(generation: number, inputs = this.configInputs): Promise<boolean> {
     const projects = await this.projectConfigStates();
     if (generation !== this.reloadGeneration || this.cacheChanged(inputs) !== undefined) return false;
+    const before = new Map(this.sessions.listLanes().map(({projectId, sessionId}) => [projectId, sessionId]));
     await this.refreshReportedContinuations();
     if (generation !== this.reloadGeneration || this.cacheChanged(inputs) !== undefined) return false;
     // Only an accepted global load replaces the shell's preferences.
@@ -1827,11 +1828,13 @@ export class CoreService {
       this.lastNotificationPrefs = this.configState.summary.notifications ?? {};
     }
     this.broadcast({ type: "config.state", state: this.configState, ...(projects ? { projects } : {}) });
-    for (const session of this.sessions.listSessions()) {
+    const sessions = this.sessions.listSessions();
+    for (const session of sessions) {
       this.broadcast({type: "session.state", session});
       this.events.onSessionState?.(session);
-      // Continuation eligibility can change which session supplies the project's attention.
-      this.queueLedgerChange([session.projectId]);
+    }
+    for (const projectId of new Set(sessions.map((session) => session.projectId))) {
+      if (before.get(projectId) !== currentSession(sessions, projectId)?.id) this.queueLedgerChange([projectId]);
     }
     return true;
   }

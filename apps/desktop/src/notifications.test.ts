@@ -43,9 +43,9 @@ notifications:
 const scratchRoot = mkdtempSync(join(tmpdir(), "spex-desktop-notifications-"));
 test.after(() => rmSync(scratchRoot, { recursive: true, force: true }));
 
-function fixture() {
+function fixture(name = "acme-web") {
   const scratch = mkdtempSync(join(scratchRoot, "case-"));
-  const projectDir = join(scratch, "acme-web");
+  const projectDir = join(scratch, name);
   mkdirSync(projectDir);
   const git = (...args: string[]) => execFileSync("git", ["-C", projectDir, ...args]);
   git("init", "-q");
@@ -254,7 +254,9 @@ test("app-shell-18: a Captain sign-in failure before dispatch names no playbook"
 test("app-shell-18: config invalidation and repair remove and restore a settled session's unbound question", async (t) => {
   const home = fixture();
   const app = await start(t, home, "darwin", { watchConfig: true });
-  const { sessionId } = await app.create(home.projectDir);
+  // A live session stays current even when the config becomes invalid.
+  await app.create(fixture("other").projectDir);
+  const { sessionId, projectId } = await app.create(home.projectDir);
   await app.command("turn.submit", { sessionId, text: ASKING.request });
   await app.settled(sessionId, 1);
   await app.until("the unbound question", () => app.badges.at(-1) === 1);
@@ -264,6 +266,8 @@ test("app-shell-18: config invalidation and repair remove and restore a settled 
   assert.equal(question?.intentId, undefined);
   assert.equal(app.posted.length, 1);
 
+  const from = app.messages.length;
+  const changes = () => app.messages.slice(from).filter((m) => m.type === "intents.changed").map((m) => m.projectIds);
   writeFileSync(home.configPath, CONFIG.replace("player_finished: off", "player_finished: desktp"));
   await app.until("the invalid config to clear the badge", () => app.badges.at(-1) === 0);
   assert.deepEqual(app.service.ledger().attention, []);
@@ -273,6 +277,12 @@ test("app-shell-18: config invalidation and repair remove and restore a settled 
   await app.until("the repaired config to restore the badge", () => app.badges.at(-1) === 1);
   assert.deepEqual(app.service.ledger().attention, [question]);
   assert.deepEqual(app.posted.slice(1), [{ title: "A player needs you — acme-web", body: ASKING.relay }]);
+  await app.until("both ledger announcements", () => changes().length >= 2);
+  assert.deepEqual(changes(), [[projectId], [projectId]]);
+
+  await app.service.reloadConfig();
+  await new Promise((resolve) => setTimeout(resolve, 350)); // Past the ledger's 200 ms debounce.
+  assert.deepEqual(changes(), [[projectId], [projectId]]);
 });
 
 test("app-shell-18: an invalid watcher reload keeps a running turn silent until a valid replacement", async (t) => {
