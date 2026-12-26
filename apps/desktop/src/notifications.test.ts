@@ -83,16 +83,24 @@ async function exerciseNotifications(t: TestContext, platform: NodeJS.Platform):
   const posted: { event: string; title: string; body: string }[] = [];
   const badges: number[] = [];
   let beeps = 0;
-  let badgesAtFinish = 0;
+  // The count at each run of the shell's ledger handler, on any
+  // platform: the stages below wait for a run, then check the badge.
+  const counts: number[] = [];
+  let countsAtFinish = 0;
   installNotificationHandlers(service, () => speak("en"), {
     platform,
     post({ event, title, body }) {
       posted.push({ event, title, body });
-      if (event === "turn_finished") badgesAtFinish = badges.length;
+      if (event === "turn_finished") countsAtFinish = counts.length;
     },
     beep() { beeps += 1; },
     setBadge(count) { badges.push(count); },
   });
+  const onLedgerChange = service.events.onLedgerChange!;
+  service.events.onLedgerChange = () => {
+    onLedgerChange();
+    counts.push(service.attentionCount());
+  };
 
   type Message = { type: string; id?: string; ok?: boolean; result?: unknown; error?: { message: string }; session?: { id: string; live?: boolean; turnActive?: boolean; turns: number } };
   const messages: Message[] = [];
@@ -130,9 +138,7 @@ async function exerciseNotifications(t: TestContext, platform: NodeJS.Platform):
     { event: "boss_question", title: "A player needs you — acme-web", body: ASKING.question },
   ]);
   assert.equal(beeps, 0);
-  if (platform === "darwin") {
-    await until("the badge to count the question", () => badges.at(-1) === 1);
-  }
+  await until("the ledger handler to see the question", () => counts.at(-1) === 1);
 
   posted.length = 0;
   await command("config.edit", { op: { kind: "notifications.set", prefs: { player_finished: "bell", turn_finished: "desktop", turn_aborted: "off" } } });
@@ -142,14 +148,10 @@ async function exerciseNotifications(t: TestContext, platform: NodeJS.Platform):
   ]);
   assert.ok(beeps > 0, "a player finishing under bell sounds and posts nothing");
   // The answer cleared the question; the finished turn waits to be seen.
-  if (platform === "darwin") {
-    await until("a badge update after turn_finished", () =>
-      badges.length > badgesAtFinish && badges.at(-1) === 1);
-  }
+  await until("a ledger handler run after turn_finished", () =>
+    counts.length > countsAtFinish && counts.at(-1) === 1);
   await command("session.viewed", { sessionId: session.id, turnId: 2 });
-  if (platform === "darwin") {
-    await until("the badge to clear", () => badges.at(-1) === 0);
-  } else {
-    assert.deepEqual(badges, []);
-  }
+  await until("the ledger handler to see the turn viewed", () => counts.at(-1) === 0);
+  // macOS sets the badge to the count at every run; elsewhere none is set.
+  assert.deepEqual(badges, platform === "darwin" ? counts : []);
 }
