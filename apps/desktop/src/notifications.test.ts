@@ -5,10 +5,10 @@
 // the real /code playbook on substitute agents asks the Boss a question
 // and finishes on the answer.
 
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -16,7 +16,7 @@ import { ASKING, askingScript, fakeAdapterImports, startCoreWithRealPlaybooks } 
 
 import { desktopCoreOptions } from "./core-options.js";
 import { speak } from "./i18n.js";
-import { notificationFor } from "./notifications.js";
+import { installNotificationHandlers } from "./notifications.js";
 
 const CONFIG = `
 captain:
@@ -40,13 +40,18 @@ notifications:
   turn_aborted: off
 `;
 
-/** Removed once the file's tests, and the core's own stop, have ended. */
-const scratch = mkdtempSync(join(tmpdir(), "spex-desktop-notifications-"));
-test.after(() => rmSync(scratch, { recursive: true, force: true }));
+const root = mkdtempSync(join(tmpdir(), "spex-desktop-notifications-"));
+test.after(() => rmSync(root, { recursive: true, force: true }));
 
-test("app-shell-18: a question names its project whatever the preferences, a finished turn follows its own, and the badge counts what waits", { timeout: 180_000 }, async (t) => {
+for (const platform of ["darwin", "linux"] as const) {
+  test(`app-shell-18: notifications and badge on ${platform}`, { timeout: 180_000 },
+    (t) => exerciseNotifications(t, platform));
+}
+
+async function exerciseNotifications(t: TestContext, platform: NodeJS.Platform): Promise<void> {
+  const scratch = join(root, platform);
   const projectDir = join(scratch, "acme-web");
-  mkdirSync(projectDir);
+  mkdirSync(projectDir, { recursive: true });
   const git = (...args: string[]) => execFileSync("git", ["-C", projectDir, ...args]);
   git("init", "-q");
   for (const [key, value] of [["user.name", "Spex Test"], ["user.email", "spex@example.test"], ["commit.gpgsign", "false"]]) git("config", key!, value!);
@@ -75,19 +80,19 @@ test("app-shell-18: a question names its project whatever the preferences, a fin
   });
   t.after(() => service.stop());
 
-  // The two hooks as main.ts serves them, the operating system a spy.
-  const source = readFileSync(new URL("../src/main.ts", import.meta.url), "utf8");
-  assert.match(source, /notificationFor\(envelope, prefs, reader\(\), \(sessionId\) =>\s*service\?\.sessionProjectName\(sessionId\),?\s*\)/);
-  assert.match(source, /if \(notification\?\.sink === "bell"\) \{\s*shell\.beep\(\);\s*\} else if \(notification/);
   const posted: { event: string; title: string; body: string }[] = [];
+  const badges: number[] = [];
   let beeps = 0;
-  service.events.onRecord = (envelope) => {
-    const notification = notificationFor(envelope, service.notificationPrefs(), speak("en"), (sessionId) => service.sessionProjectName(sessionId));
-    if (notification?.sink === "bell") beeps += 1;
-    else if (notification) posted.push({ event: notification.event, title: notification.title, body: notification.body });
-  };
-  let badge = 0;
-  service.events.onLedgerChange = () => { badge = service.attentionCount(); };
+  let badgesAtFinish = 0;
+  installNotificationHandlers(service, () => speak("en"), {
+    platform,
+    post({ event, title, body }) {
+      posted.push({ event, title, body });
+      if (event === "turn_finished") badgesAtFinish = badges.length;
+    },
+    beep() { beeps += 1; },
+    setBadge(count) { badges.push(count); },
+  });
 
   type Message = { type: string; id?: string; ok?: boolean; result?: unknown; error?: { message: string }; session?: { id: string; live?: boolean; turnActive?: boolean; turns: number } };
   const messages: Message[] = [];
@@ -99,7 +104,7 @@ test("app-shell-18: a question names its project whatever the preferences, a fin
     for (;;) {
       const found = check();
       if (found) return found;
-      assert.ok(Date.now() < deadline, `timed out waiting for ${what}; posted ${JSON.stringify(posted)}, badge ${badge}`);
+      assert.ok(Date.now() < deadline, `timed out waiting for ${what}; posted ${JSON.stringify(posted)}, badges ${badges}`);
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
   };
@@ -125,7 +130,9 @@ test("app-shell-18: a question names its project whatever the preferences, a fin
     { event: "boss_question", title: "A player needs you — acme-web", body: ASKING.question },
   ]);
   assert.equal(beeps, 0);
-  await until("the badge to count the question", () => badge === 1);
+  if (platform === "darwin") {
+    await until("the badge to count the question", () => badges.at(-1) === 1);
+  }
 
   posted.length = 0;
   await command("config.edit", { op: { kind: "notifications.set", prefs: { player_finished: "bell", turn_finished: "desktop", turn_aborted: "off" } } });
@@ -135,7 +142,14 @@ test("app-shell-18: a question names its project whatever the preferences, a fin
   ]);
   assert.ok(beeps > 0, "a player finishing under bell sounds and posts nothing");
   // The answer cleared the question; the finished turn waits to be seen.
-  await until("the badge to count the finished turn", () => badge === 1);
+  if (platform === "darwin") {
+    await until("a badge update after turn_finished", () =>
+      badges.length > badgesAtFinish && badges.at(-1) === 1);
+  }
   await command("session.viewed", { sessionId: session.id, turnId: 2 });
-  await until("the badge to clear", () => badge === 0);
-});
+  if (platform === "darwin") {
+    await until("the badge to clear", () => badges.at(-1) === 0);
+  } else {
+    assert.deepEqual(badges, []);
+  }
+}

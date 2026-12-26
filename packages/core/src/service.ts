@@ -641,8 +641,9 @@ export class CoreService {
     this.configState = { status: "missing", path: this.configPath };
     this.sessions = new SessionManager({
       approvalHandler: (sessionId) => this.approvals.handler({kind: "session", id: sessionId}, () => {
-        const projectName = this.sessionProjectName(sessionId);
-        return {ownerLabel: this.store.describeSession(sessionId)?.title ?? sessionId, ...(projectName ? {projectName} : {})};
+        const session = this.store.describeSession(sessionId);
+        const project = session ? this.store.getProject(session.projectId) : undefined;
+        return {ownerLabel: session?.title ?? sessionId, ...(project ? {projectName: project.name} : {})};
       }),
       cancelApprovals: (sessionId) => this.approvals.cancel({kind: "session", id: sessionId}),
       store: this.store,
@@ -1478,8 +1479,14 @@ export class CoreService {
    * project holds it: the embedding shell names it in its notifications
    * (app-shell-3). */
   sessionProjectName(sessionId: string): string | undefined {
-    const session = this.store.describeSession(sessionId);
-    return session && this.store.getProject(session.projectId)?.name;
+    const session = this.store.sessionInputs(sessionId);
+    if (!session) return undefined;
+    try {
+      return this.store.getProject(session.projectId)?.name;
+    } catch {
+      // An unreadable workspace must not interrupt record delivery.
+      return undefined;
+    }
   }
 
   /** Projects whose turns would be interrupted by quitting this app. */

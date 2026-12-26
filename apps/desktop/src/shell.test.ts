@@ -57,9 +57,12 @@ test("notificationFor honors sink preferences and hidden records", () => {
   const shown = notify(envelope({ type: "turn_finished", turnId: 1 }), {});
   assert.equal(shown?.event, "turn_finished");
   assert.equal(shown?.sink, "desktop");
-  const belled = notify(envelope({ type: "turn_finished", turnId: 1 }), {
-    turn_finished: "bell",
-  });
+  const belled = notificationFor(
+    envelope({ type: "turn_finished", turnId: 1 }),
+    { turn_finished: "bell" },
+    speak("en"),
+    () => assert.fail("a bell needs no project name"),
+  );
   assert.equal(belled?.sink, "bell");
   assert.equal(
     notify(envelope({ type: "turn_finished", turnId: 1 }, true), {}),
@@ -189,11 +192,4 @@ test("main process installs external-navigation guards", () => {
   const source = readFileSync(new URL("../src/main.ts", import.meta.url), "utf8");
   assert.match(source, /setWindowOpenHandler/);
   assert.match(source, /will-navigate/);
-});
-
-test("the dock badge reads the core's one attention count, re-read whenever it moves (app-shell-4)", () => {
-  const source = readFileSync(new URL("../src/main.ts", import.meta.url), "utf8");
-  // Behind the macOS check: no other platform gets a badge.
-  assert.match(source, /service\.events\.onLedgerChange = \(\) => \{\s*if \(process\.platform === "darwin"\) \{\s*app\.setBadgeCount\(service\?\.attentionCount\(\) \?\? 0\)/);
-  assert.doesNotMatch(source, /ledger\(\)\.badge/);
 });

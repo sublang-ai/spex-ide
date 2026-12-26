@@ -9,7 +9,7 @@
 // an abort reason, an error message — stays as the record wrote it.
 
 import type { I18n } from "@lingui/core";
-import type { RecordEnvelope } from "@sublang/spex-core";
+import type { CoreService, RecordEnvelope } from "@sublang/spex-core";
 import { NOTIFICATION_DEFAULTS } from "@sublang/spex-core/protocol";
 
 export type NotificationSink = "bell" | "desktop";
@@ -25,6 +25,33 @@ export interface AppNotification {
   title: string;
   body: string;
   sessionId: string;
+}
+
+interface NotificationOS {
+  platform: NodeJS.Platform;
+  post(notification: AppNotification): void;
+  beep(): void;
+  setBadge(count: number): void;
+}
+
+export function installNotificationHandlers(
+  service: CoreService,
+  reader: () => I18n,
+  os: NotificationOS,
+): void {
+  service.events.onLedgerChange = () => {
+    if (os.platform === "darwin") os.setBadge(service.attentionCount());
+  };
+  service.events.onRecord = (envelope) => {
+    const notification = notificationFor(
+      envelope,
+      service.notificationPrefs(),
+      reader(),
+      (sessionId) => service.sessionProjectName(sessionId),
+    );
+    if (notification?.sink === "bell") os.beep();
+    else if (notification) os.post(notification);
+  };
 }
 
 /** A state reported by fsm telemetry: the playbook 2.0 shell sends
@@ -88,7 +115,8 @@ export function notificationFor(
     type: string;
   };
   const sessionId = envelope.sessionId;
-  const titled = (event: string): string => {
+  const titled = (event: string, sink: NotificationSink = "desktop"): string => {
+    if (sink === "bell") return event;
     const project = projectOf(sessionId);
     if (!project) return event;
     return i18n._({
@@ -105,7 +133,7 @@ export function notificationFor(
       return {
         event: "turn_finished",
         sink,
-        title: titled(i18n._("Turn finished")),
+        title: titled(i18n._("Turn finished"), sink),
         body: i18n._("The Captain finished your turn."),
         sessionId,
       };
@@ -116,7 +144,7 @@ export function notificationFor(
       return {
         event: "turn_aborted",
         sink,
-        title: titled(i18n._("Turn aborted")),
+        title: titled(i18n._("Turn aborted"), sink),
         body: String(
           record.reason ??
             i18n._({
@@ -134,7 +162,7 @@ export function notificationFor(
       return {
         event: "player_finished",
         sink,
-        title: titled(i18n._("Player finished")),
+        title: titled(i18n._("Player finished"), sink),
         body: i18n._("{playerId} {status}", {
           playerId: String(
             record.playerId ??

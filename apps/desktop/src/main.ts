@@ -26,7 +26,7 @@ import type { I18n } from "@lingui/core";
 import { captureLoginShellEnv, mergeEnv } from "./shell-env.js";
 import { desktopCoreOptions } from "./core-options.js";
 import { speak } from "./i18n.js";
-import { notificationFor } from "./notifications.js";
+import { installNotificationHandlers } from "./notifications.js";
 import { frameNavigationAllowed } from "./frame-navigation.js";
 import { openSignInUrl } from "./open-external.js";
 import { resolveRevealTarget } from "./reveal-path.js";
@@ -210,31 +210,20 @@ async function main(): Promise<void> {
     renameSync(sidecar, smokeHandshake);
   }
 
-  // Mirror the attention queue of the core running this desktop.
-  service.events.onLedgerChange = () => {
-    if (process.platform === "darwin") {
-      app.setBadgeCount(service?.attentionCount() ?? 0);
-    }
-  };
-  service.events.onRecord = (envelope) => {
-    const prefs = service?.notificationPrefs() ?? {};
-    const notification = notificationFor(envelope, prefs, reader(), (sessionId) =>
-      service?.sessionProjectName(sessionId),
-    );
-    if (notification?.sink === "bell") {
-      shell.beep();
-    } else if (notification && ElectronNotification.isSupported()) {
-      const shown = new ElectronNotification({
-        title: notification.title,
-        body: notification.body,
-      });
+  installNotificationHandlers(service, reader, {
+    platform: process.platform,
+    setBadge: (count) => app.setBadgeCount(count),
+    beep: () => shell.beep(),
+    post({ title, body }) {
+      if (!ElectronNotification.isSupported()) return;
+      const shown = new ElectronNotification({ title, body });
       shown.on("click", () => {
         window?.show();
         window?.focus();
       });
       shown.show();
-    }
-  };
+    },
+  });
 
   // Native bridge (DR-008): OS affordances only, one invoke channel
   // each — the directory picker, the path reveal (DR-057), and a
