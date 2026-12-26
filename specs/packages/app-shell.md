@@ -27,21 +27,39 @@ While the main window is open, the app shall refuse to narrow it below 600px, so
 
 #### app-shell-3
 
-Where the shared config file's notification preferences enable an event kind, when a project session emits an event of that kind — a finished turn (`turn_finished`), an aborted turn (`turn_aborted`), a question awaiting the Boss's reply (`awaitBossReply`), or a failure — the app shall post a native desktop notification naming the project and the event:
+When a project session emits a visible record of a kind below, the app shall apply that event's shared `notifications` preference [[core-service-2](core-service.md#core-service-2)] ([DR-009](../decisions/009-at-hand-interaction.md)):
 
-- Where the preferences disable an event kind, the app posts no notification for events of that kind.
+| Event | When unset |
+| --- | --- |
+| a finished turn (`turn_finished`) | `desktop` |
+| an aborted turn (`turn_aborted`), a player's finished step (`player_finished`) | `off` |
+
+- `desktop` posts the notification, `bell` sounds the system alert with no notification, and `off` raises nothing.
+- The native desktop notification's title names the event and the registered name of the session's project, or the event alone without a registered project.
+
+#### app-shell-51
+
+When the app reads the Interrupted band of the embedded core's attention queue [[core-service-49](core-service.md#core-service-49)], it shall post one native desktop notification regardless of preferences for each project, session and kind (question or failure) present in this reading and absent from the previous one ([DR-009](../decisions/009-at-hand-interaction.md)):
+
+- The title names the event and the entry's project as in [[app-shell-3](#app-shell-3)].
+- For a question, the body uses the Captain’s relay from the session’s first question entry in this reading, or a generic request for a reply if that entry carries none.
+- A failure uses a generic title and body that also apply without a playbook run.
+- The startup reading sets the baseline silently.
+- A second question or failure in a session with one of that kind still standing gets no separate notification.
+- An interruption that leaves the queue and returns is announced again.
 
 #### app-shell-29
 
-When the app composes text of its own — a notification's title and body [[app-shell-3](#app-shell-3)], the quit confirmation [[app-shell-7](#app-shell-7)], the startup failure — the app shall speak the home's interface language, resolved as a client of the embedded core with the operating system's languages standing for the reader's system [[localization-2](localization.md#localization-2)], from its own catalog [[localization-6](localization.md#localization-6)], so the desktop's own words match the page's:
+When the app composes text of its own — a notification's title and body [[app-shell-3](#app-shell-3)] [[app-shell-51](#app-shell-51)], the quit confirmation [[app-shell-7](#app-shell-7)], the startup failure — the app shall speak the home's interface language, resolved as a client of the embedded core with the operating system's languages standing for the reader's system [[localization-2](localization.md#localization-2)], from its own catalog [[localization-6](localization.md#localization-6)], so the desktop's own words match the page's:
 
 - the shell passes the operating system's preferred languages to the core it embeds at start, so the core resolves the reader's system as the shell does [[core-service-111](core-service.md#core-service-111)].
 
 #### app-shell-4
 
-While the attention count published by the Dashboard [[dashboard-9](dashboard.md#dashboard-9)] is non-zero, the app shall display that count as the dock or taskbar badge:
+The app shall reflect the embedded core's current attention count [[dashboard-9](dashboard.md#dashboard-9)] from startup according to platform:
 
-- When the attention count becomes zero, the app removes the badge.
+- On macOS the dock icon shows the count when positive and clears its badge at zero.
+- Other platforms show no dock or taskbar badge.
 
 #### app-shell-5
 
@@ -261,11 +279,17 @@ While a packaged app instance is running, when the test suite launches a second 
 
 #### app-shell-18
 
-Where a fixture playbook that raises an `awaitBossReply` question is enabled and the shared config enables that notification kind, when the test suite runs a session until the question is raised, the test suite shall assert that a native desktop notification is posted identifying the project session [[app-shell-3](#app-shell-3)]:
+When the integration suite installs the shell's handlers on the real desktop core with substitute agents and operating-system operations, it shall verify these cases:
 
-- While the question awaits a reply, the test suite asserts that the dock or taskbar badge displays the attention count [[app-shell-4](#app-shell-4)].
-- When the question is then answered, the test suite asserts that the badge is removed [[app-shell-4](#app-shell-4)].
-- Where the shared config disables that notification kind, the test suite asserts that the same fixture run posts no notification [[app-shell-3](#app-shell-3)].
+- With all preferences off, an intent's question posts once with the event, project and Captain's relay [[app-shell-51](#app-shell-51)] and the finished turn posts nothing [[app-shell-3](#app-shell-3)].
+- Parallel questions in one session prompt one generic request before the Captain replies and no second notification on the relay [[app-shell-51](#app-shell-51)].
+- Restarting with the question outstanding posts nothing [[app-shell-51](#app-shell-51)] and immediately restores the macOS badge [[app-shell-4](#app-shell-4)].
+- A question that leaves attention during a clarification and returns at settlement posts again [[app-shell-51](#app-shell-51)].
+- With `turn_finished` set to `desktop` and `player_finished` to `bell`, the answering turn's end posts a notification naming the event and project and a player's finish sounds the alert alone [[app-shell-3](#app-shell-3)].
+- The macOS badge counts the question and then the finished intent and clears on its verdict, with no badge on other platforms [[app-shell-4](#app-shell-4)].
+- A player failure and a Captain failure before dispatch each post once with the project and generic wording [[app-shell-51](#app-shell-51)].
+- With finished turns silenced, a watcher reload rejecting another event’s destination during a turn leaves its completion silent until a valid replacement changes the preference [[app-shell-3](#app-shell-3)].
+- On the recorded intentional abort, a failure posts only if the core publishes an interruption before the abort settles [[app-shell-51](#app-shell-51)], the badge ends clear [[app-shell-4](#app-shell-4)] and the abort itself follows its preference [[app-shell-3](#app-shell-3)].
 
 #### app-shell-30
 
