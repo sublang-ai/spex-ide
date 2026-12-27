@@ -92,8 +92,8 @@ When full validation [[release-18](#release-18)] and both native packages [[rele
 When a dispatched app release passes the CI, prepared-version, notes and build/test gates [[release-18](#release-18)] [[release-8](#release-8)], the app release workflow shall publish a macOS Apple Silicon DMG and a Windows x64 per-user NSIS installer only after both native packaging jobs succeed ([DR-184](../decisions/184-native-desktop-tag-packages.md)):
 
 - each job prepares the tag version, installs the dispatched tree's locked dependencies, builds it on the target OS and uploads its verified versioned download, failing on a missing file;
-- packaging commands do not publish; only the final job has release-write permission;
-- the final job requires both downloads to match the SHA-256 hashes their packaging jobs recorded [[release-8](#release-8)] before attaching both and their checksum file to the same release;
+- packaging commands do not publish; only the publishing job has release-write permission;
+- the publishing job requires both downloads to match the SHA-256 hashes their packaging jobs recorded [[release-8](#release-8)] before attaching both and their checksum file to the same release;
 - a failed or missing platform build prevents release publication;
 - the Mac job supplies private signing inputs from CI secrets only to the Mac path, removes them even on failure, requires the signed/notarized distribution command and its verification report [[app-shell-45](app-shell.md#app-shell-45)], and uploads public verification receipts beside the compiler check ([DR-219](../decisions/219-developer-id-macos-downloads.md)).
 
@@ -104,6 +104,21 @@ When a maintainer dispatches the release workflow on a branch other than `main` 
 - native packaging may run in parallel with full validation, but publication still requires both;
 - an explicit app `build-only` dispatch, on `main` too, diagnoses the native jobs with reusable validation skipped, checking real SLC module-scope loading on each native platform before packaging and making the tag and publication ineligible even if package jobs succeed;
 - Windows full app validation includes the generated-module-scope regression alongside native storage checks.
+
+#### release-77
+
+When an attempt below the fifth of an app release run ends with a job that failed or was cancelled, the run itself not having been cancelled, the release workflow's last job shall ask the re-run workflow on the default branch to re-run that run, holding permission to write Actions alone ([DR-279](../decisions/279-jobs-no-runner-picked-up-are-re-run.md)).
+
+#### release-79
+
+When asked to re-run an app release run, the re-run workflow shall re-run the run's failed jobs if and only if all of the following hold, holding permission to write Actions and to read checks and contents alone ([DR-279](../decisions/279-jobs-no-runner-picked-up-are-re-run.md)):
+
+- the run is of the app release workflow;
+- the run is still at the attempt that asked, once that attempt has completed, the workflow waiting up to four minutes for that and failing otherwise;
+- that attempt is below the fifth;
+- no newer run of the app release workflow exists on the same branch;
+- at least one job was cancelled with no step run and an annotation saying that no runner acquired it;
+- every other job that neither passed nor was skipped is the failed `checks` verdict of the validation an unacquired job belongs to [[release-44](#release-44)].
 
 ### Package Hygiene
 
@@ -266,7 +281,7 @@ When CI classifies a run for a pull request into `main` or for full app validati
   - macOS on Node 22 runs the same in two jobs, each taking half of the core's files, the second after the gates, the script tests and the remaining suites.
   - Windows on Node 22 runs the UI, core platform and Git cancellation checks in one job.
   - The journeys run in three shards on Linux and two on macOS; each journey job runs on Node 26, which meets the compiler's floor ([DR-081](../decisions/081-the-app-supplies-the-compiler.md)), and before its shard runs the core's test of the installed compiler through the compile job, set to fail there where it would skip.
-  - The journeys start once every test job has passed and native browser acceptance once every journey job has passed, so validation asks for at most two macOS runners at once and a release dispatch, with its Mac package [[release-39](#release-39)], for at most three.
+  - Native browser acceptance starts once every journey job has ended, whatever its result, so validation asks for at most four macOS runners at once.
 - Selected Linux suites requiring Git LFS run with Git LFS installed.
 - Failed classification or a missing selected result prevents merge through `checks` [[release-44](#release-44)].
 
@@ -471,8 +486,8 @@ When the repository-system audit reads the workflows and drives isolated Git fix
 - For documentation alone, an empty selection, each workspace and all workspaces, a pull request runs its checks on Linux with Node 22 alone and selects no Windows check, journey or native browser acceptance [[release-34](#release-34)].
 - Full validation contains every check each of those pull requests runs, compared by runner system, Node version and command, so a check added to pull requests alone or dropped from full validation fails the audit [[release-34](#release-34)].
 - No other workflow runs checks on the `pull_request` event [[release-34](#release-34)].
-- Full validation selects three journey shards on Linux, two on macOS and native browser acceptance on both, each journey job on Node 26 running the installed compiler's test on the built core, required to run, before its shard [[release-34](#release-34)].
-- The journeys wait for every test job to pass and native browser acceptance for every journey job, so that, counting the Mac package, a release dispatch asks for at most three macOS runners at once [[release-34](#release-34)].
+- Full validation selects three journey shards on Linux, two on macOS and native browser acceptance on both, which waits for the journeys and runs whatever their result, each journey job on Node 26 running the installed compiler's test on the built core, required to run, before its shard [[release-34](#release-34)].
+- Counting the macOS test rows, the macOS journey shards and the Mac package, a release dispatch asks for five macOS runners at once, native browser acceptance waiting for the journeys [[release-34](#release-34)].
 - The `checks` job waits for selected journeys and rejects a failed, cancelled, missing or skipped result, accepting only a skipped result for unselected journeys [[release-44](#release-44)].
 - A push cancels only the superseded pull-request run [[release-30](#release-30)].
 - Every CI job declares its specified time limit [[release-62](#release-62)].
@@ -506,6 +521,25 @@ When the repository-system audit runs the release workflow's own tag step agains
 | refused by GitHub | none | refused, with no tag |
 
 - No workflow in the repository starts from a pushed tag [[release-19](#release-19)].
+
+#### release-78
+
+When the repository-system audit runs the re-run workflow's decision over recorded job shapes and its command against a stand-in `gh`, the suite shall verify each case, a re-run being asked for exactly where the outcome says so [[release-79](#release-79)]:
+
+| Jobs that neither passed nor were skipped | Attempt | Outcome |
+| --- | --- | --- |
+| jobs no runner acquired, with or without the failed verdict of their own validation | first to fourth | re-run |
+| the same | fifth | not re-run |
+| also a job that failed, timed out, has another conclusion or has none | first | not re-run |
+| also a job cancelled after a step ran, or unstarted with another annotation or none | first | not re-run |
+| also a verdict that timed out or was cancelled | first | not re-run |
+| an unacquired package and the failed verdict of a validation whose own jobs were all acquired | first | not re-run |
+| the failed verdict alone | first | not re-run |
+
+- The command re-runs nothing for a run of another workflow or one already at another attempt, nor where the branch has a newer release run, waits for a run in progress to complete, and fails where it does not in four minutes, within its job's time limit [[release-79](#release-79)].
+- The command reads every page of the attempt's jobs, asks for the annotations of unstarted cancelled jobs alone, states its decision and reason, and fails on malformed input or a failed call [[release-79](#release-79)].
+- The release run's last job waits for every other job, runs after a failure or a cancelled job but not after the run's cancellation, caps attempts at the command's number, dispatches the re-run workflow on the default branch with its run and attempt, and holds exactly its permission [[release-77](#release-77)].
+- The re-run workflow starts only by a dispatch naming a run and an attempt, its job holds exactly its permissions [[release-79](#release-79)], and no event or input value enters a shell line of either workflow [[release-77](#release-77)] [[release-79](#release-79)].
 
 #### release-59
 
