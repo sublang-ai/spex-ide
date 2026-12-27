@@ -245,3 +245,23 @@ jobs:
             artifacts/*.dmg
             artifacts/*.exe
             artifacts/SHA256SUMS
+
+  # Asks main's re-run workflow to look at a run that did not pass: it
+  # repeats only what no runner picked up, five attempts in all (release-77, DR-279).
+  rerun:
+    needs: [prepare, validate, package, release]
+    if: ${{ !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && github.run_attempt < 5 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Ask for a re-run of jobs no runner picked up
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: >-
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/rerun.yml/dispatches"
+          -f ref="$DEFAULT_BRANCH"
+          -f "inputs[run-id]=$GITHUB_RUN_ID"
+          -f "inputs[attempt]=$GITHUB_RUN_ATTEMPT"

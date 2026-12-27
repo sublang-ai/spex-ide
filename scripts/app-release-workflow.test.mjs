@@ -34,7 +34,15 @@ test("release-45: a release starts from a dispatch alone and requires full check
     assert.equal(current.jobs["require-ci-green"], undefined, "a prior CI run cannot substitute for full validation");
     const releaseNeeds = [current.jobs.release.needs].flat();
     assert.ok(releaseNeeds.includes("validate"), `${channel} publication directly requires full validation`);
+    // The job asking for a re-run publishes nothing; it alone runs after a failure (release-78).
+    assert.equal(Object.keys(current.jobs).at(-1), "rerun");
+    assert.ok(Object.values(current.jobs).every((job) => ![job.needs ?? []].flat().includes("rerun")), "nothing follows it");
     for (const [id, job] of Object.entries(current.jobs)) {
+      if (id === "rerun") {
+        assert.match(job.if, /^\$\{\{ !cancelled\(\) && /);
+        assert.equal(job["continue-on-error"], undefined);
+        continue;
+      }
       const condition = { validate: "${{ !inputs.build-only }}", release: "github.ref == 'refs/heads/main' && !inputs.build-only" }[id];
       assert.equal(job.if, condition, `${channel}/${id} must skip when a required job fails, skips or is cancelled`);
       assert.equal(job["continue-on-error"], undefined, `${channel}/${id} cannot forgive failure`);

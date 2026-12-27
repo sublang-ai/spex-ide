@@ -28,9 +28,9 @@ The run works on that one commit throughout:
    tag names this commit, the notes, the commit's attribution and signature,
    and the registry-locked runtimes.
 2. It runs full app validation while both native runners build, sign and
-   check the installers. Validation runs in three stages, tests,
-   journeys, then native browser acceptance, so the run asks for at most
-   three macOS runners at once.
+   check the installers. The run asks for five macOS runners at once,
+   GitHub's limit for them, and native browser acceptance starts after the
+   journeys.
 3. Only after all pass, it checks the installers against their recorded
    hashes, creates the tag and publishes the GitHub release with them.
 
@@ -38,12 +38,15 @@ After a merge that changes the lock file, let the cache seed on `main` finish
 before dispatching: it asks for two more macOS runners.
 
 GitHub cancels a macOS job that no runner picked up ("not acquired"), after
-a wait of 15 to 50 minutes in the runs so far. Use **Re-run failed jobs** on
-that run: it reuses the jobs that passed and the built installers. Stages
-skipped because of that job run once it passes.
+a wait of 15 to 50 minutes in the runs so far. When that is a release run's
+only failure, its failed jobs are re-run automatically, up to five attempts in
+all, unless a newer release run of the same branch exists. After that, or for
+full validation dispatched by itself, use **Re-run failed jobs**. A re-run
+reuses the jobs that passed and the built installers. Native browser acceptance
+runs again if a journey job does.
 
 A failed check leaves no tag: merge the fix and dispatch the same version
-again. If the last job fails after creating the tag, use **Re-run failed
+again. If the publishing job fails after creating the tag, use **Re-run failed
 jobs** on that run. It keeps the tag and publishes the same installers.
 Afterwards, delete any draft the failed attempt left. The workflow never moves
 a tag.

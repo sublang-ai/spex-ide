@@ -16,10 +16,9 @@ function boolean(value, name) {
  * of its suites (release-34, DR-229). */
 export const CORE_PARTS = 4;
 
-/** The macOS row's two jobs, each half of the core's files, so a release,
- * validating in stages, asks for at most three macOS runners at once
- * (release-34, DR-266). The largest files are dealt to part 1 first, so the
- * rest rides with part 2. */
+/** The macOS row's two jobs, each half of the core's files, so a release
+ * asks for at most five macOS runners at once (release-34, DR-266). The
+ * largest files are dealt to part 1 first, so the rest rides with part 2. */
 export const MACOS_PARTS = ["core 1/2", "rest+core 2/2"];
 
 export function testMatrix(full, affected) {

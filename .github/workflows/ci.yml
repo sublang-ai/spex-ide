@@ -157,11 +157,9 @@ jobs:
           env -u ELECTRON_SKIP_BINARY_DOWNLOAD node node_modules/electron/install.js
           ELECTRON_RUN_AS_NODE=1 "$(node -p "require('electron')")" --import=./packages/core/scripts/no-public-registry.mjs --test packages/core/dist/store-removal.integration.test.js packages/core/dist/git-removal.integration.test.js
 
-  # Starts once every test job has passed, keeping a release to three macOS
-  # runners at once (DR-266); a failed or cancelled test job skips this stage.
   journeys:
-    needs: [changes, test]
-    if: needs.changes.result == 'success' && needs.test.result == 'success' && needs.changes.outputs.full == 'true' && needs.changes.outputs.channel == 'app'
+    needs: changes
+    if: needs.changes.result == 'success' && needs.changes.outputs.full == 'true' && needs.changes.outputs.channel == 'app'
     strategy:
       fail-fast: false
       matrix:
@@ -247,11 +245,11 @@ jobs:
             e2e/test-results/
           retention-days: 7
 
-  # Starts once every journey job has passed, keeping a release to three macOS
-  # runners at once (DR-266); a failed or cancelled earlier stage skips it.
+  # Starts once every journey job has ended, whatever its result, so that
+  # a release asks for at most five macOS runners at once (DR-266).
   desktop-browser:
     needs: [changes, journeys]
-    if: needs.changes.result == 'success' && needs.journeys.result == 'success' && needs.changes.outputs.full == 'true' && needs.changes.outputs.channel == 'app'
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.full == 'true' && needs.changes.outputs.channel == 'app' }}
     strategy:
       fail-fast: false
       matrix:
