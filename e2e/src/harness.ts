@@ -1598,23 +1598,16 @@ export async function playbooksSurface(page: Page): Promise<Locator> {
   return surface;
 }
 
-/** The project's pinned tabs this harness opens by name: beside Specs
- * and Overview, the playbooks a session in the project can run and its
- * packages (run-view-58, DR-172). */
-export type ProjectTabName = "Playbooks" | "Packages";
+/** Pinned project views opened by this helper (run-view-58). */
+export type ProjectTabName = "Overview" | "Packages";
 
 /** The strip's control for one of the current project's pinned tabs. */
 export function projectTabControl(page: Page, name: ProjectTabName): Locator {
   return page.getByTestId(`workspace-tab-${name.toLowerCase()}`);
 }
 
-/**
- * Open the current project's pinned Playbooks or Packages tab from
- * wherever the page stands — the Projects surface first where another
- * surface is shown — and return the tab's panel (run-view-58). The
- * Playbooks tab's panel gives way to a draft's workspace while one is
- * open, so callers reach into the page where a draft may stand.
- */
+/** Return to Projects if needed, select the tab and return its list.
+ * An open draft replaces the Packages list with its workspace. */
 export async function projectTab(page: Page, name: ProjectTabName): Promise<Locator> {
   const control = projectTabControl(page, name);
   if (!(await control.isVisible())) await surfaceEntry(page, "Workspace").click();
@@ -1628,7 +1621,7 @@ export async function projectTab(page: Page, name: ProjectTabName): Promise<Loca
  * the Playbooks surface (playbook-library-122). */
 export type PackagesHalf = "project" | "global";
 
-/** A playbook's one row on the Playbooks tab: a playbook both
+/** A playbook's one card on the Packages tab: a playbook both
  * environments export is listed once by its id (playbook-library-1). */
 export function playbookCard(scope: Page | Locator, id: string): Locator {
   return scope.getByTestId(`playbook-card-${id}`);

@@ -1,21 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// A project's Playbooks and Packages tabs and the Playbooks surface as a
-// user works them (playbook-library-41, DR-176): the Playbooks tab lists
-// what runs in the project under its name and "Global", each playbook
-// once — the default ones under Global, one of them though both
-// environments place it — with no switch and no Enable or Disable; a
-// global one's role overridden for the project under Global carries a
-// dot and writes the project's config, and "Same as global" takes the
-// entry out again; the
-// card's stage row opens, swaps and closes; "Manage packages" opens the
-// Packages tab, whose one heading, "Packages", carries one "Add…"; the
-// rail's Playbooks entry opens the global page, whose ✎ writes the
-// global config, a row's Remove carrying its consequence as its tooltip;
-// a role's tuning saved in the global entry from that page
-// (playbook-library-39); and a project's playbook taking /inspect, the
-// global one standing aside until its package goes (playbook-library-94).
+// Project Packages and the global Playbooks surface (DR-280). Exercise
+// shared and global-only bindings, stages, and the command clash that
+// ends when the project's package is removed.
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -207,14 +195,13 @@ test.describe("runtime binding options", () => {
   });
 });
 
-test("playbook-library-41: the tabs' and the surface's words, an override under Global, the stage row, and Remove's consequence", async ({
+test("playbook-library-41: project Packages and global Playbooks, role overrides, stages and Remove", async ({
   page,
   app,
 }) => {
   test.setTimeout(90_000);
-  // The project's environment requests one of them beside the global
-  // one, and a package by folder of its own (arranged over the
-  // protocol), so its Packages tab holds a row of its own.
+  // The project also requests the global code package and adds its own
+  // skill package by folder.
   await app.core.command("environment.request", { repository: app.projectId!, name: CODE, request: { kind: "registry", version: "^1.0.0" }, wait: true });
   await makeRelease(join(app.projectDir, NOTES_PATH), {
     format: 3, org: "acme", name: "notes-kit", version: "0.1.0", description: "A note reader", license: "Apache-2.0",
@@ -227,60 +214,76 @@ test("playbook-library-41: the tabs' and the surface's words, an override under 
   writeFileSync(join(handmade, "SKILL.md"), "Write plainly.\n");
   // The project's config holds a comment and an entry of its own.
   app.writeProjectConfig(PROJECT_CONFIG);
+  await app.core.command("draft.create", { projectId: app.projectId!, draftId: "local-notes" });
+  await app.core.command("draft.create", { projectId: app.ownKey, draftId: "global-notes" });
   await open(page, app);
-  const playbooks = await projectTab(page, "Playbooks");
-
-  // The tab holds no switch, no package list, add control or registry
-  // account — only "Manage packages", opening the project's Packages
-  // tab (playbook-library-1).
+  const tab = await projectTab(page, "Packages");
+  await expect(page.getByRole("tab", { name: "Packages", exact: true })).toHaveCount(1);
+  await expect(projectTabControl(page, "Packages")).toHaveAttribute("title", "This project's packages and playbooks, and who plays each role");
+  await expect(page.getByRole("tab", { name: "Playbooks", exact: true })).toHaveCount(0);
+  await expect(tab.getByText("Manage packages", { exact: true })).toHaveCount(0);
   await expect(page.getByTestId("playbooks-switch")).toHaveCount(0);
-  await expect(playbooks.getByTestId(/^env-package-/)).toHaveCount(0);
-  await expect(playbooks.getByRole("button", { name: "Add…", exact: true })).toHaveCount(0);
-  await expect(playbooks.getByTestId("add-packages")).toHaveCount(0);
-  await expect(playbooks.getByTestId("registry-chooser")).toHaveCount(0);
-  await expect(playbooks.getByTestId("registry-account")).toHaveCount(0);
-  await playbooks.getByText("Manage packages", { exact: true }).click();
-  await expect(projectTabControl(page, "Packages")).toHaveAttribute("aria-selected", "true");
+  await expect(tab.getByTestId("playbooks-project")).toHaveCount(0);
 
-  // The Packages tab: the project's packages alone under one heading,
-  // "Packages", with one "Add…", naming no spex repository; a default
-  // playbook's package the project requests is one row among the rest
-  // (playbook-library-92, DR-172).
   const packages = packagesSection(page, "project");
-  await expect(page.getByTestId("packages-tab").getByRole("heading")).toHaveText(["Packages"]);
+  await expect(packages.getByRole("heading")).toHaveText(["Packages"]);
+  await expect(packages.getByTestId("registry-chooser")).toBeVisible();
+  await expect(packages.getByTestId("registry-account").getByTestId("registry-signin")).toBeVisible();
   await expect(packages.getByRole("button", { name: "Add…", exact: true })).toHaveCount(1);
+  await expect(packages.getByRole("button", { name: "Update", exact: true })).toBeVisible();
   await expect(page.getByTestId("packages-personal")).toHaveCount(0);
   await expect(packages).not.toContainText("-spex");
   await expect(packages).not.toContainText(app.projectId!);
+  // The project requests code, which also installs review as a dependency.
+  await expect(packages.getByTestId(/^env-package-/)).toHaveCount(3);
   await expect(packageRow(packages, NOTES)).toBeVisible();
-  await expect(packageRow(packages, CODE)).toBeVisible();
+  const projectCode = packageRow(packages, CODE);
+  await expect(projectCode).toBeVisible();
 
-  // Apart from the packages, the skills in the project's agent folders,
-  // read once opened (playbook-library-135).
-  const skills = page.getByTestId("skill-folders");
+  // All package rows precede the project's draft and creation form.
+  await expect(tab.getByTestId("draft-row-global-notes")).toHaveCount(0);
+  await expect(tab.getByTestId("draft-row-local-notes")).toBeVisible();
+  await expect(tab.getByTestId("new-playbook-id")).toBeVisible();
+  const sections = tab.getByRole("heading")
+    .or(packages.getByTestId(/^env-package-/))
+    .or(tab.getByTestId("new-playbook-button"))
+    .or(tab.getByRole("button", { name: "Skill folders" }));
+  await expect(sections).toHaveText([
+    "Packages", /acme\/notes-kit/, /sublang\/code/, /sublang\/review/,
+    "Authoring", "Start writing", "Global playbooks", "Example", "Skill folders",
+  ]);
+
+  const skills = tab.getByTestId("skill-folders");
   await expect(packages).not.toContainText("Skill folders");
   await skills.getByRole("button", { name: "Skill folders" }).click();
   await expect(skills.getByTestId("skill-folder-.claude/skills")).toContainText("house-style");
   await expect(skills.getByTestId("skill-folder-.agents/skills")).toContainText("Codex and opencode");
 
-  // Every playbook that runs, once: the default ones under Global, /code
-  // too though both environments place it, each with its command, intent,
-  // `from <org/pkg> <version>` and its roles — no heading for the
-  // project, which places none of its own (playbook-library-1,
-  // playbook-library-29, playbook-library-34).
-  await projectTab(page, "Playbooks");
-  const global = page.getByTestId("playbooks-global");
-  await expect(global.getByRole("heading").first()).toHaveText("Global");
-  await expect(page.getByTestId("playbooks-project")).toHaveCount(0);
-  await expect(playbooks.getByTestId(/^playbook-card-/)).toHaveCount(DEFAULTS.length);
+  // The shared id has just its project card, even with inventory open.
+  const global = tab.getByTestId("playbooks-global");
+  const code = playbookCard(projectCode, "code");
+  const review = playbookCard(packageRow(packages, "sublang/review"), "review");
+  const expand = projectCode.getByTestId(`env-expand-${CODE}`);
+  await expect(expand).toHaveAttribute("aria-expanded", "false");
+  await expect(code).toBeVisible();
+  await expand.click();
+  await expect(expand).toHaveAttribute("aria-expanded", "true");
+  const inventory = projectCode.getByTestId(`env-artifact-${CODE}-code`);
+  await expect(inventory).toHaveText("/code");
+  await expect(inventory.getByRole("button")).toHaveCount(0);
+  await expect(code).toBeVisible();
+  await expect(tab.getByTestId(/^playbook-card-/)).toHaveCount(DEFAULTS.length);
   for (const id of DEFAULTS) {
-    await expect(playbookCard(global, id)).toContainText(`/${id}`);
-    await expect(playbookCard(global, id).getByTestId(`playbook-from-${id}`)).toHaveText(`from sublang/${id} 1.0.0`);
+    const card = id === "code" ? code : id === "review" ? review : playbookCard(global, id);
+    const { default: registry } = await import(`@sublang/playbook/${id}/registry`);
+    await expect(card).toContainText(`/${id}`);
+    await expect(card).toContainText(registry.intent);
+    await expect(card.getByTestId(`playbook-from-${id}`)).toHaveText(`from sublang/${id} 1.0.0`);
+    for (const role of registry.requiredRoleIds) await expect(card.getByTestId(`role-bind-${id}-${role}`)).toBeVisible();
   }
-  const code = playbookCard(global, "code");
-  const review = playbookCard(global, "review");
-  const { default: codeRegistry } = await import("@sublang/playbook/code/registry");
-  await expect(code).toContainText(codeRegistry.intent);
+  await expand.click();
+  await expect(code).toBeVisible();
+  await expect(playbookCard(tab, "code")).toHaveCount(1);
   await expect(code.getByTestId("role-binding-code-coder")).toHaveText("Ccoder");
   await expect(code.getByTestId("role-binding-code-coder")).toHaveAttribute("title", /^dev\.coder · /);
   await expect(review.getByTestId("role-binding-review-coder")).toHaveText("Ccoder");
@@ -288,44 +291,46 @@ test("playbook-library-41: the tabs' and the surface's words, an override under 
   await expect(review.getByTestId("role-binding-review-reviewer")).toHaveAttribute("title", /^dev\.reviewer · /);
   // No switch, no Enable or Disable, no scope (playbook-library-26).
   for (const words of ["Enable", "Disable", "Available", "Personal", `in ${PROJECT}`, "built in"]) {
-    await expect(playbooks).not.toContainText(words);
+    await expect(tab).not.toContainText(words);
   }
 
-  // A global playbook's role overridden for the project under Global: the
-  // editor offers "Same as global" first and the player alone; a choice
-  // writes the project's entry, the other roles as the global binding
-  // has them, and the role carries a dot — no confirm asked
-  // (playbook-library-4, playbook-library-3, playbook-library-1).
-  const editor = page.getByTestId("binding-editor-reviewer");
-  await review.getByTestId("role-bind-review-reviewer").click();
-  await expect(editor.getByTestId("binding-player").locator("option").first()).toHaveText("Same as global");
-  await expect(editor.getByTestId("binding-player")).toHaveValue("");
-  await expect(editor.getByTestId("binding-tuning-note")).toHaveText("Tuning lives in your players, in Settings");
+  // Direct, required and global-only cards all edit the project alone.
   const globalBefore = app.readConfig();
-  await editor.getByTestId("binding-player").selectOption("dev.coder");
-  await editor.getByTestId("binding-save").click();
-  await expect(editor).toBeHidden();
-  await expect.poll(() => parse(app.readProjectConfig() || "{}")?.playbooks?.review?.roles).toEqual({ coder: "dev.coder", reviewer: "dev.coder" });
-  expect(app.readConfig()).toBe(globalBefore);
-  // The comments and the unrelated entry stand byte for byte, the entry
-  // written aside (playbook-library-21).
-  expect(withoutEntry(app.readProjectConfig(), "review")).toBe(PROJECT_CONFIG);
-  await expect(review.getByTestId("role-override-dot-review-reviewer")).toBeVisible();
-  await expect(review.getByTestId("role-override-dot-review-coder")).toHaveCount(0);
-  // The roles one player plays stand on one line (playbook-library-38).
-  await expect(review.locator('[data-roles="coder reviewer"]')).toHaveCount(1);
-  // Set back to "Same as global", no role differs: the entry leaves the
-  // project's config and the dot goes.
-  await review.getByTestId("role-bind-review-reviewer").click();
-  await expect(editor.getByTestId("binding-player")).toHaveValue("dev.coder");
-  await editor.getByTestId("binding-player").selectOption("");
-  await editor.getByTestId("binding-save").click();
-  await expect(editor).toBeHidden();
-  await expect.poll(() => parse(app.readProjectConfig() || "{}")?.playbooks?.review).toBeUndefined();
-  // Set back, the file reads as the person left it, byte for byte.
-  expect(app.readProjectConfig()).toBe(PROJECT_CONFIG);
-  await expect(review.getByTestId("role-override-dot-review-reviewer")).toHaveCount(0);
-  await expect(review.getByTestId("role-binding-review-reviewer")).toHaveText("Rreviewer");
+  for (const [card, id, role, player, roles] of [
+    [code, "code", "coder", "dev.reviewer", { coder: "dev.reviewer" }],
+    [review, "review", "reviewer", "dev.coder", { coder: "dev.coder", reviewer: "dev.coder" }],
+    [playbookCard(global, "pr"), "pr", "coder", "dev.reviewer", { coder: "dev.reviewer" }],
+  ] as const) {
+    const edit = card.getByTestId(`role-bind-${id}-${role}`);
+    const dot = card.getByTestId(`role-override-dot-${id}-${role}`);
+    const editor = page.getByTestId(`binding-editor-${role}`);
+    const choice = editor.getByTestId("binding-player");
+    await edit.click();
+    await expect(choice.locator("option").first()).toHaveText("Same as global");
+    await expect(choice).toHaveValue("");
+    await expect(editor.getByTestId("binding-tuning-note")).toHaveText("Tuning lives in your players, in Settings");
+    await choice.selectOption(player);
+    await editor.getByTestId("binding-save").click();
+    await expect(editor).toBeHidden();
+    await expect.poll(() => parse(app.readProjectConfig())?.playbooks?.[id]?.roles).toEqual(roles);
+    expect(app.readConfig()).toBe(globalBefore);
+    expect(withoutEntry(app.readProjectConfig(), id)).toBe(PROJECT_CONFIG);
+    await expect(dot).toBeVisible();
+    if (id === "review") {
+      await expect(review.getByTestId("role-override-dot-review-coder")).toHaveCount(0);
+      await expect(review.locator('[data-roles="coder reviewer"]')).toHaveCount(1);
+    }
+
+    await edit.click();
+    await expect(choice).toHaveValue(player);
+    await choice.selectOption("");
+    await editor.getByTestId("binding-save").click();
+    await expect(editor).toBeHidden();
+    await expect.poll(() => app.readProjectConfig()).toBe(PROJECT_CONFIG);
+    expect(app.readConfig()).toBe(globalBefore);
+    await expect(dot).toHaveCount(0);
+    await expect(card.getByTestId(`role-binding-${id}-${role}`)).toHaveText(role === "coder" ? "Ccoder" : "Rreviewer");
+  }
 
   // The stage row stands on the card — here /code's:
   // a press opens that stage, a press beside it swaps, a second press
@@ -395,7 +400,7 @@ test("playbook-library-41: the tabs' and the surface's words, an override under 
   expect(await stageBox.evaluate(heightOf)).toBeCloseTo(capped + 64, 0);
 
   await page.reload();
-  await projectTab(page, "Playbooks");
+  await projectTab(page, "Packages");
   await stage("Source").click();
   await expect(grip).toHaveAttribute("aria-valuenow", "28");
   await stage("Source").click();
@@ -413,6 +418,11 @@ test("playbook-library-41: the tabs' and the surface's words, an override under 
   await expect(codeRow).toBeVisible();
   const placed = (id: string) => playbookCard(surface.getByTestId(`surface-playbooks-sublang/${id}`), id);
   for (const id of DEFAULTS) await expect(placed(id)).toHaveCount(1);
+  await expect(global_.getByRole("button", { name: "Update", exact: true })).toBeVisible();
+  await expect(packageRow(global_, NOTES)).toHaveCount(0);
+  await expect(surface.getByRole("heading", { name: "Authoring" })).toBeVisible();
+  await expect(surface.getByTestId("draft-row-global-notes")).toBeVisible();
+  await expect(surface.getByTestId("draft-row-local-notes")).toHaveCount(0);
   await expect(surface.getByTestId("new-playbook")).toBeVisible();
   await expect(surface).not.toContainText(PROJECT);
   for (const words of ["Enable", "Disable", "Available", "Personal", "built in"]) {
@@ -453,10 +463,17 @@ test("playbook-library-41: the Captain home's slash menu offers a placed playboo
   // (playbook-library-34, core-service-2).
   expect(parse(app.readConfig()).playbooks.decide).toBeUndefined();
   await open(page, app);
+  const tab = await projectTab(page, "Packages");
+  await expect(tab.getByRole("heading", { name: "New playbook" })).toBeVisible();
+  await expect(tab.getByRole("heading", { name: "Authoring" })).toHaveCount(0);
   await newTaskTab(page);
   await page.getByTestId("start-composer").fill("/");
   await expect(page.getByRole("listbox")).toContainText("/decide", { timeout: 5_000 });
   await expect(page.getByRole("listbox")).toContainText("/review");
+  await page.getByTestId("slash-new-playbook").click();
+  await expect(projectTabControl(page, "Packages")).toHaveAttribute("aria-selected", "true");
+  await expect(tab.getByTestId("new-playbook-id")).toBeFocused();
+  await expect(tab.getByTestId("new-playbook-id")).toBeInViewport();
 });
 
 test.describe("a project's playbook taking a global playbook's command", () => {
@@ -495,36 +512,34 @@ test.describe("a project's playbook taking a global playbook's command", () => {
       bindings: { Triager: "dev.coder", Verifier: "dev.reviewer" },
     });
     await open(page, app);
-    const playbooks = await projectTab(page, "Playbooks");
+    const tab = await projectTab(page, "Packages");
 
-    // The project's playbook lists under its name with its roles; the
+    // The project's playbook lists under its package with its roles; the
     // global /inspect reads that it stands aside, naming
     // the package whose playbook takes the command, in place of its
     // roles (playbook-library-1, core-service-2).
-    const own = page.getByTestId("playbooks-project");
-    await expect(own.getByRole("heading").first()).toHaveText(PROJECT);
-    const check = playbookCard(own, id);
+    const row = packageRow(packagesSection(page, "project"), name);
+    const check = playbookCard(row, id);
     await expect(check).toContainText("/inspect");
     await expect(check.getByTestId(`playbook-from-${id}`)).toHaveText(new RegExp(`^from\\s*${name} 0\\.1\\.0$`));
     await expect(check.getByTestId(`role-binding-${id}-Triager`)).toHaveAttribute("title", /^dev\.coder · /);
     const inspect = playbookCard(page.getByTestId("playbooks-global"), "inspect");
     await expect(inspect.getByTestId("playbook-aside-inspect")).toHaveText(`Stands aside · /inspect is ${name}'s`);
     await expect(inspect.getByTestId("role-binding-inspect-inspector")).toHaveCount(0);
-    for (const words of ["Enabled", "Available", "Personal", `in ${PROJECT}`, "built in"]) await expect(playbooks).not.toContainText(words);
+    for (const words of ["Enabled", "Available", "Personal", `in ${PROJECT}`, "built in"]) await expect(tab).not.toContainText(words);
 
-    // Its package removed from the Packages tab, the written entry stands
-    // aside with the reason and Remove under the project's name
-    // (playbook-library-2); Remove deletes that entry alone, and the tab
-    // reads the Global heading alone, /inspect listing with its roles.
-    await projectTab(page, "Packages");
-    const row = packageRow(packagesSection(page, "project"), name);
+    // Removing the package restores /inspect and leaves the written
+    // entry for the project to remove separately (playbook-library-2).
+    const globalBefore = app.readConfig();
     await (await rowAct(row, "Remove")).click();
     await expect(row).toHaveCount(0);
-    await projectTab(page, "Playbooks");
-    await expect(own.getByTestId(`playbook-aside-${id}`)).toBeVisible();
-    await own.getByTestId(`playbook-remove-${id}`).click();
+    const issues = tab.getByTestId("playbook-issues");
+    await expect(issues.getByTestId(`playbook-aside-${id}`)).toContainText("Stands aside");
+    await issues.getByTestId(`playbook-remove-${id}`).click();
     await expect.poll(() => parse(app.readProjectConfig() || "{}")?.playbooks?.[id]).toBeUndefined();
-    await expect(own).toHaveCount(0);
+    expect(app.readConfig()).toBe(globalBefore);
+    await expect(issues).toHaveCount(0);
+    await expect(playbookCard(tab, id)).toHaveCount(0);
     await expect(inspect.getByTestId("playbook-aside-inspect")).toHaveCount(0);
     await expect(inspect.getByTestId("role-binding-inspect-inspector")).toHaveAttribute("title", /^dev\.inspector · /);
   });

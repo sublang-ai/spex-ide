@@ -90,19 +90,17 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("specv-live")).toBeVisible();
     found.push(...(await scan(page, "Specs")));
 
-    await projectTab(page, "Packages");
-    await expect(packagesSection(page, "project").getByTestId("environment-section")).toBeVisible();
-    found.push(...(await scan(page, "Packages tab")));
-
     // The Playbooks surface: the global packages, each with its
     // playbooks beneath it (playbook-library-122).
     await nav(page, "Playbooks").click();
     await expect(page.getByTestId("surface-packages").getByTestId("playbook-card-code")).toBeVisible();
     found.push(...(await scan(page, "Playbooks surface")));
 
-    await projectTab(page, "Playbooks");
-    await expect(page.getByTestId("playbooks-global")).toBeVisible();
-    found.push(...(await scan(page, "Playbooks tab")));
+    const packages = await projectTab(page, "Packages");
+    await expect(packagesSection(page, "project").getByTestId("environment-section")).toBeVisible();
+    await expect(packages.getByTestId("playbooks-global").getByTestId("playbook-card-code")).toBeVisible();
+    await expect(packages.getByRole("heading", { name: "New playbook" })).toBeVisible();
+    found.push(...(await scan(page, "Packages tab")));
 
     // The authoring workspace, state by state (DR-058).
     const idField = page.getByTestId("new-playbook-id");
@@ -156,8 +154,8 @@ for (const theme of ["light", "dark"] as const) {
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("agent-picker")).toHaveCount(0);
     await page.getByTestId("workspace-back").click();
-    await expect(page.getByTestId("drafts-section")).toBeVisible();
-    found.push(...(await scan(page, "Playbooks tab (with a draft)")));
+    await expect(packages.getByTestId("drafts-section").getByRole("heading", { name: "Authoring" })).toBeVisible();
+    found.push(...(await scan(page, "Packages tab (with a draft)")));
 
     // Records: the repository form and the project rows (space-30);
     // the picker and the tree are scanned by space-44.

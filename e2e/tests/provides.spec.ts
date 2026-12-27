@@ -183,7 +183,6 @@ test("playbook-library-94, spec-view-67: a provided spec is placed in specs/, it
   // Hand-edited, the copy is the project's own, and the tab, read
   // again, says it is left as yours (playbook-library-92).
   writeFileSync(placed, `${readFileSync(placed, "utf8")}\nA house note of our own.\n`);
-  await projectTab(page, "Playbooks");
   await projectTab(page, "Packages");
   await expect(await specLine(packages, HANDBOOK, "handbook")).toHaveText("spec · edited in specs/ — left as yours");
 
@@ -197,7 +196,7 @@ test("playbook-library-94, spec-view-67: a provided spec is placed in specs/, it
   // In a working folder without specs/, the line asks for it to be
   // scaffolded (playbook-library-92).
   renameSync(join(app.projectDir, "specs"), join(app.projectDir, "specs-aside"));
-  await projectTab(page, "Playbooks");
+  await projectTab(page, "Overview");
   await projectTab(page, "Packages");
   await expect(await specLine(packages, HANDBOOK, "handbook")).toHaveText("spec · needs specs/ — scaffold first");
 

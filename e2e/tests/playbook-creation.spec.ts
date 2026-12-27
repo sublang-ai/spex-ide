@@ -18,6 +18,7 @@ import {
   packageRow,
   packagesSection,
   rowMenu,
+  playbookCard,
   projectTab,
   selectRegistryCore,
   signInRegistryCore,
@@ -63,7 +64,7 @@ for (const locale of ["en-US", "zh-CN"]) {
       test.setTimeout(150_000);
       await page.setViewportSize({ width: 1280, height: 800 });
       await openTranslated(page, app);
-      await projectTab(page, "Playbooks");
+      await projectTab(page, "Packages");
       const form = page.getByTestId("new-playbook");
       const command = page.getByTestId("new-playbook-id");
       await expect(command).toHaveAccessibleName(locale === "zh-CN" ? "命令" : "Command");
@@ -78,7 +79,9 @@ for (const locale of ["en-US", "zh-CN"]) {
       await expect(page.getByTestId("new-playbook-caption")).toContainText("/code-fast");
       await fitAndCapture(page, form, "01-start-writing", testInfo);
       await command.press("Enter");
-      await expect(page.getByTestId("authoring-workspace")).toBeVisible();
+      const workspace = page.getByTestId("authoring-workspace");
+      await expect(workspace).toBeVisible();
+      await expect(page.getByTestId("workspace-back")).toHaveAccessibleName(locale === "zh-CN" ? "规约包" : "Packages");
       const [draft] = await app.core.command("draft.list", {});
       expect(draft?.package).toBe("local/code-fast");
       const metaPath = join(app.projectDir, "spex-packages", "local", "code-fast", "meta.yaml");
@@ -96,7 +99,8 @@ for (const locale of ["en-US", "zh-CN"]) {
       await page.getByTestId("register-player-Triager").selectOption("dev.coder");
       await page.getByTestId("register-player-Verifier").selectOption("dev.reviewer");
       await page.getByTestId("register-submit").click();
-      await expect(page.getByTestId("playbook-card-code-fast")).toBeVisible();
+      const row = packageRow(packagesSection(page, "project"), "local/code-fast");
+      await expect(playbookCard(row, "code-fast")).toBeInViewport();
       const localBefore = await app.core.command("environment.get", { repository: app.projectId! });
       const sourceBefore = localBefore.requests["local/code-fast"];
       const localMetaBefore = readFileSync(metaPath, "utf8");
@@ -135,14 +139,20 @@ for (const locale of ["en-US", "zh-CN"]) {
       // The package remains publishable after its authoring
       // conversation is deleted; the local package row owns that act.
       await page.getByTestId("publish-close").click();
+      const link = page.getByTestId("register-package-link");
+      await expect(link).toHaveAccessibleName(locale === "zh-CN" ? "其规约包" : "Its package");
+      await expect(link).toHaveAttribute("title", "local/code-fast");
+      await link.click();
+      await expect(workspace).toHaveCount(0);
+      await expect(row).toBeInViewport();
+      await page.getByTestId("draft-open-code-fast").click();
+      await expect(workspace).toContainText("local/code-fast");
       await page.getByTestId("workspace-back").click();
       const draftRow = page.getByTestId("draft-row-code-fast");
       await draftRow.getByTestId("draft-delete-code-fast").click();
       await draftRow.getByRole("button", { name: locale === "zh-CN" ? "删除" : "Delete", exact: true }).click();
       await expect(draftRow).toHaveCount(0);
       expect(await app.core.command("draft.list", {})).toEqual([]);
-      await projectTab(page, "Packages");
-      const row = packageRow(packagesSection(page, "project"), "local/code-fast");
       await rowMenu(row);
       await row.getByTestId("env-publish-local/code-fast").click();
       await expect(page.getByTestId("publish-setup")).toBeVisible();

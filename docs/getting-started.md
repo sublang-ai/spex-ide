@@ -75,9 +75,9 @@ explicitly to keep it local. Repositories without a remote use local delivery.
 
 ## Install and use a package
 
-A project's packages come from the registry its `spex.yaml` names; a new
-project's is Spex Space. The project's **Packages** tab shows it at the
-top as **Registry: Spex Space**, with your sign-in there beside it.
+Open **Packages** after **Specs** and **Overview** in the project.
+At the top you'll see the registry named in `spex.yaml` and your account
+there. A new project shows **Registry: Spex Space**.
 To use another registry, open that chooser and select **Other…**, then
 enter its website address. The choice updates `registry` in this
 project's `spex.yaml`. If the file names no `registry`, packages use the
@@ -97,11 +97,10 @@ ignored.
 3. **Run its playbooks.** A playbook the package provides runs in the
    project at once, for everyone who pulls `spex.yaml`. Each role is
    played by the player named after it; one you have not set up plays
-   on the Captain's agent until you add it in **Settings**. The
-   project's **Playbooks** tab lists the project's playbooks under its
-   name, and the global ones, which run in every project of yours,
-   under **Global**. Choose ✎ on a role to give it another player.
-   Start a new task and type `/` to find its command.
+   on the Captain's agent until you add it in **Settings**. On
+   **Packages**, each playbook sits beneath the package that provides
+   it. Choose ✎ on a role to give it another player in this project.
+   Start a new task and type `/` to find the playbook's command.
 4. **Publish your own.** See
    [Publish specs, skills, and playbooks](#publish-specs-skills-and-playbooks).
 
@@ -156,9 +155,11 @@ default playbooks are seven packages, `sublang/branch`, `code`,
 it first starts and installs from the registry. Choose **Update** to get
 their newer releases: a new version of the app no longer brings them.
 You can remove them and add them again like any other package.
-On a project's **Playbooks** tab, ✎ on a role under **Global** gives it
-another player in that project alone, **Same as global** sets it back,
-and a dot marks a role that differs.
+On the project's **Packages** tab, look under **Global playbooks** for
+these playbooks. If the project also supplies one, it appears just once,
+under its project package. In either place, ✎ changes a role's player
+for this project alone. A dot marks the change. Choose **Same as global**
+to undo it.
 
 **Add… → Folder** adds a package folder inside the project, such as
 `spex-packages/<org>/<pkg>`, used in place, so you can try a package
@@ -337,10 +338,12 @@ API token is needed.
 
 ### Publish a playbook
 
-1. Choose **New playbook** on the project's **Playbooks** tab for a
-   playbook of the project, or on **Playbooks** for a global one. Enter
-   a lowercase **Command** and choose **Start writing**. Its package starts
-   under `spex-packages/local/<id>/` without a license.
+1. For a project, type `/` in the task field and choose **New playbook…**
+   to jump to **Command** on **Packages**. You can also go straight to
+   **Packages** for a project playbook or **Playbooks** on the rail for a
+   global one. Enter a lowercase **Command** and choose **Start writing**.
+   Its package starts under `spex-packages/local/<id>/` without a license.
+   Return to the same tab or page to resume an open draft.
 2. Describe what the workflow does, who does what, and when it is done.
    Inspect **Source**, or supply text with **Source → Paste → Use as source**.
 3. Select the answering agent in the conversation header, then **Compile**.
@@ -352,14 +355,15 @@ API token is needed.
 4. On **Add**, check the command, the intent and a player per role, then
    choose **Add**: the playbook runs where you created it. Try its
    command in a new task and review its work.
-5. Still on **Add**, choose **Publish**, which reads **Sign in to
-   publish** while you are signed out. Choose **Publish under** and
-   **License**, then **Preview**. Review the registry, the package's
-   name, version and license, the files and the account, then confirm
-   **Publish**. These publishing details leave your local package,
-   command and environment requests unchanged.
-   Success shows the published version and a link to its page; **Its
-   package** opens its row on the **Packages** tab.
+5. Reopen the draft under **Authoring**. On **Add**, choose **Publish**.
+   When signed out, choose **Sign in to publish** first.
+   Choose **Publish under** and **License**, then **Preview**. Review
+   the registry, the package's name, version and license, the files and
+   the account, then confirm **Publish**. These publishing details leave
+   your local package, command and environment requests unchanged.
+   Success shows the published version and a link to its page. **Its
+   package** takes you to the package row on the project's **Packages**
+   tab or the global **Playbooks** page, leaving the draft available.
 
 Only what `meta.yaml` declares is published; your project and its
 `specs/` directory are not. Commit a project playbook's package folder
@@ -374,7 +378,7 @@ automation.
 A package can carry an applet: a small static web page at
 `applets/<id>/index.html` with its scripts and styles beside it. Once the
 package is installed, the project shows a tab named `<id>` with the page
-in it, after Specs, Playbooks, Packages and Overview. From the page,
+in it, after Specs, Overview and Packages. From the page,
 `./~/<path>` reads one file of the project folder and `./~/<folder>/`
 lists a folder as JSON, read-only, so a playbook can write a report into
 the project and the applet can show it. The page runs in a sandbox: it

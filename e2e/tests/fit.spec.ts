@@ -577,17 +577,6 @@ async function assertSurfaceMatrix(
       },
     },
     {
-      // The project's Playbooks tab, a view of the project (run-view-58).
-      name: "Playbooks tab",
-      show: async () => {
-        await projectTab(page, "Playbooks");
-      },
-      ready: async () => {
-        await expect(projectTabControl(page, "Playbooks")).toHaveAttribute("aria-selected", "true");
-        await expect(page.getByTestId("playbooks-global")).toBeVisible();
-      },
-    },
-    {
       // The Playbooks surface: the global packages, each with its
       // playbooks beneath it, the Authoring section after them
       // (playbook-library-122).
@@ -600,7 +589,7 @@ async function assertSurfaceMatrix(
       },
     },
     {
-      // The project's Packages tab: the project's packages alone
+      // The project's packages and runnable playbooks together
       // (playbook-library-92) — a full folder package row with its
       // name, version, source glyph, what it provides, its standing and
       // its overflow, expanded to its lines; the chips "spex.yaml,
@@ -626,12 +615,14 @@ async function assertSurfaceMatrix(
         // "spex.yaml changed".
         fitRequests = readFileSync(join(app.projectDir, "spex.yaml"), "utf8");
         writeFileSync(join(app.projectDir, "spex.yaml"), `${fitRequests}# measured\n`);
-        await projectTab(page, "Playbooks");
+        await page.getByRole("tab", { name: "Overview" }).click();
         await projectTab(page, "Packages");
         await row.getByTestId(`env-expand-${FIT_PACKAGE}`).click();
       },
       ready: async () => {
         await expect(projectTabControl(page, "Packages")).toHaveAttribute("aria-selected", "true");
+        await expect(page.getByTestId("playbooks-global").getByTestId("playbook-card-code")).toBeVisible();
+        await expect(page.getByTestId("new-playbook")).toBeVisible();
         const project = packagesSection(page, "project");
         const row = project.getByTestId(`env-package-${FIT_PACKAGE}`);
         await expect(row.getByTestId(`env-provides-${FIT_PACKAGE}`)).toHaveText("2 skills");
@@ -651,7 +642,7 @@ async function assertSurfaceMatrix(
       // and the compiled tabs enabled (playbook-library-52).
       name: "Playbook draft",
       show: async () => {
-        await projectTab(page, "Playbooks");
+        await projectTab(page, "Packages");
         const idField = page.getByTestId("new-playbook-id");
         await idField.fill("triage");
         await idField.press("Enter");
@@ -1521,26 +1512,35 @@ test.describe("chrome the sweep does not open", () => {
 test.describe("the strip's pinned tabs at the narrowest width", () => {
   test.use({ appOptions: { project: true } });
 
-  test("run-view-105: at 320px the new-task control, Specs, Playbooks, Packages and Overview each stand whole in the strip", async ({
+  test("run-view-105: at 320px the new-task control, Specs, Overview and Packages stand whole in both languages", async ({
     page,
     app,
   }) => {
     await open(page, app);
     await setRail(page, false);
     await page.setViewportSize({ width: 320, height: TALL });
-    const strip = page.getByRole("tablist", { name: "Sessions and project views" });
-    await expect(strip).toBeVisible();
-    // The strip's five pinned controls, in their order (run-view-58).
-    const controls = [
-      page.getByRole("tab", { name: "New task", exact: true }),
-      page.getByTestId("workspace-tab-specs"),
-      projectTabControl(page, "Playbooks"),
-      projectTabControl(page, "Packages"),
-      page.getByTestId("workspace-tab-overview"),
-    ];
+    for (const [language, name, labels, tooltip] of [
+      ["en", "Sessions and project views", ["New task", /^Specs(?:\(|$)/, "Overview", "Packages"], "This project's packages and playbooks, and who plays each role"],
+      ["zh", "会话与项目视图", ["新任务", /^规约(?:\(|$)/, "概览", "规约包"], "本项目的规约包、规程，以及各角色由谁扮演"],
+    ] as const) {
+      await app.core.command("language.set", { language });
+      const strip = page.getByRole("tablist", { name });
+      await expect(strip).toBeVisible();
+      // Specs can carry the project's item count after its label.
+      const tabs = strip.getByRole("tab");
+      await expect(tabs).toHaveText([...labels]);
+      await expect(tabs.first()).toHaveAccessibleName(labels[0]);
+      await expect(projectTabControl(page, "Packages")).toHaveAttribute("title", tooltip);
+      await checkStrip(tabs);
+    }
+  });
+
+  async function checkStrip(tabs: Locator) {
+    const page = tabs.page();
+    const controls = await tabs.all();
     /** Where a control stands now: whole inside the strip and every
      * box that clips it, and inside the window. */
-    const standing = (control: (typeof controls)[number]) =>
+    const standing = (control: Locator) =>
       control.evaluate((element) => {
         const own = element.getBoundingClientRect();
         const clips = [element.closest('[role="tablist"]')!.getBoundingClientRect()];
@@ -1565,14 +1565,11 @@ test.describe("the strip's pinned tabs at the narrowest width", () => {
       await expect(control).toBeVisible();
       const here = await standing(control);
       expect(here.whole, `${here.name} stands whole in the strip at 320px`).toBe(true);
-      // No two overlap: every neighbour standing whole beside it now
-      // keeps clear of it.
-      for (const other of [controls[index - 1], controls[index + 1]]) {
-        if (!other) continue;
-        const there = await standing(other);
-        if (!there.whole) continue;
-        const apart = there.right <= here.left + 0.5 || there.left >= here.right - 0.5;
-        expect(apart, `${there.name} overlaps ${here.name} at 320px`).toBe(true);
+      // Visual order follows the tab list even when a neighbour is clipped.
+      const next = controls[index + 1];
+      if (next) {
+        const there = await standing(next);
+        expect(here.right, `${here.name} must precede ${there.name} at 320px`).toBeLessThanOrEqual(there.left + 0.5);
       }
       // The page itself never scrolls sideways (run-view-106).
       expect(
@@ -1582,7 +1579,7 @@ test.describe("the strip's pinned tabs at the narrowest width", () => {
         `the page scrolls sideways with ${here.name} in view`,
       ).toBe(true);
     }
-  });
+  }
 });
 
 test.describe("the Packages tab's popovers at the narrowest width", () => {
@@ -1596,12 +1593,20 @@ test.describe("the Packages tab's popovers at the narrowest width", () => {
       format: 3, org: "acme", name: "measured-kit", version: "0.1.0", description: "A kit to measure", license: "Apache-2.0",
       main: ["skills/measured-reader"],
     }, { "skills/measured-reader/SKILL.md": "---\nname: measured-reader\ndescription: Read a note\n---\nRead the note.\n" });
-    await app.core.command("environment.request", { repository: app.projectId!, name: FIT_PACKAGE, request: { kind: "path", path: FIT_PACKAGE_PATH } });
+    await app.core.command("environment.request", { repository: app.projectId!, name: FIT_PACKAGE, request: { kind: "path", path: FIT_PACKAGE_PATH }, wait: true });
+    // A shared package and its dependency exercise both card depths
+    // at the floor, alongside the remaining global playbooks.
+    await app.core.command("environment.request", {
+      repository: app.projectId!, name: "sublang/code", request: { kind: "registry", version: "^1.0.0" }, wait: true,
+    });
     await open(page, app);
     await setRail(page, false);
     await page.setViewportSize({ width: 320, height: TALL });
     await projectTab(page, "Packages");
-    await expect(packagesSection(page, "project").getByTestId(`env-package-${FIT_PACKAGE}`)).toBeVisible({ timeout: 30_000 });
+    const project = packagesSection(page, "project");
+    for (const id of ["code", "review"]) {
+      await expect(project.getByTestId(`env-package-sublang/${id}`).getByTestId(`playbook-card-${id}`)).toBeVisible();
+    }
     /** A popup stands inside its page's box — the Packages tab, or the
      * Playbooks surface — and the window, the page not scrolling
      * sideways (DR-041, run-view-106). */
@@ -1620,7 +1625,7 @@ test.describe("the Packages tab's popovers at the narrowest width", () => {
     };
     for (const whose of ["project", "global"] as const) {
       if (whose === "global") {
-        const row = packagesSection(page, "project").getByTestId(`env-package-${FIT_PACKAGE}`);
+        const row = project.getByTestId(`env-package-${FIT_PACKAGE}`);
         await row.getByTestId(`env-more-${FIT_PACKAGE}`).click();
         await inside(row.getByTestId(`env-more-${FIT_PACKAGE}-menu`), "a package row's overflow");
         await page.keyboard.press("Escape");
@@ -1643,6 +1648,17 @@ test.describe("the Packages tab's popovers at the narrowest width", () => {
         const update = section.getByTestId("environment-update");
         const add = section.getByTestId("add-open");
         await expect(update).toHaveText(reads);
+        if (whose === "project") {
+          const packages = page.getByTestId("packages-tab");
+          await expect(packages.getByTestId("playbooks-global").getByTestId("playbook-card-pr")).toBeVisible();
+          await expect(packages.getByRole("heading", { level: 2 })).toHaveText(language === "zh"
+            ? ["规约包", "新建规程", "全局规程", "示例"]
+            : ["Packages", "New playbook", "Global playbooks", "Example"]);
+          await expect(packages.getByTestId("skill-folders").getByRole("button")).toHaveText(language === "zh" ? "技能文件夹" : "Skill folders");
+          const defects: string[] = [];
+          record(`Packages in ${language} at 320px`, await measure(page), defects);
+          expect(defects, defects.join("\n")).toEqual([]);
+        }
         const parts = { heading: section.getByRole("heading").first(), registry: registryChooser(section), Update: update, "Add…": add };
         const boxes: { what: string; box: { x: number; y: number; width: number; height: number } }[] = [];
         for (const [part, locator] of Object.entries(parts)) {

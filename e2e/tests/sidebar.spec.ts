@@ -4,7 +4,7 @@
 // The sidebar marks one surface current (run-view-122): leaving
 // Projects — for the Dashboard, the Playbooks surface or Records — leaves
 // no project row lit beside the surface's own entry, and coming back
-// lights the remembered project again; a project's Playbooks tab stands
+// lights the remembered project again; a project's Packages tab stands
 // on Projects, and a remembered Playbooks surface returns to the
 // Playbooks surface itself (DR-176).
 
@@ -48,10 +48,10 @@ test("run-view-122: the sidebar's selection follows the surface", async ({
   await expect(page.getByTestId("captain-home")).toBeVisible();
   await expect(projectRow).toHaveAttribute("aria-selected", "true");
 
-  // The project's Playbooks tab is one of its views: Projects stays the
+  // The project's Packages tab is one of its views: Projects stays the
   // surface and the project's row stays selected (run-view-58).
-  await projectTab(page, "Playbooks");
-  await expect(page.getByTestId("playbooks-global")).toBeVisible();
+  const packages = await projectTab(page, "Packages");
+  await expect(packages.getByTestId("playbooks-global")).toBeVisible();
   await expect(nav(page, "Projects")).toHaveAttribute("aria-current", "page");
   await expect(projectRow).toHaveAttribute("aria-selected", "true");
 
@@ -65,13 +65,13 @@ test("run-view-122: the sidebar's selection follows the surface", async ({
 
   // A remembered Playbooks surface — stood on, or stored before the
   // surface returned — returns to the Playbooks surface itself, not to
-  // a project's Playbooks tab, leaving no row selected (run-view-67).
+  // a project's Packages tab, leaving no row selected (run-view-67).
   await nav(page, "Playbooks").click();
   await expect(page.getByTestId("playbooks-surface")).toBeVisible();
   await page.reload();
   await expect(nav(page, "Playbooks")).toHaveAttribute("aria-current", "page");
   await expect(page.getByTestId("playbooks-surface")).toBeVisible();
-  await expect(page.getByTestId("playbooks-tab")).toHaveCount(0);
+  await expect(packages).toHaveCount(0);
   await expect(selectedRows).toHaveCount(0);
   await nav(page, "Records").click();
   await expect(page.getByTestId("records-surface")).toBeVisible();

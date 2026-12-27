@@ -84,7 +84,7 @@ test.describe("the agents a journey ran with", () => {
   test("release-71: the list holds each configured agent with its adapter and models", async ({ page, app }) => {
     test.setTimeout(180_000);
     await open(page, app);
-    await projectTab(page, "Playbooks");
+    await projectTab(page, "Packages");
     await page.getByTestId("new-playbook-id").fill("triage");
     await page.getByTestId("new-playbook-id").press("Enter");
     await expect(page.getByTestId("authoring-workspace")).toBeVisible();

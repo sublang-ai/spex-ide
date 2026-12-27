@@ -372,7 +372,7 @@ test.describe("players to set up", () => {
     expect(parse(app.readConfig()).playbooks.inspect).toBeUndefined();
 
     // Settings edits the global config. Project playbooks and role
-    // bindings are edited in the project's Playbooks tab (settings-46).
+    // bindings are edited in the project's Packages tab (settings-46).
     await expect(page.getByTestId("settings-scope")).toHaveCount(0);
     await expect(page.getByText(/Your own group's config|edited in Playbooks/)).toHaveCount(0);
     await expect(page.locator('[title*="edited in Playbooks"]')).toHaveCount(0);

@@ -79,9 +79,6 @@ async function arrangeAdded(app: App): Promise<void> {
     .toBe("added");
 }
 
-/** The project as its tabs name it (playbook-library-1). */
-const PROJECT = "demo-project";
-
 /** Publish's inline preview names the destination registry by its
  * display name, its origin in a tooltip, over the file count and the
  * account and org it publishes as (playbook-library-93). */
@@ -96,9 +93,9 @@ async function expectPreview(summary: Locator, name: string, registry: string, o
 }
 
 /** Open the authoring session's Add tab (playbook-library-61) from the
- * project's Playbooks tab. */
+ * project's Packages tab. */
 async function openAddTab(page: Page): Promise<void> {
-  await projectTab(page, "Playbooks");
+  await projectTab(page, "Packages");
   await page.getByTestId(`draft-open-${ID}`).click();
   await expect(page.getByTestId("authoring-workspace")).toBeVisible();
   await page.getByRole("tablist", { name: "Draft artifacts" }).getByRole("tab", { name: "Add", exact: true }).click();
@@ -163,8 +160,8 @@ test("playbook-library-95: Publish from a project at the second registry reads t
   // it by search in its project's Add…, Add adds it with the receipt
   // naming what arrived and no further act, its row reads its version,
   // its source glyph and its standing, its playbook's line carries no
-  // act, and the playbook lists at once on the Playbooks tab under the
-  // project's name from the registry source, on its default players
+  // act, and the playbook lists at once beneath the package from the
+  // registry source, on its default players
   // (playbook-library-92, playbook-library-1, core-service-2).
   const other = await startApp({ project: true, host: { share: { host: second, registry: secondRegistry } } });
   try {
@@ -190,6 +187,8 @@ test("playbook-library-95: Publish from a project at the second registry reads t
     // package (playbook-library-92).
     const disclosure = added.getByRole("button", { name: `What ${PACKAGE} provides` });
     await expect(disclosure).toHaveAttribute("aria-expanded", "false");
+    const card = playbookCard(added, ID);
+    await expect(card).toBeVisible();
     await disclosure.click();
     await expect(disclosure).toHaveAttribute("aria-expanded", "true");
     const line = added.getByTestId(`env-artifact-${PACKAGE}-${ID}`);
@@ -200,13 +199,9 @@ test("playbook-library-95: Publish from a project at the second registry reads t
     const entryOf = (text: string) => (parse(text || "{}") as { playbooks?: Record<string, unknown> | null } | null)?.playbooks?.[ID];
     expect(entryOf(other.readProjectConfig())).toBeUndefined();
     expect(entryOf(other.readConfig())).toBeUndefined();
-    // The Playbooks tab lists it under the project's name, from the
-    // registry source, each role on its default player
-    // (playbook-library-1, playbook-library-29).
-    await projectTab(page, "Playbooks");
-    const card = playbookCard(page.getByTestId("playbooks-project"), ID);
+    // Expanding the inventory keeps the same single card (playbook-library-1).
+    await expect(playbookCard(page, ID)).toHaveCount(1);
     await expect(card).toContainText(`/${ID}`);
-    await expect(page.getByTestId("playbooks-project").getByRole("heading").first()).toHaveText(PROJECT);
     await expect(card.getByTestId(`playbook-from-${ID}`)).toHaveText(new RegExp(`^from\\s*${PACKAGE} 0\\.1\\.0$`));
     await expect(card.getByTestId(`role-binding-${ID}-Triager`)).toHaveAttribute("title", /^dev\.triager · /);
     await expect(card.getByTestId(`role-binding-${ID}-Verifier`)).toHaveAttribute("title", /^dev\.verifier · /);

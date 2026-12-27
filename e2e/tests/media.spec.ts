@@ -163,7 +163,7 @@ test.describe("authoring media output", () => {
   test("media-15: authoring file-only input and native screenshot render from owned bytes after restart", async ({ page, app }) => {
     test.setTimeout(90_000);
     await open(page, app);
-    await projectTab(page, "Playbooks");
+    await projectTab(page, "Packages");
     await page.getByTestId("new-playbook-id").fill("visual");
     await page.getByTestId("new-playbook-id").press("Enter");
     const workspace = page.getByTestId("authoring-workspace");
@@ -194,7 +194,7 @@ test.describe("authoring media output", () => {
     await app.stop();
     await app.start();
     await page.reload();
-    await projectTab(page, "Playbooks");
+    await projectTab(page, "Packages");
     await page.getByTestId("draft-open-visual").click();
     await decoded(page.getByTestId("draft-thread").getByRole("figure", { name: "native-screen.png", exact: true }));
     await decoded(page.getByTestId("draft-thread").getByRole("figure", { name: "authoring-input.png", exact: true }));

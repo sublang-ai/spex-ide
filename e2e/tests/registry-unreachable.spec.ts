@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
 // A new home whose registry cannot be reached (playbook-library-133,
-// DR-271): the app opens, a project's empty Playbooks tab leads to what
+// DR-271): the app opens, a project's Packages tab leads to what
 // is missing, and the default playbooks show once the registry answers.
 
 import { expect, open, packageRow, packagesSection, playbookCard, projectTab, surfaceEntry, test } from "../src/harness";
@@ -15,8 +15,9 @@ test("playbook-library-133: a new home opens without its registry and installs t
   await open(page, app);
   // The project's tab says why nothing is listed by leading there
   // (playbook-library-1).
-  const empty = (await projectTab(page, "Playbooks")).getByTestId("playbooks-empty");
+  const empty = (await projectTab(page, "Packages")).getByTestId("playbooks-empty");
   await expect(empty).toContainText("No playbooks yet");
+  await expect(page.getByTestId("playbooks-global")).toHaveCount(0);
   await empty.getByRole("button", { name: "Open Playbooks" }).press("Enter");
   await expect(surfaceEntry(page, "Playbooks")).toHaveAttribute("aria-current", "page");
   // The tab left with its button, and focus followed (run-view-50).

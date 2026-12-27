@@ -5,9 +5,10 @@
 
 ## Status
 
-Planned on `merge-project-playbooks-packages` (2026-12-27), starting at `305fe1c1`.
+Implemented on `merge-project-playbooks-packages` (2026-12-27), starting at `305fe1c1`.
 The decision in `8303d072` and review fixes `41cbc85c` and `25689179` are part of the delivery.
-Task 1 is complete. Task 2 remains open for browser journeys, reader guidance and final verification.
+Task 1 merged the project views in `5d90c184`. Task 2 updated the journeys and reader guidance and verified the full change.
+Independent review and pull request delivery remain pending.
 
 ## Intent
 
@@ -20,7 +21,7 @@ Keep their effects and scope, with no new setting, protocol message or stored st
 - [x] Decision and specs through `25689179` settle the name, position, grouping, authoring and destinations, including English and Simplified Chinese wording.
 - [x] Task 1 gives each project one Packages tab (规约包) after Specs and Overview, with each playbook shown once and project changes confined to that project.
 - [x] Task 1 preserves authoring and redirects the former tabs’ links, notices, hints and remembered selections in both languages.
-- [ ] Task 2 brings the journeys, guide and changelog into agreement and verifies the full change.
+- [x] Task 2 brings the journeys, guide and changelog into agreement and verifies the full change.
 - [ ] After implementation, a clean independent review and passing checks cover the final candidate, delivered in one pull request to `sublang-ai/spex-ide` on `main`, merged on green.
 
 ## Tasks

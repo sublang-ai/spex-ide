@@ -6,12 +6,12 @@
 // session lists there and not on the project's tab, the project's there
 // and not on the surface; a spec package of the global environment's
 // folder added through the surface's Add… lists its playbook beneath its
-// row at once and under Global on the project's tab; Update brings a
+// row at once and under Global playbooks on the project's tab; Update brings a
 // default playbook's newer release and says so; ✎ on the surface
-// shows on the project's tab as the role's new player under Global, no
+// shows on the project's tab as the role's new player under Global playbooks, no
 // dot; and with every package removed, the default ones among them, the
 // surface reads "No playbooks yet" above Add… while the project's tab
-// holds no Global heading.
+// holds no Global playbooks heading.
 
 import { parse } from "yaml";
 import { AUTHORING_SOURCE } from "@sublang/spex-core/testing";
@@ -90,7 +90,7 @@ test("playbook-library-123: the surface adds, binds and removes the global packa
 
   // (d) Each page lists its own environment's authoring sessions alone
   // (playbook-library-50).
-  const playbooks = await projectTab(page, "Playbooks");
+  const playbooks = await projectTab(page, "Packages");
   await expect(playbooks.getByTestId(`draft-row-${projectDraft}`)).toBeVisible();
   await expect(playbooks.getByTestId(`draft-row-${id}`)).toHaveCount(0);
   const surface = await playbooksSurface(page);
@@ -122,10 +122,10 @@ test("playbook-library-123: the surface adds, binds and removes the global packa
   });
   expect((await environments()).own.requests[name]).toEqual({ kind: "path", path });
   expect((await environments()).project.requests[name]).toBeUndefined();
-  // On the project's tab it lists under Global (playbook-library-1).
-  await projectTab(page, "Playbooks");
+  // On the project's tab it lists under Global playbooks (playbook-library-1).
+  await projectTab(page, "Packages");
   await expect(playbookCard(page.getByTestId("playbooks-global"), id)).toBeVisible();
-  await expect(page.getByTestId("playbooks-project")).toHaveCount(0);
+  await expect(playbookCard(packagesSection(page, "project"), id)).toHaveCount(0);
 
   // Update brings the newer release of an installed default playbook and
   // names it alone; pressed again it finds nothing newer
@@ -143,7 +143,7 @@ test("playbook-library-123: the surface adds, binds and removes the global packa
   await expect(global.getByTestId("update-note")).toHaveText("Up to date", { timeout: 30_000 });
 
   // (b) ✎ on the surface writes the global entry; the project's tab
-  // lists the role's new player under Global with no dot, the project's
+  // lists the role's new player under Global playbooks with no dot, the project's
   // config untouched (playbook-library-4, playbook-library-1).
   await playbooksSurface(page);
   const placed = surface.getByTestId("surface-playbooks-sublang/branch");
@@ -155,14 +155,14 @@ test("playbook-library-123: the surface adds, binds and removes the global packa
   await expect(editor).toBeHidden();
   await expect.poll(() => parse(app.readConfig()).playbooks.branch?.roles).toEqual({ coder: "dev.reviewer" });
   expect(app.readProjectConfig()).toBe(projectBefore);
-  await projectTab(page, "Playbooks");
+  await projectTab(page, "Packages");
   const branch = playbookCard(page.getByTestId("playbooks-global"), "branch");
   await expect(branch.getByTestId("role-binding-branch-coder")).toHaveAttribute("title", /^dev\.reviewer · /);
   await expect(branch.getByTestId("role-override-dot-branch-coder")).toHaveCount(0);
 
   // (c) Every package removed through its row's Remove, the default ones
   // among them: the surface reads "No playbooks yet" above its one
-  // Add…, and the project's tab holds no Global heading
+  // Add…, and the project's tab holds no Global playbooks heading
   // (playbook-library-122, playbook-library-92, playbook-library-1).
   // Each default one stands as an ordinary row with its version.
   await playbooksSurface(page);
@@ -185,6 +185,7 @@ test("playbook-library-123: the surface adds, binds and removes the global packa
       return Boolean(words.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING);
     }),
   ).toBe(true);
-  await projectTab(page, "Playbooks");
+  await projectTab(page, "Packages");
+  await expect(page.getByTestId("playbooks-empty")).toBeVisible();
   await expect(page.getByTestId("playbooks-global")).toHaveCount(0);
 });
