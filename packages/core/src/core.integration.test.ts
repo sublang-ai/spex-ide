@@ -6074,7 +6074,7 @@ test("core-service-84: a restore bringing back a run the Boss stopped himself ra
   assert.equal(restored.session.parked?.reason, "failure");
 });
 
-test("core-service-84, core-service-189: a restore whose core stopped before recording the position is completed once when a core next reads it", { timeout: 180_000 }, async (t) => {
+async function stoppedBeforeRestorePosition() {
   const dir = scratchDir("spex-restore-crash-");
   const configPath = join(dir, "config.yaml");
   const projectPath = join(dir, "project");
@@ -6104,6 +6104,47 @@ test("core-service-84, core-service-189: a restore whose core stopped before rec
   await controller.dispose();
 
   const start = () => startCoreWithRealPlaybooks({ token: "test", configPath, dataDir, adapterImports: imports, adapterRuntime: () => ({ usable: true }), env: {}, home: join(dir, "home"), watchConfig: false });
+  return { start, sessionId, sessionsDir, projectId, projectPath, stats };
+}
+
+test("core-service-84, core-service-189: a failed restore position append leaves validated history readable without reporting damage", { timeout: 180_000 }, async (t) => {
+  const { start, sessionId, sessionsDir, projectId } = await stoppedBeforeRestorePosition();
+  const original = (await openSessionStore(sessionsDir).readStream(sessionId)).entries;
+  const validation = holdValidation(t, sessionId);
+  const service = await start();
+  const client = new Client(service.port());
+  try {
+    await validation.reached;
+    const shared = service["store"].sessionStore(projectId);
+    const acquire = shared.acquire.bind(shared);
+    const refuse = t.mock.fn(async () => { throw new Error("immutable replay"); });
+    t.mock.method(shared, "acquire", async (id: string) => {
+      const lease = await acquire(id);
+      return id === sessionId ? { ...lease, append: refuse } : lease;
+    });
+    const log = t.mock.method(console, "error");
+    validation.release();
+    await client.open();
+    assert.equal(refuse.mock.callCount(), 1);
+    assert.ok(log.mock.calls.some(({ arguments: args }) => String(args[0]).includes(sessionId) && String(args[0]).includes("immutable replay")));
+    assert.ok((await client.expectOk("session.list", {})).some((session) => session.id === sessionId));
+    assert.deepEqual((await client.expectOk("history.get", { sessionId })).records,
+      original.filter(({ record }) => record.visibility !== "hidden").map(({ v: _v, ...entry }) => entry));
+    assert.ok(!(await client.expectOk("storage.diagnostics", {})).some(({ file }) => file.includes(sessionId)));
+  } finally { validation.release(); client.close(); await service.stop(); }
+
+  const retry = await start();
+  const later = new Client(retry.port());
+  try {
+    await later.open();
+    const history = await later.expectOk("history.get", { sessionId });
+    assert.equal(history.records.filter(({ record }) =>
+      record.type === "captain_telemetry" && record.topic === "spex.session.restored").length, 1);
+  } finally { later.close(); await retry.stop(); }
+});
+
+test("core-service-84, core-service-189: a restore whose core stopped before recording the position is completed once when a core next reads it", { timeout: 180_000 }, async (t) => {
+  const { start, sessionId, projectId, projectPath, stats } = await stoppedBeforeRestorePosition();
   const positions = (records: { record: TmuxPlayRecord }[]) => records.flatMap(({ record }) =>
     (record as { topic?: unknown }).topic === "spex.session.restored"
       ? [record as unknown as { turnId: number; payload: { runs: { playbookId: string; state: { stateId?: string }; cause?: { code: string } }[] } }]

@@ -1314,11 +1314,21 @@ export class CoreService {
   private async readInitialSession(id: string, key: string): Promise<void> {
     try {
       const complete = await this.store.readInitial(id, key, async (records, canRestore, current) => {
-        if (canRestore && await this.sessions.finishRestore(id, records, current)) return "reread";
+        if (canRestore) {
+          try {
+            if (await this.sessions.finishRestore(id, records, current)) return "reread";
+          } catch (error) {
+            // A competing writer changes ownership. A failure to write
+            // the position leaves the validated history available.
+            if ((error as { code?: string }).code === "PLAYBOOK_SESSION_LEASE_ACTIVE") return "reread";
+            console.error(`spex: restored position not recorded for ${id}: ${String(error)}`);
+          }
+        }
         await this.refreshReportedContinuations([id], true);
         return "ready";
       });
-      if (!complete || this.stopping) return;
+      if (this.stopping) return;
+      if (!complete) return this.store.unread.retry(id, key);
     } catch (error) {
       if (this.stopping) return;
       this.store.excludeUnreadableSession(id, key, error);

@@ -582,7 +582,8 @@ Where Dashboard state is derived across the empty conditions, the test suite sha
 - with one manually ready queued intent and no attention entry, the all-clear names that intent with Start, while a queued intent behind active work carries the same `after current work` standing as its Up next row and no Start [[dashboard-8](#dashboard-8)] [[dashboard-59](#dashboard-59)];
 - before the ledger is read, the attention queue and the Up next band show their loading notes and no all-clear; with a failed read, the failure strip with Retry stands alone, and Retry reads the ledger again [[dashboard-8](#dashboard-8)];
 - with one project still being read, another project's entries remain usable, the first project's History, Now and Up next show loading [[dashboard-8](#dashboard-8)], and no idle claim, all-clear or global Start appears, even when filtered [[dashboard-32](#dashboard-32)];
-- a failed refresh during that wait replaces loading with Retry in attention and Up next, and a successful complete reading restores ordinary guidance [[dashboard-8](#dashboard-8)].
+- a failed refresh during that wait replaces loading with Retry in attention and Up next, and a successful complete reading restores ordinary guidance [[dashboard-8](#dashboard-8)];
+- Up next keeps the focused add field and its draft across a disconnect and accepts a new intent while the ledger is pending or its read failed [[dashboard-29](#dashboard-29)].
 
 ### Now-Band Coverage
 

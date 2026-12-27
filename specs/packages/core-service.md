@@ -149,7 +149,8 @@ When the core opens a home, it shall make its endpoint available to either shell
 - the core prepares each store and reads all its sessions in the background, one at a time, giving changes [[core-service-158](#core-service-158)] and requests waiting for a reading [[core-service-187](#core-service-187)] priority between sessions;
 - each session stays unread until its Playbook validation and history handling [[core-service-10](#core-service-10)], any restore completion due here [[core-service-82](#core-service-82)] and its listing assessment [[core-service-32](#core-service-32)] have settled, or its absence or exclusion is established;
 - only then does the result enter the store's published state, including diagnostics [[core-service-86](#core-service-86)], with a listed session announced at once [[core-service-60](#core-service-60)];
-- removal, replacement or a change of clone during a read invalidates the old result.
+- removal, replacement or a change of clone invalidates a read in progress, while an append preserves its validated replay prefix [[core-service-60](#core-service-60)];
+- repeated changes or retries leave other sessions a turn to be read.
 
 #### core-service-186
 
@@ -431,6 +432,7 @@ When a client sends `session.restore` with only a `sessionId`, the core shall re
 - relay a refusal from Playbook's opening or recovery — a relocated checkpoint among them — with its cause, starting no turn and leaving the uncertainty standing;
 - after the report settles, append one visible `captain_telemetry` record with topic `spex.session.restored` and the report's turn id, whose `runs` lists every run the settled position holds engaged, root to leaf — its trace session, playbook, depth, parent, state, pending questions, and the structured cause its checkpointed failure carries — and is empty where the Captain is back in chat, since the report traces no move;
 - where the core stopped between the report's settlement and that record, the next open of the session, or the next core on its runtime [[storage-43](storage.md#storage-43)] to read it, appends the record once from the settled checkpoint before serving the session or relying on its position, another runtime leaving the session as it is, while the report is still the session's last turn, and a release that cannot append it reads the park from that checkpoint instead;
+- if that append fails during the initial reading [[core-service-185](#core-service-185)], log the failure and serve the validated history without marking it damaged, leaving the position to be recorded on the next open;
 - every ledger reading takes the report — the turn its marker or its record names — as the stop of the turn it reports, never as finished work — it finishes no intent, raises no review, and reads `stopped` [[core-service-107](#core-service-107)] — while a run the recorded position moves into its failure state, one the stream did not already show parked there, is a failure in that turn's range [[core-service-49](#core-service-49)]; the turn creates no intent dispatch;
 - publish records and the resulting session state, the parked run's controls recorded at that settlement [[core-service-91](#core-service-91)], retaining uncertainty if the report does not settle.
 
@@ -1227,6 +1229,7 @@ When a real core reads stored sessions on a scratch home, the integration suite 
 | --- | --- |
 | Playbook busy validating a large session at open and during quiet sync | The core answers an unrelated request while validation runs [[core-service-188](#core-service-188)] |
 | Worker lost during a valid read | The session reaches the listing without a damage report [[core-service-188](#core-service-188)] |
+| Another host appends faster than validation | Both its complete replay prefix and another project's idle conversation become available while the writer continues [[core-service-60](#core-service-60)] [[core-service-185](#core-service-185)] |
 | Session replaced or removed during its first read | No superseded state or duplicate replay reaches the client [[core-service-185](#core-service-185)] [[core-service-158](#core-service-158)], and the pending set clears [[core-service-186](#core-service-186)] |
 | Stop with a command awaiting a held read | Shutdown ends the wait within its bound and leaves no worker or later publication [[core-service-39](#core-service-39)] |
 
@@ -1625,6 +1628,7 @@ When an integration suite interrupts CLI-created and desktop-created sessions an
 - a CLI writer killed mid-step, its phase committed, lists that step as recorded work, and Restore brings its run back in its failure state: the restored position with the checkpoint's cause stands in the stream, the summary carries the parked run's controls and the shell's ending, and the failure summons with that cause [[core-service-82](#core-service-82)] [[core-service-91](#core-service-91)] [[core-service-49](#core-service-49)];
 - a run the Boss stopped mid-step, whose next message a CLI writer lost in the Captain's call, comes back from Restore still parked with the stop's cause and its controls, and raises no failure summons [[core-service-82](#core-service-82)] [[core-service-49](#core-service-49)];
 - a restore whose marker and settled report stand with no recorded position is completed once by the next core to read the session, which then reads the report as a stop and the failure it brought back as a summons, and a later start appends nothing [[core-service-82](#core-service-82)];
+- failure to append that position is logged and leaves the validated conversation listed and readable without a damage diagnostic [[core-service-82](#core-service-82)];
 - Restore refuses a session with nothing interrupted before opening it, writing no record, and a relocated checkpoint with Playbook's cause, starting no turn and leaving the uncertainty standing [[core-service-82](#core-service-82)];
 - Discard restores the prior checkpoint or removes a fresh attempt without loading agents [[core-service-83](#core-service-83)];
 - competing leases and repeated requests start no duplicate turn [[core-service-82](#core-service-82)] [[core-service-83](#core-service-83)].

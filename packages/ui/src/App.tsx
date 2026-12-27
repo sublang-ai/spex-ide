@@ -177,7 +177,7 @@ function Announcer({ ledger }: { ledger: LedgerState | undefined }) {
   const everConnected = useAppStore((state) => state.everConnected);
   const previousConnection = useRef(connection);
   const lost = useRef(false);
-  const previousAttention = useRef<{ count: number; questions: Set<string>; reading: Set<string> } | undefined>(undefined);
+  const previousAttention = useRef(new Map<string, { count: number; questions: Set<string> }>());
   const [message, setMessage] = useState({ text: "", revision: 0 });
 
   useEffect(() => {
@@ -196,31 +196,46 @@ function Announcer({ ledger }: { ledger: LedgerState | undefined }) {
 
     if (ledger) {
       const previous = previousAttention.current;
-      const questions = new Set<string>();
+      const current: typeof previous = new Map();
       const newQuestions: string[] = [];
-      // A project's first published questions and count are its baseline.
-      let arriving = 0;
+      // A published project with no attention establishes a zero baseline.
+      // A disconnect or a project still being read supplies no update.
+      const reading = new Set(ledger.reading);
+      for (const { id } of useAppStore.getState().projects) {
+        if (!reading.has(id)) current.set(id, { count: 0, questions: new Set() });
+      }
       for (const entry of ledger.attention) {
-        const first = previous?.reading.has(entry.projectId);
-        if (first) arriving += 1;
+        const project = current.get(entry.projectId) ?? { count: 0, questions: new Set<string>() };
+        current.set(entry.projectId, project);
+        project.count += 1;
         if (entry.kind !== "question") continue;
         const key = JSON.stringify([entry.sessionId, entry.turnId, entry.since]);
-        if (questions.has(key)) continue;
-        questions.add(key);
-        if (previous && !first && !previous.questions.has(key)) {
+        if (project.questions.has(key)) continue;
+        project.questions.add(key);
+        const baseline = previous.get(entry.projectId);
+        if (baseline && !baseline.questions.has(key)) {
           newQuestions.push(i18n._("A player is waiting for your reply: {detail}", { detail: entry.title }));
         }
       }
+      let increase = 0;
+      for (const [id, project] of current) {
+        const baseline = previous.get(id);
+        if (baseline) increase += project.count - baseline.count;
+      }
+      for (const id of reading) {
+        const baseline = previous.get(id);
+        if (baseline) current.set(id, baseline);
+      }
+      previousAttention.current = current;
       if (newQuestions.length) {
         announcements.push(...newQuestions);
-      } else if (previous && ledger.badge - arriving > previous.count) {
+      } else if (increase > 0) {
         announcements.push(i18n._(
           "{count, plural, one {# session needs your attention} other {# sessions need your attention}}",
           { count: ledger.badge },
         ));
       }
-      previousAttention.current = { count: ledger.badge, questions, reading: new Set(ledger.reading) };
-    } else previousAttention.current = undefined;
+    }
 
     if (announcements.length) {
       setMessage((previous) => ({ text: announcements.join(" "), revision: previous.revision + 1 }));

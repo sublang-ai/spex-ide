@@ -1433,7 +1433,7 @@ function UpNextBand({
   const { removed, undoRef, show, dismiss } = useUndoLine<Removal>();
 
   const add = () => {
-    if (ledgerState !== "ready" || adding || !canSubmitContent(draft, media.controls.files)) return;
+    if (adding || !canSubmitContent(draft, media.controls.files)) return;
     setAdding(true);
     setAddError(undefined);
     void onCapture({ projectId: project.id, text: draft, ...(media.assets.length ? { attachments: media.assets } : {}) })
@@ -1609,11 +1609,7 @@ function UpNextBand({
           )}
         </div>
       ) : null}
-      <div
-        hidden={ledgerState !== "ready"}
-        data-testid={`add-intent-row-${project.id}`}
-        className="min-w-0"
-      >
+      <div data-testid={`add-intent-row-${project.id}`} className="min-w-0">
         <ComposerBox
           attachments={{ ...media.controls, disabled: adding }}
           caption={addError ? <span role="alert" className="text-red-600 dark:text-red-400">{addError}</span> : null}

@@ -1063,7 +1063,9 @@ describe("dashboard-8: no false all-clear before the ledger is read", () => {
     }
     expect(screen.queryByTestId("attention-filter-empty")).toBeNull();
     expect(screen.queryByTestId("running-empty")).toBeNull();
-    expect(within(screen.getByTestId("upnext-me/alpha-spex")).queryByRole("button")).toBeNull();
+    const upNext = within(screen.getByTestId("upnext-me/alpha-spex"));
+    const retry = language === "en" ? "Retry" : "重试";
+    expect(upNext.queryByRole("button", { name: retry })).toBeNull();
 
     commandMock.mockRejectedValueOnce(new Error("offline"));
     await act(() => useAppStore.getState().loadLedger());
@@ -1071,11 +1073,51 @@ describe("dashboard-8: no false all-clear before the ledger is read", () => {
     expect(screen.queryByText(reading)).toBeNull();
     commandMock.mockResolvedValueOnce(EMPTY_LEDGER);
     await act(async () => {
-      fireEvent.click(within(screen.getByTestId("upnext-me/alpha-spex")).getByRole("button"));
+      fireEvent.click(upNext.getByRole("button", { name: retry }));
     });
     expect(screen.getByTestId("attention-all-clear")).toBeTruthy();
     expect(screen.getByTestId("running-empty")).toBeTruthy();
     expect(screen.queryByTestId("ledger-error")).toBeNull();
+  });
+
+  test.each(["reading", "failed"])("DR-281: inline capture keeps focus and draft across reconnect with a %s ledger", async (state) => {
+    const projectId = "me/alpha-spex";
+    const text = "Fix the layout";
+    seed();
+    renderSurface();
+    const band = screen.getByTestId(`upnext-${projectId}`);
+    const field = within(band).getByRole("textbox") as HTMLTextAreaElement;
+    field.focus();
+    fireEvent.change(field, { target: { value: text } });
+    const checkDraft = () => {
+      expect(within(band).getByRole("textbox")).toBe(field);
+      expect(document.activeElement).toBe(field);
+      expect(field.value).toBe(text);
+      expect(band.textContent).not.toContain("Nothing queued");
+    };
+    act(() => useAppStore.setState({ connection: "closed", ledger: undefined }));
+    expect(band.textContent).toContain("Loading…");
+    checkDraft();
+
+    commandMock.mockImplementation(async (type: string) => {
+      if (type === "ledger.get") {
+        if (state === "failed") throw new Error("unreadable");
+        return { ...EMPTY_LEDGER, reading: [projectId] };
+      }
+      if (type === "intent.queue") return info({ id: "new", projectId, text });
+      return {};
+    });
+    await act(async () => { useAppStore.setState({ connection: "open" }); });
+    const note = state === "reading" ? "Reading sessions…" : "could not be loaded";
+    expect(band.textContent).toContain(note);
+    checkDraft();
+    await act(async () => {
+      if (state === "reading") fireEvent.keyDown(field, { key: "Enter" });
+      else fireEvent.click(within(band).getByRole("button", { name: "Queue an intent in alpha" }));
+    });
+    expect(callsOf("intent.queue")).toEqual([{ projectId, text }]);
+    expect(field.value).toBe("");
+    expect(band.textContent).toContain(note);
   });
 
   test("a quiet loading row until the ledger arrives", () => {

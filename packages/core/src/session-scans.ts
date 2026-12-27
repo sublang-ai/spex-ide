@@ -135,18 +135,23 @@ export class SessionScans {
     // The caller's own turn ends first, so `running` stands before the
     // first read starts and a second caller joins it.
     await Promise.resolve();
+    let scanned = false;
     try {
       for (;;) {
         const waiting = this.waiting;
-        if (!waiting) {
-          const reading = !this.stopped && this.options.initial?.();
-          if (!reading) break;
+        // Alternate when both have work. A busy writer may have queued
+        // the next scan before its previous one even finished.
+        const reading = (!waiting || scanned) && !this.stopped && this.options.initial?.();
+        if (reading) {
+          scanned = false;
           await reading;
           // A change already noted gets the next slot, even if its
           // coalescing timer has not expired yet.
           if (this.timer) void this.enqueue(this.handOver()).catch(() => {});
           continue;
         }
+        if (!waiting) break;
+        scanned = true;
         this.waiting = undefined;
         // Changes still on their short wait are read now, with this read.
         const noted = this.handOver();
@@ -179,6 +184,7 @@ export class SessionReadings {
   private readonly projects = new Map<string, Set<string>>();
   private readonly requested = new Set<string>();
   private readonly requestedProjects = new Set<string>();
+  private nextAfterRetry?: string;
   private cancelled?: Error;
   private readonly waits = new Map<string, { done: Promise<void>; release(): void }>();
 
@@ -201,9 +207,17 @@ export class SessionReadings {
 
   next(): { id: string; key: string } | undefined {
     const project = this.requestedProjects.values().next().value;
-    const id = this.requested.values().next().value ??
+    const id = this.nextAfterRetry ?? this.requested.values().next().value ??
       (project && this.projects.get(project)?.values().next().value) ?? this.sessions.keys().next().value;
     return id ? { id, key: this.sessions.get(id)! } : undefined;
+  }
+
+  /** Give another root one turn before retrying even a requested
+   * session. Repeated replacements rotate behind all its neighbours. */
+  retry(id: string, key: string): void {
+    this.sessions.delete(id);
+    this.sessions.set(id, key);
+    this.nextAfterRetry = this.sessions.keys().next().value;
   }
 
   private async wait(id: string): Promise<void> {
@@ -237,6 +251,7 @@ export class SessionReadings {
 
   /** Return true when this was the last root of the clone. */
   finish(id: string, key: string): boolean {
+    this.nextAfterRetry = undefined;
     this.requested.delete(id);
     this.sessions.delete(id);
     this.release(id);

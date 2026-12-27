@@ -436,7 +436,7 @@ function readSessionFile(path: string, limit = Infinity): { bytes: Buffer; stamp
   }
 }
 
-/** What a session's files in `sessionsDir` stand at, as one digest; none
+/** What a session's files in `sessionsDir` stand at; none
  * where its root is not a regular file, or a folder named for it is not
  * a folder, so such a session never stands unchanged (core-service-159).
  * The root counts by its bytes — they bind the sealed replay segments and
@@ -444,23 +444,23 @@ function readSessionFile(path: string, limit = Infinity): { bytes: Buffer; stamp
  * it once stood is a change all the same; its replay, blob and
  * attachment folders by their time, which a file joining or leaving one
  * changes; and its newest replay segment, the one appended to past the
- * root's binding, by its size and time (DR-254). */
-function sessionFilesDigest(sessionsDir: string, id: string): string | undefined {
+ * root's binding, by its size and time (DR-254). Keep the open segment's
+ * identity separate from its length so a writer can keep appending. */
+function sessionFilesSnapshot(sessionsDir: string, id: string) {
   const hash = createHash("sha256");
   const root = readSessionFile(join(sessionsDir, `${id}.json`), FINGERPRINT_LIMIT);
   if (root === undefined || root === "absent") return undefined;
   hash.update(`\0${id}.json\0`).update(root.stamp).update("\0").update(root.bytes);
-  const stamp = (path: string, directory: boolean): string | undefined => {
+  const directoryStamp = (path: string): string | undefined => {
     try {
       const stat = lstatSync(path, { bigint: true });
-      if (directory ? !stat.isDirectory() : !stat.isFile()) return undefined;
-      return directory ? `${stat.mtimeNs}` : `${stat.ino}:${stat.size}:${stat.mtimeNs}`;
+      return stat.isDirectory() ? `${stat.ino}:${stat.mtimeNs}` : undefined;
     } catch (error) {
       return (error as NodeJS.ErrnoException).code === "ENOENT" ? "!ENOENT" : undefined;
     }
   };
   for (const name of [`${id}.replay`, `${id}.blobs`, `${id}.assets`]) {
-    const stood = stamp(join(sessionsDir, name), true);
+    const stood = directoryStamp(join(sessionsDir, name));
     if (stood === undefined) return undefined;
     hash.update(`\0${name}\0${stood}`);
   }
@@ -468,12 +468,13 @@ function sessionFilesDigest(sessionsDir: string, id: string): string | undefined
   try { segments = readdirSync(join(sessionsDir, `${id}.replay`)).filter((name) => SEGMENT_NAME.test(name)).sort(); }
   catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") return undefined; }
   const newest = segments.at(-1);
-  if (newest !== undefined) {
-    const stood = stamp(join(sessionsDir, `${id}.replay`, newest), false);
-    if (stood === undefined) return undefined;
-    hash.update(`\0${newest}\0${stood}`);
-  }
-  return hash.digest("hex");
+  if (newest === undefined) return { files: hash.digest("hex") };
+  try {
+    const tail = lstatSync(join(sessionsDir, `${id}.replay`, newest), { bigint: true });
+    if (!tail.isFile()) return undefined;
+    const source = hash.update(`\0${newest}\0${tail.dev}:${tail.ino}`).digest("hex");
+    return { source, size: tail.size, files: `${source}:${tail.size}:${tail.mtimeNs}` };
+  } catch { return undefined; }
 }
 
 /** The portable files and folders in `sessionsDir` named for a session,
@@ -1070,8 +1071,7 @@ export class Store {
     return started;
   }
 
-  /** A storage failure outside Playbook's validation, such as a failed
-   * restore append, must also keep the files out of a save. */
+  /** An unreadable session must also stay out of a save. */
   excludeUnreadableSession(id: string, key: string, error: unknown): void {
     const repository = this.repositories.get(key);
     if (!repository) return;
@@ -1094,22 +1094,26 @@ export class Store {
     const version = stamp(root);
     if (!version) return true;
     const clone = lstatSync(repository.dir, { bigint: true }).ino;
-    const files = sessionFilesDigest(repository.sessionsDir, id);
+    const before = sessionFilesSnapshot(repository.sessionsDir, id);
     let stale = false;
-    const current = () => {
+    const current = (held = false) => {
       stale ||= this.repository(key) !== repository || lstatSync(repository.dir, { bigint: true, throwIfNoEntry: false })?.ino !== clone ||
-        stamp(root) !== version || files !== sessionFilesDigest(repository.sessionsDir, id);
+        stamp(root) !== version;
+      if (stale) return false;
+      const now = sessionFilesSnapshot(repository.sessionsDir, id);
+      // The prefix Playbook validated is still readable. Keep its old
+      // fingerprint so the tail watcher will read any later records.
+      const appended = held && before?.size !== undefined && now?.size !== undefined &&
+        before.source === now.source && now.size > before.size;
+      stale = before?.files !== now?.files && !appended;
       return !stale;
     };
     this.sessionLocations.set(id, key);
     try {
-      await this.readSession(id, false, files, { current, assess: async (records, canRestore) => {
+      await this.readSession(id, false, before?.files, { current, assess: async (records, canRestore) => {
         if (await assess(records, canRestore, current) === "reread") stale = true;
       } });
     } catch (error) {
-      // A writer that won the restore lease changes the ownership
-      // reading, even if it has yet to write any session files.
-      if ((error as { code?: string }).code === "PLAYBOOK_SESSION_LEASE_ACTIVE") stale = true;
       if (current()) throw error;
     }
     if (this.repositories.get(key) !== repository) stale = true;
@@ -1159,7 +1163,7 @@ export class Store {
    * none where its record cannot be read. */
   sessionFiles(id: string): string | undefined {
     const repository = this.repositories.get(this.sessionLocations.get(id) ?? this.homeFile.own());
-    return repository && sessionFilesDigest(repository.sessionsDir, id);
+    return repository && sessionFilesSnapshot(repository.sessionsDir, id)?.files;
   }
 
   /** Only a listing supplies a fingerprint. Admission always reads afresh. */
@@ -1184,7 +1188,7 @@ export class Store {
     const key = this.sessionLocations.get(id) ?? this.homeFile.own();
     const repository = this.repositories.get(key);
     if (!repository) return;
-    const files = sessionFilesDigest(repository.sessionsDir, id);
+    const files = sessionFilesSnapshot(repository.sessionsDir, id)?.files;
     if (files === undefined) {
       this.sessionReads.delete(id);
       return this.readSession(id, false);
@@ -1220,7 +1224,7 @@ export class Store {
   /** One whole read of a session's files; `files` is what they stood at
    * before it, kept once the read has been published. */
   private async readSession(id: string, live?: boolean, files?: string, initial?: {
-    current(): boolean;
+    current(held?: boolean): boolean;
     assess(records: StoredRecord[], canRestore: boolean): Promise<void>;
   }): Promise<{ id: string; appended: StoredRecord[]; replaced?: boolean; unlistedProjectId?: string } | undefined> {
     if (live === false && this.localSessions.has(id)) return;
@@ -1246,8 +1250,8 @@ export class Store {
     // Publish one observation only while it still describes this
     // location, including failures whose fallback could not be read.
     let earlier = false;
-    const publishReadStatus = (): boolean => {
-      if (!currentRead() || (initial && !initial.current())) return false;
+    const publishReadStatus = (held = false): boolean => {
+      if (!currentRead() || (initial && !initial.current(held))) return false;
       if (earlier) this.earlierSessions.add(id); else this.earlierSessions.delete(id);
       if (excludeFromSync === true) this.untrackedSessions.add(id);
       else if (excludeFromSync === false) this.untrackedSessions.delete(id);
@@ -1386,14 +1390,15 @@ export class Store {
       ...(incompleteAfterSeq !== undefined ? { streamIncompleteAfterSeq: incompleteAfterSeq } : {}),
     };
     if (files !== undefined && validated) this.sessionStructures.set(id, { files, structure: storedStructure(manifest) });
+    const held = validated && !problem && writer !== "idle";
     if (initial) {
-      if (!initial.current()) return;
+      if (!initial.current(held)) return;
       this.assessing = { meta, records: stored };
       try {
         await initial.assess(stored, writer === "idle" && runsElsewhere(runtime, this.home.device) === undefined);
       } finally { this.assessing = undefined; }
     }
-    if (!publishReadStatus()) return;
+    if (!publishReadStatus(held)) return;
     if (files !== undefined && validated) this.sessionReads.set(id, { repository, files });
     const previous = this.records.get(id) ?? [];
     const prefix = previous.every((entry,index) => isDeepStrictEqual(entry, stored[index]));

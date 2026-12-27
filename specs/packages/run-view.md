@@ -1373,7 +1373,7 @@ Where a fixture stream contains records marked hidden (judge or router traffic),
 
 #### run-view-202
 
-When the app receives successive connection and attention updates, the integration suite shall assert that the same polite status region stays mounted, stays silent on initial connection and each project's first attention snapshot, including a saved question arriving late, reports loss once through retries and restoration once, and announces new questions once, even at a fixed attention count, or a count increase when no new question arrives [[run-view-50](#run-view-50)].
+When the app receives successive connection and attention updates, the integration suite shall assert that the same polite status region stays mounted, stays silent on initial connection and each project's first attention snapshot, including a saved question arriving late, reports loss once through retries and restoration once, and announces new questions once, even across a disconnect or at a fixed attention count, or a count increase when no new question arrives [[run-view-50](#run-view-50)].
 
 #### run-view-203
 

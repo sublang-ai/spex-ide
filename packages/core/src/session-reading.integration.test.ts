@@ -187,6 +187,47 @@ test("core-service-189: a new conversation starts beside unread idle history of 
   assert.deepEqual((await client.expectOk("session.list", {})).map((row) => row.id).sort(), [fresh.id, id].sort());
 });
 
+test("core-service-190: a writer appending faster than validation leaves both projects readable", async (t) => {
+  const first = await startHome("reader-append", { project: false });
+  t.after(() => first.stop());
+  const busy = await addFolder(first, fixture.gitFolder("a-busy"));
+  const idle = await addFolder(first, fixture.gitFolder("b-idle"));
+  const id = await fixture.runTurn(first, busy.key, "Already saved");
+  const other = await fixture.runTurn(first, idle.key, "Other project");
+  await first.stop();
+
+  const lease = await createSessionStore({ sessionsDir: join(busy.clone, "sessions") }).acquire(id);
+  t.after(() => lease.release());
+  let written = 0;
+  const append = () => lease.append({ type: "captain_reply", timestamp: Date.now(), turnId: 1, text: `Progress ${++written}` });
+  await append();
+  // Append to the open segment before every validation can return,
+  // independent of the machine's speed. Bound the writer on regression.
+  const store = SessionReader.prototype.store;
+  t.mock.method(SessionReader.prototype, "store", function (this: SessionReader, options: Parameters<typeof store>[0]) {
+    const shared = store.call(this, options);
+    const validate: typeof shared.validate = async (...args) => {
+      const result = await shared.validate(...args);
+      if (args[0] === id && written < 20) {
+        await append();
+        await append();
+      }
+      return result;
+    };
+    return { ...shared, validate };
+  });
+  const { client } = await reopen(t, first.dataDir, true);
+  await client.waitFor(sessionsRead, 20_000);
+  const listed = await client.expectOk("session.list", {});
+  assert.ok(written >= 3 && written < 20, "both sessions arrived while the writer kept appending");
+  assert.deepEqual(listed.map((row) => row.id).sort(), [id, other].sort());
+  assert.equal(listed.find((row) => row.id === id)?.externalWriter, "active");
+  const history = await client.expectOk("history.get", { sessionId: id });
+  assert.ok(history.records.some(({ record }) => record.type === "captain_reply" && record.text === "Progress 1"));
+  assert.deepEqual((await client.expectOk("ledger.get", {})).reading ?? [], []);
+  await lease.assertOwner();
+});
+
 test("core-service-189: a writer on unread history still holds its project", async (t) => {
   const { key, id, dataDir, sessionsDir } = await savedHistory(t);
   const lease = await createSessionStore({ sessionsDir }).acquireManagement(id);
@@ -263,7 +304,8 @@ test("core-service-190: losing the worker at open still lists the valid session 
 
 for (const change of ["replacement", "removal"] as const) {
   test(`core-service-190: ${change} during validation discards the first result before publication`, async (t) => {
-    const { key, id, dataDir, sessionsDir, cwd } = await savedHistory(t);
+    const { key, id, dataDir, sessionsDir, cwd } = await savedHistory(t, "First", "10000000-0000-4000-8000-000000000001");
+    const idle = await seedHistorySession(sessionsDir, cwd, turnRecords("Idle", 1), "20000000-0000-4000-8000-000000000002");
     const gate = pauseValidation(t, id, "after");
     const { client } = await reopen(t, dataDir, true);
     await gate.reached;
@@ -279,15 +321,17 @@ for (const change of ["replacement", "removal"] as const) {
     assert.ok(history.type === "reply");
     const listed = await client.expectOk("session.list", {});
     const states = client.messages.filter((m) => m.type === "session.state" && m.session.id === id);
+    const first = client.messages.find((m) => m.type === "session.state");
+    assert.ok(first?.type === "session.state" && first.session.id === idle, "a retry gives the idle session a turn");
     if (change === "removal") {
       assert.deepEqual(states, []);
-      assert.deepEqual(listed, []);
+      assert.deepEqual(listed.map((row) => row.id), [idle]);
       assert.ok(!history.ok);
       assert.equal(history.error.code, "not_found");
     } else {
       assert.ok(states.length && client.messages.indexOf(states[0]) < client.messages.indexOf(done));
       for (const state of states) assert.ok(state.type === "session.state" && state.session.title === "New history");
-      assert.deepEqual(listed.map((row) => row.title), ["New history"]);
+      assert.deepEqual(listed.map((row) => row.title).sort(), ["Idle", "New history"]);
       const fresh = await client.expectOk("history.get", { sessionId: id });
       assert.deepEqual(fresh.records.map(({ seq, record }) => [seq, record.type]), [[1, "turn_started"], [2, "turn_finished"]]);
       assert.ok(history.ok);

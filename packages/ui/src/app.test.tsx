@@ -985,6 +985,47 @@ describe("run-view-202: one app-wide region announces changes", () => {
     expect(live.textContent).toBe("A player is waiting for your reply: Choose a branch?");
   });
 
+  test("DR-281: reconnect announces a replacement question once after its project reloads", async () => {
+    render(<App />);
+    await act(async () => {});
+    const live = screen.getByTestId("app-live");
+    act(() => useAppStore.setState({ connection: "closed", ledger: undefined }));
+    const partial = { ...LEDGER, reading: ["p1", "p2"], attention: [], badge: 0 };
+    commandMock.mockImplementation(async (type: string) => type === "ledger.get" ? partial : defaultReply(type));
+    await act(async () => useAppStore.setState({ connection: "open" }));
+    expect(live.textContent).toBe("Connection restored.");
+    const restoration = live.firstElementChild;
+    act(() => useAppStore.setState({
+      ledger: { ...LEDGER, reading: ["p2"], attention: LEDGER.attention.slice(0, 1), badge: 1 },
+    }));
+    expect(live.firstElementChild).toBe(restoration);
+    const updated = { ...LEDGER, attention: [
+      LEDGER.attention[0], { ...LEDGER.attention[1], title: "Which branch?", since: NOW },
+    ] };
+    act(() => useAppStore.setState({ ledger: updated }));
+    expect(live.textContent).toBe("A player is waiting for your reply: Which branch?");
+    const announcement = live.firstElementChild;
+    act(() => useAppStore.setState({ ledger: { ...updated } }));
+    expect(live.firstElementChild).toBe(announcement);
+  });
+
+  test("DR-281: reconnect announces an increase from zero without repeating a saved question", async () => {
+    const initial = { ...LEDGER, attention: LEDGER.attention.slice(0, 1), badge: 1 };
+    commandMock.mockImplementation(async (type: string) => type === "ledger.get" ? initial : defaultReply(type));
+    useAppStore.setState({ ledger: initial });
+    render(<App />);
+    await act(async () => {});
+    const live = screen.getByTestId("app-live");
+    act(() => useAppStore.setState({ connection: "closed", ledger: undefined }));
+    const review: AttentionEntry = {
+      band: "finished", kind: "review", title: "Review migration", projectId: "p2", sessionId: "b-ended", since: NOW,
+    };
+    const updated = { ...LEDGER, attention: [...initial.attention, review] };
+    commandMock.mockImplementation(async (type: string) => type === "ledger.get" ? updated : defaultReply(type));
+    await act(async () => useAppStore.setState({ connection: "open" }));
+    expect(live.textContent).toBe("2 sessions need your attention");
+  });
+
   test("announces increases and new questions, including a question replacing existing attention", async () => {
     const ledger: LedgerState = { intents: [], attention: [], badge: 0 };
     commandMock.mockImplementation(async (type: string) => type === "ledger.get" ? ledger : defaultReply(type));
