@@ -15,7 +15,7 @@ import { publishTargetAt, type PublishTarget } from "../lib/environments.js";
 import type { PublicationOptions } from "../state/store.js";
 import { useAppStore } from "../state/store.js";
 import { i18n } from "../i18n.js";
-import { RegistryFlowLine, registrySignInTitle, useRegistrySignIn } from "./RegistryAccount.js";
+import { RegistryFlowLine, RegistryRetry, registrySignInTitle, useRegistrySignIn } from "./RegistryAccount.js";
 import { signingInLabel } from "./RegistrySignIn.js";
 
 type Receipt = EnvironmentState["published"];
@@ -82,7 +82,7 @@ function PublishRead({ choseSignIn, ...props }: PublishProps & { choseSignIn: bo
     props.target && unread
       ? read.state
         ? publishTargetAt(props.target.origin, read.state)
-        : read.error
+        : read.error || read.busy || read.running
           ? { ...props.target, signedIn: false }
           : props.target
       : props.target;
@@ -96,7 +96,7 @@ function PublishRead({ choseSignIn, ...props }: PublishProps & { choseSignIn: bo
       {...props}
       target={target}
       choseSignIn={choseSignIn}
-      readError={unread ? read.error : undefined}
+      account={read}
     />
   );
 }
@@ -115,16 +115,13 @@ function LoadingRegistry() {
  * place, its flow reading beneath it. Chosen as a row's own "Sign in to
  * publish" (playbook-library-113), the sign-in starts at once, once per
  * choice. */
-function PublishSignIn({ target, autoStart, readError }: { target: PublishTarget; autoStart: boolean; readError?: string }) {
-  const account = useRegistrySignIn(target.origin);
+function PublishSignIn({ target, autoStart, account }: { target: PublishTarget; autoStart: boolean; account: ReturnType<typeof useRegistrySignIn> }) {
   useEffect(() => {
     if (!autoStart) return;
     void account.start();
     // Started once per mount; a change of target remounts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // A failed read of the account stands until a sign-in runs.
-  const failure = account.error ?? (account.running || account.busy ? undefined : readError);
   return (
     <div data-testid="publish" className="flex flex-col gap-1.5 border-t border-neutral-200 pt-3 dark:border-neutral-800">
       <div>
@@ -142,9 +139,10 @@ function PublishSignIn({ target, autoStart, readError }: { target: PublishTarget
         </button>
       </div>
       {account.running ? <RegistryFlowLine running={account.running} name={target.name} testId="publish-signin" /> : null}
-      {failure ? (
+      {account.error ? (
         <p role="alert" data-testid="publish-signin-error" className={ERROR}>
-          {failure}
+          {account.error}
+          {account.retry ? <RegistryRetry retry={account.retry} /> : null}
         </p>
       ) : null}
     </div>
@@ -170,8 +168,8 @@ function PublishAttempt({
   onAutoAsked,
   onClose,
   choseSignIn = false,
-  readError,
-}: PublishProps & { choseSignIn?: boolean; readError?: string }) {
+  account,
+}: PublishProps & { choseSignIn?: boolean; account: ReturnType<typeof useRegistrySignIn> }) {
   const store = useAppStore;
   const environment = store((state) => state.environments[repository]);
   const previewPublish = store((state) => state.previewPublish);
@@ -206,7 +204,7 @@ function PublishAttempt({
   const reading = !judged;
   if (reading && !(opened && autoAsk)) return <LoadingRegistry />;
   if (target.signedIn === false) {
-    return <PublishSignIn target={target} autoStart={opened && autoAsk && choseSignIn} readError={readError} />;
+    return <PublishSignIn target={target} autoStart={opened && autoAsk && choseSignIn} account={account} />;
   }
 
   const publishing = environment?.busy === "publishing";

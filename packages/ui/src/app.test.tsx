@@ -166,6 +166,7 @@ function seed(): void {
   useAppStore.setState({
     connection: "open",
     everConnected: true,
+    projectsRead: true,
     projects: [
       { id: "p1", name: "alpha", path: "/tmp/alpha", registeredAt: 0, repository: { key: "p1", name: "alpha-spex" } },
       { id: "p2", name: "beta", path: "/tmp/beta", registeredAt: 1, repository: { key: "p2", name: "beta-spex" } },
@@ -1146,16 +1147,19 @@ describe("run-view-81: the reader sets the Captain/players split", () => {
   });
 });
 
-describe("run-view-57: a workspace holding projects opens inside one", () => {
-  test("a launch with nothing remembered adopts a registered project", async () => {
-    // Nothing persisted and no live session — the state a first launch
-    // after registering elsewhere lands in. The workspace still opens
-    // in a project rather than sending the reader to the sidebar.
-    // Ids no earlier run could have remembered, so the assertion can
-    // only be met by the fallback and not by a persisted choice.
-    useAppStore.setState({ currentProjectId: undefined, projects: [] });
+describe("run-view-57/67/172: opening the workspace", () => {
+  test.each(["registered", "empty"])("waits for the project list before showing home (%s)", async (home) => {
+    // With fresh IDs and no live session, only the launch fallback can select the first project.
+    useAppStore.setState({
+      currentProjectId: undefined, activeSessionId: undefined, projects: [], projectsRead: false,
+      sessions: [], views: {}, workspaceTabs: {}, openTabs: {}, ledger: undefined,
+    });
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
     commandMock.mockImplementation(async (type: string) => {
       if (type === "project.list") {
+        await pending;
+        if (home === "empty") return [];
         return [
           { id: "fresh-1", name: "alpha", path: "/tmp/alpha", registeredAt: 0 },
           { id: "fresh-2", name: "beta", path: "/tmp/beta", registeredAt: 1 },
@@ -1169,8 +1173,30 @@ describe("run-view-57: a workspace holding projects opens inside one", () => {
       return defaultReply(type);
     });
 
-    await useAppStore.getState().refresh();
-
+    render(<App />);
+    const refresh = useAppStore.getState().refresh();
+    const sidebar = within(screen.getByTestId("sidebar"));
+    expect(sidebar.getByText("Loading…")).toBeTruthy();
+    expect(sidebar.queryByRole("tree")).toBeNull();
+    expect(within(screen.getByRole("main")).getByText("Loading…")).toBeTruthy();
+    expect(screen.queryByTestId("welcome-home")).toBeNull();
+    if (home === "registered") {
+      fireEvent.keyDown(window, { key: "p", metaKey: true });
+      expect(within(screen.getByRole("dialog")).getByText("Loading…")).toBeTruthy();
+      expect(screen.queryByTestId("palette-academy")).toBeNull();
+    }
+    await act(async () => {
+      release();
+      await refresh;
+    });
+    expect(sidebar.queryByText("Loading…")).toBeNull();
+    if (home === "empty") {
+      expect(screen.getByTestId("welcome-home")).toBeTruthy();
+      return;
+    }
+    expect(screen.queryByTestId("welcome-home")).toBeNull();
+    expect(sidebar.getByTestId("sidebar-project-fresh-1")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByTestId("palette-search"));
     expect(useAppStore.getState().currentProjectId).toBe("fresh-1");
   });
 });

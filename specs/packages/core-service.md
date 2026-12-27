@@ -848,7 +848,7 @@ When the core service composes text for the reader [[core-service-111](#core-ser
 
 The core service shall expose independent registry commands `registry.get`, `registry.signin.start`, `registry.signin.cancel`, `registry.signout` and `registry.orgs`, plus `environment.registry.set`, using the shared protocol [[core-service-12](#core-service-12)] and broadcasting `registry.state` for account changes ([DR-168](../decisions/168-independent-package-registry.md)):
 
-- `registry.get` names an origin or an environment, defaulting to the public registry, and reports its origin, display name [[9]], account without credentials, sign-in progress and read error;
+- `registry.get` names an origin or an environment, defaulting to the public registry, and reports its origin, display name [[9]], account without credentials, sign-in progress and any error, distinguishing a failed account read from an unfinished sign-in in both replies and broadcasts [[git-host-11](git-host.md#git-host-11)];
 - sign-in uses the shell's browser or device flow and changes neither `home.yaml` nor any records;
 - sign-out, refresh and a refused registry grant affect only that registry's account; a start cancelled before its first reply stores no grant, and an old read or sign-in completion cannot restore an account after cancellation or sign-out;
 - `registry.orgs` reports every namespace the environment's registry account may publish to, with provider metadata [[12]];
@@ -1018,7 +1018,7 @@ When the core suite inspects its manifest and sources against the installed libr
 
 ### core-service-144
 
-When a real-core integration suite drives registry accounts, it shall verify sign-in, refresh, sign-out and restart, `home.yaml` and the records state unchanged by a sign-in, registry status discovering a CLI-created credential, public package reads before sign-in and private refusal until sign-in, cancellation during the initial device request, namespace replies, and explicit registry selection retaining comments, a `space` an earlier Spex wrote, format 2 requests and locked provenance with only a current lock’s `requests` digest updated and its playbooks still runnable, a stale lock byte-identical and, in the global environment, format 1 requests, requests retaining `select`, a format 1 lock, a newer lock format and an unreadable lock each refused with both files unchanged [[core-service-143](#core-service-143)].
+When a real-core integration suite drives registry accounts, it shall verify sign-in, refresh, sign-out and restart, `home.yaml` and the records state unchanged by a sign-in, registry status discovering a CLI-created credential, distinguishing a failed read from an unfinished sign-in and clearing the error on a successful read, public package reads before sign-in and private refusal until sign-in, cancellation during the initial device request, namespace replies, and explicit registry selection retaining comments, a `space` an earlier Spex wrote, format 2 requests and locked provenance with only a current lock’s `requests` digest updated and its playbooks still runnable, a stale lock byte-identical and, in the global environment, format 1 requests, requests retaining `select`, a format 1 lock, a newer lock format and an unreadable lock each refused with both files unchanged [[core-service-143](#core-service-143)].
 
 ### Session Coverage
 

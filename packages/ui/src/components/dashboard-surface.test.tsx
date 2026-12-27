@@ -105,6 +105,7 @@ function seed(over: Record<string, unknown> = {}) {
     connection: "open",
     configState: undefined,
     projectConfigs: {},
+    projectsRead: true,
     projects: PROJECTS,
     projectMeta: { "me/alpha-spex": {}, "me/beta-spex": {} },
     specTrees: { "me/alpha-spex": EMPTY_TREE, "me/beta-spex": EMPTY_TREE },
@@ -3864,15 +3865,20 @@ describe("dashboard-42: ledger reads apply in request order", () => {
 // ---------------------------------------------------------------------------
 
 describe("dashboard-8/21/22/32: empty states, no takeover, the filter", () => {
-  test("no registered project: guidance with Projects navigation, no takeover", () => {
+  test("only a confirmed empty project list offers Add a project", () => {
     seed({
       projects: [],
+      projectsRead: false,
       projectMeta: {},
       specTrees: {},
       history: {},
       ledger: EMPTY_LEDGER,
     });
     const { onNavigate } = renderSurface();
+    const projects = screen.getByRole("heading", { name: "Projects" }).closest("section")!;
+    expect(within(projects).getByText("Loading…")).toBeTruthy();
+    expect(screen.queryByTestId("projects-empty")).toBeNull();
+    act(() => useAppStore.setState({ projectsRead: true }));
     // The attention queue still renders (dashboard-21): no takeover.
     expect(screen.getByTestId("attention-all-clear")).toBeTruthy();
     const empty = screen.getByTestId("projects-empty");

@@ -94,6 +94,13 @@ While a project's Packages tab shows its list, the tab shall begin with a “Pac
 
 While the packages heading is shown on a project's Packages tab or the global Playbooks surface [[playbook-library-122](#playbook-library-122)], the heading shall omit the registry and account if the library refuses `spex.yaml` [[environments-14](environments.md#environments-14)] and otherwise carry only the selected registry of its environment [[7]] as "Registry: ⟨registry⟩", a chooser offering the public registry by its display name [[8]], the registry that environment's `spex.yaml` names where that is another, and a last entry "Other…" revealing a field for a registry's address, the choice written as the `registry` of that environment's `spex.yaml`, and beside it the account there — "@⟨login⟩", or "Sign in" where none — with Sign out and cancellable browser or device sign-in progress, errors shown in place and the records unchanged [[core-service-143](core-service.md#core-service-143)], browser sign-in attempting automatic opening through the native bridge [[app-shell-37](app-shell.md#app-shell-37)] where available and showing an ordinary external link [[app-shell-21](app-shell.md#app-shell-21)] to the complete sign-in URL regardless of that attempt's result ([DR-168](../decisions/168-independent-package-registry.md), [DR-172](../decisions/172-surfaces-a-fresh-user-reads.md)).
 
+#### playbook-library-137
+
+While the interface shows a failed registry account read or a failed search in Add…’s Registry tab, it shall offer Retry beside the notice to repeat that read in place and replace the notice with the result ([DR-010](../decisions/010-interface-craft.md)):
+
+- in a project or global heading [[playbook-library-119](#playbook-library-119)], a private package row [[playbook-library-92](#playbook-library-92)] or a publishing sign-in prompt [[playbook-library-93](#playbook-library-93)], read the same registry's account again [[core-service-143](core-service.md#core-service-143)] without starting sign-in or publication;
+- in Add…'s Registry tab, repeat the current query immediately, keeping the version entered for a name that remains unlisted [[playbook-library-92](#playbook-library-92)].
+
 #### playbook-library-113
 
 While an environment's current requests include a direct path source and the environment has a path root on this device [[environments-14](environments.md#environments-14)], the Packages tab and the Playbooks surface [[playbook-library-122](#playbook-library-122)] shall offer Publish in that package's row overflow [[playbook-library-92](#playbook-library-92)], so the core publishes its current request folder [[environments-10](environments.md#environments-10)] by its name under the environment's publish target and release checks, with the preview, confirmation, "Sign in to publish" and outcome display of the authoring control [[playbook-library-93](#playbook-library-93)], without requiring an authoring session or compilation ([DR-151](../decisions/151-publish-local-spec-packages.md), [DR-172](../decisions/172-surfaces-a-fresh-user-reads.md)):
@@ -694,10 +701,12 @@ When the conversation runner observes a `tool_result` event or the turn ends, it
 
 #### playbook-library-120
 
-When an integration suite drives a project's Packages tab, creation form and publishing setup, the suite shall verify this interaction case matrix:
+When an integration suite drives a project's Packages tab, the global Playbooks surface, creation form and publishing setup, the suite shall verify this interaction case matrix:
 
 | Case | Assertions |
 | --- | --- |
+| Failed account read in either heading or a private package row | Retry asks the selected registry for its account again, and a successful reply clears the notices and shows the account without starting sign-in [[playbook-library-137](#playbook-library-137)]. An unfinished sign-in retains Sign in without a read retry [[playbook-library-119](#playbook-library-119)]. |
+| Failed registry search in Add… | Retry shows progress immediately, repeats the same query and replaces the failure with the results, keeping the typed version for a name still unlisted [[playbook-library-137](#playbook-library-137)]. |
 | Registry sign-in and sign-out | The account beside the chooser changes and the records state does not [[playbook-library-119](#playbook-library-119)]. |
 | Registry selected from the chooser or through "Other…" | The project's `spex.yaml` names it and the chooser lists it, checked, after the public registry [[playbook-library-119](#playbook-library-119)]. |
 | Browser sign-in with the native opener absent, successful, refusing or rejecting | The available opener receives the complete sign-in URL once on starting; in every case, manual activation follows the ordinary link's complete URL without cancelling navigation or invoking the bridge again [[playbook-library-119](#playbook-library-119)]. |
@@ -1002,7 +1011,7 @@ Where the Add tab renders a compiled authoring session with an explicit registry
 | signed in, package absent | Publish without "Its package" |
 | signed out | "Sign in to publish", starting the registry sign-in in place without leaving the tab |
 | registry state absent, or its account not yet read | Loading registry…, with neither Publish nor "Sign in to publish", until the read lands |
-| read failed | "Sign in to publish" with the read's cause |
+| read failed | "Sign in to publish" with the read's cause and Retry, which restores Publish on a signed-in reply without starting sign-in or publishing [[playbook-library-137](#playbook-library-137)] |
 | signed in, project or global session already added among several packages | "Its package" beside Publish returns to the project's Packages list or global Playbooks list respectively, bringing that session's exact package row into view [[playbook-library-93](#playbook-library-93)] and leaving the session available to reopen [[playbook-library-52](#playbook-library-52)] |
 
 #### playbook-library-88

@@ -1997,6 +1997,7 @@ describe("playbook-library-111: what stands beneath the Add form by the project'
   test.each([
     { lands: "signed in", beneath: "Publish" },
     { lands: "as a failure", beneath: "Sign in to publish" },
+    { lands: "with a registry error", beneath: "Sign in to publish" },
   ])("until the account at the registry is read, Loading registry… stands beneath the form; the read landing $lands shows $beneath (playbook-library-93)", async ({ lands, beneath }) => {
     const origin = "https://spex.example";
     const signedIn = { origin, displayName: "Spex Example", account: { id: "registry", login: "me" }, signIn: { phase: "idle" as const }, error: null };
@@ -2010,8 +2011,9 @@ describe("playbook-library-111: what stands beneath the Add form by the project'
         : new Promise((resolve, reject) =>
             held.push(() => {
               if (lands === "as a failure") return reject(new Error("Spex Example could not be reached."));
-              deliverServerMessageForTests({ type: "registry.state", state: signedIn });
-              resolve(signedIn);
+              const state = lands === "signed in" ? signedIn : { ...signedIn, account: null, error: "Spex Example could not be reached — check the connection, then Retry" };
+              deliverServerMessageForTests({ type: "registry.state", state });
+              resolve(state);
             }),
           ));
     seed({ registryAccounts: {}, drafts: { triage: COMPILED }, openDraftId: "triage", draftViews: { triage: foldView(THREAD) }, draftSources: { triage: SOURCE } });
@@ -2032,9 +2034,23 @@ describe("playbook-library-111: what stands beneath the Add form by the project'
     }
     // A failed read stands as no grant, its cause beside the sign-in.
     expect((await screen.findByTestId("publish-signin")).textContent).toBe(beneath);
-    expect(screen.getByTestId("publish-signin-error").textContent).toBe("Spex Example could not be reached");
+    const alert = screen.getByTestId("publish-signin-error");
+    expect(alert.textContent).toContain("Spex Example could not be reached");
     expect(screen.queryByTestId("publish-button")).toBeNull();
     expect(commandMock).not.toHaveBeenCalledWith("registry.signin.start", expect.anything());
+
+    // Retry reads the account again without starting a sign-in or a publish.
+    commandMock.mockImplementation(async (type, ...args) => {
+      if (type !== "registry.get" || args[0]?.origin !== origin) return original(type, ...args);
+      deliverServerMessageForTests({ type: "registry.state", state: signedIn });
+      return signedIn;
+    });
+    commandMock.mockClear();
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+    expect((await screen.findByTestId("publish-button")).textContent).toBe("Publish");
+    expect(screen.queryByTestId("publish-signin-error")).toBeNull();
+    expect(commandMock).toHaveBeenCalledWith("registry.get", { origin });
+    expect(commandMock.mock.calls.some(([type]) => type === "registry.signin.start" || type === "environment.publish")).toBe(false);
   });
 
   test("an account at another registry does not stand for the project's (playbook-library-93)", async () => {

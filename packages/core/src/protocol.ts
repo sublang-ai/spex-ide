@@ -410,6 +410,8 @@ export interface RegistryState {
   account: { id: string; login: string } | null;
   signIn: { phase: "idle" } | { phase: "running"; flow: "browser"; url: string } | { phase: "running"; flow: "device"; userCode: string; verificationUri: string };
   error: string | null;
+  /** A failed account read can be retried without starting a sign-in. */
+  errorSource?: "read" | "signIn";
 }
 
 /** One spex repository's environment as the Playbooks surface lists it. */

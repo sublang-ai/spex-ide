@@ -1003,6 +1003,29 @@ describe("playbook-library-94: Add…", () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  test("Retry repeats a failed registry search without editing the query", async () => {
+    await renderTab();
+    openAdd(projectSection());
+    const base = commandMock.getMockImplementation()!;
+    let offline = true;
+    commandMock.mockImplementation(async (type, params) => {
+      if (type === "environment.search" && offline) throw new Error("Spex Example could not be reached — check the connection, then Retry");
+      return base(type, params);
+    });
+    const query = "acme/tri";
+    fireEvent.change(projectSection().getByTestId("registry-query"), { target: { value: query } });
+    const alert = await projectSection().findByTestId("registry-error");
+    fireEvent.change(projectSection().getByTestId("known-package-version"), { target: { value: "^1.2.3" } });
+    offline = false;
+    commandMock.mockClear();
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+    expect(projectSection().getByText("Searching…")).toBeTruthy();
+    expect(await projectSection().findByTestId("registry-result-acme/triage")).toBeTruthy();
+    expect(commandMock).toHaveBeenCalledWith("environment.search", { repository: PROJECT_ID, query });
+    expect(projectSection().getByDisplayValue("^1.2.3")).toBeTruthy();
+    expect(projectSection().queryByTestId("registry-error")).toBeNull();
+  });
+
   test("the Registry tab searches the heading's registry, reads each version's requirement, adds the chosen one, and the receipt reads what arrived with no further act", async () => {
     await renderBoth();
     openAdd(projectSection());
@@ -1535,6 +1558,51 @@ describe("playbook-library-94: one Update", () => {
 });
 
 describe("playbook-library-119: each heading's registry and the account there", () => {
+  test("an unfinished sign-in offers Sign in without an account read retry", async () => {
+    await renderTab();
+    act(() => deliverServerMessageForTests({ type: "registry.state", state: account(false, {
+      error: "Sign-in to Spex Example did not finish — Sign in again", errorSource: "signIn",
+    }) }));
+    expect(projectSection().getByTestId("registry-signin")).toBeTruthy();
+    expect(within(projectSection().getByTestId("registry-account-error")).queryByRole("button")).toBeNull();
+  });
+
+  test.each([
+    ["project heading", projectSection, "registry-account-error"],
+    ["global heading", globalSection, "registry-account-error"],
+    ["private package", projectSection, "env-package-error-private/notes"],
+  ] as const)("Retry at the %s reads the selected registry again and clears its notices", async (_, section, notice) => {
+    environments[PROJECT_ID] = {
+      ...environments[PROJECT_ID]!,
+      registry: { origin: OTHER_REGISTRY },
+      requests: { ...PROJECT_ENVIRONMENT.requests, "private/notes": { kind: "registry", version: "~1.2.0" } },
+      refused: ["private/notes"],
+    };
+    environments[OWN_KEY] = { ...environments[OWN_KEY]!, registry: { origin: OTHER_REGISTRY } };
+    const error = "Packages Example could not be reached — check the connection, then Retry";
+    const base = commandMock.getMockImplementation()!;
+    let online = false;
+    commandMock.mockImplementation(async (type, params) => {
+      if (type !== "registry.get" || params?.origin !== OTHER_REGISTRY) return base(type, params);
+      const state = account(online, { origin: OTHER_REGISTRY, displayName: "Packages Example", error: online ? null : error, errorSource: online ? undefined : "read" });
+      deliverServerMessageForTests({ type: "registry.state", state });
+      return state;
+    });
+    await renderBoth();
+    const alert = await section().findByTestId(notice);
+    expect(alert.textContent).toContain(error);
+    online = true;
+    commandMock.mockClear();
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+    await vi.waitFor(() => expect(commandMock).toHaveBeenCalledWith("registry.get", { origin: OTHER_REGISTRY }));
+    for (const heading of [projectSection(), globalSection()]) {
+      expect((await heading.findByTestId("registry-login")).textContent).toBe("@me");
+      expect(heading.queryByTestId("registry-account-error")).toBeNull();
+    }
+    expect(projectSection().queryByTestId("env-package-error-private/notes")).toBeNull();
+    expect(commandMock).not.toHaveBeenCalledWith("registry.signin.start", expect.anything());
+  });
+
   test.each(["absent", "opens", "refuses", "rejects"] as const)(
     "playbook-library-120: registry browser sign-in leaves the records alone and its link keeps its native action when the bridge %s",
     async (bridge) => {
@@ -1905,7 +1973,11 @@ describe("playbook-library-113: Publish a folder package from its row", () => {
     const signIn = await row().findByTestId("publish-signin");
     expect(signIn.textContent).toBe("Sign in to publish");
     expect(row().queryByTestId("publish-button")).toBeNull();
-    if (lands === "as a failure") expect(row().getByTestId("publish-signin-error").textContent).toBe("Spex Example could not be reached");
+    if (lands === "as a failure") {
+      const alert = row().getByTestId("publish-signin-error");
+      expect(alert.textContent).toContain("Spex Example could not be reached");
+      expect(within(alert).getByRole("button", { name: "Retry" })).toBeTruthy();
+    }
     expect(commandMock).not.toHaveBeenCalledWith("registry.signin.start", expect.anything());
     expect(dryRuns()).toHaveLength(0);
     fireEvent.click(signIn);
@@ -1932,7 +2004,7 @@ describe("playbook-library-113: Publish a folder package from its row", () => {
           : base(type, params));
     await renderTab({ registryAccounts: {} });
     choose(projectSection(), NAME, "publish");
-    expect((await row().findByTestId("publish-signin-error")).textContent).toBe("Spex Example could not be reached");
+    expect((await row().findByTestId("publish-signin-error")).textContent).toContain("Spex Example could not be reached");
     update(PROJECT_ID, { ...local(), registry: { origin: OTHER_REGISTRY } });
     // Nothing judges the second registry before its own read lands.
     expect(row().queryByTestId("publish-signin")).toBeNull();

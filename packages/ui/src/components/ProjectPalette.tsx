@@ -34,6 +34,7 @@ function refusalOf(cause: unknown): Refusal {
 
 export interface ProjectPaletteProps {
   projects: ProjectInfo[];
+  loading?: boolean;
   sessions: SessionInfo[];
   /** The one ledger-fed attention map every surface shares
    * (dashboard-9, DR-066) — the palette derives no count of its own. */
@@ -109,8 +110,9 @@ export function ProjectPalette(props: ProjectPaletteProps) {
   const openAcademyExample = useAppStore((state) => state.openAcademyExample);
   // With no project registered, the ordinary switcher has no filter;
   // the explicit add form works with or without registered projects.
-  const empty = props.projects.length === 0;
   const addProjectOnly = props.addProjectOnly === true;
+  const loading = !addProjectOnly && props.loading;
+  const empty = !loading && props.projects.length === 0;
   const hasFolderPicker = Boolean(props.onPickFolder);
 
   // The palette owns focus while open and hands it back on close. A
@@ -119,7 +121,7 @@ export function ProjectPalette(props: ProjectPaletteProps) {
   // that field on close where it was opened from nothing.
   useEffect(() => {
     openerRef.current = document.activeElement;
-    ((addProjectOnly || empty) && hasFolderPicker
+    (loading ? dialogRef.current : (addProjectOnly || empty) && hasFolderPicker
       ? folderRef.current
       : empty
         ? pathRef.current
@@ -140,10 +142,9 @@ export function ProjectPalette(props: ProjectPaletteProps) {
       document.removeEventListener("focusin", keep);
       (openerRef.current as HTMLElement | null)?.focus?.();
     };
-    // The opening state decides where focus lands; later renders
-    // must not steal it back.
+    // Land on the initial field once the switcher's choices are known.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [loading]);
 
   useEffect(() => {
     if (creating) newPathRef.current?.focus();
@@ -333,6 +334,7 @@ export function ProjectPalette(props: ProjectPaletteProps) {
       <div
         ref={dialogRef}
         role="dialog"
+        tabIndex={-1}
         aria-modal="true"
         aria-label={
           addProjectOnly || empty ? i18n._("Add a project") : i18n._("Choose a project")
@@ -340,7 +342,12 @@ export function ProjectPalette(props: ProjectPaletteProps) {
         onKeyDown={dialogKeydown}
         className="flex max-h-full w-[28rem] max-w-[90vw] flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-2xl dark:border-neutral-700 dark:bg-neutral-900"
       >
-        {addProjectOnly ? (
+        {loading ? (
+          <header className="flex items-center justify-between px-4 py-2">
+            <span role="status" className="text-sm text-neutral-500">{i18n._("Loading…")}</span>
+            {closeButton}
+          </header>
+        ) : addProjectOnly ? (
           <>
           <header className="flex shrink-0 items-start justify-between gap-3 px-4 pt-4">
             <h2 className="min-w-0 flex-1 text-base font-semibold text-neutral-900 dark:text-neutral-100">
