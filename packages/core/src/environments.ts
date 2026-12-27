@@ -223,6 +223,7 @@ export interface SettleProgress {
  * and export. The one at start is as needed too, and announces a change
  * only where it made one, the configuration being read already. */
 type SettleMode = "start" | "auto" | "resolve" | "install";
+type RegistryOutage = "no-answer" | "renewal-error";
 
 const listed = (items: readonly string[]): string =>
   items.join(i18n._({ id: "; ", comment: "Separates reasons listed in one message" }));
@@ -745,7 +746,7 @@ export class EnvironmentManager {
     if (recovery === "repeat") {
       return i18n._({ id: "{registry} could not be reached — Spex keeps trying", comment: "The registry did not answer, and Spex asks it again by itself until the packages are installed; {registry} is the registry's display name as last read, else its host", values: { registry } });
     }
-    if (this.unreached(refusal, origin)) {
+    if (this.registryOutage(refusal, origin)) {
       if (recovery === "reset") {
         return i18n._({ id: "{registry} could not be reached — check the connection, then choose Reset to default playbooks", comment: "Reset to default playbooks is the only package action in the global reset view", values: { registry } });
       }
@@ -781,12 +782,17 @@ export class EnvironmentManager {
       });
   }
 
-  /** Whether an attempt failed because a registry could not be reached:
-   * the registry itself, or the sign-in there it needed renewed. */
-  private unreached(error: unknown, origin: string): boolean {
+  /** An outage can need guidance even when a gateway answered the
+   * renewal. Only a missing answer permits automatic repeats. */
+  private registryOutage(error: unknown, origin: string): RegistryOutage | undefined {
     const answer = registryAnswer(error);
-    return answer !== null && answer.kind === "unavailable"
-      && (answer.code === "unreachable" || (answer.code === undefined && answer.status === undefined && this.unrenewed.has(this.refusedAt(answer, origin))));
+    if (answer?.kind !== "unavailable") return;
+    if (answer.code === "unreachable") return "no-answer";
+    if (answer.code === undefined && answer.status === undefined) return this.unrenewed.get(this.refusedAt(answer, origin));
+  }
+
+  private unreached(error: unknown, origin: string): boolean {
+    return this.registryOutage(error, origin) === "no-answer";
   }
 
   /** Repeat an attempt that reached no registry (environments-101)
@@ -853,7 +859,7 @@ export class EnvironmentManager {
         ? i18n._({ id: "Your orgs at {registry} could not be read — check the connection, then choose Preview again", comment: "Preview again repeats the publishing rights check in the open dialog", values: { registry } })
         : i18n._({ id: "Your orgs at {registry} could not be read — check the connection, then choose Publish", comment: "Publish repeats the publishing rights check for a folder package", values: { registry } });
     }
-    if (this.unreached(error, origin)) {
+    if (this.registryOutage(error, origin)) {
       // The upload failure remains in the environment after the dialog closes.
       return setup
         ? i18n._({ id: "{name}: {registry} could not be reached — check the connection, then choose Preview again or reopen Publish", comment: "Preview again in the open dialog or Publish after closing it starts a new review before upload", values: { name, registry } })
@@ -1002,16 +1008,17 @@ export class EnvironmentManager {
       return token;
     } catch (error) {
       const cause = (error as Error).cause;
-      // Without a status there was no answer at all.
-      if (cause instanceof HostError && cause.kind === "unreachable" && cause.status === null) this.unrenewed.add(origin);
+      // Without its own words a host error carries the account's
+      // unreachable notice, even for a gateway response.
+      if (cause instanceof HostError && cause.kind === "unreachable" && cause.status === null) this.unrenewed.set(origin, "no-answer");
+      else if (cause instanceof HostError && !cause.words) this.unrenewed.set(origin, "renewal-error");
       else this.unrenewed.delete(origin);
       throw error;
     }
   }
 
-  /** The registries whose last sign-in renewal reached no registry: the
-   * client reports the call it was for without that cause. */
-  private readonly unrenewed = new Set<string>();
+  /** The client reports the call whose renewal failed without its cause. */
+  private readonly unrenewed = new Map<string, RegistryOutage>();
 
   /** Install from the lock's exact registry provenance
    * (environments-7). */
@@ -2266,7 +2273,7 @@ export class EnvironmentManager {
     } catch (error) {
       const registry = this.registryName(target.origin);
       const cause = error instanceof Error ? error.message : String(error);
-      if (this.unreached(error, target.origin)) {
+      if (this.registryOutage(error, target.origin)) {
         throw new CoreError("invalid_request", i18n._({ id: "{registry} could not be reached — check the connection, then Retry", comment: "The registry did not answer; {registry} is the registry's display name as last read, else its host", values: { registry } }));
       }
       throw new CoreError("invalid_request", (error instanceof RegistryError ? this.registryPhrase(error, registry) : null)

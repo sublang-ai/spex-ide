@@ -3164,6 +3164,45 @@ test("environments-36: terminal waits retain their own conflict beside immediate
   await core.client.expectError("environment.resolve", { repository: key, wait: true }, "invalid_request");
 });
 
+test("environments-14, environments-36, environments-37: a 502 renewing an expired sign-in names Update or Publish at the failed step", async (t) => {
+  const registry = await startStandinRegistry({ dir: scratchDir("spex-renew-registry-") });
+  t.after(() => registry.close());
+  const dir = scratchDir("spex-renew-core-");
+  signedInHome(join(dir, "state"), registry.url, "fixture-publisher");
+  registry.script.setOrgs("fixture-publisher", [{ name: "acme", path: "acme", role: "owner" }]);
+  const guide = skillRelease("acme", "guide");
+  await publishRelease(registry.publisher("acme"), await makeRelease(join(dir, "guide"), guide.manifest, guide.files));
+  const held = holdingFetch(async (input, init) => String(input).endsWith("/api/v1/auth/token")
+    ? new Response(null, { status: 502 }) : fetch(input, init));
+  const core = await startCore(dir, { hostUrl: registry.url, requests: ["acme/guide"], extra: { registryFetch: held.fetch } });
+  t.after(() => core.stop());
+  const repository = `${OWN}/${OWN}-spex`;
+  const root = clonePath(core.dataDir, repository);
+  assert.ok(existsSync(join(root, "spex.lock")));
+
+  // Expire the grant between the rights check and the upload.
+  const kit = skillRelease("acme", "kit");
+  await makeRelease(join(root, "spex-packages", "acme", "kit"), kit.manifest, kit.files);
+  const gate = held.hold((path) => path.endsWith("/api/v1/account/orgs"));
+  t.after(gate.release);
+  const publishing = core.client.expectError("environment.publish", { repository, name: "acme/kit", wait: true }, "invalid_request");
+  await gate.reached;
+  const credentials = fileCredentialStore(core.dataDir, registry.url);
+  const grant = (await credentials.read())!;
+  assert.ok(credentials.replace(grant, { ...grant, accessExpiresAt: 0 }));
+  gate.release();
+  const publish = await publishing;
+  const update = await core.client.expectError("environment.resolve", { repository, wait: true }, "invalid_request");
+  const state = await core.client.expectOk("environment.get", { repository });
+  assert.equal(state.unresolved?.error, update);
+  assert.equal(state.publishError, publish);
+  const outage = `${new URL(registry.url).host} could not be reached — check the connection, then choose`;
+  assert.deepEqual({ update, publish }, {
+    update: `acme/guide: ${outage} Update`,
+    publish: `acme/kit: ${outage} Publish`,
+  });
+});
+
 test("environments-37: publication waits return their own receipt and disconnect never replays an upload", async (t) => {
   const registry = await startStandinRegistry({ dir: scratchDir("spex-publish-wait-registry-") });
   t.after(() => registry.close());

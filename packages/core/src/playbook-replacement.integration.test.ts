@@ -202,10 +202,10 @@ test("environments-101: an expired sign-in the registry cannot renew while out o
   mkdirSync(join(dataDir, "local"), { mode: 0o700 });
   assert.ok(fileCredentialStore(dataDir, PUBLIC_REGISTRY_ORIGIN).replace(null, { access: "expired", accessExpiresAt: 0, refresh: "unused" }));
   let asked = 0;
-  let down = false;
+  let answer = unreachable;
   const home = await start(t, dataDir, (input, init) => {
     asked += 1;
-    return down ? Promise.resolve(Response.json({ error: { code: "provider_unavailable", message: "down" } }, { status: 503 })) : unreachable(input, init);
+    return answer(input, init);
   }, { extra: { registryRepeatMs: REPEAT } });
   await environmentsSettled(home.service);
   assert.deepEqual((await stateOf(home)).unresolved, { error: TRIES });
@@ -223,13 +223,22 @@ test("environments-101: an expired sign-in the registry cannot renew while out o
   for (const end = Date.now() + 30_000; asked === away; await sleep(20)) assert.ok(Date.now() < end, "it keeps asking");
 
   // A registry that answers the renewal with an error was reached.
-  down = true;
+  const assertStopped = async () => {
+    await environmentsSettled(home.service);
+    const before = asked;
+    await sleep(5 * REPEAT);
+    assert.equal(asked, before);
+  };
+  answer = async () => Response.json({ error: { code: "provider_unavailable", message: "down" } }, { status: 503 });
   const failed = await until(home, OWN_KEY, (state) => state.unresolved?.error !== TRIES);
   assert.ok(failed.unresolved?.error);
-  await environmentsSettled(home.service);
-  const before = asked;
-  await sleep(5 * REPEAT);
-  assert.equal(asked, before);
+  await assertStopped();
+
+  // A gateway response without a message also leaves the next Update
+  // to the reader, even with no lock.
+  answer = async () => new Response(null, { status: 502 });
+  await home.client.expectError("environment.resolve", { repository: OWN_KEY, wait: true }, "invalid_request", /could not be reached.*choose Update$/);
+  await assertStopped();
 });
 
 test("core-service-2, environments-14: a session no playbook runs for is refused with the conflict that keeps the global packages from installing", { timeout: 60_000 }, async (t) => {
