@@ -17,6 +17,8 @@ import { restoringRecord } from "./control-record.js";
 import { CoreService } from "./service.js";
 import { SessionManager, CoreError } from "./session.js";
 import { Store } from "./store.js";
+import { Client } from "./testing/records-harness.js";
+import { sessionsRead } from "./testing/session-listing.js";
 import { parkingScript } from "./testing/demo.js";
 import { fakeAdapterImports } from "./testing/fake-adapter.js";
 import { scratchDir } from "./testing/scratch.js";
@@ -377,6 +379,13 @@ test("core-service-84: a restore left unrecorded is completed by a core on the s
     await service?.stop();
     service = undefined;
     service = await start();
+    const client = new Client(service.port());
+    try {
+      await client.open();
+      await client.waitFor(sessionsRead);
+    } finally {
+      client.close();
+    }
     return service;
   };
   t.after(async () => { await service?.stop(); rmSync(dir, { recursive: true, force: true }); });

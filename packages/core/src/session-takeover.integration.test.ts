@@ -15,6 +15,7 @@ import { createRecordsHarness, projectBranch } from "./testing/records-harness.j
 import { failingScript } from "./testing/demo.js";
 import { fakeAdapterImports } from "./testing/fake-adapter.js";
 import { readSessionManifest } from "./testing/session-storage.js";
+import { holdValidation } from "./testing/session-reader.js";
 
 const { git, bareRepo, addFolder, startHome, connect, firstSync, peerClone, peerPush, runTurn, sleep, snapshot, dispose } = createRecordsHarness();
 test.after(() => dispose());
@@ -27,8 +28,9 @@ type Home = Awaited<ReturnType<typeof startHome>>;
 /** A home whose CODE runs stop at their failing step. `starting` runs
  * inside each session's construction, before Playbook looks for stopped
  * work. */
-const start = (name: string, options: { dataDir?: string; watch?: boolean; starting?: () => Promise<void> } = {}): Promise<Home> => startHome(name, {
+const start = (name: string, options: { dataDir?: string; progressive?: boolean; watch?: boolean; starting?: () => Promise<void> } = {}): Promise<Home> => startHome(name, {
   playbooks: "real",
+  progressive: options.progressive,
   ...(options.dataDir !== undefined ? { dataDir: options.dataDir, project: false } : {}),
   extra: {
     captainFactory: options.starting === undefined ? undefined : async () => ({ init: async () => { await options.starting?.(); }, handleBossTurn: async () => {}, dispose: async () => {} }),
@@ -83,7 +85,7 @@ test("space-162, core-service-173: a new conversation takes up this computer's s
   assert.deepEqual([await stoppedWork(clone, stopped), await stoppedWork(clone, id)], [[], ["code"]]);
 });
 
-test("space-162, core-service-173: a new conversation leaves another computer's stopped work as it stands", async (t) => {
+test("space-162, core-service-173, core-service-189: a new conversation leaves another computer's stopped work as it stands", async (t) => {
   const { home, key, clone, stopped } = await stopOn(t, OTHER);
   runOn(home, THIS);
   const before = filesOf(clone, stopped);
@@ -92,7 +94,8 @@ test("space-162, core-service-173: a new conversation leaves another computer's 
   let during: unknown;
   let lease: string | undefined;
   let read = false;
-  const again = await start("takeover-other", { dataDir: home.dataDir, watch: true, starting: async () => {
+  const gate = holdValidation(t, stopped);
+  const again = await start("takeover-other", { dataDir: home.dataDir, progressive: true, watch: true, starting: async () => {
     if (lease !== undefined) return;
     lease = await createSessionStore({ sessionsDir: join(clone, "sessions") }).readLeaseState(stopped);
     await sleep(600);
@@ -100,9 +103,14 @@ test("space-162, core-service-173: a new conversation leaves another computer's 
     read = (await again.client.command("history.get", { sessionId: stopped })).ok;
   } });
   t.after(() => again.stop());
+  await gate.reached;
+  const opening = again.client.expectOk("session.create", { projectId: key });
+  assert.equal(await listed(), undefined);
+  gate.release();
+  const { id: fresh } = await opening;
   const idle = await listed();
   assert.ok(idle?.runsOn && !idle.live && !idle.continuable, JSON.stringify(idle));
-  const next = await runTurn(again, key, "/code Something else");
+  const next = await runTurn(again, key, "/code Something else", fresh);
   assert.equal(lease, "active", "kept while the session starts");
   assert.ok(read, "its history reads meanwhile");
   assert.deepEqual(during, idle);

@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
 import { createSessionStore } from "@sublang/playbook/session-store";
+import { sessionsRead } from "./testing/session-listing.js";
 import { fakeAdapterImports } from "./testing/fake-adapter.js";
 import { createScriptedCaptain, type CaptainTurnScript } from "./testing/scripted-captain.js";
 import type { AssignedRuntime, Command, CommandResults, IntentInfo, LedgerState, ServerMessage, TmuxPlayRecord } from "./protocol.js";
@@ -57,6 +58,7 @@ class Client {
       this.socket.once("error", reject);
     });
     await this.waitFor((m) => m.type === "hello");
+    await this.waitFor(sessionsRead);
   }
 
   close(): void {

@@ -760,7 +760,10 @@ export class RepositorySync {
   /** Whether a read may recompute the lists: diff's lazy plan read cannot
    * replace a running operation's plan or a retained choice. */
   private listable(read: ReturnType<RepositorySync["reading"]>, repo: RepositoryInfo): repo is RootRepository {
-    return !read.operation && this.phase.phase !== "choices" && repo.root && repo.head !== null;
+    // A working-tree listing stages files in a temporary index. Even this
+    // index needs the clone's exclusions before Git sees its sessions.
+    return !read.operation && this.phase.phase !== "choices" && repo.root && repo.head !== null
+      && !this.host.store.unread.hasProject(this.key);
   }
 
   /** Recompute the working tree's lists for a read, one recomputation at
@@ -809,7 +812,8 @@ export class RepositorySync {
       const revision = this.listsRevision;
       const repo = await this.readRepository();
       if (!this.stillReading(read)) continue;
-      if (!repo.root || repo.head === null || (await this.refreshLists(repo, read, revision, keepChoices)) !== null) return;
+      if (!repo.root || repo.head === null || this.host.store.unread.hasProject(this.key)
+        || (await this.refreshLists(repo, read, revision, keepChoices)) !== null) return;
     }
   }
 
@@ -1055,8 +1059,8 @@ export class RepositorySync {
    * never beneath a turn, over a question the reader has not answered, or
    * for a clone a terminal left unready. It applies no deletion. Ends with
    * the sync. */
-  async syncQuietly(url: string, tip: string | null): Promise<void> {
-    const waits = (): boolean => this.current !== undefined || this.host.turnRunning(this.key)
+  async syncQuietly(url: string, tip: string | null, eligible: () => boolean): Promise<void> {
+    const waits = (): boolean => !eligible() || this.current !== undefined || this.host.turnRunning(this.key)
       || this.phase.phase === "choices" || this.phase.phase === "unrelated";
     if (this.branch() === null || waits()) return;
     const repo = await this.readRepository();

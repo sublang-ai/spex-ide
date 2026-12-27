@@ -8,7 +8,8 @@
 In progress on `prompt-ide-startup` (2026-12-27), starting at `4b577626`.
 The decision in `7c296a85` and its review fixes in `cfc2d71f` are part of the delivery.
 Task 1 shares unleased Playbook reads and reuses unchanged assessments.
-Task 2 is next. Opening during a held read, replacement and commands waiting at shutdown still need the progressive scan.
+Task 2 serves the home during the initial scan. Protocol 39 reports which projects are still being read and withholds their ledger entries.
+Task 3 is next. Both shells still need to present those readings and verify the complete change.
 
 ## Intent
 
@@ -19,7 +20,7 @@ Keep the installed Playbook version, session files and existing validation, reco
 
 - [x] Decision and specs through `cfc2d71f` cover progressive opening and the review corrections for partial ledgers, composition inputs and UI deadlines.
 - [x] Task 1 keeps expensive reads off the core thread and avoids repeated work on unchanged listings.
-- [ ] Task 2 serves each session when ready, protecting dependent operations and the ledger during startup.
+- [x] Task 2 serves each session when ready, protecting dependent operations and the ledger during startup.
 - [ ] Task 3 presents partial readings truthfully in both shells and verifies the complete change.
 - [ ] After implementation, clean independent review and passing checks cover the final candidate, delivered through one pull request to `sublang-ai/spex-ide` on `main`, merged on green.
 

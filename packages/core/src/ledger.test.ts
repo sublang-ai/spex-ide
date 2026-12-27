@@ -22,6 +22,7 @@ import { failureStands, foldLedger, type LiveLane } from "./ledger.js";
 import { BOSS_ABORT_REASON, controlRecord, restoredRecord, restoringRecord, runtimeRecord, type TurnControlKind } from "./control-record.js";
 import { CoreService } from "./service.js";
 import { parseSpecTree } from "./specs.js";
+import { sessionsRead } from "./testing/session-listing.js";
 import { fakeAdapterImports, type FakeScript } from "./testing/fake-adapter.js";
 import { createScriptedCaptain } from "./testing/scripted-captain.js";
 import { appendHistorySession, askingScript, demoHistoryIntentId, seedHistorySession } from "./testing/demo.js";
@@ -2694,6 +2695,7 @@ class Client {
       this.socket.once("error", reject);
     });
     await this.waitFor((m) => m.type === "hello");
+    await this.waitFor(sessionsRead);
   }
 
   close(): void {

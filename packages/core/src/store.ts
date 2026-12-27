@@ -32,6 +32,7 @@ import { homedir, tmpdir } from "node:os";
 import { createSessionStore, isUncertainTurnDiscardable, validateSessionContext, type SharedSessionStore, type SessionManifest, type SessionRecovery, type SessionStructuralProjection, type StoredSessionManifest } from "@sublang/playbook/session-store";
 import { acquireRootLease, assertFormerLeaseReleased, type RootLease } from "./root-lease.js";
 import { SessionReader } from "./session-reader.js";
+import { SessionReadings } from "./session-scans.js";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -522,6 +523,12 @@ const missingCloneReason = (path: string): string =>
 
 export class Store {
   readonly sessionReader = new SessionReader();
+  readonly unread = new SessionReadings();
+  /** Inputs for one initial assessment. The session, its records and
+   * diagnostics stay out of the published indexes until it settles. */
+  private assessing?: { meta: SessionMeta; records: StoredRecord[] };
+  private readonly toPrepare = new Map<SpexRepository, Promise<void> | undefined>();
+  private deferredRepository?: string;
   /** The home this store serves. */
   readonly dir: string;
   private readonly scratch: boolean;
@@ -727,7 +734,11 @@ export class Store {
     const prepared = this.seededConfig && this.prepareRepository(this.homeFile.own(), dir, true);
     const generatedBootstrap = empty && this.seededConfig && prepared
       && existsSync(join(dir, "spex.yaml"));
-    this.initializeRepository(dir, generatedBootstrap);
+    if (!existsSync(join(dir, ".git")) && existsSync(join(dir, "sessions")) &&
+        readdirSync(join(dir, "sessions")).some((file) => /^[0-9a-f-]{36}\.json$/.test(file))) {
+      // A first commit must exclude the sessions Playbook refuses too.
+      this.deferredRepository = dir;
+    } else this.initializeRepository(dir, generatedBootstrap);
   }
 
   /** Prepare an environment (environments-11); its failure leaves the
@@ -749,8 +760,8 @@ export class Store {
 
   /** A clone becomes a repository on its `spex` branch with one commit;
    * where Git cannot run, it stays a plain folder until it can. */
-  private initializeRepository(dir: string, generatedBootstrap = false): void {
-    try { initializeClone(dir, { env: this.env, generatedBootstrap }); }
+  private initializeRepository(dir: string, generatedBootstrap = false, unsupported?: string[]): void {
+    try { initializeClone(dir, { env: this.env, generatedBootstrap, unsupported }); }
     catch (error) { console.error(`spex: ${dir} is not a repository yet: ${error instanceof Error ? error.message : String(error)}`); }
   }
 
@@ -1014,6 +1025,96 @@ export class Store {
       await repository.store.prepare();
     }
     await this.adoptForeignSessions();
+    this.finishRepository(this.homeFile.own());
+  }
+
+  finishRepository(key: string): void {
+    if (!this.deferredRepository || key !== this.homeFile.own()) return;
+    if (this.repository(key)?.dir === this.deferredRepository) {
+      this.initializeRepository(this.deferredRepository, false, this.untrackedSessionPaths(key));
+    }
+    this.deferredRepository = undefined;
+  }
+
+  /** Only names are needed to open the endpoint (core-service-185). */
+  discoverSessions(): void {
+    for (const repository of this.listRepositories()) {
+      if (!existsSync(repository.sessionsDir)) continue;
+      this.toPrepare.set(repository, undefined);
+      for (const name of readdirSync(repository.sessionsDir).sort()) {
+        if (!/^[0-9a-f-]{36}\.json$/.test(name)) continue;
+        const id = name.slice(0, -5);
+        this.unread.add(repository.key, id);
+        this.sessionLocations.set(id, repository.key);
+      }
+    }
+  }
+
+  readingProjects(): string[] { return this.unread.projectIds(); }
+
+  /** Prepare a clone before its first reading, and empty stores too. */
+  prepareNext(key?: string): Promise<void> | undefined {
+    const repository = key ? this.repositories.get(key) : this.toPrepare.keys().next().value;
+    if (!repository || !this.toPrepare.has(repository)) return;
+    if (this.repositories.get(repository.key) !== repository) {
+      this.toPrepare.delete(repository);
+      return Promise.resolve();
+    }
+    const preparing = this.toPrepare.get(repository);
+    if (preparing) return preparing;
+    const started = repository.store.prepare().catch((error) => {
+      // Playbook will still judge each root and report any refusal.
+      console.error(`spex: sessions of ${repository.key} not prepared: ${String(error)}`);
+    }).finally(() => this.toPrepare.delete(repository));
+    this.toPrepare.set(repository, started);
+    return started;
+  }
+
+  /** A storage failure outside Playbook's validation, such as a failed
+   * restore append, must also keep the files out of a save. */
+  excludeUnreadableSession(id: string, key: string, error: unknown): void {
+    const repository = this.repositories.get(key);
+    if (!repository) return;
+    this.unlistSession(id);
+    this.untrackedSessions.add(id);
+    this.sessionProblems.set(id, { file: join(repository.sessionsDir, `${id}.json`),
+      reason: error instanceof Error ? error.message : String(error), blocking: true });
+  }
+
+  /** A replacement, including a restore's own append, gets a new read
+   * before publication. A vanished root simply finishes as absent. */
+  async readInitial(id: string, key: string, assess: (records: StoredRecord[], canRestore: boolean, current: () => boolean) => Promise<"ready" | "reread">): Promise<boolean> {
+    const repository = this.repository(key);
+    if (!repository) return true;
+    const root = join(repository.sessionsDir, `${id}.json`);
+    const stamp = (path: string) => {
+      const stat = lstatSync(path, { bigint: true, throwIfNoEntry: false });
+      return stat && `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}`;
+    };
+    const version = stamp(root);
+    if (!version) return true;
+    const clone = lstatSync(repository.dir, { bigint: true }).ino;
+    const files = sessionFilesDigest(repository.sessionsDir, id);
+    let stale = false;
+    const current = () => {
+      stale ||= this.repository(key) !== repository || lstatSync(repository.dir, { bigint: true, throwIfNoEntry: false })?.ino !== clone ||
+        stamp(root) !== version || files !== sessionFilesDigest(repository.sessionsDir, id);
+      return !stale;
+    };
+    this.sessionLocations.set(id, key);
+    try {
+      await this.readSession(id, false, files, { current, assess: async (records, canRestore) => {
+        if (await assess(records, canRestore, current) === "reread") stale = true;
+      } });
+    } catch (error) {
+      // A writer that won the restore lease changes the ownership
+      // reading, even if it has yet to write any session files.
+      if ((error as { code?: string }).code === "PLAYBOOK_SESSION_LEASE_ACTIVE") stale = true;
+      if (current()) throw error;
+    }
+    if (this.repositories.get(key) !== repository) stale = true;
+    if (stale) this.unlistSession(id);
+    return !stale;
   }
 
   /**
@@ -1037,7 +1138,7 @@ export class Store {
         if (this.repositories.get(repository.key) !== repository) break;
         if (!/^[0-9a-f-]{36}\.json$/.test(filename)) continue;
         const id = filename.slice(0, -5);
-        if (this.holdsSession(id)) continue;
+        if (this.holdsSession(id) || this.unread.has(id)) continue;
         this.sessionLocations.set(id, repository.key);
         const update = await this.refreshSession(id, false);
         if (update) changed.push(update);
@@ -1118,13 +1219,18 @@ export class Store {
 
   /** One whole read of a session's files; `files` is what they stood at
    * before it, kept once the read has been published. */
-  private async readSession(id: string, live?: boolean, files?: string): Promise<{ id: string; appended: StoredRecord[]; replaced?: boolean; unlistedProjectId?: string } | undefined> {
+  private async readSession(id: string, live?: boolean, files?: string, initial?: {
+    current(): boolean;
+    assess(records: StoredRecord[], canRestore: boolean): Promise<void>;
+  }): Promise<{ id: string; appended: StoredRecord[]; replaced?: boolean; unlistedProjectId?: string } | undefined> {
     if (live === false && this.localSessions.has(id)) return;
     const key = this.sessionLocations.get(id) ?? this.homeFile.own();
     const repository = this.repositories.get(key);
     if (!repository) return;
     this.sessionReads.delete(id);
-    const shared = repository.store;
+    // A checkpoint read under our live writer's lease belongs to that
+    // operation. It must not queue behind unrelated background history.
+    const shared = live ? createSessionStore({ sessionsDir: repository.sessionsDir, createSessionsDir: false }) : repository.store;
     const currentLocation = (): boolean => this.repositories.get(key) === repository &&
       (this.sessionLocations.get(id) ?? this.homeFile.own()) === key;
     const currentRead = (): boolean => !this.sessionReader.closed && currentLocation() && !(live === false && this.localSessions.has(id));
@@ -1141,7 +1247,7 @@ export class Store {
     // location, including failures whose fallback could not be read.
     let earlier = false;
     const publishReadStatus = (): boolean => {
-      if (!currentRead()) return false;
+      if (!currentRead() || (initial && !initial.current())) return false;
       if (earlier) this.earlierSessions.add(id); else this.earlierSessions.delete(id);
       if (excludeFromSync === true) this.untrackedSessions.add(id);
       else if (excludeFromSync === false) this.untrackedSessions.delete(id);
@@ -1259,12 +1365,7 @@ export class Store {
       if (!currentRead()) return undefined;
       throw error;
     });
-    if (!publishReadStatus()) return;
-    // Playbook read the session whole: the same files read the same.
-    if (files !== undefined && validated) {
-      this.sessionReads.set(id, { repository, files });
-      this.sessionStructures.set(id, { files, structure: storedStructure(manifest) });
-    }
+    if (!currentRead()) return;
     // A session's last activity is the latest its own history records
     // (core-service-32): Playbook rewrites the manifest's updatedAt
     // whenever it releases the runtime, which need not be near the last
@@ -1284,6 +1385,16 @@ export class Store {
         ? { recovery: {state: "uncertain", input: manifest.uncertain.input, discardable: discardable(manifest)} as const } : {}),
       ...(incompleteAfterSeq !== undefined ? { streamIncompleteAfterSeq: incompleteAfterSeq } : {}),
     };
+    if (files !== undefined && validated) this.sessionStructures.set(id, { files, structure: storedStructure(manifest) });
+    if (initial) {
+      if (!initial.current()) return;
+      this.assessing = { meta, records: stored };
+      try {
+        await initial.assess(stored, writer === "idle" && runsElsewhere(runtime, this.home.device) === undefined);
+      } finally { this.assessing = undefined; }
+    }
+    if (!publishReadStatus()) return;
+    if (files !== undefined && validated) this.sessionReads.set(id, { repository, files });
     const previous = this.records.get(id) ?? [];
     const prefix = previous.every((entry,index) => isDeepStrictEqual(entry, stored[index]));
     if (prefix && previous.length === stored.length && JSON.stringify(prior) === JSON.stringify(meta)) return;
@@ -1468,6 +1579,17 @@ export class Store {
     return end;
   }
 
+  /** An idle root needs no history for exclusivity. Resolve a possible
+   * holder first, including the runtime to which that work belongs. */
+  async readHolders(key: string): Promise<void> {
+    await this.prepareNext(key);
+    const store = this.repositories.get(key)?.store;
+    if (!store) return;
+    for (const id of this.unread.inProject(key)) {
+      if (await this.leaseState(store, id) !== "idle") await this.unread.waitForSession(id);
+    }
+  }
+
   /**
    * Keep a new session in `cwd` off another computer's (DR-275), until
    * the function returned is called. Playbook offers a new session the
@@ -1506,6 +1628,7 @@ export class Store {
       });
       for (const { sessionId, state, cwd: folder } of sessions) {
         if (state !== "settled" || folder !== cwd) continue;
+        if (this.unread.has(sessionId)) await this.unread.waitForSession(sessionId);
         if (this.runsHere(sessionId)) break;
         this.keptSessions.add(sessionId);
         try { kept = await store.acquireManagement(sessionId); break; }
@@ -1760,6 +1883,7 @@ export class Store {
   }
 
   close(): void {
+    this.unread.stop();
     void this.sessionReader.close();
     this.releaseRootLease();
     // A scratch home's clones hold Git's read-only objects.
@@ -1894,7 +2018,8 @@ export class Store {
       if (paired.has(repository.key)) continue;
       const held = [...this.sessions.values()].filter((meta) => meta.projectId === repository.key);
       // The global records clone needs a folder only once it holds sessions.
-      if (repository.key === this.homeFile.own() && held.length === 0) continue;
+      const reading = this.unread.hasProject(repository.key);
+      if (repository.key === this.homeFile.own() && held.length === 0 && !reading) continue;
       const directories = [...new Set(held.map((meta) => meta.cwd).filter((cwd): cwd is string => typeof cwd === "string"))].sort();
       const name = repository.key.slice(repository.key.lastIndexOf("/") + 1);
       const projectName = this.readProjectFile(repository).file?.name;
@@ -1918,7 +2043,7 @@ export class Store {
         blocking: false,
         repair: { kind: "repository", repository: repository.key, name,
           ...(projectName !== undefined ? { projectName } : {}), ...(conversations.length ? { conversations } : {}),
-          directories, sessions: held.length, key: repairKey(repository.key, directories) },
+          directories, sessions: held.length, ...(reading ? { reading: true } : {}), key: repairKey(repository.key, directories) },
       });
     }
     const cloned = new Set(repositories.map((repository) => repository.key));
@@ -2001,8 +2126,8 @@ export class Store {
    * the entire record stream again for every session on a listing. */
   sessionIds(): string[] { return [...this.sessions.keys()]; }
 
-  sessionInputs(id: string): Readonly<Pick<SessionMeta, "id" | "projectId" | "cwd" | "players" | "live" | "externalWriter" | "runtime">> | undefined {
-    return this.sessions.get(id);
+  sessionInputs(id: string): Readonly<SessionMeta> | undefined {
+    return this.assessing?.meta.id === id ? this.assessing.meta : this.sessions.get(id);
   }
 
   /** Shared lease and manifest-last deletion, followed by index cleanup. */
@@ -2065,7 +2190,7 @@ export class Store {
   /** A settled checkpoint this runtime may continue: never one of a
    * session assigned to another runtime (core-service-32, DR-134). */
   hasContinuableCheckpoint(id: string, device = this.home.device): boolean {
-    const meta = this.sessions.get(id);
+    const meta = this.sessionInputs(id);
     return !!meta?.continuable && !meta.live && !meta.externalWriter &&
       (meta.runtime === undefined || runsElsewhere(meta.runtime, device) === undefined);
   }
@@ -2077,7 +2202,7 @@ export class Store {
   }
 
   keepContinuationCheck(id: string, check: ContinuationCheck | undefined): void {
-    if (check && this.sessions.has(id)) this.continuationChecks.set(id, check);
+    if (check && this.sessionInputs(id)) this.continuationChecks.set(id, check);
     else {
       this.continuationChecks.delete(id);
       this.continuationReadings.delete(id);
@@ -2087,14 +2212,15 @@ export class Store {
   continuationReading(id: string): ContinuationReading | undefined { return this.continuationReadings.get(id); }
 
   setContinuationReading(id: string, reading: ContinuationReading): void {
-    if (this.sessions.has(id)) this.continuationReadings.set(id, reading);
+    if (this.sessionInputs(id)) this.continuationReadings.set(id, reading);
     else this.continuationReadings.delete(id);
   }
 
   /** The first context predates conversation tuning. Never skip an
    * unreadable one and inherit an override from a later turn (DR-268). */
   initialExecution(id: string) {
-    const first = this.records.get(id)?.find(({record}) => (record as {type?: unknown}).type === "session_context");
+    const records = this.assessing?.meta.id === id ? this.assessing.records : this.records.get(id);
+    const first = records?.find(({record}) => (record as {type?: unknown}).type === "session_context");
     return validateSessionContext(first?.record).configuration;
   }
 

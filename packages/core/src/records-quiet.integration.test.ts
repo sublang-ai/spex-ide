@@ -11,7 +11,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo, type Socket } from "node:net";
 import { join } from "node:path";
-import { createRecordsHarness, OWN_KEY, projectBranch, repositoryOf } from "./testing/records-harness.js";
+import { createRecordsHarness, ownClone, OWN_KEY, projectBranch, repositoryOf } from "./testing/records-harness.js";
 import { holdValidation } from "./testing/session-reader.js";
 import type { RecordsStepEvent } from "./records.js";
 
@@ -83,6 +83,37 @@ test("space-160: a start lists the records repository once and syncs only the cl
   const received = await home.client.waitRepository(0, first.key, (candidate) => candidate.sync.phase === "done");
   assert.ok(received.sync.phase === "done" && received.sync.received === 1 && !received.sync.pushed, JSON.stringify(received.sync));
   assert.equal(readFileSync(join(first.clone, "theirs.txt"), "utf8"), "from there\n");
+});
+
+test("space-160: a clone still being read joins the startup quiet round once its exclusions are known", async (t) => {
+  const first = await sent("quiet-reading");
+  const id = await fixture.writeForeignSession(first.clone, first.clone, "Saved while closed");
+  const stream = "sessions/11111111-1111-4111-8111-111111111111.records.jsonl";
+  writeFileSync(join(first.clone, stream), "earlier format\n");
+  const rules = join(first.clone, ".gitignore");
+  writeFileSync(rules, "# authored\n");
+  writeFileSync(join(ownClone(first.dataDir), "notes.txt"), "ready\n");
+  const log = join(mkdtempSync(join(scratch, "quiet-reading-")), "calls");
+  const held = holdValidation(t, id);
+  const home = await quietly("quiet-reading-again", 60_000, {
+    dataDir: first.dataDir, project: false, progressive: true, env: { PATH: holdingGit("never", { log }).path },
+  });
+  t.after(() => home.stop());
+  const files = () => git(first.bare, "ls-tree", "-r", "--name-only", first.branch).split("\n");
+  try {
+    await held.reached;
+    await home.client.waitRepository(0, OWN_KEY, (row) => row.sync.phase === "done");
+    assert.equal(git(first.bare, "show", "spex:notes.txt"), "ready");
+    assert.equal((await home.client.repository(first.key)).sync.phase, "idle");
+    assert.equal(readFileSync(rules, "utf8"), "# authored\n");
+    assert.ok(!files().includes(`sessions/${id}.json`));
+  } finally { held.release(); }
+  const row = await home.client.waitRepository(0, first.key, (row) => row.sync.phase === "done" || row.sync.phase === "stopped");
+  assert.equal(row.sync.phase, "done", JSON.stringify(row.sync));
+  assert.ok(files().includes(`sessions/${id}.json`));
+  assert.ok(!files().includes(stream));
+  assert.ok(readFileSync(rules, "utf8").includes(`/${stream}`));
+  assert.equal(readFileSync(log, "utf8").split("\n").filter((line) => line.includes(" ls-remote ")).length, 1);
 });
 
 test("core-service-190: the core answers while quiet sync validates an incoming session", async (t) => {

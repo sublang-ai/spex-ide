@@ -89,7 +89,6 @@ import { ReplayTails } from "./replay-tails.js";
 import { UPLOAD_STAGING } from "./storage-git.js";
 import { foldDiagnostics, StorageFormatError, type RepairChecked, type StorageDiagnostic } from "./app-storage.js";
 import { fileVersion, IN_USE_RETRIES, listed, readVersioned, retryWhileInUse, UUID, VersionConflictError, writeApplicationBytes } from "@sublang/spex/files";
-import { prepareStorageGitFiles } from "./storage-git.js";
 import {
   GitHubForgeAdapter,
   InitialCommitRefusal,
@@ -620,6 +619,7 @@ export class CoreService {
     this.sessionScans = new SessionScans({
       holds: (sessionId) => this.store.holdsSession(sessionId),
       scan: (scan) => this.scanSessions(scan),
+      initial: () => this.started ? this.nextInitialRead() : undefined,
     });
     this.replayTails = new ReplayTails({
       held: () => this.options.watchConfig === false || this.stopping ? [] : this.store.listSessions()
@@ -1170,14 +1170,14 @@ export class CoreService {
     return this.ledgerDetail().ledger;
   }
 
-  private ledgerDetail() {
+  private ledgerDetail(admission?: IntentInfo) {
     return foldLedgerDetail({
       store: this.store,
       lanes: this.ledgerLanes(),
       recovery: (sessionId) => this.sessions.activeRecovery(sessionId),
       device: this.store.home.device,
       now: Date.now,
-    });
+    }, admission);
   }
 
   /** The ledger keeps the lane busy through release and the one-shot
@@ -1281,22 +1281,16 @@ export class CoreService {
     // (environments-11, environments-52, environments-102, environments-9).
     await service.environments.prepare();
     await service.reloadConfig();
-    await service.store.initializeSessions();
-    await service.syncForeignSessions();
-    // A restore a stopped core left without its recorded position is
-    // completed before anything reads the ledger (core-service-82).
-    await service.sessions.completeRestores();
+    service.store.discoverSessions();
     service.store.validateStorage();
     // A compile running when the core last stopped reads as interrupted
     // (playbook-library-59); a person restarts it.
     service.authors.start();
-    for (const repository of service.store.listRepositories()) {
-      try { prepareStorageGitFiles(repository.dir, service.store.untrackedSessionPaths(repository.key)); }
-      catch (error) { console.error(`spex: sync rules of ${repository.key} not refreshed: ${String(error)}`); }
-    }
+    for (const { key } of service.store.listRepositories()) if (!service.store.unread.hasProject(key)) service.records.sessionsReady(key);
     service.watches.update();
     await service.listen(options.port ?? 0);
     service.started = true;
+    service.sessionScans.start();
     // Installing waits for a registry, which no start does
     // (environments-60): each environment reports as it settles.
     service.environments.startup();
@@ -1309,16 +1303,60 @@ export class CoreService {
     }
   }
 
+  /** Each pass yields to file changes and requested readings before
+   * selecting the next root. No scan starts a turn or advances a queue. */
+  private nextInitialRead(): Promise<void> | undefined {
+    const next = this.store.unread.next();
+    if (!next) return this.store.prepareNext();
+    return this.store.prepareNext(next.key) ?? this.readInitialSession(next.id, next.key);
+  }
+
+  private async readInitialSession(id: string, key: string): Promise<void> {
+    try {
+      const complete = await this.store.readInitial(id, key, async (records, canRestore, current) => {
+        if (canRestore && await this.sessions.finishRestore(id, records, current)) return "reread";
+        await this.refreshReportedContinuations([id], true);
+        return "ready";
+      });
+      if (!complete || this.stopping) return;
+    } catch (error) {
+      if (this.stopping) return;
+      this.store.excludeUnreadableSession(id, key, error);
+    }
+    const session = this.store.describeSession(id);
+    if (session) {
+      this.broadcast({ type: "session.state", session });
+      this.events.onSessionState?.(session);
+      if (session.externalWriter) this.replayTails.update();
+    }
+    if (this.store.unread.finish(id, key)) {
+      this.store.finishRepository(key);
+      this.records.sessionsReady(key);
+      this.broadcast({ type: "sessions.reading", projectIds: this.store.readingProjects() });
+      this.queueLedgerChange([key]);
+    }
+  }
+
   /**
    * Serve the sessions another host wrote into a clone's shared session
    * store (core-service-60), and forget the ones whose record left it
-   * (core-service-76): every session of every clone, read once before
-   * serving and again when a folder pairs, a sync applies or a watch
+   * (core-service-76): refresh published sessions and discover any new
+   * roots when a folder pairs, a sync applies or a watch
    * resumes. Done once a read begun after this call has finished; reads
    * asked for meanwhile share it (core-service-158).
    */
   private syncForeignSessions(): Promise<void> {
     return this.sessionScans.all();
+  }
+
+  private async refreshPairing(key: string): Promise<void> {
+    const scan = this.syncForeignSessions();
+    if (!this.store.readingProjects().length) return scan;
+    // The scan may be behind an unrelated initial read. Reassess the
+    // paired project's published conversations now. Its unread ones
+    // will use the new binding as they arrive.
+    void scan.catch((error) => console.error(`spex: session refresh failed: ${String(error)}`));
+    await this.refreshReportedContinuations(this.store.sessionIds().filter((id) => this.store.sessionRepository(id) === key));
   }
 
   /** One read of the sessions `scan` covers — those a changed file named
@@ -1327,6 +1365,7 @@ export class CoreService {
    * when removed. */
   private async scanSessions(scan: SessionScan): Promise<void> {
     const ids = scan.all ? undefined : scan.ids;
+    for (const id of scan.ids) this.store.unread.prioritize(id);
     let changed: Awaited<ReturnType<Store["adoptForeignSessions"]>>;
     let vanished: { id: string; projectId: string }[];
     try {
@@ -1535,6 +1574,7 @@ export class CoreService {
       this.watches.close();
       if (this.reloadTimer) clearTimeout(this.reloadTimer);
       this.sessionScans.stop();
+      this.store.unread.stop(new CoreError("busy", i18n._({id: "The core is stopping.", comment: "Refusal during core shutdown"})));
       this.replayTails.stop();
       await bound.within(this.store.sessionReader.close());
       // A records transport in flight is stopped; a local step finishes.
@@ -2244,6 +2284,7 @@ export class CoreService {
         protocolVersion: PROTOCOL_VERSION,
         coreVersion: CORE_VERSION,
       });
+      this.send(socket, { type: "sessions.reading", projectIds: this.store.readingProjects() });
       this.send(socket, {type: "approval.state", state: this.approvals.snapshot()});
     });
     if (this.options.httpServer) return; // the shell listens
@@ -2355,10 +2396,35 @@ export class CoreService {
     }
   }
 
+  /** Resolve named sessions, dispatch stamps and whole-project reads
+   * against the same pending inventory (core-service-187). */
+  private async readDependencies(command: Command): Promise<void> {
+    const unread = this.store.unread;
+    if ("sessionId" in command) await unread.waitForSession(command.sessionId);
+    if ((command.type === "subscribe" || command.type === "unsubscribe") && command.channel.kind !== "draft") {
+      await unread.waitForSession(command.channel.sessionId);
+    }
+    if (command.type === "media.read" && command.owner.kind === "session") {
+      await unread.waitForSession(command.owner.id);
+    }
+    if (command.type === "turn.submit" || command.type === "intent.edit" || command.type === "intent.close") {
+      if (command.intentId) {
+        const target = this.store.getIntent(command.intentId)?.dispatched?.sessionId;
+        if (target) await unread.waitForSession(target);
+      }
+    }
+    if (command.type === "ledger.history" || command.type === "project.remove") {
+      await unread.waitForProject(command.projectId);
+    }
+    if (command.type === "project.rebind") await this.store.readHolders(command.projectId);
+    if (command.type === "usage.days") await Promise.all(unread.projectIds().map((key) => unread.waitForProject(key)));
+  }
+
   private async execute(
     client: ClientState,
     command: Command,
   ): Promise<unknown> {
+    if (this.store.readingProjects().length) await this.readDependencies(command);
     if (this.stopping && ["session.create", "turn.submit", "session.restore", "session.control"].includes(command.type)) {
       throw new CoreError("busy", i18n._({id: "The core is stopping.", comment: "Refusal during core shutdown"}));
     }
@@ -2508,7 +2574,7 @@ export class CoreService {
         // already selects its pair and changes nothing.
         if (!pairedAlready) void this.environments.paired(registered.id).catch(() => {});
         this.afterRepositoriesChanged();
-        await this.syncForeignSessions();
+        await this.refreshPairing(registered.id);
         this.announceRecords();
         return registered;
       }
@@ -2534,7 +2600,7 @@ export class CoreService {
         // (environments-31); a session started meanwhile does not wait
         // for it.
         void this.environments.paired(project.id).catch(() => {});
-        await this.syncForeignSessions();
+        await this.refreshPairing(project.id);
         for (const session of this.sessions.listSessions()) {
           if (session.projectId !== project.id) continue;
           this.broadcast({type: "session.state", session});
@@ -3266,7 +3332,7 @@ export class CoreService {
       case "intent.edit": {
         const intent = this.requireOpenIntent(command.intentId);
         this.requireOwnIntent(intent);
-        if (this.deriveIntentState(intent.id) !== "queued") {
+        if (this.deriveIntentState(intent) !== "queued") {
           throw new CoreError(
             "conflict",
             i18n._({
@@ -3282,7 +3348,7 @@ export class CoreService {
         const owner: MediaUploadOwner = {kind: "intent", projectId: intent.projectId, intentId: intent.id};
         await this.media.adopt(owner, [{kind: "project", id: intent.projectId}], attachments);
         this.assertIntentUnchanged(intent);
-        if (this.deriveIntentState(intent.id) !== "queued") throw new CoreError("conflict", i18n._({id: "A dispatched intent's content is history.", comment: "Refusal during attachment admission"}));
+        if (this.deriveIntentState(intent) !== "queued") throw new CoreError("conflict", i18n._({id: "A dispatched intent's content is history.", comment: "Refusal during attachment admission"}));
         this.store.editIntent(intent.id, command.text, command.attachments);
         this.queueLedgerChange([intent.projectId]);
         return this.store.getIntent(intent.id);
@@ -3293,7 +3359,7 @@ export class CoreService {
         const sessionId = intent.dispatched?.sessionId;
         if (this.endingByProject.get(intent.projectId) === intent.id) throw submissionBusy();
         const parks = command.as === "dropped" && sessionId
-          ? this.ledgerDetail().parksByIntent.get(intent.id) ?? [] : [];
+          ? this.ledgerDetail(intent).parksByIntent.get(intent.id) ?? [] : [];
         if (parks.length && parks.every((park) => !park.runId)) {
           throw new CoreError("conflict", i18n._({
             id: "The record does not identify the waiting run, so this intent stays open.",
@@ -3305,7 +3371,7 @@ export class CoreService {
         }
         if (
           command.as === "done" &&
-          this.deriveIntentState(intent.id) !== "finished"
+          this.deriveIntentState(intent) !== "finished"
         ) {
           throw new CoreError(
             "conflict",
@@ -3332,7 +3398,7 @@ export class CoreService {
         // A drop before any work deletes the file with its attachments,
         // so no read sees it (core-service-46, core-service-52); work
         // underway keeps it, to list in History once its turn finishes.
-        const remove = command.as === "dropped" && !wasWorked(this.store, intent) && this.deriveIntentState(intent.id) !== "working";
+        const remove = command.as === "dropped" && !wasWorked(this.store, intent) && this.deriveIntentState(intent) !== "working";
         if (remove) {
           const closing = intent;
           await this.media.retireOwner({kind: "intent", projectId: closing.projectId, intentId: closing.id},
@@ -4347,7 +4413,7 @@ export class CoreService {
         comment: "Refusal: the work named is not this session's project's",
       }));
     }
-    const row = this.ledger().intents.find((entry) => entry.intent.id === intent.id);
+    const row = this.ledgerDetail(intent).ledger.intents[0];
     if (row?.state !== "queued") {
       throw new CoreError("conflict", i18n._({
         id: "the intent is already dispatched",
@@ -4442,9 +4508,8 @@ export class CoreService {
   }
 
   /** One intent's derived state, read from the one fold (DR-035). */
-  private deriveIntentState(intentId: string) {
-    const ledger = this.ledger();
-    return ledger.intents.find((entry) => entry.intent.id === intentId)?.state;
+  private deriveIntentState(intent: IntentInfo) {
+    return this.ledgerDetail(intent).ledger.intents[0]?.state;
   }
 
   /** core-service-98: open the session and run one control it advertises
@@ -4466,7 +4531,7 @@ export class CoreService {
       const completion = this.sessions.submitControl(selection, intent && ((runId) => {
         this.assertIntentUnchanged(intent);
         // Recheck ownership after reopening the session.
-        const parks = this.ledgerDetail().parksByIntent.get(intent.id);
+        const parks = this.ledgerDetail(intent).parksByIntent.get(intent.id);
         if (!parks?.some((park) => park.runId === runId)) throw staleRunRefusal("conflict");
       }));
       submitted = true;

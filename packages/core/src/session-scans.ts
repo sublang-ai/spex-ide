@@ -24,6 +24,8 @@ export interface SessionScansOptions {
   holds: (sessionId: string) => boolean;
   /** Read these sessions again and publish what changed. */
   scan: (scan: SessionScan) => Promise<void>;
+  /** Take one initial reading between scans, until none remain. */
+  initial?: () => Promise<void> | undefined;
   /** How long a change waits for others to join it; later changes never
    * postpone the read past it. */
   delayMs?: number;
@@ -63,6 +65,8 @@ export class SessionScans {
   private stopped = false;
 
   constructor(private readonly options: SessionScansOptions) {}
+
+  start(): void { this.running ??= this.drain(); }
 
   /** A file changed in a clone's `sessions/`: the one named, where the
    * platform names one. */
@@ -123,7 +127,7 @@ export class SessionScans {
     waiting.all ||= scan.all;
     for (const id of scan.ids) waiting.ids.add(id);
     const done = new Promise<void>((resolve, reject) => { waiting.callers.push({ before, resolve, reject }); });
-    this.running ??= this.drain();
+    this.start();
     return done;
   }
 
@@ -132,7 +136,17 @@ export class SessionScans {
     // first read starts and a second caller joins it.
     await Promise.resolve();
     try {
-      for (let waiting = this.waiting; waiting; waiting = this.waiting) {
+      for (;;) {
+        const waiting = this.waiting;
+        if (!waiting) {
+          const reading = !this.stopped && this.options.initial?.();
+          if (!reading) break;
+          await reading;
+          // A change already noted gets the next slot, even if its
+          // coalescing timer has not expired yet.
+          if (this.timer) void this.enqueue(this.handOver()).catch(() => {});
+          continue;
+        }
         this.waiting = undefined;
         // Changes still on their short wait are read now, with this read.
         const noted = this.handOver();
@@ -155,5 +169,88 @@ export class SessionScans {
     } finally {
       this.running = undefined;
     }
+  }
+}
+
+/** One inventory of the roots still to be read. A caller promotes its
+ * dependency and joins the same reading as every other caller. */
+export class SessionReadings {
+  private readonly sessions = new Map<string, string>();
+  private readonly projects = new Map<string, Set<string>>();
+  private readonly requested = new Set<string>();
+  private readonly requestedProjects = new Set<string>();
+  private cancelled?: Error;
+  private readonly waits = new Map<string, { done: Promise<void>; release(): void }>();
+
+  add(projectId: string, id: string): void {
+    if (this.sessions.has(id)) return;
+    this.sessions.set(id, projectId);
+    let project = this.projects.get(projectId);
+    if (!project) this.projects.set(projectId, project = new Set());
+    project.add(id);
+  }
+
+  projectIds(): string[] { return [...this.projects.keys()]; }
+  hasProject(key: string): boolean { return this.projects.has(key); }
+  inProject(key: string): Iterable<string> { return this.projects.get(key) ?? []; }
+  has(id: string): boolean { return this.sessions.has(id); }
+
+  prioritize(id: string): void {
+    if (this.has(id)) this.requested.add(id);
+  }
+
+  next(): { id: string; key: string } | undefined {
+    const project = this.requestedProjects.values().next().value;
+    const id = this.requested.values().next().value ??
+      (project && this.projects.get(project)?.values().next().value) ?? this.sessions.keys().next().value;
+    return id ? { id, key: this.sessions.get(id)! } : undefined;
+  }
+
+  private async wait(id: string): Promise<void> {
+    if (this.cancelled) throw this.cancelled;
+    let reading = this.waits.get(id);
+    if (!reading) {
+      let release!: () => void;
+      const done = new Promise<void>((resolve) => { release = resolve; });
+      this.waits.set(id, reading = { done, release });
+    }
+    await reading.done;
+    if (this.cancelled) throw this.cancelled;
+  }
+
+  waitForSession(id: string): Promise<void> {
+    if (!this.has(id)) return Promise.resolve();
+    this.prioritize(id);
+    return this.wait(id);
+  }
+
+  waitForProject(key: string): Promise<void> {
+    if (!this.projects.has(key)) return Promise.resolve();
+    this.requestedProjects.add(key);
+    return this.wait(key);
+  }
+
+  private release(id: string): void {
+    this.waits.get(id)?.release();
+    this.waits.delete(id);
+  }
+
+  /** Return true when this was the last root of the clone. */
+  finish(id: string, key: string): boolean {
+    this.requested.delete(id);
+    this.sessions.delete(id);
+    this.release(id);
+    const project = this.projects.get(key)!;
+    project.delete(id);
+    if (project.size) return false;
+    this.requestedProjects.delete(key);
+    this.projects.delete(key);
+    this.release(key);
+    return true;
+  }
+
+  stop(reason = new Error("Session reading stopped")): void {
+    this.cancelled ??= reason;
+    for (const id of this.waits.keys()) this.release(id);
   }
 }

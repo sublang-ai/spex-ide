@@ -17,17 +17,18 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createAssetStore } from "@sublang/playbook/session-assets";
 import { parse as parseYaml } from "yaml";
-import { WebSocket } from "ws";
 
 import { foldFormerIntentActs, parseFormerIntentLog, parsePrefs } from "./app-storage.js";
 import { defaultOwnName } from "./home.js";
 import { CoreService } from "./service.js";
 import { Store } from "./store.js";
+import { sessionsRead } from "./testing/session-listing.js";
+import { Client } from "./testing/records-harness.js";
 import { fakeAdapterImports } from "./testing/fake-adapter.js";
 import { seedHistorySession } from "./testing/demo.js";
 import { FIRST_SEGMENT } from "./testing/session-storage.js";
 import { scratchDir } from "./testing/scratch.js";
-import type { Command, CommandResults, MediaAsset, ServerMessage } from "./protocol.js";
+import type { MediaAsset } from "./protocol.js";
 
 const machineIdentity = "machine-id:v1:00000000-0000-4000-8000-0000000000aa";
 
@@ -82,31 +83,6 @@ playbooks:
     roles:
       coder: dev.coder
 `;
-
-class Client {
-  private readonly socket: WebSocket;
-  readonly messages: ServerMessage[] = [];
-  private nextId = 0;
-  constructor(port: number) {
-    this.socket = new WebSocket(`ws://127.0.0.1:${port}/?token=test`);
-    this.socket.on("message", (data) => { this.messages.push(JSON.parse(String(data)) as ServerMessage); });
-  }
-  open(): Promise<void> { return new Promise((resolveOpen, reject) => { this.socket.once("open", () => resolveOpen()); this.socket.once("error", reject); }); }
-  close(): void { this.socket.close(); }
-  async ok<T extends Command["type"]>(type: T, fields: Omit<Extract<Command, { type: T }>, "type" | "id">): Promise<CommandResults[T]> {
-    const id = `c${(this.nextId += 1)}`;
-    this.socket.send(JSON.stringify({ type, id, ...fields }));
-    for (let i = 0; i < 2000; i += 1) {
-      const reply = this.messages.find((m) => m.type === "reply" && m.id === id);
-      if (reply?.type === "reply") {
-        if (!reply.ok) throw new Error(`${type}: ${reply.error.code} ${reply.error.message}`);
-        return reply.result as CommandResults[T];
-      }
-      await new Promise((r) => setTimeout(r, 10));
-    }
-    throw new Error(`${type}: no reply`);
-  }
-}
 
 test("storage-15: a former home of two projects and one unmatched session migrates once, then opens through the core and the CLI", async () => {
   const scratch = scratchDir("spex-groups-migration-");
@@ -290,30 +266,31 @@ test("storage-15: a former home of two projects and one unmatched session migrat
   const client = new Client(service.port());
   try {
     await client.open();
-    const projects = await client.ok("project.list", {});
+    await client.waitFor(sessionsRead);
+    const projects = await client.expectOk("project.list", {});
     assert.deepEqual(projects.map((p) => [p.id, p.path, p.name]), [[keyA, folderA, "alpha"], [keyB, folderB, "beta"]]);
     // Sessions list by their clone, including unmatched saved history
     // before its working folder is paired (storage-6, storage-12).
-    const listed = await client.ok("session.list", {});
+    const listed = await client.expectOk("session.list", {});
     assert.deepEqual(listed.map((s) => [s.id, s.projectId]).sort(), [[sA, keyA], [sB, keyB], [sU, `${own}/${own}-spex`]].sort());
     assert.equal(listed.find((session) => session.id === sU)?.continuable, undefined);
-    assert.deepEqual((await client.ok("history.get", { sessionId: sU })).records.map(({ record }) => record), [
+    assert.deepEqual((await client.expectOk("history.get", { sessionId: sU })).records.map(({ record }) => record), [
       { type: "turn_started", turnId: 1, turn: { id: 1, prompt: "Loose work" }, timestamp: t + 4 },
       { type: "turn_finished", turnId: 1, timestamp: t + 5 },
     ]);
-    const ledger = await client.ok("ledger.get", {});
+    const ledger = await client.expectOk("ledger.get", {});
     assert.deepEqual(ledger.intents.map((entry) => [entry.intent.id, entry.intent.projectId, !!entry.next]),
       [[open, keyA, true], [linked, keyA, false], [other, keyB, true]]);
     assert.ok(ledger.intents.every((entry) => !("rank" in entry.intent) && !("afterId" in entry.intent)));
     // The config composes with the default playbook in place of the dropped from.
-    assert.equal((await client.ok("config.get", {})).status, "valid");
+    assert.equal((await client.expectOk("config.get", {})).status, "valid");
     // The unmatched session waits in the global records repository.
-    const diagnostics = await client.ok("storage.diagnostics", {});
+    const diagnostics = await client.expectOk("storage.diagnostics", {});
     const repair = diagnostics.find((entry) => entry.repair?.kind === "repository")?.repair;
     assert.deepEqual(repair && { repository: repair.repository, directories: repair.directories, sessions: repair.sessions }, { repository: `${own}/${own}-spex`, directories: [unmatched], sessions: 1 });
     // A working folder added afterwards pairs with a local spex repository.
     const later = join(scratch, "gamma"); mkdirSync(later); git(later, "init", "-q");
-    const gamma = await client.ok("project.register", { path: later });
+    const gamma = await client.expectOk("project.register", { path: later });
     assert.equal(gamma.id, `${own}/gamma-spex`);
     assert.equal(git(join(home, "workspace", own, "gamma-spex"), "symbolic-ref", "--short", "HEAD"), "spex");
   } finally {

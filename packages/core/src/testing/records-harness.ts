@@ -15,6 +15,7 @@ import { parse as parseYaml } from "yaml";
 import { CoreService, type CoreServiceOptions } from "../service.js";
 import type { RecordsStepEvent } from "../records.js";
 import { SPEX_BRANCH } from "../storage-git.js";
+import { sessionsRead } from "./session-listing.js";
 import { fakeAdapterImports } from "./fake-adapter.js";
 import { createScriptedCaptain } from "./scripted-captain.js";
 import { seedHistorySession } from "./demo.js";
@@ -46,7 +47,7 @@ export function repositoryOf(state: RecordsState, key: string): RepositoryState 
 const describe = (state: RecordsState): string =>
   JSON.stringify(state.repositories.map((repository) => `${repository.key}:${JSON.stringify(repository.sync)}`));
 
-class Client {
+export class Client {
   private readonly socket: WebSocket;
   readonly messages: ServerMessage[] = [];
   private nextId = 0;
@@ -501,8 +502,9 @@ playbooks:
    * records repository. The home holds the default
    * playbooks installed, `playbooks` naming their form; `fresh`, which a
    * `starter` implies, leaves the environment to the core, which installs
-   * it once it admits clients. */
-  async function startHome(name: string, options: { model?: string; starter?: boolean; playbooks?: DefaultPlaybooks | "fresh"; env?: Record<string, string>; dataDir?: string; project?: boolean; extra?: Partial<CoreServiceOptions> } = {}): Promise<Home> {
+   * it once it admits clients. Set `progressive` to observe startup before
+   * the initial session listing is complete. */
+  async function startHome(name: string, options: { model?: string; starter?: boolean; playbooks?: DefaultPlaybooks | "fresh"; env?: Record<string, string>; dataDir?: string; project?: boolean; progressive?: boolean; extra?: Partial<CoreServiceOptions> } = {}): Promise<Home> {
     const dataDir = options.dataDir ?? mkdtempSync(join(scratch, `${name}-`));
     const configPath = join(ownClone(dataDir), "config", "playbook.config.yaml");
     if (!options.starter && !existsSync(configPath)) { mkdirSync(join(ownClone(dataDir), "config"), { recursive: true }); writeFileSync(configPath, config(options.model ?? "claude-test")); }
@@ -549,6 +551,7 @@ playbooks:
     });
     const client = new Client(service.port());
     await client.open();
+    if (!options.progressive) await client.waitFor(sessionsRead);
     let stopped = false;
     return {
       service, client, dataDir, projectDir, configPath, hooks,

@@ -16,6 +16,7 @@ import { createSessionStore } from "@sublang/playbook/session-store";
 import { parse as parseYaml } from "yaml";
 import { CoreService } from "./service.js";
 import { ApplicationMedia } from "./media.js";
+import { sessionsRead } from "./testing/session-listing.js";
 import { fakeAdapterImports } from "./testing/fake-adapter.js";
 import { createScriptedCaptain } from "./testing/scripted-captain.js";
 import { projectBranch, repositoryOf } from "./testing/records-harness.js";
@@ -437,6 +438,7 @@ test("media-13: file-only session copies before acknowledgement, reopens exact b
     await service.stop();
     service = await startCoreWithPlaybooks(fixture.options);
     client = new MediaClient(service.port());
+    await client.waitFor(sessionsRead);
     assert.deepEqual(await readAll(client, sessionOwner, asset), bytes);
     const reopened = (await client.command("session.list", {})).find((entry) => entry.id === session.id)!;
     assert.equal(reopened.title, asset.name);
@@ -582,6 +584,7 @@ test("media-14: browser configuration and session override roundtrip into next-t
     await service.stop();
     service = await startCoreWithPlaybooks(fixture.options);
     client = new MediaClient(service.port());
+    await client.waitFor(sessionsRead);
     await client.command("subscribe", { channel: { kind: "session", sessionId: session.id } });
     const persisted = (await client.command("session.list", {})).find((entry) => entry.id === session.id)!;
     assert.equal(persisted.agentSettings?.["dev.coder"]?.browser, false);

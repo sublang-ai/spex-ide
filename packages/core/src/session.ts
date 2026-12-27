@@ -769,6 +769,8 @@ export class SessionManager {
     let cleanupUnconfirmed = false;
     let endKeep: (() => Promise<void>) | undefined;
     try {
+      await this.store.readHolders(project.id);
+      this.assertAdmission();
       for (const session of this.store.listSessions()) {
         if (session.projectId === project.id && session.externalWriter) await this.refreshOwnership(session.id);
       }
@@ -1141,8 +1143,22 @@ export class SessionManager {
     for (const item of added.entries) this.record(entry.info.id, item, entry);
   }
 
+  /** Under the lease, finish only a settled report. The caller rereads
+   * the append before publishing any state based on that report. */
+  async finishRestore(id: string, records: readonly { seq: number; record: TmuxPlayRecord }[], current?: () => boolean): Promise<boolean> {
+    const pending = pendingRestore(records);
+    if (!pending) return false;
+    const lease = await this.store.sessionStoreFor(id).acquire(id);
+    try {
+      const settled = await lease.read();
+      if (settled?.state !== "settled" || (current && !current())) return false;
+      await lease.append(restoredRecord(pending.turnId, restoredRuns(settled.snapshot), this.now()));
+      return true;
+    } finally { await lease.release(); }
+  }
+
   /** Complete every restore a stopped core left unrecorded
-   * (core-service-82) in the named sessions — every session, at start —
+   * (core-service-82) in the newly discovered or refreshed sessions
    * that no one holds: under its lease, the settled checkpoint's
    * position is appended once, and the session's history and summary
    * refresh with it. A session held elsewhere is left to the next open,
@@ -1156,15 +1172,8 @@ export class SessionManager {
       if (named && !named.has(session.id)) continue;
       if (session.runsOn !== undefined) continue;
       if (session.live || session.externalWriter || this.live.has(session.id) || this.settling.has(session.id)) continue;
-      const pending = pendingRestore(this.store.getRecords(session.id));
-      if (!pending) continue;
       try {
-        const lease = await this.store.sessionStoreFor(session.id).acquire(session.id);
-        try {
-          const settled = await lease.read();
-          if (settled?.state !== "settled") continue;
-          await lease.append(restoredRecord(pending.turnId, restoredRuns(settled.snapshot), this.now()));
-        } finally { await lease.release(); }
+        if (!await this.finishRestore(session.id, this.store.getRecords(session.id))) continue;
         const update = await this.store.refreshSession(session.id, false);
         for (const entry of update?.appended ?? []) {
           this.onRecord({
@@ -1426,6 +1435,12 @@ export class SessionManager {
           // closing the store: the turn stands as it was cut
           // (core-service-39).
           if (this.abandoned) return;
+          // A successor needs the whole queue. Shutdown cancels that
+          // decision, but the turn must still release its lease.
+          if (!failed && !restore && intentId !== undefined && !this.stopping) {
+            try { await this.store.unread.waitForProject(entry.info.projectId); }
+            catch (error) { if (!this.stopping) throw error; }
+          }
           // A turn that stopped after saving progress — an abort or a
           // failure — settles at that position (DR-088), where its run
           // may stand parked: it is released as a settled turn is, its

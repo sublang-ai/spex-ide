@@ -29,6 +29,8 @@ import { speak } from "./i18n.js";
 import { starterText, templatePath, resolveModulePath } from "./config.js";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { readFileSync } from "node:fs";
+import { holdValidation } from "./testing/session-reader.js";
+import { sessionsRead } from "./testing/session-listing.js";
 import { fakeAdapterImports, type FakeAdapterStats, type FakeScript } from "./testing/fake-adapter.js";
 import { createScriptedCaptain } from "./testing/scripted-captain.js";
 import { ASKING, askingScript, failingScript, parkingScript, seedHistorySession } from "./testing/demo.js";
@@ -117,7 +119,7 @@ class Client {
     });
   }
 
-  async open(): Promise<void> {
+  async open({ progressive = false } = {}): Promise<void> {
     await new Promise<void>((resolve, reject) => {
       // The socket may open during an unrelated await between the
       // constructor and this call; 'open' is edge-triggered.
@@ -129,6 +131,7 @@ class Client {
       this.socket.once("error", reject);
     });
     await this.waitFor((m) => m.type === "hello");
+    if (!progressive) await this.waitFor(sessionsRead);
   }
 
   close(): void {
@@ -6071,7 +6074,7 @@ test("core-service-84: a restore bringing back a run the Boss stopped himself ra
   assert.equal(restored.session.parked?.reason, "failure");
 });
 
-test("core-service-84: a restore whose core stopped before recording the position is completed once when a core next reads it", { timeout: 180_000 }, async () => {
+test("core-service-84, core-service-189: a restore whose core stopped before recording the position is completed once when a core next reads it", { timeout: 180_000 }, async (t) => {
   const dir = scratchDir("spex-restore-crash-");
   const configPath = join(dir, "config.yaml");
   const projectPath = join(dir, "project");
@@ -6082,7 +6085,7 @@ test("core-service-84: a restore whose core stopped before recording the positio
   writeFileSync(configPath, EVERY_PLAYBOOK_CONFIG);
   // The CLI writes into the session store of the spex repository the
   // project pairs with (storage-6).
-  const { sessionsDir } = pairedHome(dataDir, projectPath);
+  const { projectId, sessionsDir } = pairedHome(dataDir, projectPath);
   const sessionId = await stopWriterMidStep(sessionsDir, projectPath, configPath, "Add a line to work.txt");
   const { imports, stats } = fakeAdapterImports(parkingScript());
 
@@ -6105,12 +6108,27 @@ test("core-service-84: a restore whose core stopped before recording the positio
     (record as { topic?: unknown }).topic === "spex.session.restored"
       ? [record as unknown as { turnId: number; payload: { runs: { playbookId: string; state: { stateId?: string }; cause?: { code: string } }[] } }]
       : []);
+  const validation = holdValidation(t, sessionId);
   let service = await start();
   try {
     const client = new Client(service.port());
-    await client.open();
-    await client.expectOk("project.register", { path: projectPath });
-    const history = (await client.expectOk("history.get", { sessionId })).records;
+    await client.open({ progressive: true });
+    await validation.reached;
+    await client.waitFor((m) => m.type === "sessions.reading" && m.projectIds.includes(projectId));
+    const firstHistory = client.command("history.get", { sessionId });
+    assert.deepEqual(await client.expectOk("session.list", {}), []);
+    assert.ok(!client.messages.some((m) => m.type === "session.state" && m.session.id === sessionId));
+    assert.equal(client.messages.filter((m) => m.type === "reply").length, 1, "only the listing answered before release");
+    validation.release();
+    const reply = await firstHistory;
+    assert.ok(reply.ok, "first history request succeeds after release");
+    const history = reply.result.records;
+    const firstState = await client.waitFor((m) => m.type === "session.state" && m.session.id === sessionId);
+    assert.ok(firstState.type === "session.state");
+    assert.equal(firstState.session.failed, true, "the first state already reflects the restored run's failure");
+    assert.equal(firstState.session.recovery, undefined);
+    const complete = await client.waitFor(sessionsRead);
+    assert.ok(client.messages.indexOf(firstState) < client.messages.indexOf(complete));
     const report = history.filter(({ record }) => record.type === "turn_started").at(-1)?.record as { turn: { id: number } } | undefined;
     // The core reading the session completed the restore from the
     // settled checkpoint: one position, naming the report's turn
@@ -6128,7 +6146,7 @@ test("core-service-84: a restore whose core stopped before recording the positio
     assert.equal(listed?.recovery, undefined);
     assert.equal(listed?.continuable, true, listed?.continuationReason ?? "no reason given");
     client.close();
-  } finally { await service.stop(); }
+  } finally { validation.release(); await service.stop(); }
 
   // Completing is idempotent: a later start appends nothing more.
   service = await start();

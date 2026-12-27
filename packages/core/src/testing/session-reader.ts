@@ -44,3 +44,33 @@ export function holdValidation(t: TestContext, sessionId: string, matches = (_se
   });
   return { reached, release };
 }
+
+/** Pause a single validation, leaving the worker available for other
+ * sessions. Holding the completed result simulates a stale reply in flight. */
+export function pauseValidation(t: TestContext, sessionId: string, when: "before" | "after") {
+  let arrive!: () => void;
+  let release!: () => void;
+  const reached = new Promise<void>((resolve) => { arrive = resolve; });
+  const wait = new Promise<void>((resolve) => { release = resolve; });
+  t.after(release);
+  let paused = false;
+  const store = SessionReader.prototype.store;
+  t.mock.method(SessionReader.prototype, "store", function (this: SessionReader, options: Parameters<typeof store>[0]) {
+    const shared = store.call(this, options);
+    const validate: typeof shared.validate = async (...args) => {
+      if (paused || args[0] !== sessionId) return shared.validate(...args);
+      paused = true;
+      if (when === "after") {
+        const result = await shared.validate(...args);
+        arrive();
+        await wait;
+        return result;
+      }
+      arrive();
+      await wait;
+      return shared.validate(...args);
+    };
+    return { ...shared, validate };
+  });
+  return { reached, release };
+}
