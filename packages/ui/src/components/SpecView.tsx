@@ -603,14 +603,12 @@ export function SpecView(props: SpecViewProps) {
     }
   }, [recordsOpen]);
 
-  // After a citation jump commits its expansion, scroll the target
-  // into view, move focus onto its row (§6), and flash it.
+  // Center the header alone. The expanded body can be taller than the
+  // window, but focus and the flash still belong to the whole item.
   useEffect(() => {
     if (!pendingJump) return;
     const element = document.getElementById(itemDomId(pendingJump));
-    if (element && typeof element.scrollIntoView === "function") {
-      element.scrollIntoView({ block: "center" });
-    }
+    element?.firstElementChild?.scrollIntoView?.({ block: "center" });
     element?.focus({ preventScroll: true });
     setFlashId(pendingJump);
     setPendingJump(undefined);
@@ -1730,7 +1728,9 @@ export function SpecView(props: SpecViewProps) {
           data-testid={`file-row-${key}`}
           onClick={() => activateFile(key)}
           title={rollup ? i18n._("Citations: {summary}", { summary: rollup }) : undefined}
-          style={expanded ? { top: graphful ? 0 : "-1.5rem" } : undefined}
+          style={expanded ? {
+            top: graphful ? "var(--jump-bar)" : "calc(var(--jump-bar) - 1.5rem)",
+          } : undefined}
           className={`flex cursor-pointer items-center gap-1 rounded px-1 py-1 @xs:gap-2 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-brand-600 dark:has-[:focus-visible]:ring-brand-400 ${
             expanded ? "sticky z-[1]" : ""
           } ${dimmed ? "opacity-50" : ""} ${
@@ -2217,6 +2217,7 @@ export function SpecView(props: SpecViewProps) {
       <div
         inert={overlay ? true : undefined}
         ref={surfaceRef}
+        style={{ ["--jump-bar" as string]: canReturn ? "1.75rem" : "0px" }}
         onKeyDown={(event) => {
           // The citation card is a rung of its own, above the selection
           // (spec-view-61, spec-view-42).
@@ -2243,7 +2244,7 @@ export function SpecView(props: SpecViewProps) {
         className={
           graphful
             ? "relative flex min-h-0 w-full flex-1 flex-col gap-3 overflow-hidden p-6"
-            : "relative mx-auto flex w-full min-h-0 max-w-3xl flex-1 flex-col gap-3 overflow-y-auto p-6"
+            : "relative mx-auto flex w-full min-h-0 max-w-3xl flex-1 flex-col gap-3 overflow-y-auto scroll-pt-(--jump-bar) p-6"
         }
       >
         <div className="flex flex-wrap items-center gap-2">
@@ -2322,31 +2323,35 @@ export function SpecView(props: SpecViewProps) {
               <Icon name={viewState.graph ? "paneFold" : "paneOpen"} className="h-5 w-5" />
             </button>
           );
-          // The walk back from in-view jumps, at the outline's head where
-          // the reader looks after landing (spec-view-6).
+          // The whole split can scroll even beside the graph. Pin Back
+          // to that outer box so a jump near the end cannot clip it.
           const lastOrigin = jumpOrigins[jumpOrigins.length - 1];
-          const jumpBack = lastOrigin ? (
-            <button
-              type="button"
-              data-testid="jump-back"
-              onClick={popJumpOrigin}
-              title={i18n._("Return (Alt+Left)")}
-              className={`mb-2 flex shrink-0 items-center gap-1 self-start rounded px-1 py-0.5 text-xs ${LINK_CLASS}`}
+          const backLabel = lastOrigin && ("item" in lastOrigin
+            ? i18n._("back to {id}", { id: lastOrigin.item })
+            : i18n._("back to {name}'s intent", {
+                name: tree.files.find((file) => file.key === lastOrigin.intent)?.basename ??
+                  lastOrigin.intent,
+              }));
+          const jumpBack = backLabel ? (
+            <div
+              className={`sticky ${graphful ? "top-0" : "-top-6"} z-[2] flex h-(--jump-bar) shrink-0 items-center bg-neutral-50 dark:bg-neutral-950`}
             >
-              <span aria-hidden="true">←</span>
-              {"item" in lastOrigin
-                ? i18n._("back to {id}", { id: lastOrigin.item })
-                : i18n._("back to {name}'s intent", {
-                    name:
-                      tree.files.find((file) => file.key === lastOrigin.intent)?.basename ??
-                      lastOrigin.intent,
-                  })}
-              {jumpOrigins.length > 1 ? (
-                <span className="text-neutral-500">
-                  {i18n._("({count} steps)", { count: jumpOrigins.length })}
-                </span>
-              ) : null}
-            </button>
+              <button
+                type="button"
+                data-testid="jump-back"
+                onClick={popJumpOrigin}
+                title={i18n._("Return (Alt+Left)")}
+                className={`flex min-w-0 items-center gap-1 rounded px-1 py-0.5 text-xs ${LINK_CLASS}`}
+              >
+                <span aria-hidden="true">←</span>
+                <span className="truncate" title={backLabel}>{backLabel}</span>
+                {jumpOrigins.length > 1 ? (
+                  <span className="shrink-0 text-neutral-500">
+                    {i18n._("({count} steps)", { count: jumpOrigins.length })}
+                  </span>
+                ) : null}
+              </button>
+            </div>
           ) : null;
           const outlineControls = (
             <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 pb-2">
@@ -2574,7 +2579,7 @@ export function SpecView(props: SpecViewProps) {
             // scrolls, as it does for the outline's floor.
             <div
               ref={outlineBoxRef}
-              className="@container/split relative flex min-h-0 flex-1 items-start overflow-y-auto"
+              className="@container/split relative flex min-h-0 flex-1 items-start overflow-y-auto scroll-pt-(--jump-bar)"
             >
             <div
               ref={splitRef}
@@ -2641,9 +2646,10 @@ export function SpecView(props: SpecViewProps) {
                 {outlineControls}
                 {jumpBack}
                 {hiddenLine}
-                {/* Its own scroll box only beside the graph; stacked, the
-                    split scrolls as one and an expanded header pins to it. */}
-                <div className="relative min-h-0 pr-1 @min-[49rem]/split:overflow-y-auto">
+                {/* Beside the graph the tree scrolls below Back and keeps
+                    room for the pinned package above a centered row.
+                    Stacked, Back and the package pin to the same box. */}
+                <div className="relative min-h-0 pr-1 @min-[49rem]/split:min-h-28 @min-[49rem]/split:overflow-y-auto @min-[49rem]/split:[--jump-bar:0px]">
                   {lostNotices}
                   <ul data-testid="specs-outline" className="flex flex-col">
                     {outline}

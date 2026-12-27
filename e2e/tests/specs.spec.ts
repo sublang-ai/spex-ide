@@ -19,7 +19,7 @@
 // opened, and the request an unguarded rule offers.
 
 import AxeBuilder from "@axe-core/playwright";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { seedGuardFixture } from "@sublang/spex-core/testing";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -287,6 +287,62 @@ test.describe("with a guard", () => {
     await expect(page.getByTestId(`item-${guard}`)).toBeFocused();
     await expect(page.getByTestId(`item-toggle-${rule}`)).toHaveAttribute("aria-expanded", "false");
   });
+
+  for (const [layout, width, height] of [
+    ["alone", 1024, 520],
+    ["stacked", 1024, 520],
+    ["beside", 1440, 520],
+    ["beside", 1100, 320],
+  ] as const) {
+    test(`spec-view-87: jump to a tall guard and retrace both jumps (${layout}, ${width}×${height})`, async ({ page, app }) => {
+      const { rule, guard } = GUARD_FIXTURE;
+      await page.setViewportSize({ width, height });
+      await open(page, app);
+      await page.getByRole("tab", { name: "Specs" }).click();
+      const graph = page.getByTestId("view-graph");
+      if ((await graph.getAttribute("aria-pressed")) !== String(layout !== "alone")) await graph.click();
+      await expect(page.getByTestId("graph-split")).toBeVisible({ visible: layout === "beside" });
+      if (layout === "beside") await page.getByTestId("filter-guarded").click();
+      else await page.getByTestId("file-toggle-lock").click();
+
+      // Check before click() can scroll a control into view. A pinned
+      // header can cover a row that is fully inside the viewport.
+      const exposed = async (control: Locator) => {
+        await expect(control).toBeInViewport({ ratio: 1 });
+        expect(await control.evaluate((el) => {
+          const { left, width, top, bottom } = el.getBoundingClientRect();
+          return [top + 1, bottom - 1].every((y) =>
+            el.contains(document.elementFromPoint(left + width / 2, y)),
+          );
+        }), `${control} is unobscured`).toBe(true);
+      };
+      const back = page.getByTestId("jump-back");
+      const landed = async (id: string, origin?: string) => {
+        await expect(page.getByTestId(`item-${id}`)).toBeFocused();
+        await exposed(page.getByRole("button", { name: `Copy ${id}`, exact: true }));
+        await exposed(page.getByTestId(`item-toggle-${id}`).locator("span[title]"));
+        if (origin) {
+          await expect(back).toContainText(`back to ${origin}`);
+          await exposed(back);
+        } else {
+          await expect(back).toHaveCount(0);
+        }
+      };
+
+      await page.getByTestId(`guard-chip-${rule}`).click();
+      await landed(guard, rule);
+      expect((await page.getByTestId(`item-${guard}`).boundingBox())!.height).toBeGreaterThan(height);
+      // With only the pair showing, returning to the collapsed last row
+      // can scroll the outer split as well as the outline inside it.
+      if (layout === "beside") await page.getByTestId(`item-toggle-${guard}`).click();
+      await page.getByTestId(`guard-chip-${guard}`).click();
+      await landed(rule, guard);
+      await back.click();
+      await landed(guard, rule);
+      await back.click();
+      await landed(rule);
+    });
+  }
 
   test("spec-view-78: guards read through the page", async ({ page, app }) => {
     const { guard, rule } = GUARD_FIXTURE;

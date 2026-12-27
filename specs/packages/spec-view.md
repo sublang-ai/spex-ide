@@ -271,10 +271,11 @@ While the spec view's filter box contains text, the spec view shall narrow the o
 
 When a local link inside the view is activated, the spec view shall act by target, resolving paths against the citing file's `specs/`-relative path ([DR-011](../decisions/011-project-workspace.md)):
 
-- an item citation, backlink, guard row link [[spec-view-69](#spec-view-69)] or guard chip's direct or chosen link [[spec-view-86](#spec-view-86)] jumps to the item in place, expanding it and its ancestors, scrolling to it, focusing it and briefly highlighting it without changing the package selection [[spec-view-42](#spec-view-42)];
+- an item citation, backlink, guard row link [[spec-view-69](#spec-view-69)] or guard chip's direct or chosen link [[spec-view-86](#spec-view-86)] jumps to the item in place, expanding it and its ancestors, focusing it and briefly highlighting it without changing the package selection [[spec-view-42](#spec-view-42)];
+- a jump or return to an item brings its ID and first line [[spec-view-3](#spec-view-3)] into view clear of the pinned package header [[spec-view-2](#spec-view-2)] and any other controls, even for an item taller than the window;
 - a target excluded by a group filter or search is revealed and marked as shown despite it;
 - every in-view jump records the place it left, including a package's intent, for a return one step at a time by the control at the head of the outline, Alt+Left outside a text field or the pointer's back button;
-- the control names the place it returns to and, past one step, the number of steps it holds, with both shortcuts inactive while a record, the records' list or the editor stands over the specs ([DR-010](../decisions/010-interface-craft.md) §6, §7);
+- the control stays visible and usable from each landing with a place to return to, naming that place and, past one step, the number of steps it holds, with both shortcuts inactive while a record, the records' list or the editor stands over the specs ([DR-010](../decisions/010-interface-craft.md) §6, §7);
 - a return to an item reveals and focuses its row without changing whether the item is expanded;
 - the record is one reading excursion: a jump from the place just recorded adds nothing, it keeps the latest 20 places, and selecting a package, changing the search, or collapsing a package clears it;
 - a cited ID that does not exist in the tree shows a transient "not found" note beside the activated link and does not navigate;
@@ -531,7 +532,7 @@ The core package shall list `specs/decisions/*.md` as decision records and the u
 The spec view shall scroll each of its forms — the outline beside the graph, the records reader [[spec-view-7](#spec-view-7)], and the editor [[spec-view-48](#spec-view-48)] — inside its own box, which fills the surface it is given and never grows past it, however long the tree ([DR-041](../decisions/041-chrome-that-fits.md)):
 
 - each such box is a positioned box, so the screen-reader-only text, the graph's own card [[spec-view-26](#spec-view-26)], and a citation's preview [[spec-view-61](#spec-view-61)] are contained by the box they belong to rather than being carried by the page;
-- each half of the graph split [[spec-view-20](#spec-view-20)] keeps a readable floor — the graph's at least 320px wide beside the outline, the outline's package tree never squeezed to nothing by its own filter row, the graph half holding one floor beside or below the outline with its drawing surface filling the half rather than resting at an svg's default — and the split scrolls as one where the surface cannot hold both floors, so what does not fit is reached rather than clipped away;
+- each half of the graph split [[spec-view-20](#spec-view-20)] keeps a readable floor — the graph's at least 320px wide beside the outline, the outline's package tree keeping room for an item row below the pinned header [[spec-view-2](#spec-view-2)] even when the filters wrap, the graph half holding one floor beside or below the outline with its drawing surface filling the half rather than resting at an svg's default — and the split scrolls as one where the surface cannot hold both floors, so what does not fit is reached rather than clipped away;
 - where the graph pane is narrower than 320px, the graph's drawing keeps 320px and scrolls sideways inside its own box, faded at the edge it scrolls past, while the threshold sentence, the fit control, the pinned package card and the key stay within the pane's visible width.
 
 ## Internal Behavior
@@ -836,6 +837,13 @@ Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-
 #### spec-view-67
 
 When the data-plane suite parses a fixture tree holding `packages/tools.md` whose first line is the marker naming `acme/tools` 1.2.0, once with no placement record and once with a record holding that file's hash, it shall assert the file marked placed with its package and version [[spec-view-10](#spec-view-10)], and unmarked once its bytes differ from the recorded hash [[spec-view-10](#spec-view-10)]; and the interface suite shall assert a placed node's header reading "From acme/tools 1.2.0 · placed by Spex" with the tooltip in the Edit control's place [[spec-view-2](#spec-view-2)], no Edit control on its item rows [[spec-view-3](#spec-view-3)], the editor opening for no such file while an unmarked file's controls stand [[spec-view-48](#spec-view-48)].
+
+#### spec-view-87
+
+Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-journeys.md)) shows a guard item taller than the window, when the reader follows the chips from rule to guard and back [[spec-view-86](#spec-view-86)] and retraces both jumps, the journey shall verify each landing:
+
+- the ID and first line are visible and unobscured with the outline alone, below the graph and beside it even in a short window [[spec-view-6](#spec-view-6)] [[spec-view-59](#spec-view-59)];
+- each available return control is visible and usable without scrolling, including on return to the tall guard and to the same guard collapsed at the end of the outline [[spec-view-6](#spec-view-6)].
 
 #### spec-view-78
 
