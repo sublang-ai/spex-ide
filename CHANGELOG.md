@@ -318,7 +318,7 @@ source; run source with `npm ci` and `npm start` (desktop) or
 
 - A regular release publishes its own changelog section and is refused without one; a beta's notes stay generated. Every release's notes end with the source commit and a comparison link, a regular release's from the previous regular release ([DR-278](specs/decisions/278-a-regular-release-publishes-its-changelog-section.md)).
 
-- A release dispatch asks for at most five macOS runners at once, GitHub's limit for them, where it asked for ten: the macOS tests run in two jobs, the macOS journeys in two shards, and native browser acceptance starts after the journeys ([DR-266](specs/decisions/266-macos-tests-on-one-node.md)).
+- A release dispatch asks for at most three macOS runners at once, where it asked for ten: the macOS tests run in two jobs and the macOS journeys in two shards, and full validation runs in stages, tests, then journeys, then native browser acceptance ([DR-266](specs/decisions/266-macos-tests-on-one-node.md)).
 
 - Compiling a playbook needs Node.js 25.5 or later, the floor of the bundled compiler. The desktop app compiles on a `node` on `PATH` (or the one `SPEX_NODE` names) while the Node inside its Electron is older, and says which version it found when none qualifies.
 

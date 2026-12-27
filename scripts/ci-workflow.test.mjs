@@ -18,7 +18,7 @@ const workflow = parse(readFileSync(join(root, ".github/workflows/ci.yml"), "utf
 const AFFECTED = "needs.changes.outputs.affected";
 const SUITE_CONDITION = "needs.changes.result == 'success' && needs.changes.outputs.docs-only != 'true'";
 const releaseWorkflow = parse(readFileSync(join(root, ".github/workflows/app-release.yml"), "utf8"));
-const FULL_APP_CONDITION = "needs.changes.result == 'success' && needs.changes.outputs.full == 'true' && needs.changes.outputs.channel == 'app'";
+const fullAppAfter = (stage) => `needs.changes.result == 'success' && needs.${stage}.result == 'success' && needs.changes.outputs.full == 'true' && needs.changes.outputs.channel == 'app'`;
 const invokeVerdict = (needs) => spawnSync(process.execPath, [join(root, "scripts/ci-verdict.mjs")], {
   encoding: "utf8", env: { ...process.env, CI_NEEDS: JSON.stringify(needs) },
 });
@@ -90,21 +90,20 @@ test("release-33: pull requests select Linux on Node 22 alone, the core's suite 
   assert.deepEqual(step.env, { CI_FULL: "${{ steps.classify.outputs.full }}", CI_AFFECTED: "${{ steps.classify.outputs.affected }}" });
 });
 
-test("release-33: browser journeys run in three shards on Linux and two on macOS, and native browser acceptance after them whatever their result, in full validation alone (release-34)", () => {
+test("release-33: browser journeys run in three shards on Linux and two on macOS, and native browser acceptance on both, each after the stage before has passed, in full validation alone (release-34)", () => {
   const { journeys, "desktop-browser": desktop } = workflow.jobs;
   for (const [name, job] of [["journeys", journeys], ["desktop-browser", desktop]]) {
     assert.equal(job["runs-on"], "${{ matrix.os }}", name);
     assert.equal(job["continue-on-error"], undefined, name);
   }
-  assert.equal(journeys.needs, "changes");
-  assert.equal(journeys.if, FULL_APP_CONDITION);
+  assert.deepEqual(journeys.needs, ["changes", "test"]);
+  assert.equal(journeys.if, fullAppAfter("test"));
   assert.deepEqual(journeys.strategy, { "fail-fast": false, matrix: { include: [
     ...[1, 2, 3].map((shard) => ({ os: "ubuntu-latest", shard, shards: 3 })),
     ...[1, 2].map((shard) => ({ os: "macos-latest", shard, shards: 2 })),
   ] } });
-  // Without a status function GitHub would skip the job after a failed journey.
   assert.deepEqual(desktop.needs, ["changes", "journeys"]);
-  assert.equal(desktop.if, `\${{ !cancelled() && ${FULL_APP_CONDITION} }}`);
+  assert.equal(desktop.if, fullAppAfter("journeys"));
   assert.deepEqual(desktop.strategy, { "fail-fast": false, matrix: { os: ["ubuntu-latest", "macos-latest"] } });
 });
 
@@ -137,20 +136,33 @@ function matrixRows(job, generated) {
   return Object.entries(axes).reduce((rows, [axis, values]) => rows.flatMap((row) => values.map((value) => ({ ...row, [axis]: value }))), [{}]);
 }
 
-test("release-33: a release dispatch asks for five macOS runners at once, native browser acceptance waiting for the journeys (release-34)", () => {
+test("release-33: a release dispatch asks for at most three macOS runners at once, validating in three stages that each need the one before to pass (release-34)", () => {
   const generated = invokeMatrix(true, "all").matrix;
   const macos = (job) => matrixRows(job, generated)
     .filter((row) => String(job["runs-on"]).replace("${{ matrix.os }}", row.os).startsWith("macos")).length;
   const counts = (jobs) => Object.fromEntries(jobs.map(([name, job]) => [name, macos(job)]).filter(([, count]) => count > 0));
-  const jobs = Object.entries(workflow.jobs);
-  // Requested together: the jobs waiting for nothing but the classification.
-  const start = jobs.filter(([, job]) => [job.needs ?? []].flat().every((need) => need === "changes"));
-  const later = jobs.filter((entry) => !start.includes(entry));
-  assert.deepEqual(counts(start), { test: 2, journeys: 2 });
-  assert.deepEqual(counts(later), { "desktop-browser": 1 });
+  const needsOf = (job) => [job.needs ?? []].flat();
+  // A job's stage follows the last of the jobs it waits for; the classification is stage 0.
+  const stageOf = (name) => name === "changes" ? 0
+    : 1 + Math.max(0, ...needsOf(workflow.jobs[name]).filter((need) => need !== "changes").map(stageOf));
+  const stages = {};
+  for (const entry of Object.entries(workflow.jobs)) {
+    for (const [name, count] of Object.entries(counts([entry]))) (stages[stageOf(name)] ??= {})[name] = count;
+  }
+  assert.deepEqual(stages, { 1: { test: 2 }, 2: { journeys: 2 }, 3: { "desktop-browser": 1 } });
+  // The Mac package is requested with the first stage and may still run beside a later one.
   const release = counts(Object.entries(releaseWorkflow.jobs).filter(([, job]) => job["runs-on"]));
   assert.deepEqual(release, { package: 1 });
-  assert.equal([counts(start), release].flatMap(Object.values).reduce((sum, count) => sum + count, 0), 5);
+  assert.deepEqual([releaseWorkflow.jobs.package, releaseWorkflow.jobs.validate].map(needsOf), [["prepare"], ["prepare"]]);
+  const total = (rows) => Object.values(rows).reduce((sum, count) => sum + count, 0);
+  assert.equal(Math.max(...Object.values(stages).map(total)) + total(release), 3);
+  for (const [name, before] of [["journeys", "test"], ["desktop-browser", "journeys"]]) {
+    const condition = workflow.jobs[name].if;
+    assert.ok(needsOf(workflow.jobs[name]).includes(before), name);
+    assert.ok(condition.includes(`needs.${before}.result == 'success'`), name);
+    // A status function would start the stage after a failed one.
+    assert.doesNotMatch(condition, /\b(?:always|cancelled|failure)\s*\(/, name);
+  }
 });
 
 /** Every check a CI run performs: one entry per runner system, Node version and command.
@@ -160,11 +172,14 @@ function checksOf(full, affected, docsOnly = false) {
   const folders = readWorkspaces(root).map((workspace) => workspace.folder);
   const outputs = { full: String(full), affected, channel: "app", "docs-only": String(docsOnly), matrix: JSON.stringify(invokeMatrix(full, affected).matrix) };
   const found = new Set();
+  // Full validation counts as a release runs it, with its tag.
+  const context = { "inputs.release-tag": full ? "app-v1.2.3" : "" };
+  for (const [key, value] of Object.entries(outputs)) context[`needs.changes.outputs.${key}`] = context[`steps.classify.outputs.${key}`] = value;
   for (const [name, job] of Object.entries(jobs)) {
-    // Full validation counts as a release runs it, with its tag.
-    const context = { "inputs.release-tag": full ? "app-v1.2.3" : "", "needs.changes.result": "success" };
-    for (const [key, value] of Object.entries(outputs)) context[`needs.changes.outputs.${key}`] = context[`steps.classify.outputs.${key}`] = value;
-    if (!holds(job.if, context)) continue;
+    const runs = holds(job.if, context);
+    // The jobs stand in the order of their needs, so a later one reads this result.
+    context[`needs.${name}.result`] = runs ? "success" : "skipped";
+    if (!runs) continue;
     for (const row of matrixRows(job, JSON.parse(outputs.matrix))) {
       const expand = (text) => String(text).replace(/\$\{\{\s*([\w.-]+)\s*\}\}/g, (whole, key) => row[key.replace(/^matrix\./, "")] ?? context[key] ?? whole);
       const os = expand(job["runs-on"]);
@@ -359,6 +374,25 @@ test("release-33: the real verdict accepts the selected PR, documentation and fu
     const plan = selected();
     plan.changes.outputs = outputs;
     assert.notEqual(invokeVerdict(plan).status, 0, JSON.stringify(outputs));
+  }
+});
+
+test("release-33: a stage of full validation that does not pass skips the later ones, and the verdict refuses the run (release-34, release-44)", () => {
+  const stages = ["test", "journeys", "desktop-browser"];
+  for (const [index, stage] of stages.entries()) {
+    for (const result of ["failure", "cancelled"]) {
+      const plan = selected({ full: true, affected: "all" });
+      plan[stage].result = result;
+      for (const later of stages.slice(index + 1)) {
+        const context = Object.fromEntries(Object.entries(plan).map(([name, need]) => [`needs.${name}.result`, need.result]));
+        for (const [name, value] of Object.entries(plan.changes.outputs)) context[`needs.changes.outputs.${name}`] = value;
+        assert.equal(holds(workflow.jobs[later].if, context), false, `${later} after ${stage} ${result}`);
+        plan[later].result = "skipped";
+      }
+      const run = invokeVerdict(plan);
+      assert.equal(run.status, 1, run.stdout);
+      assert.equal(run.stderr, `CI checks: ${stage}: expected success, got ${result}\n`);
+    }
   }
 });
 
