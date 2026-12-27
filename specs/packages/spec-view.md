@@ -96,11 +96,22 @@ While an item row is displayed for an item that a guard of the tree [[spec-view-
 | approval state `none` | `Not approved` | `Not approved` | amber |
 | any problem | `Guard broken` | `Guard broken` | red |
 
-- the chip leads with a shield glyph, and below 28rem it keeps the glyph alone;
+- in both themes and every standing the chip leads with an outlined shield on a rule and a solid shield on a guard item, keeping only the shield below 28rem;
 - a rule that several guards name shows the chip of the worst standing among them, in the order broken, changed, not approved, approved;
-- the chip's title and accessible name say each guard's standing in full, then its check where one is shown [[spec-view-79](#spec-view-79)], naming each guard by ID, or the rule on a guard item's chip, as `Guarded by lock-9 — approved, checked`;
-- when the chip is activated, the row expands and focus moves onto its guard rows [[spec-view-69](#spec-view-69)];
+- a rule's partners are its guard items and a guard item's partner is its rule [[spec-view-69](#spec-view-69)], counting only items the tree carries, even if hidden by a group filter or search;
+- the title and accessible name identify the role and give each guard's full standing followed by its check where shown [[spec-view-79](#spec-view-79)], naming every guard by ID on a rule and the rule by ID or `no rule read` on a guard item;
+- with one partner the chip is a button whose title and accessible name end with `Go to <id>`, and with several a menu button whose title and accessible name end with `Choose a guard`;
+- with no partner the chip is a plain, nonfocusable mark with no action in its name or title and no pointer or hover cue;
 - an item no guard names shows no chip.
+
+#### spec-view-86
+
+When a reader activates a guard chip with partners [[spec-view-68](#spec-view-68)], the spec view shall leave the source item's expansion unchanged and offer the jump from that item according to the number of partners:
+
+- one partner — jump straight to it [[spec-view-6](#spec-view-6)];
+- several partners — open a menu at the chip with one in-view link per partner in guard name order, each showing the guard's ID, standing and available check [[spec-view-69](#spec-view-69)] and jumping from the source item [[spec-view-6](#spec-view-6)];
+  - focus enters the menu, arrow keys move between guards and Enter chooses one ([DR-010](../decisions/010-interface-craft.md) §6);
+  - a choice or outside click closes the menu, and Escape closes it with focus back on the chip and the package selection intact [[spec-view-42](#spec-view-42)].
 
 #### spec-view-69
 
@@ -258,10 +269,13 @@ While the spec view's filter box contains text, the spec view shall narrow the o
 
 #### spec-view-6
 
-When a local link inside the view is activated, the spec view shall resolve it against the citing file's `specs/`-relative path and act by target ([DR-011](../decisions/011-project-workspace.md)):
+When a local link inside the view is activated, the spec view shall act by target, resolving paths against the citing file's `specs/`-relative path ([DR-011](../decisions/011-project-workspace.md)):
 
-- an item citation or a backlink expands the target item's ancestors, reveals the target even when its group filter is toggled off or an active search excludes it — marking it as shown despite the filter or search — and scrolls to and briefly highlights it, without leaving the view and without writing the package selection [[spec-view-42](#spec-view-42)];
-- every in-view jump — from an item's body, a backlink, or a package's intent — records the place it left, and the view offers a return walking back through successive jumps one at a time: a control at the head of the outline naming the place it returns to and, past one, how many steps it holds, Alt+Left outside a text field, and the pointer's back button — neither while a record, the records' list or the editor stands over the specs — its keyboard reach and announcement already legislated ([DR-010](../decisions/010-interface-craft.md) §6, §7);
+- an item citation, backlink, guard row link [[spec-view-69](#spec-view-69)] or guard chip's direct or chosen link [[spec-view-86](#spec-view-86)] jumps to the item in place, expanding it and its ancestors, scrolling to it, focusing it and briefly highlighting it without changing the package selection [[spec-view-42](#spec-view-42)];
+- a target excluded by a group filter or search is revealed and marked as shown despite it;
+- every in-view jump records the place it left, including a package's intent, for a return one step at a time by the control at the head of the outline, Alt+Left outside a text field or the pointer's back button;
+- the control names the place it returns to and, past one step, the number of steps it holds, with both shortcuts inactive while a record, the records' list or the editor stands over the specs ([DR-010](../decisions/010-interface-craft.md) §6, §7);
+- a return to an item reveals and focuses its row without changing whether the item is expanded;
 - the record is one reading excursion: a jump from the place just recorded adds nothing, it keeps the latest 20 places, and selecting a package, changing the search, or collapsing a package clears it;
 - a cited ID that does not exist in the tree shows a transient "not found" note beside the activated link and does not navigate;
 - a link resolving to a decision or intent record's exact path, or to the tree's own `meta.md`, opens that record in the records reader [[spec-view-7](#spec-view-7)];
@@ -671,6 +685,7 @@ Where a fixture tree carries a package item citing a peer's item, an intra-file 
 - every file node, collapsed included, carries the rollup counting cross-file citations only, labeled `Cites (N)` for the outbound count and `Cited by (N)` for the inbound, a direction with none left out and each named in words in its title, the absent-ID citation counted in neither direction and shown as the file's unresolved count [[spec-view-19](#spec-view-19)];
 - a settled hover or keyboard focus on an item's citation summary raises the summary card listing at most five items per direction with a line counting the rest, Escape closes it with focus kept, and activating the summary expands the item and moves focus onto its citation block [[spec-view-60](#spec-view-60)];
 - an in-view jump lands from an outbound row, from a backlink and from a package's intent, and the return control at the outline's head, Alt+Left and the pointer's back button each walk back one jump to the place it left, successive jumps returning in reverse order with the control stating the steps it holds, a repeated jump from one place recording it once, the record holding the latest twenty places, selecting a package, changing the search and folding a package each clearing it, and Alt+Left in the search field or with the records' list standing over the specs leaving it untouched [[spec-view-6](#spec-view-6)];
+- a return focuses the item, leaving it open if still expanded and closed if collapsed since the jump [[spec-view-6](#spec-view-6)];
 - a jump target excluded by an active search is revealed and marked [[spec-view-6](#spec-view-6)].
 
 #### spec-view-65
@@ -755,11 +770,15 @@ Where a fixture project holds two guards the built CLI has approved, then varian
 
 #### spec-view-77
 
-Where a fixture tree carries a rule with an approved guard, a rule with two guards of which one is changed since approval, a guard not approved, a guard with a problem and no rule, a package with no guard, and guards whose check records stand in each case of the phrase table, the test suite shall assert the view's presentation of guards:
+Where fixture trees cover both roles in all four standings, rules with one or several guards, missing partners, a package with no guard and each case of the check phrase table, the test suite shall assert the view's presentation of guards:
 
-- each rule's row and each guard item's row carries the chip of its standing with its glyph, its word, its tone and its accessible name with each guard's check after its standing, the rule with two guards showing the worse standing, and a row no guard names carries none [[spec-view-68](#spec-view-68)];
-- activating a chip expands its row and moves focus onto its guard rows [[spec-view-68](#spec-view-68)];
-- a rule's citation block holds `guarded by` with each guard's link, standing, check in its tone and counts of cases, a guard item's holds `guards` with the rule's link or `no rule read`, each link jumps to its item, and the citation rows are unchanged [[spec-view-69](#spec-view-69)];
+- in each standing the rule carries an outlined shield and the guard item a solid one with the standing's word and tone, a rule with an approved and a changed guard shows the changed standing, and an item no guard names has no chip [[spec-view-68](#spec-view-68)];
+- the title and accessible name give the role, paired IDs, full standings and available checks even for guards whose items are absent, ending with `Go to <id>` for one partner or `Choose a guard` for several [[spec-view-68](#spec-view-68)];
+- with no rule read or with the partner absent from the tree on either side, the mark keeps its standing and offers no action or focus [[spec-view-68](#spec-view-68)];
+- a chip with one partner jumps directly in either direction, even when only one of several guard items is in the tree, leaving the source row closed or open as it was [[spec-view-86](#spec-view-86)] and revealing and focusing even a filtered partner with a return to the source [[spec-view-6](#spec-view-6)];
+- with several partners the menu lists each by ID in name order with its standing and available check, each reachable by pointer and keyboard without opening the rule [[spec-view-86](#spec-view-86)], and a choice records just the jump from the rule [[spec-view-6](#spec-view-6)];
+- Escape dismisses the menu and restores focus to the chip [[spec-view-86](#spec-view-86)] with the package still selected [[spec-view-42](#spec-view-42)];
+- a rule's citation block holds `guarded by` with each guard's link or a missing guard item's plain ID, standing, check in its tone and counts of cases, a guard item's holds `guards` with the rule's link or `no rule read`, each link jumps to its item, and the citation rows are unchanged [[spec-view-69](#spec-view-69)];
 - a guard item's block holds the approval row with each problem in its own words, each case closed at first and, opened, its words and its numbered steps with params and effect or `no steps read`, and the review note, model, proofs, binding and kept-fault rows only where they hold a file, the review note listed once and before the commands, as are the covered items and the cases [[spec-view-70](#spec-view-70)];
 - a guard item's block holds `check record` directly after the approval row, reading each case of the phrase table as its check in its tone with no row for a guard not read whole [[spec-view-79](#spec-view-79)], the record's versions where it names them and the cause of a record that cannot be read as code [[spec-view-70](#spec-view-70)];
 - the block's `covers` row says that its text is a preview, lists each item with its part and its mark, a disclosure shows the outline's text of an item, and `source` opens the item's file, `meta.md` included, in the reader from `specs.read`, Back restoring the control's focus [[spec-view-80](#spec-view-80)] [[spec-view-71](#spec-view-71)];
@@ -820,7 +839,17 @@ When the data-plane suite parses a fixture tree holding `packages/tools.md` whos
 
 #### spec-view-78
 
-Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-journeys.md)) boots the served shell with the Academy example seeded and a guard the built CLI has approved written into it with its check record, when the journey opens the Specs tab, the test suite shall assert guards through the page: `Guarded only` shows with the count and, pressed, leaves the rule and the guard item [[spec-view-72](#spec-view-72)]; the rule's row carries `Guarded` and its package counts one guard [[spec-view-68](#spec-view-68)] [[spec-view-73](#spec-view-73)]; activating the chip shows `guarded by` with the guard as approved, and its link lands on the guard item [[spec-view-69](#spec-view-69)]; the guard item's block shows `check record` as `checked` with the record's versions [[spec-view-79](#spec-view-79)] [[spec-view-70](#spec-view-70)], and its cases, an opened case showing its words and steps [[spec-view-70](#spec-view-70)], the working folder with both `spex verify` commands [[spec-view-81](#spec-view-81)], and the rule's preview among what the approval covers, its source opening in the reader with the rule's heading in view [[spec-view-80](#spec-view-80)] [[spec-view-71](#spec-view-71)]; a model file's link opens its text in the reader and Back returns to the guard item [[spec-view-71](#spec-view-71)]; after the journey edits the rule's text on disk and refreshes from the block [[spec-view-81](#spec-view-81)], the rule's row carries `Guard changed` [[spec-view-68](#spec-view-68)] and the guard's `check record` reads `model changed since check` [[spec-view-79](#spec-view-79)], the rule `changed` among what the approval covers [[spec-view-80](#spec-view-80)] and `spex approve <guard>` stands among the commands [[spec-view-81](#spec-view-81)]; an unguarded behavior item offers the request to draft a guard for it [[spec-view-83](#spec-view-83)]; and the page passes the accessibility scan with the guard's block and its requests open.
+Where the browser journey harness ([DR-039](../decisions/039-browser-acceptance-journeys.md)) boots the served shell with the Academy example seeded and a guard the built CLI has approved written into it with its check record, when the journey opens the Specs tab, the test suite shall assert guards through the page:
+
+- `Guarded only` shows with the count and, pressed, leaves the rule and the guard item [[spec-view-72](#spec-view-72)].
+- the package counts one guard [[spec-view-73](#spec-view-73)] and the rows read `Guarded` and `Guard` respectively, with the outlined and solid shields still distinct in both themes below 28rem when the words disappear [[spec-view-68](#spec-view-68)].
+- activating the rule's chip leaves the rule collapsed and lands on the guard item [[spec-view-86](#spec-view-86)], and returning focuses the still-collapsed rule [[spec-view-6](#spec-view-6)].
+- expanding the rule reveals `guarded by` with the guard as approved, and its link lands on the guard item [[spec-view-69](#spec-view-69)].
+- the guard item's block shows `check record` as `checked` with the record's versions [[spec-view-79](#spec-view-79)] [[spec-view-70](#spec-view-70)], and its cases, an opened case showing its words and steps [[spec-view-70](#spec-view-70)], the working folder with both `spex verify` commands [[spec-view-81](#spec-view-81)], and the rule's preview among what the approval covers, its source opening in the reader with the rule's heading in view [[spec-view-80](#spec-view-80)] [[spec-view-71](#spec-view-71)].
+- a model file's link opens its text in the reader and Back returns to the guard item [[spec-view-71](#spec-view-71)].
+- after the journey edits the rule's text on disk and refreshes from the block [[spec-view-81](#spec-view-81)], the rule's row carries `Guard changed` [[spec-view-68](#spec-view-68)] and the guard's `check record` reads `model changed since check` [[spec-view-79](#spec-view-79)], the rule `changed` among what the approval covers [[spec-view-80](#spec-view-80)] and `spex approve <guard>` stands among the commands [[spec-view-81](#spec-view-81)].
+- an unguarded behavior item offers the request to draft a guard for it [[spec-view-83](#spec-view-83)].
+- the page passes the accessibility scan with the guard's block and its requests open.
 
 ## References
 

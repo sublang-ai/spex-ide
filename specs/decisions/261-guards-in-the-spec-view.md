@@ -5,7 +5,7 @@
 
 ## Status
 
-Accepted (2026-12-10); revised (2026-12-24).
+Accepted (2026-12-10); revised (2026-12-26).
 Amended by [DR-273](273-the-spec-view-helps-review-a-guard.md).
 
 ## Context
@@ -36,7 +36,7 @@ A guard has one of four standings, from the library's approval state and problem
 | no approval record | not approved | amber |
 | a part cannot be read | cannot be read | red |
 
-- No new hue is taken: a guard is told by a shield glyph and its words, the standing by the status tones ([DR-026](026-data-graphics-craft.md) §2).
+- The shield identifies the role and the status tone carries the standing ([DR-026](026-data-graphics-craft.md) §2).
 - Amber is right for the middle two: they wait for a person to review and run `spex approve`.
 
 ### A guard's check
@@ -50,9 +50,13 @@ The check record’s model, code and faults parts determine the phrase and tone 
 
 ### Where it stands
 
-- **On the row.** A rule's row and a guard item's row carry one chip, a shield and a word, `Guarded` on the rule and `Guard` on the guard item, or the standing's short words where the guard is not approved. It is the one at-a-glance mark, so below 28rem it keeps its glyph and gives up its word ([DR-041](041-chrome-that-fits.md)).
-- **With the citations.** The relationship is a citation with a role, so it stands in the citation block: `guarded by` on the rule, with each guard's standing and its counts of cases, and `guards` on the guard item, each entry a jump.
-- **On the guard item.** The guard's detail stands once, under the guard item, which already holds the cases in plain words: the approval and what it covers, the check record, each case with its steps, the model, the proofs, the binding and the kept faults. A rule leads there in one jump.
+- **On the row.** A rule and its guard item each carry one chip with the same shield, outlined on the rule and solid on the guard item.
+  The two roles stay distinct when they share the standing's words and when the words give way below 28rem ([DR-041](041-chrome-that-fits.md)).
+- **Following the pair.** The chip leads to the other item without opening its own row.
+  With one partner in the tree the chip jumps directly, with several it offers a menu, and with none it is a plain mark.
+  The usual return reveals the row without changing its expansion, so a reader can follow a pair and come back to a closed row [[spec-view-6](../packages/spec-view.md#spec-view-6)].
+- **With the citations.** The citation block shows `guarded by` on the rule, with each guard's standing and its counts of cases, and `guards` on the guard item, linking to each partner in the tree.
+- **On the guard item.** The guard's detail stands once, under the guard item, which already holds the cases in plain words: the approval and what it covers, the check record, each case with its steps, the model, the proofs, the binding and the kept faults.
 - **In the package row.** A package holding a rule or a guard item counts its guards after the citation rollup, in the tone of the worst standing among them.
 - **As a lens.** One control narrows the outline to rules and guard items, as the search narrows it, since finding what is guarded is the first question a reader has.
 - A side panel, a separate Guards tab and a mark in the graph were declined: details stay at hand on the item ([DR-009](009-at-hand-interaction.md), [DR-026](026-data-graphics-craft.md)), and the graph draws packages, not items.
