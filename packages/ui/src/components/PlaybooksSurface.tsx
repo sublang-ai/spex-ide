@@ -132,6 +132,7 @@ export function PlaybooksSurface({
       <>
         <EnvironmentSection
           repository={ownKey}
+          onReloadLists={reloadLists}
           beneath={playbooksBeneath(rows, cardFor)}
         />
         {listError ? (

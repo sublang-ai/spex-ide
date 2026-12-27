@@ -1606,7 +1606,7 @@ test("environments-33: a nonignored unreadable subtree refuses request, resoluti
   await client.expectError("environment.request", { repository: key, name, request }, "invalid_request", /mine\/notes\/node_modules is a Git repository of its own/);
   chmodSync(hidden, 0);
   assert.throws(() => readdirSync(hidden), (error: NodeJS.ErrnoException) => error.code === "EACCES", "the fixture is genuinely unreadable");
-  const unreadable = /^mine\/notes: mine\/notes\/node_modules cannot be read to confirm it syncs with your global records — check its permissions, then Retry$/;
+  const unreadable = /^mine\/notes: mine\/notes\/node_modules cannot be read to confirm it syncs with your global records — check its permissions$/;
   await client.expectError("environment.request", { repository: key, name, request }, "invalid_request", unreadable);
   assert.deepEqual([requestsFile, lockFile].map((file) => readFileSync(file)), before, "[environments-32] refused requests write neither file");
 
@@ -1875,7 +1875,7 @@ test("environments-25: every environment command replies and refuses as its tabl
   mkdirSync(join(working, "spex-packages", "acme", "none"), { recursive: true });
   await client.expectError("environment.publish", { repository: key, name: "acme/none" }, "invalid_request",
     new RegExp(`^Sign in to ${new URL(registry.url).host.replace(/\./g, "\\.")} to publish$`));
-  await client.expectError("environment.publish", { repository: key, name: "acme/none", dryRun: true }, "invalid_request", /^spex-packages\/acme\/none is not a package Spex can publish: .+ — fix them, then Retry$/);
+  await client.expectError("environment.publish", { repository: key, name: "acme/none", dryRun: true }, "invalid_request", /^spex-packages\/acme\/none is not a package Spex can publish: .+ — fix them$/);
   await client.expectError("environment.publish", { repository: key, name: "acme/absent", dryRun: true }, "invalid_request", /^No folder for acme\/absent at spex-packages\/acme\/absent — npx @sublang\/spex export acme\/absent \[--spec <file>\] \[--skill <folder>\]… builds one$/);
   await client.expectError("environment.publish", { repository: key, name: "none", dryRun: true }, "invalid_request", /^none is not a package name — name it like acme\/triage$/);
 
@@ -2564,7 +2564,7 @@ test("environments-25: a failed resolution and a failed installation stand apart
   // alone, and installing from the standing lock leaves it.
   down = index;
   let state = await settle("environment.resolve");
-  assert.match(state.unresolved?.error ?? "", /acme\/tidy/);
+  assert.match(state.unresolved?.error ?? "", /acme\/tidy.*503.*choose Update$/);
   assert.deepEqual([state.error, state.stale], [null, null]);
   const unresolved = state.unresolved;
   state = await settle("environment.install");
@@ -2574,11 +2574,19 @@ test("environments-25: a failed resolution and a failed installation stand apart
   // success ends it alone.
   for (const file of Object.values(parseLock(before[1]!.toString()).packages["acme/tidy"]!.files)) rmSync(join(core.dataDir, "store", file.sha256), { force: true });
   rmSync(join(core.dataDir, "cache"), { recursive: true, force: true });
-  rmSync(join(project.path, ".spex", "packages"), { recursive: true });
+  const installed = join(project.path, ".spex", "packages");
+  const saved = join(dir, "saved-install");
+  renameSync(installed, saved);
   down = () => true;
   state = await settle("environment.install");
-  assert.match(state.error ?? "", /acme\/tidy/);
+  assert.match(state.error ?? "", /acme\/tidy.*503.*choose Install$/);
   assert.deepEqual(state.unresolved, unresolved);
+  // Restoring the files removes the Install button, even before another
+  // operation clears the standing failure.
+  renameSync(saved, installed);
+  state = await client.expectOk("environment.get", { repository: key });
+  assert.equal(state.packages[0]?.installed, true);
+  assert.match(state.error ?? "", /acme\/tidy.*503.*choose Update$/);
   down = index;
   state = await settle("environment.install");
   assert.deepEqual([state.unresolved, state.error], [unresolved, null], "the installation ends its own failure");
@@ -2755,9 +2763,11 @@ test("environments-61 through a real core: an install whose lock or requests cha
     mark = client.mark();
     held.release();
     const failure = (await client.environment(key, mark, (current) => current.busy === null)).error;
-    assert.match(failure ?? "", /acme\/kit/, "the failed download is recorded");
+    const cause = failure?.match(/^Installing stopped; the last files stay: (.*acme\/kit.*503.*) — choose Install$/)?.[1];
+    assert.ok(cause, "the failed download is recorded with the missing files’ Install action");
+    const afterSwapFailure = `Installing stopped: ${cause} — choose Update`;
     // An awaited install succeeding while spex.yaml changes after its
-    // swap is refused as changed meanwhile, the earlier failure standing;
+    // swap keeps the earlier failure, but the stale lock needs Update;
     // the swapped files stay, but stale requests prevent placement.
     const requestsPath = join(root, "spex.yaml");
     const beforeChange = exportsNow();
@@ -2765,7 +2775,7 @@ test("environments-61 through a real core: an install whose lock or requests cha
     await assert.rejects(manager.installNow(key, false, requestsChanged), (error: unknown) =>
       refusedWith("conflict")(error) && /spex\.yaml changed meanwhile; retry$/.test((error as Error).message));
     assert.deepEqual([requestsChanged.lockWritten, requestsChanged.installed], [false, true]);
-    assert.equal((await client.expectOk("environment.get", { repository: key })).error, failure, "the earlier failure stands");
+    assert.equal((await client.expectOk("environment.get", { repository: key })).error, afterSwapFailure, "the earlier cause stands with the current action");
     assert.equal(installedVersion(), "1.5.0", "the installed files stand");
     assert.deepEqual(exportsNow(), beforeChange, "the previous exports stand, byte for byte on the same inodes");
     // A stale report on files changed since is no outcome either: a path
@@ -2789,7 +2799,7 @@ test("environments-61 through a real core: an install whose lock or requests cha
     await assert.rejects(manager.installNow(key, true, staleAfterLock), (error: unknown) =>
       refusedWith("conflict")(error) && /spex\.yaml changed meanwhile; retry$/.test((error as Error).message));
     assert.deepEqual([staleAfterLock.lockWritten, staleAfterLock.installed], [true, false]);
-    assert.equal((await client.expectOk("environment.get", { repository: key })).error, failure, "the earlier failure stands");
+    assert.equal((await client.expectOk("environment.get", { repository: key })).error, afterSwapFailure, "the earlier cause stands with the current action");
     // Back to the registry kit alone, settled.
     mark = client.mark();
     await client.expectOk("environment.remove", { repository: key, name: "acme/local" });
@@ -2821,7 +2831,7 @@ test("environments-61 through a real core: an install whose lock or requests cha
     assert.equal(existsSync(root), false, "the install made no working folder at the root's address");
     assert.deepEqual(existsSync(join(core.dataDir, "cache", "staging")) ? readdirSync(join(core.dataDir, "cache", "staging")) : [], [], "no staged tree outlives the install");
     // [core-service-145] the project by its name, never its records' `-spex`.
-    const noFolder = /^The folder of (?!\S*-spex )\S+ is missing at .+ — choose its folder, then Retry$/;
+    const noFolder = /^The folder of (?!\S*-spex )\S+ is missing at .+ — restore the folder$/;
     await client.expectError("environment.request", { repository: key, name: "acme/kit", request: { kind: "registry", version: "1.0.0" } }, "not_found", noFolder);
     await client.expectError("environment.remove", { repository: key, name: "acme/kit" }, "not_found", noFolder);
     await client.expectError("environment.resolve", { repository: key, wait: true }, "not_found", noFolder);
@@ -3107,6 +3117,7 @@ test("environments-29: Git package sources keep the credentials a URL carries ou
   await failure("acme/toolbox", { git: remote.replace(":password@", ":pass%77ord@").replace("secret-user", "secret-user2"), rev: "main", path: "pkg" });
   const failed = state.unresolved?.error;
   assert.ok(failed);
+  assert.doesNotMatch(failed, /Retry/, "package sources do not offer the records sync action");
   writeFileSync(join(clone, "spex.yaml"), stringifyYaml({ format: 2, packages: { "acme/toolbox": { git: "https://example.test/new.git", rev: "main" } } }));
   assert.equal((await home.client.expectOk("environment.get", { repository: own })).unresolved?.error, failed, "a saved failure retains its original operation source after request edits");
   const external = createServer((_request, response) => { response.writeHead(418); response.end("Synthetic refusal"); });
@@ -3126,9 +3137,13 @@ test("environments-36: terminal waits retain their own conflict beside immediate
     main: ["skills/wait-kit"],
   }, { "skills/wait-kit/SKILL.md": "---\nname: wait-kit\ndescription: A waiting skill\n---\nRead the fixture.\n" });
   await publishRelease(registry.publisher("acme"), release);
-  let offline = false;
+  let outage: "offline" | "gateway" | "limited" | undefined;
   const held = holdingFetch(async (input, init) => {
-    if (offline && String(input).endsWith("/acme/wait-kit")) throw new TypeError("offline");
+    if (String(input).endsWith("/acme/wait-kit") || String(input).includes("/api/v1/search")) {
+      if (outage === "offline") throw new TypeError("offline");
+      if (outage === "gateway") return new Response("Bad Gateway", { status: 502 });
+      if (outage === "limited") return Response.json({ error: { code: "rate_limited", message: "Slow down" } }, { status: 429 });
+    }
     return fetch(input, init);
   });
   const dir = scratchDir("spex-wait-core-");
@@ -3149,11 +3164,24 @@ test("environments-36: terminal waits retain their own conflict beside immediate
   await core.client.environment(key, mark, (state) => state.busy === null && /acme\/missing/.test(state.unresolved?.error ?? ""));
   assert.deepEqual(await core.client.expectOk("environment.remove", { repository: key, name: "acme/missing", wait: true }), { completed: true });
   assert.deepEqual(await core.client.expectOk("environment.install", { repository: key, wait: true }), { completed: true });
-  offline = true;
-  const failedUpdate = await core.client.expectError("environment.resolve", { repository: key, wait: true }, "invalid_request", /could not be reached.*\bUpdate\b/);
-  assert.doesNotMatch(failedUpdate, /Retry/);
-  assert.equal((await core.client.expectOk("environment.get", { repository: key })).unresolved?.error, failedUpdate);
-  offline = false;
+  for (const [failure, expected] of [
+    ["offline", /could not be reached.*choose Update$/],
+    ["gateway", /Updating stopped: acme\/wait-kit: .*invalid error response \(502\) — choose Update$/],
+    ["limited", /acme\/wait-kit: .*answered 429.*choose Update$/],
+  ] as const) {
+    outage = failure;
+    const failedUpdate = await core.client.expectError("environment.resolve", { repository: key, wait: true }, "invalid_request", expected);
+    assert.doesNotMatch(failedUpdate, /Retry|keeps trying/);
+    const search = await core.client.expectError("environment.search", { repository: key, query: "wait" }, "invalid_request",
+      failure === "offline" ? /check the connection$/ : failure === "limited" ? /answered 429$/ : /invalid error response \(502\)$/);
+    assert.doesNotMatch(search, /Retry|Update/);
+    // Adding an authored playbook runs the same resolution. Only the
+    // package heading can offer Update; the authoring form still has Add.
+    await assert.rejects(managerOf(core).installNow(key, true, { lockWritten: false, installed: false }), (error: Error) =>
+      error.message.includes("acme/wait-kit") && !/Retry|Update/.test(error.message));
+    assert.equal((await core.client.expectOk("environment.get", { repository: key })).unresolved?.error, failedUpdate);
+  }
+  outage = undefined;
   assert.deepEqual(await core.client.expectOk("environment.resolve", { repository: key, wait: true }), { completed: true });
   assert.equal((await core.client.expectOk("environment.get", { repository: key })).unresolved, undefined);
   const requestFile = join(working, "spex.yaml");
@@ -3209,9 +3237,12 @@ test("environments-37: publication waits return their own receipt and disconnect
   const dir = scratchDir("spex-publish-wait-core-");
   signedInHome(join(dir, "state"), registry.url, "fixture-publisher");
   registry.script.setOrgs("fixture-publisher", [{ name: "acme", path: "acme", role: "owner" }]);
-  let failUpload = true;
+  let failUpload: "offline" | "gateway" | undefined = "offline";
   const held = holdingFetch(async (input, init) => {
-    if (failUpload && init?.method === "PUT") throw new TypeError("offline");
+    if (init?.method === "PUT") {
+      if (failUpload === "offline") throw new TypeError("offline");
+      if (failUpload === "gateway") return Response.json({ error: { code: "provider_unavailable", message: "Down" } }, { status: 502 });
+    }
     return fetch(input, init);
   });
   const core = await startCore(dir, { hostUrl: registry.url, extra: { registryFetch: held.fetch } });
@@ -3232,11 +3263,16 @@ test("environments-37: publication waits return their own receipt and disconnect
   await core.client.expectError("environment.publish", {
     repository: key, name: "acme/receipt", publication: { org: "acme", license: "Apache-2.0" }, wait: true,
   }, "invalid_request", /could not be reached.*Preview again or reopen Publish/);
-  failUpload = false;
+  failUpload = "gateway";
+  await core.client.expectError("environment.publish", { repository: key, name: "acme/receipt", wait: true }, "invalid_request", /is down \(502\).*choose Publish$/);
+  await core.client.expectError("environment.publish", {
+    repository: key, name: "acme/receipt", publication: { org: "acme", license: "Apache-2.0" }, wait: true,
+  }, "invalid_request", /is down \(502\).*Preview again or reopen Publish$/);
+  failUpload = undefined;
   const published = await core.client.expectOk("environment.publish", { repository: key, name: "acme/receipt", wait: true });
   assert.equal((await core.client.expectOk("environment.get", { repository: key })).publishError, undefined);
   assert.deepEqual(published, { completed: true, published: { instance: preview.preview?.instance, name: "acme/receipt", version: "1.0.0", url: `${registry.url}/acme/receipt` } });
-  await core.client.expectError("environment.publish", { repository: key, name: "acme/receipt", wait: true }, "invalid_request");
+  await core.client.expectError("environment.publish", { repository: key, name: "acme/receipt", wait: true }, "invalid_request", /raise its version in meta\.yaml$/);
   const state = await core.client.expectOk("environment.get", { repository: key });
   assert.equal(state.published?.version, "1.0.0", "a previous publication does not turn the failed wait into success");
   writeFileSync(join(folder, "meta.yaml"), stringifyYaml({ ...manifest, version: "2.0.0" }));

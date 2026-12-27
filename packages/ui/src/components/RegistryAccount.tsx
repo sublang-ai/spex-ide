@@ -19,6 +19,7 @@ import { useAppStore } from "../state/store.js";
 import { hostNameOf, openExternalBridge } from "../lib/registry.js";
 import { usePopover } from "../lib/usePopover.js";
 import { i18n } from "../i18n.js";
+import { RetryRead } from "./RetryRead.js";
 import { Icon } from "./Icon.js";
 import { ContinueInBrowser, causePhrase, signInLabel, signingInLabel } from "./RegistrySignIn.js";
 
@@ -193,33 +194,6 @@ export function useRegistrySignIn(origin: string | undefined, { read = false }: 
   const failure = local ?? (busy || running ? undefined : rejected ?? (state?.error && !login ? causePhrase(state.error) : undefined));
   const retry = failure && !local && (rejected || state?.errorSource !== "signIn") ? readAccount : undefined;
   return { state, login, running, busy, error: failure, retry, start, cancel, signOut };
-}
-
-/** Retry the read beside its cause, including in controls that normally
- * receive the account through the heading's broadcast. */
-export function RegistryRetry({ retry, returnFocus }: {
-  retry: () => Promise<void>;
-  returnFocus: RefObject<HTMLButtonElement | null>;
-}) {
-  const [pending, setPending] = useState(false);
-  // Keep the keyboard stop during the read. Only hand it off if Retry
-  // still owns focus when it leaves, after React mounts the new action.
-  const buttonRef = useCallback((button: HTMLButtonElement | null) => {
-    if (!button) return;
-    return () => {
-      if (document.activeElement === button) queueMicrotask(() => returnFocus.current?.focus());
-    };
-  }, [returnFocus]);
-  return (
-    <button ref={buttonRef} type="button" className="ml-1 underline aria-disabled:opacity-50" aria-disabled={pending}
-      onClick={() => {
-        if (pending) return;
-        setPending(true);
-        void retry().finally(() => setPending(false));
-      }}>
-      {pending ? i18n._("Retrying…") : i18n._("Retry")}
-    </button>
-  );
 }
 
 /** "Continue in your browser · Open <registry>" while a registry
@@ -398,7 +372,7 @@ function RegistryHeading({ repository, origin }: { repository: string; origin: s
           {failure ? (
             <span role="alert" data-testid="registry-account-error" className={ALERT}>
               {failure}
-              {!refusal && account.retry ? <RegistryRetry retry={account.retry} returnFocus={chooserRef} /> : null}
+              {!refusal && account.retry ? <RetryRead retry={account.retry} returnFocus={chooserRef} /> : null}
             </span>
           ) : null}
         </span>

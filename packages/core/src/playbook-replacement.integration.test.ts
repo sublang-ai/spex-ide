@@ -168,7 +168,7 @@ test("environments-23, environments-101, environments-60, environments-14, core-
   assert.deepEqual([listed.own, listed.invalid, listed.refused], [[], undefined, undefined], "no entry reads as invalid");
   const entries = await home.client.expectOk("config.get", {});
   assert.ok(entries.status === "valid" && entries.summary.standsAside.some(({ playbook }) => playbook === "code"), "though the config holds them");
-  await home.client.expectError("session.create", { projectId: project.id }, "invalid_config", /^(The global packages are not installed: spex\.sublang\.ai could not be reached — Spex keeps trying|Spex is still installing the global packages — wait, then Retry)$/);
+  await home.client.expectError("session.create", { projectId: project.id }, "invalid_config", /^(The global packages are not installed: spex\.sublang\.ai could not be reached — Spex keeps trying|Spex is still installing the global packages)$/);
   const before = asked;
   await sleep(5 * REPEAT);
   assert.ok(asked > before, "it keeps trying");
@@ -183,7 +183,7 @@ test("environments-23, environments-101, environments-60, environments-14, core-
   const held = holding.hold((path) => path.endsWith("/download"));
   mode = "answers";
   await held.reached;
-  await home.client.expectError("session.create", { projectId: project.id }, "invalid_config", /^Spex is still installing the global packages — wait, then Retry$/);
+  await home.client.expectError("session.create", { projectId: project.id }, "invalid_config", /^Spex is still installing the global packages$/);
   const during = asked;
   await sleep(5 * REPEAT);
   assert.equal(asked, during);
@@ -195,6 +195,15 @@ test("environments-23, environments-101, environments-60, environments-14, core-
   const after = asked;
   await sleep(5 * REPEAT);
   assert.equal(asked, after, "nothing is left to try");
+});
+
+test("environments-23: a registry error names Update on Playbooks but not in a session refusal", async (t) => {
+  const home = await start(t, mkdtempSync(join(scratch, "gateway-")), async () => new Response("Bad Gateway", { status: 502 }), { starter: true, project: true });
+  await environmentsSettled(home.service);
+  const project = await home.client.expectOk("project.register", { path: home.projectDir });
+  assert.match((await stateOf(home)).unresolved?.error ?? "", /invalid error response \(502\) — choose Update$/);
+  await home.client.expectError("session.create", { projectId: project.id }, "invalid_config",
+    /^The global packages are not installed: .*invalid error response \(502\)$/);
 });
 
 test("environments-101: an expired sign-in the registry cannot renew while out of reach is no other failure, and the attempt is repeated", { timeout: 60_000 }, async (t) => {

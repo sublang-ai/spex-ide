@@ -54,7 +54,7 @@ On every load and reload:
 - A player a binding names, written or default, and the global file lacks composes as the Captain's block without its `instruction`, under that id, and is reported in the summary as a player to set up [[settings-46](settings.md#settings-46)]; it refuses no session.
 - Two placed playbooks of one command: one composes — the project's over the global, a written entry over a default, else the first by package name — and the other stands aside, reported with the one that composes; a written entry naming a playbook no environment of the session places, or whose module is absent on this device [[environments-9](environments.md#environments-9)], stands aside the same way, reported with its cause, and composes nothing.
 - A playbook both environments place, by one id, composes once: from the project's package under a name the project's lock provides, missing or uncompiled files included [[environments-9](environments.md#environments-9)], and by the project's entry where one stands, else the global.
-- Only after successful lookup in both environments [[environments-9](environments.md#environments-9)] does an empty composition refuse the session with “No playbook runs in ⟨project⟩ — add a package that provides one”, or, while the global environment's packages are not installed, with their installation named as running or its failure given [[environments-14](environments.md#environments-14)].
+- Only after successful lookup in both environments [[environments-9](environments.md#environments-9)] does an empty composition refuse the session with “No playbook runs in ⟨project⟩ — add a package that provides one”, or, while the global environment's packages are not installed, with their installation named as running or its failure given [[environments-14](environments.md#environments-14)], without asking for a package operation the session cannot repeat.
 
 - On success, the resulting config state is broadcast to all connected clients.
 - On failure, a config error naming the offending entry and the violated rule is broadcast, and session creation requests are rejected while no valid config is active.
@@ -841,7 +841,7 @@ When the core service composes text for the reader [[core-service-111](#core-ser
 - the Git repository the reader connected is the records repository, a registry is named by its display name, this computer stands wherever the phrase would say the device or the machine, and records wherever it would say the spex repository or the clone;
 - no phrase says home, placement, origin, unit or Space;
 - a step to take is named as its control is, as in "Open here again";
-- a failure says what happened and what to do, as in "spex.yaml cannot be read: <cause> — fix the file, then Retry" and "Another Spex is writing these files — wait, then Retry", what a tool or a file said travelling beside the phrase as its detail;
+- a failure gives the cause in the tool’s or file’s own words and the next step, as in "spex.yaml cannot be read: <cause> — fix the file", leaving an adjacent Retry button to name the action ([DR-069](../decisions/069-key-phrases-not-sentences.md));
 - each case is one message of the catalog, never assembled from fragments, so its word order follows each language.
 
 ### core-service-143
@@ -1322,7 +1322,7 @@ Where a scratch home's global environment and a project's environment each place
 - a written entry naming a playbook no environment places stands aside, reported with its cause, and the other playbooks compose and launch [[core-service-2](#core-service-2)];
 - two placed playbooks of one command compose one — the project's over the global, a written entry over a default, else the first by package name — the other reported standing aside with the winner [[core-service-2](#core-service-2)];
 - a playbook both environments place by one id composes once, by the project's entry where one stands, else the global [[core-service-2](#core-service-2)];
-- successful lookup in both environments with no playbook composing refuses the session with “No playbook runs in ⟨project⟩ — add a package that provides one”, and while the global packages are not installed names their installation as running or gives its failure [[core-service-2](#core-service-2)];
+- successful lookup in both environments with no playbook composing refuses the session with “No playbook runs in ⟨project⟩ — add a package that provides one”, and while the global packages are not installed names their installation as running or gives its failure, a 502 carrying its cause without the Playbooks page’s Update instruction [[core-service-2](#core-service-2)];
 - the defaulted entries and composed players reach the launcher while both files are byte-identical before and after [[core-service-16](#core-service-16)].
 
 ### Interface Language Coverage

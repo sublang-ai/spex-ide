@@ -15,7 +15,8 @@ import { publishTargetAt, type PublishTarget } from "../lib/environments.js";
 import type { PublicationOptions } from "../state/store.js";
 import { useAppStore } from "../state/store.js";
 import { i18n } from "../i18n.js";
-import { RegistryFlowLine, RegistryRetry, registrySignInTitle, useRegistrySignIn } from "./RegistryAccount.js";
+import { RetryRead } from "./RetryRead.js";
+import { RegistryFlowLine, registrySignInTitle, useRegistrySignIn } from "./RegistryAccount.js";
 import { signingInLabel } from "./RegistrySignIn.js";
 
 type Receipt = EnvironmentState["published"];
@@ -150,7 +151,7 @@ function PublishSignIn({ target, autoStart, account, actionRef }: {
       {account.error ? (
         <p role="alert" data-testid="publish-signin-error" className={ERROR}>
           {account.error}
-          {account.retry ? <RegistryRetry retry={account.retry} returnFocus={actionRef} /> : null}
+          {account.retry ? <RetryRead retry={account.retry} returnFocus={actionRef} /> : null}
         </p>
       ) : null}
     </div>
