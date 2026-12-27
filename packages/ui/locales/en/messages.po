@@ -354,6 +354,14 @@ msgstr "{count} running"
 msgid "{days}d ago"
 msgstr "{days}d ago"
 
+#: src/components/SpecItemRows.tsx
+msgid "{description}. Choose a guard"
+msgstr "{description}. Choose a guard"
+
+#: src/components/SpecItemRows.tsx
+msgid "{description}. Go to {id}"
+msgstr "{description}. Go to {id}"
+
 #: src/components/PlaybookAuthoring.tsx
 msgid "{diagnostic} — delete the session, or repair the file and restart Spex"
 msgstr "{diagnostic} — delete the session, or repair the file and restart Spex"
@@ -3757,10 +3765,6 @@ msgstr "guards"
 #: src/components/SpecView.tsx
 msgid "Guards"
 msgstr "Guards"
-
-#: src/components/SpecItemRows.tsx
-msgid "Guards of {id}"
-msgstr "Guards of {id}"
 
 #. a delegation line: the Captain gave this call to the named player
 #: src/components/CallLines.tsx

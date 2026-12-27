@@ -87,7 +87,6 @@ import { RecordRow } from "./RecordRow.js";
 import { Rich } from "./Rich.js";
 import {
   citationsDomId,
-  guardRowsDomId,
   SourceLink,
   itemDomId,
   SpecItemRows,
@@ -433,9 +432,6 @@ export function SpecView(props: SpecViewProps) {
   const guardBackRef = useRef<HTMLButtonElement | null>(null);
   const guardLineRef = useRef<HTMLSpanElement | null>(null);
   const guardReturnId = useRef<string | null>(null);
-  // An item whose guard chip was activated: once expanded, its guard
-  // rows take focus (spec-view-68).
-  const [pendingGuards, setPendingGuards] = useState<string>();
   // The decision records' list, standing over the specs like the
   // reader; its filter and each record's summary from map.md
   // (spec-view-7).
@@ -620,16 +616,6 @@ export function SpecView(props: SpecViewProps) {
     setPendingJump(undefined);
   }, [pendingJump, setFlashId]);
 
-  useEffect(() => {
-    if (!pendingGuards) return;
-    const element = document.getElementById(guardRowsDomId(pendingGuards));
-    if (element && typeof element.scrollIntoView === "function") {
-      element.scrollIntoView({ block: "nearest" });
-    }
-    element?.focus({ preventScroll: true });
-    setPendingGuards(undefined);
-  }, [pendingGuards]);
-
   // The guard file's reader takes focus on its Back and hands it back
   // to the invoking link when it closes (spec-view-71, DR-010 §6).
   const guardFilePath = guardFile?.path;
@@ -716,18 +702,6 @@ export function SpecView(props: SpecViewProps) {
       });
     }
     setPendingCitations(id);
-  }
-
-  /** A guard chip's activation: the item opens onto its guard rows
-   * (spec-view-68). */
-  function openGuards(id: string) {
-    if (!expandedItems.has(id)) {
-      onViewState({
-        ...viewState,
-        expandedItems: [...viewState.expandedItems, id],
-      });
-    }
-    setPendingGuards(id);
   }
 
   /** The `Guarded only` lens (spec-view-72). */
@@ -817,7 +791,7 @@ export function SpecView(props: SpecViewProps) {
   /** Shared jump landing: expand ancestors, reveal a target hidden by
    * its group filter or the active search, then scroll/focus/flash via
    * pendingJump. False when the target is not in the tree. */
-  function revealTarget(targetId: string): boolean {
+  function revealTarget(targetId: string, direction: "jump" | "return"): boolean {
     const loc = itemIndex.get(targetId);
     if (!loc) return false;
     const hidden = !itemShown(loc.item, lens, guardedOf);
@@ -845,7 +819,8 @@ export function SpecView(props: SpecViewProps) {
         narrowing || expandedFiles.has(loc.fileKey)
           ? viewState.expandedFiles
           : [...viewState.expandedFiles, loc.fileKey],
-      expandedItems: expandedItems.has(targetId)
+      // A return lands on the row as the reader left it (spec-view-6).
+      expandedItems: direction === "return" || expandedItems.has(targetId)
         ? viewState.expandedItems
         : [...viewState.expandedItems, targetId],
     });
@@ -866,7 +841,7 @@ export function SpecView(props: SpecViewProps) {
     // The jump answers the entry the card was previewing: the card
     // has nothing left to say (spec-view-61).
     preview.close();
-    if (!revealTarget(targetId)) {
+    if (!revealTarget(targetId, "jump")) {
       setNotFoundKey(linkKey);
       setLiveNote(i18n._("{id} not found", { id: targetId }));
       return;
@@ -890,7 +865,7 @@ export function SpecView(props: SpecViewProps) {
     if (!origin) return;
     setJumpOrigins((stack) => stack.slice(0, -1));
     if ("item" in origin) {
-      revealTarget(origin.item);
+      revealTarget(origin.item, "return");
     } else {
       revealFile(origin.intent);
       requestAnimationFrame(() =>
@@ -2074,7 +2049,6 @@ export function SpecView(props: SpecViewProps) {
               preview={preview}
               guards={guardCount > 0 ? guardIndex : undefined}
               guardedOnly={guardedOnly}
-              onOpenGuards={openGuards}
               onOpenGuardFile={props.onReadGuardFile ? openGuardFile : undefined}
               guardHost={{
                 project: props.projectName ?? props.projectPath ?? "",
