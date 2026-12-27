@@ -23,17 +23,19 @@ All notable changes to a release channel shall be documented in that channel's `
 
 #### release-4
 
-When developing a release's changes, the developer/agent shall document notable changes in the channel's `[Unreleased]` section without requiring a new version-specific commit solely to publish [[release-5](#release-5)].
+When developing a release's changes, the developer/agent shall document notable changes in the channel's `[Unreleased]` section, from which a regular release takes its section [[release-21](#release-21)].
 
 #### release-5
 
-When assembling release notes, the release workflow shall use a non-empty exact-version changelog section if present, otherwise generate notes from commits since the most recently published same-channel ancestor release, linking the source commit and comparison range, without reusing `[Unreleased]` or treating draft releases and unpublished tags as release boundaries ([DR-220](../decisions/220-tags-own-release-versions.md)):
+When assembling release notes, the release workflow shall take them from a non-empty exact-version changelog section, which a regular release requires, or else from the commits since the release's predecessor, and end them with links to the source commit and the comparison range from that predecessor, without using `[Unreleased]` or treating draft releases and unpublished tags as release boundaries ([DR-220](../decisions/220-tags-own-release-versions.md), [DR-278](../decisions/278-a-regular-release-publishes-its-changelog-section.md)):
 
-- the first app release from `spex-ide` takes the last app release published from `spex` as its predecessor;
-- without a published ancestor it identifies the first release on that channel's history and its source commit;
-- with no new source commits it explicitly reports the empty range;
+- the predecessor is the most recently published same-channel ancestor release, and for a regular release the most recently published regular one, so its range spans the betas between;
+- a regular release without that section is refused before validation and packaging start;
+- where `spex-ide` has published no release that can be the predecessor, the app releases published from `spex` supply it;
+- without a predecessor the notes carry no comparison link, and generated notes identify the first release on that channel's history;
+- with no new source commits generated notes explicitly report the empty range;
 - generated summaries omit source branch names from GitHub merge subjects;
-- an exact-version section is optional, and existing historical sections remain unchanged.
+- a beta's exact-version section is optional, and existing historical sections remain unchanged.
 
 #### release-6
 
@@ -113,7 +115,7 @@ Before installing app-release build dependencies, the release workflow shall req
 
 #### release-15
 
-When preparing a release, the developer/agent shall select the head of `main` as the intended source revision, with full channel validation required after the release is dispatched and before its tag is created [[release-18](#release-18)], without requiring a version-only PR, merge commit or prior full run for that revision ([DR-220](../decisions/220-tags-own-release-versions.md), [DR-270](../decisions/270-release-from-a-dispatch.md)).
+When preparing a release, the developer/agent shall select as the intended source revision the head of `main`, or for a regular release the commit that adds its changelog section to that head [[release-21](#release-21)], with full channel validation required after the release is dispatched and before its tag is created [[release-18](#release-18)], without requiring a version-only PR, merge commit or prior full run for that revision ([DR-220](../decisions/220-tags-own-release-versions.md), [DR-270](../decisions/270-release-from-a-dispatch.md), [DR-278](../decisions/278-a-regular-release-publishes-its-changelog-section.md)).
 
 #### release-16
 
@@ -139,7 +141,7 @@ When preparing a release, the developer/agent shall run the automated smoke (`np
 
 #### release-21
 
-When preparing a regular app release, the developer/agent shall require no manual check and allow dispatch only after the smoke passes [[release-20](#release-20)], including a successful live stage [[release-22](#release-22)], and each regression journey passes or receives a permitted waiver [[release-25](#release-25)] ([DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)).
+When preparing a regular app release, the developer/agent shall require no manual check and allow dispatch only after the release's changelog section, the `[Unreleased]` entries under `## [X.Y.Z] - YYYY-MM-DD` committed before the gates run, is on `main` [[release-5](#release-5)], the smoke passes [[release-20](#release-20)], including a successful live stage [[release-22](#release-22)], and each regression journey passes or receives a permitted waiver [[release-25](#release-25)] ([DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md), [DR-278](../decisions/278-a-regular-release-publishes-its-changelog-section.md)).
 
 #### release-22
 
@@ -407,13 +409,14 @@ When the dependency audit runs over isolated lockfile and manifest fixtures, the
 
 #### release-28
 
-When the release-notes integration suite runs the actual notes command over isolated Git histories and published-release records, the suite shall verify exact-version curated notes with pinned repository links, same-channel published ancestor commit ranges, exclusion of drafts/unpublished tags/unrelated branches and stale `[Unreleased]` text, empty ranges, first releases, notes prepared before the tag exists or with the tag at the same revision and rejection of a tag naming another revision [[release-5](#release-5)] [[release-16](#release-16)], as well as channel titles, beta identity and download/source instructions [[release-11](#release-11)] [[release-27](#release-27)].
+When the release-notes integration suite runs the actual notes command over isolated Git histories and published-release records, the suite shall verify exact-version curated notes with pinned repository links, same-channel published ancestor commit ranges, exclusion of drafts/unpublished tags/unrelated branches and stale `[Unreleased]` text, refusal of a regular release without its section, a regular release's comparison range from the preceding regular release across the betas between, the source and comparison links after curated notes, a regular release without a predecessor, a predecessor taken from `spex`, a beta's own section, empty ranges, first releases, notes prepared before the tag exists or with the tag at the same revision and rejection of a tag naming another revision [[release-5](#release-5)] [[release-16](#release-16)], as well as channel titles, beta identity and download/source instructions [[release-11](#release-11)] [[release-27](#release-27)].
 
 #### release-68
 
 When the Reviewer audits an app release's preparation record, the audit shall verify the local gates for its release kind:
 
-- both kinds name the selected revision of `main` [[release-15](#release-15)] and show the build, lint, fresh install and source launches passed [[release-20](#release-20)];
+- both kinds name the selected revision [[release-15](#release-15)] and show the build, lint, fresh install and source launches passed [[release-20](#release-20)];
+- a regular release's selected revision holds its non-empty changelog section, with `[Unreleased]` holding no entry [[release-21](#release-21)];
 - a regular release shows the installed live smoke passed without waiver [[release-22](#release-22)] and both regression journeys passed or received permitted waivers [[release-25](#release-25)], with no manual gate [[release-21](#release-21)];
 - for each regression journey the record gives the outcome, duration, adapters and models, classifies every failure from its evidence even after a successful retry, and gives a provider-side reason for any waiver [[release-25](#release-25)];
 - a beta requires the smoke on the selected revision without a regression gate [[release-26](#release-26)] and shows the installed live stage passed or a provider-side failure was waived with its reason recorded [[release-22](#release-22)].

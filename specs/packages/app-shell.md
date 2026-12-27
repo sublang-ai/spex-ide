@@ -391,7 +391,7 @@ When the signing integration suite drives the distribution command with recorded
 
 #### app-shell-36
 
-When the app release workflow's notes assembly runs over an isolated checkout with no tag, version bump or changelog section, the test suite shall assert successful automatic notes, the root manifest's Node.js floor, version preparation before source installation, both versioned native downloads and checksums, and accurate Mac/Windows signing status [[app-shell-14](#app-shell-14)].
+When the app release workflow's notes assembly runs for a beta over an isolated checkout with no tag, version bump or changelog section, the test suite shall assert successful automatic notes, the root manifest's Node.js floor, version preparation before source installation, both versioned native downloads and checksums, and accurate Mac/Windows signing status [[app-shell-14](#app-shell-14)].
 
 ## References
 
