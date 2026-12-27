@@ -275,7 +275,8 @@ When a local link inside the view is activated, the spec view shall act by targe
 - a jump or return to an item brings its ID and first line [[spec-view-3](#spec-view-3)] into view clear of the pinned package header [[spec-view-2](#spec-view-2)] and any other controls, even for an item taller than the window;
 - a target excluded by a group filter or search is revealed and marked as shown despite it;
 - every in-view jump records the place it left, including a package's intent, for a return one step at a time by the control at the head of the outline, Alt+Left outside a text field or the pointer's back button;
-- the control stays visible and usable from each landing with a place to return to, naming that place and, past one step, the number of steps it holds, with both shortcuts inactive while a record, the records' list or the editor stands over the specs ([DR-010](../decisions/010-interface-craft.md) §6, §7);
+- the control stays visible and usable from each landing with a place to return to, naming that place and, past one step, the number of steps it holds, with the full return label and Alt+Left in one tooltip across the control;
+- both shortcuts are inactive while a record, the records' list or the editor stands over the specs ([DR-010](../decisions/010-interface-craft.md) §6, §7);
 - a return to an item reveals and focuses its row without changing whether the item is expanded;
 - the record is one reading excursion: a jump from the place just recorded adds nothing, it keeps the latest 20 places, and selecting a package, changing the search, or collapsing a package clears it;
 - a cited ID that does not exist in the tree shows a transient "not found" note beside the activated link and does not navigate;
@@ -686,6 +687,7 @@ Where a fixture tree carries a package item citing a peer's item, an intra-file 
 - every file node, collapsed included, carries the rollup counting cross-file citations only, labeled `Cites (N)` for the outbound count and `Cited by (N)` for the inbound, a direction with none left out and each named in words in its title, the absent-ID citation counted in neither direction and shown as the file's unresolved count [[spec-view-19](#spec-view-19)];
 - a settled hover or keyboard focus on an item's citation summary raises the summary card listing at most five items per direction with a line counting the rest, Escape closes it with focus kept, and activating the summary expands the item and moves focus onto its citation block [[spec-view-60](#spec-view-60)];
 - an in-view jump lands from an outbound row, from a backlink and from a package's intent, and the return control at the outline's head, Alt+Left and the pointer's back button each walk back one jump to the place it left, successive jumps returning in reverse order with the control stating the steps it holds, a repeated jump from one place recording it once, the record holding the latest twenty places, selecting a package, changing the search and folding a package each clearing it, and Alt+Left in the search field or with the records' list standing over the specs leaving it untouched [[spec-view-6](#spec-view-6)];
+- the return control's tooltip gives the full return label and Alt+Left over the label as well as the rest of the control [[spec-view-6](#spec-view-6)];
 - a return focuses the item, leaving it open if still expanded and closed if collapsed since the jump [[spec-view-6](#spec-view-6)];
 - a jump target excluded by an active search is revealed and marked [[spec-view-6](#spec-view-6)].
 

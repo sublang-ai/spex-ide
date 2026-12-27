@@ -2340,11 +2340,11 @@ export function SpecView(props: SpecViewProps) {
                 type="button"
                 data-testid="jump-back"
                 onClick={popJumpOrigin}
-                title={i18n._("Return (Alt+Left)")}
+                title={i18n._("{label} (Alt+Left)", { label: backLabel })}
                 className={`flex min-w-0 items-center gap-1 rounded px-1 py-0.5 text-xs ${LINK_CLASS}`}
               >
                 <span aria-hidden="true">←</span>
-                <span className="truncate" title={backLabel}>{backLabel}</span>
+                <span className="truncate">{backLabel}</span>
                 {jumpOrigins.length > 1 ? (
                   <span className="shrink-0 text-neutral-500">
                     {i18n._("({count} steps)", { count: jumpOrigins.length })}

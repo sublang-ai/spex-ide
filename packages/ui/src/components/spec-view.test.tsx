@@ -1098,6 +1098,8 @@ describe("SPECV-6: jump return chip", () => {
     // The chip carries a real accessible name.
     const chip = screen.getByRole("button", { name: "back to CAT-1" });
     expect(chip).toBe(screen.getByTestId("jump-back"));
+    expect(chip.title).toBe("back to CAT-1 (Alt+Left)");
+    expect(chip.querySelector("[title]")).toBeNull();
     // A second hop stacks: AUTH-2 → AUTH-1.
     fireEvent.click(screen.getByTestId("link-AUTH-2-AUTH-1"));
     // Past one step, the control states how many it holds.
