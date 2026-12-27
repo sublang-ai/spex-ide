@@ -11,10 +11,10 @@
 //       prints {"docsOnly":bool,"all":bool,"workspaces":[...]}
 //   ... --github-output
 //       prints docs-only=true|false and affected=all|<folders>
-//   ... --run [all|"<folders>"] [--part all|rest|"core <i>/<n>"]
+//   ... --run [all|"<folders>"] [--part all|rest|"core <i>/<n>"|"rest+core <i>/<n>"]
 //       runs the script tests, then the tests of everything or of each folder
 //       with no explicit selection, documentation alone runs the installed CLI lint;
-//       a part runs a share of that on a runner of its own (DR-229)
+//       a part runs a share of that on a runner of its own (DR-229, DR-266)
 
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -185,28 +185,37 @@ export const CORE = "packages/core";
  * - `all`, the default: the script tests, then every selected suite;
  * - `rest`: the script tests, then every selected suite but the core's;
  * - `core <i>/<n>`: the core's suite alone, where selected, its runner taking
- *   the i-th of n parts of its files (SPEX_TEST_SHARD).
- * `folders` names every workspace, in order, for `all` with the `rest` part.
+ *   the i-th of n parts of its files (SPEX_TEST_SHARD);
+ * - `rest+core <i>/<n>`: what `rest` runs, then what `core <i>/<n>` runs.
+ * Each command is npm's arguments and the environment it adds, so the shard
+ * reaches the core's command alone.
+ * `folders` names every workspace, in order, for `all` with a `rest` part.
  */
 export function commandsFor(affected, part = "all", folders = []) {
   const everything = affected.trim() === "all";
   const selected = everything ? folders : affected.split(/\s+/).filter(Boolean);
   if (part === "all") {
-    const commands = [["run", "test:scripts"]];
-    if (everything) commands.push(["test", "--workspaces", "--if-present"]);
-    else for (const folder of selected) commands.push(["test", "-w", folder, "--if-present"]);
+    const commands = [{ args: ["run", "test:scripts"] }];
+    if (everything) commands.push({ args: ["test", "--workspaces", "--if-present"] });
+    else for (const folder of selected) commands.push({ args: ["test", "-w", folder, "--if-present"] });
     return commands;
   }
-  if (part === "rest") {
-    return [["run", "test:scripts"], ...selected.filter((folder) => folder !== CORE).map((folder) => ["test", "-w", folder, "--if-present"])];
+  const shard = corePart(part);
+  if (part !== "rest" && shard === undefined) throw new Error(`unknown part: ${part}`);
+  const commands = [];
+  if (part.startsWith("rest")) {
+    commands.push({ args: ["run", "test:scripts"] });
+    for (const folder of selected) if (folder !== CORE) commands.push({ args: ["test", "-w", folder, "--if-present"] });
   }
-  if (corePart(part) !== undefined) return everything || selected.includes(CORE) ? [["test", "-w", CORE, "--if-present"]] : [];
-  throw new Error(`unknown part: ${part}`);
+  if (shard !== undefined && (everything || selected.includes(CORE))) {
+    commands.push({ args: ["test", "-w", CORE, "--if-present"], env: { SPEX_TEST_SHARD: shard } });
+  }
+  return commands;
 }
 
-/** The `<i>/<n>` of a `core <i>/<n>` part, undefined for any other. */
+/** The `<i>/<n>` of a `core <i>/<n>` or `rest+core <i>/<n>` part, undefined for any other. */
 function corePart(part) {
-  const match = /^core ([1-9]\d*)\/([1-9]\d*)$/.exec(part);
+  const match = /^(?:rest\+)?core ([1-9]\d*)\/([1-9]\d*)$/.exec(part);
   return match && Number(match[1]) <= Number(match[2]) ? `${match[1]}/${match[2]}` : undefined;
 }
 
@@ -221,8 +230,8 @@ function runCommand(root, executable, args, env = {}) {
   return result.status ?? 1;
 }
 
-function run(root, commands, env = {}) {
-  for (const args of commands) {
+function run(root, commands) {
+  for (const { args, env } of commands) {
     const status = runCommand(root, "npm", args, env);
     if (status !== 0) return status;
   }
@@ -264,14 +273,13 @@ function main(argv) {
       const result = compute();
       if (result.docsOnly) {
         console.log("affected-tests: documentation alone runs the installed CLI lint");
-        return run(options.root, [["exec", "--offline", "--", "spex", "lint"]]);
+        return run(options.root, [{ args: ["exec", "--offline", "--", "spex", "lint"] }]);
       }
       affected = affectedValue(result);
       console.log(`affected-tests: the change reaches ${affected === "" ? "no workspace" : affected}`);
     }
     const commands = commandsFor(affected, options.part, readWorkspaces(options.root).map((workspace) => workspace.folder));
-    const shard = corePart(options.part);
-    return run(options.root, commands, shard === undefined ? {} : { SPEX_TEST_SHARD: shard });
+    return run(options.root, commands);
   }
   const result = compute();
   if (options.githubOutput) {
