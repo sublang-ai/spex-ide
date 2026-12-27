@@ -1920,6 +1920,26 @@ describe("run-view-94/87: the delivery card and confirm-pulls-next", () => {
     setClientForTests(undefined);
   });
 
+  test.each(["en", "zh"] as const)("DR-281: a retained card awaits the project's next ledger in %s", (language) => {
+    const prior = currentLocale();
+    try {
+      activateLanguage(language);
+      renderRunWith(TURN_ONE);
+      const card = () => screen.getByTestId("delivery-card-i1");
+      expect(screen.getByTestId("delivery-confirm")).toBeTruthy();
+      for (const ledger of [undefined, { ...EMPTY_LEDGER, reading: ["p1"] }]) {
+        act(() => useAppStore.setState({ ledger }));
+        expect(card().getAttribute("data-settled")).toBe("0");
+        expect(card().textContent).toContain(language === "en" ? "Reading sessions…" : "正在读取会话…");
+        expect(within(card()).queryAllByRole("button")).toHaveLength(0);
+        expect(within(card()).queryByRole("textbox")).toBeNull();
+      }
+      act(() => seedLedger(servedLedger));
+      expect(screen.getByTestId("delivery-confirm")).toBeTruthy();
+      expect(command).not.toHaveBeenCalled();
+    } finally { activateLanguage(prior); }
+  });
+
   function finishedWithStop(): LedgerState {
     return { intents: [FINISHED], badge: 1, attention: [{
       kind: "finish", band: "finished", intentId: "i1", projectId: "p1", sessionId: "s1",
@@ -3247,6 +3267,8 @@ test("run-view-123: reconnect and replacement reload history while preserving dr
   const previous = useAppStore.getState();
   const session = {...SESSION,live:false};
   const old = applyRecords(initialSessionView(PLAYERS), [{seq:30,record:{type:"captain_reply",timestamp:1,turnId:1,text:"Unselected history"} as TmuxPlayRecord}]);
+  // The listing settles the cached turn before the replacement history arrives.
+  old.turnActive = true;
   const records = [{seq:1,record:{type:"captain_reply",timestamp:2,turnId:1,text:"Selected history"} as TmuxPlayRecord}];
   const command = vi.fn(async (type: string) => {
     if (type === "session.list") return [session];
@@ -3405,7 +3427,7 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
       sessions: [session], views: { s1: failedView() },
       composers: { s1: { draft: "Keep my draft", queued: [] } },
       stagedIntents: { s1: { intentId: "staged", title: "Next change" } },
-      runErrors: {}, ledger: undefined, specTrees: {}, activeSessionId: undefined,
+      runErrors: {}, ledger: EMPTY_LEDGER, specTrees: {}, activeSessionId: undefined,
     });
     return () => { setClientForTests(undefined); useAppStore.setState(previous, true); };
   }
@@ -3802,11 +3824,36 @@ describe("run-view-131: the failed-workflow notice and its recovery request", ()
     } finally { restore(); }
   });
 
+  test.each(["en", "zh"] as const)("DR-281: End run waits for its link while Retry stays available in %s", (language) => {
+    const prior = currentLocale();
+    const command = vi.fn(async () => ({}));
+    const restore = seedControls(FULL, command);
+    try {
+      activateLanguage(language);
+      seedLedger({ ...EMPTY_LEDGER, reading: ["p1"] });
+      renderFailed({ session: FULL });
+      const end = () => screen.getByTestId("failed-workflow-drop") as HTMLButtonElement;
+      expect(end().disabled).toBe(true);
+      expect(action(RETRY.id).disabled).toBe(false);
+      fireEvent.click(end());
+      expect(screen.queryByTestId("failed-workflow-confirm-ask")).toBeNull();
+      act(() => seedLedger(EMPTY_LEDGER));
+      expect(end().disabled).toBe(false);
+      fireEvent.click(end());
+      expect(screen.getByTestId("failed-workflow-confirm-ask")).toBeTruthy();
+      act(() => useAppStore.setState({ ledger: undefined }));
+      expect(screen.queryByTestId("failed-workflow-confirm-ask")).toBeNull();
+      expect(end().disabled).toBe(true);
+      expect(command).not.toHaveBeenCalled();
+    } finally { restore(); activateLanguage(prior); }
+  });
+
   test("End run on a failed run confirms inline and Keep or Escape cancels", async () => {
     const previous = useAppStore.getState();
     const command = vi.fn(async () => ({}));
     setClientForTests({ command } as never);
     useAppStore.setState({
+      ledger: EMPTY_LEDGER,
       sessions: [PARKED],
       views: { s1: failedView() },
       composers: { s1: { queued: [] } },
@@ -5041,7 +5088,54 @@ function otherRace(type: string): Promise<unknown> {
   return Promise.resolve({});
 }
 
-test.each(["refresh", "rereadProse"] as const)("%s preserves a settlement heard after the list reply while config is pending", async (method) => {
+test.each(["listed", "absent", "announced", "removed"] as const)(
+  "run-view-124: a late partial list cannot discard a cached tab and queued input (%s)", async (result) => {
+    const previous = useAppStore.getState();
+    const partial = deferredRace<unknown>();
+    const complete = deferredRace<unknown>();
+    const { id, projectId } = SESSION_RACE;
+    const input = { draft: "Keep my draft", queued: [{ text: "Wait for the reading" }] };
+    let lists = 0;
+    const command = vi.fn((type: string) => type === "session.list"
+      ? (++lists === 1 ? partial.promise : complete.promise) : otherRace(type));
+    seedRace(command);
+    useAppStore.setState({ views: { [id]: { ...initialSessionView([]), lastSeq: 7 } },
+      composers: { [id]: input }, openTabs: { [projectId]: [id] },
+      workspaceTabs: { [projectId]: id }, currentProjectId: projectId, activeSessionId: id });
+    try {
+      const refresh = useAppStore.getState().refresh();
+      deliverServerMessageForTests({ type: "sessions.reading", projectIds: [projectId] });
+      expect(useAppStore.getState().pendingSessions.map((s) => s.id)).toEqual([id]);
+      if (result === "announced") deliverServerMessageForTests({ type: "session.state", session: SETTLED_RACE });
+      if (result === "removed") deliverServerMessageForTests({ type: "session.removed", sessionId: id, projectId });
+      deliverServerMessageForTests({ type: "sessions.reading", projectIds: [] });
+      partial.resolve([]);
+      await refresh;
+      expect(lists).toBe(result === "listed" || result === "absent" ? 2 : 1);
+      if (result !== "removed") {
+        expect(useAppStore.getState().openTabs[projectId]).toEqual([id]);
+        expect(useAppStore.getState().composers[id]).toEqual(input);
+      }
+      if (result !== "announced") expect(command).not.toHaveBeenCalledWith("history.get", expect.anything());
+      complete.resolve(result === "listed" ? [SETTLED_RACE] : []);
+      await waitFor(() => expect(useAppStore.getState().pendingSessions).toEqual([]));
+      const state = useAppStore.getState();
+      if (result === "absent" || result === "removed") {
+        expect(state.openTabs[projectId] ?? []).toEqual([]);
+        expect(state.composers[id]).toBeUndefined();
+      } else {
+        expect(state.sessions.map((s) => s.id)).toEqual([id]);
+        expect(state.composers[id]).toEqual(input);
+        expect(state.views[id].lastSeq).toBe(3);
+        expect(command).toHaveBeenCalledWith("history.get", { sessionId: id, afterSeq: 0 });
+        expect(command.mock.calls.filter(([type]) => type === "history.get")).toHaveLength(1);
+      }
+      expect(command.mock.calls.some(([type]) => type === "turn.submit")).toBe(false);
+    } finally { setClientForTests(undefined); useAppStore.setState(previous, true); }
+  },
+);
+
+test.each(["refresh", "rereadProse"] as const)("run-view-124: %s preserves a settlement heard after the list reply while config is pending", async (method) => {
   const before = useAppStore.getState(); const config = deferredRace<unknown>(); let submitted = false;
   seedRace(type => type === "config.get" ? config.promise : type === "session.list" ? Promise.resolve([SESSION_RACE]) : type === "turn.submit" ? (submitted = true, Promise.resolve({})) : otherRace(type));
   try {
@@ -5057,7 +5151,7 @@ test.each(["refresh", "rereadProse"] as const)("%s preserves a settlement heard 
   } finally {setClientForTests(undefined); useAppStore.setState(before, true);}
 });
 
-test("an in-flight list preserves per-session removals and creations without discarding unrelated rows", async () => {
+test("run-view-124: an in-flight list preserves per-session removals and creations without discarding unrelated rows", async () => {
   const before = useAppStore.getState(); const list = deferredRace<unknown>();
   const created = {...SETTLED_RACE, id: "created", createdAt: 2}; const unrelated = {...SETTLED_RACE, id: "unrelated", createdAt: 3};
   seedRace(type => type === "session.list" ? list.promise : otherRace(type));
@@ -5071,7 +5165,7 @@ test("an in-flight list preserves per-session removals and creations without dis
   } finally {setClientForTests(undefined); useAppStore.setState(before, true);}
 });
 
-test("an older list response cannot replace a newer reading, and a later read can refresh an announced ID", async () => {
+test("run-view-124: an older list response cannot replace a newer reading, and a later read can refresh an announced ID", async () => {
   const before = useAppStore.getState(); const first = deferredRace<unknown>(); let lists = 0;
   seedRace(type => type === "session.list" ? (++lists === 1 ? first.promise : Promise.resolve([SETTLED_RACE])) : otherRace(type));
   try {
@@ -5085,7 +5179,7 @@ test("an older list response cannot replace a newer reading, and a later read ca
   } finally {setClientForTests(undefined); useAppStore.setState(before, true);}
 });
 
-test("a newer session read cannot cancel the listing of a project just opened", async () => {
+test("run-view-124: a newer session read cannot cancel the listing of a project just opened", async () => {
   const before = useAppStore.getState();
   const readProjects = deferredRace<unknown>(); const oldList = deferredRace<unknown>();
   const here = {id: "here", name: "Synthetic", path: "/synthetic", registeredAt: 1, repository: {key: "here", name: "Synthetic", group: "synthetic", own: false}};

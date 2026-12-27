@@ -5781,6 +5781,16 @@ msgstr "正在读取项目规约…"
 msgid "Reading records…"
 msgstr "正在读取记录…"
 
+#: src/App.tsx
+#: src/components/DashboardSurface.tsx
+#: src/components/DeliveryCard.tsx
+#: src/components/NavRail.tsx
+#: src/components/ProjectGroup.tsx
+#: src/components/RecordsRepairs.tsx
+#: src/components/RunView.tsx
+msgid "Reading sessions…"
+msgstr "正在读取会话…"
+
 #: src/components/SpecView.tsx
 msgid "reading specs…"
 msgstr "正在读取规约…"
@@ -6783,6 +6793,7 @@ msgid "Show again"
 msgstr "重新显示"
 
 #. turn every item group back on
+#: src/components/NavRail.tsx
 #: src/components/SpecView.tsx
 msgid "Show all"
 msgstr "全部显示"
@@ -7576,6 +7587,7 @@ msgid "The last turn failed. Send a message to pick it up."
 msgstr "上一轮失败。发送消息即可接续。"
 
 #: src/components/DashboardSurface.tsx
+#: src/components/ProjectGroup.tsx
 msgid "The ledger could not be loaded: {reason}"
 msgstr "无法加载意图台账：{reason}"
 

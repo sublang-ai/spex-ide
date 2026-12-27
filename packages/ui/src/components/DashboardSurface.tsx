@@ -636,6 +636,11 @@ export function DashboardSurface({
   // queue reading (dashboard-32).
   const nextHead = publishedNextHead(intents, projects);
   const globalAttentionEmpty = queue.length === 0;
+  // Filtering never makes the global ledger complete (dashboard-8).
+  const complete = ledger !== undefined && !ledger.reading?.length;
+  const loading = ledger
+    ? i18n._("Reading sessions…")
+    : i18n._({ id: "Loading…", comment: "a read is still in flight" });
   const projectName = (projectId: string) =>
     projects.find((project) => project.id === projectId)?.name ?? projectId;
 
@@ -669,6 +674,7 @@ export function DashboardSurface({
       box.querySelector<HTMLElement>('[data-testid="all-clear-start"]') ??
       box.querySelector<HTMLElement>('[data-testid="attention-all-clear"]') ??
       box.querySelector<HTMLElement>('[data-testid="attention-filter-empty"]') ??
+      box.querySelector<HTMLElement>('[data-testid="attention-loading"]') ??
       box.querySelector<HTMLElement>("button");
     target?.focus();
     setHandOff(undefined);
@@ -782,16 +788,18 @@ export function DashboardSurface({
           {/* No false all-clear (dashboard-8): the box says it is
               loading until the ledger has been read, and says nothing
               beside the failure strip while a load has failed. */}
-          {!ledger && !ledgerError ? (
+          {!complete && !ledgerError && attention.length === 0 ? (
             <div
               role="status"
+              tabIndex={-1}
+              ref={trackAllClear}
               data-testid="attention-loading"
               className="rounded-lg border border-dashed border-neutral-300 px-4 py-4 text-center text-sm text-neutral-500 dark:border-neutral-700"
             >
-              {i18n._({ id: "Loading…", comment: "a read is still in flight" })}
+              {loading}
             </div>
           ) : null}
-          {ledger &&
+          {complete &&
           !ledgerError &&
           attention.length === 0 &&
           globalAttentionEmpty ? (
@@ -875,7 +883,7 @@ export function DashboardSurface({
               )}
             </div>
           ) : null}
-          {ledger &&
+          {complete &&
           !ledgerError &&
           attention.length === 0 &&
           !globalAttentionEmpty &&
@@ -912,12 +920,12 @@ export function DashboardSurface({
               onOpen={() => onOpenSession(session.id)}
             />
           ))}
-          {running.length === 0 ? (
+          {running.length === 0 && !ledgerError ? (
             <div
-              data-testid="running-empty"
+              data-testid={complete ? "running-empty" : "running-loading"}
               className="rounded-lg border border-dashed border-neutral-300 px-4 py-4 text-center text-sm text-neutral-500 dark:border-neutral-700"
             >
-              {i18n._("Nothing running.")}
+              {complete ? i18n._("Nothing running.") : loading}
             </div>
           ) : null}
         </div>

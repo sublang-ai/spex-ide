@@ -5,11 +5,12 @@
 
 ## Status
 
-In progress on `prompt-ide-startup` (2026-12-27), starting at `4b577626`.
+Implemented on `prompt-ide-startup` (2026-12-27), starting at `4b577626`.
 The decision in `7c296a85` and its review fixes in `cfc2d71f` are part of the delivery.
 Task 1 shares unleased Playbook reads and reuses unchanged assessments.
 Task 2 serves the home during the initial scan. Protocol 39 reports which projects are still being read and withholds their ledger entries.
-Task 3 is next. Both shells still need to present those readings and verify the complete change.
+Task 3 keeps both shells usable during the scan and reconciles cached tabs when each session returns or its removal is confirmed.
+Independent review and delivery remain pending.
 
 ## Intent
 
@@ -21,7 +22,7 @@ Keep the installed Playbook version, session files and existing validation, reco
 - [x] Decision and specs through `cfc2d71f` cover progressive opening and the review corrections for partial ledgers, composition inputs and UI deadlines.
 - [x] Task 1 keeps expensive reads off the core thread and avoids repeated work on unchanged listings.
 - [x] Task 2 serves each session when ready, protecting dependent operations and the ledger during startup.
-- [ ] Task 3 presents partial readings truthfully in both shells and verifies the complete change.
+- [x] Task 3 presents partial readings truthfully in both shells and verifies the complete change.
 - [ ] After implementation, clean independent review and passing checks cover the final candidate, delivered through one pull request to `sublang-ai/spex-ide` on `main`, merged on green.
 
 ## Tasks
@@ -78,6 +79,7 @@ npm test -w packages/ui -- app.test.tsx components/run-view.test.tsx components/
 ```
 
 - Run `npm run e2e -- session-reading.spec.ts` with two projects and one validation held, switching projects and opening a ready conversation before release, then observing arrival without a focus change [[run-view-217](../packages/run-view.md#run-view-217)].
-- Launch the candidate's packaged macOS arm64 app with a fake adapter, `SPEX_ACCEPTANCE` unset, `SPEX_SMOKE_USERDATA` pointing at a fresh profile containing a populated `spex-home`, and `SPEX_SMOKE_HANDSHAKE` pointing at a fresh file path.
+- Run `node scripts/session-reading-acceptance.mjs /path/to/Spex.app/Contents/MacOS/Spex` against the candidate's packaged macOS arm64 app.
+  The test launches with a fake adapter, `SPEX_ACCEPTANCE` unset, `SPEX_SMOKE_USERDATA` pointing at a fresh profile containing a populated `spex-home`, and `SPEX_SMOKE_HANDSHAKE` pointing at a fresh file path.
   Verify navigation while the packaged worker is reading and the arrival of saved conversations [[app-shell-16](../packages/app-shell.md#app-shell-16)].
 - Check `git diff --check origin/main...HEAD`, inspect `git diff origin/main...HEAD` and `git log origin/main..HEAD` for the full authorized scope, both decision commits, unchanged Playbook version and absence of both excluded folders.

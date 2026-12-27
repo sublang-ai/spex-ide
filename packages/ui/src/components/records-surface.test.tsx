@@ -367,6 +367,43 @@ describe("RECORDS: what needs fixing (space-1, space-46..space-56)", () => {
     expect(onOpenProject).toHaveBeenCalledWith("jane/infra-spex");
   });
 
+  test.each(["en", "zh"] as const)("DR-281: space-46 previews and counts arrive without Refresh in %s", async (language) => {
+    activateLanguage(language);
+    const reading = language === "en" ? "Reading sessions…" : "正在读取会话…";
+    const task = (over: Record<string, unknown>) => repoState({}, { diagnostics: [{
+      file: "workspace/jane/infra-spex", reason: "no folder", blocking: false, repair: unpaired(over),
+    }] });
+    const { onOpenSession } = await renderRecords(task({ reading: true, sessions: 0 }), { open: false });
+    fireEvent.click(screen.getByTestId("records-issues"));
+    const row = screen.getByTestId("records-repair");
+    expect(row.textContent).toContain(reading);
+    const conversations = [{ id: "infra-plan", title: "Plan an upgrade" }];
+    deliver(task({ reading: true, sessions: 4, conversations }));
+    expect(row.textContent).not.toContain("4");
+    expect(row.textContent).not.toContain(i18n._("and {count} more", { count: 3 }));
+    fireEvent.click(within(row).getByRole("button", { name: "Plan an upgrade" }));
+    expect(onOpenSession).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("records-conversation-error")).toBeNull();
+
+    act(() => useAppStore.setState({ sessions: [{
+      id: "infra-plan", projectId: "jane/infra-spex", projectPath: "/code/infra",
+      createdAt: NOW, live: false, endedAt: NOW, players: [], initialVisible: [], turns: 1, failed: false,
+    }] }));
+    expect(onOpenSession).toHaveBeenCalledWith("infra-plan");
+    fireEvent.click(within(row).getByTestId("records-repair-choose"));
+    const field = within(row).getByTestId("records-repair-path");
+    fireEvent.change(field, { target: { value: "/my/infra" } });
+    expect(row.textContent).not.toContain("4");
+    deliver(task({ sessions: 5, conversations: [...conversations, { title: "Review the upgrade" }] }));
+    expect(row.textContent).not.toContain(reading);
+    expect(row.textContent).toContain(language === "en" ? "5 saved conversations" : "已保存 5 段会话");
+    expect(row.textContent).toContain("Review the upgrade");
+    expect(row.textContent).toContain(i18n._("and {count} more", { count: 3 }));
+    expect((field as HTMLInputElement).value).toBe("/my/infra");
+    expect(document.activeElement).toBe(field);
+    expect(onOpenSession).toHaveBeenCalledTimes(1);
+  });
+
   test("saved work is optional, recognizable, and one folder choice includes every conversation", async () => {
     const repair = unpaired({
       name: "slalph-spex", group: "slalph", projectName: undefined,

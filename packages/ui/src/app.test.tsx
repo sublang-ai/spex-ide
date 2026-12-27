@@ -969,6 +969,22 @@ describe("run-view-202: one app-wide region announces changes", () => {
     expect(live.textContent).toBe("A player is waiting for your reply: Which branch?");
   });
 
+  test("DR-281: a late project's saved questions establish a silent baseline", async () => {
+    const partial = { ...LEDGER, reading: ["p2"], attention: LEDGER.attention.slice(0, 1), badge: 1 };
+    commandMock.mockImplementation(async (type: string) => type === "ledger.get" ? partial : defaultReply(type));
+    useAppStore.setState({ ledger: partial });
+    render(<App />);
+    await act(async () => {});
+    const live = screen.getByTestId("app-live");
+    act(() => useAppStore.setState({ ledger: LEDGER }));
+    expect(screen.getByTestId("app-live")).toBe(live);
+    expect(live.textContent).toBe("");
+    act(() => useAppStore.setState({ ledger: { ...LEDGER, attention: [
+      LEDGER.attention[0], { ...LEDGER.attention[1], title: "Choose a branch?", since: NOW },
+    ] } }));
+    expect(live.textContent).toBe("A player is waiting for your reply: Choose a branch?");
+  });
+
   test("announces increases and new questions, including a question replacing existing attention", async () => {
     const ledger: LedgerState = { intents: [], attention: [], badge: 0 };
     commandMock.mockImplementation(async (type: string) => type === "ledger.get" ? ledger : defaultReply(type));

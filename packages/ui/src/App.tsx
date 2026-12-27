@@ -177,7 +177,7 @@ function Announcer({ ledger }: { ledger: LedgerState | undefined }) {
   const everConnected = useAppStore((state) => state.everConnected);
   const previousConnection = useRef(connection);
   const lost = useRef(false);
-  const previousAttention = useRef<{ count: number; questions: Set<string> } | undefined>(undefined);
+  const previousAttention = useRef<{ count: number; questions: Set<string>; reading: Set<string> } | undefined>(undefined);
   const [message, setMessage] = useState({ text: "", revision: 0 });
 
   useEffect(() => {
@@ -198,25 +198,29 @@ function Announcer({ ledger }: { ledger: LedgerState | undefined }) {
       const previous = previousAttention.current;
       const questions = new Set<string>();
       const newQuestions: string[] = [];
+      // A project's first published questions and count are its baseline.
+      let arriving = 0;
       for (const entry of ledger.attention) {
+        const first = previous?.reading.has(entry.projectId);
+        if (first) arriving += 1;
         if (entry.kind !== "question") continue;
         const key = JSON.stringify([entry.sessionId, entry.turnId, entry.since]);
         if (questions.has(key)) continue;
         questions.add(key);
-        if (previous && !previous.questions.has(key)) {
+        if (previous && !first && !previous.questions.has(key)) {
           newQuestions.push(i18n._("A player is waiting for your reply: {detail}", { detail: entry.title }));
         }
       }
       if (newQuestions.length) {
         announcements.push(...newQuestions);
-      } else if (previous && ledger.badge > previous.count) {
+      } else if (previous && ledger.badge - arriving > previous.count) {
         announcements.push(i18n._(
           "{count, plural, one {# session needs your attention} other {# sessions need your attention}}",
           { count: ledger.badge },
         ));
       }
-      previousAttention.current = { count: ledger.badge, questions };
-    }
+      previousAttention.current = { count: ledger.badge, questions, reading: new Set(ledger.reading) };
+    } else previousAttention.current = undefined;
 
     if (announcements.length) {
       setMessage((previous) => ({ text: announcements.join(" "), revision: previous.revision + 1 }));
@@ -432,6 +436,7 @@ function WorkspaceSurface({
   onFocusHandled: () => void;
 }) {
   const sessions = useAppStore((state) => state.sessions);
+  const pending = useAppStore((state) => state.pendingSessions);
   const views = useAppStore((state) => state.views);
   const composers = useAppStore((state) => state.composers);
   const runErrors = useAppStore((state) => state.runErrors);
@@ -511,7 +516,7 @@ function WorkspaceSurface({
   // settling leaves its transcript exactly where the eye already is.
   const open = currentProjectId
     ? (openTabs[currentProjectId] ?? [])
-        .map((id) => sessions.find((session) => session.id === id))
+        .map((id) => sessions.find((session) => session.id === id) ?? pending.find((session) => session.id === id))
         .filter((session): session is SessionInfo => Boolean(session))
     : [];
 
@@ -568,7 +573,7 @@ function WorkspaceSurface({
   // however the reader arrived, and whether or not this core could
   // continue the conversation. Re-asserted whenever the fold moves, so
   // a write a running sync refused is simply taken again.
-  const shownView = pinnedTab(tab) || isAppletTab(tab) ? undefined : views[tab];
+  const shownView = pinnedTab(tab) || isAppletTab(tab) || pending.some((s) => s.id === tab) ? undefined : views[tab];
   useEffect(() => {
     if (!shownView || shownView.loading) return;
     markViewed(tab);
@@ -842,7 +847,8 @@ function WorkspaceSurface({
           // Each note is a whole phrase and the name is one whole
           // message per case, never a translated stem with fragments
           // glued on (localization-4).
-          const standing =
+          const waiting = pending.includes(session);
+          const standing = waiting ? i18n._("Reading sessions…") :
             session.externalWriter === "unknown"
               ? i18n._("ownership unknown")
               : session.externalWriter
@@ -890,7 +896,7 @@ function WorkspaceSurface({
                   if (element) tabRefs.current.set(session.id, element);
                   else tabRefs.current.delete(session.id);
                 }}
-                title={
+                title={waiting ? title :
                   attentionItem
                     ? [
                         sessionTooltip(session, views[session.id]),
@@ -921,7 +927,7 @@ function WorkspaceSurface({
                   />
                 ) : null}
                 <span className="truncate">{title}</span>
-                {isHistory(session) ? (
+                {!waiting && isHistory(session) ? (
                   <span
                     data-testid={`tab-history-${session.id}`}
                     className="shrink-0 text-xs text-neutral-500 dark:text-neutral-400"
@@ -1259,6 +1265,7 @@ export function App() {
     projects: state.projects,
     projectsRead: state.projectsRead === true,
     sessions: state.sessions,
+    readingProjects: state.readingProjects,
     views: state.views,
     ledger: state.ledger,
     // The mark carries a catalog phrase, and the root re-renders rather
@@ -1596,6 +1603,7 @@ export function App() {
     projects: workspace.projects,
     opening: openingProjects(workspace.records, workspace.projects),
     sessions: workspace.sessions,
+    readingProjects: workspace.readingProjects,
     attention: attentionBySession,
     currentProjectId: workspace.currentProjectId,
     activeSessionId: activeTabSessionId(workspace.workspaceTabs, workspace.currentProjectId),

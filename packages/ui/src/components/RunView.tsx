@@ -370,6 +370,8 @@ export function RunView({
   const captainSplit = store((state) => state.captainSplit);
   const setCaptainSplit = store((state) => state.setCaptainSplit);
   const ledger = store((state) => state.ledger);
+  const pending = store((state) => state.pendingSessions.some((s) => s.id === session.id));
+  const reading = pending || !ledger || !!ledger.reading?.includes(session.projectId);
   const staged = store((state) => state.stagedIntents[session.id]);
   const clearStagedIntent = store((state) => state.clearStagedIntent);
   const clearStagedFocus = store((state) => state.clearStagedFocus);
@@ -496,7 +498,8 @@ export function RunView({
             derived={entry}
             ending={finishedEnding(ledger?.attention.find((item) => item.intentId === entry.intent.id),
               session, connected, view.turnActive)}
-            closed={!stillOpen}
+            reading={reading}
+            closed={!reading && !stillOpen}
             live={!readOnly}
             ownsConversation={to === Number.POSITIVE_INFINITY}
             next={nextUp}
@@ -519,6 +522,7 @@ export function RunView({
     view.turnActive,
     connected,
     ledger,
+    reading,
     nextUp,
     session,
   ]);
@@ -856,6 +860,15 @@ export function RunView({
     aborted: abortedPark,
   };
 
+  // Retain the mounted tab and its delivery cards on reconnect, without
+  // exposing stale refusals, controls or a composer before its reading.
+  if (pending) return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-2 text-sm text-neutral-500">
+      {!extras.length && i18n._("Reading sessions…")}
+      {extras.map((item) => <div key={item.key}>{item.node}</div>)}
+    </div>
+  );
+
   return (
     <MediaOwnerProvider owner={{ kind: "session", id: session.id }}>
     <div className="flex min-h-0 flex-1 flex-col">
@@ -1003,7 +1016,7 @@ export function RunView({
               command={parkedCommand}
               step={parked.frame.lastFired?.from}
               name={names}
-              linked={!!linkedIntent}
+              linked={reading ? undefined : !!linkedIntent}
               playbookId={parked.frame.playbookId}
               state={parked.frame.active ?? undefined}
               parked={session.parked}

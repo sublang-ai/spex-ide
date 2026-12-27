@@ -354,6 +354,23 @@ afterEach(() => {
 });
 
 describe("localization-4: the rail reads the resolved language", () => {
+  test.each(["en", "zh"] as const)("DR-281: reading sessions and ready conversations in %s", (language) => {
+    speak(language);
+    const note = language === "en" ? "Reading sessions…" : "正在读取会话…";
+    const reading = (projectIds: string[]) => act(() => deliverServerMessageForTests({ type: "sessions.reading", projectIds }));
+    reading(["p1"]);
+    render(<Root />);
+    const rail = within(screen.getByTestId("sidebar"));
+    expect(rail.getByText(note)).toBeTruthy();
+    act(() => deliverServerMessageForTests({ type: "session.state", session: SESSION }));
+    expect(rail.getByTestId("sidebar-session-s1").textContent).toContain(SESSION.title);
+    expect(rail.getByText(note)).toBeTruthy();
+    expect(useAppStore.getState().workspaceTabs.p1).toBeUndefined();
+    reading([]);
+    expect(rail.queryByText(note)).toBeNull();
+    expect(rail.getByTestId("sidebar-session-s1")).toBeTruthy();
+  });
+
   test("with zh resolved every surface entry reads its Chinese label", () => {
     speak("zh");
     render(<Root />);

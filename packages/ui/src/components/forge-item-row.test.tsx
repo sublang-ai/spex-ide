@@ -11,16 +11,37 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, test } from "vitest";
 import type { DerivedIntent } from "@sublang/spex-core/protocol";
 
+import { activateLanguage } from "../i18n.js";
 import { ForgeItemRow } from "./ForgeItemRow.js";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  activateLanguage("en");
+});
 
 const ITEM = {
   number: 7,
   title: "Fix the bug",
   url: "https://github.com/x/y/issues/7",
-  updatedAt: 1,
+  updatedAt: "2026-01-01T00:00:00Z",
 };
+
+test.each(["en", "zh"] as const)("DR-281: forge-work-lists link remains focused as Queue becomes available in %s", (language) => {
+  activateLanguage(language);
+  const row = (ready: boolean) => (
+    <ul>
+      <ForgeItemRow item={ITEM} kind="issue" onQueue={ready ? () => {} : undefined} />
+    </ul>
+  );
+  const { rerender } = render(row(false));
+  const link = screen.getByRole("link");
+  link.focus();
+  expect(link.getAttribute("href")).toBe(ITEM.url);
+  expect(screen.queryByRole("button")).toBeNull();
+  rerender(row(true));
+  expect(screen.getByRole("button")).toBeTruthy();
+  expect(document.activeElement).toBe(link);
+});
 
 describe("forge-work-lists-1: label tags cap at two", () => {
   test("two labels show as they are", () => {

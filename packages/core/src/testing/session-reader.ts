@@ -47,7 +47,8 @@ export function holdValidation(t: TestContext, sessionId: string, matches = (_se
 
 /** Pause a single validation, leaving the worker available for other
  * sessions. Holding the completed result simulates a stale reply in flight. */
-export function pauseValidation(t: TestContext, sessionId: string, when: "before" | "after") {
+export function pauseValidation(t: Pick<TestContext, "mock"> & { after(release: () => void): void },
+  sessionId: string, when: "before" | "after") {
   let arrive!: () => void;
   let release!: () => void;
   const reached = new Promise<void>((resolve) => { arrive = resolve; });

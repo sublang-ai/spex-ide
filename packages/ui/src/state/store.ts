@@ -215,6 +215,10 @@ export interface AppState extends AttachmentState {
   compileProgress: Record<string, string[]>;
   activeCompile?: CompileTracker;
   sessions: SessionInfo[];
+  readingProjects: string[];
+  /** Old tab identities are retained separately until this connection
+   * accounts for them. They cannot supply controls or current activity. */
+  pendingSessions: SessionInfo[];
   views: Record<string, SessionView>;
   composers: Record<string, ComposerState>;
   /** Per-session command failures shown above the composer. */
@@ -934,35 +938,72 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
   // superseded peers may still finish independent project/prose work.
   let sessionReads = 0;
   let sessionConnection = 0;
-  let sessionReadPending = false;
+  // Cached transcripts need one full read on reconnect. A summary can
+  // change their activity while the rest of the bootstrap is in flight.
+  let reloadViews = new Set<string>();
+  // A first list can be sent on hello, just before sessions.reading.
+  // Capture every incomplete project at request time or reported while
+  // that list is outstanding. Completion cannot make it authoritative.
+  let partialList: Set<string> | undefined;
   const sessionHeard = new Set<string>();
   async function readSessions(): Promise<boolean> {
     const read = ++sessionReads;
     const connection = sessionConnection;
-    sessionReadPending = true;
+    partialList = new Set(get().readingProjects);
     sessionHeard.clear();
     try {
       const listed = await getClient().command("session.list", {});
       if (connection !== sessionConnection) return false;
       if (read !== sessionReads) return true;
-      const sessions = [
-        ...listed.filter((session) => !sessionHeard.has(session.id)),
-        ...get().sessions.filter((session) => sessionHeard.has(session.id)),
-      ].sort((a, b) => a.createdAt - b.createdAt);
-      for (const old of get().sessions) {
-        if (!sessions.some((session) => session.id === old.id)) get().forgetSession(old.id, old.projectId);
+      const { sessions: previous, pendingSessions } = get();
+      const current = new Map(listed.filter((s) => !sessionHeard.has(s.id)).map((s) => [s.id, s]));
+      for (const old of previous) {
+        if (sessionHeard.has(old.id) || (!current.has(old.id) && partialList.has(old.projectId))) {
+          current.set(old.id, old);
+        }
       }
+      for (const old of [...previous, ...pendingSessions]) {
+        if (!current.has(old.id) && !partialList.has(old.projectId)) get().forgetSession(old.id, old.projectId);
+      }
+      const sessions = [...current.values()].sort((a, b) => a.createdAt - b.createdAt);
       const views = Object.fromEntries(Object.entries(get().views).map(([id, view]) => {
-        const activity = sessionActivity(view, sessions.find((session) => session.id === id));
+        const activity = sessionActivity(view, current.get(id));
         return [id, activity.turnActive === view.turnActive ? view : activity];
       }));
-      set({ sessions, views });
+      set({ sessions, views, pendingSessions: get().pendingSessions.filter((s) => !current.has(s.id)) });
+      for (const old of pendingSessions) if (current.has(old.id)) resumeView(old.id);
       return true;
     } finally {
       if (read === sessionReads) {
-        sessionReadPending = false;
+        partialList = undefined;
         sessionHeard.clear();
       }
+    }
+  }
+
+  function resumeView(id: string): void {
+    if (get().views[id]) void ensureSubscribed(id).catch(() => {});
+  }
+
+  function sessionsReading(projectIds: string[]): void {
+    const { readingProjects, sessions, pendingSessions } = get();
+    for (const key of projectIds) partialList?.add(key);
+    const starting = new Set(projectIds.filter((key) => !readingProjects.includes(key)));
+    const pending = [...pendingSessions, ...sessions.filter((s) => starting.has(s.projectId))];
+    set({
+      readingProjects: projectIds,
+      pendingSessions: pending,
+      sessions: sessions.filter((s) => !starting.has(s.projectId)),
+    });
+    const finished = readingProjects.filter((key) => !projectIds.includes(key));
+    if (!finished.length) return;
+    noteRecordsChange();
+    // A rejected or deleted root has no session.state. Only a list
+    // requested after completion can now close its old tab.
+    if (pending.some((s) => finished.includes(s.projectId))) {
+      void readSessions().catch((cause: Error) => set({
+        refreshError: i18n._("app state failed to load: {reason}", { reason: cause.message }),
+      }));
     }
   }
 
@@ -1040,15 +1081,16 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
    * action to take. */
   const queuedInFlight = new Set<string>();
   function maybeDispatchQueued(sessionId: string, cause: "turn-ended" | "state" | "backfill" = "state"): void {
-    if (queuedInFlight.has(sessionId)) return;
+    if (queuedInFlight.has(sessionId) || reloadViews.has(sessionId) ||
+        (cause !== "backfill" && backfilling.has(sessionId))) return;
     const state = get();
     const view = state.views[sessionId];
     const composer = state.composers[sessionId];
     const next = composer?.queued[0];
     if (!view || view.turnActive || view.pendingQuestion !== undefined || next === undefined) return;
     const session = state.sessions.find((s) => s.id === sessionId);
-    if (session?.externalWriter || session?.turnActive || session?.recovery) return;
-    if (session && !session.live && (cause !== "turn-ended" || !session.continuable)) return;
+    if (!session || session.externalWriter || session.turnActive || session.recovery) return;
+    if (!session.live && (cause !== "turn-ended" || !session.continuable)) return;
     set({
       composers: {
         ...state.composers,
@@ -1113,7 +1155,7 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
    * beside one: it is held until the backfill settles, whose end runs
    * it, since an incremental read phrases no line again. */
   async function refoldView(sessionId: string): Promise<void> {
-    if (!get().views[sessionId] || refolding.has(sessionId)) return;
+    if (!get().views[sessionId] || refolding.has(sessionId) || get().pendingSessions.some((s) => s.id === sessionId)) return;
     if (backfilling.has(sessionId)) {
       refoldPending.add(sessionId);
       return;
@@ -1145,6 +1187,8 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
 
   async function ensureSubscribed(sessionId: string): Promise<void> {
     const state = get();
+    if (state.pendingSessions.some((s) => s.id === sessionId)) return;
+    const fromStart = reloadViews.delete(sessionId);
     const session = state.sessions.find((s) => s.id === sessionId);
     let view = state.views[sessionId];
     if (!view) {
@@ -1158,11 +1202,11 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
       await getClient().subscribe({ kind: "session", sessionId });
       const history = await getClient().command("history.get", {
         sessionId,
-        afterSeq: view.lastSeq,
+        afterSeq: fromStart ? 0 : view.lastSeq,
       });
       const fresh = get();
-      const target = fresh.views[sessionId];
-      if (!target || backfilling.get(sessionId) !== pending) return;
+      if (!fresh.views[sessionId] || backfilling.get(sessionId) !== pending) return;
+      const target = fromStart ? initialSessionView(session?.players ?? []) : fresh.views[sessionId];
       for (const entry of history.records) {
         if (entry.seq > target.lastSeq) {
           fold(sessionId, target, entry.seq, entry.record, entry.role);
@@ -1407,6 +1451,9 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
         // may publish authority; history and old sockets establish none.
         set({approvals: undefined});
         break;
+      case "sessions.reading":
+        sessionsReading(message.projectIds);
+        break;
       case "approval.state": {
         const previous = get().approvals;
         if (!previous || (previous.generation === message.state.generation && message.state.revision >= previous.revision)) {
@@ -1553,8 +1600,9 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
         break;
       }
       case "session.state": {
-        if (sessionReadPending) sessionHeard.add(message.session.id);
+        if (partialList) sessionHeard.add(message.session.id);
         const previous = get().sessions.find((s) => s.id === message.session.id);
+        const pending = get().pendingSessions.some((s) => s.id === message.session.id);
         if (sessionMovesRecords(message.session, previous)) noteRecordsChange();
         const sessions = get().sessions.filter(
           (session) => session.id !== message.session.id,
@@ -1565,17 +1613,18 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
         // The runtime's release at settlement reports the session no
         // longer live: that report still belongs to the turn that ended.
         const wasLive = previous?.live === true;
-        set({ sessions, ...(view ? {
+        set({ sessions, ...(pending ? { pendingSessions: get().pendingSessions.filter((s) => s.id !== message.session.id) } : {}), ...(view ? {
           views: { ...get().views, [message.session.id]: sessionActivity(view, message.session) },
         } : {}) });
-        maybeDispatchQueued(message.session.id, wasLive && !message.session.live ? "turn-ended" : "state");
+        if (pending) resumeView(message.session.id);
+        else maybeDispatchQueued(message.session.id, wasLive && !message.session.live ? "turn-ended" : "state");
         break;
       }
       case "session.history-replaced":
         if (get().views[message.sessionId]) void get().loadPastSession(message.sessionId, true).catch((error: Error) => setRunError(message.sessionId, error.message));
         break;
       case "session.removed":
-        if (sessionReadPending) sessionHeard.add(message.sessionId);
+        if (partialList) sessionHeard.add(message.sessionId);
         noteRecordsChange();
         get().forgetSession(message.sessionId, message.projectId);
         break;
@@ -1702,6 +1751,8 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
     },
     compileProgress: {},
     sessions: [],
+    readingProjects: [],
+    pendingSessions: [],
     views: {},
     composers: {},
     runErrors: {},
@@ -1863,10 +1914,13 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
           if (client !== dialing) return;
           if (connection !== "open") {
             modelReads.clear();
-            set({ modelCatalogs: {} });
+            ledgerReads += 1;
+            backfilling.clear();
+            refolding.clear();
+            set({ modelCatalogs: {}, ledger: undefined, ledgerError: undefined, readingProjects: [] });
             sessionConnection += 1;
             sessionReads += 1;
-            sessionReadPending = false;
+            partialList = undefined;
             sessionHeard.clear();
           }
           set({ connection });
@@ -1912,6 +1966,7 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
     },
 
     async refresh(): Promise<void> {
+      reloadViews = new Set(Object.keys(get().views));
       const [[readiness, configState], projects, sessionsCurrent] = await Promise.all([
         readReadinessThenConfig(),
         getClient().command("project.list", {}),
@@ -1932,8 +1987,7 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
         }
       })();
       const sessions = get().sessions;
-      const loaded = new Set(Object.keys(get().views));
-      set({ configState, readiness, projects, projectsRead: true, views:{} });
+      set({ configState, readiness, projects, projectsRead: true });
       void get().loadLedger();
       void get().loadRecords();
       void get().loadMachineGraphs();
@@ -1943,18 +1997,6 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
       // A checkout may replace history while disconnected. Reload cached
       // conversations from sequence zero, retaining drafts and queued text.
       const live = sessions.filter((session) => session.live);
-      for (const session of sessions.filter((item) => item.live || loaded.has(item.id))) {
-        await ensureSubscribed(session.id).catch(() => {});
-      }
-      // Drafts opened this launch re-subscribe and read their whole
-      // transcript again (playbook-library-62), once the list has said
-      // where each stands now.
-      await get()
-        .listDrafts()
-        .catch(() => {});
-      for (const draftId of Object.keys(get().draftViews)) {
-        await ensureDraftSubscribed(draftId).catch(() => {});
-      }
       // Boot the project context (DR-011): the persisted project when
       // it still exists, else the first live session's project, else
       // any project at all — a workspace holding projects never opens
@@ -1980,8 +2022,22 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
       }
       // A launch opens the current project's live session and nothing
       // else (run-view-57): the sidebar carries the rest.
-      if (current && inProject[0]) {
+      if (current && inProject[0] && !get().workspaceTabs[current]) {
         get().openTab(current, inProject[0].id);
+      }
+      for (const { id, live } of sessions) {
+        if ((reloadViews.has(id) || (live && !get().views[id])) && !backfilling.has(id)) {
+          await ensureSubscribed(id).catch(() => {});
+        }
+      }
+      // Drafts opened this launch re-subscribe and read their whole
+      // transcript again (playbook-library-62), once the list has said
+      // where each stands now.
+      await get()
+        .listDrafts()
+        .catch(() => {});
+      for (const draftId of Object.keys(get().draftViews)) {
+        await ensureDraftSubscribed(draftId).catch(() => {});
       }
     },
 
@@ -2309,7 +2365,7 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
       // Focusing a session always carries its project context along
       // (DR-011): sidebar rows, Dashboard rows and palette rows route
       // through here, and each puts the session in the working set.
-      const session = get().sessions.find((s) => s.id === sessionId);
+      const session = get().sessions.find((s) => s.id === sessionId) ?? get().pendingSessions.find((s) => s.id === sessionId);
       if (session) {
         get().setCurrentProject(session.projectId);
         get().openTab(session.projectId, sessionId);
@@ -2366,6 +2422,7 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
       // The tab first: closing lands the reader on a neighbour, never
       // on nothing (run-view-47).
       get().closeTab(projectId, sessionId);
+      reloadViews.delete(sessionId);
       backfilling.delete(sessionId);
       refoldPending.delete(sessionId);
       const state = get();
@@ -2376,6 +2433,7 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
       const { [sessionId]: _lanes, ...collapsedLanes } = state.collapsedLanes;
       set({
         sessions: state.sessions.filter((s) => s.id !== sessionId),
+        pendingSessions: state.pendingSessions.filter((s) => s.id !== sessionId),
         views,
         composers,
         runErrors,

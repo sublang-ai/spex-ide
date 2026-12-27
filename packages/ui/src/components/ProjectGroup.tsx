@@ -157,7 +157,16 @@ export interface CaptureInput {
 
 /** The ledger's read state, so an empty queue is never claimed before
  * the ledger has been read (dashboard-8). */
-type LedgerState = "loading" | "failed" | "ready";
+type LedgerState = "loading" | "reading" | "ready" | { error: string };
+
+function ledgerNote(state: LedgerState): string {
+  if (typeof state === "object") {
+    return i18n._("The ledger could not be loaded: {reason}", { reason: state.error });
+  }
+  return state === "reading"
+    ? i18n._("Reading sessions…")
+    : i18n._({ id: "Loading…", comment: "a read is still in flight" });
+}
 
 // ---------------------------------------------------------------------------
 // The group's inputs, shared by every surface that draws one
@@ -536,6 +545,7 @@ const HISTORY_MIN = 4;
 const HISTORY_MAX = 24;
 
 function HistoryBand({
+  ledgerState,
   project,
   tree,
   chatFinished,
@@ -544,6 +554,7 @@ function HistoryBand({
 }: {
   project: ProjectInfo;
   tree?: SpecTreeState;
+  ledgerState: LedgerState;
   /** The project holds a finished conversation serving no intent: its
    * work is in the sidebar, not here (dashboard-8). */
   chatFinished: boolean;
@@ -611,7 +622,9 @@ function HistoryBand({
           comment: "project band heading: work already finished",
         })}
       </BandHeading>
-      {rows.length === 0 ? (
+      {ledgerState !== "ready" ? (
+        <div className="text-xs text-neutral-500">{ledgerNote(ledgerState)}</div>
+      ) : rows.length === 0 ? (
         <div
           className="text-xs text-neutral-500"
           data-testid={`history-empty-${project.id}`}
@@ -714,6 +727,7 @@ function HistoryBand({
 // ---------------------------------------------------------------------------
 
 function NowBand({
+  ledgerState,
   project,
   session,
   intents,
@@ -722,6 +736,7 @@ function NowBand({
 }: {
   project: ProjectInfo;
   session?: SessionInfo;
+  ledgerState: LedgerState;
   intents: DerivedIntent[];
   now: number;
   onOpenSession: (sessionId: string) => void;
@@ -758,7 +773,7 @@ function NowBand({
     },
     [],
   );
-  if (!session) {
+  if (!session || ledgerState !== "ready") {
     // Quiet when the project has no conversation yet (dashboard-8/28).
     return (
       <div className="flex flex-col gap-1" data-testid={`now-${project.id}`}>
@@ -769,7 +784,7 @@ function NowBand({
           })}
         </BandHeading>
         <div className="text-xs text-neutral-500">
-          {i18n._("Idle — no conversation yet.")}
+          {ledgerState === "ready" ? i18n._("Idle — no conversation yet.") : ledgerNote(ledgerState)}
         </div>
       </div>
     );
@@ -1418,7 +1433,7 @@ function UpNextBand({
   const { removed, undoRef, show, dismiss } = useUndoLine<Removal>();
 
   const add = () => {
-    if (adding || !canSubmitContent(draft, media.controls.files)) return;
+    if (ledgerState !== "ready" || adding || !canSubmitContent(draft, media.controls.files)) return;
     setAdding(true);
     setAddError(undefined);
     void onCapture({ projectId: project.id, text: draft, ...(media.assets.length ? { attachments: media.assets } : {}) })
@@ -1504,8 +1519,8 @@ function UpNextBand({
             i18n._(
               "Nothing queued — add an intent below, or Queue an issue, PR, or record from Sources.",
             )
-          ) : ledgerState === "loading" ? (
-            i18n._({ id: "Loading…", comment: "a read is still in flight" })
+          ) : typeof ledgerState === "string" ? (
+            ledgerNote(ledgerState)
           ) : (
             // One whole sentence with its control inside it
             // (localization-4).
@@ -1595,6 +1610,7 @@ function UpNextBand({
         </div>
       ) : null}
       <div
+        hidden={ledgerState !== "ready"}
         data-testid={`add-intent-row-${project.id}`}
         className="min-w-0"
       >
@@ -1697,11 +1713,12 @@ export function ProjectGroup({
     (state) => state.setDashboardGroupCollapsed,
   );
   const intents = ledger?.intents ?? [];
-  const ledgerState: LedgerState = ledger
+  const openSources = openSourceIntents(ledger, project.id);
+  const ledgerState: LedgerState = openSources
     ? "ready"
     : ledgerError
-      ? "failed"
-      : "loading";
+      ? { error: ledgerError }
+      : ledger ? "reading" : "loading";
   // The same current conversation Start stages into (dashboard-28, DR-051).
   const session = currentSessionOf(sessions, project.id);
   const attentionKind = ledger?.attention.reduce<AttentionKind | undefined>(
@@ -1770,6 +1787,7 @@ export function ProjectGroup({
         className={`${heading && collapsed ? "hidden" : "flex"} flex-col gap-3`}
       >
         <HistoryBand
+          ledgerState={ledgerState}
           project={project}
           tree={tree}
           chatFinished={
@@ -1780,6 +1798,7 @@ export function ProjectGroup({
           onOpenIntent={onOpenIntent}
         />
         <NowBand
+          ledgerState={ledgerState}
           project={project}
           session={session}
           intents={intents}
@@ -1803,7 +1822,7 @@ export function ProjectGroup({
           project={project}
           meta={meta}
           tree={tree}
-          openSources={openSourceIntents(ledger, project.id)}
+          openSources={openSources}
           fetchedAt={fetchedAt}
           now={now}
           onRefresh={() => void loadProjectMeta(project.id, true)}

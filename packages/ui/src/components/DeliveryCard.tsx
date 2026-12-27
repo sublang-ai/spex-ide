@@ -159,6 +159,7 @@ export function FinishedEndRun({ ending, busy, refused, testId, onEnd }: {
 export function DeliveryCard({
   derived,
   ending,
+  reading,
   closed,
   live,
   ownsConversation,
@@ -169,6 +170,7 @@ export function DeliveryCard({
 }: {
   /** The finished intent as the ledger last derived it. */
   derived: DerivedIntent;
+  reading?: boolean;
   ending?: ReturnType<typeof finishedEnding>;
   /** True once the verdict landed and the intent left the open fold:
    * the card resolves in place into the project's queue reading. */
@@ -338,7 +340,7 @@ export function DeliveryCard({
     >
       <div className="flex items-center gap-2">
         <span className="text-xs font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
-          {i18n._({
+          {reading ? i18n._("Reading sessions…") : i18n._({
             id: "Finished",
             comment: "delivery card heading: the intent's work is delivered",
           })}
@@ -359,8 +361,8 @@ export function DeliveryCard({
           {stats}
         </div>
       ) : null}
-      {error && <span role="alert" className="text-xs">{error}</span>}
-      <div className={`flex items-center gap-2 ${ending ? "flex-wrap" : ""}`}>
+      {!reading && error && <span role="alert" className="text-xs">{error}</span>}
+      {!reading && <div className={`flex items-center gap-2 ${ending ? "flex-wrap" : ""}`}>
         <button
           type="button"
           data-testid="delivery-confirm"
@@ -402,7 +404,7 @@ export function DeliveryCard({
             {i18n._("A follow-up message continues this intent.")}
           </span>
         ) : null}
-      </div>
+      </div>}
     </div>
   );
 }
