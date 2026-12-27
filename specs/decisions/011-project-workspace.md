@@ -5,8 +5,8 @@
 
 ## Status
 
-Accepted.
-Amended by [DR-015](015-reference-content.md), [DR-019](019-inline-agent-configuration.md), [DR-029](029-session-history-home.md), [DR-035](035-intent-ledger.md), [DR-038](038-history-is-done-work.md), [DR-043](043-minimal-spec-editing.md), [DR-057](057-space-surface.md), [DR-065](065-repairs-the-reader-answers.md), [DR-136](136-the-first-project-picker-leads-with-a-folder.md), [DR-158](158-a-legible-graph-and-outline.md), [DR-161](161-an-applet-is-a-page-the-ide-serves.md), [DR-172](172-surfaces-a-fresh-user-reads.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md).
+Accepted (2026-07-11).
+Amended by [DR-015](015-reference-content.md), [DR-019](019-inline-agent-configuration.md), [DR-029](029-session-history-home.md), [DR-035](035-intent-ledger.md), [DR-038](038-history-is-done-work.md), [DR-043](043-minimal-spec-editing.md), [DR-057](057-space-surface.md), [DR-065](065-repairs-the-reader-answers.md), [DR-136](136-the-first-project-picker-leads-with-a-folder.md), [DR-158](158-a-legible-graph-and-outline.md), [DR-161](161-an-applet-is-a-page-the-ide-serves.md), [DR-172](172-surfaces-a-fresh-user-reads.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-280](280-a-projects-packages-and-playbooks-share-one-tab.md).
 
 ## Context
 
@@ -21,7 +21,7 @@ Amended by [DR-015](015-reference-content.md), [DR-019](019-inline-agent-configu
 | Nav | Scope | Content |
 | --- | --- | --- |
 | Dashboard | all projects | attention queue and per-project ledger groups ([DR-035](035-intent-ledger.md)) |
-| Projects (internal `Workspace`) | current project | session tabs + "+", then the tabs Specs, Playbooks, Packages and Overview, then one per installed applet ([DR-038](038-history-is-done-work.md), [DR-161](161-an-applet-is-a-page-the-ide-serves.md), [DR-172](172-surfaces-a-fresh-user-reads.md)) |
+| Projects (internal `Workspace`) | current project | session tabs + "+", then the pinned tabs Specs, Overview and Packages, then one per installed applet ([DR-038](038-history-is-done-work.md), [DR-161](161-an-applet-is-a-page-the-ide-serves.md), [DR-280](280-a-projects-packages-and-playbooks-share-one-tab.md)) |
 | Playbooks | global | the global playbooks and their authoring |
 | Records | global | the records repository, the person's projects and their records ([DR-057](057-space-surface.md)) |
 | Settings | global | agents, language, config |

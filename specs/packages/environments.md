@@ -66,7 +66,7 @@ When the core starts or pairs a folder, starts a session, places an environment 
 - a locked release the installer leaves out [[7]] is reported as an install failure [[environments-14](#environments-14)], naming the package with its locked version where the registry does not hold it, with the other packages installed and configuration reloaded from the resulting tree;
 - each app install and each use that hands the launcher playbook module locations prepares the locked artifacts, including path sources and already installed packages, on the app's engine [[environments-9](#environments-9)]; the former clone-level `packages/` and `skills/` are removed after the installed tree stands;
 - the state records an operation's success, stale report or failure only while its input manifest and lock still hold the bytes it read or wrote; a newer operation keeps its outcome, and an overtaken caller receives a conflict identifying the changed input;
-- the Playbooks tab lists both project and global placements with their origins [[playbook-library-1](playbook-library.md#playbook-library-1)].
+- the project's Packages tab lists playbooks from both environments with their origins [[playbook-library-1](playbook-library.md#playbook-library-1)].
 
 #### environments-9
 

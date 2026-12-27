@@ -32,6 +32,9 @@ import {
   expect,
   open,
   newTaskTab,
+  packageRow,
+  packagesSection,
+  playbookCard,
   projectTab,
   send,
   git,
@@ -96,7 +99,7 @@ test.describe("the app's own example", () => {
     test.setTimeout(220 * 60_000);
     const TURN = 10 * 60_000;
     await open(page, app);
-    await projectTab(page, "Playbooks");
+    await projectTab(page, "Packages");
     await page.getByTestId("example-prefill").click();
     await expect(page.getByTestId("authoring-workspace")).toBeVisible();
     const chip = page.getByTestId("draft-chip");
@@ -213,11 +216,11 @@ test.describe("the app's own example", () => {
     expect(command, "the form names a command").not.toBe("");
     await page.getByTestId("register-submit").click();
 
-    // The tab lists it under the project's name, the authoring session
+    // The tab lists it beneath its project package, the authoring session
     // staying (playbook-library-10, playbook-library-61); the project's
     // config names its players, and the global config says what they run on,
     // and both roles run on claude.
-    await expect(page.getByTestId("playbooks-project").getByTestId(`playbook-card-${EXAMPLE_ID}`)).toBeVisible({ timeout: 60_000 });
+    await expect(playbookCard(packageRow(packagesSection(page, "project"), `local/${EXAMPLE_ID}`), EXAMPLE_ID)).toBeVisible({ timeout: 60_000 });
     await expect(page.getByTestId(`draft-row-${EXAMPLE_ID}`).getByTestId("draft-chip")).toContainText("Added");
     const config = {
       players: (parse(app.readConfig()) as { players: Record<string, Block> }).players,
@@ -280,7 +283,7 @@ test.describe("the changelog playbook", () => {
     test.setTimeout(250 * 60_000);
     const TURN = 10 * 60_000;
     await open(page, app);
-    await projectTab(page, "Playbooks");
+    await projectTab(page, "Packages");
     // The New playbook field proves the surface.
     const idField = page.getByTestId("new-playbook-id");
     await expect(idField).toBeVisible();
@@ -399,7 +402,7 @@ test.describe("the changelog playbook", () => {
     // The players that run the playbook stay on claude (DR-086).
     await twoPlayersOnClaude(page, app);
     await page.getByTestId("register-submit").click();
-    await expect(page.getByTestId("playbooks-project").getByTestId("playbook-card-changelog")).toBeVisible({ timeout: 60_000 });
+    await expect(playbookCard(packageRow(packagesSection(page, "project"), "local/changelog"), "changelog")).toBeVisible({ timeout: 60_000 });
     await expect(page.getByTestId("draft-row-changelog").getByTestId("draft-chip")).toContainText("Added");
     await expect.poll(() => app.readProjectConfig()).toContain("changelog:");
     // The project's config names the players, and the global config says

@@ -27,6 +27,7 @@ import {
   packageRow,
   packageSource,
   packagesSection,
+  playbookCard,
   projectTab,
   slowAuthoringScript,
   EXAMPLE_ID,
@@ -84,7 +85,7 @@ test("playbook-library-77: a new playbook is authored, compiled, and added throu
   const from = app.core.mark();
   await page.setViewportSize({ width: 1280, height: 800 });
   await open(page, app);
-  await projectTab(page, "Playbooks");
+  await projectTab(page, "Packages");
   await expect(page.getByTestId("playbooks-global")).toBeVisible();
 
   // ── New playbook: one command, no publication details or account
@@ -141,6 +142,14 @@ test("playbook-library-77: a new playbook is authored, compiled, and added throu
   await page.getByTestId("paste-cancel").click();
   await expect(page.getByTestId("source-empty")).toBeVisible();
   await composer.fill("");
+
+  // An ordinary tab change resumes the open session (playbook-library-52).
+  await page.getByTestId("workspace-tab-overview").click();
+  await expect(workspace).not.toBeVisible();
+  await projectTab(page, "Packages");
+  await expect(workspace).toBeVisible();
+  await expect(workspace.getByTestId("workspace-package")).toHaveText("local/triage");
+  await expect(page.getByTestId("workspace-back")).toHaveAccessibleName("Packages");
 
   // Returning shows the Drafts row; Open comes back to the workspace
   // with nothing ended (playbook-library-50).
@@ -337,7 +346,7 @@ test("playbook-library-77: a new playbook is authored, compiled, and added throu
   //    tabs (playbook-library-62).
   await page.reload();
   await expect(page.getByRole("button", { name: "Dashboard" })).toBeVisible();
-  await projectTab(page, "Playbooks");
+  await projectTab(page, "Packages");
   await expect(page.getByTestId("draft-row-triage").getByTestId("draft-chip")).toContainText("Compiled");
   await page.getByTestId("draft-open-triage").click();
   await expect(workspace).toBeVisible();
@@ -393,7 +402,7 @@ test("playbook-library-77: a new playbook is authored, compiled, and added throu
   // ── Add: the tab prefilled from the proposal, asking no destination,
   //    the form carrying no caption on what Add writes and the disabled
   //    Add saying what it waits for; then `/triage` added to the
-  //    project, listed under its name with its card saying to commit the
+  //    project, listed beneath its package with its card saying to commit the
   //    package with the code, the package listed under "Packages" from
   //    its folder, the authoring session staying (playbook-library-61,
   //    playbook-library-92).
@@ -422,9 +431,9 @@ test("playbook-library-77: a new playbook is authored, compiled, and added throu
   await expect(page.getByTestId("tab-dot-add")).toHaveCount(0);
   expect(app.readProjectConfig()).not.toContain("triage:");
   await submit.click();
-  const card = page.getByTestId("playbooks-project").getByTestId("playbook-card-triage");
-  await expect(card).toBeVisible();
-  await expect(page.getByTestId("playbooks-project").getByRole("heading").first()).toHaveText("demo-project");
+  const requested = packageRow(packagesSection(page, "project"), `${org}/triage`);
+  const card = playbookCard(requested, "triage");
+  await expect(card).toBeInViewport();
   await expect(card).toContainText("/triage");
   await expect(card.getByTestId("playbook-from-triage")).toHaveText(new RegExp(`^from\\s*${org}/triage 0\\.1\\.0$`));
   // Listed once, the project's environment alone placing it, with no
@@ -435,8 +444,6 @@ test("playbook-library-77: a new playbook is authored, compiled, and added throu
   await expect(card.getByTestId("added-commit")).toHaveText("Commit spex-packages/local/triage with your code");
   await expect(workspace).toHaveCount(0);
   await expect(page.getByTestId("draft-row-triage").getByTestId("draft-chip")).toContainText("Added");
-  await projectTab(page, "Packages");
-  const requested = packageRow(packagesSection(page, "project"), `${org}/triage`);
   await expect(packageSource(requested, `${org}/triage`)).toHaveAttribute("title", "From folder spex-packages/local/triage");
   await expect.poll(() => app.readProjectConfig()).toContain("triage:");
   expect(app.readConfig()).toContain("dev.triager:");
@@ -444,7 +451,6 @@ test("playbook-library-77: a new playbook is authored, compiled, and added throu
 
   // ── Delete asks Delete or Keep and removes the row, the spec package
   //    folder staying (playbook-library-63).
-  await projectTab(page, "Playbooks");
   await idField.fill("secaudit");
   await idField.press("Enter");
   await expect(workspace).toBeVisible();
@@ -494,7 +500,7 @@ test("playbook-library-77: a new playbook is authored, compiled, and added throu
   seedInterruptedDraft(app.dataDir, app.projectId!, "nightly", FIXED_SOURCE.replaceAll("triage", "nightly"));
   await app.start();
   await open(page, app);
-  await projectTab(page, "Playbooks");
+  await projectTab(page, "Packages");
   const nightly = page.getByTestId("draft-row-nightly");
   await expect(nightly.getByTestId("draft-chip")).toContainText("Interrupted");
   await page.getByTestId("draft-open-nightly").click();
@@ -531,7 +537,7 @@ test("playbook-library-84: a picked SKILL.md becomes the source of a draft with 
     };
   }, skillPath);
   await open(page, app);
-  await projectTab(page, "Playbooks");
+  await projectTab(page, "Packages");
   const idField = page.getByTestId("new-playbook-id");
   await idField.fill("triage");
   await idField.press("Enter");
@@ -569,7 +575,7 @@ test.describe("the pasted example", () => {
     app,
   }) => {
     await open(page, app);
-    await projectTab(page, "Playbooks");
+    await projectTab(page, "Packages");
     await page.getByTestId("example-prefill").click();
     await expect(page.getByTestId("authoring-workspace")).toBeVisible();
     const chip = page.getByTestId("draft-chip");
@@ -615,9 +621,9 @@ test.describe("the pasted example", () => {
     }
     await page.getByTestId("register-submit").click();
 
-    // The tab lists it under the project's name; the authoring session
+    // The tab lists it beneath its project package; the authoring session
     // stays, reading Added (playbook-library-10, playbook-library-61).
-    const card = page.getByTestId("playbooks-project").getByTestId(`playbook-card-${draft.id}`);
+    const card = playbookCard(packageRow(packagesSection(page, "project"), `local/${draft.id}`), draft.id);
     await expect(card).toBeVisible();
     await expect(card).toContainText(`/${draft.id}`);
     await expect(page.getByTestId(`draft-row-${draft.id}`).getByTestId("draft-chip")).toContainText("Added");
@@ -633,7 +639,7 @@ test.describe("the pasted example", () => {
     // example the Add tab adds to the project is offered
     // (playbook-library-85, -41).
     await open(page, app);
-    await projectTab(page, "Playbooks");
+    await projectTab(page, "Packages");
     await page.getByTestId("example-prefill").click();
     await page.getByTestId("paste-use").click();
     await page.getByTestId("compile-button").click();

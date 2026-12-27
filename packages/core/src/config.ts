@@ -1351,14 +1351,13 @@ const noRegistryEntry = (id: string, from: string): Error =>
     }),
   );
 
-const staleModule = (id: string, from: string): RegistryError =>
+const staleModule = (id: string, { module: from, environment }: PlaybookModule): RegistryError =>
   new RegistryError(
     "stale",
     i18n._({
-      id: "playbooks.{id}: its module \"{from}\" is not compatible with this version of Spex; update its package or compile its source in Playbooks to run \"{id}\"",
-      comment:
-        "Config error; \"Playbooks\" is the app's own surface",
-      values: { id, from },
+      id: "playbooks.{id}: its module \"{from}\" is not compatible with this version of Spex — {environment, select, project {open the project's Packages tab} other {open the global Playbooks page}} to update its package or compile its source",
+      comment: "Config error. The module's environment determines where to repair it.",
+      values: { id, from, environment: environment ?? "own" },
     }),
     `playbooks.${id}`,
   );
@@ -1398,7 +1397,7 @@ async function loadEntry(id: string, located: PlaybookModule, loadModule: LoadMo
   // to do about it, whoever compiled it (playbook-library-33); the
   // structural check below would only call it no valid entry.
   const schema = isPlainObject(entry) ? entry.artifactSchema : undefined;
-  if (typeof schema === "number" && !ARTIFACT_SCHEMAS.includes(schema)) throw staleModule(id, from);
+  if (typeof schema === "number" && !ARTIFACT_SCHEMAS.includes(schema)) throw staleModule(id, located);
   if (!isValidRegistryEntry(entry)) throw noRegistryEntry(id, from);
   if (entry.id !== id) throw keyMismatch(id, entry.id);
   if (entry.requiredRoleIds.includes(RESERVED_CAPTAIN_ROLE_ID)) throw reservedCaptainRole(id);

@@ -41,7 +41,7 @@ test("playbook-library-120: the registry chooser, its account and org suggestion
   await open(page, app);
   // Local authoring asks for the command alone; publishing names and
   // account guidance belong to publishing, when a playbook exists.
-  await projectTab(page, "Playbooks");
+  await projectTab(page, "Packages");
   await expect(page.getByTestId("new-playbook-id")).toBeVisible();
   await expect(page.getByTestId("new-playbook-org")).toHaveCount(0);
   await expect(page.getByTestId("new-playbook-license")).toHaveCount(0);
@@ -52,7 +52,6 @@ test("playbook-library-120: the registry chooser, its account and org suggestion
   // another, and a last entry "Other…" revealing the field for an
   // address, and the account there, "Sign in" while none
   // (playbook-library-119).
-  await projectTab(page, "Packages");
   const packages = packagesSection(page, "project");
   const chooser = registryChooser(packages);
   await expect(chooser).toBeVisible();
@@ -101,7 +100,6 @@ test("playbook-library-120: the registry chooser, its account and org suggestion
   // A real local playbook is created without publishing metadata,
   // then compiled from pasted source. Only Publish opens the account's
   // publishing-name suggestions and rights guidance.
-  await projectTab(page, "Playbooks");
   await page.getByTestId("new-playbook-id").fill("registry-flow");
   await page.getByTestId("new-playbook-id").press("Enter");
   await expect(page.getByTestId("authoring-workspace")).toBeVisible();
@@ -143,7 +141,7 @@ test("playbook-library-120: the registry chooser, its account and org suggestion
   await expect(page.getByRole("link", { name: "Claim an org" })).toHaveAttribute("href", `${host.url}/account/orgs?scope=registry`);
   await page.getByTestId("publish-setup-cancel").click();
   // Signed out, the chooser offers Sign in again.
-  await projectTab(page, "Packages");
+  await page.getByTestId("workspace-back").click();
   await signOut.click();
   await expect(signIn).toHaveText("Sign in");
 });
@@ -168,7 +166,7 @@ test.describe("a project whose spex.yaml still names a Space", () => {
     const legacy = "format: 2\nspace: https://spex.sublang.xyz\npackages: {}\n";
     writeFileSync(join(app.projectDir, "spex.yaml"), legacy);
     await open(page, app);
-    await projectTab(page, "Playbooks");
+    await projectTab(page, "Packages");
     await expect(page.getByTestId("new-playbook-org")).toHaveCount(0);
     await expect(page.getByTestId("new-playbook-license")).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Claim an org" })).toHaveCount(0);
@@ -177,7 +175,6 @@ test.describe("a project whose spex.yaml still names a Space", () => {
     expect(readFileSync(join(app.projectDir, "spex.yaml"), "utf8")).toBe(legacy);
     expect((await app.core.command("registry.get", { repository: key })).account).toBeNull();
 
-    await projectTab(page, "Packages");
     const packages = packagesSection(page, "project");
     await expect(packages).not.toContainText("spex.sublang.xyz");
     await expect(packages.getByTestId("registry-signin")).toBeVisible();
@@ -188,7 +185,6 @@ test.describe("a project whose spex.yaml still names a Space", () => {
     if (pending.signIn.phase !== "running" || pending.signIn.flow !== "device") throw new Error("Expected registry sign-in");
     registryHost.script.approveDevice(pending.signIn.userCode);
     await expect(packages.getByTestId("registry-login")).toHaveText(`@${HOST_LOGIN}`);
-    await projectTab(page, "Playbooks");
     // Local authoring needs no publishing name. The registry-only
     // default and suggestions appear only after compilation and Publish.
     await page.getByTestId("new-playbook-id").fill("registry-context");
@@ -209,11 +205,11 @@ test.describe("a project whose spex.yaml still names a Space", () => {
 
     expect((await app.core.command("registry.get", { origin: registryOrigin })).account?.login).toBe(HOST_LOGIN);
     await page.getByTestId("publish-setup-cancel").click();
-    await projectTab(page, "Packages");
+    await page.getByTestId("workspace-back").click();
     await expect(packages.getByTestId("registry-login")).toHaveText(`@${HOST_LOGIN}`);
     await packages.getByTestId("registry-signout").click();
     await expect(packages.getByTestId("registry-signin")).toBeVisible();
-    await projectTab(page, "Playbooks");
+    await page.getByTestId("draft-open-registry-context").click();
     await expect(page.getByTestId("authoring-workspace")).toBeVisible();
     await page.getByTestId("tab-add").click();
     await expect(page.getByTestId("publish").getByRole("button", { name: "Sign in to publish", exact: true })).toBeVisible();

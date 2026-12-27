@@ -7,7 +7,7 @@
 
 Accepted (2026-09-12), revised (2026-12-17).
 Amends [DR-035](035-intent-ledger.md).
-Amended by [DR-104](104-spec-package-format-and-client-environments.md), [DR-271](271-playbooks-come-from-the-registry.md).
+Amended by [DR-104](104-spec-package-format-and-client-environments.md), [DR-271](271-playbooks-come-from-the-registry.md), [DR-280](280-a-projects-packages-and-playbooks-share-one-tab.md).
 
 ## Context
 
@@ -25,7 +25,7 @@ Amended by [DR-104](104-spec-package-format-and-client-environments.md), [DR-271
 - On success `pr` reports whether it updated the local default branch.
 - Local delivery ends at clean, verified `code` success.
 - `branch` and `pr` are among the default playbooks ([DR-271](271-playbooks-come-from-the-registry.md)), their `coder` roles played by `dev.coder`.
-- While `dev` runs and `branch` or `pr` does not, the Playbooks tab marks `dev`'s pull-request delivery unavailable, naming each missing playbook and identifying local work as available.
+- While `dev` runs and `branch` or `pr` does not, the `dev` card on the project's Packages tab ([DR-280](280-a-projects-packages-and-playbooks-share-one-tab.md)) marks pull-request delivery unavailable, naming each missing playbook and identifying local work as available.
 
 ## Consequences
 

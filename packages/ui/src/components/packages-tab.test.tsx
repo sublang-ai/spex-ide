@@ -51,8 +51,11 @@ const REGISTRY = "https://spex.example";
 const OTHER_REGISTRY = "https://packages.example";
 
 const LISTS: CommandResults["environment.playbooks"] = {
-  project: [available({ id: "triage", package: "acme/triage", version: "1.2.3", source: "registry", repository: PROJECT_ID, placedBy: ["project"] })],
-  own: [available({ id: "code", roles: ["coder", "reviewer"] })],
+  project: [
+    available({ id: "triage", package: "acme/triage", version: "1.2.3", source: "registry", repository: PROJECT_ID, placedBy: ["project"] }),
+    available({ id: "code", roles: ["coder", "reviewer"], repository: PROJECT_ID, placedBy: ["project", "own"] }),
+  ],
+  own: [available({ id: "code", roles: ["coder", "reviewer"], placedBy: ["project", "own"] })],
 };
 
 function account(signedIn: boolean, over: Partial<RegistryState> = {}): RegistryState {
@@ -84,8 +87,7 @@ function seed(over: Partial<ReturnType<typeof useAppStore.getState>> = {}) {
     drafts: {},
     draftsLoaded: true,
     openDraftId: undefined,
-    revealPlaybook: undefined,
-    newPlaybookRequested: false,
+    packageTarget: undefined,
     ...over,
   });
 }
@@ -236,7 +238,7 @@ describe("playbook-library-94: each heading and its rows", () => {
     // global environment under any heading.
     const tab = screen.getByTestId("packages-tab");
     expect(screen.getAllByTestId("environment-section")).toHaveLength(1);
-    expect(within(tab).getAllByRole("heading").map((heading) => heading.textContent)).toEqual(["Packages"]);
+    expect(within(tab).getAllByRole("heading", { name: "Packages" }).map((heading) => heading.textContent)).toEqual(["Packages"]);
     expect(screen.queryByTestId("packages-personal")).toBeNull();
     expect(screen.queryByTestId("env-package-me/notes")).toBeNull();
     expect(commandMock).not.toHaveBeenCalledWith("environment.get", { repository: OWN_KEY });
@@ -251,11 +253,12 @@ describe("playbook-library-94: each heading and its rows", () => {
     expect(projectSection().getByTestId("registry-chooser").textContent).toBe("Registry: Spex Example");
     expect(projectSection().getByTestId("registry-login").textContent).toBe("@me");
     expect(projectSection().getAllByTestId("add-open").map((control) => control.textContent)).toEqual(["Add…"]);
-    // No playbook stands here: they are the Playbooks tab's (DR-176).
-    expect(screen.queryByTestId(/^playbook-card-/)).toBeNull();
     // [playbook-library-26] no retired word, the rows opened too.
     for (const name of ["acme/triage", "sublang/code"]) {
+      const row = projectSection().getByTestId(`env-package-${name}`);
+      const card = await within(row).findByTestId(/^playbook-card-/);
       fireEvent.click(projectSection().getByRole("button", { name: `What ${name} provides` }));
+      expect(within(row).getByTestId(/^playbook-card-/)).toBe(card);
     }
     expect(tab.textContent).not.toMatch(/Enable|Disable|Personal|built in/);
   });

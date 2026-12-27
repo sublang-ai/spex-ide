@@ -9,34 +9,46 @@
 
 import { useAppStore } from "../state/store.js";
 
-/** How long the row is looked for while the page reads its packages. */
-const LOOK_MS = 3000;
+/** A link or Add waits for its destination in the right environment.
+ * Ordinary tab changes leave the open authoring session alone. */
+export type PackageTarget = { repository: string } & (
+  | { kind: "new" | "empty" }
+  | { kind: "row"; name: string }
+  | { kind: "added"; id: string }
+);
 
-/** Where a package's row stands: the Packages tab of the project named,
- * or, for a global package, the Playbooks surface, which `show` brings
- * up. */
-export type PackageRowPlace = { projectId: string } | { show: () => void };
+function request(target: PackageTarget): void {
+  const state = useAppStore.getState();
+  if (state.openDraftId && state.drafts[state.openDraftId]?.projectId === target.repository) state.closeDraft();
+  useAppStore.setState({ packageTarget: target });
+}
 
-/** Show the page `place` names and bring `name`'s row into view there. */
-export function openPackageRow(place: PackageRowPlace, name: string): void {
-  let container: string;
-  if ("projectId" in place) {
-    useAppStore.getState().setWorkspaceTab(place.projectId, "packages");
-    container = "packages-tab";
-  } else {
-    place.show();
-    container = "playbooks-surface";
-  }
-  if (typeof document === "undefined" || typeof requestAnimationFrame !== "function") return;
-  const row = `[data-testid="${container}"] [data-testid="env-package-${name}"]`;
-  const started = Date.now();
-  const look = (): void => {
-    const found = document.querySelector<HTMLElement>(row);
-    if (found) {
-      found.scrollIntoView?.({ block: "center" });
-      return;
-    }
-    if (Date.now() - started < LOOK_MS) requestAnimationFrame(look);
-  };
-  requestAnimationFrame(look);
+export function openProjectPackages(projectId: string, kind: "new" | "empty"): void {
+  request({ repository: projectId, kind });
+  useAppStore.getState().setWorkspaceTab(projectId, "packages");
+}
+
+export function openPackageRow(place: { projectId: string } | { global: string; show?: () => void }, name: string): void {
+  const repository = "projectId" in place ? place.projectId : place.global;
+  request({ repository, kind: "row", name });
+  if ("projectId" in place) useAppStore.getState().setWorkspaceTab(repository, "packages");
+  else place.show?.();
+}
+
+export function usePackageTarget(repository: string | undefined): PackageTarget | undefined {
+  return useAppStore((state) => state.packageTarget?.repository === repository ? state.packageTarget : undefined);
+}
+
+export function consumeTarget(target: PackageTarget): boolean {
+  if (useAppStore.getState().packageTarget !== target) return false;
+  useAppStore.setState({ packageTarget: undefined });
+  return true;
+}
+
+/** Wait for the actual element, whichever of the package and playbook
+ * reads completes first. A ref can attach more than once. */
+export function revealTarget(target: PackageTarget, node: HTMLElement | null): boolean {
+  if (!node || !consumeTarget(target)) return false;
+  node.scrollIntoView?.({ block: "center" });
+  return true;
 }

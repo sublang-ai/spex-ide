@@ -874,7 +874,7 @@ export function SettingsSurface({
         {/* The file written here, by its path alone: no spex
             repository named, and no project's file offered as editable
             here — a project's playbooks and role bindings are its
-            Playbooks tab's (settings-46). */}
+            Packages tab's (settings-46). */}
         <p className="mt-0.5 text-xs text-neutral-500">
           <span className="font-mono break-all" title={i18n._("Shared with the playbook CLI — edits made outside appear here")}>{summary.path}</span>
         </p>

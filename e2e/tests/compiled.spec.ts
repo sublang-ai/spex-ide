@@ -20,6 +20,9 @@ import {
   expect,
   open,
   newTaskTab,
+  packageRow,
+  packagesSection,
+  playbookCard,
   projectTab,
   send,
   EXAMPLE_ID,
@@ -50,7 +53,7 @@ test.describe("the compiled example", () => {
   }) => {
     await assertFixtureGeneration(fixture!.capture);
     await open(page, app);
-    await projectTab(page, "Playbooks");
+    await projectTab(page, "Packages");
     await page.getByTestId("example-prefill").click();
     await expect(page.getByTestId("authoring-workspace")).toBeVisible();
     await page.getByTestId("paste-use").click();
@@ -70,9 +73,9 @@ test.describe("the compiled example", () => {
     await tabs.getByRole("tab", { name: "Add", exact: true }).click();
     await expect(page.getByTestId("register-form")).toContainText("Prefilled from the source and the compiled roles");
     await page.getByTestId("register-submit").click();
-    // The tab lists it under the project's name (playbook-library-10),
+    // The tab lists it beneath its project package (playbook-library-10),
     // its spec package requested by path in the project's environment.
-    const card = page.getByTestId("playbooks-project").getByTestId(`playbook-card-${EXAMPLE_ID}`);
+    const card = playbookCard(packageRow(packagesSection(page, "project"), `local/${EXAMPLE_ID}`), EXAMPLE_ID);
     await expect(card).toBeVisible();
     await expect(card).toContainText(`/${EXAMPLE_ID}`);
     const config = parse(app.readProjectConfig()) as { playbooks: Record<string, { roles: Record<string, string> }> };

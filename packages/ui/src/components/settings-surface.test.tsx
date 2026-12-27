@@ -580,7 +580,7 @@ describe("settings-46: your personal file, and the players to set up", () => {
     useAppStore.setState({ records: home() });
     renderSettings();
     // No spex repository named, and no sentence about a project's file:
-    // a project's playbooks and bindings are its Playbooks tab's.
+    // a project's playbooks and bindings are its Packages tab's.
     expect(screen.queryByTestId("settings-scope")).toBeNull();
     expect(document.body.textContent).not.toContain(OWN_KEY);
     expect(document.body.textContent).not.toContain("Your personal config");

@@ -155,7 +155,7 @@ test.describe("the role editors", () => {
 
       // The agent editor hangs from a 24px gear beside a role's new
       // player on the Add tab, and asks for 384px (settings-33).
-      await projectTab(page, "Playbooks");
+      await projectTab(page, "Packages");
       await page.getByTestId("draft-open-triage").click();
       await page.getByRole("tablist", { name: "Draft artifacts" }).getByRole("tab", { name: "Add", exact: true }).click();
       await expect(page.getByTestId("register-form")).toBeVisible();

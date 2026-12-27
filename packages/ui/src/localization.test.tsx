@@ -369,12 +369,13 @@ describe("localization-4: the rail reads the resolved language", () => {
 });
 
 describe("localization-4: the project's pinned tabs read the resolved language", () => {
-  test("with zh resolved Specs, Playbooks, Packages and Overview read the glossary's words", () => {
+  test("with zh resolved Specs, Overview and Packages read the glossary's words", () => {
     speak("zh");
     render(<Root />);
     expect(
-      ["specs", "playbooks", "packages", "overview"].map((tab) => screen.getByTestId(`workspace-tab-${tab}`).textContent),
-    ).toEqual(["规约", "规程", "规约包", "概览"]);
+      screen.getAllByTestId(/^workspace-tab-/).map((tab) => tab.textContent),
+    ).toEqual(["规约", "概览", "规约包"]);
+    expect(screen.getByTestId("workspace-tab-packages").title).toBe("本项目的规约包、规程，以及各角色由谁扮演");
   });
 });
 

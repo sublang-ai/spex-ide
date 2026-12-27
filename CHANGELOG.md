@@ -316,6 +316,8 @@ source; run source with `npm ci` and `npm start` (desktop) or
 
 ### Changed
 
+- A project's **Packages** tab now follows **Specs** and **Overview** and replaces the separate project **Playbooks** tab. Each package shows its playbooks and who plays each role. The slash menu's **New playbook…** opens the command field directly. **Playbooks** on the rail still manages your global packages ([DR-280](specs/decisions/280-a-projects-packages-and-playbooks-share-one-tab.md)).
+
 - A release run whose only failure is a macOS job GitHub cancelled before any runner picked it up is re-run automatically, up to five attempts in all ([DR-279](specs/decisions/279-jobs-no-runner-picked-up-are-re-run.md)).
 
 - A regular release publishes its own changelog section and is refused without one; a beta's notes stay generated. Every release's notes end with the source commit and a comparison link, a regular release's from the previous regular release ([DR-278](specs/decisions/278-a-regular-release-publishes-its-changelog-section.md)).

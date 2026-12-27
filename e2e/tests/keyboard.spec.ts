@@ -113,14 +113,14 @@ test("run-view-101: palette, surfaces, sidebar, and composer by keyboard", async
   await page.keyboard.press("ArrowRight");
   await expect(plusTab).toBeFocused();
   // The pinned tabs follow in their order (run-view-58).
-  for (const pinned of ["specs", "playbooks", "packages", "overview"]) {
+  for (const pinned of ["specs", "overview", "packages"]) {
     await page.keyboard.press("ArrowRight");
     await expect(page.getByTestId(`workspace-tab-${pinned}`)).toBeFocused();
   }
   await page.keyboard.press("Home");
   await expect(sessionTab).toBeFocused();
   await page.keyboard.press("End");
-  await expect(page.getByRole("tab", { name: "Overview" })).toBeFocused();
+  await expect(page.getByRole("tab", { name: "Packages", exact: true })).toBeFocused();
   await page.keyboard.press("Home");
   await expect(sessionTab).toBeFocused();
   await expect(sessionTab).toHaveAttribute("aria-selected", "true");

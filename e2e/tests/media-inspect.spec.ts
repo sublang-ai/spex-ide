@@ -10,9 +10,9 @@ test("playbook-library-34: an existing home's Inspect runs on its default player
   expect(parse(before).playbooks.inspect).toBeUndefined();
   expect(parse(before).players["dev.inspector"]).toBeUndefined();
   await open(page, app);
-  await projectTab(page, "Playbooks");
+  await projectTab(page, "Packages");
   // Placed by the global environment and bound by no entry, it lists
-  // once under Global with its role on the default `dev.inspector`
+  // once under Global playbooks with its role on the default `dev.inspector`
   // (playbook-library-1, playbook-library-34, core-service-2).
   await expect(page.getByTestId("playbook-card-inspect")).toHaveCount(1);
   const inspect = playbookCard(page.getByTestId("playbooks-global"), "inspect");
@@ -48,7 +48,7 @@ test("playbook-library-34: an existing home's Inspect runs on its default player
   expect(config.captain).toEqual(parse(before).captain);
   expect(app.readProjectConfig()).not.toContain("inspect:");
 
-  await projectTab(page, "Playbooks");
+  await projectTab(page, "Packages");
   await expect(inspect.getByTestId("role-binding-inspect-inspector")).toHaveAttribute("title", /^dev\.inspector · /);
   await inspect.getByTestId("stages-inspect").getByRole("button", { name: "State machine", exact: true }).click();
   await expect(inspect.getByTestId("pipeline-inspect")).toBeVisible();

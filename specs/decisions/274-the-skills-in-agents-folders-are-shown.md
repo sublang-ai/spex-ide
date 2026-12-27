@@ -7,6 +7,7 @@
 
 Accepted (2026-12-24).
 Amends [DR-105](105-playbook-17-5-0-adoption.md), [DR-125](125-your-own-groups-path-sources-live-in-its-clone.md), [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md).
+Amended by [DR-280](280-a-projects-packages-and-playbooks-share-one-tab.md).
 
 ## Context
 
@@ -23,7 +24,7 @@ The app shows the skills stored in the agents' skill folders, whoever put them t
 - **Names, not contents.** A skill is a folder directly inside one of them that holds a `SKILL.md`, shown by the folder's name. No file's content is read, and no skill is said to be Spex's or the person's.
 - **What was not read is said.** A folder that is missing, empty or unreadable, an entry that could not be looked at, and a bound that was reached each read as what they are.
 - **A project's read stays in its working folder.** The user's folders follow links, as installers leave them.
-- **Read when asked.** One disclosure in Settings and one on a project's Packages tab read as they open and on Refresh, and keep nothing once closed.
+- **Read when asked.** One disclosure in Settings and one at the foot of a project's Packages tab ([DR-280](280-a-projects-packages-and-playbooks-share-one-tab.md)) read as they open and on Refresh, and keep nothing once closed.
 - **Information only.** The list decides nothing: no run and no action waits on it, and the app installs, edits and removes no skill through it.
 
 ### Limits
@@ -41,7 +42,7 @@ The app shows the skills stored in the agents' skill folders, whoever put them t
 
 - One skill placed for several agents shows in each folder that holds it.
 - The folders are those of the computer that runs Spex, also in a browser on another one.
-- [DR-105](105-playbook-17-5-0-adoption.md) and [DR-125](125-your-own-groups-path-sources-live-in-its-clone.md) speak of the skills Spex supplies, and [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md) admits the project's skill folders on its Packages tab.
+- [DR-105](105-playbook-17-5-0-adoption.md) and [DR-125](125-your-own-groups-path-sources-live-in-its-clone.md) speak of the skills Spex supplies, and [DR-280](280-a-projects-packages-and-playbooks-share-one-tab.md) places the project's skill folders on its Packages tab.
 
 ## References
 

@@ -3,9 +3,9 @@
 
 // An applet in the IDE (applets-8, DR-161, DR-172): a release holding an
 // applet whose page lists the working folder through `~/` and shows its
-// README is added through the Packages tab's Add…; its tab stands after
-// the pinned tabs Specs, Playbooks, Packages and Overview, its line
-// "from <package> <version>" opens the package's row, the frame it
+// README is added to the project or globally. After Specs, Overview
+// and Packages, its tab's "from <package> <version>" returns to the
+// package even with an authoring session open. The frame it
 // shows is sandboxed and confined — a navigation of the frame off the
 // endpoint's origin refused — Reload reads the README again, and Remove
 // in the package row's overflow takes the tab away.
@@ -22,22 +22,22 @@ import {
   open,
   packageRow,
   packagesSection,
+  playbooksSurface,
   projectTab,
   projectTabControl,
   rowAct,
-  selectRegistryCore,
+  surfaceEntry,
   test,
   uiDist,
 } from "../src/harness";
 
-test.use({ appOptions: { project: true, host: { registry: true } } });
+test.use({ appOptions: { project: true, host: { registry: true }, independentRegistry: true } });
 
-test("applets-8: an applet installed from the registry stands as a tab, shows the working folder in a confined frame, reloads, and leaves with its package", async ({ page, app }) => {
+for (const scope of ["project", "global"] as const) test(`applets-8: a ${scope} applet opens its package over a draft, reloads in a confined frame and leaves with its package`, async ({ page, app }) => {
   test.setTimeout(180_000);
   const registry = app.registry;
   if (!registry) throw new Error("a stand-in registry is required");
   await publishAppletRelease(join(app.home, "applet-release"), registry);
-  await selectRegistryCore(app, app.host!.url);
   const readme = "Applet journey: the first README.\n";
   writeFileSync(join(app.projectDir, "README.md"), readme);
   mkdirSync(join(app.projectDir, "notes"), { recursive: true });
@@ -49,8 +49,9 @@ test("applets-8: an applet installed from the registry stands as a tab, shows th
   });
 
   await open(page, app);
-  await projectTab(page, "Packages");
-  const packages = await addPackages(packagesSection(page, "project"), "Registry");
+  if (scope === "project") await projectTab(page, "Packages");
+  else await playbooksSurface(page);
+  const packages = await addPackages(packagesSection(page, scope), "Registry");
   await packages.getByTestId("registry-query").fill("report-kit");
   const result = packages.getByTestId(`registry-result-${APPLET_PACKAGE}`);
   await expect(result).toBeVisible();
@@ -59,9 +60,14 @@ test("applets-8: an applet installed from the registry stands as a tab, shows th
   await expect(row.getByTestId(`env-installed-${APPLET_PACKAGE}`)).toHaveText("Installed");
   await expect(row).toContainText("1 applet");
 
-  // The tab stands after the pinned tabs — Specs, Playbooks, Packages
-  // and Overview, in that order — named by the applet's id and naming
-  // its spec package and version (applets-1, run-view-58).
+  // Leave a draft open where the package is installed (applets-2).
+  const command = page.getByTestId("new-playbook-id");
+  await command.fill("report-draft");
+  await command.press("Enter");
+  await expect(page.getByTestId("authoring-workspace")).toBeVisible();
+  if (scope === "global") await surfaceEntry(page, "Workspace").click();
+
+  // The applet follows the three pinned tabs (applets-1, run-view-58).
   const strip = page.getByRole("tablist", { name: "Sessions and project views" });
   const tab = strip.getByRole("tab", { name: APPLET_ID, exact: true });
   await expect(tab).toBeVisible();
@@ -71,9 +77,8 @@ test("applets-8: an applet installed from the registry stands as a tab, shows th
   );
   expect(views).toEqual([
     "workspace-tab-specs",
-    "workspace-tab-playbooks",
-    "workspace-tab-packages",
     "workspace-tab-overview",
+    "workspace-tab-packages",
     await tab.getAttribute("data-testid"),
   ]);
 
@@ -156,16 +161,22 @@ test("applets-8: an applet installed from the registry stands as a tab, shows th
   const built = readFileSync(join(uiDist, "index.html"), "utf8");
   expect(built).toContain("frame-src 'self' http://127.0.0.1:* http://localhost:*");
 
-  // The line opens the package's row on the Packages tab (applets-2).
+  // The explicit destination wins over the workspace, and the draft
+  // still opens from the list (applets-2, playbook-library-52).
   await page.getByTestId("applet-source").click();
-  await expect(projectTabControl(page, "Packages")).toHaveAttribute("aria-selected", "true");
+  if (scope === "project") await expect(projectTabControl(page, "Packages")).toHaveAttribute("aria-selected", "true");
+  else await expect(surfaceEntry(page, "Playbooks")).toHaveAttribute("aria-current", "page");
   await expect(row).toBeInViewport();
+  await page.getByTestId("draft-open-report-draft").click();
+  await expect(page.getByTestId("authoring-workspace")).toBeVisible();
+  await page.getByTestId("workspace-back").click();
 
   // Remove in the package row's overflow — no other package requiring
   // it, so with no confirm — takes the tab away (applets-1,
   // playbook-library-92).
   await (await rowAct(row, "Remove")).click();
   await expect(row).toHaveCount(0);
+  if (scope === "global") await surfaceEntry(page, "Workspace").click();
   await expect(strip.getByRole("tab", { name: "Overview" })).toBeVisible();
   await expect(strip.getByRole("tab", { name: APPLET_ID, exact: true })).toHaveCount(0);
   await expect(page.locator("iframe[sandbox]")).toHaveCount(0);

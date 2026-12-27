@@ -29,6 +29,7 @@ import type {
 } from "@sublang/spex-core/protocol";
 
 import { type RegistryResult } from "../state/store.js";
+import { revealTarget, usePackageTarget } from "../lib/package-row.js";
 import { useAppStore } from "../state/store.js";
 import {
   PACKAGES_FOLDER,
@@ -206,7 +207,7 @@ function PackageRow({
   /** The playbooks the environment places, naming each line's command. */
   playbooks?: readonly PlaybookAvailability[];
   target: PublishTarget | undefined;
-  /** What stands beneath the row: on the Playbooks surface, the
+  /** What stands beneath the row: the
    * playbooks the package places (playbook-library-122). */
   beneath?: ReactNode;
   /** A package its lines' Add requested, for the heading's receipt. */
@@ -214,6 +215,7 @@ function PackageRow({
 }) {
   const store = useAppStore;
   const linesId = useId();
+  const destination = usePackageTarget(repository);
   // A row expands to its artifacts, one line each with its one act
   // (playbook-library-92); it stands folded until the reader opens it.
   const [expanded, setExpanded] = useState(false);
@@ -373,6 +375,9 @@ function PackageRow({
   const kind = pkg?.source.kind ?? request?.kind ?? "registry";
   return (
     <li
+      ref={destination?.kind === "row" && destination.name === name
+        ? (node) => { revealTarget(destination, node); }
+        : undefined}
       data-testid={`env-package-${name}`}
       style={depth > 0 ? { marginInlineStart: `${depth * 1.25}rem` } : undefined}
       className="flex flex-col gap-1 rounded-md border border-neutral-200 bg-white px-3 py-2 text-xs dark:border-neutral-800 dark:bg-neutral-900"
@@ -531,7 +536,7 @@ export function EnvironmentSection({
   /** The project whose Packages tab this is; absent, the Playbooks
    * surface shows the global environment. */
   projectId?: string;
-  /** On the Playbooks surface, what stands beneath a package's row: the
+  /** What stands beneath a package's row: the
    * playbooks it places. */
   beneath?: (name: string) => ReactNode;
 }) {

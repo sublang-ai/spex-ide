@@ -291,7 +291,7 @@ test.describe("prose the core composed for the page", () => {
 test.describe("the Chinese interface at the floor", () => {
   test.use({ appOptions: { project: true } });
 
-  test("localization-10: the Chinese Dashboard and Settings fit 320px with the sidebar collapsed", async ({
+  test("localization-10: the Chinese Dashboard, Settings and Packages fit 320px with the sidebar collapsed", async ({
     page,
     app,
   }) => {
@@ -315,21 +315,15 @@ test.describe("the Chinese interface at the floor", () => {
       await expect(page.getByTestId(ready)).toBeVisible();
       await shoot(page, `${name}-1024`);
     }
-    // The project's Playbooks tab (run-view-58), its global playbooks
-    // under 全局 (localization-6).
-    await projectTab(page, "Playbooks");
-    await expect(page.getByTestId("playbooks-global").getByRole("heading").first()).toHaveText("全局");
-    await shoot(page, "playbooks-1024");
+    const packages = await projectTab(page, "Packages");
+    await expect(packages.getByTestId("playbooks-global").getByRole("heading")).toHaveText("全局规程");
+    await expect(packages.getByTestId("new-playbook")).toBeVisible();
+    await shoot(page, "packages-1024");
 
     // The floor is stated with the sidebar collapsed (DR-041).
     await collapseRail(page);
-
-    // The floor is measured on the two surfaces localization-10 names,
-    // the first two above.
     const defects: string[] = [];
-    for (const [surface, name, ready] of surfaces.slice(0, 2)) {
-      await surfaceEntry(page, surface).click();
-      await expect(page.getByTestId(ready)).toBeVisible();
+    const checkFloor = async (surface: string, name: string, ready: string) => {
       for (const height of HEIGHTS) {
         await page.setViewportSize({ width: 320, height });
         await expect(page.getByTestId(ready)).toBeVisible();
@@ -341,6 +335,12 @@ test.describe("the Chinese interface at the floor", () => {
         if (height === TALL) await shoot(page, `${name}-320`);
       }
       await page.setViewportSize({ width: 1024, height: TALL });
+    };
+    await checkFloor("Packages", "packages", "packages-tab");
+    for (const [surface, name, ready] of surfaces.slice(0, 2)) {
+      await surfaceEntry(page, surface).click();
+      await expect(page.getByTestId(ready)).toBeVisible();
+      await checkFloor(surface, name, ready);
     }
     expect(defects, defects.join("\n")).toEqual([]);
   });

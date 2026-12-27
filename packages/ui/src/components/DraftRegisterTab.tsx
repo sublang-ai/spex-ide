@@ -467,7 +467,7 @@ export function DraftRegisterTab({
             title={packageName}
             onClick={() =>
               openPackageRow(
-                ofProject ? { projectId: draft.projectId } : { show: () => store.getState().closeDraft() },
+                ofProject ? { projectId: draft.projectId } : { global: draft.projectId },
                 packageName,
               )
             }

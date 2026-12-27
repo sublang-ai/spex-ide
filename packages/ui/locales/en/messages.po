@@ -1127,7 +1127,7 @@ msgid "Added {name} {version} · {provides}"
 msgstr "Added {name} {version} · {provides}"
 
 #. said by the live region once an authored playbook is added
-#: src/components/PlaybooksTab.tsx
+#: src/components/PackagesTab.tsx
 msgid "Added /{command}"
 msgstr "Added /{command}"
 
@@ -2796,7 +2796,7 @@ msgstr "deleted"
 msgid "Deleted {id}; its spec package folder stays at {path}"
 msgstr "Deleted {id}; its spec package folder stays at {path}"
 
-#. tooltip of an authoring session's Delete on the Playbooks tab: the session and its conversation go, its package folder stays in the project
+#. tooltip of an authoring session's Delete on the Packages tab: the session and its conversation go, its package folder stays in the project
 #: src/components/PlaybookAuthoring.tsx
 msgid "Deletes the session and its conversation · its package folder stays"
 msgstr "Deletes the session and its conversation · its package folder stays"
@@ -3210,11 +3210,11 @@ msgid "Everything is in sync"
 msgstr "Everything is in sync"
 
 #. section heading: the demo playbook
-#: src/components/PlaybooksTab.tsx
+#: src/components/PackagesTab.tsx
 msgid "Example"
 msgstr "Example"
 
-#: src/components/PlaybooksTab.tsx
+#: src/components/PackagesTab.tsx
 msgid "Example: {title}"
 msgstr "Example: {title}"
 
@@ -3557,7 +3557,7 @@ msgstr "found problems"
 msgid "From {actor}"
 msgstr "From {actor}"
 
-#: src/components/PlaybooksTab.tsx
+#: src/components/PackagesTab.tsx
 msgid "from {credit}"
 msgstr "from {credit}"
 
@@ -3639,7 +3639,7 @@ msgstr "From the registry · {range}"
 #. pipeline stage: the compiler's normative spec items (a proper name)
 #. pipeline stage: the compiler's normative spec items (a proper name)
 #: src/components/AuthoringWorkspace.tsx
-#: src/components/PlaybooksTab.tsx
+#: src/components/PackagesTab.tsx
 #: src/components/PlaybookStages.tsx
 msgid "Gears"
 msgstr "Gears"
@@ -3678,10 +3678,10 @@ msgstr "GitHub: {state}"
 msgid "Give the player an id first."
 msgstr "Give the player an id first."
 
-#. heading on a project's Playbooks tab: the playbooks of your global packages, which run in every project of yours
-#: src/components/PlaybooksTab.tsx
-msgid "Global"
-msgstr "Global"
+#. playbooks from global packages that also run in this project
+#: src/components/PackagesTab.tsx
+msgid "Global playbooks"
+msgstr "Global playbooks"
 
 #. the first row of the Records surface: the records that belong to no project — settings, global packages and playbook drafts
 #: src/lib/records.ts
@@ -4258,9 +4258,9 @@ msgstr "Loading transcript…"
 #. a request for this pane's content is in flight
 #: src/components/AuthoringWorkspace.tsx
 #: src/components/EnvironmentSection.tsx
+#: src/components/PackagesTab.tsx
 #: src/components/PlaybookCard.tsx
 #: src/components/PlaybooksSurface.tsx
-#: src/components/PlaybooksTab.tsx
 msgid "loading…"
 msgstr "loading…"
 
@@ -4306,11 +4306,6 @@ msgstr "Lowercase, becomes /{id}"
 #: src/lib/compile-log.ts
 msgid "Machine"
 msgstr "Machine"
-
-#. link on the Playbooks tab: opens the project's Packages tab
-#: src/components/PlaybooksTab.tsx
-msgid "Manage packages"
-msgstr "Manage packages"
 
 #. spec view footer link: the tree's index file
 #: src/components/SpecView.tsx
@@ -4647,7 +4642,7 @@ msgstr "No packages yet"
 msgid "No permission to read it"
 msgstr "No permission to read it"
 
-#. the task start's link to the project's Playbooks tab while no playbook runs in the project
+#. the task start's link to the project's Packages tab while no playbook runs in the project
 #: src/components/CaptainHome.tsx
 msgid "No playbooks available"
 msgstr "No playbooks available"
@@ -4656,7 +4651,7 @@ msgstr "No playbooks available"
 #. a Playbooks list while no package places a playbook
 #: src/App.tsx
 #: src/components/EnvironmentSection.tsx
-#: src/components/PlaybooksTab.tsx
+#: src/components/PackagesTab.tsx
 msgid "No playbooks yet"
 msgstr "No playbooks yet"
 
@@ -4774,11 +4769,11 @@ msgid "Normalize"
 msgstr "Normalize"
 
 #. pipeline stage: slc's normalized workflow markdown
-#: src/components/PlaybooksTab.tsx
+#: src/components/PackagesTab.tsx
 msgid "Normalized"
 msgstr "Normalized"
 
-#: src/components/PlaybooksTab.tsx
+#: src/components/PackagesTab.tsx
 msgid "Normalized text: the prose as workflow markdown, in slc's normalized form"
 msgstr "Normalized text: the prose as workflow markdown, in slc's normalized form"
 
@@ -5035,7 +5030,7 @@ msgstr "Once connected, press Re-check; if nothing changes, quit Spex completely
 msgid "One already there"
 msgstr "One already there"
 
-#: src/components/PlaybooksTab.tsx
+#: src/components/PackagesTab.tsx
 #: src/components/PlaybookStages.tsx
 msgid "One normative spec item per state behavior — the compiler's middle stage"
 msgstr "One normative spec item per state behavior — the compiler's middle stage"
@@ -5133,7 +5128,7 @@ msgstr "Open its package"
 #. opens the Playbooks page, named as the rail names it
 #. opens the Playbooks page, named as the rail names it
 #: src/App.tsx
-#: src/components/PlaybooksTab.tsx
+#: src/components/PackagesTab.tsx
 msgid "Open Playbooks"
 msgstr "Open Playbooks"
 
@@ -5242,14 +5237,14 @@ msgstr "Opening the applet…"
 #. an authoring session is being opened
 #: src/components/CaptainHome.tsx
 #: src/components/NavRail.tsx
+#: src/components/PackagesTab.tsx
 #: src/components/PlaybookAuthoring.tsx
-#: src/components/PlaybooksTab.tsx
 #: src/components/RecordsProjects.tsx
 #: src/lib/records.ts
 msgid "Opening…"
 msgstr "Opening…"
 
-#: src/components/PlaybooksTab.tsx
+#: src/components/PackagesTab.tsx
 msgid "Opens a playbook named {id} with the normalized text ready to paste — nothing is written or compiled"
 msgstr "Opens a playbook named {id} with the normalized text ready to paste — nothing is written or compiled"
 
@@ -5338,9 +5333,11 @@ msgid "Package name"
 msgstr "Package name"
 
 #. a Packages tab heading: the packages the project's spex.yaml names
+#. back to the project's Packages tab
 #. heading over a project's changed spex.yaml and spex.lock: the packages it adds
 #. tab name: the spec packages this project installs
 #: src/App.tsx
+#: src/components/AuthoringWorkspace.tsx
 #: src/components/EnvironmentSection.tsx
 #: src/lib/records.ts
 msgid "Packages"
@@ -5427,21 +5424,17 @@ msgstr "Playbook runtime {session}"
 msgid "playbook: {playbookId}"
 msgstr "playbook: {playbookId}"
 
-#. back to the project's Playbooks tab, listing its playbooks
-#. heading of the project's Playbooks tab
-#. tab name: the playbooks a session in this project can run
+#. back to the global Playbooks page
 #. the Playbooks page's heading: the global playbooks
 #. the rail's Playbooks destination: the global playbooks, which run in every project of yours
-#: src/App.tsx
 #: src/components/AuthoringWorkspace.tsx
 #: src/components/CaptainHome.tsx
 #: src/components/EnvironmentSection.tsx
 #: src/components/NavRail.tsx
-#: src/components/PlaybooksTab.tsx
 msgid "Playbooks"
 msgstr "Playbooks"
 
-#: src/components/PlaybooksTab.tsx
+#: src/components/PackagesTab.tsx
 msgid "Playbooks need a valid config — fix it in <0>Settings</0>."
 msgstr "Playbooks need a valid config — fix it in <0>Settings</0>."
 
@@ -5476,7 +5469,7 @@ msgid "preferences"
 msgstr "preferences"
 
 #. open an authoring session carrying the example's text
-#: src/components/PlaybooksTab.tsx
+#: src/components/PackagesTab.tsx
 msgid "Prefill"
 msgstr "Prefill"
 
@@ -6938,7 +6931,7 @@ msgstr "source"
 #. pipeline stage: the authored workflow
 #: src/components/AuthoringWorkspace.tsx
 #: src/components/DraftSourceTab.tsx
-#: src/components/PlaybooksTab.tsx
+#: src/components/PackagesTab.tsx
 #: src/components/PlaybookStages.tsx
 msgid "Source"
 msgstr "Source"
@@ -7188,7 +7181,7 @@ msgstr "Starting…"
 
 #. pipeline stage: the compiled machine
 #. pipeline stage: the compiled machine
-#: src/components/PlaybooksTab.tsx
+#: src/components/PackagesTab.tsx
 #: src/components/PlaybookStages.tsx
 msgid "State machine"
 msgstr "State machine"
@@ -7478,6 +7471,10 @@ msgstr "The agent's sign-in has expired — in a terminal, sign in again with th
 msgid "The call timed out"
 msgstr "The call timed out"
 
+#: src/components/PackagesTab.tsx
+msgid "The Captain can run only the playbooks listed here. Playbooks need a valid config — fix it in <0>Settings</0>."
+msgstr "The Captain can run only the playbooks listed here. Playbooks need a valid config — fix it in <0>Settings</0>."
+
 #: src/components/AgentCards.tsx
 msgid "The Captain uses {name}, which is not ready: set it up, or switch the Captain to {other}."
 msgstr "The Captain uses {name}, which is not ready: set it up, or switch the Captain to {other}."
@@ -7519,7 +7516,7 @@ msgstr "The compiled roles stand: {roles}."
 msgid "The compiled state machine, from the last compile"
 msgstr "The compiled state machine, from the last compile"
 
-#: src/components/PlaybooksTab.tsx
+#: src/components/PackagesTab.tsx
 #: src/components/PlaybookStages.tsx
 msgid "The compiled XState machine that drives the players"
 msgstr "The compiled XState machine that drives the players"
@@ -7609,7 +7606,7 @@ msgstr "the provider's default"
 msgid "The queue could not be loaded. <0>Retry</0>"
 msgstr "The queue could not be loaded. <0>Retry</0>"
 
-#: src/components/PlaybooksTab.tsx
+#: src/components/PackagesTab.tsx
 msgid "The raw prose the example starts from"
 msgstr "The raw prose the example starts from"
 
@@ -7880,10 +7877,10 @@ msgstr "This project uses a legacy specs layout"
 msgid "This project's overview: history, now, up next, sources, repo state"
 msgstr "This project's overview: history, now, up next, sources, repo state"
 
-#. tooltip of the project's Packages tab: the packages the project's spex.yaml names
+#. tooltip of the project's Packages tab
 #: src/App.tsx
-msgid "This project's packages"
-msgstr "This project's packages"
+msgid "This project's packages and playbooks, and who plays each role"
+msgstr "This project's packages and playbooks, and who plays each role"
 
 #: src/components/ProjectGroup.tsx
 msgid "This record is not in the project's specs tree"
@@ -8019,7 +8016,7 @@ msgstr "Try the Academy example"
 msgid "Try the example"
 msgstr "Try the example"
 
-#. in a role's editor on a project's Playbooks tab: the project names a player alone, and each person tunes their own players in Settings
+#. in a role's editor on a project's Packages tab: the project names a player alone, and each person tunes their own players in Settings
 #: src/components/BindingEditor.tsx
 msgid "Tuning lives in your players, in Settings"
 msgstr "Tuning lives in your players, in Settings"
@@ -8380,11 +8377,6 @@ msgstr "waiting for your verdict"
 #: src/components/EnvironmentSection.tsx
 msgid "What {name} provides"
 msgstr "What {name} provides"
-
-#. tooltip of the project's Playbooks tab: the playbooks that run here, the project's and the global ones
-#: src/App.tsx
-msgid "What a session in this project can run"
-msgstr "What a session in this project can run"
 
 #: src/components/CaptainHome.tsx
 msgid "What should change?"

@@ -5,9 +5,9 @@
 
 ## Status
 
-Accepted (2026-09-12) on the owner's direction, revised (2026-12-13).
+Accepted (2026-09-12), revised (2026-12-13).
 Amends [DR-015](015-reference-content.md).
-Amended by [DR-082](082-the-first-move-in-a-draft-is-an-act.md), [DR-097](097-media-and-browser-tools-across-hosts.md), [DR-103](103-the-home-and-its-groups.md), [DR-104](104-spec-package-format-and-client-environments.md), [DR-111](111-the-core-coordinates-as-git-does.md), [DR-112](112-authoring-permissions-use-the-package-working-directory.md), [DR-172](172-surfaces-a-fresh-user-reads.md), [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md).
+Amended by [DR-082](082-the-first-move-in-a-draft-is-an-act.md), [DR-097](097-media-and-browser-tools-across-hosts.md), [DR-103](103-the-home-and-its-groups.md), [DR-104](104-spec-package-format-and-client-environments.md), [DR-111](111-the-core-coordinates-as-git-does.md), [DR-112](112-authoring-permissions-use-the-package-working-directory.md), [DR-172](172-surfaces-a-fresh-user-reads.md), [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md), [DR-280](280-a-projects-packages-and-playbooks-share-one-tab.md).
 
 ## Context
 
@@ -28,7 +28,9 @@ Amended by [DR-082](082-the-first-move-in-a-draft-is-an-act.md), [DR-097](097-me
 
 ### The workspace
 
-- "New playbook" takes one thing — the playbook id — and opens an authoring session in a two-pane workspace on the Playbooks tab or surface ([DR-172](172-surfaces-a-fresh-user-reads.md)): a conversation with an authoring agent on the left; on the right a pane of four tabs, Source / Gears / Machine / Add, with the compile watched in a band under the tab strip.
+- "New playbook" asks only for the playbook id and opens a two-pane authoring workspace on the project's Packages tab ([DR-280](280-a-projects-packages-and-playbooks-share-one-tab.md)) or the global Playbooks surface ([DR-176](176-global-playbooks-and-a-placed-playbook-runs.md)).
+  The conversation with the authoring agent sits on the left.
+  The right pane holds the Source, Gears, Machine and Add tabs with compile progress below the tab strip.
 - An authoring session belongs to a project, or to the global environment, and writes a spec package under development there ([DR-103](103-the-home-and-its-groups.md), [DR-104](104-spec-package-format-and-client-environments.md), [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md)).
 - The empty conversation offers two acts — bring a SKILL.md in as the source, and place the example as the first message ([DR-082](082-the-first-move-in-a-draft-is-an-act.md)).
 - The boundary is the house divider ([DR-030](030-workspace-chrome.md)); below the `@2xl` container step the panes stack — conversation above, artifacts below — with the divider turned into the horizontal grip ([DR-041](041-chrome-that-fits.md)); the workspace header carries the session's state chip so a failure is never behind a fold.
