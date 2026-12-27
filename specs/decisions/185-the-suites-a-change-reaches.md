@@ -7,7 +7,7 @@
 
 Accepted (2026-11-02); revised (2026-12-18).
 Amends [DR-145](145-merge-on-green.md).
-Amended by [DR-199](199-release-gated-full-validation.md), [DR-229](229-the-cores-suite-in-four-parts.md), [DR-255](255-two-repositories-spex-and-spex-ide.md), [DR-270](270-release-from-a-dispatch.md).
+Amended by [DR-199](199-release-gated-full-validation.md), [DR-229](229-the-cores-suite-in-four-parts.md), [DR-255](255-two-repositories-spex-and-spex-ide.md), [DR-266](266-macos-tests-on-one-node.md), [DR-270](270-release-from-a-dispatch.md).
 
 ## Context
 
@@ -24,7 +24,7 @@ Amended by [DR-199](199-release-gated-full-validation.md), [DR-229](229-the-core
 
 - Paths under `docs/` or `specs/` and `.md` files outside every workspace count as documentation. A documentation-only change runs the installed CLI’s spec lint.
 - A change inside a workspace, including to its Markdown, selects that workspace and its transitive dependents. Unclassified paths select all workspaces. Local selection matches CI.
-- On pull requests, workspace suites run on Linux with Node 22 alone. Browser journeys have three shards.
+- On pull requests, workspace suites run on Linux with Node 22 alone. Browser journeys have three shards on Linux and two on macOS ([DR-266](266-macos-tests-on-one-node.md)).
 
 ## Consequences
 

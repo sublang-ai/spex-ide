@@ -163,8 +163,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
-        shard: [1, 2, 3]
+        include:
+          - { os: ubuntu-latest, shard: 1, shards: 3 }
+          - { os: ubuntu-latest, shard: 2, shards: 3 }
+          - { os: ubuntu-latest, shard: 3, shards: 3 }
+          - { os: macos-latest, shard: 1, shards: 2 }
+          - { os: macos-latest, shard: 2, shards: 2 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
 
@@ -230,7 +234,7 @@ jobs:
         run: node --import=./packages/core/scripts/no-public-registry.mjs --test packages/core/dist/compile-real.integration.test.js
 
       - name: Browser journeys
-        run: npm run e2e -- --shard=${{ matrix.shard }}/3
+        run: npm run e2e -- --shard=${{ matrix.shard }}/${{ matrix.shards }}
 
       - uses: actions/upload-artifact@v4
         if: failure()
@@ -241,9 +245,11 @@ jobs:
             e2e/test-results/
           retention-days: 7
 
+  # Starts once every journey job has ended, whatever its result, so that
+  # a release asks for at most five macOS runners at once (DR-266).
   desktop-browser:
-    needs: changes
-    if: needs.changes.result == 'success' && needs.changes.outputs.full == 'true' && needs.changes.outputs.channel == 'app'
+    needs: [changes, journeys]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.full == 'true' && needs.changes.outputs.channel == 'app' }}
     strategy:
       fail-fast: false
       matrix:

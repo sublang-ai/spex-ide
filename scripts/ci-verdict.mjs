@@ -11,10 +11,15 @@ function boolean(value, name) {
   return value === "true";
 }
 
-/** Where the selection reaches the core, a Linux or macOS row runs it in
+/** Where the selection reaches the core, a Linux row runs it in
  * this many parts on runners of their own, beside one runner for the rest
  * of its suites (release-34, DR-229). */
 export const CORE_PARTS = 4;
+
+/** The macOS row's two jobs, each half of the core's files, so a release
+ * asks for at most five macOS runners at once (release-34, DR-266). The
+ * largest files are dealt to part 1 first, so the rest rides with part 2. */
+export const MACOS_PARTS = ["core 1/2", "rest+core 2/2"];
 
 export function testMatrix(full, affected) {
   const all = boolean(full, "full");
@@ -22,12 +27,12 @@ export function testMatrix(full, affected) {
   const workspaces = new Set(affected.split(/\s+/));
   const reachesCore = workspaces.has("all") || workspaces.has("packages/core");
   const parts = reachesCore ? ["rest", ...Array.from({ length: CORE_PARTS }, (_, i) => `core ${i + 1}/${CORE_PARTS}`)] : ["all"];
-  const rows = (os, node) => parts.map((part) => ({ os, "node-version": node, part }));
+  const rows = (os, node, split = parts) => split.map((part) => ({ os, "node-version": node, part }));
   const merge = rows("ubuntu-latest", 22);
   if (!all) return { include: merge };
   // Windows runs its own subset in one job; see the workflow's Windows steps.
   return { include: [
-    ...merge, ...rows("ubuntu-latest", 24), ...rows("macos-latest", 22),
+    ...merge, ...rows("ubuntu-latest", 24), ...rows("macos-latest", 22, MACOS_PARTS),
     { os: "windows-latest", "node-version": 22, part: "all" },
   ] };
 }

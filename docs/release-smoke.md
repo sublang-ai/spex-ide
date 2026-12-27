@@ -26,10 +26,19 @@ before dispatching.
 > Remove the variable from the settings for the run; emptying it does not
 > help.
 
-| Tag | Smoke | Live smoke | Regression |
-| --- | --- | --- | --- |
-| `app-vX.Y.Z` | `npm run smoke -- --live` | must pass | two live journeys (section 3) |
-| `app-vX.Y.Z-beta.N` | `npm run smoke -- --live` | provider waiver allowed (section 6) | no |
+| Tag | Changelog section | Smoke | Live smoke | Regression |
+| --- | --- | --- | --- | --- |
+| `app-vX.Y.Z` | required, committed first | `npm run smoke -- --live` | must pass | two live journeys (section 3) |
+| `app-vX.Y.Z-beta.N` | none | `npm run smoke -- --live` | provider waiver allowed (section 6) | no |
+
+Before a regular release's gates run, move the `[Unreleased]` entries of
+`CHANGELOG.md` under `## [X.Y.Z] - YYYY-MM-DD`, revised to say what
+changed since the previous regular release, leave `[Unreleased]` empty,
+bring the link definitions at the foot of the file up to date and commit.
+The gates run on that commit, which merges with the preparation record.
+The release publishes that section as its notes, and the workflow
+refuses a regular tag without it (release-5, release-15, release-21,
+[DR-278](../specs/decisions/278-a-regular-release-publishes-its-changelog-section.md)).
 
 A regular release needs a successful live desktop run even if both
 regression journeys are waived. No release has a manual check (release-21).
@@ -251,8 +260,10 @@ A beta ships for early trial without the regression
 - Before dispatching: `npm run smoke -- --live`, the smoke with the live
   smoke as its last stage. The release workflow then requires full app
   validation before it creates the tag. No regression.
-- Notes use an optional exact-version section or generated commits since the
-  previous published same-channel ancestor, never stale `[Unreleased]` text.
+- A beta needs no changelog section: its notes are the commits since the
+  previous published release, beta or regular, unless its exact version has
+  a section. They never use `[Unreleased]`, and end with source and
+  comparison links.
 - The GitHub release is a pre-release titled `Spex App vX.Y.Z-beta.N`.
   Notes do not infer local smoke outcomes from the beta version alone.
 

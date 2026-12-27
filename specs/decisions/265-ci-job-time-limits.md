@@ -6,6 +6,7 @@
 ## Status
 
 Accepted (2026-12-18).
+Amended by [DR-266](266-macos-tests-on-one-node.md).
 
 ## Context
 
@@ -37,7 +38,7 @@ Reaching the limit cancels the job [[2]].
 ## Consequences
 
 The existing `checks` gate blocks validation after a timeout ([DR-199](199-release-gated-full-validation.md)).
-The limits for `test`, `journeys`, `desktop-browser` and `checks` allow at least three times their longest observed durations.
+The limits for `test`, `journeys`, `desktop-browser` and `checks` allow at least three times their longest observed durations, and one and a half times for `test` and twice for `journeys` those projected for the larger macOS jobs of [DR-266](266-macos-tests-on-one-node.md).
 The same `test` limit applies to every platform, so a stalled Linux shard can hold up a pull request for 90 minutes.
 Within a suite, events still bound individual steps ([DR-145](145-merge-on-green.md)).
 

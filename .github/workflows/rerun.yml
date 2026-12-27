@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
+
+# Re-runs the failed jobs of an app release run whose only failures are
+# jobs GitHub cancelled before any runner picked them up, and validation's
+# verdict on them (release-79, DR-279). A job that ran is never re-run.
+# The release run's last job dispatches this on the default branch, so the
+# script holding the token is main's, never the release branch's.
+name: Re-run
+run-name: Re-run ${{ inputs.run-id }} after attempt ${{ inputs.attempt }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      run-id:
+        description: App Release run to re-run
+        type: string
+        required: true
+      attempt:
+        description: The attempt of that run which just ended
+        type: string
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: rerun-${{ inputs.run-id }}
+  cancel-in-progress: false
+
+jobs:
+  unacquired:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Re-run the failed jobs if no runner picked them up
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run-id }}
+          RUN_ATTEMPT: ${{ inputs.attempt }}
+        run: node scripts/rerun-unacquired.mjs

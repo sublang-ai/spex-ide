@@ -17,6 +17,7 @@ const workflow = parse(readFileSync(join(root, ".github/workflows/ci.yml"), "utf
 
 const AFFECTED = "needs.changes.outputs.affected";
 const SUITE_CONDITION = "needs.changes.result == 'success' && needs.changes.outputs.docs-only != 'true'";
+const releaseWorkflow = parse(readFileSync(join(root, ".github/workflows/app-release.yml"), "utf8"));
 const FULL_APP_CONDITION = "needs.changes.result == 'success' && needs.changes.outputs.full == 'true' && needs.changes.outputs.channel == 'app'";
 const invokeVerdict = (needs) => spawnSync(process.execPath, [join(root, "scripts/ci-verdict.mjs")], {
   encoding: "utf8", env: { ...process.env, CI_NEEDS: JSON.stringify(needs) },
@@ -64,7 +65,7 @@ test("release-33: every CI job declares its time limit (release-62)", () => {
   });
 });
 
-test("release-33: pull requests select Linux on Node 22 alone, the core's suite in four parts beside the rest; full validation selects every platform row (release-34)", () => {
+test("release-33: pull requests select Linux on Node 22 alone, the core's suite in four parts beside the rest; full validation selects every platform row, macOS in two jobs (release-34)", () => {
   const matrix = (full, affected) => {
     const outputs = invokeMatrix(full, affected);
     assert.deepEqual(Object.keys(outputs), ["matrix"]);
@@ -80,7 +81,7 @@ test("release-33: pull requests select Linux on Node 22 alone, the core's suite 
     assert.deepEqual(matrix(false, affected), { include: split("ubuntu-latest", 22) }, affected);
   }
   assert.deepEqual(matrix(true, "all"), { include: [
-    ...split("ubuntu-latest", 22), ...split("ubuntu-latest", 24), ...split("macos-latest", 22), row("windows-latest", 22),
+    ...split("ubuntu-latest", 22), ...split("ubuntu-latest", 24), row("macos-latest", 22, "core 1/2"), row("macos-latest", 22, "rest+core 2/2"), row("windows-latest", 22),
   ] });
   assert.equal(workflow.jobs.test.strategy.matrix, "${{ fromJSON(needs.changes.outputs.matrix) }}");
   assert.equal(workflow.jobs.changes.outputs.matrix, "${{ steps.matrix.outputs.matrix }}");
@@ -89,15 +90,21 @@ test("release-33: pull requests select Linux on Node 22 alone, the core's suite 
   assert.deepEqual(step.env, { CI_FULL: "${{ steps.classify.outputs.full }}", CI_AFFECTED: "${{ steps.classify.outputs.affected }}" });
 });
 
-test("release-33: browser journeys and native browser acceptance run on Linux and macOS in full validation alone (release-34)", () => {
+test("release-33: browser journeys run in three shards on Linux and two on macOS, and native browser acceptance after them whatever their result, in full validation alone (release-34)", () => {
   const { journeys, "desktop-browser": desktop } = workflow.jobs;
   for (const [name, job] of [["journeys", journeys], ["desktop-browser", desktop]]) {
-    assert.equal(job.needs, "changes", name);
-    assert.equal(job.if, FULL_APP_CONDITION, name);
     assert.equal(job["runs-on"], "${{ matrix.os }}", name);
     assert.equal(job["continue-on-error"], undefined, name);
   }
-  assert.deepEqual(journeys.strategy, { "fail-fast": false, matrix: { os: ["ubuntu-latest", "macos-latest"], shard: [1, 2, 3] } });
+  assert.equal(journeys.needs, "changes");
+  assert.equal(journeys.if, FULL_APP_CONDITION);
+  assert.deepEqual(journeys.strategy, { "fail-fast": false, matrix: { include: [
+    ...[1, 2, 3].map((shard) => ({ os: "ubuntu-latest", shard, shards: 3 })),
+    ...[1, 2].map((shard) => ({ os: "macos-latest", shard, shards: 2 })),
+  ] } });
+  // Without a status function GitHub would skip the job after a failed journey.
+  assert.deepEqual(desktop.needs, ["changes", "journeys"]);
+  assert.equal(desktop.if, `\${{ !cancelled() && ${FULL_APP_CONDITION} }}`);
   assert.deepEqual(desktop.strategy, { "fail-fast": false, matrix: { os: ["ubuntu-latest", "macos-latest"] } });
 });
 
@@ -118,6 +125,34 @@ function holds(condition, context) {
   }));
 }
 
+/** A job's matrix rows: the generated ones, an include list, or the product of its axes. */
+function matrixRows(job, generated) {
+  const matrix = job.strategy?.matrix;
+  if (typeof matrix === "string") return generated.include;
+  const { include, ...axes } = matrix ?? {};
+  if (include !== undefined) {
+    assert.deepEqual(axes, {}, "the audit reads an include list or axes, not both");
+    return include;
+  }
+  return Object.entries(axes).reduce((rows, [axis, values]) => rows.flatMap((row) => values.map((value) => ({ ...row, [axis]: value }))), [{}]);
+}
+
+test("release-33: a release dispatch asks for five macOS runners at once, native browser acceptance waiting for the journeys (release-34)", () => {
+  const generated = invokeMatrix(true, "all").matrix;
+  const macos = (job) => matrixRows(job, generated)
+    .filter((row) => String(job["runs-on"]).replace("${{ matrix.os }}", row.os).startsWith("macos")).length;
+  const counts = (jobs) => Object.fromEntries(jobs.map(([name, job]) => [name, macos(job)]).filter(([, count]) => count > 0));
+  const jobs = Object.entries(workflow.jobs);
+  // Requested together: the jobs waiting for nothing but the classification.
+  const start = jobs.filter(([, job]) => [job.needs ?? []].flat().every((need) => need === "changes"));
+  const later = jobs.filter((entry) => !start.includes(entry));
+  assert.deepEqual(counts(start), { test: 2, journeys: 2 });
+  assert.deepEqual(counts(later), { "desktop-browser": 1 });
+  const release = counts(Object.entries(releaseWorkflow.jobs).filter(([, job]) => job["runs-on"]));
+  assert.deepEqual(release, { package: 1 });
+  assert.equal([counts(start), release].flatMap(Object.values).reduce((sum, count) => sum + count, 0), 5);
+});
+
 /** Every check a CI run performs: one entry per runner system, Node version and command.
  * A failure report is no check; the affected-suite command counts as the npm commands it runs. */
 function checksOf(full, affected, docsOnly = false) {
@@ -130,11 +165,7 @@ function checksOf(full, affected, docsOnly = false) {
     const context = { "inputs.release-tag": full ? "app-v1.2.3" : "", "needs.changes.result": "success" };
     for (const [key, value] of Object.entries(outputs)) context[`needs.changes.outputs.${key}`] = context[`steps.classify.outputs.${key}`] = value;
     if (!holds(job.if, context)) continue;
-    let rows = [{}];
-    const matrix = job.strategy?.matrix;
-    if (typeof matrix === "string") rows = JSON.parse(outputs.matrix).include;
-    else for (const [axis, values] of Object.entries(matrix ?? {})) rows = rows.flatMap((row) => values.map((value) => ({ ...row, [axis]: value })));
-    for (const row of rows) {
+    for (const row of matrixRows(job, JSON.parse(outputs.matrix))) {
       const expand = (text) => String(text).replace(/\$\{\{\s*([\w.-]+)\s*\}\}/g, (whole, key) => row[key.replace(/^matrix\./, "")] ?? context[key] ?? whole);
       const os = expand(job["runs-on"]);
       const system = { "ubuntu-latest": "Linux", "macos-latest": "macOS", "windows-latest": "Windows" }[os];
@@ -147,7 +178,7 @@ function checksOf(full, affected, docsOnly = false) {
         if (step.run === undefined || step.if === "failure()" || !holds(step.if, local)) continue;
         for (const line of step.run.split("\n").map((text) => expand(text).trim()).filter(Boolean)) {
           const suites = /^node scripts\/affected-tests\.mjs --run "([^"]*)" --part "([^"]*)"$/.exec(line);
-          const commands = suites ? commandsFor(suites[1], suites[2], folders).map((args) => `npm ${args.join(" ")}${/^core/.test(suites[2]) ? ` [${suites[2]}]` : ""}`) : [line];
+          const commands = suites ? commandsFor(suites[1], suites[2], folders).map(({ args, env }) => `npm ${args.join(" ")}${env ? ` [core ${env.SPEX_TEST_SHARD}]` : ""}`) : [line];
           for (const command of commands) found.add(`${os} | Node ${node} | ${command}`);
         }
       }
@@ -174,7 +205,14 @@ test("release-33: full validation repeats every check of every pull request (rel
     ...[1, 2, 3, 4].map((part) => `npm test -w packages/core --if-present [core ${part}/4]`),
   ]) assert.ok(full.has(`ubuntu-latest | Node 22 | ${check}`), check);
   assert.ok(full.has("windows-latest | Node 22 | npm test -w packages/ui"));
-  assert.ok(full.has("macos-latest | Node 26 | npm run e2e -- --shard=3/3"));
+  for (const check of [
+    "npm run build", "npm exec --offline -- spex lint", "npm run typecheck -w e2e", "npm run test:scripts",
+    ...folders.filter((folder) => folder !== "packages/core").map((folder) => `npm test -w ${folder} --if-present`),
+    ...[1, 2].map((part) => `npm test -w packages/core --if-present [core ${part}/2]`),
+  ]) assert.ok(full.has(`macos-latest | Node 22 | ${check}`), `macOS: ${check}`);
+  for (const [os, shards] of [["ubuntu-latest", ["1/3", "2/3", "3/3"]], ["macos-latest", ["1/2", "2/2"]]]) {
+    for (const shard of shards) assert.ok(full.has(`${os} | Node 26 | npm run e2e -- --shard=${shard}`), `${os}: ${shard}`);
+  }
   for (const [os, display] of [["ubuntu-latest", "xvfb-run -a "], ["macos-latest", ""]]) {
     for (const packaged of [false, true]) {
       const command = `${packaged ? 'PLAYWRIGHT_BROWSERS_PATH="$SPEX_PACKAGED_BROWSER_CACHE" ' : ""}SPEX_BROWSER_REQUIRE_EMPTY_CACHE=1 ${packaged ? 'SPEX_BROWSER_APP_EXECUTABLE="$packaged_app" ' : ""}${display}npm run test:browser-host`;
@@ -324,12 +362,12 @@ test("release-33: the real verdict accepts the selected PR, documentation and fu
   }
 });
 
-test("release-33: each journey shard runs its third of the journeys and keeps its own report (release-34, DR-185)", () => {
+test("release-33: each journey shard runs its share of the journeys and keeps its own report (release-34, DR-185, DR-266)", () => {
   const steps = workflow.jobs.journeys.steps;
   const journeys = steps.find((step) => step.name === "Browser journeys");
   assert.equal(journeys.if, undefined);
   assert.equal(journeys["continue-on-error"], undefined);
-  assert.equal(journeys.run, "npm run e2e -- --shard=${{ matrix.shard }}/3");
+  assert.equal(journeys.run, "npm run e2e -- --shard=${{ matrix.shard }}/${{ matrix.shards }}");
   // The job's Node meets the compiler's floor, the only one in CI that does, so
   // the core's real-compiler test runs here and may not pass by skipping.
   assert.equal(steps.find((step) => step.uses?.startsWith("actions/setup-node@")).with["node-version"], 26);
@@ -625,7 +663,7 @@ test("release-46: release CI injects the same version before installs", () => {
   assert.match(desktopBuild.run, /--config\.mac\.identity=null --config\.mac\.forceCodeSigning=false/);
 });
 
-const workflowsByName = Object.fromEntries(["ci", "app-release", "caches"]
+const workflowsByName = Object.fromEntries(["ci", "app-release", "caches", "rerun"]
   .map((name) => [name, parse(readFileSync(join(root, `.github/workflows/${name}.yml`), "utf8"))]));
 const DOWNLOAD_CACHES = "./.github/actions/download-caches";
 const installs = (step) => /(^|\n)\s*npm ci(\s|$)/.test(step.run ?? "");
@@ -899,6 +937,7 @@ test("release-33: the core's parts deal its test files largest first, every file
   for (const part of parts) assert.equal(part.status, 0, part.stderr);
   assert.deepEqual(parts.map((part) => part.ran), [["f1", "f4", "f7"], ["f2", "f5", "f8"], ["f3", "f6"]], "dealt in turn, largest first");
   assert.deepEqual(parts.flatMap((part) => part.ran).sort(), names, "every file in exactly one part");
+  assert.deepEqual(["1/2", "2/2"].map((part) => run(part).ran), [["f1", "f3", "f5", "f7"], ["f2", "f4", "f6", "f8"]], "the macOS halves");
   assert.match(parts[0].stdout, /run-tests: part 1 of 3, 3 of 8 files/);
   const empty = run("9/9");
   assert.equal(empty.status, 0, empty.stderr);

@@ -7,7 +7,7 @@
 
 Accepted (2026-11-03) on the owner's request.
 Amends [DR-040](040-source-only-app-releases.md), [DR-087](087-beta-app-releases.md), [DR-184](184-native-desktop-tag-packages.md), [DR-199](199-release-gated-full-validation.md).
-Amended by [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-255](255-two-repositories-spex-and-spex-ide.md), [DR-270](270-release-from-a-dispatch.md).
+Amended by [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-255](255-two-repositories-spex-and-spex-ide.md), [DR-270](270-release-from-a-dispatch.md), [DR-278](278-a-regular-release-publishes-its-changelog-section.md).
 
 ## Context
 
@@ -28,3 +28,4 @@ A dispatch on a branch other than `main` has no publication effects.
 A maintainer names an unused tag for the head of `main`; no source version bump, version-only PR or merge-parent shape is needed.
 Real feature changes retain the repository's review rules, and local smoke/release gates retain their existing scopes.
 A fresh source checkout can reproduce the released version by running the preparation helper before installation.
+A regular release's changelog section merges with its preparation record ([DR-278](278-a-regular-release-publishes-its-changelog-section.md)); a beta needs no changelog edit.

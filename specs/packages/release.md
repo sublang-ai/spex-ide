@@ -23,17 +23,19 @@ All notable changes to a release channel shall be documented in that channel's `
 
 #### release-4
 
-When developing a release's changes, the developer/agent shall document notable changes in the channel's `[Unreleased]` section without requiring a new version-specific commit solely to publish [[release-5](#release-5)].
+When developing a release's changes, the developer/agent shall document notable changes in the channel's `[Unreleased]` section, from which a regular release takes its section [[release-21](#release-21)].
 
 #### release-5
 
-When assembling release notes, the release workflow shall use a non-empty exact-version changelog section if present, otherwise generate notes from commits since the most recently published same-channel ancestor release, linking the source commit and comparison range, without reusing `[Unreleased]` or treating draft releases and unpublished tags as release boundaries ([DR-220](../decisions/220-tags-own-release-versions.md)):
+When assembling release notes, the release workflow shall take them from a non-empty exact-version changelog section, which a regular release requires, or else from the commits since the release's predecessor, and end them with links to the source commit and the comparison range from that predecessor, without using `[Unreleased]` or treating draft releases and unpublished tags as release boundaries ([DR-220](../decisions/220-tags-own-release-versions.md), [DR-278](../decisions/278-a-regular-release-publishes-its-changelog-section.md)):
 
-- the first app release from `spex-ide` takes the last app release published from `spex` as its predecessor;
-- without a published ancestor it identifies the first release on that channel's history and its source commit;
-- with no new source commits it explicitly reports the empty range;
+- the predecessor is the most recently published same-channel ancestor release, and for a regular release the most recently published regular one, so its range spans the betas between;
+- a regular release without that section is refused before validation and packaging start;
+- where `spex-ide` has published no release that can be the predecessor, the app releases published from `spex` supply it;
+- without a predecessor the notes carry no comparison link, and generated notes identify the first release on that channel's history;
+- with no new source commits generated notes explicitly report the empty range;
 - generated summaries omit source branch names from GitHub merge subjects;
-- an exact-version section is optional, and existing historical sections remain unchanged.
+- a beta's exact-version section is optional, and existing historical sections remain unchanged.
 
 #### release-6
 
@@ -90,8 +92,8 @@ When full validation [[release-18](#release-18)] and both native packages [[rele
 When a dispatched app release passes the CI, prepared-version, notes and build/test gates [[release-18](#release-18)] [[release-8](#release-8)], the app release workflow shall publish a macOS Apple Silicon DMG and a Windows x64 per-user NSIS installer only after both native packaging jobs succeed ([DR-184](../decisions/184-native-desktop-tag-packages.md)):
 
 - each job prepares the tag version, installs the dispatched tree's locked dependencies, builds it on the target OS and uploads its verified versioned download, failing on a missing file;
-- packaging commands do not publish; only the final job has release-write permission;
-- the final job requires both downloads to match the SHA-256 hashes their packaging jobs recorded [[release-8](#release-8)] before attaching both and their checksum file to the same release;
+- packaging commands do not publish; only the publishing job has release-write permission;
+- the publishing job requires both downloads to match the SHA-256 hashes their packaging jobs recorded [[release-8](#release-8)] before attaching both and their checksum file to the same release;
 - a failed or missing platform build prevents release publication;
 - the Mac job supplies private signing inputs from CI secrets only to the Mac path, removes them even on failure, requires the signed/notarized distribution command and its verification report [[app-shell-45](app-shell.md#app-shell-45)], and uploads public verification receipts beside the compiler check ([DR-219](../decisions/219-developer-id-macos-downloads.md)).
 
@@ -103,6 +105,21 @@ When a maintainer dispatches the release workflow on a branch other than `main` 
 - an explicit app `build-only` dispatch, on `main` too, diagnoses the native jobs with reusable validation skipped, checking real SLC module-scope loading on each native platform before packaging and making the tag and publication ineligible even if package jobs succeed;
 - Windows full app validation includes the generated-module-scope regression alongside native storage checks.
 
+#### release-77
+
+When an attempt below the fifth of an app release run ends with a job that failed or was cancelled, the run itself not having been cancelled, the release workflow's last job shall ask the re-run workflow on the default branch to re-run that run, holding permission to write Actions alone ([DR-279](../decisions/279-jobs-no-runner-picked-up-are-re-run.md)).
+
+#### release-79
+
+When asked to re-run an app release run, the re-run workflow shall re-run the run's failed jobs if and only if all of the following hold, holding permission to write Actions and to read checks and contents alone ([DR-279](../decisions/279-jobs-no-runner-picked-up-are-re-run.md)):
+
+- the run is of the app release workflow;
+- the run is still at the attempt that asked, once that attempt has completed, the workflow waiting up to four minutes for that and failing otherwise;
+- that attempt is below the fifth;
+- no newer run of the app release workflow exists on the same branch;
+- at least one job was cancelled with no step run and an annotation saying that no runner acquired it;
+- every other job that neither passed nor was skipped is the failed `checks` verdict of the validation an unacquired job belongs to [[release-44](#release-44)].
+
 ### Package Hygiene
 
 #### release-41
@@ -113,7 +130,7 @@ Before installing app-release build dependencies, the release workflow shall req
 
 #### release-15
 
-When preparing a release, the developer/agent shall select the head of `main` as the intended source revision, with full channel validation required after the release is dispatched and before its tag is created [[release-18](#release-18)], without requiring a version-only PR, merge commit or prior full run for that revision ([DR-220](../decisions/220-tags-own-release-versions.md), [DR-270](../decisions/270-release-from-a-dispatch.md)).
+When preparing a release, the developer/agent shall select as the intended source revision the head of `main`, or for a regular release the commit that adds its changelog section to that head [[release-21](#release-21)], with full channel validation required after the release is dispatched and before its tag is created [[release-18](#release-18)], without requiring a version-only PR, merge commit or prior full run for that revision ([DR-220](../decisions/220-tags-own-release-versions.md), [DR-270](../decisions/270-release-from-a-dispatch.md), [DR-278](../decisions/278-a-regular-release-publishes-its-changelog-section.md)).
 
 #### release-16
 
@@ -139,7 +156,7 @@ When preparing a release, the developer/agent shall run the automated smoke (`np
 
 #### release-21
 
-When preparing a regular app release, the developer/agent shall require no manual check and allow dispatch only after the smoke passes [[release-20](#release-20)], including a successful live stage [[release-22](#release-22)], and each regression journey passes or receives a permitted waiver [[release-25](#release-25)] ([DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md)).
+When preparing a regular app release, the developer/agent shall require no manual check and allow dispatch only after the release's changelog section, the `[Unreleased]` entries under `## [X.Y.Z] - YYYY-MM-DD` committed before the gates run, is on `main` [[release-5](#release-5)], the smoke passes [[release-20](#release-20)], including a successful live stage [[release-22](#release-22)], and each regression journey passes or receives a permitted waiver [[release-25](#release-25)] ([DR-277](../decisions/277-two-live-journeys-gate-a-regular-release.md), [DR-278](../decisions/278-a-regular-release-publishes-its-changelog-section.md)).
 
 #### release-22
 
@@ -259,10 +276,12 @@ When CI classifies a run for a pull request into `main` or for full app validati
   - Shared configuration or unknown source paths select all workspaces.
   - Other changes select affected dependents using committed, working-tree and renamed paths [[release-43](#release-43)].
   - The Windows checks, browser journeys and native browser acceptance are not selected.
-- Full app validation repeats every check any pull request runs, selecting all workspaces, and runs all three browser journey shards and native browser acceptance on both Linux and macOS alongside exactly these test rows ([DR-266](../decisions/266-macos-tests-on-one-node.md)):
-  - Linux on Node 22, Linux on Node 24 and macOS on Node 22 each run the gates, the script tests and all workspace suites in four jobs for the core and one for the remaining suites and gates ([DR-229](../decisions/229-the-cores-suite-in-four-parts.md)).
+- Full app validation repeats every check any pull request runs, selecting all workspaces, and runs the browser journeys and native browser acceptance on both Linux and macOS in addition to exactly these test rows ([DR-266](../decisions/266-macos-tests-on-one-node.md)):
+  - Linux on Node 22 and Linux on Node 24 each run the gates, the script tests and all workspace suites in four jobs for the core and one for the remaining suites and gates ([DR-229](../decisions/229-the-cores-suite-in-four-parts.md)).
+  - macOS on Node 22 runs the same in two jobs, each taking half of the core's files, the second after the gates, the script tests and the remaining suites.
   - Windows on Node 22 runs the UI, core platform and Git cancellation checks in one job.
-  - Each journey job runs on Node 26, which meets the compiler's floor ([DR-081](../decisions/081-the-app-supplies-the-compiler.md)), and before its shard runs the core's test of the installed compiler through the compile job, set to fail there where it would skip.
+  - The journeys run in three shards on Linux and two on macOS; each journey job runs on Node 26, which meets the compiler's floor ([DR-081](../decisions/081-the-app-supplies-the-compiler.md)), and before its shard runs the core's test of the installed compiler through the compile job, set to fail there where it would skip.
+  - Native browser acceptance starts once every journey job has ended, whatever its result, so validation asks for at most four macOS runners at once.
 - Selected Linux suites requiring Git LFS run with Git LFS installed.
 - Failed classification or a missing selected result prevents merge through `checks` [[release-44](#release-44)].
 
@@ -407,13 +426,14 @@ When the dependency audit runs over isolated lockfile and manifest fixtures, the
 
 #### release-28
 
-When the release-notes integration suite runs the actual notes command over isolated Git histories and published-release records, the suite shall verify exact-version curated notes with pinned repository links, same-channel published ancestor commit ranges, exclusion of drafts/unpublished tags/unrelated branches and stale `[Unreleased]` text, empty ranges, first releases, notes prepared before the tag exists or with the tag at the same revision and rejection of a tag naming another revision [[release-5](#release-5)] [[release-16](#release-16)], as well as channel titles, beta identity and download/source instructions [[release-11](#release-11)] [[release-27](#release-27)].
+When the release-notes integration suite runs the actual notes command over isolated Git histories and published-release records, the suite shall verify exact-version curated notes with pinned repository links, same-channel published ancestor commit ranges, exclusion of drafts/unpublished tags/unrelated branches and stale `[Unreleased]` text, refusal of a regular release without its section, a regular release's comparison range from the preceding regular release across the betas between, the source and comparison links after curated notes, a regular release without a predecessor, a predecessor taken from `spex`, a beta's own section, empty ranges, first releases, notes prepared before the tag exists or with the tag at the same revision and rejection of a tag naming another revision [[release-5](#release-5)] [[release-16](#release-16)], as well as channel titles, beta identity and download/source instructions [[release-11](#release-11)] [[release-27](#release-27)].
 
 #### release-68
 
 When the Reviewer audits an app release's preparation record, the audit shall verify the local gates for its release kind:
 
-- both kinds name the selected revision of `main` [[release-15](#release-15)] and show the build, lint, fresh install and source launches passed [[release-20](#release-20)];
+- both kinds name the selected revision [[release-15](#release-15)] and show the build, lint, fresh install and source launches passed [[release-20](#release-20)];
+- a regular release's selected revision holds its non-empty changelog section, with `[Unreleased]` holding no entry [[release-21](#release-21)];
 - a regular release shows the installed live smoke passed without waiver [[release-22](#release-22)] and both regression journeys passed or received permitted waivers [[release-25](#release-25)], with no manual gate [[release-21](#release-21)];
 - for each regression journey the record gives the outcome, duration, adapters and models, classifies every failure from its evidence even after a successful retry, and gives a provider-side reason for any waiver [[release-25](#release-25)];
 - a beta requires the smoke on the selected revision without a regression gate [[release-26](#release-26)] and shows the installed live stage passed or a provider-side failure was waived with its reason recorded [[release-22](#release-22)].
@@ -462,11 +482,12 @@ When the pull request of a change to chat authoring is reviewed, the review shal
 When the repository-system audit reads the workflows and drives isolated Git fixtures, it shall verify the following:
 
 - Documentation-only changes run the installed CLI’s spec lint, source changes select the affected IDE workspaces and unknown paths select all [[release-34](#release-34)] [[release-43](#release-43)].
-- The generated full test matrix contains exactly four core parts and one job for the rest on each of Linux with Node 22, Linux with Node 24 and macOS with Node 22, plus one Windows job on Node 22 [[release-34](#release-34)].
+- The generated full test matrix contains exactly four core parts and one job for the rest on each of Linux with Node 22 and Linux with Node 24, two macOS jobs on Node 22, one with half of the core's files and one with the rest and the other half, and one Windows job on Node 22 [[release-34](#release-34)].
 - For documentation alone, an empty selection, each workspace and all workspaces, a pull request runs its checks on Linux with Node 22 alone and selects no Windows check, journey or native browser acceptance [[release-34](#release-34)].
 - Full validation contains every check each of those pull requests runs, compared by runner system, Node version and command, so a check added to pull requests alone or dropped from full validation fails the audit [[release-34](#release-34)].
 - No other workflow runs checks on the `pull_request` event [[release-34](#release-34)].
-- Full validation selects all three journey shards and native browser acceptance on both Linux and macOS, each journey job on Node 26 running the installed compiler's test on the built core, required to run, before its shard [[release-34](#release-34)].
+- Full validation selects three journey shards on Linux, two on macOS and native browser acceptance on both, which waits for the journeys and runs whatever their result, each journey job on Node 26 running the installed compiler's test on the built core, required to run, before its shard [[release-34](#release-34)].
+- Counting the macOS test rows, the macOS journey shards and the Mac package, a release dispatch asks for five macOS runners at once, native browser acceptance waiting for the journeys [[release-34](#release-34)].
 - The `checks` job waits for selected journeys and rejects a failed, cancelled, missing or skipped result, accepting only a skipped result for unselected journeys [[release-44](#release-44)].
 - A push cancels only the superseded pull-request run [[release-30](#release-30)].
 - Every CI job declares its specified time limit [[release-62](#release-62)].
@@ -500,6 +521,25 @@ When the repository-system audit runs the release workflow's own tag step agains
 | refused by GitHub | none | refused, with no tag |
 
 - No workflow in the repository starts from a pushed tag [[release-19](#release-19)].
+
+#### release-78
+
+When the repository-system audit runs the re-run workflow's decision over recorded job shapes and its command against a stand-in `gh`, the suite shall verify each case, a re-run being asked for exactly where the outcome says so [[release-79](#release-79)]:
+
+| Jobs that neither passed nor were skipped | Attempt | Outcome |
+| --- | --- | --- |
+| jobs no runner acquired, with or without the failed verdict of their own validation | first to fourth | re-run |
+| the same | fifth | not re-run |
+| also a job that failed, timed out, has another conclusion or has none | first | not re-run |
+| also a job cancelled after a step ran, or unstarted with another annotation or none | first | not re-run |
+| also a verdict that timed out or was cancelled | first | not re-run |
+| an unacquired package and the failed verdict of a validation whose own jobs were all acquired | first | not re-run |
+| the failed verdict alone | first | not re-run |
+
+- The command re-runs nothing for a run of another workflow or one already at another attempt, nor where the branch has a newer release run, waits for a run in progress to complete, and fails where it does not in four minutes, within its job's time limit [[release-79](#release-79)].
+- The command reads every page of the attempt's jobs, asks for the annotations of unstarted cancelled jobs alone, states its decision and reason, and fails on malformed input or a failed call [[release-79](#release-79)].
+- The release run's last job waits for every other job, runs after a failure or a cancelled job but not after the run's cancellation, caps attempts at the command's number, dispatches the re-run workflow on the default branch with its run and attempt, and holds exactly its permission [[release-77](#release-77)].
+- The re-run workflow starts only by a dispatch naming a run and an attempt, its job holds exactly its permissions [[release-79](#release-79)], and no event or input value enters a shell line of either workflow [[release-77](#release-77)] [[release-79](#release-79)].
 
 #### release-59
 

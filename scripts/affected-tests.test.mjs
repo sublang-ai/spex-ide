@@ -81,10 +81,10 @@ test("dependency tooling and unknown root paths still reach everything", () => {
 test("known workflows and root tooling select script tests alone, without hiding product changes", () => {
   for (const path of [
     ".github/workflows/ci.yml", ".github/workflows/app-release.yml",
-    ".github/workflows/caches.yml", ".github/actions/download-caches/action.yml",
+    ".github/workflows/caches.yml", ".github/workflows/rerun.yml", ".github/actions/download-caches/action.yml",
     "scripts/affected-tests.mjs", "scripts/affected-tests.test.mjs", "scripts/ci-verdict.mjs", "scripts/ci-workflow.test.mjs", "scripts/app-release-workflow.test.mjs",
     "scripts/prepush.sh", "scripts/merge-on-green.sh", "scripts/test-linux.sh", "scripts/linux-ci/Dockerfile",
-    "scripts/release-notes.mjs", "scripts/release-notes.test.mjs", "scripts/smoke.mjs", "scripts/smoke.test.mjs", "scripts/install-smoke.mjs", "scripts/dropped-optionals.mjs", "scripts/desktop-smoke.mjs",
+    "scripts/release-notes.mjs", "scripts/release-notes.test.mjs", "scripts/rerun-unacquired.mjs", "scripts/rerun-unacquired.test.mjs", "scripts/smoke.mjs", "scripts/smoke.test.mjs", "scripts/install-smoke.mjs", "scripts/dropped-optionals.mjs", "scripts/desktop-smoke.mjs",
     "scripts/desktop-runner.test.mjs", "scripts/source-launch.integration.test.mjs", "scripts/live-output.test.mjs", "scripts/inspection-browser-cache.test.mjs", "scripts/inspection-evidence.test.mjs",
   ]) {
     assert.deepEqual(reach(root, [path, "specs/packages/release.md"]), { docsOnly: false, all: false, workspaces: [] }, path);
@@ -244,11 +244,33 @@ test("--part rest and the core's parts run the whole selection between them, eac
   assert.deepEqual(noCore.calls, [], "a selection without the core gives its parts nothing to run");
   const whole = runWithNpm(["--run", "packages/core packages/ui", "--part", "all"]);
   assert.deepEqual(whole.calls, runWithNpm(["--run", "packages/core packages/ui"]).calls, "all is the default part");
-  for (const part of ["core 5/4", "core 0/4", "core", "bogus"]) {
+  for (const part of ["core 5/4", "core 0/4", "core", "bogus", "rest+core", "rest+core 3/2", "rest+core 0/2", "all+core 1/2"]) {
     const refused = runWithNpm(["--run", "all", "--part", part]);
     assert.equal(refused.status, 2, part);
     assert.deepEqual(refused.calls, [], part);
   }
+});
+
+test("--part rest+core runs the rest's commands, then the core's with the shard given to it alone; the two macOS parts run everything (release-34, DR-266)", { skip: posixOnly }, () => {
+  const rest = runWithNpm(["--run", "all", "--part", "rest"]);
+  const second = runWithNpm(["--run", "all", "--part", "rest+core 2/2"]);
+  assert.equal(second.status, 0, second.stderr);
+  assert.deepEqual(second.calls, [...rest.calls, "test -w packages/core --if-present [shard 2/2]"]);
+  const first = runWithNpm(["--run", "all", "--part", "core 1/2"]);
+  assert.equal(first.status, 0, first.stderr);
+  // Together: the script tests and every other workspace once, and each half of the core's files once.
+  const folders = repositoryWorkspaces().map((workspace) => workspace.folder);
+  assert.deepEqual([...first.calls, ...second.calls].sort(), [
+    "run test:scripts",
+    ...folders.filter((folder) => folder !== "packages/core").map((folder) => `test -w ${folder} --if-present`),
+    "test -w packages/core --if-present [shard 1/2]", "test -w packages/core --if-present [shard 2/2]",
+  ].sort());
+  const noCore = runWithNpm(["--run", "packages/ui", "--part", "rest+core 2/2"]);
+  assert.equal(noCore.status, 0, noCore.stderr);
+  assert.deepEqual(noCore.calls, ["run test:scripts", "test -w packages/ui --if-present"]);
+  const failed = runWithNpm(["--run", "all", "--part", "rest+core 2/2"], "run test:scripts");
+  assert.equal(failed.status, 3);
+  assert.deepEqual(failed.calls, ["run test:scripts"], "a failure in the rest ends the part");
 });
 
 test("--run without an argument runs what the change reaches", { skip: posixOnly }, () => {
