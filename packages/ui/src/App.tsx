@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { EnvironmentState, IntentInfo, LedgerState, PlaybookAvailability, RecordsState, SessionInfo } from "@sublang/spex-core/protocol";
 
 import {
+  projectsPending,
   safeStorageGet,
   safeStorageSet,
   SURFACE_KEY,
@@ -470,6 +471,7 @@ function WorkspaceSurface({
   const configState = useAppStore((state) => state.configState);
   const readiness = useAppStore((state) => state.readiness);
   const projects = useAppStore((state) => state.projects);
+  const loadingProjects = useAppStore(projectsPending);
   const openSession = useAppStore((state) => state.openSession);
   const currentProjectId = useAppStore((state) => state.currentProjectId);
   const homeMedia = useComposerAttachments(currentProjectId ? homeAttachmentKey(currentProjectId) : undefined, currentProjectId ? { kind: "project", id: currentProjectId } : undefined);
@@ -667,7 +669,9 @@ function WorkspaceSurface({
   );
   const nextIntent = projectQueue.find((entry) => entry.next);
 
-  const startView = (
+  const startView = loadingProjects && !opening ? (
+    <div role="status" className="m-auto text-sm text-neutral-500">{i18n._("Loading…")}</div>
+  ) : (
     <CaptainHome
       hasProject={Boolean(project)}
       hasProjects={projects.length > 0}
@@ -1278,7 +1282,7 @@ export function App() {
   // The sidebar and project palette share the current workspace.
   const workspace = useAppStore(useShallow((state) => ({
     projects: state.projects,
-    projectsRead: state.projectsRead === true,
+    loadingProjects: projectsPending(state),
     sessions: state.sessions,
     readingProjects: state.readingProjects,
     views: state.views,
@@ -1616,6 +1620,7 @@ export function App() {
 
   const projectTree: ProjectTree = {
     projects: workspace.projects,
+    loading: workspace.loadingProjects,
     opening: openingProjects(workspace.records, workspace.projects),
     sessions: workspace.sessions,
     readingProjects: workspace.readingProjects,
@@ -1697,6 +1702,7 @@ export function App() {
       {paletteOpen ? (
         <ProjectPalette
           addProjectOnly={paletteAddProject}
+          loading={workspace.loadingProjects}
           projects={workspace.projects}
           sessions={workspace.sessions}
           attention={attentionBySession}

@@ -151,6 +151,7 @@ When a client sends `environment.get` for a spex repository, the core shall repo
 - Report lock staleness and the latest operation still running.
 - Show the last resolution failure until a later resolution succeeds or, one of the two files having changed since, `spex.lock` answers the current requests, as one another computer resolved does once synced, and the last installation failure until a later installation succeeds, ignoring overtaken operations [[6]] [[7]].
 - Report the last publication failure apart from both, until a later publication or installation succeeds [[environments-10](#environments-10)].
+- If the registry could not be reached, name Update for resolution and Publish for publication [[playbook-library-92](playbook-library.md#playbook-library-92)], including Preview again for an open publishing dialog [[playbook-library-93](playbook-library.md#playbook-library-93)], except for an automatic repeat [[environments-101](#environments-101)].
 - For each resolution or installation failure, identify registry packages refused as not found, unauthenticated or forbidden [[20]].
 - Where such a failure is that the registry does not hold `sublang/playbooks`, say so without sign-in advice, leave that package out of those refused, and direct the reader to remove or change the package that requires it, by name, or else to remove its request from a project's `spex.yaml`, or in the global environment to Update [[environments-102](#environments-102)] ([DR-271](../decisions/271-playbooks-come-from-the-registry.md)).
 - Where such a failure is that its registry has withdrawn a locked release, direct the reader to Update [[playbook-library-92](playbook-library.md#playbook-library-92)].
@@ -322,11 +323,11 @@ When a real core queries a stand-in registry through an explicit org selection o
 
 #### environments-36
 
-When real protocol clients run delayed and overlapping environment mutations in immediate and terminal-wait modes, the integration suite shall assert unchanged immediate acceptance, request-specific success and failure, conflict/stale-lock refusal and continued execution without replay after disconnect, and shutdown refusing post-preflight writes/uploads [[environments-15](#environments-15)] [[environments-35](#environments-35)].
+When real protocol clients run delayed and overlapping environment mutations in immediate and terminal-wait modes, the integration suite shall assert unchanged immediate acceptance, request-specific success and failure, an unreachable registry beside a current lock leaving a failed resolution that names Update until it succeeds [[environments-14](#environments-14)], conflict/stale-lock refusal and continued execution without replay after disconnect, and shutdown refusing post-preflight writes/uploads [[environments-15](#environments-15)] [[environments-35](#environments-35)].
 
 #### environments-37
 
-When a real protocol client previews and publishes to a controlled registry in terminal-wait mode, the integration suite shall assert actual instance/name/version/files in the upload-free preview, the actual publication receipt on success and a later failure despite a preceding successful `published` state [[environments-17](#environments-17)] [[environments-35](#environments-35)].
+When a real protocol client previews and publishes to a controlled registry in terminal-wait mode, the integration suite shall assert actual instance/name/version/files in the upload-free preview, an unreachable registry leaving a failure naming Publish and, for the publishing dialog, Preview again [[environments-14](#environments-14)], the actual publication receipt on success and a later failure despite a preceding successful `published` state [[environments-17](#environments-17)] [[environments-35](#environments-35)].
 
 #### environments-48
 

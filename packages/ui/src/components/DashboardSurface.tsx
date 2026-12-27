@@ -21,7 +21,7 @@ import type {
   SessionInfo,
 } from "@sublang/spex-core/protocol";
 
-import { useAppStore } from "../state/store.js";
+import { projectsPending, useAppStore } from "../state/store.js";
 import { causePhrase, FAILURE_CATALOGUE } from "../lib/failure-catalogue.js";
 import { absoluteTitle, duration, relativeAge } from "../lib/time.js";
 import { i18n } from "../i18n.js";
@@ -561,6 +561,7 @@ export function DashboardSurface({
 }) {
   const home = useAppStore;
   const projects = useAppStore((state) => state.projects);
+  const loadingProjects = useAppStore(projectsPending);
   const sessions = useAppStore((state) => state.sessions);
   const views = useAppStore((state) => state.views);
   const ledger = useAppStore((state) => state.ledger);
@@ -938,7 +939,9 @@ export function DashboardSurface({
             comment: "Dashboard band heading: one group per project",
           })}
         </h2>
-        {projects.length === 0 ? (
+        {loadingProjects ? (
+          <div role="status" className="text-sm text-neutral-500">{i18n._("Loading…")}</div>
+        ) : projects.length === 0 ? (
           <div
             data-testid="projects-empty"
             className="rounded-lg border border-dashed border-neutral-300 px-4 py-5 text-center text-sm text-neutral-500 dark:border-neutral-700"

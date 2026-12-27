@@ -405,10 +405,20 @@ msgstr "{name}：{path} 不是规约包：{issues} — 请修正其 meta.yaml，
 msgid "{name}: {registry} answered {status} — Retry later"
 msgstr "{name}：{registry} 返回了 {status} — 请稍后重试"
 
-#. The registry did not answer when asked for the package {name}; {registry} is the registry's display name as last read, else its host
+#. Preview again in the open dialog or Publish after closing it starts a new review before upload
 #: src/environments.ts
-msgid "{name}: {registry} could not be reached — check the connection, then Retry"
-msgstr "{name}：无法连接 {registry} — 请检查网络连接，然后重试"
+msgid "{name}: {registry} could not be reached — check the connection, then choose Preview again or reopen Publish"
+msgstr "{name}：无法连接 {registry} — 请检查网络连接，然后选择“重新预览”或重新打开“发布”"
+
+#. Publish opens a new preview of the package before upload
+#: src/environments.ts
+msgid "{name}: {registry} could not be reached — check the connection, then choose Publish"
+msgstr "{name}：无法连接 {registry} — 请检查网络连接，然后选择“发布”"
+
+#. Update repeats the resolution that could not reach the registry for this package
+#: src/environments.ts
+msgid "{name}: {registry} could not be reached — check the connection, then choose Update"
+msgstr "{name}：无法连接 {registry} — 请检查网络连接，然后选择“更新”"
 
 #. The registry answered that it cannot serve the package {name} now; {registry} is its display name, {status} the HTTP status it answered, such as 503
 #: src/environments.ts
@@ -725,6 +735,16 @@ msgstr "{path}.ultracode 必须是布尔值"
 #: src/environments.ts
 msgid "{registry} answered {status} — Retry later"
 msgstr "{registry} 返回了 {status} — 请稍后重试"
+
+#. Reset to default playbooks is the only package action in the global reset view
+#: src/environments.ts
+msgid "{registry} could not be reached — check the connection, then choose Reset to default playbooks"
+msgstr "无法连接 {registry} — 请检查网络连接，然后选择“重置为默认规程”"
+
+#. Update repeats the resolution in the packages heading
+#: src/environments.ts
+msgid "{registry} could not be reached — check the connection, then choose Update"
+msgstr "无法连接 {registry} — 请检查网络连接，然后选择“更新”"
 
 #. The registry did not answer; {registry} is the registry's display name as last read, else its host
 #. The registry did not answer; {registry} is the registry's display name as last read, else its host
@@ -2521,6 +2541,7 @@ msgstr "配置无效；请先在设置中修复，智能体才能作答"
 #. Refusal during attachment admission
 #. Refusal during core shutdown
 #. Refusal during core shutdown
+#. Refusal during core shutdown
 #: src/service.ts
 #: src/session.ts
 msgid "The core is stopping."
@@ -2659,6 +2680,8 @@ msgid "The records of {name} are not on this computer — open it from Records f
 msgstr "{name} 的记录不在本机 — 请先在“记录”中打开它"
 
 #. Refusal: the project's records changed between Spex's read and its write; {name} is the project
+#. Refusal: the project's records changed between Spex's read and its write; {name} is the project
+#: src/records.ts
 #: src/service.ts
 msgid "The records of {name} changed meanwhile — Retry"
 msgstr "{name} 的记录已在此期间更改 — 请重试"
@@ -3070,7 +3093,16 @@ msgstr "你的全局规程由早期版本的 Spex 设置。“规程”页面上
 msgid "Your merge is saved on this computer — Retry to send it"
 msgstr "你的合并已保存在本机 — 重试以发送"
 
-#. Refusal: the registry gave no answer listing the orgs this account may publish to; {registry} is its display name
+#. Preview again repeats the publishing rights check in the open dialog
+#: src/environments.ts
+msgid "Your orgs at {registry} could not be read — check the connection, then choose Preview again"
+msgstr "无法读取你在 {registry} 上的 org — 请检查网络连接，然后选择“重新预览”"
+
+#. Publish repeats the publishing rights check for a folder package
+#: src/environments.ts
+msgid "Your orgs at {registry} could not be read — check the connection, then choose Publish"
+msgstr "无法读取你在 {registry} 上的 org — 请检查网络连接，然后选择“发布”"
+
 #. Refusal: the registry gave no answer listing the orgs this account may publish to; {registry} is its display name
 #: src/environments.ts
 msgid "Your orgs at {registry} could not be read — check the connection, then Retry"

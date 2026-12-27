@@ -4273,8 +4273,11 @@ msgstr "加载中…"
 #. a read is still in flight
 #. a read is still in flight
 #. a read is still in flight
+#: src/App.tsx
 #: src/components/DashboardSurface.tsx
+#: src/components/NavRail.tsx
 #: src/components/ProjectGroup.tsx
+#: src/components/ProjectPalette.tsx
 #: src/components/PublishSetup.tsx
 #: src/components/RecordsExplorer.tsx
 msgid "Loading…"
@@ -6267,11 +6270,14 @@ msgstr "本机智能体对话的续接令牌；在别处无效"
 #: src/components/AgentCards.tsx
 #: src/components/ComposerAttachments.tsx
 #: src/components/DashboardSurface.tsx
+#: src/components/EnvironmentSection.tsx
 #: src/components/FailureCard.tsx
+#: src/components/PackageArtifacts.tsx
 #: src/components/ParkedActions.tsx
 #: src/components/PublishSetup.tsx
 #: src/components/RecordsProjects.tsx
 #: src/components/RecordsSync.tsx
+#: src/components/RegistryAccount.tsx
 #: src/components/RunView.tsx
 #: src/components/SettingsSurface.tsx
 #: src/components/SpecEditor.tsx
@@ -6304,6 +6310,7 @@ msgstr "重试…"
 #. the Retry control, while the retry is in flight
 #: src/components/ParkedActions.tsx
 #: src/components/RecordsSync.tsx
+#: src/components/RegistryAccount.tsx
 #: src/components/SettingsSurface.tsx
 msgid "Retrying…"
 msgstr "重试中…"

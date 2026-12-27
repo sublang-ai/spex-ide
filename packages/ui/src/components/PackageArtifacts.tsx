@@ -255,15 +255,18 @@ function WaitingLine({
   const search = store((current) => current.searchRegistry);
   const request = store((current) => current.requestSpecPackage);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<{ message: string; lookup: boolean }>();
   // The search listed no such package: a version is asked in place.
   const [unlisted, setUnlisted] = useState(false);
 
   async function add(): Promise<void> {
+    if (busy) return;
     setBusy(true);
     setError(undefined);
+    let lookup = true;
     try {
       const found = (await search(repository, waited)).find((result) => result.name === waited);
+      lookup = false;
       const requirement = found ? firstRequirement(found.versions) : undefined;
       if (requirement === undefined) {
         setUnlisted(true);
@@ -273,7 +276,7 @@ function WaitingLine({
       await request(repository, waited, { kind: "registry", version: requirement });
       onAdded?.(waited);
     } catch (cause) {
-      setError((cause as Error).message);
+      setError({ message: (cause as Error).message, lookup });
     } finally {
       setBusy(false);
     }
@@ -300,18 +303,18 @@ function WaitingLine({
         <button
           type="button"
           data-testid={`env-waiting-add-${name}-${waited}`}
-          disabled={busy}
+          aria-disabled={busy}
           title={addsTitle(waited)}
           onClick={() => void add()}
-          className={PRIMARY}
+          className={`${PRIMARY} aria-disabled:opacity-50`}
         >
-          {addLabel(busy)}
+          {error?.lookup ? i18n._("Retry") : addLabel(busy)}
         </button>
       </span>
       {unlisted ? <UnlistedRequest name={waited} onAdd={addUnlisted} testId={`env-waiting-${name}-${waited}`} autoFocus /> : null}
       {error ? (
         <p role="alert" data-testid={`env-waiting-error-${name}-${waited}`} className={ERROR}>
-          {error}
+          {error.message}
         </p>
       ) : null}
     </li>

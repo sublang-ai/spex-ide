@@ -54,7 +54,7 @@ import { InlineConfirm } from "./InlineConfirm.js";
 import { RunningMark } from "./RunningMark.js";
 import { PublishSetup } from "./PublishSetup.js";
 import { PublishControl } from "./PublishControl.js";
-import { RegistryAccount, registrySignInTitle, useRegistrySignIn } from "./RegistryAccount.js";
+import { RegistryAccount, RegistryRetry, registrySignInTitle, useRegistrySignIn } from "./RegistryAccount.js";
 import { MoreMenu, type MenuEntry } from "./MoreMenu.js";
 import { signingInLabel } from "./RegistrySignIn.js";
 import { PackageArtifacts, UnlistedRequest, hasArtifactLines } from "./PackageArtifacts.js";
@@ -233,6 +233,7 @@ function PackageRow({
   const [publishing, setPublishing] = useState(0);
   const [autoAsk, setAutoAsk] = useState(false);
   const moreRef = useRef<HTMLButtonElement>(null);
+  const standingRef = useRef<HTMLButtonElement>(null);
   const request = state.requests[name];
   const direct = request !== undefined || pkg?.direct === true;
   const publishable = request?.kind === "path" && state.pathRoot !== null;
@@ -319,6 +320,7 @@ function PackageRow({
         </span>
         <button
           type="button"
+          ref={standingRef}
           data-testid={`env-signin-${name}`}
           disabled={account.busy || account.running !== undefined}
           title={registrySignInTitle()}
@@ -351,6 +353,7 @@ function PackageRow({
         </span>
         <button
           type="button"
+          ref={standingRef}
           data-testid={`env-install-${name}`}
           disabled={installing}
           title={installTitle()}
@@ -484,6 +487,7 @@ function PackageRow({
       {error || (privately && account.error) ? (
         <p role="alert" data-testid={`env-package-error-${name}`} className={ERROR}>
           {error ?? account.error}
+          {!error && account.retry ? <RegistryRetry retry={account.retry} returnFocus={direct ? moreRef : standingRef} /> : null}
         </p>
       ) : null}
       {beneath}
@@ -1068,7 +1072,7 @@ function RegistryTab({
 }) {
   const store = useAppStore;
   const search = store((current) => current.searchRegistry);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState({ text: "", retry: false });
   const [results, setResults] = useState<RegistryResult[]>();
   const [settledFor, setSettledFor] = useState<string>();
   const [searching, setSearching] = useState(false);
@@ -1083,7 +1087,7 @@ function RegistryTab({
   }, []);
 
   useEffect(() => {
-    const text = query.trim();
+    const text = query.text.trim();
     // The newest query wins: a reply an edit overtook applies nothing.
     const read = (reads.current += 1);
     if (!text) {
@@ -1093,7 +1097,7 @@ function RegistryTab({
       setSearching(false);
       return;
     }
-    const timer = setTimeout(() => {
+    const run = () => {
       setSearching(true);
       setError(undefined);
       search(repository, text)
@@ -1111,14 +1115,17 @@ function RegistryTab({
         .finally(() => {
           if (read === reads.current) setSearching(false);
         });
-    }, 250);
+    };
+    if (query.retry) return run();
+    const timer = setTimeout(run, 250);
     return () => clearTimeout(timer);
   }, [query, repository, search]);
 
-  const typed = query.trim();
+  const typed = query.text.trim();
   const settled = settledFor === typed && !searching;
   const listed = results?.some((result) => result.name === typed) === true;
-  const unlisted = settled && SPEC_PACKAGE_NAME_RULE.test(typed) && !listed;
+  // Keep the typed version mounted while retrying the same name.
+  const unlisted = settledFor === typed && SPEC_PACKAGE_NAME_RULE.test(typed) && !listed;
   const searchLabel = i18n._({
     id: "Search, or type org/name",
     comment: "the hint inside Add…'s registry search field: search the registry, or type a package's full name",
@@ -1130,8 +1137,8 @@ function RegistryTab({
         ref={inputRef}
         data-testid="registry-query"
         type="search"
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
+        value={query.text}
+        onChange={(event) => setQuery({ text: event.target.value, retry: false })}
         placeholder={searchLabel}
         aria-label={searchLabel}
         spellCheck={false}
@@ -1144,7 +1151,13 @@ function RegistryTab({
       ) : null}
       {error && settled ? (
         <p role="alert" data-testid="registry-error" className={ERROR}>
-          {error}
+          {error}{" "}
+          <button type="button" className="underline" onClick={() => {
+            inputRef.current?.focus();
+            setQuery({ ...query, retry: true });
+          }}>
+            {i18n._("Retry")}
+          </button>
         </p>
       ) : null}
       {settled && results && results.length === 0 && !unlisted ? (

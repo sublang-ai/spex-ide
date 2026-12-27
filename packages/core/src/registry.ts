@@ -28,7 +28,7 @@ export class RegistryManager {
   private readonly completing = new Set<Promise<void>>();
   private stopped = false;
   private readonly flows = new Map<string, BrowserSignIn | DeviceSignIn>();
-  private readonly failures = new Map<string, string>();
+  private readonly failures = new Map<string, Pick<RegistryState, "error" | "errorSource">>();
   private readonly file: string;
   private readonly generations = new Map<string, number>();
   private bump(origin: string): void { this.generations.set(origin, (this.generations.get(origin) ?? 0) + 1); }
@@ -85,7 +85,8 @@ export class RegistryManager {
     const info = this.metadata.get(origin);
     const flow = this.flows.get(origin);
     return { origin, displayName: this.name(origin), account: info?.account ? { id: info.account.id, login: info.account.login } : null,
-      signIn: flow ? ("url" in flow ? { phase: "running", flow: "browser", url: flow.url } : { phase: "running", flow: "device", userCode: flow.userCode, verificationUri: flow.verificationUri }) : { phase: "idle" }, error: this.failures.get(origin) ?? null };
+      signIn: flow ? ("url" in flow ? { phase: "running", flow: "browser", url: flow.url } : { phase: "running", flow: "device", userCode: flow.userCode, verificationUri: flow.verificationUri }) : { phase: "idle" },
+      ...(this.failures.get(origin) ?? { error: null }) };
   }
   private publish(origin: string): void { if (!this.stopped) this.options.broadcast(this.snapshot(origin)); }
   async get(origin = PUBLIC_REGISTRY_ORIGIN): Promise<RegistryState> {
@@ -101,7 +102,7 @@ export class RegistryManager {
     } catch {
       // Never expose a transport's raw response (which may name backend
       // resources), and never turn an outage into a sign-out.
-      if (generation === this.generations.get(origin)) this.failures.set(origin, this.unreachable(origin));
+      if (generation === this.generations.get(origin)) this.failures.set(origin, { error: this.unreachable(origin), errorSource: "read" });
     }
     const state = this.snapshot(origin); this.publish(origin); return state;
   }
@@ -134,7 +135,7 @@ export class RegistryManager {
         this.metadata.set(origin, info);
         this.save();
       }).catch(() => {
-        if (generation === this.generations.get(origin)) this.failures.set(origin, this.unfinished(origin));
+        if (generation === this.generations.get(origin)) this.failures.set(origin, { error: this.unfinished(origin), errorSource: "signIn" });
       }).finally(() => {
         if (this.flows.get(origin) === flow) this.flows.delete(origin);
         this.publish(origin);
@@ -145,7 +146,7 @@ export class RegistryManager {
     } catch (error) {
       if (error instanceof CoreError) throw error;
       const message = this.unfinished(origin);
-      if (generation === this.generations.get(origin)) this.failures.set(origin, message);
+      if (generation === this.generations.get(origin)) this.failures.set(origin, { error: message, errorSource: "signIn" });
       this.publish(origin);
       throw new CoreError("invalid_request", message);
     } finally {

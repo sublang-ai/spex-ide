@@ -369,7 +369,7 @@ describe("playbook-library-94: each heading and its rows", () => {
     // no refusal for — an outage, a requirement no version meets — reads
     // Not installed, with no Sign in.
     act(() => deliverServerMessageForTests({ type: "registry.state", state: account(false) }));
-    update(PROJECT_ID, { ...environments[PROJECT_ID]!, error: "private/notes: Spex Example could not be reached — check the connection, then Retry" });
+    update(PROJECT_ID, { ...environments[PROJECT_ID]!, error: "Spex Example could not be reached — Spex keeps trying" });
     expect(within(row).getByTestId("env-installed-private/notes").textContent).toBe("Not installed");
     expect(within(row).queryByTestId("env-signin-private/notes")).toBeNull();
     // A refusal listing another package leaves this one Not installed.
@@ -772,10 +772,12 @@ describe("playbook-library-94: a row's artifacts", () => {
       requests: { ...OWN_ENVIRONMENT.requests, "acme/glossary": { kind: "registry", version: "^1.0.0" } },
       packages: [...OWN_ENVIRONMENT.packages, glossary()],
     };
-    // The request a waiting link's Add sends runs until the test lets it.
+    // The first lookup fails. The request after Retry runs until the test lets it.
+    let offline = true;
     let finish: () => void = () => {};
     const base = commandMock.getMockImplementation()!;
     commandMock.mockImplementation(async (type: string, params?: Record<string, unknown>) => {
+      if (type === "environment.search" && offline) throw new Error("Spex Example could not be reached — check the connection, then Retry");
       if (type === "environment.request") return new Promise((resolve) => (finish = () => resolve({ accepted: true })));
       return base(type, params);
     });
@@ -811,6 +813,11 @@ describe("playbook-library-94: a row's artifacts", () => {
     const add = within(lines).getByTestId("env-waiting-add-acme/glossary-acme/tidy") as HTMLButtonElement;
     expect(add.title).toBe("Adds acme/tidy to spex.yaml and installs it");
     fireEvent.click(add);
+    expect(await within(lines).findByRole("button", { name: "Retry" })).toBe(add);
+    expect(commandMock).not.toHaveBeenCalledWith("environment.request", expect.anything());
+    offline = false;
+    add.focus();
+    fireEvent.click(add);
     await vi.waitFor(() =>
       expect(commandMock).toHaveBeenCalledWith("environment.request", {
         repository: PROJECT_ID,
@@ -820,10 +827,13 @@ describe("playbook-library-94: a row's artifacts", () => {
     );
     expect(commandMock).toHaveBeenCalledWith("environment.search", { repository: PROJECT_ID, query: "acme/tidy" });
     expect(add.textContent).toBe("Adding…");
-    expect(add.disabled).toBe(true);
+    expect(add.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(add);
+    expect(commandMock.mock.calls.filter(([type]) => type === "environment.search")).toHaveLength(2);
     await act(async () => finish());
     expect(add.textContent).toBe("Add");
-    expect(add.disabled).toBe(false);
+    expect(add.getAttribute("aria-disabled")).toBe("false");
+    expect(document.activeElement).toBe(add);
     expect(projectSection().getByTestId("add-note").textContent).toBe("Added acme/tidy");
     // [playbook-library-92] the receipt counts what the package provides
     // once the lock holds it, its support skill uncounted.
@@ -1001,6 +1011,32 @@ describe("playbook-library-94: Add…", () => {
     } else expect(section.getByTestId("add-note").textContent).toContain("Added acme/flows");
     expect(section.queryByTestId("add-packages")).toBeNull();
     expect(document.activeElement).toBe(opener);
+  });
+
+  test("Retry repeats a failed registry search without editing the query", async () => {
+    await renderTab();
+    openAdd(projectSection());
+    const base = commandMock.getMockImplementation()!;
+    let offline = true;
+    commandMock.mockImplementation(async (type, params) => {
+      if (type === "environment.search" && offline) throw new Error("Spex Example could not be reached — check the connection, then Retry");
+      return base(type, params);
+    });
+    const query = "acme/tri";
+    fireEvent.change(projectSection().getByTestId("registry-query"), { target: { value: query } });
+    const alert = await projectSection().findByTestId("registry-error");
+    fireEvent.change(projectSection().getByTestId("known-package-version"), { target: { value: "^1.2.3" } });
+    offline = false;
+    commandMock.mockClear();
+    const retry = within(alert).getByRole("button", { name: "Retry" });
+    retry.focus();
+    fireEvent.click(retry);
+    expect(document.activeElement).toBe(projectSection().getByTestId("registry-query"));
+    expect(projectSection().getByText("Searching…")).toBeTruthy();
+    expect(await projectSection().findByTestId("registry-result-acme/triage")).toBeTruthy();
+    expect(commandMock).toHaveBeenCalledWith("environment.search", { repository: PROJECT_ID, query });
+    expect(projectSection().getByDisplayValue("^1.2.3")).toBeTruthy();
+    expect(projectSection().queryByTestId("registry-error")).toBeNull();
   });
 
   test("the Registry tab searches the heading's registry, reads each version's requirement, adds the chosen one, and the receipt reads what arrived with no further act", async () => {
@@ -1412,7 +1448,7 @@ describe("playbook-library-94: nothing waits on the core's other work", () => {
 });
 
 describe("playbook-library-94: one Update", () => {
-  const reason = "acme/triage: Spex Example could not be reached — check the connection, then Retry";
+  const reason = "acme/triage: Spex Example could not be reached — check the connection, then choose Update";
   const failure = "acme/labels is withdrawn at Spex Example — Update picks another version";
 
   /** Have `environment.resolve` answer once the test ends it. */
@@ -1535,6 +1571,54 @@ describe("playbook-library-94: one Update", () => {
 });
 
 describe("playbook-library-119: each heading's registry and the account there", () => {
+  test("an unfinished sign-in offers Sign in without an account read retry", async () => {
+    await renderTab();
+    act(() => deliverServerMessageForTests({ type: "registry.state", state: account(false, {
+      error: "Sign-in to Spex Example did not finish — Sign in again", errorSource: "signIn",
+    }) }));
+    expect(projectSection().getByTestId("registry-signin")).toBeTruthy();
+    expect(within(projectSection().getByTestId("registry-account-error")).queryByRole("button")).toBeNull();
+  });
+
+  test.each([
+    ["project heading", projectSection, "registry-account-error", "registry-chooser"],
+    ["global heading", globalSection, "registry-account-error", "registry-chooser"],
+    ["private package", projectSection, "env-package-error-private/notes", "env-more-private/notes"],
+  ] as const)("Retry at the %s reads the selected registry again and clears its notices", async (_, section, notice, focusTarget) => {
+    environments[PROJECT_ID] = {
+      ...environments[PROJECT_ID]!,
+      registry: { origin: OTHER_REGISTRY },
+      requests: { ...PROJECT_ENVIRONMENT.requests, "private/notes": { kind: "registry", version: "~1.2.0" } },
+      refused: ["private/notes"],
+    };
+    environments[OWN_KEY] = { ...environments[OWN_KEY]!, registry: { origin: OTHER_REGISTRY } };
+    const error = "Packages Example could not be reached — check the connection, then Retry";
+    const base = commandMock.getMockImplementation()!;
+    let online = false;
+    commandMock.mockImplementation(async (type, params) => {
+      if (type !== "registry.get" || params?.origin !== OTHER_REGISTRY) return base(type, params);
+      const state = account(online, { origin: OTHER_REGISTRY, displayName: "Packages Example", error: online ? null : error, errorSource: online ? undefined : "read" });
+      deliverServerMessageForTests({ type: "registry.state", state });
+      return state;
+    });
+    await renderBoth();
+    const alert = await section().findByTestId(notice);
+    expect(alert.textContent).toContain(error);
+    online = true;
+    commandMock.mockClear();
+    const retry = within(alert).getByRole("button", { name: "Retry" });
+    retry.focus();
+    fireEvent.click(retry);
+    await vi.waitFor(() => expect(commandMock).toHaveBeenCalledWith("registry.get", { origin: OTHER_REGISTRY }));
+    for (const heading of [projectSection(), globalSection()]) {
+      expect((await heading.findByTestId("registry-login")).textContent).toBe("@me");
+      expect(heading.queryByTestId("registry-account-error")).toBeNull();
+    }
+    expect(projectSection().queryByTestId("env-package-error-private/notes")).toBeNull();
+    expect(document.activeElement).toBe(section().getByTestId(focusTarget));
+    expect(commandMock).not.toHaveBeenCalledWith("registry.signin.start", expect.anything());
+  });
+
   test.each(["absent", "opens", "refuses", "rejects"] as const)(
     "playbook-library-120: registry browser sign-in leaves the records alone and its link keeps its native action when the bridge %s",
     async (bridge) => {
@@ -1729,6 +1813,19 @@ describe("playbook-library-113: Publish a folder package from its row", () => {
     expect(row().queryByTestId(`env-publish-${NAME}`)).toBeNull();
   });
 
+  test("a stored outage points back to Publish for a fresh preview without uploading", async () => {
+    const message = `${NAME}: Spex Example could not be reached — check the connection, then choose Publish`;
+    environments[PROJECT_ID] = { ...local(), publishError: message };
+    publishingReplies();
+    await renderTab();
+    expect(projectSection().getByTestId("environment-publish-error").textContent).toBe(message);
+    fireEvent.click(row().getByTestId(`env-more-${NAME}`));
+    const publish = row().getByRole("menuitem", { name: "Publish" });
+    fireEvent.click(publish);
+    expect(await row().findByTestId("publish-summary")).toBeTruthy();
+    expect(commandMock.mock.calls.some(([type, params]) => type === "environment.publish" && !params.dryRun)).toBe(false);
+  });
+
   test("success reads the published version linking its page; a retained success cannot hide two identical refusals, and a different package can succeed", async () => {
     let state = local();
     environments[PROJECT_ID] = state;
@@ -1905,7 +2002,11 @@ describe("playbook-library-113: Publish a folder package from its row", () => {
     const signIn = await row().findByTestId("publish-signin");
     expect(signIn.textContent).toBe("Sign in to publish");
     expect(row().queryByTestId("publish-button")).toBeNull();
-    if (lands === "as a failure") expect(row().getByTestId("publish-signin-error").textContent).toBe("Spex Example could not be reached");
+    if (lands === "as a failure") {
+      const alert = row().getByTestId("publish-signin-error");
+      expect(alert.textContent).toContain("Spex Example could not be reached");
+      expect(within(alert).getByRole("button", { name: "Retry" })).toBeTruthy();
+    }
     expect(commandMock).not.toHaveBeenCalledWith("registry.signin.start", expect.anything());
     expect(dryRuns()).toHaveLength(0);
     fireEvent.click(signIn);
@@ -1932,7 +2033,7 @@ describe("playbook-library-113: Publish a folder package from its row", () => {
           : base(type, params));
     await renderTab({ registryAccounts: {} });
     choose(projectSection(), NAME, "publish");
-    expect((await row().findByTestId("publish-signin-error")).textContent).toBe("Spex Example could not be reached");
+    expect((await row().findByTestId("publish-signin-error")).textContent).toContain("Spex Example could not be reached");
     update(PROJECT_ID, { ...local(), registry: { origin: OTHER_REGISTRY } });
     // Nothing judges the second registry before its own read lands.
     expect(row().queryByTestId("publish-signin")).toBeNull();

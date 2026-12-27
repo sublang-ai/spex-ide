@@ -12,7 +12,7 @@
 // private packages", its flow cancellable and continuing in the browser,
 // a refusal in place.
 
-import { useEffect, useId, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type RefObject } from "react";
 import type { RegistryState } from "@sublang/spex-core/protocol";
 
 import { useAppStore } from "../state/store.js";
@@ -82,6 +82,7 @@ export function useRegistrySignIn(origin: string | undefined, { read = false }: 
   const [started, setStarted] = useState<{ origin: string; flow: RegistryFlow }>();
   const [pending, setPending] = useState<{ origin: string; id: number }>();
   const [error, setError] = useState<{ origin: string; message: string }>();
+  const [readError, setReadError] = useState<{ origin: string; message: string; broadcast?: RegistryState }>();
   const nextOperation = useRef(0);
   const currentOrigin = useRef(origin);
   const mounted = useRef(true);
@@ -94,21 +95,23 @@ export function useRegistrySignIn(origin: string | undefined, { read = false }: 
 
   // The account there, read without credentials (core-service-143); the
   // core's broadcast keeps it current.
+  const readAccount = useCallback(async () => {
+    if (!origin) return;
+    const operation = ++nextOperation.current;
+    const current = () => mounted.current && currentOrigin.current === origin && nextOperation.current === operation;
+    try {
+      const reply = await store.getClient().command("registry.get", { origin });
+      if (current()) {
+        setAnswered(reply);
+        setReadError(undefined);
+      }
+    } catch (cause) {
+      if (current()) setReadError({ origin, message: causePhrase((cause as Error).message), broadcast: store.getState().registryAccounts?.[origin] });
+    }
+  }, [origin, store]);
   useEffect(() => {
-    if (!read || !origin) return;
-    let active = true;
-    void Promise.resolve()
-      .then(() => store.getClient().command("registry.get", { origin }))
-      .then((reply) => {
-        if (active) setAnswered(reply as RegistryState);
-      })
-      .catch((cause: Error) => {
-        if (active) setError({ origin, message: causePhrase(cause.message) });
-      });
-    return () => {
-      active = false;
-    };
-  }, [read, origin, store]);
+    if (read) void readAccount();
+  }, [read, readAccount]);
 
   const state = broadcast ?? (answered?.origin === origin ? answered : undefined);
   const login = state?.account?.login;
@@ -184,8 +187,39 @@ export function useRegistrySignIn(origin: string | undefined, { read = false }: 
     }
   }
 
-  const failure = (error && error.origin === origin ? error.message : undefined) ?? (state?.error && !login && !running ? causePhrase(state.error) : undefined);
-  return { state, login, running, busy, error: failure, start, cancel, signOut };
+  // A new broadcast also settles a rejected read in another control.
+  const rejected = readError && readError.origin === origin && readError.broadcast === broadcast ? readError.message : undefined;
+  const local = error?.origin === origin ? error?.message : undefined;
+  const failure = local ?? (busy || running ? undefined : rejected ?? (state?.error && !login ? causePhrase(state.error) : undefined));
+  const retry = failure && !local && (rejected || state?.errorSource !== "signIn") ? readAccount : undefined;
+  return { state, login, running, busy, error: failure, retry, start, cancel, signOut };
+}
+
+/** Retry the read beside its cause, including in controls that normally
+ * receive the account through the heading's broadcast. */
+export function RegistryRetry({ retry, returnFocus }: {
+  retry: () => Promise<void>;
+  returnFocus: RefObject<HTMLButtonElement | null>;
+}) {
+  const [pending, setPending] = useState(false);
+  // Keep the keyboard stop during the read. Only hand it off if Retry
+  // still owns focus when it leaves, after React mounts the new action.
+  const buttonRef = useCallback((button: HTMLButtonElement | null) => {
+    if (!button) return;
+    return () => {
+      if (document.activeElement === button) queueMicrotask(() => returnFocus.current?.focus());
+    };
+  }, [returnFocus]);
+  return (
+    <button ref={buttonRef} type="button" className="ml-1 underline aria-disabled:opacity-50" aria-disabled={pending}
+      onClick={() => {
+        if (pending) return;
+        setPending(true);
+        void retry().finally(() => setPending(false));
+      }}>
+      {pending ? i18n._("Retrying…") : i18n._("Retry")}
+    </button>
+  );
 }
 
 /** "Continue in your browser · Open <registry>" while a registry
@@ -364,6 +398,7 @@ function RegistryHeading({ repository, origin }: { repository: string; origin: s
           {failure ? (
             <span role="alert" data-testid="registry-account-error" className={ALERT}>
               {failure}
+              {!refusal && account.retry ? <RegistryRetry retry={account.retry} returnFocus={chooserRef} /> : null}
             </span>
           ) : null}
         </span>

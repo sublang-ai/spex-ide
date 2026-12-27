@@ -90,6 +90,7 @@ const SURFACE_ICONS: Record<Surface, IconName> = {
 /** The sidebar's project tree (run-view-67). */
 export interface ProjectTree {
   projects: ProjectInfo[];
+  loading?: boolean;
   /** Projects still opening (run-view-200), listed after registered projects. */
   opening?: OpeningProject[];
   sessions: SessionInfo[];
@@ -883,7 +884,9 @@ export function NavRail(props: NavRailProps) {
     );
   };
 
-  const tree = (
+  const tree = treeState.loading && rows.length === 0 ? (
+    <div role="status" className="px-2 py-1 text-xs text-neutral-500">{i18n._("Loading…")}</div>
+  ) : (
     <div
       ref={treeRef}
       role="tree"

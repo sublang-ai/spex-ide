@@ -397,9 +397,13 @@ Where a project is registered and no session tab is active, when the Projects su
 - with no project current, the greeting directs the reader to pick one where projects exist;
 - Project choice lives in the sidebar and palette, not in the composer row.
 
+#### run-view-218
+
+While the first project list is unknown, the interface shall show “Loading…” in place of the welcome page [[run-view-172](#run-view-172)], an empty sidebar tree [[run-view-67](#run-view-67)] and the project switcher's choices [[run-view-42](#run-view-42)], keeping an opening project visible [[run-view-200](#run-view-200)].
+
 #### run-view-172
 
-While no local project is registered, the local Projects surface shall show a welcome page explaining specs as descriptions of system behavior and playbooks as workflows written in plain language for AI implementation and review, with one primary "Add a local project" action [[projects-42](projects.md#projects-42)], one secondary action to open the current Academy specs example [[projects-27](projects.md#projects-27)], and, beside them, "Open from another computer", opening the Records surface [[space-1](space.md#space-1)] ([DR-135](../decisions/135-a-welcome-page-before-the-first-project.md), [DR-136](../decisions/136-the-first-project-picker-leads-with-a-folder.md), [DR-137](../decisions/137-specs-first-welcome-and-distinct-project-paths.md), [DR-139](../decisions/139-quieter-welcome-flow-and-academy-choice.md), [DR-143](../decisions/143-start-with-a-goal-and-explain-specs-plainly.md), [DR-172](../decisions/172-surfaces-a-fresh-user-reads.md)):
+While the core reports no registered local project, the local Projects surface shall show a welcome page explaining specs as descriptions of system behavior and playbooks as workflows written in plain language for AI implementation and review, with one primary "Add a local project" action [[projects-42](projects.md#projects-42)], one secondary action to open the current Academy specs example [[projects-27](projects.md#projects-27)], and, beside them, "Open from another computer", opening the Records surface [[space-1](space.md#space-1)] ([DR-135](../decisions/135-a-welcome-page-before-the-first-project.md), [DR-136](../decisions/136-the-first-project-picker-leads-with-a-folder.md), [DR-137](../decisions/137-specs-first-welcome-and-distinct-project-paths.md), [DR-139](../decisions/139-quieter-welcome-flow-and-academy-choice.md), [DR-143](../decisions/143-start-with-a-goal-and-explain-specs-plainly.md), [DR-172](../decisions/172-surfaces-a-fresh-user-reads.md)):
 
 - the Academy action shall acknowledge seeding and report a refusal in place, and its copy shall not promise a recorded replay before one exists;
 - the value explanation shall show the path from specs through playbooks to implementation and review as three compact, connected steps with short, plain labels and descriptions; the Academy action shall have no caption below it;
@@ -1403,8 +1407,9 @@ When fixture turn and question states, real record-folded turns and deferred sub
 
 #### run-view-29
 
-Where no session is live, when the Projects surface renders with a fixture config of one project and one playbook, the test suite shall assert the Captain home's one-motion start:
+Where no session is live, when the Projects surface opens with a fixture home, the test suite shall assert the Captain home's one-motion start:
 
+- with the first list held, the start page, expanded sidebar and invoked switcher show loading without the welcome page or an empty tree [[run-view-218](#run-view-218)], then a populated reply shows the project rows [[run-view-67](#run-view-67)] and searchable switcher [[run-view-42](#run-view-42)], and an empty reply shows the welcome page [[run-view-172](#run-view-172)];
 - in English and Chinese, the Captain home names the current project, presents one task composer, invites a goal, explains how AI helps write specs for system behavior, and describes playbooks as workflows written in plain language [[run-view-25](#run-view-25)];
 - with no project current but projects registered, the greeting offers picking one [[run-view-25](#run-view-25)]; with no local project registered, the local welcome page explains specs and playbooks in English and Chinese and offers the Academy example and own-project paths without a composer, and beside them, in English and Chinese, "Open from another computer", which opens Records [[run-view-172](#run-view-172)];
 - when text is submitted with a current project, a session is created for that project and the text is dispatched as its first Boss turn [[run-view-26](#run-view-26)];

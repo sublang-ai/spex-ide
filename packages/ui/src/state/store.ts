@@ -618,6 +618,11 @@ export function draftNeedsProject(): string {
   return i18n._("Add a project first");
 }
 
+/** The initial empty array says nothing until the core answers. */
+export function projectsPending(state: AppState): boolean {
+  return !state.projectsRead && state.projects.length === 0;
+}
+
 /** The project an authoring session or a compile writes in: the
  * current one while it is registered, else the first. */
 export function workingProject(state: {

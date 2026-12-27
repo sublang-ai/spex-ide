@@ -24,6 +24,28 @@ async function registrySignIn(home: Awaited<ReturnType<typeof harness.startHome>
   await home.client.waitFor((message) => home.client.messages.indexOf(message) >= from && message.type === "registry.state" && message.state.origin === origin && message.state.account !== null && message.state.signIn.phase === "idle");
 }
 
+test("core-service-144: registry status distinguishes a failed read from a failed sign-in", async (t) => {
+  const { url: origin } = await harness.startHost({ displayName: "Registry" });
+  let offline = true;
+  const registryFetch: typeof fetch = async (input, init) => {
+    if (offline) throw new Error("offline");
+    return fetch(input, init);
+  };
+  const home = await harness.startHome("registry-retry", { project: false, extra: { registryFetch } });
+  t.after(() => home.stop());
+  const { client } = home;
+  const failed = await client.expectOk("registry.get", { origin });
+  assert.equal(failed.errorSource, "read");
+  assert.match(failed.error ?? "", /could not be reached .* Retry$/);
+  await client.expectError("registry.signin.start", { origin }, "invalid_request", /Sign in again/);
+  assert.ok(client.messages.some((message) => message.type === "registry.state" &&
+    message.state.origin === origin && message.state.errorSource === "signIn"));
+  offline = false;
+  const recovered = await client.expectOk("registry.get", { origin });
+  assert.equal(recovered.error, null);
+  assert.equal(recovered.errorSource, undefined);
+});
+
 test("environments-66: explicit registry namespaces survive the suggestion timeout and distinguish failure, empty answers and retry", { timeout: 90_000 }, async (t) => {
   const dir = join(harness.scratch, "registry-namespaces");mkdirSync(dir);
   const registry = await startStandinRegistry({ dir });t.after(() => registry.close());

@@ -405,10 +405,20 @@ msgstr "{name}: {path} is not a package: {issues} — fix its meta.yaml, then Re
 msgid "{name}: {registry} answered {status} — Retry later"
 msgstr "{name}: {registry} answered {status} — Retry later"
 
-#. The registry did not answer when asked for the package {name}; {registry} is the registry's display name as last read, else its host
+#. Preview again in the open dialog or Publish after closing it starts a new review before upload
 #: src/environments.ts
-msgid "{name}: {registry} could not be reached — check the connection, then Retry"
-msgstr "{name}: {registry} could not be reached — check the connection, then Retry"
+msgid "{name}: {registry} could not be reached — check the connection, then choose Preview again or reopen Publish"
+msgstr "{name}: {registry} could not be reached — check the connection, then choose Preview again or reopen Publish"
+
+#. Publish opens a new preview of the package before upload
+#: src/environments.ts
+msgid "{name}: {registry} could not be reached — check the connection, then choose Publish"
+msgstr "{name}: {registry} could not be reached — check the connection, then choose Publish"
+
+#. Update repeats the resolution that could not reach the registry for this package
+#: src/environments.ts
+msgid "{name}: {registry} could not be reached — check the connection, then choose Update"
+msgstr "{name}: {registry} could not be reached — check the connection, then choose Update"
 
 #. The registry answered that it cannot serve the package {name} now; {registry} is its display name, {status} the HTTP status it answered, such as 503
 #: src/environments.ts
@@ -725,6 +735,16 @@ msgstr "{path}.ultracode must be a boolean"
 #: src/environments.ts
 msgid "{registry} answered {status} — Retry later"
 msgstr "{registry} answered {status} — Retry later"
+
+#. Reset to default playbooks is the only package action in the global reset view
+#: src/environments.ts
+msgid "{registry} could not be reached — check the connection, then choose Reset to default playbooks"
+msgstr "{registry} could not be reached — check the connection, then choose Reset to default playbooks"
+
+#. Update repeats the resolution in the packages heading
+#: src/environments.ts
+msgid "{registry} could not be reached — check the connection, then choose Update"
+msgstr "{registry} could not be reached — check the connection, then choose Update"
 
 #. The registry did not answer; {registry} is the registry's display name as last read, else its host
 #. The registry did not answer; {registry} is the registry's display name as last read, else its host
@@ -2521,6 +2541,7 @@ msgstr "the config is not valid; fix it in Settings before the agent can answer"
 #. Refusal during attachment admission
 #. Refusal during core shutdown
 #. Refusal during core shutdown
+#. Refusal during core shutdown
 #: src/service.ts
 #: src/session.ts
 msgid "The core is stopping."
@@ -2659,6 +2680,8 @@ msgid "The records of {name} are not on this computer — open it from Records f
 msgstr "The records of {name} are not on this computer — open it from Records first"
 
 #. Refusal: the project's records changed between Spex's read and its write; {name} is the project
+#. Refusal: the project's records changed between Spex's read and its write; {name} is the project
+#: src/records.ts
 #: src/service.ts
 msgid "The records of {name} changed meanwhile — Retry"
 msgstr "The records of {name} changed meanwhile — Retry"
@@ -3070,7 +3093,16 @@ msgstr "Your global playbooks were set up by an earlier version of Spex. “Rese
 msgid "Your merge is saved on this computer — Retry to send it"
 msgstr "Your merge is saved on this computer — Retry to send it"
 
-#. Refusal: the registry gave no answer listing the orgs this account may publish to; {registry} is its display name
+#. Preview again repeats the publishing rights check in the open dialog
+#: src/environments.ts
+msgid "Your orgs at {registry} could not be read — check the connection, then choose Preview again"
+msgstr "Your orgs at {registry} could not be read — check the connection, then choose Preview again"
+
+#. Publish repeats the publishing rights check for a folder package
+#: src/environments.ts
+msgid "Your orgs at {registry} could not be read — check the connection, then choose Publish"
+msgstr "Your orgs at {registry} could not be read — check the connection, then choose Publish"
+
 #. Refusal: the registry gave no answer listing the orgs this account may publish to; {registry} is its display name
 #: src/environments.ts
 msgid "Your orgs at {registry} could not be read — check the connection, then Retry"

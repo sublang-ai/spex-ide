@@ -223,6 +223,7 @@ export interface SettleProgress {
  * and export. The one at start is as needed too, and announces a change
  * only where it made one, the configuration being read already. */
 type SettleMode = "start" | "auto" | "resolve" | "install";
+type RegistryOutage = "no-answer" | "renewal-error";
 
 const listed = (items: readonly string[]): string =>
   items.join(i18n._({ id: "; ", comment: "Separates reasons listed in one message" }));
@@ -702,7 +703,7 @@ export class EnvironmentManager {
    * environment names its registry, a sign-in that expired, a registry
    * not reached or down; else the stage's phrase carrying the library's
    * words. */
-  private async failure(stage: "resolve" | "install", error: unknown, requests: Requests | undefined, origin: string, repeats = false): Promise<string> {
+  private async failure(stage: "resolve" | "install", error: unknown, requests: Requests | undefined, origin: string, recovery: "update" | "reset" | "repeat" = "update"): Promise<string> {
     // A global package's folder your global records refuse, said as
     // when it was added (environments-32).
     const confined = error instanceof ResolveError && error.detail.confined && error.detail.path !== undefined
@@ -742,8 +743,16 @@ export class EnvironmentManager {
       }
       return i18n._({ id: "{name} is not at {registry}, or private — check the name and your sign-in, then Retry", comment: "A package the registry does not show, when whether this computer is signed in there cannot be read now; {registry} is the registry's display name", values: { name, registry } });
     }
-    if (repeats) {
+    if (recovery === "repeat") {
       return i18n._({ id: "{registry} could not be reached — Spex keeps trying", comment: "The registry did not answer, and Spex asks it again by itself until the packages are installed; {registry} is the registry's display name as last read, else its host", values: { registry } });
+    }
+    if (this.registryOutage(refusal, origin)) {
+      if (recovery === "reset") {
+        return i18n._({ id: "{registry} could not be reached — check the connection, then choose Reset to default playbooks", comment: "Reset to default playbooks is the only package action in the global reset view", values: { registry } });
+      }
+      return name === undefined
+        ? i18n._({ id: "{registry} could not be reached — check the connection, then choose Update", comment: "Update repeats the resolution in the packages heading", values: { registry } })
+        : i18n._({ id: "{name}: {registry} could not be reached — check the connection, then choose Update", comment: "Update repeats the resolution that could not reach the registry for this package", values: { name, registry } });
     }
     return this.registryPhrase(refusal, registry, name) ?? failurePhrase(stage, error);
   }
@@ -773,12 +782,17 @@ export class EnvironmentManager {
       });
   }
 
-  /** Whether an attempt failed because a registry could not be reached:
-   * the registry itself, or the sign-in there it needed renewed. */
-  private unreached(error: unknown, origin: string): boolean {
+  /** An outage can need guidance even when a gateway answered the
+   * renewal. Only a missing answer permits automatic repeats. */
+  private registryOutage(error: unknown, origin: string): RegistryOutage | undefined {
     const answer = registryAnswer(error);
-    return answer !== null && answer.kind === "unavailable"
-      && (answer.code === "unreachable" || (answer.code === undefined && answer.status === undefined && this.unrenewed.has(this.refusedAt(answer, origin))));
+    if (answer?.kind !== "unavailable") return;
+    if (answer.code === "unreachable") return "no-answer";
+    if (answer.code === undefined && answer.status === undefined) return this.unrenewed.get(this.refusedAt(answer, origin));
+  }
+
+  private unreached(error: unknown, origin: string): boolean {
+    return this.registryOutage(error, origin) === "no-answer";
   }
 
   /** Repeat an attempt that reached no registry (environments-101)
@@ -806,7 +820,7 @@ export class EnvironmentManager {
 
   /** A registry's refusal any operation says alike (core-service-145):
    * a sign-in it no longer accepts, where the grant is the registry's
-   * own; a registry not reached; one down, each after the package it was
+   * own; one down, each after the package it was
    * asked for where it was asked for one; null for any other. */
   private registryPhrase(refusal: RegistryError, registry: string, name = refusal.packageName): string | null {
     if (refusal.cause instanceof CredentialChanged) return signInChanged();
@@ -820,11 +834,6 @@ export class EnvironmentManager {
       return name === undefined
         ? i18n._({ id: "spex.lock names no registry address — Update writes spex.lock again", comment: "spex.lock records a registry by a value that is not an address, so Spex asks it nothing; Update is the Packages tab's control that writes spex.lock again" })
         : i18n._({ id: "{name}: spex.lock names no registry address for it — Update writes spex.lock again", comment: "spex.lock records the package's registry by a value that is not an address, so Spex asks it nothing; Update is the Packages tab's control that writes spex.lock again", values: { name } });
-    }
-    if (refusal.code === "unreachable") {
-      return name === undefined
-        ? i18n._({ id: "{registry} could not be reached — check the connection, then Retry", comment: "The registry did not answer; {registry} is the registry's display name as last read, else its host", values: { registry } })
-        : i18n._({ id: "{name}: {registry} could not be reached — check the connection, then Retry", comment: "The registry did not answer when asked for the package {name}; {registry} is the registry's display name as last read, else its host", values: { name, registry } });
     }
     if (typeof status === "number" && status >= 500) {
       return name === undefined
@@ -841,12 +850,20 @@ export class EnvironmentManager {
 
   /** The reader's words for why a publish stopped (environments-10),
    * each with what to do where the registry's answer tells it. */
-  private publishFailure(error: unknown, origin: string, name: string, version: string): string {
+  private publishFailure(error: unknown, origin: string, name: string, version: string, setup: boolean): string {
     if (!(error instanceof RegistryError)) return failurePhrase("publish", error);
     const registry = this.registryName(this.refusedAt(error, origin));
     const status = (error as { status?: unknown }).status;
     if (error.code === "orgs_unavailable") {
-      return i18n._({ id: "Your orgs at {registry} could not be read — check the connection, then Retry", comment: "Refusal: the registry gave no answer listing the orgs this account may publish to; {registry} is its display name", values: { registry } });
+      return setup
+        ? i18n._({ id: "Your orgs at {registry} could not be read — check the connection, then choose Preview again", comment: "Preview again repeats the publishing rights check in the open dialog", values: { registry } })
+        : i18n._({ id: "Your orgs at {registry} could not be read — check the connection, then choose Publish", comment: "Publish repeats the publishing rights check for a folder package", values: { registry } });
+    }
+    if (this.registryOutage(error, origin)) {
+      // The upload failure remains in the environment after the dialog closes.
+      return setup
+        ? i18n._({ id: "{name}: {registry} could not be reached — check the connection, then choose Preview again or reopen Publish", comment: "Preview again in the open dialog or Publish after closing it starts a new review before upload", values: { name, registry } })
+        : i18n._({ id: "{name}: {registry} could not be reached — check the connection, then choose Publish", comment: "Publish opens a new preview of the package before upload", values: { name, registry } });
     }
     if (error.kind === "forbidden") {
       return i18n._({ id: "{org} is not yours to publish to at {registry} — claim it at {url}, or publish under one of your orgs", comment: "Refusal of Publish: the registry refuses this account the package's org, a package name's first half; {registry} is the registry's display name", values: { org: name.split("/")[0]!, registry, url: `${this.refusedAt(error, origin)}/account/orgs?scope=registry` } });
@@ -991,16 +1008,17 @@ export class EnvironmentManager {
       return token;
     } catch (error) {
       const cause = (error as Error).cause;
-      // Without a status there was no answer at all.
-      if (cause instanceof HostError && cause.kind === "unreachable" && cause.status === null) this.unrenewed.add(origin);
+      // Without its own words a host error carries the account's
+      // unreachable notice, even for a gateway response.
+      if (cause instanceof HostError && cause.kind === "unreachable" && cause.status === null) this.unrenewed.set(origin, "no-answer");
+      else if (cause instanceof HostError && !cause.words) this.unrenewed.set(origin, "renewal-error");
       else this.unrenewed.delete(origin);
       throw error;
     }
   }
 
-  /** The registries whose last sign-in renewal reached no registry: the
-   * client reports the call it was for without that cause. */
-  private readonly unrenewed = new Set<string>();
+  /** The client reports the call whose renewal failed without its cause. */
+  private readonly unrenewed = new Map<string, RegistryOutage>();
 
   /** Install from the lock's exact registry provenance
    * (environments-7). */
@@ -1170,7 +1188,7 @@ export class EnvironmentManager {
         throw new CoreError("invalid_request", i18n._({
           id: "Could not reset to default playbooks: {cause}",
           comment: "The global reset failed before installation. The cause comes from the library or filesystem.",
-          values: { cause: error instanceof RegistryError ? await this.failure("resolve", error, requests, PUBLIC_REGISTRY_ORIGIN) : error instanceof Error ? error.message : String(error) },
+          values: { cause: error instanceof RegistryError ? await this.failure("resolve", error, requests, PUBLIC_REGISTRY_ORIGIN, "reset") : error instanceof Error ? error.message : String(error) },
         }));
       }
     });
@@ -1580,7 +1598,7 @@ export class EnvironmentManager {
         const unreached = this.unreached(error, target.origin);
         // Beside a lock the repeated attempt installs, and resolves nothing.
         if (unreached && this.needsSettle(state.key)) this.repeat(state, true);
-        const phrase = await this.failure("resolve", error, asked.requests, target.origin, unreached && locked === null);
+        const phrase = await this.failure("resolve", error, asked.requests, target.origin, unreached && locked === null ? "repeat" : "update");
         const changed = this.changedSince(requestsPath, read.version, lockPath, lockVersion);
         if (changed) return this.overtaken(changed, strict);
         if (!unreached && locked === null) this.repeat(state, false);
@@ -1698,7 +1716,7 @@ export class EnvironmentManager {
       if (unreached) this.repeat(state, true);
       const phrase = left === undefined ? null
         : lacking ? this.retired(requiredBy, own, this.registryName(unserved ? this.refusedAt(unserved, target.origin) : target.origin), `${left} ${resolutionVersion(lock.packages[left]!)}`)
-          : await this.failure("install", unserved, read?.requests, target.origin, unreached);
+          : await this.failure("install", unserved, read?.requests, target.origin, unreached ? "repeat" : "update");
       obsolete = this.changedSince(requestsPath, read?.version ?? null, lockPath, lockVersion);
       if (!obsolete) {
         if (!unreached) this.repeat(state, false);
@@ -1713,7 +1731,7 @@ export class EnvironmentManager {
       if (this.stopped) return this.interrupted(strict);
       const unreached = this.unreached(error, target.origin);
       if (unreached) this.repeat(state, true);
-      const phrase = await this.failure("install", error, read?.requests, target.origin, unreached);
+      const phrase = await this.failure("install", error, read?.requests, target.origin, unreached ? "repeat" : "update");
       const changed = this.changedSince(requestsPath, read?.version ?? null, lockPath, lockVersion);
       if (changed) return this.overtaken(changed, strict);
       if (!unreached) this.repeat(state, false);
@@ -2217,7 +2235,7 @@ export class EnvironmentManager {
         await target.remote.checkPublishOrg(publicationName);
       } catch (error) {
         if (this.stopped) throw stoppingError();
-        throw new CoreError("invalid_request", this.publishFailure(error, target.origin, publicationName, manifest.version));
+        throw new CoreError("invalid_request", this.publishFailure(error, target.origin, publicationName, manifest.version, !!options.publication));
       }
     }
     // What the upload would hold: the declared release files, in the
@@ -2235,7 +2253,7 @@ export class EnvironmentManager {
         state.publishError = null;
         return receipt;
       } catch (error) {
-        state.publishError = this.publishFailure(error, target.origin, preview.name, preview.version);
+        state.publishError = this.publishFailure(error, target.origin, preview.name, preview.version, !!options.publication);
         if (strict) throw new CoreError("invalid_request", state.publishError);
         return undefined;
       }
@@ -2255,6 +2273,9 @@ export class EnvironmentManager {
     } catch (error) {
       const registry = this.registryName(target.origin);
       const cause = error instanceof Error ? error.message : String(error);
+      if (this.registryOutage(error, target.origin)) {
+        throw new CoreError("invalid_request", i18n._({ id: "{registry} could not be reached — check the connection, then Retry", comment: "The registry did not answer; {registry} is the registry's display name as last read, else its host", values: { registry } }));
+      }
       throw new CoreError("invalid_request", (error instanceof RegistryError ? this.registryPhrase(error, registry) : null)
         ?? i18n._({ id: "Searching {registry} stopped: {cause} — Retry", comment: "A search of the registry's packages failed; {registry} is its display name, {cause} the library's or the registry's own words. Retry is the control that runs it again", values: { registry, cause } }));
     }
