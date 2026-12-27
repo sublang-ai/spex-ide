@@ -6104,8 +6104,30 @@ async function stoppedBeforeRestorePosition() {
   await controller.dispose();
 
   const start = () => startCoreWithRealPlaybooks({ token: "test", configPath, dataDir, adapterImports: imports, adapterRuntime: () => ({ usable: true }), env: {}, home: join(dir, "home"), watchConfig: false });
-  return { start, sessionId, sessionsDir, projectId, projectPath, stats };
+  return { start, sessionId, sessionsDir, projectId, projectPath, stats, dataDir };
 }
+
+test("core-service-190: a shared session completes its pending restore in the clone supplying history", { timeout: 180_000 }, async () => {
+  const { start, sessionId, projectId, projectPath, dataDir } = await stoppedBeforeRestorePosition();
+  const copy = join(dirname(projectPath), "z-damaged");
+  execFileSync("git", ["init", "-q", copy]);
+  const { sessionsDir } = pairedHome(dataDir, copy);
+  mkdirSync(sessionsDir, { recursive: true, mode: 0o700 });
+  const root = join(sessionsDir, sessionId + ".json");
+  writeFileSync(root, "{", { mode: 0o600 });
+  const service = await start();
+  const client = new Client(service.port());
+  try {
+    await client.open();
+    const history = await client.expectOk("history.get", { sessionId });
+    assert.equal(history.records.filter(({ record }) =>
+      record.type === "captain_telemetry" && record.topic === "spex.session.restored").length, 1);
+    const [session] = await client.expectOk("session.list", {});
+    assert.equal(session.projectId, projectId);
+    assert.ok(!session.continuable);
+    assert.ok((await client.expectOk("storage.diagnostics", {})).some((d) => d.file === root && d.blocking));
+  } finally { client.close(); await service.stop(); }
+});
 
 test("core-service-84, core-service-189: a failed restore position append leaves validated history readable without reporting damage", { timeout: 180_000 }, async (t) => {
   const { start, sessionId, sessionsDir, projectId } = await stoppedBeforeRestorePosition();

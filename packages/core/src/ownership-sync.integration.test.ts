@@ -11,14 +11,14 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { createSessionStore } from "@sublang/playbook/session-store";
 import { fakeAdapterImports } from "./testing/fake-adapter.js";
 import { readSessionReplay } from "./testing/session-storage.js";
-import { createRecordsHarness, projectBranch } from "./testing/records-harness.js";
+import { copySessionSnapshot, createRecordsHarness, projectBranch } from "./testing/records-harness.js";
 
 const fixture = createRecordsHarness();
 const { bareRepo, otherDevice, addFolder, connect, firstSync, joinRemote, startHome, peerClone, peerPush } = fixture;
@@ -88,40 +88,6 @@ function refusedAs(reply: Reply, code: string, label: string, what: string): voi
 const runtimeRecords = async (sessionsDir: string, sessionId: string) =>
   (await createSessionStore({ sessionsDir }).readHistory(sessionId)).entries
     .filter(({ record }) => (record as { topic?: unknown }).topic === "spex.session.runtime");
-
-/** Pin the real root before copying the files it binds. The held turn
- * may still append; lines past the root's bound are a readable tail, so
- * newer segments cannot invalidate this prefix (DR-254). */
-function copySessionSnapshot(source: string, destination: string, id: string): void {
-  assert.ok(existsSync(join(source, `${id}.json`)), "the running session has a root");
-  const root = readFileSync(join(source, `${id}.json`));
-  const privateDirectory = (path: string) => {
-    mkdirSync(path, { recursive: true, mode: 0o700 });
-    chmodSync(path, 0o700);
-  };
-  const privateFile = (path: string, bytes: Buffer) => {
-    writeFileSync(path, bytes, { mode: 0o600 });
-    chmodSync(path, 0o600);
-  };
-  const copyDirectory = (relative: string) => {
-    privateDirectory(join(destination, relative));
-    for (const entry of readdirSync(join(source, relative), { withFileTypes: true })) {
-      // A write's temporary file is not persisted evidence.
-      if (/^\.[0-9a-f-]{36}\.tmp$/.test(entry.name)) continue;
-      const child = join(relative, entry.name);
-      if (entry.isDirectory()) copyDirectory(child);
-      else {
-        assert.ok(entry.isFile(), "the synthetic session family contains only regular files");
-        privateFile(join(destination, child), readFileSync(join(source, child)));
-      }
-    }
-  };
-  privateDirectory(destination);
-  for (const name of [`${id}.replay`, `${id}.blobs`, `${id}.assets`]) {
-    if (existsSync(join(source, name))) copyDirectory(name);
-  }
-  privateFile(join(destination, `${id}.json`), root);
-}
 
 /** A format 1 intent, as a Spex that recorded no runtime wrote it
  * (storage-4). */

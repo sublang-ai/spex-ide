@@ -190,10 +190,12 @@ export class SessionReadings {
 
   add(projectId: string, id: string): void {
     // Read one copy, but every clone holding it depends on the result.
+    // Overlapping removals can rediscover the same surviving copy.
+    let project = this.projects.get(projectId);
+    if (project?.has(id)) return;
     const keys = this.sessions.get(id);
     if (keys) keys.push(projectId);
     else this.sessions.set(id, [projectId]);
-    let project = this.projects.get(projectId);
     if (!project) this.projects.set(projectId, project = new Set());
     project.add(id);
   }

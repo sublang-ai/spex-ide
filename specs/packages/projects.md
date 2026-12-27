@@ -329,7 +329,8 @@ When the integration suite starts a real core on a scratch home reading its clon
 - on POSIX, a removal on the first confirm whose count is held after it read the project's branch, whose sync is then stopped, is refused with the second confirmation counting the records only on this computer now, the clone and the pair standing [[projects-10](#projects-10)] [[projects-9](#projects-9)];
 - on POSIX, a removal on the first confirm whose first count is held after it staged one unsent record, a second queued meanwhile, asks the second confirmation counting 2 [[projects-10](#projects-10)] [[projects-9](#projects-9)];
 - on Windows, a removal of a project whose intent's attachment a client has read completes [[projects-10](#projects-10)];
-- a conversation held by two clones lists once under the last project in key order, keeps that listing without another announcement on an unchanged rescan, and once that project is removed it lists and continues under the other [[projects-10](#projects-10)].
+- a conversation held by two clones lists once under the last project in key order, keeps that listing without another announcement on an unchanged rescan, and once that project is removed it lists and continues under the other [[projects-10](#projects-10)];
+- when removals of two of three clones overlap, reading finishes and the surviving clone lists the shared conversation once with its history intact [[projects-10](#projects-10)].
 
 #### projects-47
 

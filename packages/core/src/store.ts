@@ -571,7 +571,8 @@ export class Store {
   /** The whole read of each session now in flight, by what its files
    * stood at when it began; `done` never rejects. */
   private readonly sessionReading = new Map<string, { repository: SpexRepository; files: string; done: Promise<void> }>();
-  /** Which spex repository holds each session (storage-6). */
+  /** The preferred root for each session. Its diagnostic and Git
+   * exclusion stay there even if another clone supplies the history. */
   private readonly sessionLocations = new Map<string, string>();
   private prefsProblem?: StorageDiagnostic;
   private cacheProblem?: StorageDiagnostic;
@@ -1012,10 +1013,14 @@ export class Store {
     return true;
   }
 
-  /** The session store of the clone holding a session. */
+  /** Read assets, leases and any pending restore from the clone that
+   * supplied the history, even when another copy is damaged. */
+  private sessionSource(id: string): string | undefined {
+    return this.sessionInputs(id)?.projectId ?? this.sessionLocations.get(id);
+  }
+
   sessionStoreFor(sessionId: string): SharedSessionStore {
-    const key = this.sessionLocations.get(sessionId);
-    return this.sessionStore(key);
+    return this.sessionStore(this.sessionSource(sessionId));
   }
 
   /** The key of the spex repository holding a session. */
@@ -1124,31 +1129,39 @@ export class Store {
   async readInitial(id: string, key: string, assess: (records: StoredRecord[], canRestore: boolean, current: () => boolean) => Promise<"ready" | "reread">): Promise<boolean> {
     const repository = this.repository(key);
     if (!repository) return true;
-    const root = join(repository.sessionsDir, `${id}.json`);
     const stamp = (path: string) => {
       const stat = lstatSync(path, { bigint: true, throwIfNoEntry: false });
       return stat && `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}`;
     };
-    const version = stamp(root);
-    if (!version) return true;
-    const clone = lstatSync(repository.dir, { bigint: true }).ino;
-    const before = sessionFilesSnapshot(repository.sessionsDir, id);
+    // If the preferred root is damaged, both its refusal and the
+    // history read from a different clone must still stand at publish.
+    const copies: Array<(held: boolean) => boolean> = [];
+    const watch = (copy: SpexRepository) => {
+      const root = join(copy.sessionsDir, `${id}.json`);
+      const version = stamp(root);
+      const clone = lstatSync(copy.dir, { bigint: true, throwIfNoEntry: false })?.ino;
+      const before = sessionFilesSnapshot(copy.sessionsDir, id);
+      copies.push((held) => {
+        if (!version || this.repository(copy.key) !== copy || stamp(root) !== version ||
+          lstatSync(copy.dir, { bigint: true, throwIfNoEntry: false })?.ino !== clone) return false;
+        const now = sessionFilesSnapshot(copy.sessionsDir, id);
+        // The validated prefix still stands through an append. Keep the
+        // old fingerprint so the tail watcher picks up the new records.
+        return before?.files === now?.files || (held && before?.size !== undefined && now?.size !== undefined &&
+          before.source === now.source && now.size > before.size);
+      });
+      return { version, files: before?.files };
+    };
+    const before = watch(repository);
+    if (!before.version) return true;
     let stale = false;
     const current = (held = false) => {
-      stale ||= this.repository(key) !== repository || lstatSync(repository.dir, { bigint: true, throwIfNoEntry: false })?.ino !== clone ||
-        stamp(root) !== version;
-      if (stale) return false;
-      const now = sessionFilesSnapshot(repository.sessionsDir, id);
-      // The prefix Playbook validated is still readable. Keep its old
-      // fingerprint so the tail watcher will read any later records.
-      const appended = held && before?.size !== undefined && now?.size !== undefined &&
-        before.source === now.source && now.size > before.size;
-      stale = before?.files !== now?.files && !appended;
+      stale ||= !copies.every((stands, i) => stands(held && i === copies.length - 1));
       return !stale;
     };
     this.sessionLocations.set(id, key);
     try {
-      await this.readSession(id, false, before?.files, { current, assess: async (records, canRestore) => {
+      await this.readSession(id, false, before.files, { current, watch, assess: async (records, canRestore) => {
         if (await assess(records, canRestore, current) === "reread") stale = true;
       } });
     } catch (error) {
@@ -1193,7 +1206,7 @@ export class Store {
   /** What a session's files stand at, as one digest (core-service-159);
    * none where its record cannot be read. */
   sessionFiles(id: string): string | undefined {
-    const repository = this.repositories.get(this.sessionLocations.get(id) ?? this.homeFile.own());
+    const repository = this.repositories.get(this.sessionSource(id) ?? this.homeFile.own());
     return repository && sessionFilesSnapshot(repository.sessionsDir, id)?.files;
   }
 
@@ -1256,8 +1269,9 @@ export class Store {
    * before it, kept once the read has been published. */
   private async readSession(id: string, live?: boolean, files?: string, initial?: {
     current(held?: boolean): boolean;
+    watch(copy: SpexRepository): void;
     assess(records: StoredRecord[], canRestore: boolean): Promise<void>;
-  }): Promise<{ id: string; appended: StoredRecord[]; replaced?: boolean; unlistedProjectId?: string } | undefined> {
+  }, history?: { copy: SpexRepository; problem: StorageDiagnostic }): Promise<{ id: string; appended: StoredRecord[]; replaced?: boolean; unlistedProjectId?: string } | undefined> {
     if (live === false && this.localSessions.has(id)) return;
     const key = this.sessionLocations.get(id) ?? this.homeFile.own();
     const repository = this.repositories.get(key);
@@ -1265,7 +1279,8 @@ export class Store {
     this.sessionReads.delete(id);
     // A checkpoint read under our live writer's lease belongs to that
     // operation. It must not queue behind unrelated background history.
-    const shared = live ? createSessionStore({ sessionsDir: repository.sessionsDir, createSessionsDir: false }) : repository.store;
+    const source = history?.copy ?? repository;
+    const shared = live ? createSessionStore({ sessionsDir: repository.sessionsDir, createSessionsDir: false }) : source.store;
     const currentLocation = (): boolean => this.repositories.get(key) === repository &&
       (this.sessionLocations.get(id) ?? this.homeFile.own()) === key;
     const currentRead = (): boolean => !this.sessionReader.closed && currentLocation() && !(live === false && this.localSessions.has(id));
@@ -1283,12 +1298,34 @@ export class Store {
     let earlier = false;
     const publishReadStatus = (held = false): boolean => {
       if (!currentRead() || (initial && !initial.current(held))) return false;
+      if (history) {
+        problem = history.problem;
+        excludeFromSync = true;
+        earlier = false;
+      }
       if (earlier) this.earlierSessions.add(id); else this.earlierSessions.delete(id);
       if (excludeFromSync === true) this.untrackedSessions.add(id);
       else if (excludeFromSync === false) this.untrackedSessions.delete(id);
       if (problem) this.sessionProblems.set(id, problem);
       else this.sessionProblems.delete(id);
       return true;
+    };
+    // A failed root still owns its diagnostic and Git exclusion. Only
+    // when it supplies no history, look back in the same order an older
+    // sync's copies were read. Never let a copy authorize a continuation.
+    const unreadable = async () => {
+      if (!currentRead() || (initial && !initial.current())) return;
+      if (live === false && problem) {
+        const copy = this.orderedRepositories().reverse().find((repo) => repo.key.localeCompare(source.key) < 0 &&
+          existsSync(join(repo.sessionsDir, `${id}.json`)));
+        if (copy) {
+          initial?.watch(copy);
+          await this.prepareNext(copy.key);
+          if (!currentRead() || (initial && !initial.current())) return;
+          return this.readSession(id, false, undefined, initial, { copy, problem: history?.problem ?? problem });
+        }
+      }
+      publishReadStatus();
     };
     let validated = false;
     try {
@@ -1348,17 +1385,17 @@ export class Store {
       try {
         const read = readSessionFile(join(shared.sessionsDir, `${id}.json`));
         raw = read !== undefined && read !== "absent" ? JSON.parse(read.bytes.toString("utf8")) as Record<string, unknown> : undefined;
-      } catch { publishReadStatus(); return; }
+      } catch { return unreadable(); }
       const logical = raw && typeof raw.manifest === "object" && raw.manifest !== null && !Array.isArray(raw.manifest)
         ? raw.manifest as Record<string, unknown> : raw;
-      if (!raw || !logical || raw.sessionId !== id || typeof logical.cwd !== "string") { publishReadStatus(); return; }
+      if (!raw || !logical || raw.sessionId !== id || typeof logical.cwd !== "string") return unreadable();
       manifest = { sessionId: id, cwd: logical.cwd, createdAt: logical.createdAt, updatedAt: logical.updatedAt } as unknown as SessionManifest;
       try {
         const history = await shared.readHistory(id);
         if (!currentRead()) return;
         stored = history.entries.map(({ v: _v, ...entry }) => entry as unknown as StoredRecord);
         if (history.incomplete) incompleteAfterSeq = history.lastReadableSeq;
-      } catch { publishReadStatus(); return; }
+      } catch { return unreadable(); }
     }
     if (!currentRead()) return;
     if (manifest.schemaVersion === 7 && !problem) excludeFromSync = false;
@@ -1367,8 +1404,7 @@ export class Store {
         id: "session working directory is missing or invalid",
         comment: "Session diagnostic: the session names no readable project folder",
       }),blocking:manifest.schemaVersion === 7};
-      publishReadStatus();
-      return;
+      return unreadable();
     }
     let players: SessionInfo["players"] = [];
     let initialVisible: string[] = [];
@@ -1407,16 +1443,16 @@ export class Store {
     // turn, so the manifest speaks only for records that carry no time.
     const lastRecorded = stored.reduce((last, {record}) => hasPresentationHeader(record) ? Math.max(last, record.timestamp) : last, 0);
     const meta: SessionMeta = {
-      id, projectId: repository.key, cwd: manifest.cwd,
+      id, projectId: source.key, cwd: manifest.cwd,
       createdAt: Date.parse(manifest.createdAt) || stored.find(({record}) => hasPresentationHeader(record))?.record.timestamp || 0,
       endedAt: live ? null : lastRecorded || Date.parse(manifest.updatedAt) || 0,
       live: live ?? prior?.live ?? false,
       ...(writer !== "idle" ? {externalWriter: writer} : {}),
       players, initialVisible, originDir: shared.sessionsDir,
       ...(runtime !== undefined ? { runtime } : {}),
-      ...(continuable ? { continuable: true } : {}),
-      ...(reason ? { continuationReason: reason } : recoveryReason ? { continuationRecovery: true } : {}),
-      ...(manifest.state === "uncertain" && manifest.uncertain
+      ...(continuable && !history ? { continuable: true } : {}),
+      ...(history ? { continuationReason: history.problem.reason } : reason ? { continuationReason: reason } : recoveryReason ? { continuationRecovery: true } : {}),
+      ...(!history && manifest.state === "uncertain" && manifest.uncertain
         ? { recovery: {state: "uncertain", input: manifest.uncertain.input, discardable: discardable(manifest)} as const } : {}),
       ...(incompleteAfterSeq !== undefined ? { streamIncompleteAfterSeq: incompleteAfterSeq } : {}),
     };
@@ -1448,10 +1484,10 @@ export class Store {
   async refreshSessionOwnership(id: string): Promise<void> {
     if (this.localSessions.has(id)) return;
     const shared = this.sessionStoreFor(id);
-    const key = this.sessionLocations.get(id) ?? this.homeFile.own();
+    const key = this.sessionSource(id) ?? this.homeFile.own();
     const repository = this.repositories.get(key);
     const currentLocation = (): boolean => this.repositories.get(key) === repository &&
-      (this.sessionLocations.get(id) ?? this.homeFile.own()) === key;
+      (this.sessionSource(id) ?? this.homeFile.own()) === key;
     const writer = await this.leaseState(shared, id).catch((error: unknown) => {
       if (!currentLocation() || this.localSessions.has(id)) return undefined;
       throw error;
@@ -2024,7 +2060,7 @@ export class Store {
       // failures are said on the console, the project removed.
       const displaced = new Set<string>();
       for (const [id, location] of [...this.sessionLocations]) {
-        if (location !== key) continue;
+        if (location !== key && this.sessions.get(id)?.projectId !== key) continue;
         displaced.add(id);
         this.sessionLocations.delete(id);
         try { this.dropSession(id); }
@@ -2175,8 +2211,9 @@ export class Store {
       id: "wait for the running turn to finish, or abort it, before deleting",
       comment: "Refusal: the session being deleted has a turn in flight",
     }));
-    const end = await this.sessionsTurn(this.sessionLocations.get(id) ?? this.homeFile.own());
-    try { await this.sessionStoreFor(id).delete(id); }
+    const key = this.sessionLocations.get(id) ?? this.homeFile.own();
+    const end = await this.sessionsTurn(key);
+    try { await this.sessionStore(key).delete(id); }
     finally { end(); }
     this.dropSession(id);
   }

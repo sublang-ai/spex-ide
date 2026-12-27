@@ -13,9 +13,12 @@ import { createServer } from "node:net";
 import type { AddressInfo } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { startGitHttpHost } from "./testing/git-http-host.js";
-import { clonePath, createRecordsHarness, OWN_KEY, ownClone, prefsOf, projectBranch, RECORDS_REF, repositoryOf, stringsOf } from "./testing/records-harness.js";
+import { clonePath, copySessionSnapshot, createRecordsHarness, OWN_KEY, ownClone, prefsOf, projectBranch, RECORDS_REF, repositoryOf, stringsOf } from "./testing/records-harness.js";
 import type { RepositoryState } from "./protocol.js";
 import { recordsIn } from "./records-units.js";
+import { SessionReader } from "./session-reader.js";
+import { holdValidation } from "./testing/session-reader.js";
+import { sessionsRead } from "./testing/session-listing.js";
 
 const fixture = createRecordsHarness();
 const { scratch, git, bareRepo, otherDevice, gitFolder, addFolder, holdingGit, sleep, connect, firstSync, startHome, runTurn, snapshot, peerClone, peerPush } = fixture;
@@ -494,7 +497,7 @@ test("projects-10: a conversation another project's clone holds too is listed th
   const other = await addFolder(home, gitFolder("twin-of-it"));
   await home.stop();
   // As an earlier build's sync could leave them.
-  for (const file of readdirSync(join(clone, "sessions")).filter((name) => name.startsWith(sessionId))) cpSync(join(clone, "sessions", file), join(other.clone, "sessions", file), { recursive: true });
+  copySessionSnapshot(join(clone, "sessions"), join(other.clone, "sessions"), sessionId);
   const again = await startHome("remove-twin-again", { dataDir: home.dataDir, project: false });
   t.after(() => again.stop());
   const listed = async (): Promise<string[]> => (await again.client.expectOk("session.list", {})).map((session) => `${session.id} ${session.projectId}`);
@@ -507,6 +510,52 @@ test("projects-10: a conversation another project's clone holds too is listed th
   await again.client.expectOk("project.remove", { projectId: other.key, confirm: true });
   assert.deepEqual(await listed(), [`${sessionId} ${key}`]);
   await runTurn(again, key, "And the wine", sessionId);
+});
+
+test("projects-46: overlapping removals of two clones leave their shared conversation readable once under the third", async (t) => {
+  const home = await startHome("remove-triples", { project: false });
+  t.after(() => home.stop());
+  const survivor = await addFolder(home, gitFolder("a-survivor"));
+  const middle = await addFolder(home, gitFolder("b-middle"));
+  const selected = await addFolder(home, gitFolder("c-selected"));
+  const sessionId = await runTurn(home, survivor.key, "Plan the menu");
+  await home.stop();
+  for (const { clone } of [middle, selected]) {
+    copySessionSnapshot(join(survivor.clone, "sessions"), join(clone, "sessions"), sessionId);
+  }
+
+  // Admit the middle removal before the selected one makes both copies
+  // unread. Let it take its real lease only when its own copy is being
+  // validated, so both removals discover the survivor in the same read.
+  const sessionsDir = join(middle.clone, "sessions");
+  const validation = holdValidation(t, sessionId, (dir) => dir === sessionsDir);
+  let admitted!: () => void;
+  const leasing = new Promise<void>((resolve) => { admitted = resolve; });
+  const store = SessionReader.prototype.store;
+  t.mock.method(SessionReader.prototype, "store", function (this: SessionReader, options: Parameters<typeof store>[0]) {
+    const shared = store.call(this, options);
+    if (options?.sessionsDir !== sessionsDir) return shared;
+    const acquireManagement: typeof shared.acquireManagement = async (...args) => {
+      admitted();
+      await validation.reached;
+      return shared.acquireManagement(...args);
+    };
+    return { ...shared, acquireManagement };
+  });
+  const again = await startHome("remove-triples-again", { dataDir: home.dataDir, project: false });
+  t.after(() => again.stop());
+  const { client } = again;
+  const listed = async () => (await client.expectOk("session.list", {})).map(({ id, projectId }) => [id, projectId]);
+  assert.deepEqual(await listed(), [[sessionId, selected.key]]);
+  const from = client.mark();
+  const removing = client.expectOk("project.remove", { projectId: middle.key, confirm: true }).finally(validation.release);
+  await Promise.race([leasing, removing]);
+  await Promise.all([removing, client.expectOk("project.remove", { projectId: selected.key, confirm: true })]);
+  assert.ok(client.messages.slice(from).some((message) => message.type === "sessions.reading"
+    && message.projectIds.includes(middle.key) && message.projectIds.includes(survivor.key)));
+  await client.waitFor((message) => sessionsRead(message) && client.messages.indexOf(message) >= from);
+  assert.deepEqual(await listed(), [[sessionId, survivor.key]]);
+  assert.equal((await client.expectOk("history.get", { sessionId })).records.filter(({ record }) => record.type === "turn_started").length, 1);
 });
 
 test("space-63: records are told apart by the identity they keep, an authoring session by its instance", () => {

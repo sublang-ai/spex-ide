@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { cpSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { createSessionStore } from "@sublang/playbook/session-store";
@@ -12,7 +12,7 @@ import { currentSession } from "./session.js";
 import type { ServerMessage } from "./protocol.js";
 import { SessionReader } from "./session-reader.js";
 import { seedHistorySession } from "./testing/demo.js";
-import { Client, createRecordsHarness } from "./testing/records-harness.js";
+import { Client, copySessionSnapshot, createRecordsHarness } from "./testing/records-harness.js";
 import { sessionsRead } from "./testing/session-listing.js";
 import { holdValidation, pauseValidation } from "./testing/session-reader.js";
 
@@ -146,10 +146,7 @@ for (const removal of ["file", "project"]) {
     await first.client.expectOk("turn.submit", { sessionId, intentId: intent.id, text: intent.text });
     await first.client.waitFor((m) => m.type === "session.state" && m.session.id === sessionId && !m.session.live && m.session.turns === 1);
     await first.stop();
-    // Sync copied the stored session, never the private lease directory.
-    for (const file of readdirSync(join(original.clone, "sessions")).filter((name) => name.startsWith(sessionId))) {
-      cpSync(join(original.clone, "sessions", file), join(copy.clone, "sessions", file), { recursive: true });
-    }
+    copySessionSnapshot(join(original.clone, "sessions"), join(copy.clone, "sessions"), sessionId);
     const gate = pauseValidation(t, removal === "file" ? sessionId : otherId, "after");
     const { client } = await reopen(t, first.dataDir);
     await gate.reached;
@@ -171,6 +168,42 @@ for (const removal of ["file", "project"]) {
     assert.ok(ledger.attention.some((row) => row.intentId === intent.id));
   });
 }
+
+test("core-service-190: an unreadable last copy keeps the other clone's history without allowing continuation", async (t) => {
+  const first = await startHome("damaged-copy", { project: false });
+  t.after(() => first.stop());
+  const path = fixture.gitFolder("a-readable");
+  const original = await addFolder(first, path);
+  const copy = await addFolder(first, fixture.gitFolder("b-unreadable"));
+  const sessionId = await fixture.runTurn(first, original.key, "Keep the history");
+  const history = await first.client.expectOk("history.get", { sessionId });
+  await first.stop();
+  copySessionSnapshot(join(original.clone, "sessions"), join(copy.clone, "sessions"), sessionId);
+  const root = join(copy.clone, "sessions", sessionId + ".json");
+  const intact = readFileSync(root);
+  writeFileSync(root, "{");
+  const again = await startHome("damaged-copy-again", { dataDir: first.dataDir, project: false });
+  t.after(() => again.stop());
+  const { client } = again;
+  const listed = async () => (await client.expectOk("session.list", {}))
+    .map((s) => [s.id, s.projectId, !!s.continuable]);
+  assert.deepEqual(await listed(), [[sessionId, original.key, false]]);
+  assert.deepEqual(await client.expectOk("history.get", { sessionId }), history);
+  assert.ok((await client.expectOk("storage.diagnostics", {})).some((d) => d.file === root && d.blocking));
+  await client.expectError("turn.submit", { sessionId, text: "Do not write" }, "invalid_request");
+  // A newly damaged copy on a rescan follows the same rule as at open.
+  writeFileSync(root, intact);
+  await client.expectOk("project.register", { path });
+  assert.deepEqual(await listed(), [[sessionId, copy.key, false]]);
+  assert.ok(!(await client.expectOk("storage.diagnostics", {})).some((d) => d.file === root));
+  writeFileSync(root, "{");
+  await client.expectOk("project.register", { path });
+  assert.deepEqual(await listed(), [[sessionId, original.key, false]]);
+  assert.ok((await client.expectOk("storage.diagnostics", {})).some((d) => d.file === root && d.blocking));
+  await client.expectOk("project.remove", { projectId: copy.key, confirm: true });
+  assert.deepEqual(await listed(), [[sessionId, original.key, true]]);
+  assert.ok(!(await client.expectOk("storage.diagnostics", {})).some((d) => d.file === root));
+});
 
 async function savedHistory(t: TestContext, prompt = "Prior history", sessionId?: string) {
   const first = await startHome("reader-history");

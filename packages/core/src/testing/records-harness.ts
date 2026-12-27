@@ -29,6 +29,40 @@ import { startCoreWithPlaybooks, startFreshCore, type DefaultPlaybooks } from ".
 /** The records repository's branch as a clone last saw it. */
 export { RECORDS_REF } from "../records-git.js";
 
+/** Pin the real root before copying the files it binds. The held turn
+ * may still append; lines past the root's bound are a readable tail, so
+ * newer segments cannot invalidate this prefix (DR-254). */
+export function copySessionSnapshot(source: string, destination: string, id: string): void {
+  assert.ok(existsSync(join(source, `${id}.json`)), "the running session has a root");
+  const root = readFileSync(join(source, `${id}.json`));
+  const privateDirectory = (path: string) => {
+    mkdirSync(path, { recursive: true, mode: 0o700 });
+    chmodSync(path, 0o700);
+  };
+  const privateFile = (path: string, bytes: Buffer) => {
+    writeFileSync(path, bytes, { mode: 0o600 });
+    chmodSync(path, 0o600);
+  };
+  const copyDirectory = (relative: string) => {
+    privateDirectory(join(destination, relative));
+    for (const entry of readdirSync(join(source, relative), { withFileTypes: true })) {
+      // A write's temporary file is not persisted evidence.
+      if (/^\.[0-9a-f-]{36}\.tmp$/.test(entry.name)) continue;
+      const child = join(relative, entry.name);
+      if (entry.isDirectory()) copyDirectory(child);
+      else {
+        assert.ok(entry.isFile(), "the synthetic session family contains only regular files");
+        privateFile(join(destination, child), readFileSync(join(source, child)));
+      }
+    }
+  };
+  privateDirectory(destination);
+  for (const name of [`${id}.replay`, `${id}.blobs`, `${id}.assets`]) {
+    if (existsSync(join(source, name))) copyDirectory(name);
+  }
+  privateFile(join(destination, `${id}.json`), root);
+}
+
 /** The global records folder of each scratch home: a name no device user collides with. */
 export const OWN = "tester";
 export const OWN_KEY = `${OWN}/${OWN}-spex`;
