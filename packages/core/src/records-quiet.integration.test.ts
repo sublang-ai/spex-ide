@@ -12,6 +12,7 @@ import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSyn
 import { createServer, type AddressInfo, type Socket } from "node:net";
 import { join } from "node:path";
 import { createRecordsHarness, OWN_KEY, projectBranch, repositoryOf } from "./testing/records-harness.js";
+import { holdValidation } from "./testing/session-reader.js";
 import type { RecordsStepEvent } from "./records.js";
 
 const fixture = createRecordsHarness();
@@ -82,6 +83,27 @@ test("space-160: a start lists the records repository once and syncs only the cl
   const received = await home.client.waitRepository(0, first.key, (candidate) => candidate.sync.phase === "done");
   assert.ok(received.sync.phase === "done" && received.sync.received === 1 && !received.sync.pushed, JSON.stringify(received.sync));
   assert.equal(readFileSync(join(first.clone, "theirs.txt"), "utf8"), "from there\n");
+});
+
+test("core-service-190: the core answers while quiet sync validates an incoming session", async (t) => {
+  const first = await sent("quiet-worker");
+  const peer = peerClone(first.bare, first.branch);
+  let id!: string;
+  await peerPush(peer, async (dir) => {
+    id = await fixture.writeForeignSession(dir, first.clone, "Incoming session ".repeat(65_536));
+  });
+  const held = holdValidation(t, id);
+  const home = await quietly("quiet-worker-again", 60_000, { dataDir: first.dataDir, project: false });
+  t.after(() => home.stop());
+  const finished = home.client.waitRepository(0, first.key, (row) => row.sync.phase === "done" || row.sync.phase === "stopped");
+  try {
+    await Promise.race([held.reached, finished.then((row) => assert.fail(JSON.stringify(row.sync)))]);
+    assert.ok((await home.client.expectOk("project.list", {})).some((project) => project.id === first.key));
+    assert.ok(!existsSync(join(first.clone, "sessions", `${id}.json`)), "Apply still awaits validation");
+  } finally { held.release(); }
+  const row = await finished;
+  assert.equal(row.sync.phase, "done", JSON.stringify(row.sync));
+  assert.ok((await home.client.expectOk("session.list", {})).some((session) => session.id === id));
 });
 
 test("space-160: a quiet sync opens no sign-in window, and the reader's own may", { skip: process.platform === "win32" }, async (t) => {

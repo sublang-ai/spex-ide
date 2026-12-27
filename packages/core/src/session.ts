@@ -955,13 +955,8 @@ export class SessionManager {
 
   /** The stored structural projection of a schema-7 checkpoint, when it has one. */
   async storedStructure(sessionId: string): Promise<SessionStructuralProjection | undefined> {
-    try { return await this.readStructure(sessionId); }
+    try { return await this.store.sessionStructure(sessionId); }
     catch { return undefined; }
-  }
-
-  private async readStructure(sessionId: string): Promise<SessionStructuralProjection | undefined> {
-    const manifest = await this.store.sessionStoreFor(sessionId).readManifest(sessionId) as {schemaVersion?: unknown; structuralProjection?: SessionStructuralProjection};
-    return manifest.schemaVersion === 7 ? manifest.structuralProjection : undefined;
   }
 
   /** The same execution check as opening, without a runtime, lease or
@@ -969,16 +964,8 @@ export class SessionManager {
    * folder and the execution alone, so it is kept while all three stand
    * as checked, and a check of the same three in flight is awaited
    * rather than repeated (core-service-159). */
-  async checkContinuation(project: ProjectInfo, composed: ComposedConfig, sessionId: string, reading: ContinuationReading): Promise<void> {
-    const files = this.store.sessionFiles(sessionId);
-    const kept = files === undefined ? undefined : this.store.continuationCheck(sessionId);
-    let structure: SessionStructuralProjection | undefined;
-    let structureRead = true;
-    if (kept && kept.files === files) structure = kept.structure;
-    else {
-      try { structure = await this.readStructure(sessionId); }
-      catch { structureRead = false; }
-    }
+  async checkContinuation(project: ProjectInfo, composed: ComposedConfig, sessionId: string, reading: ContinuationReading, files: string | undefined): Promise<void> {
+    const structure = await this.store.sessionStructure(sessionId, files);
     const executionProjection = this.checkedExecution(project, composed, sessionId, structure, this.store.sessionAgentSettings(sessionId), reading);
     const inputs = {files, cwd: project.path, execution: JSON.stringify(executionProjection)};
     const same = (other: {files: string | undefined; cwd: string; execution: string}): boolean =>
@@ -994,8 +981,8 @@ export class SessionManager {
         const done = (async (): Promise<string | null> => {
           const checked = await this.store.sessionStoreFor(sessionId).validate(sessionId, {cwd: project.path, executionProjection});
           const answer = checked.resumable ? null : checked.reasons.join("; ");
-          this.store.keepContinuationCheck(sessionId, files !== undefined && structureRead
-            ? {files, structure, cwd: inputs.cwd, execution: inputs.execution, refusal: answer} : undefined);
+          this.store.keepContinuationCheck(sessionId, files !== undefined
+            ? {files, cwd: inputs.cwd, execution: inputs.execution, refusal: answer} : undefined);
           return answer;
         })();
         const entry = {...inputs, done};
@@ -1009,11 +996,11 @@ export class SessionManager {
 
   /** Live and externally held sessions have no admission check. Their
    * summaries still follow changes to Settings (core-service-32). */
-  async readRetainedAdapters(session: Pick<SessionInfo, "id" | "players">, composed: ComposedConfig, reading: ContinuationReading): Promise<void> {
+  async readRetainedAdapters(session: Pick<SessionInfo, "id" | "players">, composed: ComposedConfig, reading: ContinuationReading, files: string | undefined): Promise<void> {
     const current = composed.captainOptions.sessionAgents.players;
     if (!session.players.some(({id, adapter}) => adapter && current[id] && current[id].adapter !== adapter)) return;
     const live = this.live.get(session.id)?.executionProjection;
-    const stored = live ? projectCaptainSessionStructure(live) : await this.storedStructure(session.id);
+    const stored = live ? projectCaptainSessionStructure(live) : await this.store.sessionStructure(session.id, files);
     sessionDefaults(composed, stored, () => this.store.initialExecution(session.id), reading);
   }
 

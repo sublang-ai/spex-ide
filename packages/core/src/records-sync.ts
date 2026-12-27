@@ -46,6 +46,7 @@ import {
   validateStorageSnapshot,
   storageTreeUsesLfs,
   validateStorageTree,
+  type ApplyStorageOptions,
   type StorageChoice,
   type StorageMergeUnit,
   type StorageTree,
@@ -1456,8 +1457,11 @@ export class RepositorySync {
     if (moved.code !== 0) throw new RecordsStopped("save", { cause: "git", message: failureSummary(moved.stderr), guidance: retryGuidance(), retry: true });
   }
 
-  private validation(): { own: boolean; libraryDir: string } {
-    return { own: this.own, libraryDir: this.host.libraryDir };
+  private validation(): ApplyStorageOptions["validate"] {
+    return {
+      own: this.own, libraryDir: this.host.libraryDir,
+      ...(this.quiet ? { sessionReader: this.host.store.sessionReader } : {}),
+    };
   }
 
   /** Step 2 — Check: ask the records repository for the branch, then
@@ -1654,7 +1658,7 @@ export class RepositorySync {
   /** The Apply's and the repair's write options: the clone's session
    * store, whose lease each session's write takes, and the check an
    * authoring unit's write meets at its instant (space-19). */
-  private writeOptions(): { sessions: SpexRepository["store"]; prefsFile: string; validate: { own: boolean; libraryDir: string }; beforeAuthoringWrite: (unit: string) => void } {
+  private writeOptions(): ApplyStorageOptions {
     return {
       sessions: this.repository.store,
       prefsFile: prefsFileOf(this.host.home),

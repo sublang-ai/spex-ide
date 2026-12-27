@@ -302,6 +302,15 @@ const FORGE_CACHE_MS = 600_000;
  * A boolean records only presence, where installed-package availability
  * depends on a selected file standing, not its bytes. */
 type ConfigInputs = Map<string, string | null | boolean>;
+/** One session composition per clone, including the files behind a
+ * refusal. Each assessment belongs to that composition and the session
+ * inputs it saw. Replacing either drops the answer (core-service-159). */
+interface ContinuationConfig {
+  own?: ConfigInputs;
+  inputs: ConfigInputs;
+  result: { composed: ComposedConfig } | { error: unknown };
+  readings: WeakMap<ContinuationReading, string>;
+}
 const inputVersion = (file: string): string | null => {
   try { return fileVersion(file); }
   catch (error) { return `!${(error as NodeJS.ErrnoException).code ?? "unreadable"}`; }
@@ -535,6 +544,7 @@ export class CoreService {
    * cache validated by them at use (DR-111); none while no load of the
    * files has been published. */
   private configInputs?: ConfigInputs;
+  private readonly continuationConfigs = new WeakMap<SpexRepository, ContinuationConfig>();
   /** The agents set for this computer that {@link configState} was
    * composed with, as stored: other preferences leave it standing. */
   private composedAgents = "{}";
@@ -1321,6 +1331,7 @@ export class CoreService {
     let vanished: { id: string; projectId: string }[];
     try {
       changed = await this.store.adoptForeignSessions(undefined, ids);
+      if (this.stopping) return;
       vanished = this.store.forgetVanishedForeignSessions(ids);
     } catch {
       // Another host's directory is not ours to depend on: an
@@ -1331,6 +1342,7 @@ export class CoreService {
     // A read of every session answers a pairing too, which changes what
     // can continue with no session changed; a named one, what it changed.
     await this.refreshReportedContinuations(ids ? changed.map(({ id }) => id) : undefined);
+    if (this.stopping) return;
     for (const { id: sessionId, appended, replaced, unlistedProjectId } of changed) {
       if (unlistedProjectId) {
         this.broadcast({ type: "session.removed", sessionId, projectId: unlistedProjectId });
@@ -1524,6 +1536,7 @@ export class CoreService {
       if (this.reloadTimer) clearTimeout(this.reloadTimer);
       this.sessionScans.stop();
       this.replayTails.stop();
+      await bound.within(this.store.sessionReader.close());
       // A records transport in flight is stopped; a local step finishes.
       await bound.within(this.records.stop());
       // A request a registry holds is ended; an environment's local step
@@ -1834,45 +1847,80 @@ export class CoreService {
     return true;
   }
 
+  /** Keep the composition and observations together. Even a missing
+   * module has an observed version, so its return retires the refusal. */
+  private async continuationConfig(repository: SpexRepository, own?: ConfigInputs): Promise<ContinuationConfig> {
+    const kept = this.continuationConfigs.get(repository);
+    if (kept && kept.own === own && changedInput(kept.inputs) === undefined) return kept;
+    const inputs: ConfigInputs = new Map();
+    let result: ContinuationConfig["result"];
+    try {
+      result = { composed: await this.composeProject(repository.key, { ready: false, forSession: true }, inputs) };
+    } catch (error) {
+      if (error instanceof CoreError && error.code === "conflict") throw error;
+      result = { error };
+    }
+    const config: ContinuationConfig = { own, inputs, result, readings: new WeakMap() };
+    if ("composed" in result || (result.error instanceof CoreError && result.error.code === "invalid_config")) {
+      this.continuationConfigs.set(repository, config);
+    }
+    return config;
+  }
+
   /** Deterministic continuation admission, without opening a runtime or
    * touching hints/leases. The reading is volatile; admission checks again. */
-  private async refreshContinuationReadings(ids = this.store.listSessions().map(({id}) => id)): Promise<void> {
+  private async refreshContinuationReadings(ids = this.store.sessionIds()): Promise<void> {
     const ownInputs = this.configInputs;
     const inputs: ConfigInputs = new Map(ownInputs);
     const homeFile = join(this.store.dir, "home.yaml");
     inputs.set(homeFile, inputVersion(homeFile));
     const readings = new Map<string, ContinuationReading>();
-    const configurations = new Map<string, Promise<ComposedConfig>>();
+    const home = this.store.home;
+    const configurations = new Map<string, ContinuationConfig>();
     for (const id of ids) {
       const session = this.store.sessionInputs(id);
       if (!session) continue;
-      const reading: ContinuationReading = {};
-      readings.set(id, reading);
-      const check = this.store.hasContinuableCheckpoint(id);
-      const folder = this.store.home.folderOf(session.projectId);
+      const check = this.store.hasContinuableCheckpoint(id, home.device);
+      const folder = home.folderOf(session.projectId);
       const {cwd} = session;
       if (!folder || (cwd !== undefined && cwd !== folder.path && !folder.aliases?.includes(cwd))) {
-        if (check) reading.refusal = i18n._({
+        const refusal = check ? i18n._({
           id: "this session ran in {cwd}; continue it on the computer whose folder it ran in",
           comment: "Refusal: the session's recorded working directory is not the project's folder on this computer",
           values: {cwd: cwd ?? ""},
-        });
+        }) : undefined;
+        readings.set(id, { refusal });
         continue;
       }
+      let configuration = configurations.get(session.projectId);
+      if (!configuration) {
+        const repository = this.store.repository(session.projectId);
+        if (!repository) continue;
+        configuration = await this.continuationConfig(repository, ownInputs);
+        configurations.set(session.projectId, configuration);
+        for (const [file, version] of configuration.inputs) inputs.set(file, version);
+      }
+      const files = this.store.sessionFiles(id);
+      const key = files === undefined ? undefined : JSON.stringify([files, check, session.live, session.externalWriter,
+        session.runtime, session.players, this.store.sessionAgentSettings(id)]);
+      const previous = this.store.continuationReading(id);
+      if (previous && key !== undefined && configuration.readings.get(previous) === key) continue;
+      const reading: ContinuationReading = {};
+      readings.set(id, reading);
       try {
-        let configuration = configurations.get(session.projectId);
-        if (!configuration) {
-          configuration = this.composeProject(session.projectId, { ready: false, forSession: true }, inputs);
-          configurations.set(session.projectId, configuration);
-        }
+        if ("error" in configuration.result) throw configuration.result.error;
+        const { composed } = configuration.result;
         const project = this.store.getProject(session.projectId);
         if (!project) throw noProject(session.projectId);
-        if (check) await this.sessions.checkContinuation(project, await configuration, id, reading);
-        else await this.sessions.readRetainedAdapters(session, await configuration, reading);
+        if (check) await this.sessions.checkContinuation(project, composed, id, reading, files);
+        else await this.sessions.readRetainedAdapters(session, composed, reading, files);
       } catch (error) {
         if (error instanceof CoreError && error.code === "conflict") throw error;
         if (check) reading.refusal = error instanceof Error ? error.message : String(error);
+        // Retry an unexpected read failure. Only a known refusal stands.
+        if (!(error instanceof CoreError)) continue;
       }
+      if (key !== undefined) configuration.readings.set(reading, key);
     }
     const changed = changedInput(inputs);
     if (ownInputs !== this.configInputs || changed !== undefined) throw changedMeanwhile(changed ?? this.configPath);
@@ -1882,7 +1930,7 @@ export class CoreService {
   /** An editor race must not lose a turn's settlement, a rescan's
    * records or ledger notifications. Retry once, otherwise publish an
    * unprovable reading as history-only; a later read checks it afresh. */
-  private async refreshReportedContinuations(ids = this.store.listSessions().map(({id}) => id), settleConfig = false): Promise<void> {
+  private async refreshReportedContinuations(ids = this.store.sessionIds(), settleConfig = false): Promise<void> {
     for (let attempt = 0; ; attempt += 1) {
       try {
         if (settleConfig) await this.settledConfig();

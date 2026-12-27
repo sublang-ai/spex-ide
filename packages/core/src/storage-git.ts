@@ -19,6 +19,7 @@ import { assertPlainDirectory, portable, readJsonFile, StorageFormatError, UUID,
 import { Home } from "./home.js";
 import { i18n } from "./i18n.js";
 import { acquireRootLease } from "./root-lease.js";
+import type { SessionReader } from "./session-reader.js";
 
 export type StorageChoice = "ours" | "theirs";
 /** One whole-unit selection subject (storage-11). `changed` says which
@@ -233,6 +234,8 @@ export async function storageMachineIdentity(): Promise<string> {
   catch (error) { throw new Error(`Spex cannot identify this machine: ${error instanceof Error ? error.message : String(error)}`); }
 }
 export interface ValidateStorageOptions {
+  /** Quiet sync shares the core's worker for unleased Playbook reads. */
+  sessionReader?: SessionReader;
   /** The global records repository: its config holds the captain and players. */
   own?: boolean;
   /** Retired with the library folder (DR-104); ignored. */
@@ -347,11 +350,12 @@ export async function validateStorageTree(dir_: string, options: ValidateStorage
     }
   }
 
-  const { createSessionStore, validateSessionManifest } = await import("@sublang/playbook/session-store");
+  const { createSessionStore } = await import("@sublang/playbook/session-store");
   const sessionsDir = join(dir, "sessions");
   const sessions = new Map<string, Set<number>>();
   if (validationPath(dir, "sessions", "directory")) {
-    const store = createSessionStore({ sessionsDir }); await store.prepare();
+    const store = options.sessionReader?.store({ sessionsDir }) ?? createSessionStore({ sessionsDir });
+    await store.prepare();
     validationPath(dir, "sessions", "directory");
     const names = readdirSync(sessionsDir);
     // A folder named for a session — its replay or blob parts — names
@@ -409,7 +413,7 @@ export async function validateStorageTree(dir_: string, options: ValidateStorage
         unsupported(result.manifest.schemaVersion);
         continue;
       }
-      validateSessionManifest(result.manifest);
+      // Playbook's validate already validates the schema 7 manifest as it reads it.
       if (!result.integrityValid) throw new StorageFormatError(file, result.history.damage?.reason ?? "session replay is missing, damaged or disagrees with its checkpoint");
       checkBundle();
       await store.exportBundle(id);

@@ -29,8 +29,9 @@ import {
   type Dirent,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { createSessionStore, isUncertainTurnDiscardable, validateSessionContext, type SharedSessionStore, type SessionManifest, type SessionRecovery, type SessionStructuralProjection } from "@sublang/playbook/session-store";
+import { createSessionStore, isUncertainTurnDiscardable, validateSessionContext, type SharedSessionStore, type SessionManifest, type SessionRecovery, type SessionStructuralProjection, type StoredSessionManifest } from "@sublang/playbook/session-store";
 import { acquireRootLease, assertFormerLeaseReleased, type RootLease } from "./root-lease.js";
+import { SessionReader } from "./session-reader.js";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -81,6 +82,12 @@ import { isInvestigationAction, recordedRuntime, runsElsewhere, runsOnPhrase } f
 export type { UsageEntry, UsageTotals } from "./stream-fold.js";
 
 const META_VERSION = 1;
+
+function storedStructure(manifest: StoredSessionManifest): SessionStructuralProjection | undefined {
+  if (manifest.schemaVersion !== 7) return undefined;
+  const checked = manifest as SessionManifest;
+  return "structuralProjection" in checked ? checked.structuralProjection : undefined;
+}
 
 /** Playbook's own discard predicate over a manifest, whose recovery
  * fields are the record's (core-service-32, DR-088): the client draws
@@ -140,11 +147,9 @@ export interface SpexRepository {
 }
 
 /** Playbook's answer on continuing a session, with all it follows from
- * (core-service-159): the session's files, the stored structure read
- * from them, the folder and the execution checked. */
+ * (core-service-159): the session's files, folder and execution checked. */
 export interface ContinuationCheck {
   files: string;
-  structure: SessionStructuralProjection | undefined;
   cwd: string;
   /** The execution projection, as JSON. */
   execution: string;
@@ -490,8 +495,9 @@ function streamAlone(sessionsDir: string, id: string): boolean {
 }
 
 /** A clone's record, the files it holds named once (storage-1). */
-export function spexRepository(key: string, dir: string): SpexRepository {
+export function spexRepository(key: string, dir: string, reader?: SessionReader): SpexRepository {
   const sessionsDir = join(dir, "sessions");
+  const options = { sessionsDir, createSessionsDir: false };
   return {
     key,
     dir,
@@ -503,7 +509,7 @@ export function spexRepository(key: string, dir: string): SpexRepository {
     // Its sessions folder is made by the store's own writes alone, never
     // by a lease or a record: a clone moved or removed meanwhile is never
     // made again at its former path (space-19, space-21).
-    store: createSessionStore({ sessionsDir, createSessionsDir: false }),
+    store: reader ? reader.store(options) : createSessionStore(options),
   };
 }
 
@@ -515,6 +521,7 @@ const missingCloneReason = (path: string): string =>
     comment: "Repair row: a project folder whose records are gone from this computer; {path} is the folder", values: { path } });
 
 export class Store {
+  readonly sessionReader = new SessionReader();
   /** The home this store serves. */
   readonly dir: string;
   private readonly scratch: boolean;
@@ -547,6 +554,9 @@ export class Store {
   private readonly localSessions = new Map<string, number | undefined>();
   /** Each session's last continuation check (core-service-159). */
   private readonly continuationChecks = new Map<string, ContinuationCheck>();
+  /** The structure precedes any contextual check. A refused projection
+   * and a session held elsewhere can both still need it (DR-281). */
+  private readonly sessionStructures = new Map<string, { files: string; structure?: SessionStructuralProjection }>();
   /** What each session's files stood at when Playbook last read it whole
    * for this core, in the clone it was read from (core-service-159). */
   private readonly sessionReads = new Map<string, { repository: SpexRepository; files: string }>();
@@ -768,7 +778,7 @@ export class Store {
     };
     walk(this.homeFile.workspace, 0);
     for (const key of [...this.repositories.keys()]) if (!found.has(key)) this.repositories.delete(key);
-    for (const [key, dir] of found) if (!this.repositories.has(key)) this.repositories.set(key, spexRepository(key, dir));
+    for (const [key, dir] of found) if (!this.repositories.has(key)) this.repositories.set(key, spexRepository(key, dir, this.sessionReader));
     return this.repositories;
   }
 
@@ -1023,6 +1033,7 @@ export class Store {
         ? [...ids].map((id) => `${id}.json`).filter((filename) => existsSync(join(repository.sessionsDir, filename)))
         : readdirSync(repository.sessionsDir);
       for (const filename of filenames) {
+        if (this.sessionReader.closed) return changed;
         if (this.repositories.get(repository.key) !== repository) break;
         if (!/^[0-9a-f-]{36}\.json$/.test(filename)) continue;
         const id = filename.slice(0, -5);
@@ -1048,6 +1059,15 @@ export class Store {
   sessionFiles(id: string): string | undefined {
     const repository = this.repositories.get(this.sessionLocations.get(id) ?? this.homeFile.own());
     return repository && sessionFilesDigest(repository.sessionsDir, id);
+  }
+
+  /** Only a listing supplies a fingerprint. Admission always reads afresh. */
+  async sessionStructure(id: string, files?: string): Promise<SessionStructuralProjection | undefined> {
+    const kept = this.sessionStructures.get(id);
+    if (kept && kept.files === files) return kept.structure;
+    const structure = storedStructure(await this.sessionStoreFor(id).readManifest(id));
+    if (files !== undefined && this.sessions.has(id)) this.sessionStructures.set(id, { files, structure });
+    return structure;
   }
 
   /**
@@ -1107,7 +1127,7 @@ export class Store {
     const shared = repository.store;
     const currentLocation = (): boolean => this.repositories.get(key) === repository &&
       (this.sessionLocations.get(id) ?? this.homeFile.own()) === key;
-    const currentRead = (): boolean => currentLocation() && !(live === false && this.localSessions.has(id));
+    const currentRead = (): boolean => !this.sessionReader.closed && currentLocation() && !(live === false && this.localSessions.has(id));
     let manifest: SessionManifest;
     let stored: StoredRecord[];
     let continuable = false;
@@ -1241,7 +1261,10 @@ export class Store {
     });
     if (!publishReadStatus()) return;
     // Playbook read the session whole: the same files read the same.
-    if (files !== undefined && validated) this.sessionReads.set(id, { repository, files });
+    if (files !== undefined && validated) {
+      this.sessionReads.set(id, { repository, files });
+      this.sessionStructures.set(id, { files, structure: storedStructure(manifest) });
+    }
     // A session's last activity is the latest its own history records
     // (core-service-32): Playbook rewrites the manifest's updatedAt
     // whenever it releases the runtime, which need not be near the last
@@ -1737,6 +1760,7 @@ export class Store {
   }
 
   close(): void {
+    void this.sessionReader.close();
     this.releaseRootLease();
     // A scratch home's clones hold Git's read-only objects.
     if (this.scratch) removeTree(this.dir);
@@ -1975,7 +1999,9 @@ export class Store {
 
   /** Settings checks need only the roster and location. Avoid folding
    * the entire record stream again for every session on a listing. */
-  sessionInputs(id: string): Readonly<Pick<SessionMeta, "id" | "projectId" | "cwd" | "players">> | undefined {
+  sessionIds(): string[] { return [...this.sessions.keys()]; }
+
+  sessionInputs(id: string): Readonly<Pick<SessionMeta, "id" | "projectId" | "cwd" | "players" | "live" | "externalWriter" | "runtime">> | undefined {
     return this.sessions.get(id);
   }
 
@@ -2007,6 +2033,7 @@ export class Store {
   private unlistSession(id: string): void {
     this.sessions.delete(id);
     this.sessionReads.delete(id);
+    this.sessionStructures.delete(id);
     this.continuationChecks.delete(id);
     this.continuationReadings.delete(id);
     this.records.delete(id);
@@ -2037,10 +2064,10 @@ export class Store {
 
   /** A settled checkpoint this runtime may continue: never one of a
    * session assigned to another runtime (core-service-32, DR-134). */
-  hasContinuableCheckpoint(id: string): boolean {
+  hasContinuableCheckpoint(id: string, device = this.home.device): boolean {
     const meta = this.sessions.get(id);
     return !!meta?.continuable && !meta.live && !meta.externalWriter &&
-      (meta.runtime === undefined || runsElsewhere(meta.runtime, this.home.device) === undefined);
+      (meta.runtime === undefined || runsElsewhere(meta.runtime, device) === undefined);
   }
 
   /** A known session's last continuation check, kept until the session
@@ -2051,11 +2078,16 @@ export class Store {
 
   keepContinuationCheck(id: string, check: ContinuationCheck | undefined): void {
     if (check && this.sessions.has(id)) this.continuationChecks.set(id, check);
-    else this.continuationChecks.delete(id);
+    else {
+      this.continuationChecks.delete(id);
+      this.continuationReadings.delete(id);
+    }
   }
 
+  continuationReading(id: string): ContinuationReading | undefined { return this.continuationReadings.get(id); }
+
   setContinuationReading(id: string, reading: ContinuationReading): void {
-    if (this.sessions.has(id) && (reading.refusal !== undefined || reading.retainedAdapters)) this.continuationReadings.set(id, reading);
+    if (this.sessions.has(id)) this.continuationReadings.set(id, reading);
     else this.continuationReadings.delete(id);
   }
 

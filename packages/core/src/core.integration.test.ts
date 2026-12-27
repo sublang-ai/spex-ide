@@ -11,10 +11,10 @@
 import { test, type TestContext } from "node:test";
 import { createHash, randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, symlinkSync, watch, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, watch, writeFileSync } from "node:fs";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { hostname } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { Store } from "./store.js";
 import { foldDiagnostics } from "./app-storage.js";
@@ -4921,6 +4921,7 @@ test("core-service-77: continuation observations guard project inputs and preser
   // (core-service-159).
   store.keepContinuationCheck(session.id, undefined);
   store.keepContinuationCheck = () => {};
+  store.continuationReading = () => undefined;
   const repository = store.repository(project.id)!;
   const shared = repository.store;
   let afterValidation: (() => Promise<void>) | undefined;
@@ -6359,7 +6360,7 @@ test("core-service-32/39: shutdown waits for a paused durable settlement after r
     await new Promise<void>((resolve)=>setImmediate(resolve));
     assert.equal(finished,false,"shutdown joins the pending transaction");
     release(); await stop;
-    const checked=await shared.validate(session.id);
+    const checked=await createSessionStore({sessionsDir: shared.sessionsDir}).validate(session.id);
     assert.equal(checked.manifest.state,"settled"); assert.equal(checked.integrityValid,true);
     assert.equal((checked.manifest as {snapshot?:{sequences?:{turn:number}}}).snapshot?.sequences?.turn,1);
   } finally {release(); await stop;}
@@ -7910,6 +7911,106 @@ test("core-service-160: a running session's own files read no saved session agai
   held.release();
   for (const entries of await Promise.all(lists)) assert.equal(entries.find((entry) => entry.id === saved.id)?.continuable, true);
   assert.equal(validations.of(saved.id), beforeLists + 1, "a check in flight is awaited, never repeated beside it (core-service-159)");
+});
+
+test("core-service-160: listings reuse structural refusals and retained adapters until configuration or an installed module changes", { timeout: 120_000 }, async (t) => {
+  const { service, projectDir, dataDir } = await startHarness(VALID_CONFIG, { watchConfig: true });
+  const client = new Client(service.port());
+  t.after(async () => { client.close(); await service.stop(); });
+  await client.open();
+  const project = await client.expectOk("project.register", { path: projectDir });
+  const saved = await client.expectOk("session.create", { projectId: project.id });
+  await client.expectOk("turn.submit", { sessionId: saved.id, text: "A saved turn" });
+  assert.equal((await settledSession(client, saved.id, 1)).continuable, true);
+  await observeScans(service).read(projectSessions(dataDir, project.id));
+
+  const store = service["store"];
+  const code = fileURLToPath(store.initialExecution(saved.id).catalog.code.from);
+  assert.ok(code.startsWith(dataDir + sep), "the module belongs to this scratch home");
+  const work = { manifests: 0, validations: 0, compositions: 0, projections: 0, defaults: 0 };
+  const repository = store.repository(project.id)!;
+  const shared = repository.store;
+  repository.store = {
+    ...shared,
+    readManifest: (...args) => { work.manifests++; return shared.readManifest(...args); },
+    validate: (...args) => { work.validations++; return shared.validate(...args); },
+  };
+  const compose = service["composeProjectOnce"].bind(service);
+  service["composeProjectOnce"] = (...args) => {
+    if (args[3]) work.compositions++;
+    return compose(...args);
+  };
+  const manager = service["sessions"];
+  const projectExecution = manager.checkedExecution.bind(manager);
+  manager.checkedExecution = (...args) => { work.projections++; return projectExecution(...args); };
+  const initial = store.initialExecution.bind(store);
+  store.initialExecution = (id) => { work.defaults++; return initial(id); };
+
+  const listed = async () => {
+    const entry = (await client.expectOk("session.list", {})).find(({ id }) => id === saved.id);
+    assert.ok(entry);
+    const { continuable, continuationReason, retainedAdapters } = entry;
+    return { continuable, continuationReason, retainedAdapters };
+  };
+  const repeated = async () => {
+    const answer = await listed();
+    const before = { ...work };
+    assert.deepEqual(await listed(), answer);
+    assert.deepEqual(work, before, "unchanged listings reuse the whole assessment");
+    return answer;
+  };
+  assert.equal((await repeated()).continuable, true);
+
+  // A player keeps its original adapter even when independent Captain
+  // drift refuses the projection before Playbook's contextual validation.
+  const config = await client.expectOk("config.get", {});
+  assert.ok(config.status === "valid" && config.revision);
+  const before = { ...work };
+  await client.expectOk("config.batch", { revision: config.revision, ops: [
+    { kind: "player.set", playerId: "dev.coder", patch: { adapter: "codex", model: "codex-test" } },
+    { kind: "captain.set", patch: { adapter: "codex", model: "codex-test" } },
+  ] });
+  const drift = await repeated();
+  assert.equal(drift.continuable, undefined);
+  assert.match(drift.continuationReason ?? "", /Captain.*adapter/i);
+  assert.equal(drift.retainedAdapters?.["dev.coder"]?.adapter, "claude");
+  assert.equal(drift.retainedAdapters?.["dev.coder"]?.configuredAdapter, "codex");
+  assert.ok(work.compositions > before.compositions && work.projections > before.projections && work.defaults > before.defaults);
+  assert.equal(work.validations, before.validations);
+  await client.expectOk("config.edit", { op: { kind: "captain.set", patch: { adapter: "claude", model: "claude-test" } } });
+  const kept = await repeated();
+  assert.equal(kept.continuable, true);
+  assert.deepEqual(kept.retainedAdapters, { "dev.coder": drift.retainedAdapters["dev.coder"] });
+  assert.equal(work.manifests, before.manifests, "configuration changes reuse the stored structure");
+
+  // The writer changes eligibility without changing the checkpoint.
+  // Its listing still resolves retained players, without a projection.
+  const lease = await shared.acquire(saved.id);
+  try {
+    const beforeLease = { ...work };
+    await service["syncForeignSessions"]();
+    const held = await repeated();
+    assert.equal(held.continuable, undefined);
+    assert.deepEqual(held.retainedAdapters, kept.retainedAdapters);
+    assert.ok(work.defaults > beforeLease.defaults);
+    assert.equal(work.projections, beforeLease.projections);
+    assert.equal(work.manifests, beforeLease.manifests);
+  } finally { await lease.release(); }
+  await service["syncForeignSessions"]();
+  assert.deepEqual(await repeated(), kept);
+
+  // Only the installed module moves. Neither transition has a reload
+  // or a config, lock or session edit to prompt another assessment.
+  const aside = code + ".aside";
+  renameSync(code, aside);
+  try {
+    const missing = await repeated();
+    assert.equal(missing.continuable, undefined);
+    assert.match(missing.continuationReason ?? "", /code/);
+  } finally {
+    renameSync(aside, code);
+  }
+  assert.deepEqual(await repeated(), kept);
 });
 
 test("core-service-160: another host's writes read its session alone, and changes during a read share one more", { timeout: 120_000 }, async (t) => {
