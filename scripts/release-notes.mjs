@@ -52,14 +52,21 @@ export function pinLinks(text, repository, tag) {
   );
 }
 
+/** Whether a release can bound this one's range: published on its channel
+ * and, for a regular release, itself regular. */
+function bounds(item, release) {
+  if (item.draft || !item.published_at) return false;
+  try { const candidate = parseTag(item.tag_name); return candidate.channel === release.channel && (release.beta || !candidate.beta); } catch { return false; }
+}
+
+/** The commits since the predecessor, and the links every release's notes end with. */
 export function generatedChanges(root, release, repository, releases) {
   const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   const commit = git("rev-parse", "HEAD");
   // The workflow creates the tag last; one already here must name this commit.
   const tagged = git("for-each-ref", "--format=%(objectname) %(*objectname)", `refs/tags/${release.tag}`).split(" ").pop();
   if (tagged && tagged !== commit) throw new Error(`Release tag ${release.tag} already names another commit`);
-  const published = releases.filter(item => !item.draft && item.published_at && item.tag_name !== release.tag)
-    .filter(item => { try { const candidate = parseTag(item.tag_name); return candidate.channel === release.channel; } catch { return false; } })
+  const published = releases.filter(item => item.tag_name !== release.tag && bounds(item, release))
     .sort((a, b) => b.published_at.localeCompare(a.published_at));
   const previous = published.find(item => spawnSync("git", ["merge-base", "--is-ancestor", `refs/tags/${item.tag_name}`, "HEAD"], { cwd: root, stdio: "ignore" }).status === 0);
   const log = previous ? git("log", "--reverse", "--format=%H%x09%s", `${previous.tag_name}..HEAD`, "--") : "";
@@ -69,15 +76,20 @@ export function generatedChanges(root, release, repository, releases) {
     return `- ${summary} ([${sha.slice(0, 8)}](https://github.com/${repository}/commit/${sha}))`;
   })
     : [previous ? "- No source commits since the previous published version." : "- First release on this history for this channel."];
-  return `## Changes\n\n${lines.join("\n")}\n\nSource: [${commit}](https://github.com/${repository}/commit/${commit}).\n` +
-    (previous ? `\n[Full changes](https://github.com/${repository}/compare/${previous.tag_name}...${release.tag})\n` : "");
+  return {
+    changes: `## Changes\n\n${lines.join("\n")}`,
+    source: `Source: [${commit}](https://github.com/${repository}/commit/${commit}).\n` +
+      (previous ? `\n[Full changes](https://github.com/${repository}/compare/${previous.tag_name}...${release.tag})\n` : ""),
+  };
 }
 
 export function releaseNotes({ changelog, release, repository, generated }) {
   const curated = changelogSection(changelog, release.version);
-  const notes = hasNotes(curated) ? pinLinks(curated, repository, release.tag) : generated;
-  if (!hasNotes(notes ?? "")) throw new Error("Release notes need a version section or generated commit history");
   const { version, tag } = release;
+  if (!hasNotes(curated) && !release.beta) throw new Error(`A regular release publishes its changelog section: add a non-empty "## [${version}] - <date>" section to CHANGELOG.md holding the [Unreleased] entries`);
+  const notes = hasNotes(curated)
+    ? `${pinLinks(curated, repository, tag).trim()}\n\n${generated.source.trimEnd()}`
+    : `${generated.changes}\n\n${generated.source}`;
   const blob = `https://github.com/${repository}/blob/${tag}`;
   return [release.beta ? `Beta ${release.n} on the way to ${release.base}.\n\n` : "", notes,
     "\n\n## Desktop downloads\n\n",
@@ -104,7 +116,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const listReleases = repo => execFileSync("gh", ["api", `repos/${repo}/releases?per_page=100`, "--paginate", "--jq", ".[] | {tag_name, draft, published_at} | @json"], { encoding: "utf8" }).split("\n").filter(Boolean).map(line => JSON.parse(line));
     const releases = options.releases ? JSON.parse(readFileSync(options.releases, "utf8")) : listReleases(repository);
     const history = [...releases];
-    if (release.channel === "app" && repository === "sublang-ai/spex-ide" && !releases.some(item => !item.draft && item.published_at && item.tag_name.startsWith("app-v"))) {
+    if (release.channel === "app" && repository === "sublang-ai/spex-ide" && !releases.some(item => bounds(item, release))) {
       history.push(...listReleases("sublang-ai/spex"));
     }
     requireUnpublished(release, { releases: history });

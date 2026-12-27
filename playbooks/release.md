@@ -23,7 +23,7 @@ When the caller gives the request, Captain shall relay the complete caller input
 
 ```markdown
 Prepare the release described above; read `specs/packages/release.md` and `docs/release-smoke.md` first and follow them exactly.
-Step 1 — source and version selection. Select the head of `main` as the source revision and an unused `app-v<version>` tag. Review notable changes since the previous published app release. Do not bump shell manifests, move `[Unreleased]`, or create a version-only commit: CI derives both shell versions and lockfile entries from the tag before installation and validation. An exact-version changelog section may supply curated notes if already present; otherwise CI generates the commit range since the previous published same-channel ancestor. Validate the requested tag with `node scripts/release-version.mjs check --tag=app-v<version>`.
+Step 1 — source and version selection. Select the head of `main` as the source revision and an unused `app-v<version>` tag. Review notable changes since the previous published app release. Do not bump shell manifests or create a version-only commit: CI derives both shell versions and lockfile entries from the tag before installation and validation. For a regular release, move the `[Unreleased]` entries of `CHANGELOG.md` under `## [<version>] - <date>`, revised to say what changed since the previous regular release, leave `[Unreleased]` empty, add the `[<version>]` link definition at the foot of the file and point `[Unreleased]` there at the new tag, and commit it before the gates run: that commit is then the source revision the gates run on and the record names, and the workflow refuses a regular release without that section. A beta needs no changelog edit: CI generates its notes from the commits since the previous published release. Validate the requested tag with `node scripts/release-version.mjs check --tag=app-v<version>`.
 
 Step 2 — run the local gates in order and record each outcome as you go in `docs/releases/<version>-preparation.md`, shaped like the existing files there.
 Run `npm run smoke -- --live`. All stages before the live stage must pass.
@@ -48,7 +48,7 @@ After Releaser reports prepared, Captain shall give Reviewer the following instr
 
 ```markdown
 Review the release preparation for the request below against `specs/packages/release.md`.
-Check the selected source revision and unused tag identify the intended release; any curated exact-version notes must describe only landed changes.
+Check the selected source revision and unused tag identify the intended release; for a regular release, `CHANGELOG.md` must have a non-empty `## [<version>] - <date>` section that says what changed since the previous regular release, with `[Unreleased]` left empty. Any exact-version section, a beta's included, must describe only landed changes.
 Check the tag parser accepts the requested app version; source manifests need no bump because CI prepares the versions consistently before validation and packaging.
 Check that the record shows the build, lint, fresh install and source launches passed on the selected revision.
 For a beta, check the installed live stage passed or has a documented provider waiver. Require no regression.

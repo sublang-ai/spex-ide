@@ -219,9 +219,9 @@ source; run source with `npm ci` and `npm start` (desktop) or
   An `app-vX.Y.Z-beta.N` tag, with both shells' manifests at
   `X.Y.Z-beta.N`, ships the app as a GitHub pre-release once CI, the
   smoke and the live smoke pass — without the hours-long regression.
-  Its notes are this file's `[Unreleased]` section as it stands at the
-  tag; the changelog gains no section for a beta, so its notes fold
-  into the regular release that follows.
+  Its notes are the commits since the previous published release; the
+  changelog gains no section for a beta, so its changes reach the
+  changelog in the regular release that follows.
 - Tests in tiers ([DR-086](specs/decisions/086-tests-in-tiers.md)). The
   smoke installs the release from a fresh clone with `npm ci` on an
   empty npm cache and launches both shells as a user does: the server
@@ -315,6 +315,8 @@ source; run source with `npm ci` and `npm start` (desktop) or
   shows every band.
 
 ### Changed
+
+- A regular release publishes its own changelog section and is refused without one; a beta's notes stay generated. Every release's notes end with the source commit and a comparison link, a regular release's from the previous regular release ([DR-278](specs/decisions/278-a-regular-release-publishes-its-changelog-section.md)).
 
 - Compiling a playbook needs Node.js 25.5 or later, the floor of the bundled compiler. The desktop app compiles on a `node` on `PATH` (or the one `SPEX_NODE` names) while the Node inside its Electron is older, and says which version it found when none qualifies.
 

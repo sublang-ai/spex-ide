@@ -44,10 +44,14 @@ Git or resolves new dependencies. Full app validation gates the tag and
 publication. Mac downloads require signing and notarization; both native builds
 and packaged strict compiler checks must pass.
 
-An existing exact-version changelog section supplies curated notes. Otherwise CI
-generates the commit range since the previous published same-channel ancestor,
-with source/compare links. Stale `[Unreleased]` text, drafts and unpublished tags
-are not release notes or release boundaries. Historical changelogs stay intact.
+A regular release publishes its `## [X.Y.Z] - YYYY-MM-DD` changelog section, made
+from `[Unreleased]` and committed before the local gates run. The first job
+refuses a regular tag without it. A beta needs no section: CI generates its notes
+from the commits since the previous published release, unless its exact version has
+a section. All notes end with source and comparison links, a regular release's
+comparison starting at the previous regular release. Stale `[Unreleased]` text,
+drafts and unpublished tags are not release notes or release boundaries. Historical
+changelogs stay intact.
 
 The first app release in `sublang-ai/spex-ide` takes its predecessor from
 the published app releases in `sublang-ai/spex`.
@@ -108,6 +112,9 @@ available as Actions artifacts. The job that creates the tag and the release
 runs only for `main`.
 
 To run full validation alone, dispatch `ci.yml` on any branch.
+
+A rehearsal or `build-only` run of a regular tag needs that version's changelog
+section too; before it exists, use a beta tag.
 
 For targeted native-package repair, a dispatch on any branch may set
 `build-only: true`. This runs the native generated-module-scope regression before packaging,
