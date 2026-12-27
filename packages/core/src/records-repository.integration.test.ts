@@ -499,6 +499,11 @@ test("projects-10: a conversation another project's clone holds too is listed th
   t.after(() => again.stop());
   const listed = async (): Promise<string[]> => (await again.client.expectOk("session.list", {})).map((session) => `${session.id} ${session.projectId}`);
   assert.deepEqual(await listed(), [`${sessionId} ${other.key}`]);
+  // Pairing again scans all clones. It must not switch copies and back.
+  const from = again.client.mark();
+  await again.client.expectOk("project.register", { path: home.projectDir });
+  assert.deepEqual(await listed(), [`${sessionId} ${other.key}`]);
+  assert.ok(!again.client.messages.slice(from).some((m) => m.type === "session.state" && m.session.id === sessionId));
   await again.client.expectOk("project.remove", { projectId: other.key, confirm: true });
   assert.deepEqual(await listed(), [`${sessionId} ${key}`]);
   await runTurn(again, key, "And the wine", sessionId);

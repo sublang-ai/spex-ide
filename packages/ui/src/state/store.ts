@@ -938,6 +938,7 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
   // superseded peers may still finish independent project/prose work.
   let sessionReads = 0;
   let sessionConnection = 0;
+  let firstReading = true;
   // Cached transcripts need one full read on reconnect. A summary can
   // change their activity while the rest of the bootstrap is in flight.
   let reloadViews = new Set<string>();
@@ -988,7 +989,10 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
   function sessionsReading(projectIds: string[]): void {
     const { readingProjects, sessions, pendingSessions } = get();
     for (const key of projectIds) partialList?.add(key);
-    const starting = new Set(projectIds.filter((key) => !readingProjects.includes(key)));
+    // Only the first report can invalidate a previous connection's
+    // summaries. A later copy arriving leaves ready neighbours usable.
+    const starting = new Set(firstReading ? projectIds : []);
+    firstReading = false;
     const pending = [...pendingSessions, ...sessions.filter((s) => starting.has(s.projectId))];
     set({
       readingProjects: projectIds,
@@ -1447,6 +1451,7 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
   function handleMessage(message: ServerMessage): void {
     switch (message.type) {
       case "hello":
+        firstReading = true;
         // A new authenticated connection establishes which core generation
         // may publish authority; history and old sockets establish none.
         set({approvals: undefined});

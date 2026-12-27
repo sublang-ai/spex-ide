@@ -180,7 +180,7 @@ export class SessionScans {
 /** One inventory of the roots still to be read. A caller promotes its
  * dependency and joins the same reading as every other caller. */
 export class SessionReadings {
-  private readonly sessions = new Map<string, string>();
+  private readonly sessions = new Map<string, string[]>();
   private readonly projects = new Map<string, Set<string>>();
   private readonly requested = new Set<string>();
   private readonly requestedProjects = new Set<string>();
@@ -189,8 +189,10 @@ export class SessionReadings {
   private readonly waits = new Map<string, { done: Promise<void>; release(): void }>();
 
   add(projectId: string, id: string): void {
-    if (this.sessions.has(id)) return;
-    this.sessions.set(id, projectId);
+    // Read one copy, but every clone holding it depends on the result.
+    const keys = this.sessions.get(id);
+    if (keys) keys.push(projectId);
+    else this.sessions.set(id, [projectId]);
     let project = this.projects.get(projectId);
     if (!project) this.projects.set(projectId, project = new Set());
     project.add(id);
@@ -205,18 +207,19 @@ export class SessionReadings {
     if (this.has(id)) this.requested.add(id);
   }
 
-  next(): { id: string; key: string } | undefined {
+  next(): { id: string; keys: readonly string[] } | undefined {
     const project = this.requestedProjects.values().next().value;
     const id = this.nextAfterRetry ?? this.requested.values().next().value ??
       (project && this.projects.get(project)?.values().next().value) ?? this.sessions.keys().next().value;
-    return id ? { id, key: this.sessions.get(id)! } : undefined;
+    return id ? { id, keys: this.sessions.get(id)! } : undefined;
   }
 
   /** Give another root one turn before retrying even a requested
    * session. Repeated replacements rotate behind all its neighbours. */
-  retry(id: string, key: string): void {
+  retry(id: string): void {
+    const keys = this.sessions.get(id)!;
     this.sessions.delete(id);
-    this.sessions.set(id, key);
+    this.sessions.set(id, keys);
     this.nextAfterRetry = this.sessions.keys().next().value;
   }
 
@@ -249,19 +252,24 @@ export class SessionReadings {
     this.waits.delete(id);
   }
 
-  /** Return true when this was the last root of the clone. */
-  finish(id: string, key: string): boolean {
+  /** Return the clones whose last outstanding reading just finished. */
+  finish(id: string): string[] {
+    const keys = this.sessions.get(id)!;
     this.nextAfterRetry = undefined;
     this.requested.delete(id);
     this.sessions.delete(id);
     this.release(id);
-    const project = this.projects.get(key)!;
-    project.delete(id);
-    if (project.size) return false;
-    this.requestedProjects.delete(key);
-    this.projects.delete(key);
-    this.release(key);
-    return true;
+    const ready: string[] = [];
+    for (const key of keys) {
+      const project = this.projects.get(key)!;
+      project.delete(id);
+      if (project.size) continue;
+      this.requestedProjects.delete(key);
+      this.projects.delete(key);
+      this.release(key);
+      ready.push(key);
+    }
+    return ready;
   }
 
   stop(reason = new Error("Session reading stopped")): void {

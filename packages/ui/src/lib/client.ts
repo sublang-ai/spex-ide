@@ -73,7 +73,7 @@ export class SpexClient {
   // belong to any project. Keep only this connection's evidence.
   private reading?: Set<string>;
   private readonly servedSessions = new Map<string, string>();
-  private readonly servedIntents = new Set<string>();
+  private readonly servedIntents = new Map<string, string>();
   private closedByUser = false;
   private mismatched = false;
   /** The redial a dropped socket set off, while it waits. */
@@ -118,6 +118,8 @@ export class SpexClient {
         }
       } else if (message.type === "session.state" && this.reading?.size) {
         this.servedSessions.set(message.session.id, message.session.projectId);
+      } else if (message.type === "session.removed") {
+        this.servedSessions.delete(message.sessionId);
       }
       if (message.type === "reply") {
         const pending = this.pending.get(message.id);
@@ -183,8 +185,10 @@ export class SpexClient {
       case "media.read":
         return command.owner.kind === "session" && !this.servedSessions.has(command.owner.id);
       case "intent.edit":
-      case "intent.close":
-        return !this.servedIntents.has(command.intentId);
+      case "intent.close": {
+        const project = this.servedIntents.get(command.intentId);
+        return project === undefined || reading(project);
+      }
       case "ledger.history":
       case "project.remove":
       case "project.rebind":
@@ -251,9 +255,10 @@ export class SpexClient {
           this.servedSessions.set(session.id, session.projectId);
         }
       } else if (type === "ledger.get") {
-        // A published intent belongs to a fully read project.
+        // A removed clone can leave this project's dispatch waiting
+        // for the surviving copy of a previously served session.
         for (const { intent } of (result as CommandResults["ledger.get"]).intents) {
-          this.servedIntents.add(intent.id);
+          this.servedIntents.set(intent.id, intent.projectId);
         }
       }
     }

@@ -499,6 +499,7 @@ When the core reconnects or reports replaced history [[core-service-92](core-ser
 - session announcements received during an initial session-list read, including removals, remain current when that read finishes; a superseded session reading cannot replace the newer one, and later reads can still refresh every session;
 - a list requested while a project was still being read [[core-service-186](core-service.md#core-service-186)] cannot remove an omitted session, its tab or its pending input, even if the reply arrives after completion;
 - a cached conversation awaiting its first reading stays pending, with no refusal or dispatch of queued input, until its session returns or removal is confirmed;
+- when a surviving copy starts reading after a project is removed, conversations already served on this connection remain available;
 - for any such conversation still unresolved when its project finishes, the interface requests a fresh list automatically, even if no session was announced, and accepts absence only from that list or an explicit removal.
 
 #### run-view-110
@@ -1638,6 +1639,7 @@ Where the run view and real core serve failed parks with a separately advertised
 When an integration suite reconnects the app store and delivers a history-replacement notification over its protocol boundary, it shall verify session reconciliation:
 
 - reloading from sequence zero preserves drafts and queued input, and initial list races preserve newer settlement, creation and removal announcements and newer readings [[run-view-123](#run-view-123)];
+- a new reading in the same project leaves a conversation already served on this connection in the sidebar [[run-view-123](#run-view-123)];
 - a partial list arriving after the project finishes preserves an omitted tab and its input without dispatch, and completion without an announcement automatically requests a fresh list that resolves the tab or confirms removal [[run-view-123](#run-view-123)].
 
 #### run-view-126
@@ -1880,4 +1882,4 @@ Where the live journey lane runs with the machine's signed-in agents ([DR-089](.
 
 #### run-view-196
 
-Where the protocol client talks to a real loopback WebSocket peer with a controlled clock, integration verification shall hold one session-creation reply beyond two minutes, answer it and assert one request and the returned session identity, hold a turn's, a run control's, a project registration's and a pending session history request's replies as long with one request each [[run-view-215](#run-view-215)], while an ordinary reply times out at its existing bound; it shall also assert an explicitly selected observation deadline, continued default waiting beyond ten minutes, and a connection closing reject without automatic resends [[run-view-26](#run-view-26)] [session-start-timeout.integration.test.ts](../../packages/ui/src/lib/session-start-timeout.integration.test.ts).
+Where the protocol client talks to a real loopback WebSocket peer with a controlled clock, integration verification shall hold one session-creation reply beyond two minutes, answer it and assert one request and the returned session identity, hold a turn's, a run control's, a project registration's and the replies for pending history and its dispatch, including a copy left after project removal, as long with one request each [[run-view-215](#run-view-215)], while an ordinary reply times out at its existing bound; it shall also assert an explicitly selected observation deadline, continued default waiting beyond ten minutes, and a connection closing reject without automatic resends [[run-view-26](#run-view-26)] [session-start-timeout.integration.test.ts](../../packages/ui/src/lib/session-start-timeout.integration.test.ts).

@@ -827,7 +827,12 @@ export class Store {
 
   /** Every clone this home holds. */
   listRepositories(): SpexRepository[] {
-    return [...this.currentRepositories().values()].sort((a, b) => a.key.localeCompare(b.key));
+    this.currentRepositories();
+    return this.orderedRepositories();
+  }
+
+  private orderedRepositories(): SpexRepository[] {
+    return [...this.repositories.values()].sort((a, b) => a.key.localeCompare(b.key));
   }
 
   repository(key: string): SpexRepository | undefined { return this.currentRepositories().get(key); }
@@ -1037,21 +1042,54 @@ export class Store {
     this.deferredRepository = undefined;
   }
 
-  /** Only names are needed to open the endpoint (core-service-185). */
-  discoverSessions(): void {
-    for (const repository of this.listRepositories()) {
+  /** An older sync could leave the same session in two clones. Visit
+   * both in key order so the last copy wins at startup and on rescan. */
+  private *sessionRoots(repositories: Iterable<SpexRepository>, ids?: ReadonlySet<string>): Generator<[string, SpexRepository]> {
+    for (const repository of repositories) {
       if (!existsSync(repository.sessionsDir)) continue;
-      this.toPrepare.set(repository, undefined);
-      for (const name of readdirSync(repository.sessionsDir).sort()) {
+      const names = ids
+        ? [...ids].map((id) => `${id}.json`).filter((name) => existsSync(join(repository.sessionsDir, name)))
+        : readdirSync(repository.sessionsDir).sort();
+      for (const name of names) {
         if (!/^[0-9a-f-]{36}\.json$/.test(name)) continue;
-        const id = name.slice(0, -5);
-        this.unread.add(repository.key, id);
-        this.sessionLocations.set(id, repository.key);
+        yield [name.slice(0, -5), repository];
       }
     }
   }
 
+  /** Only names are needed to open the endpoint (core-service-185). */
+  discoverSessions(): void {
+    const repositories = this.listRepositories();
+    for (const repository of repositories) {
+      if (existsSync(repository.sessionsDir)) this.toPrepare.set(repository, undefined);
+    }
+    this.queueSessionRoots(repositories);
+  }
+
+  /** A surviving copy exposed by removal needs the same reading as a
+   * newly discovered session before its project's ledger can rely on it. */
+  private queueSessionRoots(repositories: SpexRepository[], ids?: ReadonlySet<string>): void {
+    for (const [id, repository] of this.sessionRoots(repositories, ids)) {
+      this.unread.add(repository.key, id);
+      this.sessionLocations.set(id, repository.key);
+    }
+  }
+
   readingProjects(): string[] { return this.unread.projectIds(); }
+
+  /** A retry may find the preferred copy gone while another remains. */
+  nextUnread(): { id: string; key: string } | undefined {
+    const next = this.unread.next();
+    if (!next) return;
+    const { id, keys } = next;
+    let index = keys.length - 1;
+    while (index > 0) {
+      const repository = this.repositories.get(keys[index]);
+      if (repository && existsSync(join(repository.sessionsDir, `${id}.json`))) break;
+      index--;
+    }
+    return { id, key: keys[index] };
+  }
 
   /** Prepare a clone before its first reading, and empty stores too. */
   prepareNext(key?: string): Promise<void> | undefined {
@@ -1132,21 +1170,14 @@ export class Store {
    */
   async adoptForeignSessions(key?: string, ids?: ReadonlySet<string>): Promise<{ id: string; appended: StoredRecord[]; replaced?: boolean; unlistedProjectId?: string }[]> {
     const changed: { id: string; appended: StoredRecord[]; replaced?: boolean; unlistedProjectId?: string }[] = [];
-    for (const repository of key ? [this.requireRepository(key)] : this.repositories.values()) {
-      if (!existsSync(repository.sessionsDir)) continue;
-      const filenames = ids
-        ? [...ids].map((id) => `${id}.json`).filter((filename) => existsSync(join(repository.sessionsDir, filename)))
-        : readdirSync(repository.sessionsDir);
-      for (const filename of filenames) {
-        if (this.sessionReader.closed) return changed;
-        if (this.repositories.get(repository.key) !== repository) break;
-        if (!/^[0-9a-f-]{36}\.json$/.test(filename)) continue;
-        const id = filename.slice(0, -5);
-        if (this.holdsSession(id) || this.unread.has(id)) continue;
-        this.sessionLocations.set(id, repository.key);
-        const update = await this.refreshSession(id, false);
-        if (update) changed.push(update);
-      }
+    const repositories = key ? [this.requireRepository(key)] : this.orderedRepositories();
+    for (const [id, repository] of new Map(this.sessionRoots(repositories, ids))) {
+      if (this.sessionReader.closed) return changed;
+      if (this.repositories.get(repository.key) !== repository) continue;
+      if (this.holdsSession(id) || this.unread.has(id)) continue;
+      this.sessionLocations.set(id, repository.key);
+      const update = await this.refreshSession(id, false);
+      if (update) changed.push(update);
     }
     return changed;
   }
@@ -1991,13 +2022,16 @@ export class Store {
     if (aside) {
       // The removal has committed: what follows is cleanup, whose
       // failures are said on the console, the project removed.
+      const displaced = new Set<string>();
       for (const [id, location] of [...this.sessionLocations]) {
         if (location !== key) continue;
+        displaced.add(id);
         this.sessionLocations.delete(id);
         try { this.dropSession(id); }
         catch (error) { console.error(`spex: the preferences of session ${id} of the removed ${key} were not cleared: ${error instanceof Error ? error.message : String(error)}`); }
       }
       this.repositories.delete(key);
+      if (displaced.size) this.queueSessionRoots(this.orderedRepositories(), displaced);
       discardTree(aside, `the records of the removed ${key}`);
     }
     return true;

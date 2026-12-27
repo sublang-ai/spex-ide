@@ -1306,7 +1306,7 @@ export class CoreService {
   /** Each pass yields to file changes and requested readings before
    * selecting the next root. No scan starts a turn or advances a queue. */
   private nextInitialRead(): Promise<void> | undefined {
-    const next = this.store.unread.next();
+    const next = this.store.nextUnread();
     if (!next) return this.store.prepareNext();
     return this.store.prepareNext(next.key) ?? this.readInitialSession(next.id, next.key);
   }
@@ -1328,7 +1328,7 @@ export class CoreService {
         return "ready";
       });
       if (this.stopping) return;
-      if (!complete) return this.store.unread.retry(id, key);
+      if (!complete) return this.store.unread.retry(id);
     } catch (error) {
       if (this.stopping) return;
       this.store.excludeUnreadableSession(id, key, error);
@@ -1339,11 +1339,14 @@ export class CoreService {
       this.events.onSessionState?.(session);
       if (session.externalWriter) this.replayTails.update();
     }
-    if (this.store.unread.finish(id, key)) {
-      this.store.finishRepository(key);
-      this.records.sessionsReady(key);
+    const ready = this.store.unread.finish(id);
+    if (ready.length) {
+      for (const project of ready) {
+        this.store.finishRepository(project);
+        this.records.sessionsReady(project);
+      }
       this.broadcast({ type: "sessions.reading", projectIds: this.store.readingProjects() });
-      this.queueLedgerChange([key]);
+      this.queueLedgerChange(ready);
     }
   }
 
@@ -2757,6 +2760,7 @@ export class CoreService {
         // forgotten and the clone deleted. No other work is waited for.
         const { leases, check, changed } = await this.leaseClone(key);
         const removed = this.store.listSessions().filter((session) => session.projectId === key).map((session) => session.id);
+        let waitForCopies: string[] = [];
         // On Windows what the core watches and reads in the clone holds
         // it where it lies, refusing its rename: let go of across every
         // try, so neither a watch rebuilt nor an attachment read between
@@ -2774,7 +2778,17 @@ export class CoreService {
             // is read first, so a home that query finds changed is
             // refused next, before the check.
             await this.media.retireOwner({kind: "project", id: key}, () => {
+              const reading = this.store.readingProjects();
               if (!this.store.removeProject(key)) throw noProject(key);
+              for (const sessionId of removed) this.broadcast({ type: "session.removed", sessionId, projectId: key });
+              const projectIds = this.store.readingProjects();
+              if (projectIds.length > reading.length) {
+                this.broadcast({ type: "sessions.reading", projectIds });
+                // Join an ongoing opening without waiting behind unrelated
+                // history. Otherwise return with the copies listed as usual.
+                if (!reading.length) waitForCopies = projectIds;
+                this.sessionScans.start();
+              }
             }, () => {
               assertProject();
               this.store.assertProjectsWritable();
@@ -2795,9 +2809,7 @@ export class CoreService {
           // The leases went with the clone; what stands is released.
           await Promise.allSettled(leases.map((lease) => lease.release()));
         }
-        for (const sessionId of removed) this.broadcast({ type: "session.removed", sessionId, projectId: key });
-        // One another clone holds too is that project's from here on.
-        await this.syncForeignSessions();
+        await Promise.all(waitForCopies.map((project) => this.store.unread.waitForProject(project)));
         this.afterRepositoriesChanged();
         this.queueLedgerChange([key]);
         this.announceRecords();

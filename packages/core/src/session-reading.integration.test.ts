@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { createSessionStore } from "@sublang/playbook/session-store";
@@ -131,6 +131,46 @@ test("core-service-189: ready history and a partial ledger survive reconnect whi
   assert.equal(current?.turns, 1);
   assert.deepEqual(snapshot(sessionsDir), before);
 });
+
+for (const removal of ["file", "project"]) {
+  test(`core-service-189: a shared dispatch survives ${removal} removal during validation`, async (t) => {
+    const first = await startHome("shared-dispatch", { project: false });
+    t.after(() => first.stop());
+    const original = await addFolder(first, fixture.gitFolder("b-original"));
+    const copy = await addFolder(first, fixture.gitFolder("c-copy"));
+    const unrelated = await addFolder(first, fixture.gitFolder(removal === "file" ? "a-ready" : "d-pending"));
+    const otherId = await fixture.runTurn(first, unrelated.key, "Unrelated");
+    const projectId = original.key;
+    const intent = await first.client.expectOk("intent.queue", { projectId, text: "Dispatch once" });
+    const sessionId = (await first.client.expectOk("session.create", { projectId })).id;
+    await first.client.expectOk("turn.submit", { sessionId, intentId: intent.id, text: intent.text });
+    await first.client.waitFor((m) => m.type === "session.state" && m.session.id === sessionId && !m.session.live && m.session.turns === 1);
+    await first.stop();
+    // Sync copied the stored session, never the private lease directory.
+    for (const file of readdirSync(join(original.clone, "sessions")).filter((name) => name.startsWith(sessionId))) {
+      cpSync(join(original.clone, "sessions", file), join(copy.clone, "sessions", file), { recursive: true });
+    }
+    const gate = pauseValidation(t, removal === "file" ? sessionId : otherId, "after");
+    const { client } = await reopen(t, first.dataDir);
+    await gate.reached;
+    if (removal === "file") {
+      await client.expectOk("project.remove", { projectId: unrelated.key, confirm: true });
+      rmSync(join(copy.clone, "sessions", sessionId + ".json"));
+    } else {
+      assert.equal((await client.expectOk("session.list", {})).find((s) => s.id === sessionId)?.projectId, copy.key);
+      await client.expectOk("project.remove", { projectId: copy.key, confirm: true });
+    }
+    const partial = await client.expectOk("ledger.get", {});
+    assert.deepEqual(partial.reading?.slice().sort(), [original.key, removal === "file" ? copy.key : unrelated.key]);
+    assert.ok(!partial.intents.some((row) => row.intent.id === intent.id));
+    gate.release();
+    await client.waitFor(sessionsRead);
+    const listed = await client.expectOk("session.list", {});
+    assert.deepEqual(listed.filter((s) => s.id === sessionId).map((s) => s.projectId), [original.key]);
+    const ledger = await client.expectOk("ledger.get", {});
+    assert.ok(ledger.attention.some((row) => row.intentId === intent.id));
+  });
+}
 
 async function savedHistory(t: TestContext, prompt = "Prior history", sessionId?: string) {
   const first = await startHome("reader-history");

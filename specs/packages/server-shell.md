@@ -171,7 +171,7 @@ Where a startup precondition is violated, the test suite shall assert each refus
 
 #### server-shell-12
 
-Where the server shell runs as a real child process, the test suite shall assert that the access URL it prints matches its bound endpoint [[server-shell-1](#server-shell-1)] and that on SIGTERM the process exits cleanly with its port closed [[server-shell-6](#server-shell-6)]; where its fixture agent ignores SIGTERM mid-turn and the bounds are shortened through the seams [[server-shell-20](#server-shell-20)], that the process exits within the bound with the agent's processes gone and the session restorable on the same home afterwards [[server-shell-6](#server-shell-6)].
+Where the server shell runs as a real child process, the test suite shall assert that the access URL it prints matches its bound endpoint [[server-shell-1](#server-shell-1)] and that on SIGTERM the process exits cleanly with its port closed [[server-shell-6](#server-shell-6)]; where its fixture agent ignores SIGTERM mid-turn and the bounds are shortened through the seams [[server-shell-20](#server-shell-20)], that the process exits within the bound with the agent's processes gone and, once the restarted core has read the same home's sessions, the session is restorable with no external writer [[server-shell-6](#server-shell-6)].
 
 ### Page Connection Coverage
 

@@ -369,6 +369,11 @@ describe("localization-4: the rail reads the resolved language", () => {
     reading([]);
     expect(rail.queryByText(note)).toBeNull();
     expect(rail.getByTestId("sidebar-session-s1")).toBeTruthy();
+    // A surviving copy starts reading after another clone is removed.
+    reading(["p1"]);
+    expect(rail.getByText(note)).toBeTruthy();
+    expect(rail.getByTestId("sidebar-session-s1")).toBeTruthy();
+    reading([]);
   });
 
   test("with zh resolved every surface entry reads its Chinese label", () => {

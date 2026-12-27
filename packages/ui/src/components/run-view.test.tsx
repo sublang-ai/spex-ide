@@ -12,6 +12,7 @@ import { act, cleanup, fireEvent, render, screen,
 afterEach(cleanup);
 
 import { RunView } from "./RunView.js";
+import { PROTOCOL_VERSION } from "@sublang/spex-core/protocol";
 import { PlayerPane, toolLabel, unwrapShell } from "./PlayerPane.js";
 import { applyRecords, initialSessionView } from "../state/reducer.js";
 import type { SessionView } from "../state/reducer.js";
@@ -5103,6 +5104,7 @@ test.each(["listed", "absent", "announced", "removed"] as const)(
       composers: { [id]: input }, openTabs: { [projectId]: [id] },
       workspaceTabs: { [projectId]: id }, currentProjectId: projectId, activeSessionId: id });
     try {
+      deliverServerMessageForTests({ type: "hello", protocolVersion: PROTOCOL_VERSION, coreVersion: "fixture" });
       const refresh = useAppStore.getState().refresh();
       deliverServerMessageForTests({ type: "sessions.reading", projectIds: [projectId] });
       expect(useAppStore.getState().pendingSessions.map((s) => s.id)).toEqual([id]);
