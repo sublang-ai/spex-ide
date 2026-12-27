@@ -3652,11 +3652,12 @@ export class CoreService {
    * working folder on this device, and the applet's files stand here. */
   private openApplet(repository: string, applet: string, project: string): CommandResults["applet.open"] {
     const installed = this.environments.applet(repository, applet);
+    const environment = repository === this.store.home.own() ? "own" : "project";
     if (!installed) {
       throw new CoreError("not_found", i18n._({
-        id: "The applet {applet} is not installed here — add its package in Packages",
-        comment: "Refusal: an applet tab asked for an applet this project's packages do not install; Packages is the project's tab that adds a package",
-        values: { applet },
+        id: "The applet {applet} is not installed here — add its package in {environment, select, project {Packages} other {Playbooks}}",
+        comment: "Refusal: add the missing applet's package on the project's Packages tab or the global Playbooks page",
+        values: { applet, environment },
       }));
     }
     if (!this.store.repository(project) || this.environments.workingFolder(project) === null) {
@@ -3668,9 +3669,9 @@ export class CoreService {
     }
     if (!installed.present) {
       throw new CoreError("invalid_request", i18n._({
-        id: "The files of the applet {applet} are not on this computer — Install in Packages",
-        comment: "Refusal: the applet's package is in spex.lock, but its installed files or its folder are missing here; Install is the Packages tab's control",
-        values: { applet },
+        id: "The files of the applet {applet} are not on this computer — Install in {environment, select, project {Packages} other {Playbooks}}",
+        comment: "Refusal: the applet's package is in spex.lock, but its installed files or its folder are missing here; Install is on the project's Packages tab or the global Playbooks page",
+        values: { applet, environment },
       }));
     }
     return { path: this.applets.path({ repository, applet, project }) };

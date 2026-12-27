@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// A project's Playbooks tab over a simulated document, through the
-// real store against a stand-in client answering as the core does
-// (DR-176): what runs in the project under two headings — the project's
-// name and "Global" — a playbook both environments place listed once,
-// under Global, a heading with no row left out (playbook-library-1);
+// The project's Packages tab through the real store and a stand-in
+// client (DR-280). Playbooks stand under their project package or,
+// when only globally placed, under Global playbooks (playbook-library-1);
 // roles one player plays on one line, never badged (playbook-library-38);
-// ✎ under the project's name editing the project's entry by the player
-// alone, under Global overriding the global binding for the project,
+// ✎ changing the player alone, a global binding overridden here with
 // "Same as global" first, a dot on a role whose project player differs,
 // and set back the entry leaving once no role differs
 // (playbook-library-3, -4); a playbook whose command another takes
@@ -36,16 +33,17 @@ import type {
   PlaybookAvailability,
 } from "@sublang/spex-core/protocol";
 
-import { PlaybooksTab } from "./PlaybooksTab.js";
+import { PackagesTab } from "./PackagesTab.js";
 import { activateLanguage } from "../i18n.js";
-import { setClientForTests, useAppStore } from "../state/store.js";
+import { deliverServerMessageForTests, setClientForTests, useAppStore } from "../state/store.js";
 import { SpexCommandError } from "../lib/client.js";
 import {
   CONFIG_STATE,
   OWN_ENVIRONMENT,
   OWN_KEY,
   PROJECT,
-  PROJECT_ENVIRONMENT,
+  environment,
+  specPackage,
   PROJECT_ID,
   READINESS,
   available,
@@ -112,8 +110,7 @@ function seed(over: Partial<ReturnType<typeof useAppStore.getState>> = {}) {
     drafts: {},
     draftsLoaded: true,
     openDraftId: undefined,
-    revealPlaybook: undefined,
-    newPlaybookRequested: false,
+    packageTarget: undefined,
     compileProgress: {},
     activeCompile: undefined,
     workspaceTabs: {},
@@ -130,7 +127,7 @@ async function renderTab(
 ) {
   lists = { project: [TRIAGE], own: [CODE_GLOBAL, REVIEW_DEFAULT], ...next };
   seed(over);
-  const view = render(<PlaybooksTab project={PROJECT} onNavigate={onNavigate} />);
+  const view = render(<PackagesTab project={PROJECT} onNavigate={onNavigate} />);
   await vi.waitFor(() => expect(useAppStore.getState().playbookLists).toBeTruthy());
   return view;
 }
@@ -174,13 +171,38 @@ beforeEach(() => {
     subagentEffortValues: adapter === "claude" ? ["high"] : [],
     discovery: { status: "unavailable", reason: "Fixture" },
   }) });
+  lists = { project: [TRIAGE], own: [CODE_GLOBAL, REVIEW_DEFAULT] };
   commandMock.mockReset();
   commandMock.mockImplementation(async (type: string, params?: Record<string, unknown>) => {
     switch (type) {
       case "environment.playbooks":
         return lists;
-      case "environment.get":
-        return params?.repository === PROJECT_ID ? PROJECT_ENVIRONMENT : OWN_ENVIRONMENT;
+      case "environment.get": {
+        if (params?.repository === OWN_KEY) return OWN_ENVIRONMENT;
+        const project = lists.project ?? [];
+        const packages = [...new Map(project.map((book) => [book.package, book])).values()];
+        return environment({
+          repository: PROJECT_ID,
+          registry: { origin: "https://spex.example" },
+          requests: Object.fromEntries(packages.map((book) => [book.package, book.source === "git"
+            ? { kind: "git" as const, repository: "https://git.example/acme/code", rev: "main" }
+            : { kind: "registry" as const, version: "*" }])),
+          packages: packages.map((book) => specPackage({
+            name: book.package,
+            version: book.version ?? null,
+            source: { kind: book.source, detail: book.source === "git" ? "https://git.example/acme/code" : "spex.example" },
+            installed: book.present,
+            artifacts: project.filter((candidate) => candidate.package === book.package).map(({ id }) =>
+              ({ id, kind: "playbook", language: "en", fallback: false, provided: true })),
+          })),
+        });
+      }
+      case "registry.get":
+        return { origin: "https://spex.example", displayName: "Spex Example", account: null, signIn: { phase: "idle" }, error: null };
+      case "environment.remove":
+        return { accepted: true };
+      case "skills.get":
+        return { folders: [], projectPath: PROJECT.path };
       case "config.edit":
         return CONFIG_STATE;
       case "draft.list":
@@ -198,24 +220,22 @@ function edits(): unknown[] {
   return commandMock.mock.calls.filter(([type]) => type === "config.edit").map(([, params]) => params);
 }
 
-describe("playbook-library-1: what runs in the project, under the project's name and Global", () => {
-  test("each playbook lists once under its heading, with its command, intent, package and roles, no switch and no package list", async () => {
+describe("playbook-library-1: project packages and Global playbooks", () => {
+  test("each playbook lists once with its command, intent, package and roles", async () => {
     await renderTab({
-      // The project's environment places code too: one playbook by one
-      // id, listed once, under Global.
       project: [TRIAGE, { ...CODE_GLOBAL, repository: PROJECT_ID, placedBy: ["project", "own"] }],
       own: [{ ...CODE_GLOBAL, placedBy: ["project", "own"] }, REVIEW_DEFAULT],
     });
-    const project = screen.getByTestId("playbooks-project");
     const global = screen.getByTestId("playbooks-global");
-    expect(project.querySelector("h2")!.textContent).toBe("demo");
-    expect(global.querySelector("h2")!.textContent).toBe("Global");
-    // The project's heading stands first.
-    expect(project.compareDocumentPosition(global) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(cardOf("triage", project)).toBeTruthy();
-    expect(project.querySelector('[data-testid="playbook-card-code"]')).toBeNull();
-    expect(cardOf("code", global)).toBeTruthy();
-    expect(cardOf("review", global)).toBeTruthy();
+    expect(within(global).getByRole("heading").textContent).toBe("Global playbooks");
+    expect(cardOf("triage", screen.getByTestId("env-package-acme/triage"))).toBe(cardOf("triage"));
+    expect(cardOf("code", screen.getByTestId("env-package-sublang/code"))).toBe(cardOf("code"));
+    expect(cardOf("review", global)).toBe(cardOf("review"));
+    const sections = ["packages-project", "new-playbook-section", "playbooks-global", "example-card", "skill-folders"];
+    for (const [index, id] of sections.slice(1).entries()) {
+      const previous = screen.getByTestId(sections[index]!);
+      expect(previous.compareDocumentPosition(screen.getByTestId(id))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    }
 
     // A row reads its command, `from <package> <version>` and its intent.
     const triage = cardOf("triage");
@@ -229,12 +249,11 @@ describe("playbook-library-1: what runs in the project, under the project's name
     expect(within(lineOf("triage", "triager")).getByTestId("role-binding-triage-triager").title).toContain("dev.triager");
     expect(within(lineOf("review", "host")).getByTestId("role-binding-review-host").textContent).toBe("Hhost");
 
-    // No switch, no package list, no registry account, no Add… — and
-    // none of the retired words (playbook-library-26).
-    const tab = screen.getByTestId("playbooks-tab");
+    const tab = screen.getByTestId("packages-tab");
     expect(within(tab).queryByRole("switch")).toBeNull();
-    expect(within(tab).queryByTestId("add-open")).toBeNull();
-    expect(within(tab).queryByTestId("environment-section")).toBeNull();
+    expect(within(tab).queryByText("Manage packages")).toBeNull();
+    expect(within(tab).getByTestId("add-open")).toBeTruthy();
+    expect(within(tab).getByTestId("environment-section")).toBeTruthy();
     for (const word of ["Enable", "Disable", "Enabled", "Available", "Personal", "built in", "in demo", "shared"]) {
       expect(tab.textContent).not.toContain(word);
     }
@@ -242,20 +261,20 @@ describe("playbook-library-1: what runs in the project, under the project's name
     expect(commandMock).toHaveBeenCalledWith("environment.playbooks", { projectId: PROJECT_ID });
   });
 
-  test("a heading with no row is left out; with neither, the list reads No playbooks yet and leads to the Playbooks surface", async () => {
+  test("an empty global heading is left out; with no playbooks, the list reads No playbooks yet and leads to the Playbooks surface", async () => {
     const view = await renderTab({ project: [] });
-    expect(screen.queryByTestId("playbooks-project")).toBeNull();
+    expect(screen.getByTestId("environment-empty")).toBeTruthy();
     expect(screen.getByTestId("playbooks-global")).toBeTruthy();
     view.unmount();
 
     const second = await renderTab({ own: [] });
-    expect(screen.getByTestId("playbooks-project")).toBeTruthy();
+    expect(cardOf("triage", screen.getByTestId("env-package-acme/triage"))).toBeTruthy();
     expect(screen.queryByTestId("playbooks-global")).toBeNull();
     second.unmount();
 
     const onNavigate = vi.fn();
     await renderTab({ project: [], own: [] }, {}, onNavigate);
-    expect(screen.queryByTestId("playbooks-project")).toBeNull();
+    expect(screen.getByTestId("environment-empty")).toBeTruthy();
     expect(screen.queryByTestId("playbooks-global")).toBeNull();
     const empty = screen.getByTestId("playbooks-empty");
     expect(empty.querySelector("p")!.textContent).toBe("No playbooks yet");
@@ -267,13 +286,13 @@ describe("playbook-library-1: what runs in the project, under the project's name
     seed({ playbookLists: { project: [TRIAGE], own: [CODE_GLOBAL], projectId: "other/project" } });
     lists = { project: [], own: [] };
     commandMock.mockImplementation(async () => new Promise(() => {}));
-    render(<PlaybooksTab project={PROJECT} />);
+    render(<PackagesTab project={PROJECT} />);
     expect(screen.queryByTestId("playbook-card-triage")).toBeNull();
     act(() => useAppStore.setState({ playbookLists: { project: null, own: [CODE_GLOBAL], projectId: null } }));
     expect(screen.queryByTestId("playbook-card-code")).toBeNull();
   });
 
-  test("one whose files are gone says so, its tooltip names its source and folder, and Manage packages opens the Packages tab", async () => {
+  test("one whose files are gone says so, its tooltip names its source and folder", async () => {
     await renderTab({
       own: [
         CODE_GLOBAL,
@@ -288,8 +307,6 @@ describe("playbook-library-1: what runs in the project, under the project's name
     expect(within(cardOf("triage")).getByTestId("playbook-from-triage").title).toBe(
       "From the registry · /work/demo/.spex/packages/acme/triage/1.2.3/playbooks/triage",
     );
-    fireEvent.click(screen.getByTestId("manage-packages"));
-    expect(useAppStore.getState().workspaceTabs[PROJECT_ID]).toBe("packages");
   });
 
   test("playbook-library-130: a stale project lock leaves available default and written bindings editable", async () => {
@@ -316,7 +333,7 @@ describe("playbook-library-1: what runs in the project, under the project's name
         { config: "project", playbook: "unresolved", reason },
       ],
     });
-    const project = screen.getByTestId("playbooks-project");
+    const project = screen.getByTestId("playbook-issues");
     const global = screen.getByTestId("playbooks-global");
     for (const id of ["code", "unresolved"]) {
       const refused = cardOf(id, project);
@@ -343,18 +360,28 @@ describe("playbook-library-1: what runs in the project, under the project's name
     expect(edits()).toEqual([]);
   });
 
-  test("playbook-library-130: a refused entry alone keeps its project heading without an empty list notice", async () => {
-    await renderTab({
-      project: [],
-      own: [],
-      refused: [{ config: "project", playbook: "unresolved", reason: "Run spex update." }],
-    });
-    expect(cardOf("unresolved", screen.getByTestId("playbooks-project"))).toBeTruthy();
+  test("playbook-library-130: a refused entry alone appears after the packages without an empty list notice", async () => {
+    const original = Element.prototype.scrollIntoView;
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      await renderTab({
+        project: [],
+        own: [],
+        refused: [{ config: "project", playbook: "unresolved", reason: "Run spex update." }],
+      }, { packageTarget: { kind: "empty", repository: PROJECT_ID } });
+      expect(scroll.mock.contexts).toContain(screen.getByTestId("playbook-issues"));
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+    const issue = cardOf("unresolved", screen.getByTestId("playbook-issues"));
+    expect(screen.getByTestId("environment-section").compareDocumentPosition(issue)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(issue.compareDocumentPosition(screen.getByTestId("new-playbook-section"))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(screen.queryByTestId("playbooks-empty")).toBeNull();
     expect(screen.queryByTestId("playbooks-global")).toBeNull();
   });
 
-  test("a name the project's lock provides shows the project's package under Global, its missing files and unknown version included", async () => {
+  test("a name the project's lock provides stands under the project's package, its missing files and unknown version included", async () => {
     await renderTab({
       project: [{
         ...CODE_GLOBAL, repository: PROJECT_ID, package: "acme/code", version: undefined, source: "git", placedBy: ["project", "own"],
@@ -362,18 +389,21 @@ describe("playbook-library-1: what runs in the project, under the project's name
       }],
       own: [{ ...CODE_GLOBAL, placedBy: ["project", "own"], runs: false }],
     });
-    expect(screen.queryByTestId("playbooks-project")).toBeNull();
-    const code = cardOf("code", screen.getByTestId("playbooks-global"));
+    expect(screen.queryByTestId("playbooks-global")).toBeNull();
+    const code = cardOf("code", screen.getByTestId("env-package-acme/code"));
     expect(within(code).getByTestId("playbook-from-code").textContent).toBe("from acme/code");
     expect(within(code).getByTestId("playbook-aside-code").textContent).toBe("Stands aside · its files are not on this computer");
   });
 
-  test("a playbook whose command another package's takes stands aside, naming that package, in place of its roles", async () => {
+  test("playbook-library-94: removing a package restores the global command and leaves the project entry to remove", async () => {
     await renderTab({
       project: [
-        available({ ...TRIAGE, id: "check", name: "check", command: "inspect", roles: ["checker"], bindings: {
-          checker: { playerId: "dev.checker", display: "claude-opus-4-8 @ high", from: "default" },
-        } }),
+        TRIAGE,
+        available({
+          ...TRIAGE, id: "check", name: "check", command: "inspect", roles: ["checker"], entry: ["project"],
+          bindings: { checker: { playerId: "dev.coder", display: "claude-opus-5 @ high", from: "project" } },
+          written: { project: { checker: { playerId: "dev.coder", display: "claude-opus-5 @ high" } } },
+        }),
       ],
       own: [
         available({
@@ -384,11 +414,34 @@ describe("playbook-library-1: what runs in the project, under the project's name
         }),
       ],
     });
-    const inspect = cardOf("inspect");
+    const row = screen.getByTestId("env-package-acme/triage");
+    for (const expanded of [false, true]) {
+      if (expanded) fireEvent.click(within(row).getByRole("button", { name: "What acme/triage provides" }));
+      for (const id of ["triage", "check"]) expect(cardOf(id, row)).toBe(cardOf(id));
+    }
+    const inspect = cardOf("inspect", screen.getByTestId("playbooks-global"));
     expect(within(inspect).getByTestId("playbook-aside-inspect").textContent).toBe("Stands aside · /inspect is acme/triage's");
     expect(within(inspect).queryByTestId("role-bind-inspect-inspector")).toBeNull();
     // The project's playbook that takes the command lists with its roles.
     expect(within(cardOf("check")).getByTestId("role-bind-check-checker")).toBeTruthy();
+
+    fireEvent.click(within(row).getByTestId("env-more-acme/triage"));
+    fireEvent.click(within(row).getByTestId("env-remove-acme/triage"));
+    await vi.waitFor(() => expect(commandMock).toHaveBeenCalledWith("environment.remove", { repository: PROJECT_ID, name: "acme/triage" }));
+    const reason = "no environment of the session places check";
+    lists = {
+      project: [],
+      own: [available({ id: "inspect", roles: ["inspector"] })],
+      invalid: [{ config: "project", playbook: "check", reason, aside: true }],
+    };
+    act(() => deliverServerMessageForTests({ type: "environment.state", repository: PROJECT_ID, state: environment({ repository: PROJECT_ID }) }));
+    expect(await screen.findByTestId("role-bind-inspect-inspector")).toBeTruthy();
+    expect(screen.queryByTestId("env-package-acme/triage")).toBeNull();
+    expect(screen.queryByTestId("playbook-card-triage")).toBeNull();
+    const check = cardOf("check", screen.getByTestId("playbook-issues"));
+    expect(within(check).getByTestId("playbook-aside-check").textContent).toBe(`Stands aside · ${reason}`);
+    fireEvent.click(within(check).getByTestId("playbook-remove-check"));
+    await vi.waitFor(() => expect(edits()).toEqual([{ repository: PROJECT_ID, op: { kind: "playbook.delete", playbookId: "check" } }]));
   });
 });
 
@@ -430,7 +483,7 @@ describe("playbook-library-38: roles one player plays stand on one line", () => 
 });
 
 describe("playbook-library-3/4: ✎ writes the project's config", () => {
-  test("under the project's name ✎ offers the player alone, the first edit of a default writing the entry whole by name", async () => {
+  test("on a project-only playbook ✎ offers the player alone, the first edit of a default writing the entry whole by name", async () => {
     await renderTab();
     fireEvent.click(screen.getByTestId("role-bind-triage-triager"));
     const editor = screen.getByTestId("binding-editor-triager");
@@ -438,7 +491,7 @@ describe("playbook-library-3/4: ✎ writes the project's config", () => {
     expect(within(editor).queryByTestId("binding-tuning-rows")).toBeNull();
     expect(within(editor).queryByTestId("binding-fast-mode")).toBeNull();
     // The roster and the player that plays the role now, and no "Same
-    // as global" under the project's name.
+    // as global" on a project-only playbook.
     expect(choices(editor)).toEqual(["dev.coder", "dev.reviewer", "dev.triager"]);
     fireEvent.change(within(editor).getByTestId("binding-player"), { target: { value: "dev.coder" } });
     fireEvent.click(within(editor).getByTestId("binding-save"));
@@ -453,7 +506,7 @@ describe("playbook-library-3/4: ✎ writes the project's config", () => {
     await vi.waitFor(() => expect(screen.queryByTestId("binding-editor-triager")).toBeNull());
   });
 
-  test("under the project's name, with the project's entry written, ✎ rebinds the role by name alone", async () => {
+  test("on a project-only playbook, with the project's entry written, ✎ rebinds the role by name alone", async () => {
     await renderTab({
       project: [
         {
@@ -486,8 +539,16 @@ describe("playbook-library-3/4: ✎ writes the project's config", () => {
     );
   });
 
-  test("[playbook-library-21] under Global ✎ overrides a role for the project, a dot marks it, and Same as global sets it back", async () => {
-    await renderTab();
+  test.each(["global only", "both"] as const)("[playbook-library-21] override and restore Same as global (%s)", async (placement) => {
+    const placed = (code: PlaybookAvailability): CommandResults["environment.playbooks"] => placement === "both"
+      ? {
+          project: [TRIAGE, { ...code, repository: PROJECT_ID, placedBy: ["project", "own"] }],
+          own: [{ ...code, placedBy: ["project", "own"] }, REVIEW_DEFAULT],
+        }
+      : { project: [TRIAGE], own: [code, REVIEW_DEFAULT] };
+    await renderTab(placed(CODE_GLOBAL));
+    const group = screen.getByTestId(placement === "both" ? "env-package-sublang/code" : "playbooks-global");
+    expect(cardOf("code", group)).toBe(cardOf("code"));
     // The global binding stands: "Same as global" first and chosen.
     fireEvent.click(screen.getByTestId("role-bind-code-coder"));
     let editor = screen.getByTestId("binding-editor-coder");
@@ -529,7 +590,7 @@ describe("playbook-library-3/4: ✎ writes the project's config", () => {
         },
       },
     };
-    lists = { project: [TRIAGE], own: [overridden, REVIEW_DEFAULT] };
+    lists = placed(overridden);
     await act(async () => {
       await useAppStore.getState().loadPlaybookLists(PROJECT_ID);
     });
@@ -584,7 +645,7 @@ describe("playbook-library-3/4: ✎ writes the project's config", () => {
     );
   });
 
-  test("under Global a default-bound playbook's override names the default players for the other roles; Same as global with no entry writes nothing", async () => {
+  test("under Global playbooks a default-bound playbook's override names the default players for the other roles; Same as global with no entry writes nothing", async () => {
     await renderTab({
       own: [available({ id: "decide", roles: ["host", "critic"] })],
     });
@@ -631,7 +692,7 @@ describe("playbook-library-3/4: ✎ writes the project's config", () => {
 });
 
 describe("playbook-library-3/4: Save with nothing changed and no entry writes nothing", () => {
-  test("under the project's name, the default player saved as it stands writes no entry", async () => {
+  test("on a project-only playbook, the default player saved as it stands writes no entry", async () => {
     await renderTab();
     fireEvent.click(screen.getByTestId("role-bind-triage-triager"));
     const editor = screen.getByTestId("binding-editor-triager");
@@ -747,7 +808,7 @@ describe("playbook-library-2: a project's written entry that fails lists with it
     expect(within(cardOf("triage")).getByTestId("playbook-invalid-triage").textContent).toBe(
       "Invalid: role verifier is unresolved",
     );
-    const ghost = cardOf("ghost", screen.getByTestId("playbooks-project"));
+    const ghost = cardOf("ghost", screen.getByTestId("playbook-issues"));
     // Its package is gone and it blocks nothing: a note, not a fault.
     expect(within(ghost).getByTestId("playbook-aside-ghost").textContent).toBe(
       "Stands aside · no environment of the session places ghost",
@@ -861,24 +922,43 @@ describe("playbook-library-48/49: dev names the delivery playbooks it lacks", ()
 describe("playbook-library-28/31: the config gate", () => {
   const invalid: ConfigState = { status: "invalid", path: "/tmp/config.yaml", errors: ["playbooks must be an object"] };
 
-  test("an invalid own config replaces the tab with the gate, Settings a control where navigation is offered", async () => {
+  const notice = "The Captain can run only the playbooks listed here. Playbooks need a valid config — fix it in Settings.";
+
+  test("an invalid config redirects New playbook to the gate but leaves package repair and skill folders usable", async () => {
     const onNavigate = vi.fn();
-    seed({ configState: invalid });
-    render(<PlaybooksTab project={PROJECT} onNavigate={onNavigate} />);
-    expect(screen.queryByText("The Captain can only run playbooks listed here.")).toBeNull();
+    seed({ configState: invalid, packageTarget: { kind: "new", repository: PROJECT_ID } });
+    const original = Element.prototype.scrollIntoView;
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      render(<PackagesTab project={PROJECT} onNavigate={onNavigate} />);
+      const gate = screen.getByTestId("playbook-config-gate");
+      expect(gate.textContent).toBe(notice);
+      await vi.waitFor(() => expect(scroll.mock.contexts).toContain(gate));
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
     const settings = screen.getByRole("button", { name: "Settings" });
     fireEvent.click(settings);
     expect(onNavigate).toHaveBeenCalledWith("Settings");
     expect(screen.queryByTestId("playbooks-global")).toBeNull();
-    expect(screen.queryByTestId("register-form")).toBeNull();
+    expect(await screen.findByTestId("env-package-acme/triage")).toBeTruthy();
+    for (const id of ["playbook-card-triage", "playbook-issues", "playbooks-empty", "drafts-section", "new-playbook-section", "example-card"]) {
+      expect(screen.queryByTestId(id)).toBeNull();
+    }
+    fireEvent.click(screen.getByTestId("registry-chooser"));
+    expect(screen.getByTestId("registry-chooser-menu")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("registry-chooser"));
+    fireEvent.click(screen.getByTestId("env-more-acme/triage"));
+    expect(screen.getByTestId("env-remove-acme/triage")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Skill folders" }));
+    await vi.waitFor(() => expect(commandMock).toHaveBeenCalledWith("skills.get", { projectId: PROJECT_ID }));
   });
 
   test("a missing config without navigation names Settings as plain text", () => {
     seed({ configState: { status: "missing", path: "/tmp/config.yaml" } });
-    render(<PlaybooksTab project={PROJECT} />);
-    expect(screen.getByText(/Playbooks need a valid config/).textContent).toBe(
-      "Playbooks need a valid config — fix it in Settings.",
-    );
+    render(<PackagesTab project={PROJECT} />);
+    expect(screen.getByTestId("playbook-config-gate").textContent).toBe(notice);
     expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
     expect(screen.queryByTestId("playbooks-global")).toBeNull();
   });

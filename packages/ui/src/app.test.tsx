@@ -47,7 +47,7 @@ function defaultReply(type: string): object {
 }
 
 import { App } from "./App.js";
-import type { AttentionEntry, LedgerState } from "@sublang/spex-core/protocol";
+import type { AttentionEntry, DraftInfo, LedgerState } from "@sublang/spex-core/protocol";
 import {
   deliverServerMessageForTests,
   setClientForTests,
@@ -190,6 +190,8 @@ function seed(): void {
     specTrees: {},
     specErrors: {},
     homeDraft: "",
+    drafts: {},
+    openDraftId: undefined,
     readiness: [],
     machineGraphs: {},
     ledger: LEDGER,
@@ -1147,10 +1149,56 @@ describe("run-view-172: first-project welcome route", () => {
   });
 });
 
-describe("playbook-library-34, core-service-2: the slash menus offer the project's composed catalog", () => {
+describe("run-view-27/34, core-service-2: the project's playbook links and slash menus", () => {
   const entry = (id: string) => ({ id, from: "", command: id, intent: `the ${id} playbook`, roles: {} });
   const valid = (...ids: string[]) =>
     ({ status: "valid", seeded: false, summary: { path: "/config", captain: { adapter: "claude" }, players: [], playbooks: ids.map(entry) } }) as never;
+
+  function withOpenDraft(...commands: string[]) {
+    const draft: DraftInfo = {
+      id: "triage", instance: "72000000-0000-4000-8000-0000000000aa", projectId: "p1",
+      package: "acme/triage", createdAt: NOW, touchedAt: NOW, firstLine: "# Triage",
+      activity: "idle", state: "draft", queued: [], player: null,
+      agent: { adapter: "claude" }, ready: true, failures: 0,
+    };
+    commandMock.mockImplementation(async (type: string) => {
+      if (type === "draft.list") return [draft];
+      if (type === "compile.check") return {
+        node: { ok: true, version: "v26.1.0", command: "node" },
+        slc: { ok: true, command: ["slc"] },
+      };
+      if (type === "config.get") return valid(...commands);
+      return defaultReply(type);
+    });
+    useAppStore.setState({
+      configState: valid(...commands), workspaceTabs: { p1: "packages" },
+      drafts: { triage: draft }, openDraftId: draft.id,
+    });
+    render(<App />);
+    expect(screen.getByTestId("authoring-workspace")).toBeTruthy();
+  }
+
+  test("an ordinary return resumes authoring, while No playbooks available reveals the empty list", async () => {
+    withOpenDraft();
+    fireEvent.click(screen.getByTestId("workspace-tab-overview"));
+    fireEvent.click(screen.getByTestId("workspace-tab-packages"));
+    expect(screen.getByTestId("workspace-package").textContent).toContain("acme/triage");
+    fireEvent.click(screen.getByRole("tab", { name: "New task" }));
+    fireEvent.click(screen.getByRole("button", { name: "No playbooks available" }));
+    expect(useAppStore.getState().workspaceTabs.p1).toBe("packages");
+    expect((await screen.findByTestId("playbooks-empty")).textContent).toContain("No playbooks yet");
+    expect(screen.getByTestId("draft-row-triage")).toBeTruthy();
+  });
+
+  test.each(["start-composer", "boss-composer"])("New playbook… from %s focuses Command over an open draft", async (composer) => {
+    withOpenDraft("code");
+    fireEvent.click(screen.getByRole("tab", { name: composer === "start-composer" ? "New task" : /harden the session refresh/ }));
+    fireEvent.change(screen.getByTestId(composer), { target: { value: "/" } });
+    fireEvent.mouseDown(screen.getByTestId("slash-new-playbook"));
+    expect(useAppStore.getState().workspaceTabs.p1).toBe("packages");
+    await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Command")));
+    expect(screen.getByTestId("draft-row-triage")).toBeTruthy();
+  });
 
   test("a playbook the project enables is offered there, read with its id and followed through the broadcast", async () => {
     commandMock.mockImplementation(async (type: string, fields: { projectId?: string }) =>
@@ -1358,15 +1406,15 @@ describe("run-view-58, projects-4: the Overview tab pins the project's group", (
     expect(
       screen.getByTestId("workspace-tab-overview").getAttribute("aria-selected"),
     ).toBe("true");
-    // ⌘⇧[ from the Overview reaches Packages; ⌘⇧] returns (run-view-58).
+    // ⌘⇧] from the Overview reaches Packages; ⌘⇧[ returns (run-view-58).
     fireEvent.keyDown(window, {
-      code: "BracketLeft",
+      code: "BracketRight",
       metaKey: true,
       shiftKey: true,
     });
     expect(useAppStore.getState().workspaceTabs.p1).toBe("packages");
     fireEvent.keyDown(window, {
-      code: "BracketRight",
+      code: "BracketLeft",
       metaKey: true,
       shiftKey: true,
     });
@@ -1534,11 +1582,10 @@ describe("run-view-48/50: the strip walks by keyboard and names its attention", 
     });
     const plus = screen.getByRole("tab", { name: "New task" });
     const specs = screen.getByTestId("workspace-tab-specs");
-    const playbooks = screen.getByTestId("workspace-tab-playbooks");
     const packages = screen.getByTestId("workspace-tab-packages");
     const overview = screen.getByTestId("workspace-tab-overview");
     expect(live.tabIndex).toBe(0);
-    for (const other of [failed, plus, specs, playbooks, packages, overview]) {
+    for (const other of [failed, plus, specs, overview, packages]) {
       expect(other.tabIndex).toBe(-1);
     }
 
@@ -1548,25 +1595,20 @@ describe("run-view-48/50: the strip walks by keyboard and names its attention", 
     fireEvent.keyDown(failed, { key: "ArrowRight" });
     expect(document.activeElement).toBe(plus);
     fireEvent.keyDown(plus, { key: "End" });
-    expect(document.activeElement).toBe(overview);
-    fireEvent.keyDown(overview, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(packages);
+    fireEvent.keyDown(packages, { key: "ArrowRight" });
     expect(document.activeElement).toBe(live);
     fireEvent.keyDown(live, { key: "ArrowLeft" });
-    expect(document.activeElement).toBe(overview);
-    fireEvent.keyDown(overview, { key: "Home" });
+    expect(document.activeElement).toBe(packages);
+    fireEvent.keyDown(packages, { key: "Home" });
     expect(document.activeElement).toBe(live);
     // Walking the strip activates nothing.
     expect(useAppStore.getState().workspaceTabs.p1).toBe("a-live");
 
-    // A tooltip naming a shortcut prints the platform's own modifier;
-    // each pinned tab says what it holds in the tab's own words
-    // (DR-172, DR-176): the project's own specs, what a session can run,
-    // and the project's packages alone.
     expect(specs.title).toBe(
       `The project's specs (${keyLabel("⇧S")})`,
     );
-    expect(playbooks.title).toBe("What a session in this project can run");
-    expect(packages.title).toBe("This project's packages");
+    expect(packages.title).toBe("This project's packages and playbooks, and who plays each role");
     expect(plus.title).toBe(`New task (${keyLabel("N")})`);
   });
 
@@ -2101,7 +2143,7 @@ describe("run-view-135/136: a summons the session answers names its turn", () =>
   });
 });
 
-describe("DR-176: the rail of five, and the project's Playbooks and Packages tabs", () => {
+describe("DR-280: the rail of five and the project's Packages tab", () => {
   /** This page's storage, kept in memory for one test: the host's own
    * may answer no call. */
   function keepStorage(initial: Record<string, string>): { kept: Map<string, string>; restore: () => void } {
@@ -2168,7 +2210,7 @@ describe("DR-176: the rail of five, and the project's Playbooks and Packages tab
       render(<App />);
       expect(screen.getByRole("main").getAttribute("aria-label")).toBe("Playbooks");
       expect(await screen.findByTestId("playbooks-surface")).toBeTruthy();
-      expect(screen.queryByTestId("playbooks-tab")).toBeNull();
+      expect(screen.queryByTestId("packages-tab")).toBeNull();
       expect(useAppStore.getState().workspaceTabs.p1).toBe("a-live");
       // Nothing is mapped: the stored value stands.
       expect(storage.kept.get("spex.surface")).toBe("Playbooks");
@@ -2188,54 +2230,43 @@ describe("DR-176: the rail of five, and the project's Playbooks and Packages tab
     }
   });
 
-  test("[run-view-58] the strip pins Specs, Playbooks, Packages and Overview in order, each in the tab list and the cycle", async () => {
+  test("[run-view-58] the strip pins Specs, Overview and Packages in order, each in the tab list and the cycle", async () => {
     render(<App />);
-    const pinned = [...screen.getAllByRole("tab")].filter((tab) => tab.dataset.testid?.startsWith("workspace-tab-"));
+    const pinned = screen.getAllByRole("tab").filter((tab) => tab.dataset.testid?.startsWith("workspace-tab-"));
     expect(pinned.map((tab) => tab.dataset.testid)).toEqual([
       "workspace-tab-specs",
-      "workspace-tab-playbooks",
-      "workspace-tab-packages",
       "workspace-tab-overview",
+      "workspace-tab-packages",
     ]);
-    expect(screen.getByTestId("workspace-tab-playbooks").textContent).toBe("Playbooks");
     expect(screen.getByTestId("workspace-tab-packages").textContent).toBe("Packages");
 
-    // The arrows walk them in order.
     const specs = screen.getByTestId("workspace-tab-specs");
     specs.focus();
-    fireEvent.keyDown(specs, { key: "ArrowRight" });
-    expect(document.activeElement).toBe(screen.getByTestId("workspace-tab-playbooks"));
-    fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
-    expect(document.activeElement).toBe(screen.getByTestId("workspace-tab-packages"));
-    fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
-    expect(document.activeElement).toBe(screen.getByTestId("workspace-tab-overview"));
+    for (const next of ["overview", "packages"]) {
+      fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+      expect(document.activeElement).toBe(screen.getByTestId(`workspace-tab-${next}`));
+    }
 
-    // Activated, each shows its view.
-    fireEvent.click(screen.getByTestId("workspace-tab-playbooks"));
-    expect(useAppStore.getState().workspaceTabs.p1).toBe("playbooks");
-    expect(await screen.findByTestId("playbooks-tab")).toBeTruthy();
-    fireEvent.click(screen.getByTestId("workspace-tab-packages"));
-    expect(useAppStore.getState().workspaceTabs.p1).toBe("packages");
-    expect(await screen.findByTestId("packages-tab")).toBeTruthy();
-    expect(screen.queryByTestId("playbooks-tab")).toBeNull();
-    // Their commands name the project (playbook-library-1, -92).
-    await vi.waitFor(() => expect(commandMock).toHaveBeenCalledWith("environment.get", { repository: "p1" }));
-    expect(commandMock).toHaveBeenCalledWith("environment.playbooks", { projectId: "p1" });
-
-    // ⌘⇧] from Specs walks Playbooks, Packages, then Overview.
     fireEvent.click(specs);
-    for (const next of ["playbooks", "packages", "overview"]) {
+    for (const next of ["overview", "packages"]) {
       fireEvent.keyDown(window, { code: "BracketRight", metaKey: true, shiftKey: true });
       expect(useAppStore.getState().workspaceTabs.p1).toBe(next);
     }
+    expect(await screen.findByTestId("packages-tab")).toBeTruthy();
+    await vi.waitFor(() => expect(commandMock).toHaveBeenCalledWith("environment.get", { repository: "p1" }));
+    expect(commandMock).toHaveBeenCalledWith("environment.playbooks", { projectId: "p1" });
   });
 
-  test("the start view's way to the playbooks opens the project's Playbooks tab", async () => {
-    useAppStore.setState({ workspaceTabs: { p1: "start" } });
+  test.each(["playbooks", "packages"])("a remembered %s tab opens Packages and the Specs shortcut returns there", (remembered) => {
+    useAppStore.setState({ workspaceTabs: { p1: remembered } });
     render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: "No playbooks available" }));
-    expect(useAppStore.getState().workspaceTabs.p1).toBe("playbooks");
-    expect(screen.getByRole("main").getAttribute("aria-label")).toBe("Projects");
-    expect(await screen.findByTestId("playbooks-tab")).toBeTruthy();
+    expect(screen.getByTestId("workspace-tab-packages").getAttribute("aria-selected")).toBe("true");
+    const shortcut = { code: "KeyS", metaKey: true, shiftKey: true };
+    fireEvent.keyDown(window, shortcut);
+    expect(useAppStore.getState().workspaceTabs.p1).toBe("specs");
+    fireEvent.keyDown(window, shortcut);
+    expect(useAppStore.getState().workspaceTabs.p1).toBe("packages");
+    fireEvent.keyDown(window, { code: "BracketLeft", metaKey: true, shiftKey: true });
+    expect(useAppStore.getState().workspaceTabs.p1).toBe("overview");
   });
 });

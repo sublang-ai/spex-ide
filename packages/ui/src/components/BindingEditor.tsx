@@ -188,7 +188,7 @@ export function BindingEditorPopover({
         // One phrase where the boundary applies (DR-069): a project's
         // entry names players, and each person tunes their own.
         <p data-testid="binding-tuning-note" className="text-xs text-neutral-500 dark:text-neutral-400">
-          {i18n._({ id: "Tuning lives in your players, in Settings", comment: "in a role's editor on a project's Playbooks tab: the project names a player alone, and each person tunes their own players in Settings" })}
+          {i18n._({ id: "Tuning lives in your players, in Settings", comment: "in a role's editor on a project's Packages tab: the project names a player alone, and each person tunes their own players in Settings" })}
         </p>
       ) : <>
       {Object.hasOwn(globalAgents ?? {}, plays) ? (

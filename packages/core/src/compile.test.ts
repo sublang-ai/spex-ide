@@ -320,24 +320,32 @@ test("the artifact schema alone decides whether a module runs, whoever compiled 
   };
   const supported = packaged(Math.max(...ARTIFACT_SCHEMAS));
   const unsupported = packaged(Math.max(...ARTIFACT_SCHEMAS) + 1);
-  const compose = (module: string) => composeConfig({
+  const compose = (module: string, environment: "project" | "own") => composeConfig({
     captain: { adapter: "codex" },
     players: { helper: { adapter: "codex" } },
     playbooks: { demo: { roles: { Helper: "helper" } } },
-  }, undefined, join(dir, "config.yaml"), { cwd: dir, modules: { repository: "fixture/fixture-spex", find: () => ({ module }) } });
+  }, undefined, join(dir, "config.yaml"), {
+    cwd: dir,
+    // The same written binding can load a project module or the global one.
+    modules: { repository: "fixture/fixture-spex", find: () => ({ module, environment }) },
+  });
   try {
-    for (const [language, refusal] of [
-      ["en", `playbooks.demo: its module "${unsupported}" is not compatible with this version of Spex; update its package or compile its source in Playbooks to run "demo"`],
-      ["zh", `playbooks.demo：其模块“${unsupported}”与此版本的 Spex 不兼容；请更新其规约包，或在“规程”中编译其源文本，以运行“demo”`],
+    for (const [language, environment, destination] of [
+      ["en", "project", "the project's Packages tab"],
+      ["en", "own", "the global Playbooks page"],
+      ["zh", "project", "项目的“规约包”标签页"],
+      ["zh", "own", "全局“规程”页面"],
     ] as const) {
       speak(language);
-      await assert.rejects(compose(unsupported), (error: Error) => {
+      await assert.rejects(compose(unsupported, environment), (error: Error) => {
         assert.ok(error instanceof RegistryError);
         assert.equal(error.kind, "stale");
-        assert.equal(error.message, refusal);
+        assert.equal(error.message, language === "en"
+          ? `playbooks.demo: its module "${unsupported}" is not compatible with this version of Spex — open ${destination} to update its package or compile its source`
+          : `playbooks.demo：其模块“${unsupported}”与此版本的 Spex 不兼容 — 请打开${destination}，更新其规约包或编译其源文本`);
         return true;
       });
-      for (const module of [supported, compiled]) assert.equal((await compose(module)).playbooks[0]?.from, module);
+      for (const module of [supported, compiled]) assert.equal((await compose(module, environment)).playbooks[0]?.from, module);
     }
   } finally { speak("en"); }
 });

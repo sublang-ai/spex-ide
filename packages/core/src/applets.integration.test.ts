@@ -207,7 +207,6 @@ test("applets-7: applet.open answers each capability, the core's endpoint serves
   const ownPath = (await client.expectOk("applet.open", { repository: own, applet: APPLET_ID, project: key })).path;
   assert.match(ownPath, CAPABILITY_PATH);
   assert.notEqual(ownPath, path, "[applets-3] the global environment's applet of the same id has a capability of its own");
-  await client.expectError("applet.open", { repository: key, applet: "absent", project: key }, "not_found");
   await client.expectError("applet.open", { repository: "nobody/none-spex", applet: APPLET_ID, project: key }, "not_found");
   // The global records repository pairs no working folder here.
   await client.expectError("applet.open", { repository: key, applet: APPLET_ID, project: own }, "not_found");
@@ -335,7 +334,16 @@ test("applets-7: applet.open answers each capability, the core's endpoint serves
   // Its folder removed, its files are not on this computer (applets-3),
   // and its capability serves nothing.
   rmSync(notesDir, { recursive: true, force: true });
-  await client.expectError("applet.open", { repository: key, applet: "notes", project: key }, "invalid_request", /^The files of the applet notes are not on this computer — Install in Packages$/);
+  // The installing repository determines where to add or repair the applet.
+  for (const [language, projectAdd, globalAdd, projectInstall] of [
+    ["en", /add its package in Packages$/, /add its package in Playbooks$/, /^The files of the applet notes are not on this computer — Install in Packages$/],
+    ["zh", /在“规约包”中添加/, /在“规程”中添加/, /在“规约包”中安装/],
+  ] as const) {
+    await client.expectOk("language.set", { language });
+    await client.expectError("applet.open", { repository: key, applet: "absent", project: key }, "not_found", projectAdd);
+    await client.expectError("applet.open", { repository: own, applet: "absent", project: key }, "not_found", globalAdd);
+    await client.expectError("applet.open", { repository: key, applet: "notes", project: key }, "invalid_request", projectInstall);
+  }
   await refused(notesPath, 404);
 
   // Once environment.remove and its install took the release away,
@@ -350,4 +358,11 @@ test("applets-7: applet.open answers each capability, the core's endpoint serves
   await client.expectError("applet.open", { repository: key, applet: APPLET_ID, project: key }, "not_found");
   await served(ownPath, APPLET_ENTRY, "text/html; charset=utf-8");
   assert.ok(readFileSync(join(releaseDir, "applets", APPLET_ID, "index.html")).equals(Buffer.from(APPLET_ENTRY)));
+
+  const globalPackages = join(dir, "state", "workspace", ...own.split("/"), ".spex", "packages");
+  rmSync(join(globalPackages, ...APPLET_PACKAGE.split("/"), "applets", APPLET_ID), { recursive: true });
+  for (const [language, pattern] of [["zh", /在“规程”中安装/], ["en", /Install in Playbooks$/]] as const) {
+    await client.expectOk("language.set", { language });
+    await client.expectError("applet.open", { repository: own, applet: APPLET_ID, project: key }, "invalid_request", pattern);
+  }
 });

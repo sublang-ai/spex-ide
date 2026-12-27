@@ -3,7 +3,7 @@
 
 // Authoring where its playbook will live (playbook-library-50,
 // playbook-library-51, DR-176): the authoring sessions of one
-// environment — a project's on its Playbooks tab, the global one on the
+// environment — a project's on its Packages tab, the global one on the
 // Playbooks surface — each with its state chip, age, Open and Delete,
 // and a command-only creation form at the section's foot. Publishing
 // metadata is deferred until Publish (DR-218).
@@ -163,7 +163,7 @@ function DraftRow({
             aria-label={i18n._("Delete authoring session {id}", { id: draft.id })}
             title={i18n._({
               id: "Deletes the session and its conversation · its package folder stays",
-              comment: "tooltip of an authoring session's Delete on the Playbooks tab: the session and its conversation go, its package folder stays in the project",
+              comment: "tooltip of an authoring session's Delete on the Packages tab: the session and its conversation go, its package folder stays in the project",
             })}
             onClick={() => setConfirming(true)}
             className="rounded-md px-2 py-1 text-xs text-neutral-500 hover:bg-neutral-100 hover:text-red-600 disabled:opacity-40 dark:hover:bg-neutral-800"

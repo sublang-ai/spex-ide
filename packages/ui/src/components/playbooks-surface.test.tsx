@@ -141,8 +141,7 @@ function seed(over: Partial<ReturnType<typeof useAppStore.getState>> = {}) {
     drafts: {},
     draftsLoaded: true,
     openDraftId: undefined,
-    revealPlaybook: undefined,
-    newPlaybookRequested: false,
+    packageTarget: undefined,
     ...over,
   });
 }
@@ -288,7 +287,7 @@ describe("playbook-library-122: the global packages, each with the playbooks it 
     expect(within(cardOf("note")).getByTestId("playbook-from-note").textContent).toBe("from acme/notes 0.2.0");
 
     // No project's playbook, no project named, no project heading.
-    expect(screen.queryByTestId("playbooks-project")).toBeNull();
+    expect(screen.queryByTestId("packages-project")).toBeNull();
     expect(screen.queryByTestId("playbooks-global")).toBeNull();
     expect(surface.textContent).not.toContain(PROJECT.name);
     expect(surface.textContent).not.toContain(OWN_KEY);

@@ -96,7 +96,7 @@ export function AppletTab({
             title={i18n._({ id: "Open its package", comment: "tooltip of an applet's from-line: shows the package's row on the Packages tab, or on the Playbooks page for a global package" })}
             onClick={() =>
               openPackageRow(
-                applet.repository === project ? { projectId: project } : { show: () => onShowGlobal?.() },
+                applet.repository === project ? { projectId: project } : { global: applet.repository, show: onShowGlobal },
                 applet.package,
               )
             }

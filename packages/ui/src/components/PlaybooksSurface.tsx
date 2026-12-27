@@ -23,7 +23,7 @@ import { AuthoringWorkspace } from "./AuthoringWorkspace.js";
 import { EnvironmentSection } from "./EnvironmentSection.js";
 import { AddedNote, AuthoringSection } from "./PlaybookAuthoring.js";
 import { InvalidEntryRow, RefusedEntryRow, PlaybookCard, playbookHints } from "./PlaybookCard.js";
-import { ConfigGate, rowsById, takenIds, useLiveNote, useRevealedCard } from "./PlaybooksTab.js";
+import { ConfigGate, playbooksBeneath, rowsById, takenIds, useLiveNote, useRevealedCard } from "./PackagesTab.js";
 
 const ERROR =
   "rounded border border-red-300 bg-red-50 px-2 py-1 text-xs text-red-700 [overflow-wrap:anywhere] dark:border-red-900 dark:bg-red-950 dark:text-red-300";
@@ -76,7 +76,7 @@ export function PlaybooksSurface({
   }, [connected, listDrafts, reloadLists]);
 
   const rows = rowsById(lists?.own ?? []);
-  const { revealed, added } = useRevealedCard(rows, live.announce);
+  const { revealed, added, revealCard } = useRevealedCard(ownKey, live.announce);
 
   if (!valid && !resetAvailable) return <ConfigGate onNavigate={onNavigate} />;
   const roster = valid ? configState.summary.players ?? [] : [];
@@ -114,6 +114,7 @@ export function PlaybooksSurface({
     const cardFor = (entry: PlaybookAvailability) => (
       <PlaybookCard
         key={entry.id}
+        cardRef={revealCard(entry)}
         entry={entry}
         scope={{ kind: "global", repository: ownKey }}
         invalid={invalidOf(entry.id)}
@@ -131,14 +132,7 @@ export function PlaybooksSurface({
       <>
         <EnvironmentSection
           repository={ownKey}
-          beneath={(name) => {
-            const placed = rows.filter((entry) => entry.package === name);
-            return placed.length > 0 ? (
-              <div data-testid={`surface-playbooks-${name}`} className="flex flex-col gap-2 pt-1">
-                {placed.map(cardFor)}
-              </div>
-            ) : null;
-          }}
+          beneath={playbooksBeneath(rows, cardFor)}
         />
         {listError ? (
           <div role="alert" className={ERROR}>

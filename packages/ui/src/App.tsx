@@ -26,12 +26,12 @@ import { globalAgentOf } from "./lib/agent-cards.js";
 import { setCaptain, setComputerAgent } from "./lib/config-ops.js";
 import { currentLocale, i18n } from "./i18n.js";
 import { causePhrase } from "./lib/failure-catalogue.js";
+import { openProjectPackages } from "./lib/package-row.js";
 import { keyLabel } from "./lib/shortcuts.js";
 import type { SessionView } from "./state/reducer.js";
 import { RunView } from "./components/RunView.js";
 import { CaptainHome } from "./components/CaptainHome.js";
 import { DashboardSurface } from "./components/DashboardSurface.js";
-import { PlaybooksTab } from "./components/PlaybooksTab.js";
 import { PlaybooksSurface } from "./components/PlaybooksSurface.js";
 import { PackagesTab } from "./components/PackagesTab.js";
 import { SettingsSurface } from "./components/SettingsSurface.js";
@@ -102,16 +102,13 @@ function projectApplets(
   ]);
 }
 
-/** The project's pinned tabs, in the strip's order (run-view-58): one
- * spec view, the playbooks a session in it can run, its packages and
- * one overview (DR-172). */
-const PINNED_TABS = ["specs", "playbooks", "packages", "overview"] as const;
+/** The project's pinned tabs, in strip and shortcut order (run-view-58). */
+const PINNED_TABS = ["specs", "overview", "packages"] as const;
 type PinnedTab = (typeof PINNED_TABS)[number];
 
-/** The pinned project views beside the sessions (run-view-58). "repo"
- * is the retired name of the Overview (DR-038): a remembered value
- * still lands there. */
+/** Keep remembered project tabs from before DR-038 and DR-280 reachable. */
 function pinnedTab(tab: string | undefined): "start" | PinnedTab | undefined {
+  if (tab === "playbooks") return "packages";
   if (tab === "repo") return "overview";
   return tab === "start" || (PINNED_TABS as readonly string[]).includes(tab ?? "")
     ? (tab as "start" | PinnedTab)
@@ -677,9 +674,7 @@ function WorkspaceSurface({
       onOpenAgentCard={onOpenAgentCard}
       onOpenPalette={onOpenPalette}
       onOpenOwnProject={onOpenOwnProject}
-      // The playbooks are the project's own tab (DR-172): a way there
-      // from the start view opens it.
-      onNavigate={(surface) => (surface === "Playbooks" ? pickTab("playbooks") : onNavigate(surface))}
+      onNavigate={onNavigate}
       onSaveCaptain={setCaptain}
       globalCaptain={summary && globalAgentOf(summary, "captain")}
       onSaveCaptainHere={(patch) => setComputerAgent("captain", patch)}
@@ -995,19 +990,14 @@ function WorkspaceSurface({
                   comment: "tooltip of the Specs tab: the project's own spec files; {keys} is its shortcut",
                   values: { keys: keyLabel("⇧S") },
                 })
-              : pinned === "playbooks"
+              : pinned === "packages"
                 ? i18n._({
-                    id: "What a session in this project can run",
-                    comment: "tooltip of the project's Playbooks tab: the playbooks that run here, the project's and the global ones",
+                    id: "This project's packages and playbooks, and who plays each role",
+                    comment: "tooltip of the project's Packages tab",
                   })
-                : pinned === "packages"
-                  ? i18n._({
-                      id: "This project's packages",
-                      comment: "tooltip of the project's Packages tab: the packages the project's spex.yaml names",
-                    })
-                  : i18n._(
-                      "This project's overview: history, now, up next, sources, repo state",
-                    )
+                : i18n._(
+                    "This project's overview: history, now, up next, sources, repo state",
+                  )
           }
           onKeyDown={(event) => walkTabs(event, pinned)}
           onClick={() => pickTab(pinned)}
@@ -1047,11 +1037,6 @@ function WorkspaceSurface({
                 </>
               ) : null}
             </>
-          ) : pinned === "playbooks" ? (
-            i18n._({
-              id: "Playbooks",
-              comment: "tab name: the playbooks a session in this project can run",
-            })
           ) : pinned === "packages" ? (
             i18n._({
               id: "Packages",
@@ -1151,10 +1136,8 @@ function WorkspaceSurface({
           onRecordOpened={onRecordOpened}
           onReturn={onReturn}
         />
-      ) : tab === "playbooks" ? (
-        <PlaybooksTab key={project.id} project={project} onNavigate={(surface) => onNavigate(surface)} />
       ) : tab === "packages" ? (
-        <PackagesTab key={project.id} project={project} />
+        <PackagesTab key={project.id} project={project} onNavigate={onNavigate} />
       ) : appletShown ? (
         <AppletTab
           key={appletShown.tab}
@@ -1194,6 +1177,7 @@ function WorkspaceSurface({
             view={view}
             composer={composer}
             playbooks={playbooksOf(activeSession.projectId)}
+            onCompileNew={() => openProjectPackages(activeSession.projectId, "new")}
             connected={connection === "open"}
             error={runErrors[activeSession.id]}
             readOnly={!!activeSession.externalWriter || (!activeSession.live && !activeSession.continuable)}
@@ -1527,7 +1511,7 @@ export function App() {
               prevTabRef.current[projectId] ?? "start",
             );
           } else {
-            prevTabRef.current[projectId] = current ?? "start";
+            prevTabRef.current[projectId] = pinnedTab(current) ?? current ?? "start";
             state.setWorkspaceTab(projectId, "specs");
           }
           return;

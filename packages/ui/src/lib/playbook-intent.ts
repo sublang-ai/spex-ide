@@ -10,7 +10,7 @@
 // renders as given.
 //
 // Every surface that shows a playbook's intent — the quick-start card,
-// the slash menu, the project's Playbooks tab — reads it through
+// the slash menu, the project's Packages tab — reads it through
 // `playbookIntent`.
 //
 // Each key is written twice, as the table's key and inside its

@@ -3,7 +3,7 @@
 
 // DR-058/DR-104/DR-176 authoring coverage over a simulated document:
 // the Authoring section and the New playbook field of the project's
-// Playbooks tab and of the Playbooks surface, each listing and creating
+// Packages tab and of the Playbooks surface, each listing and creating
 // in its own environment (playbook-library-50/51), the workspace's
 // header, tabs — Source, Gears, Machine, Add — and compile control by
 // the state table (playbook-library-52/57/59/60), the conversation's
@@ -31,13 +31,13 @@ import type {
   ReadinessEntry,
   TmuxPlayRecord,
 } from "@sublang/spex-core/protocol";
-import { OWN_KEY, available, home } from "../fixtures/playbooks.js";
+import { OWN_KEY, available, environment, home, specPackage } from "../fixtures/playbooks.js";
 
 afterEach(cleanup);
 
 const { commandMock } = vi.hoisted(() => ({ commandMock: vi.fn() }));
 
-import { PlaybooksTab } from "./PlaybooksTab.js";
+import { PackagesTab } from "./PackagesTab.js";
 import { PlaybooksSurface } from "./PlaybooksSurface.js";
 import { SLC_DEMO } from "../examples/slc-demo.js";
 import { activateLanguage } from "../i18n.js";
@@ -108,7 +108,7 @@ function projectPlaybook(over: Parameters<typeof available>[0]): ReturnType<type
 
 /** What the environments place: the project's own `code` playbook, its
  * entry written there, and the default `review` both environments
- * place, listed once under Global on its default binding. */
+ * place, listed once under its project package. */
 function playbookLists(extra: ReturnType<typeof available>[] = []): CommandResults["environment.playbooks"] {
   return {
     project: [
@@ -138,6 +138,25 @@ function playbookLists(extra: ReturnType<typeof available>[] = []): CommandResul
 }
 
 let lists: CommandResults["environment.playbooks"];
+
+function packagesFor(repository: string) {
+  const books = repository === PROJECT_ID ? lists.project ?? [] : lists.own;
+  return environment({
+    repository,
+    pathRoot: repository === PROJECT_ID ? PROJECT.path : "/home/me/.spex/workspace/me/me-spex",
+    requests: Object.fromEntries(books.map((book) => [book.package, book.source === "path"
+      ? { kind: "path" as const, path: `spex-packages/${book.package}` }
+      : { kind: "registry" as const, version: "*" }])),
+    packages: books.map((book) => specPackage({
+      name: book.package,
+      version: book.version ?? null,
+      source: { kind: book.source, detail: book.source === "path" ? `spex-packages/${book.package}` : "spex.example" },
+      artifacts: [{ id: book.id, kind: "playbook", language: "en", fallback: false, provided: true }],
+    })),
+    ...(missingRegistry ? {} : { registry: { origin: environmentRegistry ?? "https://spex.example" } }),
+  });
+}
+
 /** The license `draft.defaults` derives from the project's LICENSE. */
 let defaultLicense: string | null;
 
@@ -296,8 +315,7 @@ function seed(overrides: Partial<ReturnType<typeof useAppStore.getState>> = {}) 
     compileProgress: {},
     compileProgressAt: {},
     openDraftId: undefined,
-    newPlaybookRequested: false,
-    revealPlaybook: undefined,
+    packageTarget: undefined,
     frameHeights: {},
     projects: [PROJECT],
     currentProjectId: PROJECT_ID,
@@ -322,7 +340,7 @@ function renderWorkspace(
     compileProgress: options.lines ? { [draft.id]: options.lines } : {},
     compileProgressAt: options.times ? { [draft.id]: options.times } : {},
   });
-  return render(<PlaybooksTab project={PROJECT} />);
+  return render(<PackagesTab project={PROJECT} />);
 }
 
 function tab(name: string): HTMLButtonElement {
@@ -356,8 +374,7 @@ beforeEach(() => {
       case "environment.playbooks":
         return lists;
       case "environment.get":
-        return { repository: String(params?.repository), language: null, requests: {}, packages: [], stale: null, conflicts: null, busy: null, error: null,
-          ...(missingRegistry ? {} : { registry: { origin: environmentRegistry ?? "https://spex.example" } }) };
+        return packagesFor(String(params?.repository));
       case "registry.orgs":
         return { orgs: [{ name: "me", path: "me", role: "Owner" }] };
       case "registry.get": {
@@ -424,16 +441,13 @@ describe("playbook-library-50: the Authoring section", () => {
         elsewhere: draftInfo({ id: "elsewhere", projectId: "acme/tools-spex" }),
       },
     });
-    render(<PlaybooksTab project={PROJECT} />);
+    render(<PackagesTab project={PROJECT} />);
     const section = screen.getByTestId("drafts-section");
     expect(within(section).getByRole("heading").textContent).toBe("Authoring");
-    // After the playbooks; the packages stand on their own tab
-    // (playbook-library-1).
-    const playbooks = await screen.findByTestId("playbooks-global");
-    expect(
-      playbooks.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(screen.queryByTestId("add-packages")).toBeNull();
+    const review = await screen.findByTestId("playbook-card-review");
+    expect(screen.getByTestId("env-package-sublang/review").contains(review)).toBe(true);
+    expect(review.compareDocumentPosition(section)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.queryByTestId("playbooks-global")).toBeNull();
     expect(within(section).queryByTestId("draft-row-elsewhere")).toBeNull();
     // An added playbook's session stays, its chip saying so.
     expect(within(within(section).getByTestId("draft-row-intake")).getByTestId("draft-chip").textContent).toBe("Added");
@@ -472,12 +486,11 @@ describe("playbook-library-50: the Authoring section", () => {
   test("without a session the section is absent, the empty state a key phrase, and the field stands after the playbooks", async () => {
     lists = { project: [], own: [] };
     seed();
-    render(<PlaybooksTab project={PROJECT} />);
+    render(<PackagesTab project={PROJECT} />);
     expect(screen.queryByTestId("drafts-section")).toBeNull();
     const empty = await screen.findByTestId("playbooks-empty");
     expect(empty.querySelector("p")!.textContent).toBe("No playbooks yet");
-    // A heading with no row is left out (playbook-library-1).
-    expect(screen.queryByTestId("playbooks-project")).toBeNull();
+    expect(screen.getByTestId("packages-project").compareDocumentPosition(empty)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(screen.queryByTestId("playbooks-global")).toBeNull();
     const field = screen.getByTestId("new-playbook-section");
     expect(empty.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -495,8 +508,8 @@ describe("playbook-library-50: the Authoring section", () => {
   test("another project's sessions stand on that project's tab, its open workspace there alone", async () => {
     const other = draftInfo({ id: "elsewhere", projectId: "acme/tools-spex" });
     seed({ drafts: { elsewhere: other }, openDraftId: "elsewhere" });
-    render(<PlaybooksTab project={PROJECT} />);
-    await screen.findByTestId("playbooks-project");
+    render(<PackagesTab project={PROJECT} />);
+    await screen.findByTestId("playbook-card-code");
     expect(screen.queryByTestId("authoring-workspace")).toBeNull();
     expect(screen.queryByTestId("drafts-section")).toBeNull();
     expect(screen.getByTestId("new-playbook-section")).toBeTruthy();
@@ -506,7 +519,7 @@ describe("playbook-library-50: the Authoring section", () => {
 describe("playbook-library-51: New playbook asks for the id", () => {
   test("an id outside the Agent Skills name rule, or one an environment's playbook holds, is refused in place", async () => {
     seed();
-    render(<PlaybooksTab project={PROJECT} />);
+    render(<PackagesTab project={PROJECT} />);
     await screen.findByTestId("playbook-card-code");
     const input = screen.getByTestId("new-playbook-id");
     for (const bad of ["Triage", "tri_age", "-triage", "tri--age", "a".repeat(65)]) {
@@ -531,7 +544,7 @@ describe("playbook-library-51: New playbook asks for the id", () => {
   test("creation asks only for a command and never reads publishing defaults or rights", async () => {
     defaultLicense = null;
     seed({ registryAccounts: {} });
-    render(<PlaybooksTab project={PROJECT} />);
+    render(<PackagesTab project={PROJECT} />);
     await screen.findByTestId("new-playbook");
     expect(screen.getByLabelText("Command")).toBe(screen.getByTestId("new-playbook-id"));
     expect(screen.queryByTestId("new-playbook-org")).toBeNull();
@@ -548,7 +561,7 @@ describe("playbook-library-51: New playbook asks for the id", () => {
 
   test("Enter creates the draft and opens its workspace; an existing draft's id opens that draft", async () => {
     seed({ drafts: { changelog: { ...COMPILED, id: "changelog" } } });
-    render(<PlaybooksTab project={PROJECT} />);
+    render(<PackagesTab project={PROJECT} />);
     const input = screen.getByTestId("new-playbook-id");
     fireEvent.change(input, { target: { value: "triage" } });
     fireEvent.keyDown(input, { key: "Enter" });
@@ -574,7 +587,7 @@ describe("playbook-library-51: New playbook asks for the id", () => {
   test("a draft is made in the spex repository of the project whose tab it is", async () => {
     const other = { ...PROJECT, id: "acme/tools-spex", name: "tools", repository: { key: "acme/tools-spex", name: "tools-spex" } };
     seed({ projects: [PROJECT, other], currentProjectId: "acme/tools-spex" });
-    render(<PlaybooksTab project={other} />);
+    render(<PackagesTab project={other} />);
     const input = screen.getByTestId("new-playbook-id");
     fireEvent.change(input, { target: { value: "triage" } });
     fireEvent.keyDown(input, { key: "Enter" });
@@ -588,7 +601,7 @@ describe("playbook-library-105: creation and the commit line after an Add", () =
   test("the example starts a local draft without asking for a license or publishing name", async () => {
     defaultLicense = null;
     seed({ registryAccounts: {} });
-    render(<PlaybooksTab project={PROJECT} />);
+    render(<PackagesTab project={PROJECT} />);
     const prefill = screen.getByTestId("example-prefill") as HTMLButtonElement;
     expect(prefill.disabled).toBe(false);
     fireEvent.click(prefill);
@@ -605,11 +618,10 @@ describe("playbook-library-105: creation and the commit line after an Add", () =
       lists = playbookLists([
         projectPlaybook({ id: "triage", package: "acme/triage", version: "0.1.0", source: "path", roles: ["Triager"] }),
       ]);
-      seed({ drafts: { triage: draftInfo({ state: "added", added: true, packagePath: "spex-packages/acme/triage" }) }, revealPlaybook: "triage" });
-      render(<PlaybooksTab project={PROJECT} />);
+      seed({ drafts: { triage: draftInfo({ state: "added", added: true, packagePath: "spex-packages/acme/triage" }) }, packageTarget: { kind: "added", repository: PROJECT_ID, id: "triage" } });
+      render(<PackagesTab project={PROJECT} />);
       const card = await screen.findByTestId("playbook-card-triage");
-      // Under the project's name: its package is the project's.
-      expect(within(screen.getByTestId("playbooks-project")).getByTestId("playbook-card-triage")).toBe(card);
+      expect(within(screen.getByTestId("env-package-acme/triage")).getByTestId("playbook-card-triage")).toBe(card);
       const line = await within(card).findByTestId("added-commit");
       expect(line.textContent).toBe(
         language === "zh" ? "把 spex-packages/acme/triage 和代码一起提交" : "Commit spex-packages/acme/triage with your code",
@@ -626,7 +638,7 @@ describe("playbook-library-105: creation and the commit line after an Add", () =
 describe("playbook-library-63: Delete behind the inline confirm", () => {
   test("Keep writes nothing; Delete removes the session, saying its spec package folder stays", async () => {
     seed({ drafts: { triage: draftInfo() } });
-    render(<PlaybooksTab project={PROJECT} />);
+    render(<PackagesTab project={PROJECT} />);
     fireEvent.click(screen.getByTestId("draft-delete-triage"));
     expect(screen.getByText("Delete this authoring session? Its spec package folder stays.")).toBeTruthy();
     const keep = screen.getByRole("button", { name: "Keep" });
@@ -660,7 +672,7 @@ describe("playbook-library-63: Delete behind the inline confirm", () => {
 
   test("a working draft is deleted all the same", async () => {
     seed({ drafts: { triage: draftInfo({ activity: "compiling", state: "compiling" }) } });
-    render(<PlaybooksTab project={PROJECT} />);
+    render(<PackagesTab project={PROJECT} />);
     fireEvent.click(screen.getByTestId("draft-delete-triage"));
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     await vi.waitFor(() =>
@@ -674,7 +686,7 @@ describe("playbook-library-52: the workspace replaces the list", () => {
     renderWorkspace(draftInfo({ package: "acme/triage" }), { view: foldView(THREAD) });
     expect(screen.queryByTestId("playbook-card-code")).toBeNull();
     const header = screen.getByTestId("authoring-workspace").querySelector("header")!;
-    expect(screen.getByTestId("workspace-back").textContent).toContain("Playbooks");
+    expect(screen.getByTestId("workspace-back").textContent).toContain("Packages");
     expect(header.textContent).toContain("triage");
     expect(within(header).getByTestId("workspace-package").textContent).toBe("acme/triage");
     expect(within(header).getByTestId("workspace-package").title).toBe("spex-packages/acme/triage");
@@ -1062,7 +1074,7 @@ describe("playbook-library-53: the conversation pane", () => {
       const result = await base(type, params);
       return type === "draft.open" ? { ...result, records: THREAD } : result;
     });
-    render(<PlaybooksTab project={PROJECT} />);
+    render(<PackagesTab project={PROJECT} />);
     expect(screen.getByTestId("draft-row-diagnostic-triage").textContent).toBe(guidance);
     fireEvent.click(screen.getByTestId("draft-open-triage"));
     expect((await screen.findByTestId("draft-load-error")).textContent).toBe(guidance);
@@ -1474,7 +1486,7 @@ describe("playbook-library-61: the Add tab", () => {
     expect(offered()).not.toContain("New player dev.coder-2");
   });
 
-  test("Add writes the bindings and the new players, naming no destination, then the list opens with the card in view and the session stays", async () => {
+  test.each(["packages", "playbooks"])("Add writes bindings and new players, then reveals the card when both replies arrive (%s first)", async (first) => {
     renderWorkspace(
       { ...COMPILED, proposal: { command: "triage", intent: "Triage a new issue", players: { Triager: "dev.triager", Verifier: "dev.reviewer" } } },
       { view: foldView(THREAD) },
@@ -1530,15 +1542,38 @@ describe("playbook-library-61: the Add tab", () => {
         },
       }),
     ]);
-    await act(async () => {
-      resolve(CONFIG_STATE);
+    let releasePackages!: () => void;
+    let releasePlaybooks!: () => void;
+    const packages = new Promise<void>((done) => { releasePackages = done; });
+    const playbooks = new Promise<void>((done) => { releasePlaybooks = done; });
+    commandMock.mockImplementation(async (type: string, params?: Record<string, unknown>) => {
+      if (type === "environment.get") await packages;
+      if (type === "environment.playbooks") await playbooks;
+      return base(type, params);
     });
-    await vi.waitFor(() => expect(screen.getByTestId("playbook-card-triage")).toBeTruthy());
+    const [firstReply, secondReply] = first === "packages" ? [releasePackages, releasePlaybooks] : [releasePlaybooks, releasePackages];
+    const original = Element.prototype.scrollIntoView;
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      await act(async () => { resolve(CONFIG_STATE); });
+      await act(async () => { firstReply(); });
+      if (first === "packages") {
+        expect(await screen.findByTestId("env-package-acme/triage")).toBeTruthy();
+      } else {
+        await vi.waitFor(() => expect(useAppStore.getState().playbookLists?.project).toEqual(lists.project));
+      }
+      expect(screen.queryByTestId("playbook-card-triage")).toBeNull();
+      await act(async () => { secondReply(); });
+      const target = await screen.findByTestId("playbook-card-triage");
+      await vi.waitFor(() => expect(scroll.mock.contexts).toContain(target));
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
     const card = screen.getByTestId("playbook-card-triage");
     expect(card.className).toContain("ring-2");
     expect(within(card).getByTestId("playbook-from-triage").textContent).toBe("from acme/triage 0.1.0");
-    // Under the project's name, the playbook it runs with its players.
-    expect(within(screen.getByTestId("playbooks-project")).getByTestId("playbook-card-triage")).toBe(card);
+    expect(within(screen.getByTestId("env-package-acme/triage")).getByTestId("playbook-card-triage")).toBe(card);
     // [playbook-library-10] sessions already running must restart.
     expect(within(card).getByTestId("added-note").textContent).toContain("Added · restart running sessions to use it");
     // [playbook-library-61] and the package folder is committed with the code.
@@ -1557,8 +1592,8 @@ describe("playbook-library-61: the Add tab", () => {
     // The global environment's records hold the session
     // (core-service-96): the surface lists it, the project's tab does not.
     seed({ drafts: { triage: globalDraft } });
-    const tabView = render(<PlaybooksTab project={PROJECT} />);
-    await screen.findByTestId("playbooks-global");
+    const tabView = render(<PackagesTab project={PROJECT} />);
+    await screen.findByTestId("playbook-card-review");
     expect(screen.queryByTestId("draft-row-triage")).toBeNull();
     tabView.unmount();
 
@@ -1586,15 +1621,6 @@ describe("playbook-library-61: the Add tab", () => {
     // and writes its entry there.
     const triage = { id: "triage", intent: "Triage a new issue", package: "acme/triage", version: "0.1.0", source: "path" as const, roles: ["Triager", "Verifier"] };
     lists = { project: null, own: [available({ id: "review", roles: ["host"] }), available({ ...triage, entry: ["own"] })] };
-    const ownState = {
-      repository: OWN_KEY, registry: { origin: "https://spex.example" }, language: null,
-      requests: { "acme/triage": { kind: "path" as const, path: "spex-packages/acme/triage" } },
-      packages: [{ name: "acme/triage", version: "0.1.0", source: { kind: "path" as const, detail: "spex-packages/acme/triage" }, direct: true, requiredBy: [], artifacts: [{ id: "triage", kind: "playbook" as const, language: "en", fallback: false, provided: true }], exports: [], installed: true, missingPath: null }],
-      stale: null, conflicts: null, busy: null, error: null, pathRoot: "/home/me/.spex/workspace/me/me-spex",
-    };
-    const base = commandMock.getMockImplementation()!;
-    commandMock.mockImplementation(async (type: string, params?: Record<string, unknown>) =>
-      type === "environment.get" && params?.repository === OWN_KEY ? ownState : base(type, params));
     fireEvent.click(screen.getByTestId("register-submit"));
     await vi.waitFor(() =>
       expect(commandMock).toHaveBeenCalledWith("draft.register", expect.objectContaining({ projectId: OWN_KEY, draftId: "triage" })),
@@ -1873,32 +1899,41 @@ describe("playbook-library-93: Publish beneath the Add form", () => {
 });
 
 describe("playbook-library-93: Its package beside Publish", () => {
-  test("once the project's spex.yaml lists the package, Its package opens its row on the Packages tab", async () => {
-    renderWorkspace(COMPILED, { view: foldView(THREAD) });
+  test.each([PROJECT_ID, OWN_KEY])("Its package returns to the exact row and leaves the session available (%s)", async (repository) => {
+    const project = repository === PROJECT_ID;
+    const draft = { ...COMPILED, projectId: repository };
+    if (!project) lists = { project: null, own: [available({ id: "review" }), available({ id: "code" })] };
+    seed({ drafts: { triage: draft }, openDraftId: "triage", draftViews: { triage: foldView(THREAD) }, draftSources: { triage: SOURCE } });
+    render(project ? <PackagesTab project={PROJECT} /> : <PlaybooksSurface />);
+    expect(screen.getByTestId("workspace-back").textContent).toContain(project ? "Packages" : "Playbooks");
     await vi.waitFor(() => expect(tab("Add").disabled).toBe(false));
     fireEvent.click(tab("Add"));
     await screen.findByTestId("publish");
-    // No row yet, no link.
     expect(screen.queryByTestId("register-package-link")).toBeNull();
+    const triage = { id: "triage", package: "acme/triage", version: "0.1.0", source: "path" as const };
+    if (project) lists = playbookLists([projectPlaybook(triage)]);
+    else lists.own.push(available(triage));
     act(() => {
-      deliverServerMessageForTests({
-        type: "environment.state",
-        repository: PROJECT_ID,
-        state: {
-          repository: PROJECT_ID, registry: { origin: "https://spex.example" }, language: null,
-          requests: { "acme/triage": { kind: "path", path: "spex-packages/acme/triage" } },
-          packages: [], stale: null, conflicts: null, busy: null, error: null, pathRoot: "/work/demo",
-        },
-      });
+      deliverServerMessageForTests({ type: "draft.state", draft: { ...draft, state: "added", added: true } });
+      deliverServerMessageForTests({ type: "environment.state", repository, state: packagesFor(repository) });
     });
     const link = await screen.findByTestId("register-package-link");
     expect(link.textContent).toBe("Its package");
-    // Beneath the form, beside Publish.
-    expect(
-      screen.getByTestId("publish").compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    fireEvent.click(link);
-    expect(useAppStore.getState().workspaceTabs[PROJECT_ID]).toBe("packages");
+    expect(screen.getByTestId("publish").compareDocumentPosition(link)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    const original = Element.prototype.scrollIntoView;
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      fireEvent.click(link);
+      const page = await screen.findByTestId(project ? "packages-project" : "surface-packages");
+      const row = within(page).getByTestId("env-package-acme/triage");
+      await vi.waitFor(() => expect(scroll.mock.contexts).toContain(row));
+      expect(screen.queryByTestId("authoring-workspace")).toBeNull();
+      fireEvent.click(screen.getByTestId("draft-open-triage"));
+      expect(await screen.findByTestId("authoring-workspace")).toBeTruthy();
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
   });
 });
 
@@ -1923,7 +1958,7 @@ describe("playbook-library-111: what stands beneath the Add form by the project'
       draftViews: { triage: foldView(THREAD) },
       draftSources: { triage: SOURCE },
     });
-    render(<PlaybooksTab project={PROJECT} onNavigate={onNavigate} />);
+    render(<PackagesTab project={PROJECT} onNavigate={onNavigate} />);
     await vi.waitFor(() => expect(tab("Add").disabled).toBe(false));
     fireEvent.click(tab("Add"));
     await screen.findByTestId(beneath === "Publish" ? "publish-button" : "publish-signin");
@@ -1951,7 +1986,7 @@ describe("playbook-library-111: what stands beneath the Add form by the project'
   test("a missing registry state offers neither Publish nor a sign-in", async () => {
     missingRegistry = true;
     seed({ drafts: { triage: COMPILED }, openDraftId: "triage", draftViews: { triage: foldView(THREAD) }, draftSources: { triage: SOURCE } });
-    render(<PlaybooksTab project={PROJECT} />);
+    render(<PackagesTab project={PROJECT} />);
     await vi.waitFor(() => expect(tab("Add").disabled).toBe(false));
     fireEvent.click(tab("Add"));
     expect((await screen.findByTestId("publish")).textContent).toBe("Loading registry…");
@@ -1980,7 +2015,7 @@ describe("playbook-library-111: what stands beneath the Add form by the project'
             }),
           ));
     seed({ registryAccounts: {}, drafts: { triage: COMPILED }, openDraftId: "triage", draftViews: { triage: foldView(THREAD) }, draftSources: { triage: SOURCE } });
-    render(<PlaybooksTab project={PROJECT} />);
+    render(<PackagesTab project={PROJECT} />);
     await vi.waitFor(() => expect(tab("Add").disabled).toBe(false));
     fireEvent.click(tab("Add"));
     expect((await screen.findByTestId("publish")).textContent).toBe("Loading registry…");
@@ -2012,7 +2047,7 @@ describe("playbook-library-111: what stands beneath the Add form by the project'
       draftViews: { triage: foldView(THREAD) },
       draftSources: { triage: SOURCE },
     });
-    render(<PlaybooksTab project={PROJECT} />);
+    render(<PackagesTab project={PROJECT} />);
     await vi.waitFor(() => expect(tab("Add").disabled).toBe(false));
     fireEvent.click(tab("Add"));
     expect((await screen.findByTestId("publish-signin")).textContent).toBe("Sign in to publish");
@@ -2030,7 +2065,7 @@ describe("playbook-library-111: what stands beneath the Add form by the project'
       return signedIn;
     });
     seed({ registryAccounts: {}, drafts: { triage: COMPILED }, openDraftId: "triage", draftViews: { triage: foldView(THREAD) }, draftSources: { triage: SOURCE } });
-    render(<PlaybooksTab project={PROJECT} />);
+    render(<PackagesTab project={PROJECT} />);
     await vi.waitFor(() => expect(tab("Add").disabled).toBe(false));
     fireEvent.click(tab("Add"));
     const button = await screen.findByTestId("publish-button");
@@ -2047,7 +2082,7 @@ describe("playbook-library-121: publication setup owns publishing names and lice
 
   async function openSetup(overrides: Partial<ReturnType<typeof useAppStore.getState>> = {}): Promise<void> {
     seed({ drafts: { triage: { ...COMPILED, package: "local/triage", packagePath: "spex-packages/local/triage" } }, openDraftId: "triage", draftSources: { triage: SOURCE }, ...overrides });
-    render(<PlaybooksTab project={PROJECT} />);
+    render(<PackagesTab project={PROJECT} />);
     await vi.waitFor(() => expect((screen.getByTestId("tab-add") as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByTestId("tab-add"));
     fireEvent.click(await screen.findByTestId("publish-button"));
@@ -2087,7 +2122,7 @@ describe("playbook-library-121: publication setup owns publishing names and lice
       return original(type, ...args);
     });
     seed({ registryAccounts: { [registry]: { origin: registry, displayName: "Package Registry", account: null, signIn: { phase: "idle" }, error: null } } });
-    render(<PlaybooksTab project={PROJECT} />);
+    render(<PackagesTab project={PROJECT} />);
     expect(screen.queryByTestId("new-playbook-org")).toBeNull();
     expect(screen.getByTestId("new-playbook").textContent).not.toContain("other-group");
     fireEvent.change(screen.getByTestId("new-playbook-id"), { target: { value: "local-tool" } });
@@ -2391,7 +2426,7 @@ describe("playbook-library-121: publication setup owns publishing names and lice
 describe("playbook-library-35: the example opens a draft in paste mode", () => {
   test("Prefill creates the demo draft and places the normalized text without writing", async () => {
     seed();
-    render(<PlaybooksTab project={PROJECT} />);
+    render(<PackagesTab project={PROJECT} />);
     expect(screen.getByTestId("example-prefill").textContent).toBe("Prefill");
     fireEvent.click(screen.getByTestId("example-prefill"));
     await vi.waitFor(() =>
@@ -2415,7 +2450,7 @@ describe("playbook-library-62: restore on open", () => {
         ? { draft: restored, source: { markdown: "# Triage restored", version: "v9", mtime: now - HOUR }, records: THREAD }
         : base(type, params),
     );
-    render(<PlaybooksTab project={PROJECT} />);
+    render(<PackagesTab project={PROJECT} />);
     fireEvent.click(screen.getByTestId("draft-open-triage"));
     await vi.waitFor(() => expect(screen.getByTestId("boss-bubble")).toBeTruthy());
     expect(commandMock).toHaveBeenCalledWith("draft.open", { projectId: PROJECT_ID, draftId: "triage", afterSeq: 0 });
@@ -2482,7 +2517,7 @@ describe("playbook-library-97: a history replaced on disk, and a session replace
       }
     });
     seed({ drafts: { triage: draftInfo() } });
-    render(<PlaybooksTab project={PROJECT} />);
+    render(<PackagesTab project={PROJECT} />);
     fireEvent.click(screen.getByTestId("draft-open-triage"));
     await vi.waitFor(() => expect(screen.getByTestId("boss-bubble").textContent).toContain("I want a playbook that triages issues"));
     act(() => {
@@ -2580,7 +2615,7 @@ describe("playbook-library-97: a history replaced on disk, and a session replace
     });
     const shown = draftInfo({ instance: SHOWN });
     seed({ drafts: { triage: shown } });
-    render(<PlaybooksTab project={PROJECT} />);
+    render(<PackagesTab project={PROJECT} />);
     fireEvent.click(screen.getByTestId("draft-open-triage"));
     await vi.waitFor(() => expect(opening).toBeDefined());
     // Buffered while the thread is read: the former's record, numbered
@@ -2642,7 +2677,7 @@ describe("playbook-library-97: a history replaced on disk, and a session replace
     expect(after.draftErrors.triage).toBeUndefined();
     expect(after.draftComposers.triage?.draft).toBe("successor words");
     expect(after.openDraftId).toBe("triage");
-    expect(after.revealPlaybook).toBeUndefined();
+    expect(after.packageTarget).toBeUndefined();
     // The config the Add wrote is everyone's.
     expect(after.configState).toBe(added);
 

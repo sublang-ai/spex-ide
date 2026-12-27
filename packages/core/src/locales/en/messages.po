@@ -2044,10 +2044,10 @@ msgstr "playbooks.{id}: its module \"{from}\" exposes no valid registry entry"
 msgid "playbooks.{id}: its module \"{from}\" failed to import: {message}"
 msgstr "playbooks.{id}: its module \"{from}\" failed to import: {message}"
 
-#. Config error; "Playbooks" is the app's own surface
+#. Config error. The module's environment determines where to repair it.
 #: src/config.ts
-msgid "playbooks.{id}: its module \"{from}\" is not compatible with this version of Spex; update its package or compile its source in Playbooks to run \"{id}\""
-msgstr "playbooks.{id}: its module \"{from}\" is not compatible with this version of Spex; update its package or compile its source in Playbooks to run \"{id}\""
+msgid "playbooks.{id}: its module \"{from}\" is not compatible with this version of Spex — {environment, select, project {open the project's Packages tab} other {open the global Playbooks page}} to update its package or compile its source"
+msgstr "playbooks.{id}: its module \"{from}\" is not compatible with this version of Spex — {environment, select, project {open the project's Packages tab} other {open the global Playbooks page}} to update its package or compile its source"
 
 #. Why a written playbook entry stands aside, composing nothing: no environment of the session places the playbook; {repository} is the spex repository's key
 #: src/config.ts
@@ -2493,10 +2493,10 @@ msgstr "The app's compiler targets playbook engine {compiler} while the app runs
 msgid "The app's own copy of @sublang/slc is missing; run npm ci in the Spex checkout to restore it."
 msgstr "The app's own copy of @sublang/slc is missing; run npm ci in the Spex checkout to restore it."
 
-#. Refusal: an applet tab asked for an applet this project's packages do not install; Packages is the project's tab that adds a package
+#. Refusal: add the missing applet's package on the project's Packages tab or the global Playbooks page
 #: src/service.ts
-msgid "The applet {applet} is not installed here — add its package in Packages"
-msgstr "The applet {applet} is not installed here — add its package in Packages"
+msgid "The applet {applet} is not installed here — add its package in {environment, select, project {Packages} other {Playbooks}}"
+msgstr "The applet {applet} is not installed here — add its package in {environment, select, project {Packages} other {Playbooks}}"
 
 #. Attachment transfer or storage diagnostic
 #: src/session.ts
@@ -2546,10 +2546,10 @@ msgstr "the file is not UTF-8 text"
 msgid "the file is over 1 MiB"
 msgstr "the file is over 1 MiB"
 
-#. Refusal: the applet's package is in spex.lock, but its installed files or its folder are missing here; Install is the Packages tab's control
+#. Refusal: the applet's package is in spex.lock, but its installed files or its folder are missing here; Install is on the project's Packages tab or the global Playbooks page
 #: src/service.ts
-msgid "The files of the applet {applet} are not on this computer — Install in Packages"
-msgstr "The files of the applet {applet} are not on this computer — Install in Packages"
+msgid "The files of the applet {applet} are not on this computer — Install in {environment, select, project {Packages} other {Playbooks}}"
+msgstr "The files of the applet {applet} are not on this computer — Install in {environment, select, project {Packages} other {Playbooks}}"
 
 #. Refusal: package work in a project whose project folder is gone from where Spex last found it; {name} is the project's name, {path} that folder
 #: src/environments.ts

@@ -13,6 +13,7 @@ export interface PublicationOptions {
 // Reconnects re-subscribe every live session and backfill missed
 // records via history afterSeq, so panes never silently freeze.
 
+import type { PackageTarget } from "../lib/package-row.js";
 import { create, type StateCreator } from "zustand";
 import { hasPresentationHeader } from "@sublang/spex-core/protocol";
 import { isLanguage, resolveLanguage, type Language } from "@sublang/spex-core/language";
@@ -366,14 +367,8 @@ export interface AppState extends AttachmentState {
   /** Arrival time of each compile.progress line, parallel to
    * compileProgress, so the band can tick "last output ⟨age⟩ ago". */
   compileProgressAt: Record<string, number[]>;
-  /** The Captain home's slash menu asked for a new playbook: the
-   * project's Playbooks tab focuses its id field on arrival
-   * (playbook-library-51). */
-  newPlaybookRequested: boolean;
-  /** The id of a playbook the Playbooks tab or surface should bring
-   * into view on its next render — the one an Add just made
-   * (playbook-library-1, playbook-library-61). */
-  revealPlaybook?: string;
+  /** One pending destination, consumed when it draws (playbook-library-52). */
+  packageTarget?: PackageTarget;
   /** Each spex repository's environment as last read or broadcast
    * (playbook-library-92), by the repository's key. */
   environments: Record<string, EnvironmentState>;
@@ -462,10 +457,6 @@ export interface AppState extends AttachmentState {
   reportDraftError(draftId: string, message: string): void;
   setDraftSplit(percent: number): void;
   setDraftStackSplit(percent: number): void;
-  requestNewPlaybook(): void;
-  /** Take the pending request, if any; true once per request. */
-  consumeNewPlaybookRequest(): boolean;
-  consumeRevealPlaybook(): string | undefined;
 
   modelCatalogs: Partial<Record<AdapterName, AgentOptions["discovery"]>>;
   loadAgentOptions(adapter: AdapterName, refresh?: boolean): Promise<AgentOptions>;
@@ -1757,7 +1748,6 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
       DRAFT_STACK_DEFAULT,
     ),
     compileProgressAt: {},
-    newPlaybookRequested: false,
     environments: {},
     environmentErrors: {},
     recordsChangeSeq: 0,
@@ -2766,7 +2756,7 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
 
     async openDraft(draftId: string): Promise<void> {
       noteDraftHeard(draftId);
-      set({ openDraftId: draftId });
+      set({ openDraftId: draftId, packageTarget: undefined });
       // A draft opened this launch keeps its thread; the replay from
       // its last seq brings only what it missed.
       await ensureDraftSubscribed(draftId).catch(() => {
@@ -2909,7 +2899,7 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
       set({ configState });
       reloadPlaybookLists();
       if (!isShown(draftId, instance) || get().openDraftId !== draftId) return;
-      set({ revealPlaybook: draftId, openDraftId: undefined });
+      set({ packageTarget: { kind: "added", repository: projectId, id: draftId }, openDraftId: undefined });
     },
 
     async setDraftPlayer(draftId, playerId): Promise<void> {
@@ -2986,22 +2976,6 @@ function createAppState(clientAccess: StoreClientAccess, set: SetState, get: Get
       );
       set({ draftStackSplit: clamped });
       safeStorageSet(DRAFT_STACK_SPLIT_KEY, String(clamped));
-    },
-
-    requestNewPlaybook(): void {
-      set({ newPlaybookRequested: true });
-    },
-
-    consumeNewPlaybookRequest(): boolean {
-      const requested = get().newPlaybookRequested;
-      if (requested) set({ newPlaybookRequested: false });
-      return requested;
-    },
-
-    consumeRevealPlaybook(): string | undefined {
-      const reveal = get().revealPlaybook;
-      if (reveal !== undefined) set({ revealPlaybook: undefined });
-      return reveal;
     },
 
     // -----------------------------------------------------------------

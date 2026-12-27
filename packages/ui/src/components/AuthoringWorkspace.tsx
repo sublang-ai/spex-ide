@@ -134,6 +134,7 @@ export function AuthoringWorkspace({
 }) {
   const store = useAppStore;
   const draft = store((state) => state.drafts[draftId]);
+  const ofProject = store((state) => state.projects.some((entry) => entry.id === draft?.projectId));
   const media = useComposerAttachments(
     draftAttachmentKey(draftId),
     draft ? draftMediaOwner(draft) : undefined,
@@ -316,7 +317,9 @@ export function AuthoringWorkspace({
           className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
         >
           <span aria-hidden="true">‹</span>
-          {i18n._({ id: "Playbooks", comment: "back to the project's Playbooks tab, listing its playbooks" })}
+          {ofProject
+            ? i18n._({ id: "Packages", comment: "back to the project's Packages tab" })
+            : i18n._({ id: "Playbooks", comment: "back to the global Playbooks page" })}
         </button>
         <span className="min-w-0 truncate font-mono font-semibold" title={draft.id}>
           {draft.id}

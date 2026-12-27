@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
-// The Playbooks and Packages tabs' fixtures (playbook-library, DR-104):
+// The Packages tab's fixtures (playbook-library, DR-104):
 // a home with your global records and one project's, the
 // own config's roster, the environments each installs, and what they
 // export — the shapes the core answers over the protocol, so a test

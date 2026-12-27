@@ -15,6 +15,7 @@ import type {
 import { i18n } from "../i18n.js";
 import { canSubmitContent, type ComposerAttachmentControls } from "./ComposerAttachments.js";
 import type { AgentPatch } from "../lib/config-ops.js";
+import { openProjectPackages } from "../lib/package-row.js";
 import { keyLabel } from "../lib/shortcuts.js";
 import { playbookIntent, playbookIntentPreview } from "../lib/playbook-intent.js";
 import { treeCounts } from "../lib/spec-view-model.js";
@@ -74,9 +75,8 @@ export interface CaptainHomeProps {
    * repeating the Academy choice. */
   onOpenOwnProject?: () => void;
   /** Go to a surface in this IDE: "Records" is where a project of
-   * another computer opens (run-view-172); "Playbooks" opens the
-   * project's Playbooks tab (DR-172). */
-  onNavigate: (surface: "Settings" | "Playbooks" | "Records") => void;
+   * another computer opens (run-view-172). */
+  onNavigate: (surface: "Settings" | "Records") => void;
   /** Apply a merge patch to the Captain's block (captain.set). */
   onSaveCaptain: (patch: AgentPatch) => Promise<unknown>;
   /** The Captain's global block where this computer sets its own, which
@@ -206,8 +206,7 @@ function WelcomeFrame({
 }
 
 export function CaptainHome(props: CaptainHomeProps) {
-  const store = useAppStore;
-  const { playbooks, captain, readiness, connected } = props;
+  const { projectId, playbooks, captain, readiness, connected } = props;
   const [localText, setLocalText] = useState("");
   // Draft lives in the store when the host wires it (DR-010: surface
   // switches never eat text); local state covers standalone renders.
@@ -234,7 +233,7 @@ export function CaptainHome(props: CaptainHomeProps) {
     useState<ReturnType<typeof popoverRoom>>();
   // With nothing registered the greeting itself carries the ways in
   // (run-view-25), including the palette's Academy example action (projects-27).
-  const openAcademyExample = store((state) => state.openAcademyExample);
+  const openAcademyExample = useAppStore((state) => state.openAcademyExample);
   const [seeding, setSeeding] = useState(false);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const chipRef = useRef<HTMLButtonElement>(null);
@@ -761,7 +760,7 @@ export function CaptainHome(props: CaptainHomeProps) {
                 anchorRef={chipRef}
                 direction={captainPopover.direction}
                 initial={props.globalCaptain ?? captain}
-                context={props.projectId ? { kind: "project", id: props.projectId } : undefined}
+                context={projectId ? { kind: "project", id: projectId } : undefined}
                 readiness={readiness}
                 onSave={(patch) => props.onSaveCaptain(patch).then(captainSaved)}
                 computer={{
@@ -782,11 +781,7 @@ export function CaptainHome(props: CaptainHomeProps) {
               items={slash}
               activeIndex={Math.min(slashIndex, slash.length - 1)}
               onPick={insertCommand}
-              onCompileNew={() => {
-                // Open the project's new playbook form (playbook-library-51).
-                store.getState().requestNewPlaybook();
-                props.onNavigate("Playbooks");
-              }}
+              onCompileNew={projectId ? () => openProjectPackages(projectId, "new") : undefined}
             />
           ) : null}
           {/* The one composer shape (run-view-106): the field on top,
@@ -949,10 +944,13 @@ export function CaptainHome(props: CaptainHomeProps) {
                   />
                 </span>
               ) : (
-                // The way to the project's Playbooks tab, as a key phrase
-                // (DR-069, DR-172).
-                <button type="button" data-testid="start-no-playbooks" onClick={() => props.onNavigate("Playbooks")} className="font-medium text-brand-700 hover:underline dark:text-brand-300">
-                  {i18n._({ id: "No playbooks available", comment: "the task start's link to the project's Playbooks tab while no playbook runs in the project" })}
+                <button
+                  type="button"
+                  data-testid="start-no-playbooks"
+                  onClick={() => { if (projectId) openProjectPackages(projectId, "empty"); }}
+                  className="font-medium text-brand-700 hover:underline dark:text-brand-300"
+                >
+                  {i18n._({ id: "No playbooks available", comment: "the task start's link to the project's Packages tab while no playbook runs in the project" })}
                 </button>
               )}
             </div>

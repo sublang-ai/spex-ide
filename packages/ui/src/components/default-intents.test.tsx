@@ -7,8 +7,8 @@
 // otherwise stand here as they were published, so a Playbook whose
 // intent moved, or a catalog key that drifted from it by a byte, fails
 // here rather than reading English to a Chinese team. With `zh` resolved, the
-// slash menu, the project's Playbooks tab under its Global heading
-// (全局) and the Playbooks surface each show a default playbook's intent as the
+// slash menu, the project's Packages tab under its Global playbooks heading
+// (全局规程) and the Playbooks surface each show a default playbook's intent as the
 // catalog translates that English text, while a team's own playbook
 // keeps its own words — even words the catalog happens to hold for a
 // label of its own (DR-176).
@@ -19,7 +19,7 @@ import type { CommandResults, PlaybookSummary } from "@sublang/spex-core/protoco
 
 import { CaptainHome } from "./CaptainHome.js";
 import { PlaybooksSurface } from "./PlaybooksSurface.js";
-import { PlaybooksTab } from "./PlaybooksTab.js";
+import { PackagesTab } from "./PackagesTab.js";
 import { activateLanguage, i18n } from "../i18n.js";
 import { playbookIntent } from "../lib/playbook-intent.js";
 import { setClientForTests, useAppStore } from "../state/store.js";
@@ -28,7 +28,6 @@ import {
   OWN_ENVIRONMENT,
   OWN_KEY,
   PROJECT,
-  PROJECT_ENVIRONMENT,
   PROJECT_ID,
   READINESS,
   available,
@@ -147,7 +146,7 @@ describe("localization-4: slash menu discovery", () => {
   });
 });
 
-describe("localization-4: the project's Playbooks tab and the Playbooks surface", () => {
+describe("localization-4: the project's Packages tab and the Playbooks surface", () => {
   const commandMock = vi.fn();
 
   beforeEach(() => {
@@ -171,7 +170,7 @@ describe("localization-4: the project's Playbooks tab and the Playbooks surface"
           return lists;
         case "environment.get":
           return params?.repository === PROJECT_ID
-            ? PROJECT_ENVIRONMENT
+            ? environment({ repository: PROJECT_ID })
             : environment({
                 ...OWN_ENVIRONMENT,
                 requests: { ...Object.fromEntries(DEFAULT_IDS.map((id) => [`sublang/${id}`, { kind: "registry" as const, version: "^1.0.0" }])), "me/team-playbooks": { kind: "path", path: "spex-packages/me/team-playbooks" } },
@@ -200,8 +199,7 @@ describe("localization-4: the project's Playbooks tab and the Playbooks surface"
       drafts: {},
       draftsLoaded: true,
       openDraftId: undefined,
-      revealPlaybook: undefined,
-      newPlaybookRequested: false,
+      packageTarget: undefined,
       compileProgress: {},
       activeCompile: undefined,
     });
@@ -209,7 +207,7 @@ describe("localization-4: the project's Playbooks tab and the Playbooks surface"
 
   test("with zh resolved each default playbook's card reads its intent in Chinese and the team's as given", async () => {
     activateLanguage("zh");
-    render(<PlaybooksTab project={PROJECT} />);
+    render(<PackagesTab project={PROJECT} />);
     await vi.waitFor(() => expect(useAppStore.getState().playbookLists).toBeTruthy());
 
     for (const id of DEFAULT_IDS) {
@@ -221,10 +219,10 @@ describe("localization-4: the project's Playbooks tab and the Playbooks surface"
     }
     const team = screen.getByTestId(`playbook-card-${TEAM.id}`);
     expect(within(team).getByText(TEAM.intent).getAttribute("title")).toBe(TEAM.intent);
-    // They stand under the Global heading, in the reader's language
-    // (localization-9, DR-176).
+    // They stand under the Global playbooks heading, in the reader's language
+    // (localization-9, DR-280).
     const global = screen.getByTestId("playbooks-global");
-    expect(global.querySelector("h2")!.textContent).toBe("全局");
+    expect(global.querySelector("h2")!.textContent).toBe("全局规程");
     for (const id of [...DEFAULT_IDS, TEAM.id]) {
       expect(global.contains(screen.getByTestId(`playbook-card-${id}`))).toBe(true);
     }

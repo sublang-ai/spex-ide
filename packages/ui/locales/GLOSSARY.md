@@ -47,7 +47,8 @@ Product names and the role names Playbook defines stay as authored; everything e
 | intent | 意图 | the ledger's unit of work |
 | queue / Queued / Up next / Next | 队列 / 已排队 / 接下来 / 下一个 | |
 | History / Now / Sources | 历史 / 当前 / 来源 | Dashboard groups |
-| Specs / Playbooks / Packages / Overview | 规约 / 规程 / 规约包 / 概览 | the project's pinned tabs |
+| Specs / Overview / Packages | 规约 / 概览 / 规约包 | the project's pinned tabs |
+| Playbooks / Global playbooks | 规程 / 全局规程 | the rail page / remaining global playbooks on the project's Packages tab |
 | spec, specs | 规约 | as the Chinese scaffold writes it |
 | package / spec package | 规约包 | an installable bundle; "spec package" where its nature is explained; never 软件包 |
 | skill | 技能 | a folder with a `SKILL.md` that an agent loads; never 技巧 or 能力 |

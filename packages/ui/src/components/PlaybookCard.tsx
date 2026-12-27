@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 SubLang International <https://sublang.ai>
 
 // One listed playbook (playbook-library-1, playbook-library-122,
-// DR-176), as the project's Playbooks tab and the Playbooks surface both
+// DR-176), as the project's Packages tab and the Playbooks surface both
 // list it: its command, `from <package> <version>`, its intent, and its
 // roles grouped by the player that plays them — "coder, reviewer:
 // <player>, its mark, its agent and model, ✎" — or, for a playbook whose
@@ -52,9 +52,9 @@ const GEAR =
 /** Where a card stands, which decides what its ✎ writes
  * (playbook-library-1, playbook-library-4, playbook-library-122):
  *
- * - `project`: under the project's heading on its tab — the project's
+ * - `project`: beneath a project package — the project's
  *   entry, the player alone;
- * - `override`: under Global on a project's tab — the project's
+ * - `override`: on a project's tab, including a shared playbook — the project's
  *   override of the global binding, "Same as global" first;
  * - `global`: on the Playbooks surface — the global entry, with each
  *   role's tuning. */
@@ -70,7 +70,7 @@ export function globalPlayer(entry: PlaybookAvailability, role: string): string 
 }
 
 /** Whether a project's entry plays a role on another player than the
- * global binding — the dot under Global (playbook-library-1). */
+ * global binding — the override dot (playbook-library-1). */
 export function overridden(entry: PlaybookAvailability, role: string): boolean {
   const own = entry.written?.project?.[role]?.playerId;
   return own !== undefined && own !== globalPlayer(entry, role);
@@ -532,6 +532,7 @@ export function RefusedEntryRow({ entry }: { entry: Pick<InvalidPlaybookEntry, "
 
 /** One listed playbook (playbook-library-1, playbook-library-122). */
 export function PlaybookCard({
+  cardRef,
   entry,
   scope,
   invalid,
@@ -542,6 +543,7 @@ export function PlaybookCard({
   hints,
   onChanged,
 }: {
+  cardRef?: (node: HTMLDivElement | null) => void;
   entry: PlaybookAvailability;
   scope: CardScope;
   /** The failures of the written entry this card's scope holds, each
@@ -567,6 +569,7 @@ export function PlaybookCard({
   const repository = scope.kind === "global" ? scope.repository : scope.projectId;
   return (
     <div
+      ref={cardRef}
       id={`playbook-card-${entry.id}`}
       data-testid={`playbook-card-${entry.id}`}
       className={`flex flex-col gap-2 rounded-lg border bg-white px-4 py-3 dark:bg-neutral-900 ${
