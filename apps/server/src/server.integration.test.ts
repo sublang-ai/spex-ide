@@ -947,6 +947,7 @@ function processAlive(pid: number): boolean {
 
 /** A core endpoint's commands, each awaited to its reply. */
 async function coreClient(url: string): Promise<{
+  sessionsRead: Promise<void>;
   command(type: string, fields: Record<string, unknown>): Promise<Record<string, unknown>>;
   close(): void;
 }> {
@@ -955,9 +956,12 @@ async function coreClient(url: string): Promise<{
   const replies = new Map<string, (message: { ok: boolean; result?: unknown; error?: { message: string } }) => void>();
   let ready!: () => void;
   const hello = new Promise<void>((resolveHello) => { ready = resolveHello; });
+  let finishReading!: () => void;
+  const sessionsRead = new Promise<void>((resolveRead) => { finishReading = resolveRead; });
   socket.on("message", (data) => {
-    const message = JSON.parse(String(data)) as { type: string; id?: string; ok: boolean };
+    const message = JSON.parse(String(data)) as { type: string; id?: string; ok: boolean; projectIds?: string[] };
     if (message.type === "hello") ready();
+    if (message.type === "sessions.reading" && message.projectIds?.length === 0) finishReading();
     if (message.type === "reply" && message.id) replies.get(message.id)?.(message);
   });
   await new Promise<void>((resolveOpen, rejectOpen) => {
@@ -967,6 +971,7 @@ async function coreClient(url: string): Promise<{
   await hello;
   let next = 0;
   return {
+    sessionsRead,
     async command(type, fields) {
       const id = `c${(next += 1)}`;
       const reply = new Promise<{ ok: boolean; result?: unknown; error?: { message: string } }>((resolveReply) => replies.set(id, resolveReply));
@@ -1058,10 +1063,12 @@ test("SIGTERM mid-turn ends a stubborn agent within the bounds and leaves its se
     try {
       const reader = await coreClient(again.url);
       try {
+        await reader.sessionsRead;
         const sessions = await reader.command("session.list", {}) as unknown as { id: string; recovery?: { state: string }; externalWriter?: unknown }[];
         const listed = sessions.find((entry) => entry.id === sessionId);
-        assert.equal(listed?.recovery?.state, "uncertain");
-        assert.equal(listed?.externalWriter, undefined);
+        assert.ok(listed, `session ${sessionId} missing after restart`);
+        assert.equal(listed.recovery?.state, "uncertain");
+        assert.equal(listed.externalWriter, undefined);
       } finally {
         reader.close();
       }

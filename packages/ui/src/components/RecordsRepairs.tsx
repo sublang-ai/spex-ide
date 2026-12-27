@@ -60,6 +60,9 @@ function RepairRow({ repair, disabled, canDismiss, focusSeq, onResolved, onDismi
   const recorded = repair.directories[0] ?? "";
   const folderRepair = repair.kind === "folder";
   const hasConversations = repair.sessions > 0;
+  const reading = store((state) =>
+    repair.reading || (!!repair.repository && state.readingProjects.includes(repair.repository)),
+  );
   const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState(false);
   // A historical path is evidence, not a suggestion. Only a folder the
@@ -92,19 +95,22 @@ function RepairRow({ repair, disabled, canDismiss, focusSeq, onResolved, onDismi
     wasEditing.current = editing;
   }, [editing]);
 
-  const readConversation = (sessionId: string): void => {
+  // A preview can precede its session announcement. Wait for the
+  // requested row or a complete list before deciding it is stale.
+  const [requested, setRequested] = useState<string>();
+  const available = store((state) => !!requested && state.sessions.some((session) => session.id === requested));
+  const pending = store((state) => !!requested && state.pendingSessions.some((session) => session.id === requested));
+  useEffect(() => {
+    if (!requested) return;
     setReadError(undefined);
-    // A records read may precede a session removal. A stale preview must
-    // not navigate to whichever conversation is still selected.
-    if (!store.getState().sessions.some((session) => session.id === sessionId)) {
-      setReadError(i18n._({
-        id: "This conversation is no longer listed. Refresh this list and try again.",
-        comment: "the saved-work preview is older than the current session list; this does not assert that any file was deleted",
-      }));
-      return;
-    }
-    onOpenSession(sessionId);
-  };
+    if (!available && (reading || pending)) return;
+    setRequested(undefined);
+    if (available) onOpenSession(requested);
+    else setReadError(i18n._({
+      id: "This conversation is no longer listed. Refresh this list and try again.",
+      comment: "the saved-work preview is older than the current session list; this does not assert that any file was deleted",
+    }));
+  }, [requested, available, reading, pending, onOpenSession]);
 
   const pair = async (chosen: string): Promise<void> => {
     if (!repair.repository || busy) return;
@@ -239,7 +245,7 @@ function RepairRow({ repair, disabled, canDismiss, focusSeq, onResolved, onDismi
           </button> : null}
         </span>
       </div>
-      {hasConversations ? <p className="text-xs text-neutral-500">{i18n._({ id: "This folder will be used for {count, plural, one {the conversation} other {all # conversations}} listed here.", values: { count: repair.sessions }, comment: "the folder choice affects only this saved conversation group, including previews not shown" })}</p> : null}
+      {!reading && hasConversations ? <p className="text-xs text-neutral-500">{i18n._({ id: "This folder will be used for {count, plural, one {the conversation} other {all # conversations}} listed here.", values: { count: repair.sessions }, comment: "the folder choice affects only this saved conversation group, including previews not shown" })}</p> : null}
       {refusalLine}
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" data-testid="records-repair-submit" className={PRIMARY} disabled={busy || disabled} onClick={submit}>
@@ -257,11 +263,13 @@ function RepairRow({ repair, disabled, canDismiss, focusSeq, onResolved, onDismi
           {!folderRepair && repair.projectName ? <Icon name="folder" className="h-4 w-4 shrink-0 text-neutral-500" /> : null}
           <h3 data-testid="records-repair-title" className="min-w-0 break-words font-medium">{folderRepair
             ? i18n._({ id: "Saved work is missing", comment: "the project's saved conversations are no longer present" })
-            : repair.projectName || (hasConversations
+            : repair.projectName || (reading || hasConversations
               ? i18n._({ id: "Earlier conversations", comment: "saved conversations whose actual project name is unknown" })
               : i18n._({ id: "Earlier saved work", comment: "saved work with no known project name or indexed conversations" }))}</h3>
         </div>
-        {!folderRepair && hasConversations ? <p className="text-xs text-neutral-500">{i18n._({
+        {!folderRepair && reading ? (
+          <p className="text-xs text-neutral-500">{i18n._("Reading sessions…")}</p>
+        ) : !folderRepair && hasConversations ? <p className="text-xs text-neutral-500">{i18n._({
           id: "{count, plural, one {# saved conversation} other {# saved conversations}}",
           values: { count: repair.sessions },
           comment: "number of conversations belonging to this project or unnamed saved-work group",
@@ -278,7 +286,8 @@ function RepairRow({ repair, disabled, canDismiss, focusSeq, onResolved, onDismi
             return <li key={conversation.id ?? index} className="flex min-w-0 items-start gap-2">
               <Icon name="conversation" className="mt-0.5 h-4 w-4 shrink-0 text-neutral-500" />
               <div className="min-w-0">
-                {conversation.id ? <button type="button" className="max-w-full break-words text-left text-sm text-brand-600 underline-offset-2 hover:underline focus-visible:rounded focus-visible:outline-2 focus-visible:outline-brand-500 dark:text-brand-400" disabled={disabled} onClick={() => readConversation(conversation.id!)}>
+                {conversation.id ? <button type="button" className="max-w-full break-words text-left text-sm text-brand-600 underline-offset-2 hover:underline focus-visible:rounded focus-visible:outline-2 focus-visible:outline-brand-500 dark:text-brand-400" disabled={disabled} onClick={() => setRequested(conversation.id)}
+                  onBlur={() => { if (requested === conversation.id) setRequested(undefined); }}>
                   {label}
                 </button> : <p className="break-words text-sm">{label}</p>}
                 {conversation.title && date ? <p className="text-xs text-neutral-500">{i18n._({ id: "Saved {date}", values: { date }, comment: "the conversation's actual saved date" })}</p> : null}
@@ -286,7 +295,7 @@ function RepairRow({ repair, disabled, canDismiss, focusSeq, onResolved, onDismi
             </li>;
           })}
         </ul>
-        {repair.sessions > repair.conversations.slice(0, 3).length ? <p className="pl-6 text-xs text-neutral-500">{i18n._({
+        {!reading && repair.sessions > repair.conversations.slice(0, 3).length ? <p className="pl-6 text-xs text-neutral-500">{i18n._({
           id: "and {count} more",
           values: { count: repair.sessions - repair.conversations.slice(0, 3).length },
           comment: "additional saved conversations beyond the preview; every conversation is included in the folder choice",

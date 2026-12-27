@@ -111,7 +111,7 @@ export function SourcesBand({
   meta?: ProjectMeta;
   tree?: SpecTreeState;
   /** Open intents by `kind:ref` — the captured-artifact swap. */
-  openSources: Map<string, DerivedIntent>;
+  openSources: Map<string, DerivedIntent> | undefined;
   /** When the served forge lists were fetched — the core's moment,
    * the line's data age (dashboard-14); the client's read only where
    * the core sends none. */
@@ -304,7 +304,7 @@ export function SourcesBand({
               onPage={setPage("records")}
               empty={i18n._("No unfinished intent records.")}
               render={(record) => {
-                const captured = openSources.get(`record:${record.id}`);
+                const captured = openSources?.get(`record:${record.id}`);
                 return (
                   <li
                     key={record.id}
@@ -333,7 +333,7 @@ export function SourcesBand({
                         derived={captured}
                         testId={`source-record-${project.id}-${record.id}-state`}
                       />
-                    ) : (
+                    ) : openSources ? (
                       <QueueControl
                         ariaLabel={i18n._("Queue record {id} as an intent", {
                           id: record.id,
@@ -345,7 +345,7 @@ export function SourcesBand({
                           })
                         }
                       />
-                    )}
+                    ) : null}
                   </li>
                 );
               }}
@@ -369,18 +369,18 @@ export function SourcesBand({
                     key={item.url}
                     item={item}
                     kind={kind}
-                    captured={openSources.get(`${kind}:${item.number}`)}
+                    captured={openSources?.get(`${kind}:${item.number}`)}
                     testId={`source-${kind}-${project.id}-${item.number}`}
                     // The labels ride as provenance (dashboard-30,
                     // DR-038): a fixed bug is known as one from
                     // capture, never from a later forge read.
-                    onQueue={() =>
+                    onQueue={openSources ? () =>
                       onQueue(forgeSeedText(kind, item), {
                         kind,
                         ref: String(item.number),
                         url: item.url,
                         ...(item.labels?.length ? { labels: item.labels } : {}),
-                      })
+                      }) : undefined
                     }
                   />
                 );

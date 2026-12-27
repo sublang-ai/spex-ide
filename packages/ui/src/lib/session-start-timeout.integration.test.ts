@@ -89,6 +89,77 @@ test("a turn, a run's control and a project registration are each sent once and 
   } finally { await w.close(); }
 });
 
+test("run-view-196: while reading sessions only dependent requests wait past the ordinary reply bound", async () => {
+  const w = await wire();
+  try {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const projectId = "person/project-spex";
+    const sessionId = "00000000-0000-4000-8000-000000000001";
+    const ready = "00000000-0000-4000-8000-000000000002";
+    w.peer.send(JSON.stringify({ type: "sessions.reading", projectIds: [projectId] }));
+    w.peer.send(JSON.stringify({ type: "session.state", session: { id: ready, projectId } }));
+    await w.flush();
+    const history = observe(w.client.command("history.get", { sessionId }));
+    const page = observe(w.client.command("ledger.history", { projectId }));
+    const tree = observe(w.client.command("records.tree", { repository: projectId, path: "sessions" }));
+    const ordinary = observe(w.client.command("session.list", {}));
+    const served = observe(w.client.command("history.get", { sessionId: ready }));
+    const other = observe(w.client.command("ledger.history", { projectId: "person/other-spex" }));
+    const explicit = observe(w.client.command("usage.days", {}, { timeoutMs: 5000 }));
+    await w.flush();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(explicit.state).toBe("timeout");
+    expect(ordinary.state).toBe("pending");
+    await vi.advanceTimersByTimeAsync(25_000);
+    for (const request of [ordinary, served, other]) expect(request.state).toBe("timeout");
+    await vi.advanceTimersByTimeAsync(150_000);
+    for (const request of [history, page, tree]) expect(request.state).toBe("pending");
+    expect(w.requests).toHaveLength(7);
+    expect(w.requests[0]).toMatchObject({ type: "history.get", sessionId });
+    w.peer.send(JSON.stringify({ type: "session.state", session: { id: sessionId, projectId } }));
+    w.peer.send(JSON.stringify({ type: "sessions.reading", projectIds: [] }));
+    await w.flush();
+    const after = observe(w.client.command("ledger.history", { projectId }));
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(after.state).toBe("timeout");
+    expect(history.state).toBe("pending");
+    w.peer.send(JSON.stringify({ type: "reply", id: w.requests[0]!.id, ok: true, result: { records: [] } }));
+    await w.flush();
+    expect(history).toEqual({ state: "answered", value: { records: [] } });
+    w.peer.close();
+    await w.flush();
+    expect(page.state).toBe("closed");
+    expect(tree.state).toBe("closed");
+    expect(w.requests).toHaveLength(8);
+  } finally { await w.close(); }
+});
+
+test("run-view-196: a surviving copy and its dispatch wait past the ordinary reply bound", async () => {
+  const w = await wire();
+  try {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const sessionId = "00000000-0000-4000-8000-000000000001";
+    const projectId = "person/original-spex";
+    const intent = { id: "intent", projectId, dispatched: { sessionId, turnId: 1 } };
+    w.peer.send(JSON.stringify({ type: "sessions.reading", projectIds: ["person/pending-spex"] }));
+    w.peer.send(JSON.stringify({ type: "session.state", session: { id: sessionId, projectId: "person/copy-spex" } }));
+    const ledger = w.client.command("ledger.get", {});
+    await w.flush();
+    w.peer.send(JSON.stringify({ type: "reply", id: w.requests[0]!.id, ok: true, result: { intents: [{ intent }] } }));
+    await ledger;
+    w.peer.send(JSON.stringify({ type: "session.removed", sessionId, projectId: "person/copy-spex" }));
+    w.peer.send(JSON.stringify({ type: "sessions.reading", projectIds: ["person/pending-spex", projectId] }));
+    await w.flush();
+    const history = observe(w.client.command("history.get", { sessionId }));
+    const close = observe(w.client.command("intent.close", { intentId: intent.id, as: "done" }));
+    await w.flush();
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(history.state).toBe("pending");
+    expect(close.state).toBe("pending");
+    expect(w.requests.map((r) => r.type)).toEqual(["ledger.get", "history.get", "intent.close"]);
+  } finally { await w.close(); }
+});
+
 test("playbook-library-94: an Update waits for its reply past the ordinary reply bound", async () => {
   const w = await wire();
   try {

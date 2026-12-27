@@ -36,7 +36,7 @@ export function ParkedRun({
   command?: string;
   step?: string;
   name?: FailureContext["name"];
-  linked: boolean;
+  linked: boolean | undefined;
   /** The run's own playbook id: an identifier belongs in the tooltip, never in the copy
    * (DR-010 §2). */
   playbookId?: string;

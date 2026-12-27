@@ -19,7 +19,7 @@ import { discardStages, ProjectOpening } from "./records-open.js";
 import { recordsIn } from "./records-units.js";
 import { codeInRecords, connectFirst, heldElsewhere, PROJECT_BRANCHES, RepositorySync, type RecordsHost, type RecordsOwner } from "./records-sync.js";
 import { CoreError } from "./session.js";
-import { SPEX_BRANCH } from "./storage-git.js";
+import { prepareStorageGitFiles, SPEX_BRANCH } from "./storage-git.js";
 
 export type { RecordsHost, RecordsStepEvent } from "./records-sync.js";
 
@@ -80,10 +80,14 @@ export class RecordsManager implements RecordsOwner {
   /** Projects being opened, or stopped on the way, by branch. */
   private readonly openings = new Map<string, ProjectOpening>();
   private syncingAll?: Promise<void>;
+  private cancelSyncWait?: () => void;
   /** The quiet sync's running round, whether another follows it, and the
    * clones whose last turn ended too recently, each with its timer. */
   private quieting?: Promise<void>;
   private quietAgain = false;
+  /** A listed clone stays here until its session exclusions are known.
+   * Waiting owns no Git operation and leaves later rounds free to run. */
+  private readonly quietQueue = new Map<string, string>();
   private readonly settling = new Map<string, NodeJS.Timeout>();
   /** Raised by whatever ends the rounds in progress. */
   private round = 0;
@@ -261,6 +265,8 @@ export class RecordsManager implements RecordsOwner {
     do {
       this.round += 1;
       this.quietAgain = false;
+      this.quietQueue.clear();
+      this.cancelSyncWait?.();
       this.probe.cancel();
       for (const opening of this.openings.values()) opening.cancel();
       await Promise.all([
@@ -458,7 +464,16 @@ export class RecordsManager implements RecordsOwner {
 
   // -- one spex repository ---------------------------------------------------
 
-  sync(key: string, input: Parameters<RepositorySync["sync"]>[0]): Promise<{ accepted: true }> {
+  async sync(key: string, input: Parameters<RepositorySync["sync"]>[0]): Promise<{ accepted: true }> {
+    if (this.host.store.unread.hasProject(key)) {
+      const round = this.round;
+      await this.host.store.unread.waitForProject(key);
+      if (round !== this.round) throw new CoreError("invalid_request", i18n._({
+        id: "The records of {name} changed meanwhile — Retry",
+        values: { name: projectNameOf(key) },
+        comment: "Refusal: the project's records changed between Spex's read and its write; {name} is the project",
+      }));
+    }
     return this.machine(key).sync(input);
   }
 
@@ -482,6 +497,14 @@ export class RecordsManager implements RecordsOwner {
       if (this.stopping || round !== this.round) return;
       if (machine.branch() === null) continue;
       try {
+        if (this.host.store.unread.hasProject(machine.key)) {
+          // Changing repository or stopping must not wait for a session.
+          const cancelled = new Promise<void>((resolve) => { this.cancelSyncWait = resolve; });
+          try { await Promise.race([this.host.store.unread.waitForProject(machine.key), cancelled]); }
+          finally { this.cancelSyncWait = undefined; }
+          if (this.stopping || round !== this.round) return;
+          if (!this.host.store.repository(machine.key) || machine.branch() === null) continue;
+        }
         await machine.sync({});
         await machine.finished();
         // No other clone reaches what the global records did not, and an
@@ -497,19 +520,63 @@ export class RecordsManager implements RecordsOwner {
 
   // -- the quiet sync (DR-275) -----------------------------------------------
 
+  /** Only the complete clone can say which session files must stay here. */
+  sessionsReady(key: string): void {
+    if (this.stopping) return;
+    const repository = this.host.store.repository(key);
+    if (repository) {
+      try { prepareStorageGitFiles(repository.dir, this.host.store.untrackedSessionPaths(key)); }
+      catch (error) { console.error(`spex: sync rules of ${key} not refreshed: ${String(error)}`); }
+    }
+    if (this.quietQueue.has(key)) this.runQuietly();
+  }
+
   /** Begin a round: once as the core starts, and after turns and saves. Nothing
    * waits for it; one asked while another runs follows it, once. */
   syncQuietly(): void {
     if (this.stopping || this.host.quietMs === null) return;
-    if (this.quieting) { this.quietAgain = true; return; }
+    this.quietAgain = true;
+    this.runQuietly();
+  }
+
+  private readyClone(): string | undefined {
+    for (const key of this.quietQueue.keys()) if (!this.host.store.unread.hasProject(key)) return key;
+    return undefined;
+  }
+
+  private runQuietly(): void {
+    if (this.quieting) return;
     this.quieting = (async () => {
-      do {
-        this.quietAgain = false;
-        await this.quietRound();
-      } while (this.quietAgain);
+      const round = this.round;
+      const list = this.quietAgain;
+      this.quietAgain = false;
+      const url = this.url();
+      if (url === null) {
+        this.quietQueue.clear();
+        return;
+      }
+      if (list) await this.quietRound(url, round);
+      for (let key = this.readyClone(); key !== undefined; key = this.readyClone()) {
+        const listed = this.quietQueue.get(key);
+        this.quietQueue.delete(key);
+        if (listed !== url || !this.host.store.repository(key) || this.settling.has(key)) continue;
+        const machine = this.machine(key);
+        const branch = machine.branch();
+        if (branch === null) continue;
+        const eligible = () => round === this.round && !this.settling.has(machine.key);
+        try { await machine.syncQuietly(url, this.branches?.get(branch) ?? null, eligible); }
+        catch (error) { console.error(`spex: quiet sync of ${key} failed: ${error instanceof Error ? error.message : String(error)}`); }
+      }
+      await this.publish();
     })()
-      .catch((error: unknown) => { console.error(`spex: quiet sync failed: ${error instanceof Error ? error.message : String(error)}`); })
-      .finally(() => { this.quieting = undefined; });
+      .catch((error: unknown) => {
+        this.quietQueue.clear();
+        console.error(`spex: quiet sync failed: ${error instanceof Error ? error.message : String(error)}`);
+      })
+      .finally(() => {
+        this.quieting = undefined;
+        if (!this.stopping && (this.quietAgain || this.readyClone() !== undefined)) this.runQuietly();
+      });
   }
 
   /** A turn in the clone ended, or the reader saved its config: a round
@@ -523,28 +590,17 @@ export class RecordsManager implements RecordsOwner {
     }, this.host.quietMs ?? QUIET_MS).unref());
   }
 
-  /** One listing, then each clone that has something to send or receive.
+  /** One listing, queuing the clones with a branch for this round.
    * A failure shows on its row, or on the records repository's own line
    * where the listing failed, and waits for the next round. */
-  private async quietRound(): Promise<void> {
-    const url = this.url();
-    if (url === null) return;
-    const round = this.round;
-    const ended = (): boolean => this.stopping || round !== this.round;
+  private async quietRound(url: string, round: number): Promise<void> {
     const read = await this.list(url, true);
-    if (ended()) return;
+    if (this.stopping || round !== this.round) return;
     if ("failure" in read) this.check = { phase: "failed", message: read.failure.message, ...(read.failure.command !== undefined ? { command: read.failure.command } : {}) };
     else {
       this.learnt(read.branches);
-      for (const machine of this.all()) {
-        const branch = machine.branch();
-        if (branch === null || this.settling.has(machine.key)) continue;
-        try { await machine.syncQuietly(url, this.branches?.get(branch) ?? null); }
-        catch (error) { console.error(`spex: quiet sync of ${machine.key} failed: ${error instanceof Error ? error.message : String(error)}`); }
-        if (ended()) return;
-      }
+      for (const machine of this.all()) if (machine.branch() !== null) this.quietQueue.set(machine.key, url);
     }
-    await this.publish();
   }
 
   // -- opening a project held elsewhere (DR-275) -----------------------------
@@ -663,22 +719,34 @@ export class RecordsManager implements RecordsOwner {
     return opening ? opening.cancel() : this.machine(key).cancel();
   }
 
-  diff(key: string, unit: string, path: string, side: RecordsChoice): Promise<{ patch: string; truncated: boolean }> {
+  async diff(key: string, unit: string, path: string, side: RecordsChoice): Promise<{ patch: string; truncated: boolean }> {
+    await this.host.store.unread.waitForProject(key);
     return this.machine(key).diff(unit, path, side);
   }
 
-  tree(key: string, path?: string): Promise<{ path: string; entries: RecordsEntry[] }> {
+  private async waitForPath(key: string, path = ""): Promise<void> {
+    const parts = path.split(/[\\/]+/).filter((part) => part && part !== ".");
+    if (parts[0] !== "sessions") return;
+    if (parts.length === 1) return this.host.store.unread.waitForProject(key);
+    const id = /^([0-9a-f-]{36})\./.exec(parts[1]!)?.[1];
+    if (id) await this.host.store.unread.waitForSession(id);
+  }
+
+  async tree(key: string, path?: string): Promise<{ path: string; entries: RecordsEntry[] }> {
+    await this.waitForPath(key, path);
     return this.machine(key).explorer.tree(path);
   }
 
-  read(key: string, path: string): Promise<RecordsReadResult> {
+  async read(key: string, path: string): Promise<RecordsReadResult> {
+    await this.waitForPath(key, path);
     return this.machine(key).explorer.read(path);
   }
 
   /** What removing a project would lose (projects-9), with whether the
    * records counted still stand as counted. */
-  pendingUnits(key: string): Promise<{ units: number; stands: () => boolean }> {
-    if (!this.host.store.repository(key)) return Promise.resolve({ units: 0, stands: () => true });
+  async pendingUnits(key: string): Promise<{ units: number; stands: () => boolean }> {
+    await this.host.store.unread.waitForProject(key);
+    if (!this.host.store.repository(key)) return { units: 0, stands: () => true };
     return this.machine(key).pendingUnits();
   }
 

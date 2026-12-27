@@ -59,9 +59,11 @@ export function intentStateText(derived: DerivedIntent): string {
 export function openSourceIntents(
   ledger: LedgerState | undefined,
   projectId: string,
-): Map<string, DerivedIntent> {
+): Map<string, DerivedIntent> | undefined {
+  // An empty map authorizes capture. An unread project does not.
+  if (!ledger || ledger.reading?.includes(projectId)) return undefined;
   const map = new Map<string, DerivedIntent>();
-  for (const derived of ledger?.intents ?? []) {
+  for (const derived of ledger.intents) {
     const source = derived.intent.source;
     if (!source || derived.intent.projectId !== projectId) continue;
     map.set(`${source.kind}:${source.ref}`, derived);
@@ -155,7 +157,7 @@ export function ForgeItemRow({
   /** The open intent already sourced from this artifact, when one
    * exists — it replaces the Queue control (dashboard-30). */
   captured?: DerivedIntent;
-  onQueue: (item: ForgeItem) => void | Promise<unknown>;
+  onQueue?: (item: ForgeItem) => void | Promise<unknown>;
   testId?: string;
 }) {
   const labels = item.labels ?? [];
@@ -217,7 +219,7 @@ export function ForgeItemRow({
           derived={captured}
           testId={testId ? `${testId}-state` : undefined}
         />
-      ) : (
+      ) : onQueue ? (
         <QueueControl
           // One whole accessible name per kind, never a translated
           // stem with a noun glued in (localization-4).
@@ -232,7 +234,7 @@ export function ForgeItemRow({
           }
           onQueue={() => onQueue(item)}
         />
-      )}
+      ) : null}
     </li>
   );
 }

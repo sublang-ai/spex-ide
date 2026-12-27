@@ -17,6 +17,7 @@ import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { requestsDigest, serializeLock } from "@sublang/spex/environment";
 import { WebSocket } from "ws";
 
+import { sessionsRead } from "./testing/session-listing.js";
 import { CoreService } from "./service.js";
 import { fakeAdapterImports } from "./testing/fake-adapter.js";
 import { createScriptedCaptain } from "./testing/scripted-captain.js";
@@ -311,6 +312,7 @@ test("projects-21: removal deletes the clone behind a second confirm naming its 
   ({ service, client } = await boot(dataDir, home));
   try {
     assert.deepEqual(await client.ok("project.list", {}), []);
+    await client.until(sessionsRead);
     assert.deepEqual(await client.ok("session.list", {}), []);
     const file = parseYaml(readFileSync(join(dataDir, "home.yaml"), "utf8")) as { folders: unknown[] };
     assert.deepEqual(file.folders, [], "no pair for it remains");

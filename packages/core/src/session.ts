@@ -769,6 +769,8 @@ export class SessionManager {
     let cleanupUnconfirmed = false;
     let endKeep: (() => Promise<void>) | undefined;
     try {
+      await this.store.readHolders(project.id);
+      this.assertAdmission();
       for (const session of this.store.listSessions()) {
         if (session.projectId === project.id && session.externalWriter) await this.refreshOwnership(session.id);
       }
@@ -955,13 +957,8 @@ export class SessionManager {
 
   /** The stored structural projection of a schema-7 checkpoint, when it has one. */
   async storedStructure(sessionId: string): Promise<SessionStructuralProjection | undefined> {
-    try { return await this.readStructure(sessionId); }
+    try { return await this.store.sessionStructure(sessionId); }
     catch { return undefined; }
-  }
-
-  private async readStructure(sessionId: string): Promise<SessionStructuralProjection | undefined> {
-    const manifest = await this.store.sessionStoreFor(sessionId).readManifest(sessionId) as {schemaVersion?: unknown; structuralProjection?: SessionStructuralProjection};
-    return manifest.schemaVersion === 7 ? manifest.structuralProjection : undefined;
   }
 
   /** The same execution check as opening, without a runtime, lease or
@@ -969,16 +966,8 @@ export class SessionManager {
    * folder and the execution alone, so it is kept while all three stand
    * as checked, and a check of the same three in flight is awaited
    * rather than repeated (core-service-159). */
-  async checkContinuation(project: ProjectInfo, composed: ComposedConfig, sessionId: string, reading: ContinuationReading): Promise<void> {
-    const files = this.store.sessionFiles(sessionId);
-    const kept = files === undefined ? undefined : this.store.continuationCheck(sessionId);
-    let structure: SessionStructuralProjection | undefined;
-    let structureRead = true;
-    if (kept && kept.files === files) structure = kept.structure;
-    else {
-      try { structure = await this.readStructure(sessionId); }
-      catch { structureRead = false; }
-    }
+  async checkContinuation(project: ProjectInfo, composed: ComposedConfig, sessionId: string, reading: ContinuationReading, files: string | undefined): Promise<void> {
+    const structure = await this.store.sessionStructure(sessionId, files);
     const executionProjection = this.checkedExecution(project, composed, sessionId, structure, this.store.sessionAgentSettings(sessionId), reading);
     const inputs = {files, cwd: project.path, execution: JSON.stringify(executionProjection)};
     const same = (other: {files: string | undefined; cwd: string; execution: string}): boolean =>
@@ -994,8 +983,8 @@ export class SessionManager {
         const done = (async (): Promise<string | null> => {
           const checked = await this.store.sessionStoreFor(sessionId).validate(sessionId, {cwd: project.path, executionProjection});
           const answer = checked.resumable ? null : checked.reasons.join("; ");
-          this.store.keepContinuationCheck(sessionId, files !== undefined && structureRead
-            ? {files, structure, cwd: inputs.cwd, execution: inputs.execution, refusal: answer} : undefined);
+          this.store.keepContinuationCheck(sessionId, files !== undefined
+            ? {files, cwd: inputs.cwd, execution: inputs.execution, refusal: answer} : undefined);
           return answer;
         })();
         const entry = {...inputs, done};
@@ -1009,11 +998,11 @@ export class SessionManager {
 
   /** Live and externally held sessions have no admission check. Their
    * summaries still follow changes to Settings (core-service-32). */
-  async readRetainedAdapters(session: Pick<SessionInfo, "id" | "players">, composed: ComposedConfig, reading: ContinuationReading): Promise<void> {
+  async readRetainedAdapters(session: Pick<SessionInfo, "id" | "players">, composed: ComposedConfig, reading: ContinuationReading, files: string | undefined): Promise<void> {
     const current = composed.captainOptions.sessionAgents.players;
     if (!session.players.some(({id, adapter}) => adapter && current[id] && current[id].adapter !== adapter)) return;
     const live = this.live.get(session.id)?.executionProjection;
-    const stored = live ? projectCaptainSessionStructure(live) : await this.storedStructure(session.id);
+    const stored = live ? projectCaptainSessionStructure(live) : await this.store.sessionStructure(session.id, files);
     sessionDefaults(composed, stored, () => this.store.initialExecution(session.id), reading);
   }
 
@@ -1154,8 +1143,22 @@ export class SessionManager {
     for (const item of added.entries) this.record(entry.info.id, item, entry);
   }
 
+  /** Under the lease, finish only a settled report. The caller rereads
+   * the append before publishing any state based on that report. */
+  async finishRestore(id: string, records: readonly { seq: number; record: TmuxPlayRecord }[], current?: () => boolean): Promise<boolean> {
+    const pending = pendingRestore(records);
+    if (!pending) return false;
+    const lease = await this.store.sessionStoreFor(id).acquire(id);
+    try {
+      const settled = await lease.read();
+      if (settled?.state !== "settled" || (current && !current())) return false;
+      await lease.append(restoredRecord(pending.turnId, restoredRuns(settled.snapshot), this.now()));
+      return true;
+    } finally { await lease.release(); }
+  }
+
   /** Complete every restore a stopped core left unrecorded
-   * (core-service-82) in the named sessions — every session, at start —
+   * (core-service-82) in the newly discovered or refreshed sessions
    * that no one holds: under its lease, the settled checkpoint's
    * position is appended once, and the session's history and summary
    * refresh with it. A session held elsewhere is left to the next open,
@@ -1169,15 +1172,8 @@ export class SessionManager {
       if (named && !named.has(session.id)) continue;
       if (session.runsOn !== undefined) continue;
       if (session.live || session.externalWriter || this.live.has(session.id) || this.settling.has(session.id)) continue;
-      const pending = pendingRestore(this.store.getRecords(session.id));
-      if (!pending) continue;
       try {
-        const lease = await this.store.sessionStoreFor(session.id).acquire(session.id);
-        try {
-          const settled = await lease.read();
-          if (settled?.state !== "settled") continue;
-          await lease.append(restoredRecord(pending.turnId, restoredRuns(settled.snapshot), this.now()));
-        } finally { await lease.release(); }
+        if (!await this.finishRestore(session.id, this.store.getRecords(session.id))) continue;
         const update = await this.store.refreshSession(session.id, false);
         for (const entry of update?.appended ?? []) {
           this.onRecord({
@@ -1439,6 +1435,12 @@ export class SessionManager {
           // closing the store: the turn stands as it was cut
           // (core-service-39).
           if (this.abandoned) return;
+          // A successor needs the whole queue. Shutdown cancels that
+          // decision, but the turn must still release its lease.
+          if (!failed && !restore && intentId !== undefined && !this.stopping) {
+            try { await this.store.unread.waitForProject(entry.info.projectId); }
+            catch (error) { if (!this.stopping) throw error; }
+          }
           // A turn that stopped after saving progress — an abort or a
           // failure — settles at that position (DR-088), where its run
           // may stand parked: it is released as a settled turn is, its

@@ -7,7 +7,7 @@
 
 Accepted (2026-08-28), revised (2026-12-14).
 Amends [DR-009](009-at-hand-interaction.md), [DR-011](011-project-workspace.md).
-Amended by [DR-036](036-file-state-store.md), [DR-038](038-history-is-done-work.md), [DR-051](051-runtime-held-for-a-turn.md), [DR-059](059-issue-delivery-through-dev.md), [DR-062](062-ending-a-failed-workflow.md), [DR-066](066-every-summons-has-a-door.md), [DR-077](077-up-next-is-a-committed-queue.md), [DR-085](085-boss-talks-through-captain.md), [DR-103](103-the-home-and-its-groups.md), [DR-119](119-an-answer-continues-its-intent.md), [DR-134](134-execution-ownership.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-264](264-what-needs-attention.md).
+Amended by [DR-036](036-file-state-store.md), [DR-038](038-history-is-done-work.md), [DR-051](051-runtime-held-for-a-turn.md), [DR-059](059-issue-delivery-through-dev.md), [DR-062](062-ending-a-failed-workflow.md), [DR-066](066-every-summons-has-a-door.md), [DR-077](077-up-next-is-a-committed-queue.md), [DR-085](085-boss-talks-through-captain.md), [DR-103](103-the-home-and-its-groups.md), [DR-119](119-an-answer-continues-its-intent.md), [DR-134](134-execution-ownership.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-264](264-what-needs-attention.md), [DR-281](281-the-ide-opens-before-its-sessions-are-read.md).
 
 ## Context
 
@@ -97,7 +97,8 @@ Each finished intent's delivery card sits at its own turn's end in the thread wi
 Beside Confirm, a parked follow-up takes End run.
 Otherwise the card offers Drop ([DR-038](038-history-is-done-work.md)).
 On either verdict it resolves in place into the project's next intent, its standing and Start as Up next shows them ([DR-077](077-up-next-is-a-committed-queue.md)).
-The two doorways name the next as well: the Captain home names the queue head, and the attention queue's all-clear state names the globally next head, first by sidebar order, with plain all-clear copy when nothing waits [[dashboard-8](../packages/dashboard.md#dashboard-8)].
+The Captain home names the project's queue head.
+Once every project has been read, the attention queue's all-clear state names the globally next head, first by sidebar order, with plain all-clear copy when nothing waits [[dashboard-8](../packages/dashboard.md#dashboard-8)].
 
 **The Dashboard reads as one question, top to bottom.**
 "What needs me — interrupted, then finished — what is working, and where is each project."
@@ -115,6 +116,7 @@ In the session, the bound turn's bubble wears the intent's source chip, and whil
 
 **One derivation, one law.**
 The intent fold and the attention fold are one core-side read model — the derivation the law always demanded [[dashboard-10](../packages/dashboard.md#dashboard-10)] — and every consumer reads it.
+Each project enters that fold once its sessions have been read ([DR-281](281-the-ide-opens-before-its-sessions-are-read.md)).
 An intent's only writers are Boss commands — queue, edit, close, remove — plus the dispatch binding on the existing submit; one per-project broadcast announces ledger changes.
 A remove act retires a closed intent from every band behind the inline confirm ([DR-010](010-interface-craft.md) §4), its acts kept, so a row the Boss no longer wants on the record leaves History and no state column returns.
 

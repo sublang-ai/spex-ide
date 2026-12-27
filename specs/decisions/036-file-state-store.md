@@ -7,7 +7,7 @@
 
 Accepted (2026-08-29).
 Amends [DR-004](004-config-and-persistence.md), [DR-006](006-projects-and-forge.md), [DR-020](020-desktop-live-smoke.md), [DR-033](033-remote-gui-serving.md), [DR-035](035-intent-ledger.md).
-Amended by [DR-037](037-playbook-12-adoption.md), [DR-045](045-unified-session-storage.md), [DR-103](103-the-home-and-its-groups.md), [DR-104](104-spec-package-format-and-client-environments.md), [DR-108](108-the-root-lease-names-the-machine.md), [DR-134](134-execution-ownership.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md).
+Amended by [DR-037](037-playbook-12-adoption.md), [DR-045](045-unified-session-storage.md), [DR-103](103-the-home-and-its-groups.md), [DR-104](104-spec-package-format-and-client-environments.md), [DR-108](108-the-root-lease-names-the-machine.md), [DR-134](134-execution-ownership.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-281](281-the-ide-opens-before-its-sessions-are-read.md).
 
 ## Context
 
@@ -42,7 +42,8 @@ Amended by [DR-037](037-playbook-12-adoption.md), [DR-045](045-unified-session-s
 
 ### Files are the truth; any index is disposable
 
-- The core builds its in-memory indexes — session summaries, the ledger fold's inputs — at startup and maintains them on append and on watch events; no derived index is ever the source of truth.
+- The core builds its in-memory session summaries and ledger inputs as it reads sessions ([DR-281](281-the-ide-opens-before-its-sessions-are-read.md)) and maintains them on append and on watch events.
+  The files remain authoritative.
 - SQLite stays solely as the one-time import's reader and retires together with the import path, under a future decision.
 
 ### Sync and backup are file semantics
@@ -65,7 +66,6 @@ Amended by [DR-037](037-playbook-12-adoption.md), [DR-045](045-unified-session-s
 - The shared session format and module API are Playbook's to define; this record binds only Spex's adoption of them.
 - The desktop's Electron `userData` keeps only the renderer profile the browser engine writes; renderer localStorage chrome preferences are untouched by this decision.
 - Project removal keeps no referential constraint in place of the incidental SQLite one.
-- Single-user scale bounds the design: startup reads every session manifest to build its indexes; if volume ever hurts, a rebuildable cache may return — as an index, never the truth.
 
 ## References
 

@@ -985,14 +985,21 @@ export function foldLedger(sources: LedgerSources): LedgerState {
 }
 
 /** Admission needs every park, even where the ledger has no entry. */
-export function foldLedgerDetail(sources: LedgerSources): {
+export function foldLedgerDetail(sources: LedgerSources, admission?: IntentInfo): {
   ledger: LedgerState;
   parksByIntent: Map<string, Park[]>;
 } {
-  const { store, lanes, now } = sources;
+  const { store, now } = sources;
+  // A missing dispatch target can mean "released" only in a complete
+  // project. Withhold both the intents and the stand-in conversations.
+  const reading = new Set(store.readingProjects());
+  // An action on one intent needs only its dispatch target. The caller
+  // has awaited that session, so use the same fold for its row and parks.
+  const lanes = sources.lanes.filter((lane) => admission
+    ? lane.sessionId === admission.dispatched?.sessionId : !reading.has(lane.projectId));
   const device = sources.device ?? store.home.device;
   const live = new Map(lanes.map((lane) => [lane.sessionId, lane]));
-  const open = store.listOpenIntents();
+  const open = admission ? [admission] : store.listOpenIntents().filter((intent) => !reading.has(intent.projectId));
   // Another runtime's records (DR-134): the label of the runtime a
   // session is assigned to where that is not this one, read once per
   // session the fold touches.
@@ -1322,6 +1329,8 @@ export function foldLedgerDetail(sources: LedgerSources): {
     place({ intent, state: "queued" });
   }
 
+  if (admission) return { ledger: { intents: derived, attention: [], badge: 0 }, parksByIntent };
+
   // Session stand-ins (DR-035): a live session whose condition no open
   // intent owns still summons — the same bands, the session's own
   // words as the title.
@@ -1450,7 +1459,7 @@ export function foldLedgerDetail(sources: LedgerSources): {
   }
 
   return {
-    ledger: { intents: derived, attention: answerable, badge: answerable.length },
+    ledger: { intents: derived, attention: answerable, badge: answerable.length, ...(reading.size ? { reading: [...reading] } : {}) },
     parksByIntent,
   };
 }

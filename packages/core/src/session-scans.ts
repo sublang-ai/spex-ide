@@ -24,6 +24,8 @@ export interface SessionScansOptions {
   holds: (sessionId: string) => boolean;
   /** Read these sessions again and publish what changed. */
   scan: (scan: SessionScan) => Promise<void>;
+  /** Take one initial reading between scans, until none remain. */
+  initial?: () => Promise<void> | undefined;
   /** How long a change waits for others to join it; later changes never
    * postpone the read past it. */
   delayMs?: number;
@@ -63,6 +65,8 @@ export class SessionScans {
   private stopped = false;
 
   constructor(private readonly options: SessionScansOptions) {}
+
+  start(): void { this.running ??= this.drain(); }
 
   /** A file changed in a clone's `sessions/`: the one named, where the
    * platform names one. */
@@ -123,7 +127,7 @@ export class SessionScans {
     waiting.all ||= scan.all;
     for (const id of scan.ids) waiting.ids.add(id);
     const done = new Promise<void>((resolve, reject) => { waiting.callers.push({ before, resolve, reject }); });
-    this.running ??= this.drain();
+    this.start();
     return done;
   }
 
@@ -131,8 +135,23 @@ export class SessionScans {
     // The caller's own turn ends first, so `running` stands before the
     // first read starts and a second caller joins it.
     await Promise.resolve();
+    let scanned = false;
     try {
-      for (let waiting = this.waiting; waiting; waiting = this.waiting) {
+      for (;;) {
+        const waiting = this.waiting;
+        // Alternate when both have work. A busy writer may have queued
+        // the next scan before its previous one even finished.
+        const reading = (!waiting || scanned) && !this.stopped && this.options.initial?.();
+        if (reading) {
+          scanned = false;
+          await reading;
+          // A change already noted gets the next slot, even if its
+          // coalescing timer has not expired yet.
+          if (this.timer) void this.enqueue(this.handOver()).catch(() => {});
+          continue;
+        }
+        if (!waiting) break;
+        scanned = true;
         this.waiting = undefined;
         // Changes still on their short wait are read now, with this read.
         const noted = this.handOver();
@@ -155,5 +174,108 @@ export class SessionScans {
     } finally {
       this.running = undefined;
     }
+  }
+}
+
+/** One inventory of the roots still to be read. A caller promotes its
+ * dependency and joins the same reading as every other caller. */
+export class SessionReadings {
+  private readonly sessions = new Map<string, string[]>();
+  private readonly projects = new Map<string, Set<string>>();
+  private readonly requested = new Set<string>();
+  private readonly requestedProjects = new Set<string>();
+  private nextAfterRetry?: string;
+  private cancelled?: Error;
+  private readonly waits = new Map<string, { done: Promise<void>; release(): void }>();
+
+  add(projectId: string, id: string): void {
+    // Read one copy, but every clone holding it depends on the result.
+    // Overlapping removals can rediscover the same surviving copy.
+    let project = this.projects.get(projectId);
+    if (project?.has(id)) return;
+    const keys = this.sessions.get(id);
+    if (keys) keys.push(projectId);
+    else this.sessions.set(id, [projectId]);
+    if (!project) this.projects.set(projectId, project = new Set());
+    project.add(id);
+  }
+
+  projectIds(): string[] { return [...this.projects.keys()]; }
+  hasProject(key: string): boolean { return this.projects.has(key); }
+  inProject(key: string): Iterable<string> { return this.projects.get(key) ?? []; }
+  has(id: string): boolean { return this.sessions.has(id); }
+
+  prioritize(id: string): void {
+    if (this.has(id)) this.requested.add(id);
+  }
+
+  next(): { id: string; keys: readonly string[] } | undefined {
+    const project = this.requestedProjects.values().next().value;
+    const id = this.nextAfterRetry ?? this.requested.values().next().value ??
+      (project && this.projects.get(project)?.values().next().value) ?? this.sessions.keys().next().value;
+    return id ? { id, keys: this.sessions.get(id)! } : undefined;
+  }
+
+  /** Give another root one turn before retrying even a requested
+   * session. Repeated replacements rotate behind all its neighbours. */
+  retry(id: string): void {
+    const keys = this.sessions.get(id)!;
+    this.sessions.delete(id);
+    this.sessions.set(id, keys);
+    this.nextAfterRetry = this.sessions.keys().next().value;
+  }
+
+  private async wait(id: string): Promise<void> {
+    if (this.cancelled) throw this.cancelled;
+    let reading = this.waits.get(id);
+    if (!reading) {
+      let release!: () => void;
+      const done = new Promise<void>((resolve) => { release = resolve; });
+      this.waits.set(id, reading = { done, release });
+    }
+    await reading.done;
+    if (this.cancelled) throw this.cancelled;
+  }
+
+  waitForSession(id: string): Promise<void> {
+    if (!this.has(id)) return Promise.resolve();
+    this.prioritize(id);
+    return this.wait(id);
+  }
+
+  waitForProject(key: string): Promise<void> {
+    if (!this.projects.has(key)) return Promise.resolve();
+    this.requestedProjects.add(key);
+    return this.wait(key);
+  }
+
+  private release(id: string): void {
+    this.waits.get(id)?.release();
+    this.waits.delete(id);
+  }
+
+  /** Return the clones whose last outstanding reading just finished. */
+  finish(id: string): string[] {
+    const keys = this.sessions.get(id)!;
+    this.nextAfterRetry = undefined;
+    this.requested.delete(id);
+    this.sessions.delete(id);
+    this.release(id);
+    const ready: string[] = [];
+    for (const key of keys) {
+      const project = this.projects.get(key)!;
+      project.delete(id);
+      if (project.size) continue;
+      this.requestedProjects.delete(key);
+      this.projects.delete(key);
+      this.release(key);
+      ready.push(key);
+    }
+    return ready;
+  }
+
+  stop(reason = new Error("Session reading stopped")): void {
+    this.cancelled ??= reason;
+    for (const id of this.waits.keys()) this.release(id);
   }
 }

@@ -50,7 +50,7 @@ export function ParkedActions({
 }: {
   /** Question parks and older readings without actions offer only End run. */
   failure?: ParkedRun;
-  linked: boolean;
+  linked: boolean | undefined;
   blocked?: string;
   /** A question on the Dashboard opens the conversation's composer. */
   onReply?: () => void;
@@ -70,6 +70,10 @@ export function ParkedActions({
   const moreButton = useRef<HTMLButtonElement>(null);
   const opener = open === "retries" ? retryButton : moreButton;
   const returning = useRef(false);
+
+  // A different verdict needs fresh confirmation. Keep other controls
+  // mounted so a retry in progress stays busy when the ledger arrives.
+  useEffect(() => setEnding(false), [linked]);
 
   // Wait for the click. Removing the list on pointer down can move the
   // next control out from under the pointer before release in a short pane.
@@ -254,11 +258,12 @@ export function ParkedActions({
         )}
         {!ending && options.length > 0 && disclosure("options", i18n._("More options"))}
         <EndRun
+          key={String(linked)}
           inRow
-          linked={linked}
+          linked={!!linked}
           testId="failed-workflow-drop"
           questionId="failed-workflow-confirm-ask"
-          disabled={disabled}
+          disabled={disabled || linked === undefined}
           busy={pending === "ending"}
           refused={error !== undefined}
           blocked={blocked}

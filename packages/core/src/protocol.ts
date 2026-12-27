@@ -13,7 +13,7 @@ import type { AgentCapabilities, ApprovalDecision, ApprovalRequest, BrowserSetup
 import type { SessionRecord as RuntimeRecord } from "@sublang/playbook/session-assets";
 import { LANGUAGES, type Language } from "./language.js";
 
-export const PROTOCOL_VERSION = 38;
+export const PROTOCOL_VERSION = 39;
 
 /** The compile pipeline's phases and their human names, shared so the
  * core's thread lines and the UI's band name a phase alike. */
@@ -1080,6 +1080,8 @@ export interface AttentionEntry {
 /** The one cross-project ledger fold (DR-035): every open intent with
  * its derived state, the two-band attention queue, and the badge. */
 export interface LedgerState {
+  /** Entire projects withheld from the fold until all their sessions are read. */
+  reading?: string[];
   intents: DerivedIntent[];
   attention: AttentionEntry[];
   badge: number;
@@ -2231,6 +2233,8 @@ export interface DiagnosticRepair {
   /** The working directories its sessions record, or the folder. */
   directories: string[];
   sessions: number;
+  /** The session count and conversation previews are incomplete. */
+  reading?: true;
   /** Stable over the facts it names (space-54): the checked findings
    * are deliberately outside it, so a folder appearing or vanishing
    * never mints a repair that re-asks an answered question. */
@@ -2588,6 +2592,7 @@ export interface DraftRemovedMessage {
 export interface BrowserProgressMessage { type: "browser.progress"; operationId: string; progress: BrowserSetupProgress }
 
 export type ServerMessage =
+  | { type: "sessions.reading"; projectIds: string[] }
   | ApprovalStateMessage
   | BrowserProgressMessage
   | HelloMessage

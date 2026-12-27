@@ -41,11 +41,12 @@ import { OverviewTab } from "./ProjectsSurface.js";
 import { setClientForTests, useAppStore } from "../state/store.js";
 import { initialSessionView } from "../state/reducer.js";
 import { SpexCommandError } from "../lib/client.js";
-import { currentLocale } from "../i18n.js";
+import { activateLanguage, currentLocale } from "../i18n.js";
 import { recordsState } from "../fixtures/records-state.js";
 
 afterEach(() => {
   cleanup();
+  activateLanguage("en");
   setClientForTests(undefined);
   vi.restoreAllMocks();
 });
@@ -1041,6 +1042,84 @@ describe("dashboard-15/16: interrupted cards", () => {
 });
 
 describe("dashboard-8: no false all-clear before the ledger is read", () => {
+  test.each(["en", "zh"] as const)("DR-281: available work, filtering and a failed partial refresh in %s", async (language) => {
+    activateLanguage(language);
+    const reading = language === "en" ? "Reading sessions…" : "正在读取会话…";
+    const ready = q("ready", "me/beta-spex", "Ship beta", { next: MANUAL_READY });
+    const partial = { ...EMPTY_LEDGER, reading: ["me/alpha-spex"], intents: [ready] };
+    seed({ ledger: partial });
+    const { onStartIntent, onOpenSession } = renderSurface();
+    fireEvent.click(screen.getByTestId("upnext-start-ready"));
+    expect(onStartIntent).toHaveBeenCalledWith(ready.intent);
+    expect(screen.queryByTestId("attention-all-clear")).toBeNull();
+    expect(screen.queryByTestId("all-clear-start")).toBeNull();
+    const attention = ATTENTION.filter((entry) => entry.sessionId === "s4");
+    act(() => useAppStore.setState({ ledger: { ...partial, attention, badge: 1 } }));
+    fireEvent.click(screen.getByTestId("attention-act-s4"));
+    expect(onOpenSession).toHaveBeenCalledWith("s4", 2);
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "me/alpha-spex" } });
+    for (const id of ["attention-loading", "running-loading", "history-me/alpha-spex", "now-me/alpha-spex", "upnext-me/alpha-spex"]) {
+      expect(screen.getByTestId(id).textContent).toContain(reading);
+    }
+    expect(screen.queryByTestId("attention-filter-empty")).toBeNull();
+    expect(screen.queryByTestId("running-empty")).toBeNull();
+    const upNext = within(screen.getByTestId("upnext-me/alpha-spex"));
+    const retry = language === "en" ? "Retry" : "重试";
+    expect(upNext.queryByRole("button", { name: retry })).toBeNull();
+
+    commandMock.mockRejectedValueOnce(new Error("offline"));
+    await act(() => useAppStore.getState().loadLedger());
+    expect(screen.getByTestId("ledger-error").textContent).toContain("offline");
+    expect(screen.queryByText(reading)).toBeNull();
+    commandMock.mockResolvedValueOnce(EMPTY_LEDGER);
+    await act(async () => {
+      fireEvent.click(upNext.getByRole("button", { name: retry }));
+    });
+    expect(screen.getByTestId("attention-all-clear")).toBeTruthy();
+    expect(screen.getByTestId("running-empty")).toBeTruthy();
+    expect(screen.queryByTestId("ledger-error")).toBeNull();
+  });
+
+  test.each(["reading", "failed"])("DR-281: inline capture keeps focus and draft across reconnect with a %s ledger", async (state) => {
+    const projectId = "me/alpha-spex";
+    const text = "Fix the layout";
+    seed();
+    renderSurface();
+    const band = screen.getByTestId(`upnext-${projectId}`);
+    const field = within(band).getByRole("textbox") as HTMLTextAreaElement;
+    field.focus();
+    fireEvent.change(field, { target: { value: text } });
+    const checkDraft = () => {
+      expect(within(band).getByRole("textbox")).toBe(field);
+      expect(document.activeElement).toBe(field);
+      expect(field.value).toBe(text);
+      expect(band.textContent).not.toContain("Nothing queued");
+    };
+    act(() => useAppStore.setState({ connection: "closed", ledger: undefined }));
+    expect(band.textContent).toContain("Loading…");
+    checkDraft();
+
+    commandMock.mockImplementation(async (type: string) => {
+      if (type === "ledger.get") {
+        if (state === "failed") throw new Error("unreadable");
+        return { ...EMPTY_LEDGER, reading: [projectId] };
+      }
+      if (type === "intent.queue") return info({ id: "new", projectId, text });
+      return {};
+    });
+    await act(async () => { useAppStore.setState({ connection: "open" }); });
+    const note = state === "reading" ? "Reading sessions…" : "could not be loaded";
+    expect(band.textContent).toContain(note);
+    checkDraft();
+    await act(async () => {
+      if (state === "reading") fireEvent.keyDown(field, { key: "Enter" });
+      else fireEvent.click(within(band).getByRole("button", { name: "Queue an intent in alpha" }));
+    });
+    expect(callsOf("intent.queue")).toEqual([{ projectId, text }]);
+    expect(field.value).toBe("");
+    expect(band.textContent).toContain(note);
+  });
+
   test("a quiet loading row until the ledger arrives", () => {
     commandMock.mockImplementation(async (type: string) => {
       if (type === "ledger.get") return new Promise(() => {});
@@ -2788,6 +2867,44 @@ describe("dashboard-50: the Running band lists what is working", () => {
 });
 
 describe("dashboard-19/20/24/25/30/37: the Sources band", () => {
+  test.each(["Dashboard", "Overview"] as const)("DR-281: %s source links survive reconnect without premature Queue", (surface) => {
+    const projectId = "me/alpha-spex";
+    const issue = q("bug", projectId, "Fix the bug");
+    issue.intent.source = { kind: "issue", ref: "7", url: FORGE.issues![0]!.url };
+    const queued = { ...EMPTY_LEDGER, intents: [issue] };
+    seedSources({ ledger: queued });
+    const { onOpenIntent } = surface === "Dashboard" ? renderSurface() : renderOverview();
+    const row = screen.getByTestId(`source-issue-${projectId}-7`);
+    const link = within(row).getByRole("link");
+    expect(within(row).getByText("queued")).toBeTruthy();
+    for (const ledger of [undefined, { ...EMPTY_LEDGER, reading: [projectId] }]) {
+      act(() => useAppStore.setState({ ledger }));
+      expect(within(row).getByRole("link")).toBe(link);
+      expect(link.getAttribute("href")).toBe("https://github.com/x/y/issues/7");
+      expect(within(row).getByText("urgent")).toBeTruthy();
+      expect(within(row).queryByText("queued")).toBeNull();
+      expect(within(row).queryByRole("button")).toBeNull();
+    }
+    fireEvent.click(screen.getByTestId(`sources-tab-prs-${projectId}`));
+    const pr = screen.getByTestId(`source-pr-${projectId}-8`);
+    expect(within(pr).getByRole("link").textContent).toContain("#8");
+    expect(within(pr).queryByRole("button")).toBeNull();
+    fireEvent.click(screen.getByTestId(`sources-tab-records-${projectId}`));
+    const record = screen.getByTestId(`source-record-${projectId}-IR-3`);
+    fireEvent.click(within(record).getByRole("button"));
+    expect(onOpenIntent).toHaveBeenCalledOnce();
+    expect(callsOf("intent.queue")).toEqual([]);
+
+    act(() => useAppStore.setState({ ledger: queued }));
+    expect(within(record).getAllByRole("button")).toHaveLength(2);
+    fireEvent.click(screen.getByTestId(`sources-tab-issues-${projectId}`));
+    const restored = screen.getByTestId(`source-issue-${projectId}-7`);
+    expect(within(restored).getByText("queued")).toBeTruthy();
+    expect(within(restored).queryByRole("button")).toBeNull();
+    act(() => useAppStore.setState({ ledger: EMPTY_LEDGER }));
+    expect(within(restored).getByRole("button")).toBeTruthy();
+  });
+
   test("the open band's summary line, tabs, labels, and queue seeds", async () => {
     seedSources();
     const { onOpenIntent } = renderSurface();

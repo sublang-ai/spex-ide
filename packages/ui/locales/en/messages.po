@@ -5781,6 +5781,16 @@ msgstr "Reading project specs…"
 msgid "Reading records…"
 msgstr "Reading records…"
 
+#: src/App.tsx
+#: src/components/DashboardSurface.tsx
+#: src/components/DeliveryCard.tsx
+#: src/components/NavRail.tsx
+#: src/components/ProjectGroup.tsx
+#: src/components/RecordsRepairs.tsx
+#: src/components/RunView.tsx
+msgid "Reading sessions…"
+msgstr "Reading sessions…"
+
 #: src/components/SpecView.tsx
 msgid "reading specs…"
 msgstr "reading specs…"
@@ -6783,6 +6793,7 @@ msgid "Show again"
 msgstr "Show again"
 
 #. turn every item group back on
+#: src/components/NavRail.tsx
 #: src/components/SpecView.tsx
 msgid "Show all"
 msgstr "Show all"
@@ -7576,6 +7587,7 @@ msgid "The last turn failed. Send a message to pick it up."
 msgstr "The last turn failed. Send a message to pick it up."
 
 #: src/components/DashboardSurface.tsx
+#: src/components/ProjectGroup.tsx
 msgid "The ledger could not be loaded: {reason}"
 msgstr "The ledger could not be loaded: {reason}"
 

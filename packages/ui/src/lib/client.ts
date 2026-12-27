@@ -69,6 +69,11 @@ export class SpexClient {
   private socket?: WebSocket;
   private nextId = 0;
   private readonly pending = new Map<string, Pending>();
+  // Between hello and the first sessions.reading, a dependency may
+  // belong to any project. Keep only this connection's evidence.
+  private reading?: Set<string>;
+  private readonly servedSessions = new Map<string, string>();
+  private readonly servedIntents = new Map<string, string>();
   private closedByUser = false;
   private mismatched = false;
   /** The redial a dropped socket set off, while it waits. */
@@ -82,6 +87,9 @@ export class SpexClient {
     clearTimeout(this.reconnectTimer);
     this.reconnectTimer = undefined;
     this.closedByUser = false;
+    this.reading = undefined;
+    this.servedSessions.clear();
+    this.servedIntents.clear();
     this.options.onStatus("connecting");
     const factory =
       this.options.webSocketFactory ?? ((url: string) => new WebSocket(url));
@@ -101,6 +109,17 @@ export class SpexClient {
           return;
         }
         this.options.onStatus("open");
+      }
+      if (message.type === "sessions.reading") {
+        this.reading = new Set(message.projectIds);
+        if (!this.reading.size) {
+          this.servedSessions.clear();
+          this.servedIntents.clear();
+        }
+      } else if (message.type === "session.state" && this.reading?.size) {
+        this.servedSessions.set(message.session.id, message.session.projectId);
+      } else if (message.type === "session.removed") {
+        this.servedSessions.delete(message.sessionId);
       }
       if (message.type === "reply") {
         const pending = this.pending.get(message.id);
@@ -148,6 +167,51 @@ export class SpexClient {
     this.socket?.close();
   }
 
+  /** Match the core's reading dependencies (core-service-187). The
+   * protocol names pending projects, but not their unread session IDs
+   * or dispatch stamps, so an unseen target can still be pending. */
+  private waitsForReading(command: Command): boolean {
+    if (this.reading?.size === 0) return false;
+    const reading = (project: string) => this.reading?.has(project) ?? true;
+    if ("sessionId" in command) {
+      const project = this.servedSessions.get(command.sessionId);
+      // Restore also checks for writers on the project's other sessions.
+      return project === undefined || (command.type === "session.restore" && reading(project));
+    }
+    switch (command.type) {
+      case "subscribe":
+      case "unsubscribe":
+        return command.channel.kind !== "draft" && !this.servedSessions.has(command.channel.sessionId);
+      case "media.read":
+        return command.owner.kind === "session" && !this.servedSessions.has(command.owner.id);
+      case "intent.edit":
+      case "intent.close": {
+        const project = this.servedIntents.get(command.intentId);
+        return project === undefined || reading(project);
+      }
+      case "ledger.history":
+      case "project.remove":
+      case "project.rebind":
+        return reading(command.projectId);
+      case "usage.days":
+        return true;
+      case "records.sync":
+      case "records.diff":
+        return reading(command.repository);
+      case "records.read":
+      case "records.tree": {
+        if (!reading(command.repository)) return false;
+        const [root, file] = command.path?.split(/[\\/]+/).filter(part => part && part !== ".") ?? [];
+        if (root !== "sessions") return false;
+        if (!file) return true;
+        const id = /^([0-9a-f-]{36})\./.exec(file)?.[1];
+        return !!id && !this.servedSessions.has(id);
+      }
+      default:
+        return false;
+    }
+  }
+
   async command<T extends Command["type"]>(
     type: T,
     fields: Omit<Extract<Command, { type: T }>, "type" | "id">,
@@ -158,11 +222,13 @@ export class SpexClient {
       throw new SpexCommandError("closed", i18n._("not connected"));
     }
     const id = `ui-${(this.nextId += 1)}`;
+    const command = { type, id, ...fields } as Command;
     // Timeouts are sized per command class (DR-010 §5): a lost reply
     // must surface as an error, but a long-running command (compile)
     // must never falsely fail — 0 disables the timer, and the close
     // handler still rejects every pending call if the socket drops.
-    const timeoutMs = options?.timeoutMs ?? COMMAND_TIMEOUT_MS[type] ?? DEFAULT_TIMEOUT_MS;
+    const timeoutMs = options?.timeoutMs ?? COMMAND_TIMEOUT_MS[type] ??
+      (this.waitsForReading(command) ? 0 : DEFAULT_TIMEOUT_MS);
     const promise = new Promise<unknown>((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
       if (timeoutMs > 0) {
@@ -181,8 +247,22 @@ export class SpexClient {
         }, timeoutMs);
       }
     });
-    socket.send(JSON.stringify({ type, id, ...fields }));
-    return promise as Promise<CommandResults[T]>;
+    socket.send(JSON.stringify(command));
+    const result = await promise as CommandResults[T];
+    if (this.socket === socket && this.reading?.size) {
+      if (type === "session.list") {
+        for (const session of result as CommandResults["session.list"]) {
+          this.servedSessions.set(session.id, session.projectId);
+        }
+      } else if (type === "ledger.get") {
+        // A removed clone can leave this project's dispatch waiting
+        // for the surviving copy of a previously served session.
+        for (const { intent } of (result as CommandResults["ledger.get"]).intents) {
+          this.servedIntents.set(intent.id, intent.projectId);
+        }
+      }
+    }
+    return result;
   }
 
   subscribe(channel: Channel): Promise<null> {

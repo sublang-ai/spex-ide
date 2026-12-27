@@ -29,8 +29,10 @@ import {
   type Dirent,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { createSessionStore, isUncertainTurnDiscardable, validateSessionContext, type SharedSessionStore, type SessionManifest, type SessionRecovery, type SessionStructuralProjection } from "@sublang/playbook/session-store";
+import { createSessionStore, isUncertainTurnDiscardable, validateSessionContext, type SharedSessionStore, type SessionManifest, type SessionRecovery, type SessionStructuralProjection, type StoredSessionManifest } from "@sublang/playbook/session-store";
 import { acquireRootLease, assertFormerLeaseReleased, type RootLease } from "./root-lease.js";
+import { SessionReader } from "./session-reader.js";
+import { SessionReadings } from "./session-scans.js";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -81,6 +83,12 @@ import { isInvestigationAction, recordedRuntime, runsElsewhere, runsOnPhrase } f
 export type { UsageEntry, UsageTotals } from "./stream-fold.js";
 
 const META_VERSION = 1;
+
+function storedStructure(manifest: StoredSessionManifest): SessionStructuralProjection | undefined {
+  if (manifest.schemaVersion !== 7) return undefined;
+  const checked = manifest as SessionManifest;
+  return "structuralProjection" in checked ? checked.structuralProjection : undefined;
+}
 
 /** Playbook's own discard predicate over a manifest, whose recovery
  * fields are the record's (core-service-32, DR-088): the client draws
@@ -140,11 +148,9 @@ export interface SpexRepository {
 }
 
 /** Playbook's answer on continuing a session, with all it follows from
- * (core-service-159): the session's files, the stored structure read
- * from them, the folder and the execution checked. */
+ * (core-service-159): the session's files, folder and execution checked. */
 export interface ContinuationCheck {
   files: string;
-  structure: SessionStructuralProjection | undefined;
   cwd: string;
   /** The execution projection, as JSON. */
   execution: string;
@@ -430,7 +436,7 @@ function readSessionFile(path: string, limit = Infinity): { bytes: Buffer; stamp
   }
 }
 
-/** What a session's files in `sessionsDir` stand at, as one digest; none
+/** What a session's files in `sessionsDir` stand at; none
  * where its root is not a regular file, or a folder named for it is not
  * a folder, so such a session never stands unchanged (core-service-159).
  * The root counts by its bytes — they bind the sealed replay segments and
@@ -438,23 +444,23 @@ function readSessionFile(path: string, limit = Infinity): { bytes: Buffer; stamp
  * it once stood is a change all the same; its replay, blob and
  * attachment folders by their time, which a file joining or leaving one
  * changes; and its newest replay segment, the one appended to past the
- * root's binding, by its size and time (DR-254). */
-function sessionFilesDigest(sessionsDir: string, id: string): string | undefined {
+ * root's binding, by its size and time (DR-254). Keep the open segment's
+ * identity separate from its length so a writer can keep appending. */
+function sessionFilesSnapshot(sessionsDir: string, id: string) {
   const hash = createHash("sha256");
   const root = readSessionFile(join(sessionsDir, `${id}.json`), FINGERPRINT_LIMIT);
   if (root === undefined || root === "absent") return undefined;
   hash.update(`\0${id}.json\0`).update(root.stamp).update("\0").update(root.bytes);
-  const stamp = (path: string, directory: boolean): string | undefined => {
+  const directoryStamp = (path: string): string | undefined => {
     try {
       const stat = lstatSync(path, { bigint: true });
-      if (directory ? !stat.isDirectory() : !stat.isFile()) return undefined;
-      return directory ? `${stat.mtimeNs}` : `${stat.ino}:${stat.size}:${stat.mtimeNs}`;
+      return stat.isDirectory() ? `${stat.ino}:${stat.mtimeNs}` : undefined;
     } catch (error) {
       return (error as NodeJS.ErrnoException).code === "ENOENT" ? "!ENOENT" : undefined;
     }
   };
   for (const name of [`${id}.replay`, `${id}.blobs`, `${id}.assets`]) {
-    const stood = stamp(join(sessionsDir, name), true);
+    const stood = directoryStamp(join(sessionsDir, name));
     if (stood === undefined) return undefined;
     hash.update(`\0${name}\0${stood}`);
   }
@@ -462,12 +468,13 @@ function sessionFilesDigest(sessionsDir: string, id: string): string | undefined
   try { segments = readdirSync(join(sessionsDir, `${id}.replay`)).filter((name) => SEGMENT_NAME.test(name)).sort(); }
   catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") return undefined; }
   const newest = segments.at(-1);
-  if (newest !== undefined) {
-    const stood = stamp(join(sessionsDir, `${id}.replay`, newest), false);
-    if (stood === undefined) return undefined;
-    hash.update(`\0${newest}\0${stood}`);
-  }
-  return hash.digest("hex");
+  if (newest === undefined) return { files: hash.digest("hex") };
+  try {
+    const tail = lstatSync(join(sessionsDir, `${id}.replay`, newest), { bigint: true });
+    if (!tail.isFile()) return undefined;
+    const source = hash.update(`\0${newest}\0${tail.dev}:${tail.ino}`).digest("hex");
+    return { source, size: tail.size, files: `${source}:${tail.size}:${tail.mtimeNs}` };
+  } catch { return undefined; }
 }
 
 /** The portable files and folders in `sessionsDir` named for a session,
@@ -490,8 +497,9 @@ function streamAlone(sessionsDir: string, id: string): boolean {
 }
 
 /** A clone's record, the files it holds named once (storage-1). */
-export function spexRepository(key: string, dir: string): SpexRepository {
+export function spexRepository(key: string, dir: string, reader?: SessionReader): SpexRepository {
   const sessionsDir = join(dir, "sessions");
+  const options = { sessionsDir, createSessionsDir: false };
   return {
     key,
     dir,
@@ -503,7 +511,7 @@ export function spexRepository(key: string, dir: string): SpexRepository {
     // Its sessions folder is made by the store's own writes alone, never
     // by a lease or a record: a clone moved or removed meanwhile is never
     // made again at its former path (space-19, space-21).
-    store: createSessionStore({ sessionsDir, createSessionsDir: false }),
+    store: reader ? reader.store(options) : createSessionStore(options),
   };
 }
 
@@ -515,6 +523,13 @@ const missingCloneReason = (path: string): string =>
     comment: "Repair row: a project folder whose records are gone from this computer; {path} is the folder", values: { path } });
 
 export class Store {
+  readonly sessionReader = new SessionReader();
+  readonly unread = new SessionReadings();
+  /** Inputs for one initial assessment. The session, its records and
+   * diagnostics stay out of the published indexes until it settles. */
+  private assessing?: { meta: SessionMeta; records: StoredRecord[] };
+  private readonly toPrepare = new Map<SpexRepository, Promise<void> | undefined>();
+  private deferredRepository?: string;
   /** The home this store serves. */
   readonly dir: string;
   private readonly scratch: boolean;
@@ -547,13 +562,17 @@ export class Store {
   private readonly localSessions = new Map<string, number | undefined>();
   /** Each session's last continuation check (core-service-159). */
   private readonly continuationChecks = new Map<string, ContinuationCheck>();
+  /** The structure precedes any contextual check. A refused projection
+   * and a session held elsewhere can both still need it (DR-281). */
+  private readonly sessionStructures = new Map<string, { files: string; structure?: SessionStructuralProjection }>();
   /** What each session's files stood at when Playbook last read it whole
    * for this core, in the clone it was read from (core-service-159). */
   private readonly sessionReads = new Map<string, { repository: SpexRepository; files: string }>();
   /** The whole read of each session now in flight, by what its files
    * stood at when it began; `done` never rejects. */
   private readonly sessionReading = new Map<string, { repository: SpexRepository; files: string; done: Promise<void> }>();
-  /** Which spex repository holds each session (storage-6). */
+  /** The preferred root for each session. Its diagnostic and Git
+   * exclusion stay there even if another clone supplies the history. */
   private readonly sessionLocations = new Map<string, string>();
   private prefsProblem?: StorageDiagnostic;
   private cacheProblem?: StorageDiagnostic;
@@ -717,7 +736,11 @@ export class Store {
     const prepared = this.seededConfig && this.prepareRepository(this.homeFile.own(), dir, true);
     const generatedBootstrap = empty && this.seededConfig && prepared
       && existsSync(join(dir, "spex.yaml"));
-    this.initializeRepository(dir, generatedBootstrap);
+    if (!existsSync(join(dir, ".git")) && existsSync(join(dir, "sessions")) &&
+        readdirSync(join(dir, "sessions")).some((file) => /^[0-9a-f-]{36}\.json$/.test(file))) {
+      // A first commit must exclude the sessions Playbook refuses too.
+      this.deferredRepository = dir;
+    } else this.initializeRepository(dir, generatedBootstrap);
   }
 
   /** Prepare an environment (environments-11); its failure leaves the
@@ -739,8 +762,8 @@ export class Store {
 
   /** A clone becomes a repository on its `spex` branch with one commit;
    * where Git cannot run, it stays a plain folder until it can. */
-  private initializeRepository(dir: string, generatedBootstrap = false): void {
-    try { initializeClone(dir, { env: this.env, generatedBootstrap }); }
+  private initializeRepository(dir: string, generatedBootstrap = false, unsupported?: string[]): void {
+    try { initializeClone(dir, { env: this.env, generatedBootstrap, unsupported }); }
     catch (error) { console.error(`spex: ${dir} is not a repository yet: ${error instanceof Error ? error.message : String(error)}`); }
   }
 
@@ -768,7 +791,7 @@ export class Store {
     };
     walk(this.homeFile.workspace, 0);
     for (const key of [...this.repositories.keys()]) if (!found.has(key)) this.repositories.delete(key);
-    for (const [key, dir] of found) if (!this.repositories.has(key)) this.repositories.set(key, spexRepository(key, dir));
+    for (const [key, dir] of found) if (!this.repositories.has(key)) this.repositories.set(key, spexRepository(key, dir, this.sessionReader));
     return this.repositories;
   }
 
@@ -805,7 +828,12 @@ export class Store {
 
   /** Every clone this home holds. */
   listRepositories(): SpexRepository[] {
-    return [...this.currentRepositories().values()].sort((a, b) => a.key.localeCompare(b.key));
+    this.currentRepositories();
+    return this.orderedRepositories();
+  }
+
+  private orderedRepositories(): SpexRepository[] {
+    return [...this.repositories.values()].sort((a, b) => a.key.localeCompare(b.key));
   }
 
   repository(key: string): SpexRepository | undefined { return this.currentRepositories().get(key); }
@@ -985,10 +1013,14 @@ export class Store {
     return true;
   }
 
-  /** The session store of the clone holding a session. */
+  /** Read assets, leases and any pending restore from the clone that
+   * supplied the history, even when another copy is damaged. */
+  private sessionSource(id: string): string | undefined {
+    return this.sessionInputs(id)?.projectId ?? this.sessionLocations.get(id);
+  }
+
   sessionStoreFor(sessionId: string): SharedSessionStore {
-    const key = this.sessionLocations.get(sessionId);
-    return this.sessionStore(key);
+    return this.sessionStore(this.sessionSource(sessionId));
   }
 
   /** The key of the spex repository holding a session. */
@@ -1004,6 +1036,140 @@ export class Store {
       await repository.store.prepare();
     }
     await this.adoptForeignSessions();
+    this.finishRepository(this.homeFile.own());
+  }
+
+  finishRepository(key: string): void {
+    if (!this.deferredRepository || key !== this.homeFile.own()) return;
+    if (this.repository(key)?.dir === this.deferredRepository) {
+      this.initializeRepository(this.deferredRepository, false, this.untrackedSessionPaths(key));
+    }
+    this.deferredRepository = undefined;
+  }
+
+  /** An older sync could leave the same session in two clones. Visit
+   * both in key order so the last copy wins at startup and on rescan. */
+  private *sessionRoots(repositories: Iterable<SpexRepository>, ids?: ReadonlySet<string>): Generator<[string, SpexRepository]> {
+    for (const repository of repositories) {
+      if (!existsSync(repository.sessionsDir)) continue;
+      const names = ids
+        ? [...ids].map((id) => `${id}.json`).filter((name) => existsSync(join(repository.sessionsDir, name)))
+        : readdirSync(repository.sessionsDir).sort();
+      for (const name of names) {
+        if (!/^[0-9a-f-]{36}\.json$/.test(name)) continue;
+        yield [name.slice(0, -5), repository];
+      }
+    }
+  }
+
+  /** Only names are needed to open the endpoint (core-service-185). */
+  discoverSessions(): void {
+    const repositories = this.listRepositories();
+    for (const repository of repositories) {
+      if (existsSync(repository.sessionsDir)) this.toPrepare.set(repository, undefined);
+    }
+    this.queueSessionRoots(repositories);
+  }
+
+  /** A surviving copy exposed by removal needs the same reading as a
+   * newly discovered session before its project's ledger can rely on it. */
+  private queueSessionRoots(repositories: SpexRepository[], ids?: ReadonlySet<string>): void {
+    for (const [id, repository] of this.sessionRoots(repositories, ids)) {
+      this.unread.add(repository.key, id);
+      this.sessionLocations.set(id, repository.key);
+    }
+  }
+
+  readingProjects(): string[] { return this.unread.projectIds(); }
+
+  /** A retry may find the preferred copy gone while another remains. */
+  nextUnread(): { id: string; key: string } | undefined {
+    const next = this.unread.next();
+    if (!next) return;
+    const { id, keys } = next;
+    let index = keys.length - 1;
+    while (index > 0) {
+      const repository = this.repositories.get(keys[index]);
+      if (repository && existsSync(join(repository.sessionsDir, `${id}.json`))) break;
+      index--;
+    }
+    return { id, key: keys[index] };
+  }
+
+  /** Prepare a clone before its first reading, and empty stores too. */
+  prepareNext(key?: string): Promise<void> | undefined {
+    const repository = key ? this.repositories.get(key) : this.toPrepare.keys().next().value;
+    if (!repository || !this.toPrepare.has(repository)) return;
+    if (this.repositories.get(repository.key) !== repository) {
+      this.toPrepare.delete(repository);
+      return Promise.resolve();
+    }
+    const preparing = this.toPrepare.get(repository);
+    if (preparing) return preparing;
+    const started = repository.store.prepare().catch((error) => {
+      // Playbook will still judge each root and report any refusal.
+      console.error(`spex: sessions of ${repository.key} not prepared: ${String(error)}`);
+    }).finally(() => this.toPrepare.delete(repository));
+    this.toPrepare.set(repository, started);
+    return started;
+  }
+
+  /** An unreadable session must also stay out of a save. */
+  excludeUnreadableSession(id: string, key: string, error: unknown): void {
+    const repository = this.repositories.get(key);
+    if (!repository) return;
+    this.unlistSession(id);
+    this.untrackedSessions.add(id);
+    this.sessionProblems.set(id, { file: join(repository.sessionsDir, `${id}.json`),
+      reason: error instanceof Error ? error.message : String(error), blocking: true });
+  }
+
+  /** A replacement, including a restore's own append, gets a new read
+   * before publication. A vanished root simply finishes as absent. */
+  async readInitial(id: string, key: string, assess: (records: StoredRecord[], canRestore: boolean, current: () => boolean) => Promise<"ready" | "reread">): Promise<boolean> {
+    const repository = this.repository(key);
+    if (!repository) return true;
+    const stamp = (path: string) => {
+      const stat = lstatSync(path, { bigint: true, throwIfNoEntry: false });
+      return stat && `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}`;
+    };
+    // If the preferred root is damaged, both its refusal and the
+    // history read from a different clone must still stand at publish.
+    const copies: Array<(held: boolean) => boolean> = [];
+    const watch = (copy: SpexRepository) => {
+      const root = join(copy.sessionsDir, `${id}.json`);
+      const version = stamp(root);
+      const clone = lstatSync(copy.dir, { bigint: true, throwIfNoEntry: false })?.ino;
+      const before = sessionFilesSnapshot(copy.sessionsDir, id);
+      copies.push((held) => {
+        if (!version || this.repository(copy.key) !== copy || stamp(root) !== version ||
+          lstatSync(copy.dir, { bigint: true, throwIfNoEntry: false })?.ino !== clone) return false;
+        const now = sessionFilesSnapshot(copy.sessionsDir, id);
+        // The validated prefix still stands through an append. Keep the
+        // old fingerprint so the tail watcher picks up the new records.
+        return before?.files === now?.files || (held && before?.size !== undefined && now?.size !== undefined &&
+          before.source === now.source && now.size > before.size);
+      });
+      return { version, files: before?.files };
+    };
+    const before = watch(repository);
+    if (!before.version) return true;
+    let stale = false;
+    const current = (held = false) => {
+      stale ||= !copies.every((stands, i) => stands(held && i === copies.length - 1));
+      return !stale;
+    };
+    this.sessionLocations.set(id, key);
+    try {
+      await this.readSession(id, false, before.files, { current, watch, assess: async (records, canRestore) => {
+        if (await assess(records, canRestore, current) === "reread") stale = true;
+      } });
+    } catch (error) {
+      if (current()) throw error;
+    }
+    if (this.repositories.get(key) !== repository) stale = true;
+    if (stale) this.unlistSession(id);
+    return !stale;
   }
 
   /**
@@ -1017,20 +1183,14 @@ export class Store {
    */
   async adoptForeignSessions(key?: string, ids?: ReadonlySet<string>): Promise<{ id: string; appended: StoredRecord[]; replaced?: boolean; unlistedProjectId?: string }[]> {
     const changed: { id: string; appended: StoredRecord[]; replaced?: boolean; unlistedProjectId?: string }[] = [];
-    for (const repository of key ? [this.requireRepository(key)] : this.repositories.values()) {
-      if (!existsSync(repository.sessionsDir)) continue;
-      const filenames = ids
-        ? [...ids].map((id) => `${id}.json`).filter((filename) => existsSync(join(repository.sessionsDir, filename)))
-        : readdirSync(repository.sessionsDir);
-      for (const filename of filenames) {
-        if (this.repositories.get(repository.key) !== repository) break;
-        if (!/^[0-9a-f-]{36}\.json$/.test(filename)) continue;
-        const id = filename.slice(0, -5);
-        if (this.holdsSession(id)) continue;
-        this.sessionLocations.set(id, repository.key);
-        const update = await this.refreshSession(id, false);
-        if (update) changed.push(update);
-      }
+    const repositories = key ? [this.requireRepository(key)] : this.orderedRepositories();
+    for (const [id, repository] of new Map(this.sessionRoots(repositories, ids))) {
+      if (this.sessionReader.closed) return changed;
+      if (this.repositories.get(repository.key) !== repository) continue;
+      if (this.holdsSession(id) || this.unread.has(id)) continue;
+      this.sessionLocations.set(id, repository.key);
+      const update = await this.refreshSession(id, false);
+      if (update) changed.push(update);
     }
     return changed;
   }
@@ -1046,8 +1206,17 @@ export class Store {
   /** What a session's files stand at, as one digest (core-service-159);
    * none where its record cannot be read. */
   sessionFiles(id: string): string | undefined {
-    const repository = this.repositories.get(this.sessionLocations.get(id) ?? this.homeFile.own());
-    return repository && sessionFilesDigest(repository.sessionsDir, id);
+    const repository = this.repositories.get(this.sessionSource(id) ?? this.homeFile.own());
+    return repository && sessionFilesSnapshot(repository.sessionsDir, id)?.files;
+  }
+
+  /** Only a listing supplies a fingerprint. Admission always reads afresh. */
+  async sessionStructure(id: string, files?: string): Promise<SessionStructuralProjection | undefined> {
+    const kept = this.sessionStructures.get(id);
+    if (kept && kept.files === files) return kept.structure;
+    const structure = storedStructure(await this.sessionStoreFor(id).readManifest(id));
+    if (files !== undefined && this.sessions.has(id)) this.sessionStructures.set(id, { files, structure });
+    return structure;
   }
 
   /**
@@ -1063,7 +1232,7 @@ export class Store {
     const key = this.sessionLocations.get(id) ?? this.homeFile.own();
     const repository = this.repositories.get(key);
     if (!repository) return;
-    const files = sessionFilesDigest(repository.sessionsDir, id);
+    const files = sessionFilesSnapshot(repository.sessionsDir, id)?.files;
     if (files === undefined) {
       this.sessionReads.delete(id);
       return this.readSession(id, false);
@@ -1098,16 +1267,23 @@ export class Store {
 
   /** One whole read of a session's files; `files` is what they stood at
    * before it, kept once the read has been published. */
-  private async readSession(id: string, live?: boolean, files?: string): Promise<{ id: string; appended: StoredRecord[]; replaced?: boolean; unlistedProjectId?: string } | undefined> {
+  private async readSession(id: string, live?: boolean, files?: string, initial?: {
+    current(held?: boolean): boolean;
+    watch(copy: SpexRepository): void;
+    assess(records: StoredRecord[], canRestore: boolean): Promise<void>;
+  }, history?: { copy: SpexRepository; problem: StorageDiagnostic }): Promise<{ id: string; appended: StoredRecord[]; replaced?: boolean; unlistedProjectId?: string } | undefined> {
     if (live === false && this.localSessions.has(id)) return;
     const key = this.sessionLocations.get(id) ?? this.homeFile.own();
     const repository = this.repositories.get(key);
     if (!repository) return;
     this.sessionReads.delete(id);
-    const shared = repository.store;
+    // A checkpoint read under our live writer's lease belongs to that
+    // operation. It must not queue behind unrelated background history.
+    const source = history?.copy ?? repository;
+    const shared = live ? createSessionStore({ sessionsDir: repository.sessionsDir, createSessionsDir: false }) : source.store;
     const currentLocation = (): boolean => this.repositories.get(key) === repository &&
       (this.sessionLocations.get(id) ?? this.homeFile.own()) === key;
-    const currentRead = (): boolean => currentLocation() && !(live === false && this.localSessions.has(id));
+    const currentRead = (): boolean => !this.sessionReader.closed && currentLocation() && !(live === false && this.localSessions.has(id));
     let manifest: SessionManifest;
     let stored: StoredRecord[];
     let continuable = false;
@@ -1120,14 +1296,36 @@ export class Store {
     // Publish one observation only while it still describes this
     // location, including failures whose fallback could not be read.
     let earlier = false;
-    const publishReadStatus = (): boolean => {
-      if (!currentRead()) return false;
+    const publishReadStatus = (held = false): boolean => {
+      if (!currentRead() || (initial && !initial.current(held))) return false;
+      if (history) {
+        problem = history.problem;
+        excludeFromSync = true;
+        earlier = false;
+      }
       if (earlier) this.earlierSessions.add(id); else this.earlierSessions.delete(id);
       if (excludeFromSync === true) this.untrackedSessions.add(id);
       else if (excludeFromSync === false) this.untrackedSessions.delete(id);
       if (problem) this.sessionProblems.set(id, problem);
       else this.sessionProblems.delete(id);
       return true;
+    };
+    // A failed root still owns its diagnostic and Git exclusion. Only
+    // when it supplies no history, look back in the same order an older
+    // sync's copies were read. Never let a copy authorize a continuation.
+    const unreadable = async () => {
+      if (!currentRead() || (initial && !initial.current())) return;
+      if (live === false && problem) {
+        const copy = this.orderedRepositories().reverse().find((repo) => repo.key.localeCompare(source.key) < 0 &&
+          existsSync(join(repo.sessionsDir, `${id}.json`)));
+        if (copy) {
+          initial?.watch(copy);
+          await this.prepareNext(copy.key);
+          if (!currentRead() || (initial && !initial.current())) return;
+          return this.readSession(id, false, undefined, initial, { copy, problem: history?.problem ?? problem });
+        }
+      }
+      publishReadStatus();
     };
     let validated = false;
     try {
@@ -1187,17 +1385,17 @@ export class Store {
       try {
         const read = readSessionFile(join(shared.sessionsDir, `${id}.json`));
         raw = read !== undefined && read !== "absent" ? JSON.parse(read.bytes.toString("utf8")) as Record<string, unknown> : undefined;
-      } catch { publishReadStatus(); return; }
+      } catch { return unreadable(); }
       const logical = raw && typeof raw.manifest === "object" && raw.manifest !== null && !Array.isArray(raw.manifest)
         ? raw.manifest as Record<string, unknown> : raw;
-      if (!raw || !logical || raw.sessionId !== id || typeof logical.cwd !== "string") { publishReadStatus(); return; }
+      if (!raw || !logical || raw.sessionId !== id || typeof logical.cwd !== "string") return unreadable();
       manifest = { sessionId: id, cwd: logical.cwd, createdAt: logical.createdAt, updatedAt: logical.updatedAt } as unknown as SessionManifest;
       try {
         const history = await shared.readHistory(id);
         if (!currentRead()) return;
         stored = history.entries.map(({ v: _v, ...entry }) => entry as unknown as StoredRecord);
         if (history.incomplete) incompleteAfterSeq = history.lastReadableSeq;
-      } catch { publishReadStatus(); return; }
+      } catch { return unreadable(); }
     }
     if (!currentRead()) return;
     if (manifest.schemaVersion === 7 && !problem) excludeFromSync = false;
@@ -1206,8 +1404,7 @@ export class Store {
         id: "session working directory is missing or invalid",
         comment: "Session diagnostic: the session names no readable project folder",
       }),blocking:manifest.schemaVersion === 7};
-      publishReadStatus();
-      return;
+      return unreadable();
     }
     let players: SessionInfo["players"] = [];
     let initialVisible: string[] = [];
@@ -1239,28 +1436,37 @@ export class Store {
       if (!currentRead()) return undefined;
       throw error;
     });
-    if (!publishReadStatus()) return;
-    // Playbook read the session whole: the same files read the same.
-    if (files !== undefined && validated) this.sessionReads.set(id, { repository, files });
+    if (!currentRead()) return;
     // A session's last activity is the latest its own history records
     // (core-service-32): Playbook rewrites the manifest's updatedAt
     // whenever it releases the runtime, which need not be near the last
     // turn, so the manifest speaks only for records that carry no time.
     const lastRecorded = stored.reduce((last, {record}) => hasPresentationHeader(record) ? Math.max(last, record.timestamp) : last, 0);
     const meta: SessionMeta = {
-      id, projectId: repository.key, cwd: manifest.cwd,
+      id, projectId: source.key, cwd: manifest.cwd,
       createdAt: Date.parse(manifest.createdAt) || stored.find(({record}) => hasPresentationHeader(record))?.record.timestamp || 0,
       endedAt: live ? null : lastRecorded || Date.parse(manifest.updatedAt) || 0,
       live: live ?? prior?.live ?? false,
       ...(writer !== "idle" ? {externalWriter: writer} : {}),
       players, initialVisible, originDir: shared.sessionsDir,
       ...(runtime !== undefined ? { runtime } : {}),
-      ...(continuable ? { continuable: true } : {}),
-      ...(reason ? { continuationReason: reason } : recoveryReason ? { continuationRecovery: true } : {}),
-      ...(manifest.state === "uncertain" && manifest.uncertain
+      ...(continuable && !history ? { continuable: true } : {}),
+      ...(history ? { continuationReason: history.problem.reason } : reason ? { continuationReason: reason } : recoveryReason ? { continuationRecovery: true } : {}),
+      ...(!history && manifest.state === "uncertain" && manifest.uncertain
         ? { recovery: {state: "uncertain", input: manifest.uncertain.input, discardable: discardable(manifest)} as const } : {}),
       ...(incompleteAfterSeq !== undefined ? { streamIncompleteAfterSeq: incompleteAfterSeq } : {}),
     };
+    if (files !== undefined && validated) this.sessionStructures.set(id, { files, structure: storedStructure(manifest) });
+    const held = validated && !problem && writer !== "idle";
+    if (initial) {
+      if (!initial.current(held)) return;
+      this.assessing = { meta, records: stored };
+      try {
+        await initial.assess(stored, writer === "idle" && runsElsewhere(runtime, this.home.device) === undefined);
+      } finally { this.assessing = undefined; }
+    }
+    if (!publishReadStatus(held)) return;
+    if (files !== undefined && validated) this.sessionReads.set(id, { repository, files });
     const previous = this.records.get(id) ?? [];
     const prefix = previous.every((entry,index) => isDeepStrictEqual(entry, stored[index]));
     if (prefix && previous.length === stored.length && JSON.stringify(prior) === JSON.stringify(meta)) return;
@@ -1278,10 +1484,10 @@ export class Store {
   async refreshSessionOwnership(id: string): Promise<void> {
     if (this.localSessions.has(id)) return;
     const shared = this.sessionStoreFor(id);
-    const key = this.sessionLocations.get(id) ?? this.homeFile.own();
+    const key = this.sessionSource(id) ?? this.homeFile.own();
     const repository = this.repositories.get(key);
     const currentLocation = (): boolean => this.repositories.get(key) === repository &&
-      (this.sessionLocations.get(id) ?? this.homeFile.own()) === key;
+      (this.sessionSource(id) ?? this.homeFile.own()) === key;
     const writer = await this.leaseState(shared, id).catch((error: unknown) => {
       if (!currentLocation() || this.localSessions.has(id)) return undefined;
       throw error;
@@ -1445,6 +1651,17 @@ export class Store {
     return end;
   }
 
+  /** An idle root needs no history for exclusivity. Resolve a possible
+   * holder first, including the runtime to which that work belongs. */
+  async readHolders(key: string): Promise<void> {
+    await this.prepareNext(key);
+    const store = this.repositories.get(key)?.store;
+    if (!store) return;
+    for (const id of this.unread.inProject(key)) {
+      if (await this.leaseState(store, id) !== "idle") await this.unread.waitForSession(id);
+    }
+  }
+
   /**
    * Keep a new session in `cwd` off another computer's (DR-275), until
    * the function returned is called. Playbook offers a new session the
@@ -1483,6 +1700,7 @@ export class Store {
       });
       for (const { sessionId, state, cwd: folder } of sessions) {
         if (state !== "settled" || folder !== cwd) continue;
+        if (this.unread.has(sessionId)) await this.unread.waitForSession(sessionId);
         if (this.runsHere(sessionId)) break;
         this.keptSessions.add(sessionId);
         try { kept = await store.acquireManagement(sessionId); break; }
@@ -1737,6 +1955,8 @@ export class Store {
   }
 
   close(): void {
+    this.unread.stop();
+    void this.sessionReader.close();
     this.releaseRootLease();
     // A scratch home's clones hold Git's read-only objects.
     if (this.scratch) removeTree(this.dir);
@@ -1838,13 +2058,16 @@ export class Store {
     if (aside) {
       // The removal has committed: what follows is cleanup, whose
       // failures are said on the console, the project removed.
+      const displaced = new Set<string>();
       for (const [id, location] of [...this.sessionLocations]) {
-        if (location !== key) continue;
+        if (location !== key && this.sessions.get(id)?.projectId !== key) continue;
+        displaced.add(id);
         this.sessionLocations.delete(id);
         try { this.dropSession(id); }
         catch (error) { console.error(`spex: the preferences of session ${id} of the removed ${key} were not cleared: ${error instanceof Error ? error.message : String(error)}`); }
       }
       this.repositories.delete(key);
+      if (displaced.size) this.queueSessionRoots(this.orderedRepositories(), displaced);
       discardTree(aside, `the records of the removed ${key}`);
     }
     return true;
@@ -1870,7 +2093,8 @@ export class Store {
       if (paired.has(repository.key)) continue;
       const held = [...this.sessions.values()].filter((meta) => meta.projectId === repository.key);
       // The global records clone needs a folder only once it holds sessions.
-      if (repository.key === this.homeFile.own() && held.length === 0) continue;
+      const reading = this.unread.hasProject(repository.key);
+      if (repository.key === this.homeFile.own() && held.length === 0 && !reading) continue;
       const directories = [...new Set(held.map((meta) => meta.cwd).filter((cwd): cwd is string => typeof cwd === "string"))].sort();
       const name = repository.key.slice(repository.key.lastIndexOf("/") + 1);
       const projectName = this.readProjectFile(repository).file?.name;
@@ -1894,7 +2118,7 @@ export class Store {
         blocking: false,
         repair: { kind: "repository", repository: repository.key, name,
           ...(projectName !== undefined ? { projectName } : {}), ...(conversations.length ? { conversations } : {}),
-          directories, sessions: held.length, key: repairKey(repository.key, directories) },
+          directories, sessions: held.length, ...(reading ? { reading: true } : {}), key: repairKey(repository.key, directories) },
       });
     }
     const cloned = new Set(repositories.map((repository) => repository.key));
@@ -1975,8 +2199,10 @@ export class Store {
 
   /** Settings checks need only the roster and location. Avoid folding
    * the entire record stream again for every session on a listing. */
-  sessionInputs(id: string): Readonly<Pick<SessionMeta, "id" | "projectId" | "cwd" | "players">> | undefined {
-    return this.sessions.get(id);
+  sessionIds(): string[] { return [...this.sessions.keys()]; }
+
+  sessionInputs(id: string): Readonly<SessionMeta> | undefined {
+    return this.assessing?.meta.id === id ? this.assessing.meta : this.sessions.get(id);
   }
 
   /** Shared lease and manifest-last deletion, followed by index cleanup. */
@@ -1985,8 +2211,9 @@ export class Store {
       id: "wait for the running turn to finish, or abort it, before deleting",
       comment: "Refusal: the session being deleted has a turn in flight",
     }));
-    const end = await this.sessionsTurn(this.sessionLocations.get(id) ?? this.homeFile.own());
-    try { await this.sessionStoreFor(id).delete(id); }
+    const key = this.sessionLocations.get(id) ?? this.homeFile.own();
+    const end = await this.sessionsTurn(key);
+    try { await this.sessionStore(key).delete(id); }
     finally { end(); }
     this.dropSession(id);
   }
@@ -2007,6 +2234,7 @@ export class Store {
   private unlistSession(id: string): void {
     this.sessions.delete(id);
     this.sessionReads.delete(id);
+    this.sessionStructures.delete(id);
     this.continuationChecks.delete(id);
     this.continuationReadings.delete(id);
     this.records.delete(id);
@@ -2037,10 +2265,10 @@ export class Store {
 
   /** A settled checkpoint this runtime may continue: never one of a
    * session assigned to another runtime (core-service-32, DR-134). */
-  hasContinuableCheckpoint(id: string): boolean {
-    const meta = this.sessions.get(id);
+  hasContinuableCheckpoint(id: string, device = this.home.device): boolean {
+    const meta = this.sessionInputs(id);
     return !!meta?.continuable && !meta.live && !meta.externalWriter &&
-      (meta.runtime === undefined || runsElsewhere(meta.runtime, this.home.device) === undefined);
+      (meta.runtime === undefined || runsElsewhere(meta.runtime, device) === undefined);
   }
 
   /** A known session's last continuation check, kept until the session
@@ -2050,19 +2278,25 @@ export class Store {
   }
 
   keepContinuationCheck(id: string, check: ContinuationCheck | undefined): void {
-    if (check && this.sessions.has(id)) this.continuationChecks.set(id, check);
-    else this.continuationChecks.delete(id);
+    if (check && this.sessionInputs(id)) this.continuationChecks.set(id, check);
+    else {
+      this.continuationChecks.delete(id);
+      this.continuationReadings.delete(id);
+    }
   }
 
+  continuationReading(id: string): ContinuationReading | undefined { return this.continuationReadings.get(id); }
+
   setContinuationReading(id: string, reading: ContinuationReading): void {
-    if (this.sessions.has(id) && (reading.refusal !== undefined || reading.retainedAdapters)) this.continuationReadings.set(id, reading);
+    if (this.sessionInputs(id)) this.continuationReadings.set(id, reading);
     else this.continuationReadings.delete(id);
   }
 
   /** The first context predates conversation tuning. Never skip an
    * unreadable one and inherit an override from a later turn (DR-268). */
   initialExecution(id: string) {
-    const first = this.records.get(id)?.find(({record}) => (record as {type?: unknown}).type === "session_context");
+    const records = this.assessing?.meta.id === id ? this.assessing.records : this.records.get(id);
+    const first = records?.find(({record}) => (record as {type?: unknown}).type === "session_context");
     return validateSessionContext(first?.record).configuration;
   }
 

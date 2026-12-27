@@ -117,6 +117,29 @@ test("changes still on their wait join a read of every session as it starts, and
   assert.deepEqual(order, ["before"]);
 });
 
+test("an initial reading gets a turn between successive scans of a busy writer", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const order: string[] = [];
+  const scans = new SessionScans({
+    holds: () => false,
+    initial: () => {
+      if (order.includes("initial")) return;
+      order.push("initial");
+      return Promise.resolve();
+    },
+    scan: async () => {
+      order.push("watch");
+      if (order.length === 1) {
+        scans.changed(`${OTHER}.replay`);
+        t.mock.timers.tick(DELAY);
+      }
+    },
+  });
+  await scans.all();
+  await scans.settled();
+  assert.deepEqual(order, ["watch", "initial", "watch"]);
+});
+
 test("settled waits for changes still on their wait to be read", async (t) => {
   const { scans: s, reads } = scans(t);
   s.changed(`${OTHER}.json`);

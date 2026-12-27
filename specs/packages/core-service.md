@@ -141,6 +141,35 @@ Where the global config is valid, its config state shall carry a `revision` — 
 
 ### Sessions
 
+#### core-service-185
+
+When the core opens a home, it shall make its endpoint available to either shell [[core-service-1](#core-service-1)] after identifying the session roots in each clone, without waiting for Playbook to prepare and read those stores ([DR-281](../decisions/281-the-ide-opens-before-its-sessions-are-read.md)):
+
+- the home lease and migrations [[core-service-15](#core-service-15)], including the root import [[storage-50](storage.md#storage-50)], and repair of an interrupted apply [[space-67](space.md#space-67)] precede use;
+- the core prepares each store and reads all its sessions in the background, one at a time, giving changes [[core-service-158](#core-service-158)] and requests waiting for a reading [[core-service-187](#core-service-187)] priority between sessions;
+- each session stays unread until its Playbook validation and history handling [[core-service-10](#core-service-10)], any restore completion due here [[core-service-82](#core-service-82)] and its listing assessment [[core-service-32](#core-service-32)] have settled, or its absence or exclusion is established;
+- only then does the result enter the store's published state, including diagnostics [[core-service-86](#core-service-86)], with a listed session announced at once [[core-service-60](#core-service-60)];
+- removal, replacement or a change of clone invalidates a read in progress, while an append preserves its validated replay prefix [[core-service-60](#core-service-60)];
+- repeated changes or retries leave other sessions a turn to be read.
+
+#### core-service-186
+
+The core shall send each client the complete set of projects with sessions still unread [[core-service-185](#core-service-185)] as `sessions.reading {projectIds}`, including unpaired clones, immediately after hello [[core-service-1](#core-service-1)] and on each change:
+
+- a project leaves the set after its last result has been published, including any `session.state` [[core-service-34](#core-service-34)];
+- completion announces a ledger change [[core-service-51](#core-service-51)] even where no session appeared.
+
+#### core-service-187
+
+While sessions remain unread [[core-service-185](#core-service-185)], the core shall wait only for the readings an operation depends on, sharing them with the background scan:
+
+| Dependency | What must be known before acting |
+| --- | --- |
+| A particular session, including one named by an intent's dispatch stamp [[core-service-47](#core-service-47)] | Its reading before reporting absence, treating the dispatch as released or deciding the intent's next action |
+| Exclusive use of a project [[core-service-4](#core-service-4)] | The leases of unread sessions too, resolving held or uncertain ownership and, for creation, whose work the new session could inherit [[core-service-172](#core-service-172)] |
+| A project-wide decision, including successor selection before release [[core-service-94](#core-service-94)], history paging [[core-service-50](#core-service-50)] and the Git exclusions [[storage-17](storage.md#storage-17)] a sync needs before Save [[space-12](space.md#space-12)] | All sessions of that clone, with no dispatch triggered by the scan itself |
+| No dependency, including project and session listings [[core-service-32](#core-service-32)], the ledger snapshot [[core-service-49](#core-service-49)] and settings | No wait |
+
 #### core-service-4
 
 Where a project is registered ([DR-006](../decisions/006-projects-and-forge.md)) and the active config is valid, when a client requests a session for that project, the core service shall create a live session whose embedded runtime is initialized with the project directory as its working directory, and shall report the new session to subscribed clients:
@@ -224,7 +253,7 @@ When a client sends `session.agent.set` naming a session, one of its agents — 
 
 #### core-service-93
 
-When a client requests the session list or the ledger, the core service shall derive each project's current conversation from stored state — its live session, else its most recently active session that continues [[core-service-32](#core-service-32)] or still carries a recovery boundary, and that no other host owns — and shall fold that conversation as the project's lane: its standing conditions and stand-ins [[core-service-49](#core-service-49)] ([DR-051](../decisions/051-runtime-held-for-a-turn.md), [DR-077](../decisions/077-up-next-is-a-committed-queue.md)):
+When a client requests the session list or the ledger, the core service shall derive the current conversation of each project whose sessions have been read [[core-service-185](#core-service-185)] from stored state — its live session, else its most recently active session that continues [[core-service-32](#core-service-32)] or still carries a recovery boundary, and that no other host owns — and shall fold that conversation as the project's lane: its standing conditions and stand-ins [[core-service-49](#core-service-49)] ([DR-051](../decisions/051-runtime-held-for-a-turn.md), [DR-077](../decisions/077-up-next-is-a-committed-queue.md)):
 
 - a disposal trace the runtime emits outside a turn — carrying no turn id — is a pause, never the Captain dismissing a parked run, so a question parked at that moment stands until the runtime reports it gone ([DR-085](../decisions/085-boss-talks-through-captain.md));
 - a session assigned to another runtime [[storage-43](storage.md#storage-43)] is never the project's lane here and never holds the project, so this runtime may start a session of its own beside it ([DR-134](../decisions/134-execution-ownership.md)).
@@ -259,8 +288,9 @@ When a client requests deletion of any stored session, the core service shall ob
 
 #### core-service-32
 
-When a client requests the session list, the core service shall reply with every stored session's lifecycle fields and its conversation summary ([DR-029](../decisions/029-session-history-home.md)):
+When a client requests the session list, the core service shall reply with an array of the sessions served so far [[core-service-60](#core-service-60)], each with its lifecycle fields and conversation summary ([DR-029](../decisions/029-session-history-home.md)):
 
+- for a project still being read [[core-service-186](#core-service-186)], omission from the list leaves a session's presence undecided;
 - each entry carries the session's resolved project, its creation time, its last activity — the wire field `endedAt`, null while live and otherwise the latest time its own records carry, its manifest's last update only where none carries one — liveness and `turnActive`, which stays true until the turn transaction settles or fails; host of origin is not an admission condition;
 - each entry carries live activity where established [[core-service-169](#core-service-169)];
 - a non-live session has no active turn; historical records alone never establish liveness, and a session acquired by this core is never reported as externally owned;
@@ -341,6 +371,7 @@ When a client sends `project.rebind` with `projectId`, local `path`, optional re
 When a client sends `storage.diagnostics`, the core shall report each unresolved binding or invalid stored file as `{file, reason, blocking}`, carrying the repair a local folder would make where one would, preserving the data and distinguishing history-only limitations from write-blocking damage [[storage-12](storage.md#storage-12)] ([DR-065](../decisions/065-repairs-the-reader-answers.md)):
 
 - after verified migration, damaged application or session files do not refuse startup; affected commands return `invalid_request` with the failing file and reason, while unrelated operations remain available;
+- a folder repair for a clone still being read [[core-service-186](#core-service-186)] marks its session count and previews as incomplete, with no damage inferred from unread sessions;
 - a diagnostic a local folder would repair carries that repair's own facts — the project it names with that project's registered name, the working directories recorded for it, how many sessions record them, what the core found about each folder it names, and the one folder it proposes where exactly one qualifies [[space-53](space.md#space-53)] — so a client offers the repair, and its proposal, from the data rather than from the reason's wording;
 - a diagnostic no local folder repairs carries none, and a project is named by its registered name rather than by its identifier wherever a repair names it.
 - a folder repair carries a project name only from valid project metadata and previews of at most three most-recent saved conversations, titled by a single-line excerpt of at most 120 characters from the session listing’s title [[core-service-32](#core-service-32)] and carrying its real session identity for opening history [[core-service-10](#core-service-10)] and a known saved timestamp where one exists, without fabricating dates or project names ([DR-195](../decisions/195-read-saved-conversations-before-locating-files.md));
@@ -400,7 +431,8 @@ When a client sends `session.restore` with only a `sessionId`, the core shall re
 - reconcile repository evidence and restore the saved position — the pre-turn checkpoint where nothing was recorded — reporting it through the Captain without re-running the recorded input or calling an agent;
 - relay a refusal from Playbook's opening or recovery — a relocated checkpoint among them — with its cause, starting no turn and leaving the uncertainty standing;
 - after the report settles, append one visible `captain_telemetry` record with topic `spex.session.restored` and the report's turn id, whose `runs` lists every run the settled position holds engaged, root to leaf — its trace session, playbook, depth, parent, state, pending questions, and the structured cause its checkpointed failure carries — and is empty where the Captain is back in chat, since the report traces no move;
-- where the core stopped between the report's settlement and that record, the next open of the session, or the next core on its runtime [[storage-43](storage.md#storage-43)] to read it — at start or as it joins the listing — appends the record once from the settled checkpoint, another runtime leaving the session as it is, while the report is still the session's last turn, and a release that cannot append it reads the park from that checkpoint instead;
+- where the core stopped between the report's settlement and that record, the next open of the session, or the next core on its runtime [[storage-43](storage.md#storage-43)] to read it, appends the record once from the settled checkpoint before serving the session or relying on its position, another runtime leaving the session as it is, while the report is still the session's last turn, and a release that cannot append it reads the park from that checkpoint instead;
+- if that append fails during the initial reading [[core-service-185](#core-service-185)], log the failure and serve the validated history without marking it damaged, leaving the position to be recorded on the next open;
 - every ledger reading takes the report — the turn its marker or its record names — as the stop of the turn it reports, never as finished work — it finishes no intent, raises no review, and reads `stopped` [[core-service-107](#core-service-107)] — while a run the recorded position moves into its failure state, one the stream did not already show parked there, is a failure in that turn's range [[core-service-49](#core-service-49)]; the turn creates no intent dispatch;
 - publish records and the resulting session state, the parked run's controls recorded at that settlement [[core-service-91](#core-service-91)], retaining uncertainty if the report does not settle.
 
@@ -532,10 +564,11 @@ When a client sends `session.viewed` naming a session and a turn, the core servi
 
 #### core-service-49
 
-When a client sends `ledger.get`, the core service shall reply with the cross-project ledger read model, derived from the stored intents, turns, records and viewed markers, with the accepted live control evidence [[core-service-98](#core-service-98)] used only for the recovery case below — the same stored data with no turn in flight yielding an identical reply after a restart [[core-service-10](#core-service-10)] ([DR-035](../decisions/035-intent-ledger.md)):
+When a client sends `ledger.get`, the core service shall reply with the cross-project ledger read model, derived from the stored intents, turns, records and viewed markers, with the accepted live control evidence [[core-service-98](#core-service-98)] used only for the recovery case below — the same stored data with no turn in flight yielding an identical reply once the sessions have been read after a restart [[core-service-10](#core-service-10)] ([DR-035](../decisions/035-intent-ledger.md)):
 
 | Part | Content |
 | --- | --- |
+| `reading` | IDs of projects still being read [[core-service-186](#core-service-186)]. The fold omits those projects entirely, including their lanes, attention entries and contribution to the badge. Omission says nothing about their intents, dispatches or queues. |
 | Attention entries | two bands — intents standing interrupted on the Boss (a pending question or an unacknowledged failure among their turns), then intents finished and awaiting a verdict — each band ordered longest waiting first by condition onset, and no entry from a project whose stored state refuses the acts that would end it [[core-service-86](#core-service-86)] ([DR-066](../decisions/066-every-summons-has-a-door.md)) |
 | Run stats | each finished entry carries stats folded from its intent's attributed turns [[core-service-47](#core-service-47)]: turn count, elapsed time, and the review rounds when any |
 | Session stand-ins | a session bound to no intent enters the same bands for its own question, failure, or finished turn past the viewed marker [[core-service-48](#core-service-48)], titled from the turn that opened that work ([DR-119](../decisions/119-an-answer-continues-its-intent.md)) |
@@ -596,7 +629,7 @@ When a client sends `ledger.history` for a project, the core service shall reply
 
 #### core-service-51
 
-When the intents table is written [[core-service-52](#core-service-52)], or a session event lands that can change a derived intent state — acceptance or settlement of a recovery [[core-service-98](#core-service-98)], a turn's start, finish, or abort, a runtime's release, or an interruption-condition record — the core service shall broadcast an `intents.changed` message naming the affected project to subscribed clients, so every consumer re-reads the one core-side fold [[core-service-49](#core-service-49)] instead of deriving its own ([DR-035](../decisions/035-intent-ledger.md)).
+When the intents table is written [[core-service-52](#core-service-52)], or a session event lands that can change a derived intent state — acceptance or settlement of a recovery [[core-service-98](#core-service-98)], completion of a project's initial session reading [[core-service-186](#core-service-186)], a turn's start, finish, or abort, a runtime's release, or an interruption-condition record — the core service shall broadcast an `intents.changed` message naming the affected project to subscribed clients, so every consumer re-reads the one core-side fold [[core-service-49](#core-service-49)] instead of deriving its own ([DR-035](../decisions/035-intent-ledger.md)).
 
 ### Intent Storage
 
@@ -723,9 +756,10 @@ The core service shall persist and replay sessions through Playbook's hydrated m
 
 #### core-service-60
 
-The core service shall serve every session present in the `sessions/` directory of every spex repository's clone [[storage-1](storage.md#storage-1)], one shared session store per clone, whether found there at startup or written by another host while the service runs ([DR-103](../decisions/103-the-home-and-its-groups.md)):
+The core service shall serve every session present in the `sessions/` directory of every spex repository's clone [[storage-1](storage.md#storage-1)], one shared session store per clone, as each finishes its initial reading [[core-service-185](#core-service-185)] or arrives from another host while the service runs ([DR-103](../decisions/103-the-home-and-its-groups.md)):
 
 - a session's project is the clone holding it [[storage-6](storage.md#storage-6)]; it lists with shared continuation eligibility [[core-service-73](#core-service-73)], and a clone no folder pairs lists its sessions as history only;
+- where an earlier sync left the same session in several clones, each depends on its initial reading [[core-service-186](#core-service-186)], and both that reading and later scans select it once, from the last remaining clone in project key order. If damage there leaves no readable history, serve the last readable copy as history only, looking back no further than an earlier-format root [[core-service-10](#core-service-10)]. The damaged file keeps its diagnostic and blocks continuation;
 - an arrival or change while the service runs is announced to subscribed clients as a session-state report, with `intents.changed` where a derived intent state can change [[core-service-51](#core-service-51)]; a record's disappearance is forgotten [[core-service-76](#core-service-76)];
 - a replay append, including one another host's writer lease appends to the session's replay log, also reaches that session's subscribers through the record visibility filter [[core-service-8](#core-service-8)], once per appended record, without waiting for directory activity to stop; a replacement history is served on the next history request;
 - each session is read independently from its complete newline-terminated replay prefix, so an unfinished final line waits for its newline, never marking the replay incomplete ([DR-254](../decisions/254-sessions-are-a-manifest-and-a-replay-log.md)) and an unreadable manifest preserves its previous served history without hiding healthy neighbors;
@@ -773,6 +807,7 @@ When a host shell stops the core service, the core service shall persist every l
 
 - One session's disposal failure neither skips another session's disposal nor leaves the endpoint or the store open.
 - Successful cleanup reports the session as no longer live; failed or unconfirmed cleanup retains its ownership evidence [[core-service-4](#core-service-4)].
+- Shutdown cancels outstanding waits for unread sessions and stops the scan and its worker [[core-service-188](#core-service-188)] without retrying cancelled reads, draining the backlog or publishing after the store closes.
 - Shutdown waits for settlement bookkeeping already in progress before closing the store.
 - Shutdown closes session and turn admission before waiting, drains session openings already admitted (including their pre-open waits), and attempts disposal of any runtime they create before closing the store; an opening or disposal failure does not skip the remaining cleanup.
 - Shutdown is bounded: every active turn is aborted with the core-stop reason as admission closes — one whose runtime has not begun it held and applied as it begins, as a client's abort is [[core-service-6](#core-service-6)]; when every turn active at the stop has settled, or ten seconds after the stop began, every agent process the core started that is still alive receives SIGTERM, and SIGKILL five seconds later; the stop then stops waiting for disposals not yet confirmed, reports them unconfirmed, releases its leases and closes the store, having written nothing into any working folder and reverted no file, so a turn cut before settlement stands `uncertain` for Restore on this runtime ([DR-134](../decisions/134-execution-ownership.md)).
@@ -840,6 +875,7 @@ The `packages/core` workspace package shall build as a headless Node package tha
 The core package shall define the WebSocket protocol — message schemas, protocol version, and TypeScript message types — in one module and export it from a dedicated entry point free of Node-only runtime imports, so the UI package consumes the protocol from that one entry point and never redefines it:
 
 - When the protocol changes incompatibly, the version carried by the hello message [[core-service-1](#core-service-1)] is bumped; the protocol whose records sync with one Git repository of the reader's is version 37 ([DR-275](../decisions/275-records-in-the-readers-git-repository.md)), and the one listing a playbook without a version where none is known [[playbook-library-29](playbook-library.md#playbook-library-29)] is version 38.
+  Version 39 distinguishes a partial session list [[core-service-186](#core-service-186)] and a partial ledger [[core-service-49](#core-service-49)] from complete ones.
 - A closed vocabulary a client must hold against the runtime's own — the embedded runtime's failure-code list — is re-exported here unchanged rather than copied into a client ([DR-241](../decisions/241-reviewable-builtin-gears.md)).
 
 #### core-service-13
@@ -864,6 +900,13 @@ The core package shall own Spex application files through the versioned encoding
 - failed migration reports its cause and admits no writer to partially migrated data;
 - released migrations remain immutable; a format change adds a new migration.
 
+#### core-service-188
+
+For background session reads [[core-service-185](#core-service-185)], continuation assessments [[core-service-32](#core-service-32)] and the quiet sync [[space-149](space.md#space-149)], the core shall run Playbook's unleased manifest reads, validation and bundle export on one worker off the core's event loop ([DR-281](../decisions/281-the-ide-opens-before-its-sessions-are-read.md)):
+
+- Playbook's results retain the refusal reason and storage version needed to distinguish earlier formats, unsupported versions and damage [[core-service-10](#core-service-10)];
+- if the worker fails, the core retries the read through Playbook directly, never diagnosing a session from a worker failure.
+
 #### core-service-158
 
 While the core service runs, when a file changes in a clone's `sessions/`, the core package shall read again [[core-service-60](#core-service-60)] only the sessions that file can have changed:
@@ -875,6 +918,7 @@ While the core service runs, when a file changes in a clone's `sessions/`, the c
 | a Spex sidecar, or a file that is no root | nothing |
 | any other root, or a change naming no file | every session of every clone |
 
+- a rescan shares pending initial reads [[core-service-185](#core-service-185)], bringing a named change forward and refreshing the sessions already served without waiting for unrelated initial reads;
 - a change waits at most 150 ms for others to join it, and no later change postpones its read;
 - while another host's writer holds a session, the core looks at its newest replay segment's name, size and modification time every 250 ms, a segment being a file Playbook names by its first sequence — twelve digits and `.jsonl` — and no other file in the folder, without opening it, and reads that session alone when they change: no watch of `sessions/` reports an append inside the session's replay folder ([DR-254](../decisions/254-sessions-are-a-manifest-and-a-replay-log.md));
 - one read runs at a time and at most one waits behind it: a change, or a read of all sessions asked for, while one waits joins it at once, and changes still on their wait when it starts are read with it.
@@ -887,7 +931,11 @@ When the core package reads a session whose runtime it does not hold [[core-serv
 - a root that is no regular file, such as a link or a pipe, or that holds over 16 MiB, or a replay, blob or asset folder that is no folder, never stands unchanged, and the core package itself reads no session file through a link or from a pipe or device;
 - an unchanged session's lease is still read, a changed writer reported as a change of the session [[core-service-32](#core-service-32)];
 - a validation of the same files in flight is awaited, never repeated beside it;
-- the continuation check [[core-service-73](#core-service-73)] keeps its last answer while the session's files, the project's folder and the execution it would continue with stand as then checked, and a check of the same three in flight is awaited, never repeated beside it.
+- the continuation check [[core-service-73](#core-service-73)] keeps its last answer while the session's files, the project's folder and the execution it would continue with stand as then checked, and a check of the same three in flight is awaited, never repeated beside it;
+- while the files stand, both continuation and retained-adapter reporting [[core-service-32](#core-service-32)] reuse the stored structure Playbook read, including where structural drift refused execution before contextual validation;
+- repeated listings with unchanged inputs reuse the whole assessment, including refusals and retained adapters, without repeating Playbook reads, project composition or execution projection;
+- changes to binding, tuning, ownership or any input to composition [[core-service-2](#core-service-2)] invalidate affected readings, including changes to either installed environment or its playbook modules even when config files stand unchanged;
+- an unprovable input never authorizes continuation [[core-service-73](#core-service-73)].
 
 ### Runtime Composition
 
@@ -1163,6 +1211,31 @@ Where Claude Code's user settings file in the core's home sets a key, a third-pa
 
 ### Persistence Coverage
 
+#### core-service-189
+
+Where a scratch home holds projects with saved sessions, when the integration suite starts the real core with one project's background validation held, it shall verify progressive opening:
+
+- hello and `sessions.reading` name the protocol and the pending projects in order [[core-service-186](#core-service-186)], including on reconnection;
+- project and session lists and an already served conversation's history answer before release [[core-service-185](#core-service-185)] [[core-service-187](#core-service-187)], with only served sessions listed [[core-service-32](#core-service-32)] and an unpaired clone's repair marked incomplete [[core-service-86](#core-service-86)];
+- in the pending project a new conversation can start beside unrelated idle history [[core-service-187](#core-service-187)], a local writer on an unread session still prevents a second start [[core-service-4](#core-service-4)] and a newest settled session owned by another runtime keeps its work [[core-service-172](#core-service-172)];
+- the pending project's dispatched intent appears in no queue, attention entry or count, the project named in `reading` [[core-service-49](#core-service-49)], and a history request for its unread session and a dispatch depending on it wait [[core-service-187](#core-service-187)];
+- where two clones hold that session, both stay pending until the reading settles [[core-service-186](#core-service-186)], removing a ready project completes during an unrelated read [[core-service-187](#core-service-187)] and losing the selected file or removing its project leaves the surviving copy listed with the dispatch intact [[core-service-60](#core-service-60)];
+- on release an unfinished restore is recorded exactly once before the first history or state reaches the client [[core-service-82](#core-service-82)], the last session announcement precedes the project's departure from `sessions.reading` [[core-service-186](#core-service-186)] and the ledger refreshes even for a clone holding only an ignored earlier format [[core-service-51](#core-service-51)];
+- the completed fold chooses the correct current conversation [[core-service-93](#core-service-93)] and retains the existing dispatch with no second submission [[core-service-187](#core-service-187)], and a damaged session and one held elsewhere retain their diagnostics and ownership respectively [[core-service-86](#core-service-86)] [[core-service-32](#core-service-32)].
+
+#### core-service-190
+
+When a real core reads stored sessions on a scratch home, the integration suite shall exercise its worker through these cases:
+
+| Case | Evidence |
+| --- | --- |
+| Playbook busy validating a large session at open and during quiet sync | The core answers an unrelated request while validation runs [[core-service-188](#core-service-188)] |
+| Worker lost during a valid read | The session reaches the listing without a damage report [[core-service-188](#core-service-188)] |
+| Another host appends faster than validation | Both its complete replay prefix and another project's idle conversation become available while the writer continues [[core-service-60](#core-service-60)] [[core-service-185](#core-service-185)] |
+| The last clone's copy of a shared session is unreadable | Opening and rescanning preserve the other copy's history, report the damaged file and refuse continuation while it remains damaged [[core-service-60](#core-service-60)]. A pending restore completes in the clone supplying the history [[core-service-82](#core-service-82)] |
+| Session replaced or removed during its first read | No superseded state or duplicate replay reaches the client [[core-service-185](#core-service-185)] [[core-service-158](#core-service-158)], and the pending set clears [[core-service-186](#core-service-186)] |
+| Stop with a command awaiting a held read | Shutdown ends the wait within its bound and leaves no worker or later publication [[core-service-39](#core-service-39)] |
+
 #### core-service-22
 
 Where a session has completed a Boss turn, the test suite shall stop the core service, start it again on the same state root and sessions directory [[core-service-15](#core-service-15)], and assert that the session, its turns, its records (content and order), its usage totals, and its per-agent active time are served identically after restart [[core-service-10](#core-service-10)] [[core-service-102](#core-service-102)], and that a session live at shutdown is reported as no longer live:
@@ -1191,11 +1264,13 @@ Where a fixture session — a manifest naming a registered project's directory a
 
 #### core-service-160
 
-Where a session this core ran stands saved and continuable in a project's clone, with the clones watched, the test suite shall count Playbook's validations of each session, each step waiting for the watch, or the look at a held session's replay, to report the changes it made, and assert:
+Where a session this core ran stands saved and continuable in a project's clone, with the clones watched, the test suite shall count Playbook's manifest reads and validations of each session, waiting for the watch or the look at a held session's replay to report session file changes, and assert:
 
 - while a second session of the project runs a turn, publishing its record more than once, the saved session is not validated [[core-service-158](#core-service-158)];
 - two reads of every session afterwards validate neither session, and both still list as continuable [[core-service-159](#core-service-159)];
-- with the saved session's continuation answer dropped and its validation held, two listings sent at once both reach its check, and its release is followed by no second validation, both listing it as continuable [[core-service-159](#core-service-159)];
+- with a structural refusal and a retained adapter also represented, unchanged listings repeat no manifest read, validation, project composition or execution projection, preserving each answer until a change to its inputs refreshes it [[core-service-159](#core-service-159)];
+- with config, lock and session files unchanged, removing a required playbook module makes the next listing report the session as history-only with the reason and restoring it makes the next listing report it as continuable again, each repeated listing reusing that answer [[core-service-159](#core-service-159)];
+- with the saved session's continuation answer dropped and its validation held, two simultaneous listings share one check and both list it as continuable after release [[core-service-159](#core-service-159)];
 - while another host appends to a session of its own, the saved session is not validated [[core-service-158](#core-service-158)];
 - with that session's first read held at its validation, a second append queued to be read behind it and two more reported while that read waits, the release is followed by one more validation of it and no further, its subscriber receiving each appended record once, in order [[core-service-158](#core-service-158)].
 
@@ -1278,7 +1353,7 @@ Where the core service runs with a valid config and the scripted fake adapter [[
 
 #### core-service-54
 
-Where a store holds queued, dispatched, finished, and closed intents from a completed run, the test suite shall stop the core service, start it again on the same state root [[core-service-15](#core-service-15)], and assert that `ledger.get` replies identically to its pre-restart reply [[core-service-49](#core-service-49)] and that the intent act log carries no state or status field [[core-service-52](#core-service-52)].
+Where a store holds queued, dispatched, finished, and closed intents from a completed run, the test suite shall stop the core service, start it again on the same state root [[core-service-15](#core-service-15)], and once the projects are read [[core-service-186](#core-service-186)] assert that `ledger.get` replies identically to its pre-restart reply [[core-service-49](#core-service-49)] and that the intent act log carries no state or status field [[core-service-52](#core-service-52)].
 
 #### core-service-106
 
@@ -1556,6 +1631,7 @@ When an integration suite interrupts CLI-created and desktop-created sessions an
 - a CLI writer killed mid-step, its phase committed, lists that step as recorded work, and Restore brings its run back in its failure state: the restored position with the checkpoint's cause stands in the stream, the summary carries the parked run's controls and the shell's ending, and the failure summons with that cause [[core-service-82](#core-service-82)] [[core-service-91](#core-service-91)] [[core-service-49](#core-service-49)];
 - a run the Boss stopped mid-step, whose next message a CLI writer lost in the Captain's call, comes back from Restore still parked with the stop's cause and its controls, and raises no failure summons [[core-service-82](#core-service-82)] [[core-service-49](#core-service-49)];
 - a restore whose marker and settled report stand with no recorded position is completed once by the next core to read the session, which then reads the report as a stop and the failure it brought back as a summons, and a later start appends nothing [[core-service-82](#core-service-82)];
+- failure to append that position is logged and leaves the validated conversation listed and readable without a damage diagnostic [[core-service-82](#core-service-82)];
 - Restore refuses a session with nothing interrupted before opening it, writing no record, and a relocated checkpoint with Playbook's cause, starting no turn and leaving the uncertainty standing [[core-service-82](#core-service-82)];
 - Discard restores the prior checkpoint or removes a fresh attempt without loading agents [[core-service-83](#core-service-83)];
 - competing leases and repeated requests start no duplicate turn [[core-service-82](#core-service-82)] [[core-service-83](#core-service-83)].

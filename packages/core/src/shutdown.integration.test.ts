@@ -19,6 +19,7 @@ import { WebSocket } from "ws";
 
 import { CoreService, type CoreServiceOptions } from "./service.js";
 import { processAlive } from "./process-tree.js";
+import { sessionsRead } from "./testing/session-listing.js";
 import { startCoreWithPlaybooks } from "./testing/default-playbooks.js";
 import { fakeAdapterImports } from "./testing/fake-adapter.js";
 import { createScriptedCaptain } from "./testing/scripted-captain.js";
@@ -89,6 +90,7 @@ class Client {
       this.socket.once("error", reject);
     });
     await this.waitFor((message) => message.type === "hello");
+    await this.waitFor(sessionsRead);
   }
 
   close(): void {

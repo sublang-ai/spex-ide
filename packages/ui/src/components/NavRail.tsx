@@ -93,6 +93,7 @@ export interface ProjectTree {
   /** Projects still opening (run-view-200), listed after registered projects. */
   opening?: OpeningProject[];
   sessions: SessionInfo[];
+  readingProjects?: string[];
   /** Non-idle attention by session id, the same derivation the badge
    * and the tab dots use (run-view-73). */
   attention: Map<string, AttentionItem>;
@@ -569,6 +570,7 @@ export function NavRail(props: NavRailProps) {
    * and test id placed (run-view-200), this computer's as they were. */
   const projectNode = (project: ProjectInfo) => {
     const open = isExpanded(project.id);
+    const reading = treeState.readingProjects?.includes(project.id);
     const bucket = bucketOf(project.id);
     const mark = worst.get(project.id);
     const projectKey = project.id;
@@ -817,15 +819,20 @@ export function NavRail(props: NavRailProps) {
                     [projectKey]: true,
                   }))
                 }
-                aria-label={i18n._(
+                aria-label={reading ? i18n._("Show all") : i18n._(
                   "Show all {count} sessions in {project}",
                   { count: bucket.idle.length, project: project.name },
                 )}
                 className={`${rowClass(false)} pl-6 text-xs text-brand-600 dark:text-brand-300`}
               >
-                {i18n._("all {count}…", { count: bucket.idle.length })}
+                {reading ? i18n._("Show all") : i18n._("all {count}…", { count: bucket.idle.length })}
               </div>
             ) : null}
+            {reading && (
+              <div className="py-1 pl-6 text-xs text-neutral-500 dark:text-neutral-400">
+                {i18n._("Reading sessions…")}
+              </div>
+            )}
             <div
               role="treeitem"
               aria-selected={false}

@@ -103,10 +103,10 @@ Where a project's `origin` remote resolves to a GitHub repository, the forge pan
 
 #### projects-6
 
-Where a project is bound to a GitHub repository, while the gh CLI is installed and authenticated, the forge panel shall show the repository's open issues and open pull requests in the row representation shared with the Dashboard's Sources rows [[forge-work-lists-1](forge-work-lists.md#forge-work-lists-1)] — each entry with its number, its title, its forge labels as tags, and a Queue control capturing the entry as an intent:
+Where a project is bound to a GitHub repository, while the gh CLI is installed and authenticated, the forge panel shall show the repository's open issues and open pull requests in the row representation shared with the Dashboard's Sources rows [[forge-work-lists-1](forge-work-lists.md#forge-work-lists-1)] — each entry with its number, title and forge labels as tags:
 
 - Activating an entry's title opens that entry's GitHub page in the default browser.
-- An entry whose issue or pull request already has an open intent shows that intent's state in place of the Queue control, and regains the control when that intent closes.
+- The row waits for the project's ledger before showing an open intent's state or offering Queue to capture the entry [[dashboard-30](dashboard.md#dashboard-30)].
 
 #### projects-7
 
@@ -192,7 +192,7 @@ Where the core manages projects, the home file shall pair each working folder wi
 - removing a project forgets the pair and deletes the clone; the working folder remains;
 - the removal is one step at its instant: every session of the clone held under Playbook's management lease — a lease another writer holds refusing it `busy` — then, with nothing awaited, a session that appeared meanwhile or a clone moved or replaced since refusing it as changed meanwhile, as a home file that no longer reads does [[5]], the clone set aside and the pair forgotten; it waits for no other work ([DR-111](../decisions/111-the-core-coordinates-as-git-does.md));
 - the clone is set aside by one rename to a sibling `.removed-<uuid>`, named apart from the clone's own name so that a clone of the longest name a folder takes still moves, and which, beginning with `.`, workspace scans skip, the core's own reading of the clone's sessions [[core-service-60](core-service.md#core-service-60)] and config [[core-service-2](core-service.md#core-service-2)] paused across the rename and each of its tries and resumed where the clone stays, and the attachments it reads within the clone closed, none opened there across its tries [[media-20](media.md#media-20)]; a rename refused — on Windows, while a file or folder of the clone is held open, the removal tried again, whole, up to twenty times 50 ms apart first, what the project's branch does not hold read again for the second confirmation [[projects-9](#projects-9)], and counted again, before its count is shown or the removal commits, where what that count read — the records, the branch and what it holds — changed since — refuses the removal with its cause and changes nothing, the pair, the clone and its sessions standing as they were, and a write of the home file failing, or finding the file changed since the core read it [[5]], puts the clone back the same way and refuses the removal, a changed file as a conflict to retry, tried no more;
-- the set-aside clone is then deleted on every platform, Windows included, Git's read-only objects among its files; this deletion, and the clearing of the removed sessions' preferences, failing records a diagnostic naming its cause, the project removed and its sessions' removal announced, one that another clone holds too then listed under that clone's project;
+- the set-aside clone is then deleted on every platform, Windows included, Git's read-only objects among its files; this deletion, and the clearing of the removed sessions' preferences, failing records a diagnostic naming its cause, the project removed and its sessions' removal announced, one that another clone holds too then listed under that clone's project, joining any ongoing opening as unread until served [[core-service-186](core-service.md#core-service-186)];
 - a clone no pair names, and a pair whose clone is missing, are reported as repairs without automatic pairing.
 
 ### Repository State
@@ -278,7 +278,11 @@ Where the core starts with a scaffold command and its variables under a command 
 
 #### projects-19
 
-Where a registered fixture repository's `origin` remote points at a GitHub repository, and a stub `gh` executable on `PATH` reports an authenticated account and returns fixture JSON for issue and pull-request listings [[projects-15](#projects-15)], when the project's forge panel is loaded, the test suite shall assert that the panel shows the bound `owner/repo` derived from the remote [[projects-5](#projects-5)] [[projects-13](#projects-13)], the authenticated account, and the fixture issues and pull requests with their numbers, titles, forge labels as tags, and Queue controls [[projects-6](#projects-6)], and that activating an entry's title passes that entry's GitHub URL to the stubbed browser opener [[projects-6](#projects-6)].
+Where a registered fixture repository's `origin` remote points at a GitHub repository and a stub `gh` executable on `PATH` reports an authenticated account and returns fixture issues and pull requests [[projects-15](#projects-15)], when the project's forge panel loads, the test suite shall verify:
+
+- the bound `owner/repo` derived from the remote [[projects-5](#projects-5)] [[projects-13](#projects-13)] and the authenticated account;
+- while the project is being read, the fixture numbers, titles and label tags appear without Queue and activating a title passes its GitHub URL to the stubbed browser opener [[projects-6](#projects-6)];
+- Queue appears for uncaptured entries once the project's ledger arrives [[projects-6](#projects-6)].
 
 #### projects-20
 
@@ -325,7 +329,8 @@ When the integration suite starts a real core on a scratch home reading its clon
 - on POSIX, a removal on the first confirm whose count is held after it read the project's branch, whose sync is then stopped, is refused with the second confirmation counting the records only on this computer now, the clone and the pair standing [[projects-10](#projects-10)] [[projects-9](#projects-9)];
 - on POSIX, a removal on the first confirm whose first count is held after it staged one unsent record, a second queued meanwhile, asks the second confirmation counting 2 [[projects-10](#projects-10)] [[projects-9](#projects-9)];
 - on Windows, a removal of a project whose intent's attachment a client has read completes [[projects-10](#projects-10)];
-- a conversation that another project's clone holds too is listed under that project once the first is removed, and continues there [[projects-10](#projects-10)].
+- a conversation held by two clones lists once under the last project in key order, keeps that listing without another announcement on an unchanged rescan, and once that project is removed it lists and continues under the other [[projects-10](#projects-10)];
+- when removals of two of three clones overlap, reading finishes and the surviving clone lists the shared conversation once with its history intact [[projects-10](#projects-10)].
 
 #### projects-47
 

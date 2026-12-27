@@ -15,6 +15,7 @@ import { parse as parseYaml } from "yaml";
 import { CoreService, type CoreServiceOptions } from "../service.js";
 import type { RecordsStepEvent } from "../records.js";
 import { SPEX_BRANCH } from "../storage-git.js";
+import { sessionsRead } from "./session-listing.js";
 import { fakeAdapterImports } from "./fake-adapter.js";
 import { createScriptedCaptain } from "./scripted-captain.js";
 import { seedHistorySession } from "./demo.js";
@@ -27,6 +28,40 @@ import { startCoreWithPlaybooks, startFreshCore, type DefaultPlaybooks } from ".
 
 /** The records repository's branch as a clone last saw it. */
 export { RECORDS_REF } from "../records-git.js";
+
+/** Pin the real root before copying the files it binds. The held turn
+ * may still append; lines past the root's bound are a readable tail, so
+ * newer segments cannot invalidate this prefix (DR-254). */
+export function copySessionSnapshot(source: string, destination: string, id: string): void {
+  assert.ok(existsSync(join(source, `${id}.json`)), "the running session has a root");
+  const root = readFileSync(join(source, `${id}.json`));
+  const privateDirectory = (path: string) => {
+    mkdirSync(path, { recursive: true, mode: 0o700 });
+    chmodSync(path, 0o700);
+  };
+  const privateFile = (path: string, bytes: Buffer) => {
+    writeFileSync(path, bytes, { mode: 0o600 });
+    chmodSync(path, 0o600);
+  };
+  const copyDirectory = (relative: string) => {
+    privateDirectory(join(destination, relative));
+    for (const entry of readdirSync(join(source, relative), { withFileTypes: true })) {
+      // A write's temporary file is not persisted evidence.
+      if (/^\.[0-9a-f-]{36}\.tmp$/.test(entry.name)) continue;
+      const child = join(relative, entry.name);
+      if (entry.isDirectory()) copyDirectory(child);
+      else {
+        assert.ok(entry.isFile(), "the synthetic session family contains only regular files");
+        privateFile(join(destination, child), readFileSync(join(source, child)));
+      }
+    }
+  };
+  privateDirectory(destination);
+  for (const name of [`${id}.replay`, `${id}.blobs`, `${id}.assets`]) {
+    if (existsSync(join(source, name))) copyDirectory(name);
+  }
+  privateFile(join(destination, `${id}.json`), root);
+}
 
 /** The global records folder of each scratch home: a name no device user collides with. */
 export const OWN = "tester";
@@ -46,7 +81,7 @@ export function repositoryOf(state: RecordsState, key: string): RepositoryState 
 const describe = (state: RecordsState): string =>
   JSON.stringify(state.repositories.map((repository) => `${repository.key}:${JSON.stringify(repository.sync)}`));
 
-class Client {
+export class Client {
   private readonly socket: WebSocket;
   readonly messages: ServerMessage[] = [];
   private nextId = 0;
@@ -501,8 +536,9 @@ playbooks:
    * records repository. The home holds the default
    * playbooks installed, `playbooks` naming their form; `fresh`, which a
    * `starter` implies, leaves the environment to the core, which installs
-   * it once it admits clients. */
-  async function startHome(name: string, options: { model?: string; starter?: boolean; playbooks?: DefaultPlaybooks | "fresh"; env?: Record<string, string>; dataDir?: string; project?: boolean; extra?: Partial<CoreServiceOptions> } = {}): Promise<Home> {
+   * it once it admits clients. Set `progressive` to observe startup before
+   * the initial session listing is complete. */
+  async function startHome(name: string, options: { model?: string; starter?: boolean; playbooks?: DefaultPlaybooks | "fresh"; env?: Record<string, string>; dataDir?: string; project?: boolean; progressive?: boolean; extra?: Partial<CoreServiceOptions> } = {}): Promise<Home> {
     const dataDir = options.dataDir ?? mkdtempSync(join(scratch, `${name}-`));
     const configPath = join(ownClone(dataDir), "config", "playbook.config.yaml");
     if (!options.starter && !existsSync(configPath)) { mkdirSync(join(ownClone(dataDir), "config"), { recursive: true }); writeFileSync(configPath, config(options.model ?? "claude-test")); }
@@ -549,6 +585,7 @@ playbooks:
     });
     const client = new Client(service.port());
     await client.open();
+    if (!options.progressive) await client.waitFor(sessionsRead);
     let stopped = false;
     return {
       service, client, dataDir, projectDir, configPath, hooks,

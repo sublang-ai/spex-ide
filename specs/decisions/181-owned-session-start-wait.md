@@ -5,8 +5,9 @@
 
 ## Status
 
-Accepted (2026-10-31); revised (2026-12-24).
+Accepted (2026-10-31); revised (2026-12-27).
 Amends [DR-010](010-interface-craft.md).
+Amended by [DR-281](281-the-ide-opens-before-its-sessions-are-read.md).
 
 ## Context
 
@@ -19,8 +20,8 @@ Amends [DR-010](010-interface-craft.md).
 
 ## Decision
 
-- Amends [DR-010](010-interface-craft.md) §5 in the UI observation deadline of session creation, a submitted turn or run control and a project registration only.
-- Use the protocol client's existing no-deadline option for the one session.create, turn.submit, session.control or project.register request while the connection remains live.
+- While connected, send a session creation, turn submission, run control or project registration once and await the reply without a UI deadline.
+  The same wait applies to any request that depends on an unread session ([DR-281](281-the-ide-opens-before-its-sessions-are-read.md)).
 - Keep the task start in flight with the single original request, then use the returned session identity to send the original input once; never retry creation.
 - Reject on connection loss or core refusal without automatically resending; explicit observer deadlines and ordinary reply bounds remain available to other callers.
 - Preserve core configuration validation, admission, ownership, leases, permission checks and workflow execution unchanged.
