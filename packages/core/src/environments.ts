@@ -279,9 +279,9 @@ function unreadablePhrase(file: "spex.yaml" | "spex.lock", error: unknown): stri
     : i18n._({ id: "spex.lock cannot be read: {cause} — remove it, then Update", comment: "spex.lock does not parse; {cause} is the library's own words. Update is the Packages tab's control that writes spex.lock again", values: { cause } });
 }
 
-/** A specific remedy stands on its own. For other failures, keep
- * the cause until we know which control can repeat the operation
- * where the reader sees it (environments-14). */
+/** Keep a package action separate from its cause until we know which
+ * controls the reader has (environments-14). A remedy independent
+ * of those controls stands on its own. */
 type PackageFailure = string | { cause: string; update?: string };
 
 function operationFailure(error: unknown): PackageFailure {
@@ -297,10 +297,12 @@ function operationFailure(error: unknown): PackageFailure {
 
 function failurePhrase(failure: PackageFailure, action?: "update" | "install" | "reinstall" | "publish" | "preview"): string {
   if (typeof failure === "string") return failure;
-  const { cause } = failure;
+  const { cause, update } = failure;
+  // Some failures require a new resolution even when Install is offered.
+  if (update && (action === "update" || action === "install" || action === "reinstall")) return update;
   switch (action) {
     case "update":
-      return failure.update ?? i18n._({ id: "Updating stopped: {cause} — choose Update", comment: "Choosing the versions spex.yaml allows and writing spex.lock failed, after Add, Remove or Update; {cause} is the library's or the registry's own words", values: { cause } });
+      return i18n._({ id: "Updating stopped: {cause} — choose Update", comment: "Choosing the versions spex.yaml allows and writing spex.lock failed, after Add, Remove or Update; {cause} is the library's or the registry's own words", values: { cause } });
     case "install":
       return i18n._({ id: "Installing stopped; the last files stay: {cause} — choose Install", comment: "Installing a project's packages failed and kept the files installed before; {cause} is the library's or the registry's own words", values: { cause } });
     case "reinstall":
@@ -740,7 +742,10 @@ export class EnvironmentManager {
     if (lacksRetired(refusal)) return this.retired(refusal instanceof MissingDependencyError ? refusal.requiredBy.map(({ by }) => by) : [], false, registry);
     const name = refusal.packageName ?? (error instanceof InstallError ? error.packageName : undefined);
     if (name !== undefined && refusal.code === "suppressed") {
-      return i18n._({ id: "{name} is withdrawn at {registry} — Update picks another version", comment: "The registry's operator withdrew the version spex.lock records; {registry} is the registry's display name. Update is the Packages tab's control that picks the versions again", values: { name, registry } });
+      return {
+        cause: i18n._({ id: "{name} is withdrawn at {registry}", comment: "The registry withdrew the version spex.lock records", values: { name, registry } }),
+        update: i18n._({ id: "{name} is withdrawn at {registry} — Update picks another version", comment: "The registry's operator withdrew the version spex.lock records; {registry} is the registry's display name. Update is the Packages tab's control that picks the versions again", values: { name, registry } }),
+      };
     }
     if (name !== undefined && (refusal.kind === "forbidden" || refusal.kind === "not_found")) {
       const signedIn = await this.signedInAtRegistry(at);
@@ -778,7 +783,7 @@ export class EnvironmentManager {
    * where one is locked, at a registry that does not hold it: change
    * what requires it, else drop the request — a project's by the reader,
    * the global environment's by an Update (environments-14, DR-271). */
-  private retired(requiredBy: readonly string[], own: boolean, registry: string, release = BUILTIN_PACKAGE_NAME): string {
+  private retired(requiredBy: readonly string[], own: boolean, registry: string, release = BUILTIN_PACKAGE_NAME): PackageFailure {
     if (requiredBy.length > 0) {
       return i18n._({
         id: "{release}, required by {packages}, is not at {registry} — remove or change {packages}",
@@ -786,17 +791,21 @@ export class EnvironmentManager {
         values: { release, packages: [...new Set(requiredBy)].sort().join(", "), registry },
       });
     }
-    return own
-      ? i18n._({
-        id: "{release} is not at {registry} — Update installs the packages that replace it",
-        comment: "{release} is the retired package sublang/playbooks with its version; {registry} is the registry's display name. Update is the control beside Add… in the heading above this message",
-        values: { release, registry },
-      })
-      : i18n._({
-        id: "{release} is not at {registry} — remove it from spex.yaml",
-        comment: "A project asks for the retired package sublang/playbooks, {release}, with its version where known; {registry} is the registry's display name. Keep the file name spex.yaml",
-        values: { release, registry },
-      });
+    if (own) {
+      return {
+        cause: i18n._({ id: "{release} is not at {registry}", comment: "The registry no longer holds this version of sublang/playbooks", values: { release, registry } }),
+        update: i18n._({
+          id: "{release} is not at {registry} — Update installs the packages that replace it",
+          comment: "{release} is the retired package sublang/playbooks with its version; {registry} is the registry's display name. Update is the control beside Add… in the heading above this message",
+          values: { release, registry },
+        }),
+      };
+    }
+    return i18n._({
+      id: "{release} is not at {registry} — remove it from spex.yaml",
+      comment: "A project asks for the retired package sublang/playbooks, {release}, with its version where known; {registry} is the registry's display name. Keep the file name spex.yaml",
+      values: { release, registry },
+    });
   }
 
   /** An outage can need guidance even when a gateway answered the
@@ -1508,19 +1517,23 @@ export class EnvironmentManager {
   }
 
   /** The reader's words for why a replacement failed. */
-  private async replacementFailure({ next }: Replacement, error: unknown, origin: string): Promise<string> {
-    return error instanceof KeptPackageError ? error.message : failurePhrase(await this.failure(error, next.requests, origin), "update");
+  private async replacementFailure({ next }: Replacement, error: unknown, origin: string): Promise<PackageFailure> {
+    return error instanceof KeptPackageError ? error.message : this.failure(error, next.requests, origin);
   }
 
   /** Record a replacement that failed as a failed resolution while both
    * files stand as read (environments-14), and return its words. */
-  private keptOld(key: string, root: string, { read, locked }: Replacement, cause: string, error?: unknown): string {
+  private keptOld(key: string, root: string, { read, locked }: Replacement, failure: PackageFailure, error?: unknown): PackageFailure {
     // Records a sync brought may never have installed the old package here.
-    const phrase = !installedPackages(root, locked.lock).has(BUILTIN_PACKAGE_NAME) ? cause : i18n._({
-      id: "{cause}. The installed sublang/playbooks keeps running until Spex next starts or you choose Update.",
-      comment: "The retired package sublang/playbooks could not be replaced by the seven default playbooks yet; {cause} says why. Update is the control beside Add… in the heading above this message",
-      values: { cause },
-    });
+    const cause = failurePhrase(failure);
+    const phrase = !installedPackages(root, locked.lock).has(BUILTIN_PACKAGE_NAME) ? failure : {
+      cause,
+      update: i18n._({
+        id: "{cause}. The installed sublang/playbooks keeps running until Spex next starts or you choose Update.",
+        comment: "The retired package sublang/playbooks could not be replaced by the seven default playbooks yet; {cause} says why. Update is the control beside Add… in the heading above this message",
+        values: { cause },
+      }),
+    };
     if (!this.changedSince(join(root, "spex.yaml"), read.version, join(root, "spex.lock"), locked.version)) {
       this.cloneState(key).unresolved = { requests: read.version, lock: locked.version, conflicts: null, error: phrase, refused: refusedBy(error) };
     }
@@ -1587,7 +1600,7 @@ export class EnvironmentManager {
         replaced = false;
         if (!(error instanceof KeptPackageError)) {
           const phrase = this.keptOld(key, root, replacement, cause, error);
-          if (strict) throw new CoreError("invalid_request", phrase);
+          if (strict) throw new CoreError("invalid_request", failurePhrase(phrase, progress ? undefined : "update"));
           return;
         }
       }

@@ -1322,7 +1322,8 @@ Where a scratch home's global environment and a project's environment each place
 - a written entry naming a playbook no environment places stands aside, reported with its cause, and the other playbooks compose and launch [[core-service-2](#core-service-2)];
 - two placed playbooks of one command compose one — the project's over the global, a written entry over a default, else the first by package name — the other reported standing aside with the winner [[core-service-2](#core-service-2)];
 - a playbook both environments place by one id composes once, by the project's entry where one stands, else the global [[core-service-2](#core-service-2)];
-- successful lookup in both environments with no playbook composing refuses the session with “No playbook runs in ⟨project⟩ — add a package that provides one”, and while the global packages are not installed names their installation as running or gives its failure, a 502 carrying its cause without the Playbooks page’s Update instruction [[core-service-2](#core-service-2)];
+- successful lookup in both environments with no playbook composing refuses the session with “No playbook runs in ⟨project⟩ — add a package that provides one”, and while the global packages are not installed names their installation as running or gives its failure [[core-service-2](#core-service-2)];
+- the refusal gives the cause without the Playbooks page’s Update instruction for a 502 in a new home, a 502 or no answer while replacing a locked but locally absent `sublang/playbooks`, and a locked release withdrawn or no longer held by the registry [[core-service-2](#core-service-2)];
 - the defaulted entries and composed players reach the launcher while both files are byte-identical before and after [[core-service-16](#core-service-16)].
 
 ### Interface Language Coverage

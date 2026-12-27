@@ -365,6 +365,11 @@ msgstr "{name} is private or not at {registry} — Sign in to {registry}"
 msgid "{name} is still working in {project} — wait for it to finish, or abort it"
 msgstr "{name} is still working in {project} — wait for it to finish, or abort it"
 
+#. The registry withdrew the version spex.lock records
+#: src/environments.ts
+msgid "{name} is withdrawn at {registry}"
+msgstr "{name} is withdrawn at {registry}"
+
 #. The registry's operator withdrew the version spex.lock records; {registry} is the registry's display name. Update is the Packages tab's control that picks the versions again
 #: src/environments.ts
 msgid "{name} is withdrawn at {registry} — Update picks another version"
@@ -773,6 +778,11 @@ msgstr "{registry} did not answer in time"
 #: src/environments.ts
 msgid "{registry} is down ({status})"
 msgstr "{registry} is down ({status})"
+
+#. The registry no longer holds this version of sublang/playbooks
+#: src/environments.ts
+msgid "{release} is not at {registry}"
+msgstr "{release} is not at {registry}"
 
 #. A project asks for the retired package sublang/playbooks, {release}, with its version where known; {registry} is the registry's display name. Keep the file name spex.yaml
 #: src/environments.ts
