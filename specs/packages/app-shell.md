@@ -13,7 +13,7 @@ This spec covers the Spex desktop shell (`apps/desktop`) — the single-window E
 
 #### app-shell-1
 
-Where the host platform is supported [[core-service-89](core-service.md#core-service-89)], when the user launches Spex, the app shall open a single main window whose UI is connected to the in-app core service ([DR-246](../decisions/246-remove-groups-and-team-servers-from-the-clients.md)) — without requiring the user to start any separate server or open a browser.
+Where the host platform is supported [[core-service-89](core-service.md#core-service-89)], when the user launches Spex, the app shall open a single usable main window connected to the in-app core service without waiting for the stored sessions to be read [[core-service-185](core-service.md#core-service-185)] or requiring the user to start a separate server or open a browser ([DR-246](../decisions/246-remove-groups-and-team-servers-from-the-clients.md)).
 
 #### app-shell-2
 
@@ -261,6 +261,7 @@ Where the live-smoke handshake variable names a file ([DR-020](../decisions/020-
 
 Where a packaged macOS arm64 build is installed with a profile backed by a fake adapter that spawns a child process, when the test suite launches the packaged app, the test suite shall assert that a single main window opens with the UI connected to the in-app core [[app-shell-1](#app-shell-1)] over WebSocket [[app-shell-10](#app-shell-10)], and that a Boss turn through the fake adapter's spawned child completes [[app-shell-13](#app-shell-13)] with its records rendered in the session's run view, so packaged spawning and the protocol seam are proven together:
 
+- with saved sessions in the redirected home, the window accepts navigation while the packaged worker reads them and lists the conversations as they arrive [[app-shell-1](#app-shell-1)];
 - the Records surface's reveal control shows a state-root path in the operating system's file manager, and a path outside the state root changes nothing [[app-shell-28](#app-shell-28)].
 
 #### app-shell-17

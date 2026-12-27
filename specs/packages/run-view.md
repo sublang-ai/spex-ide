@@ -418,7 +418,7 @@ While the Captain home is shown, when the user submits composer text, the run vi
 
 #### run-view-215
 
-When the interface submits a turn, a run's control or a project registration, it shall send the request once and await the core's reply without a UI deadline, since the core goes on with the work whether or not the interface waits, while a connection closing or a core refusal still ends the wait ([DR-181](../decisions/181-owned-session-start-wait.md)).
+When the interface submits a turn, a run's control, a project registration or a request that depends on an unread session [[core-service-187](core-service.md#core-service-187)], it shall send the request once and await the core's reply without a UI deadline, while a connection closing or a core refusal still ends the wait ([DR-181](../decisions/181-owned-session-start-wait.md), [DR-281](../decisions/281-the-ide-opens-before-its-sessions-are-read.md)).
 
 #### run-view-216
 
@@ -496,7 +496,10 @@ When a session that is not live is opened [[run-view-68](#run-view-68)], the run
 
 When the core reconnects or reports replaced history [[core-service-92](core-service.md#core-service-92)], the run view shall reload affected cached conversations from sequence zero while retaining drafts and queued input:
 
-- session announcements received during an initial session-list read, including removals, remain current when that read finishes; a superseded session reading cannot replace the newer one, and later reads can still refresh every session.
+- session announcements received during an initial session-list read, including removals, remain current when that read finishes; a superseded session reading cannot replace the newer one, and later reads can still refresh every session;
+- a list requested while a project was still being read [[core-service-186](core-service.md#core-service-186)] cannot remove an omitted session, its tab or its pending input, even if the reply arrives after completion;
+- a cached conversation awaiting its first reading stays pending, with no refusal or dispatch of queued input, until its session returns or removal is confirmed;
+- for any such conversation still unresolved when its project finishes, the interface requests a fresh list automatically, even if no session was announced, and accepts absence only from that list or an explicit removal.
 
 #### run-view-110
 
@@ -899,6 +902,7 @@ While the app is connected, the sidebar shall present navigation as surface entr
 - each project node discloses its sessions on a control of its own, an axis independent of which project is current ([DR-027](../decisions/027-linked-views-contract.md)) — the current project starts disclosed, and thereafter the reader's arrangement stands;
 - activating a project row makes it the current project and changes no disclosure;
 - a disclosed project lists its sessions by last activity, a working one first, the five most recent shown with one control revealing the rest in place and one control opening that project's start tab — a project holds at most one turn in flight [[core-service-4](core-service.md#core-service-4)], so starting a session is a composer away, never a conflict away ([DR-051](../decisions/051-runtime-held-for-a-turn.md));
+- a project still being read [[core-service-186](core-service.md#core-service-186)] shows “Reading sessions…” below the available rows, even before the first, with each arrival available to open [[core-service-60](core-service.md#core-service-60)] and no empty state;
 - a project row ends in a pointer control opening that project's Specs tab [[spec-view-1](spec-view.md#spec-view-1)], so the specs are a sidebar's step away — shown on the current project's row, and on another's while it is hovered or holds focus — standing outside the tree's one tab stop, as the disclosure does, the keyboard reaching the Specs tab by its shortcut;
 - a project whose sessions need a human carries a dot in the most severe of their colors on its own row, disclosed or not [[run-view-73](#run-view-73)];
 - the Projects section heading and its plus control each provide a target at least 24px high; the plus control opens the local-project add form [[projects-42](projects.md#projects-42)], where projects are added and created;
@@ -1031,7 +1035,8 @@ The app shall fail loudly and stay accessible:
 
 - when the app is connected but its initial state failed to load, a banner says so and offers retry — never a silently empty app;
 - when the page has never reached its core, a banner names the endpoint it keeps dialing with a Retry once eight seconds have passed since the page opened — a first connect is "Connecting", never "Reconnecting", and a slow core gets that long before the alarm;
-- one persistent polite live region announces a player waiting for a reply, connection loss and restoration, and attention-count increases to assistive technology. The first attention snapshot establishes the baseline silently, and a new question takes precedence over a count increase in the same snapshot;
+- one persistent polite live region announces a player waiting for a reply, connection loss and restoration, and attention-count increases to assistive technology.
+  Each project's first appearance in the ledger [[core-service-49](core-service.md#core-service-49)] establishes its baseline silently, and a new question takes precedence over a count increase in the same snapshot;
 - icon-only controls carry accessible names and at-least-24px hit targets, and the navigation exposes the current surface and badge meaning to assistive technology;
 - one glyph carries one meaning across the app ([DR-010](../decisions/010-interface-craft.md) §8): the gear names the Settings surface, and an in-place editor wears the pencil;
 - color is never the only channel: a player pane's running mark says "running" in text, a tool card's outcome is a mark with its word — ✓ ok, ✗ failed, ✗ denied — and a failure count and a tab's attention dot each carry their meaning in text;
@@ -1058,8 +1063,9 @@ Each project shall keep its own working set — the sessions open as tabs and wh
 - project switches and the return from Specs [[run-view-49](#run-view-49)] share one rule for remembered tabs — either project tab identifier (`playbooks` or `packages`) opens Packages [[run-view-58](#run-view-58)] and resumes any open project draft [[playbook-library-52](playbook-library.md#playbook-library-52)] ([DR-280](../decisions/280-a-projects-packages-and-playbooks-share-one-tab.md));
 - a session activated again is focused rather than opened twice, and removing a project discards its working set with it;
 - when the user arrives via an attention affordance (a Dashboard row or a palette row with a needs-you signal), the workspace focuses the session that needs the human instead of the remembered tab;
-- a fresh launch opens the current project's working session if it has one and the start tab otherwise — the sidebar, not the working set, is what carries history across launches [[run-view-67](#run-view-67)];
-- a launch with no remembered project adopts one wherever the workspace holds any — a live session's project, else any registered one — so a workspace with projects never opens asking which.
+- a fresh launch uses the sessions already served [[core-service-32](core-service.md#core-service-32)], opening the current project's working session if known and the start tab otherwise;
+- a launch with no remembered project adopts a known live session's project, else any registered one;
+- later arrivals in the sidebar [[run-view-67](#run-view-67)] leave the reader's project, tab and focus alone.
 
 #### run-view-58
 
@@ -1365,7 +1371,7 @@ Where a fixture stream contains records marked hidden (judge or router traffic),
 
 #### run-view-202
 
-When the app receives successive connection and attention updates, the integration suite shall assert that the same polite status region stays mounted, stays silent on initial connection and the first attention snapshot, reports loss once through retries and restoration once, and announces new questions once, even at a fixed attention count, or a count increase when no new question arrives [[run-view-50](#run-view-50)].
+When the app receives successive connection and attention updates, the integration suite shall assert that the same polite status region stays mounted, stays silent on initial connection and each project's first attention snapshot, including a saved question arriving late, reports loss once through retries and restoration once, and announces new questions once, even at a fixed attention count, or a count increase when no new question arrives [[run-view-50](#run-view-50)].
 
 #### run-view-203
 
@@ -1626,7 +1632,10 @@ Where the run view and real core serve failed parks with a separately advertised
 
 #### run-view-124
 
-When an integration suite reconnects the app store and delivers a history-replacement notification over its protocol boundary, it shall verify reloading from sequence zero with drafts and queued input preserved, initial-session-list races preserving newer settlement, creation and removal announcements and newer readings [[run-view-123](#run-view-123)].
+When an integration suite reconnects the app store and delivers a history-replacement notification over its protocol boundary, it shall verify session reconciliation:
+
+- reloading from sequence zero preserves drafts and queued input, and initial list races preserve newer settlement, creation and removal announcements and newer readings [[run-view-123](#run-view-123)];
+- a partial list arriving after the project finishes preserves an omitted tab and its input without dispatch, and completion without an announcement automatically requests a fresh list that resolves the tab or confirms removal [[run-view-123](#run-view-123)].
 
 #### run-view-126
 
@@ -1667,6 +1676,10 @@ When the integration suite changes a rendered Captain conversation, it shall ver
 When the integration suite reveals earlier entries of a long player transcript to a reader scrolled to its top, it shall assert the reader keeps their place with no jump-to-latest control, and an entry appended afterwards offers it [[run-view-46](#run-view-46)].
 
 ### Browser Journeys
+
+#### run-view-217
+
+Where a served home has two projects, one with a conversation already read and another held at validation, when the browser journey opens the IDE, it shall verify that the reader can switch projects and open the available conversation alongside “Reading sessions…” [[run-view-67](#run-view-67)], and releasing validation adds the remaining conversation without moving the reader [[run-view-57](#run-view-57)].
 
 #### run-view-97
 
@@ -1863,4 +1876,4 @@ Where the live journey lane runs with the machine's signed-in agents ([DR-089](.
 
 #### run-view-196
 
-Where the protocol client talks to a real loopback WebSocket peer with a controlled clock, integration verification shall hold one session-creation reply beyond two minutes, answer it and assert one request and the returned session identity, hold a turn's, a run control's and a project registration's replies as long with one request each [[run-view-215](#run-view-215)], while an ordinary reply times out at its existing bound; it shall also assert an explicitly selected observation deadline, continued default waiting beyond ten minutes, and a connection closing reject without automatic resends [[run-view-26](#run-view-26)] [session-start-timeout.integration.test.ts](../../packages/ui/src/lib/session-start-timeout.integration.test.ts).
+Where the protocol client talks to a real loopback WebSocket peer with a controlled clock, integration verification shall hold one session-creation reply beyond two minutes, answer it and assert one request and the returned session identity, hold a turn's, a run control's, a project registration's and a pending session history request's replies as long with one request each [[run-view-215](#run-view-215)], while an ordinary reply times out at its existing bound; it shall also assert an explicitly selected observation deadline, continued default waiting beyond ten minutes, and a connection closing reject without automatic resends [[run-view-26](#run-view-26)] [session-start-timeout.integration.test.ts](../../packages/ui/src/lib/session-start-timeout.integration.test.ts).

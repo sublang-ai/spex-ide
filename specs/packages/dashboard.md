@@ -326,7 +326,8 @@ Where a project's `specs/` tree lists intent records [[spec-view-14](spec-view.m
 When the user selects a project filter, the Dashboard shall show only that project's attention entries and ledger group until the filter is cleared, as pure visibility in the linked-views ghost grammar ([DR-027](../decisions/027-linked-views-contract.md)):
 
 - no derived state or persisted data changes, and the published attention count [[dashboard-9](#dashboard-9)] stays the unfiltered queue's size.
-- filtering never changes the globally named next: where no attention entry exists anywhere, the global all-clear remains and names its cross-project scope; where another project still holds an entry but the selected project holds none, the project-named quiet note of [[dashboard-8](#dashboard-8)] stands with no queued head or Start.
+- filtering preserves the reading states [[dashboard-8](#dashboard-8)] and the globally named next.
+  Once the ledger is complete, the all-clear keeps its cross-project scope where no attention entry exists anywhere, and the project-named quiet note stands with no queued head or Start where only other projects hold entries.
 
 #### dashboard-61
 
@@ -340,7 +341,7 @@ While a Dashboard section or band has no content, the Dashboard shall display gu
 
 | Section | Empty condition | Guidance |
 | --- | --- | --- |
-| Attention queue | no entry in the unfiltered queue, with the ledger read | all-clear copy naming the globally next queue head — first by sidebar order — and mirroring its scheduling standing [[dashboard-59](#dashboard-59)], with Start only where manual dispatch is available and its accessible name identifying the intent and project; or plain all-clear copy when no queued head exists |
+| Attention queue | no entry in the unfiltered queue, with every project read | all-clear copy naming the globally next queue head — first by sidebar order — and mirroring its scheduling standing [[dashboard-59](#dashboard-59)], with Start only where manual dispatch is available and its accessible name identifying the intent and project; or plain all-clear copy when no queued head exists |
 | Attention queue | the selected project's visible slice has no entry while the unfiltered queue does [[dashboard-32](#dashboard-32)] | a focusable quiet note, `Nothing in ⟨project⟩ needs attention.`, with no queued head or Start |
 | Running | no live session holds a turn in flight unattended by the queue [[dashboard-50](#dashboard-50)] | a quiet note that nothing is running |
 | Project groups | no registered project | the key phrase `No projects yet · Add a project`, "Add a project" a link opening Projects ([DR-069](../decisions/069-key-phrases-not-sentences.md), [DR-172](../decisions/172-surfaces-a-fresh-user-reads.md)) |
@@ -350,8 +351,10 @@ While a Dashboard section or band has no content, the Dashboard shall display gu
 | Up next | no queued intent | the inline add row [[dashboard-29](#dashboard-29)] with capture guidance |
 | Sources | no forge binding, or forge adapter not ready | the GitHub setup guidance naming the unmet condition [[projects-7](projects.md#projects-7)] in place ([DR-006](../decisions/006-projects-and-forge.md)) |
 
-- until the ledger has been read, the attention queue and each Up next band show a quiet loading note in place of their empty-state copy, and the all-clear never renders unread;
-- while a ledger read has failed, the failure strip with its Retry stands alone in the attention section — no all-clear, no loading note — and the Up next band names the failure with a Retry of its own.
+- History, Now and Up next show a quiet loading note for every project until the ledger answers, then for each project it names in `reading` [[core-service-49](core-service.md#core-service-49)];
+- until that reply and while any project remains unread, available entries stay visible, with loading in place of empty attention and Running messages, the global all-clear and its next action, even under a filter [[dashboard-32](#dashboard-32)];
+- a failed ledger read takes precedence over loading and empty states.
+  The failure strip with Retry stands alone in the attention section and Up next names the failure with a Retry of its own.
 
 ### No Takeover
 
@@ -570,7 +573,9 @@ Where Dashboard state is derived across the empty conditions, the test suite sha
 - with a registered project whose ledger is empty, each band renders its guidance in place, the Sources line reading as loading until the project's forge state has been read and as not connected after [[dashboard-8](#dashboard-8)] [[dashboard-20](#dashboard-20)];
 - with no done work, a project holding a finished conversation serving no intent reads History's note naming the sidebar, while one whose conversations are in a turn or serve an open intent reads the plain note [[dashboard-8](#dashboard-8)];
 - with one manually ready queued intent and no attention entry, the all-clear names that intent with Start, while a queued intent behind active work carries the same `after current work` standing as its Up next row and no Start [[dashboard-8](#dashboard-8)] [[dashboard-59](#dashboard-59)];
-- before the ledger is read, the attention queue and the Up next band show their loading notes and no all-clear; with a failed read, the failure strip with Retry stands alone, and Retry reads the ledger again [[dashboard-8](#dashboard-8)].
+- before the ledger is read, the attention queue and the Up next band show their loading notes and no all-clear; with a failed read, the failure strip with Retry stands alone, and Retry reads the ledger again [[dashboard-8](#dashboard-8)];
+- with one project still being read, another project's entries remain usable, the first project's History, Now and Up next show loading [[dashboard-8](#dashboard-8)], and no idle claim, all-clear or global Start appears, even when filtered [[dashboard-32](#dashboard-32)];
+- a failed refresh during that wait replaces loading with Retry in attention and Up next, and a successful complete reading restores ordinary guidance [[dashboard-8](#dashboard-8)].
 
 ### Now-Band Coverage
 

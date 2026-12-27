@@ -7,7 +7,7 @@
 
 Accepted.
 Amends [DR-009](009-at-hand-interaction.md), [DR-011](011-project-workspace.md).
-Amended by [DR-038](038-history-is-done-work.md), [DR-044](044-no-money-in-the-interface.md), [DR-051](051-runtime-held-for-a-turn.md), [DR-057](057-space-surface.md), [DR-066](066-every-summons-has-a-door.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md).
+Amended by [DR-038](038-history-is-done-work.md), [DR-044](044-no-money-in-the-interface.md), [DR-051](051-runtime-held-for-a-turn.md), [DR-057](057-space-surface.md), [DR-066](066-every-summons-has-a-door.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-281](281-the-ide-opens-before-its-sessions-are-read.md).
 
 ## Context
 
@@ -45,7 +45,8 @@ Amended by [DR-038](038-history-is-done-work.md), [DR-044](044-no-money-in-the-i
 - **Every project shows a recent window, never an unbounded list.**
   A project lists its most recent sessions with one control that reveals the rest in place, so the sidebar's height stays a function of attention rather than of history's age.
 - **The working set belongs to this launch.**
-  Which tabs are open is per project and not persisted: a launch restores the current project and opens its working session if it has one, else its start tab, and the sidebar — which is durable — is how everything else comes back.
+  A launch restores the current project and opens its working session if already known, otherwise its start tab ([DR-281](281-the-ide-opens-before-its-sessions-are-read.md)).
+  The sidebar carries history across launches.
 - **The chrome folds, and folding costs nothing.**
   The sidebar collapses to an icon rail and restores under [DR-030](030-workspace-chrome.md), keeping the Dashboard badge and every accessible name; its width is fixed at each state, because two good widths beat a knob.
   Collapse is chrome only: the open tabs remain the reach, so nothing becomes unreachable behind it.

@@ -215,12 +215,13 @@ When the core reports the home's diagnostics, it shall fold every diagnostic a f
 
 | Repair | Raised by | Presented as |
 | --- | --- | --- |
-| a spex repository with no working folder here | a clone under `workspace/` that no pair names [[1]] | a separate group headed by the project name from valid metadata with a folder icon, otherwise Earlier conversations, with its saved-conversation count; no storage-derived name or project/group composite |
+| a spex repository with no working folder here | a clone under `workspace/` that no pair names [[1]] | a separate group headed by the project name from valid metadata with a folder icon, otherwise Earlier conversations, with “Reading sessions…” until its saved-conversation count is complete [[core-service-86](core-service.md#core-service-86)], then that count; no storage-derived name or project/group composite |
 | a working folder whose clone is missing | a pair naming a clone that is not under `workspace/` | the named folder whose saved records are unavailable |
 
 - blocking and unrelated diagnostics stay separate from a folder task;
-- a task's conversation previews form a semantic list of up to three recent title excerpts with decorative chat-bubble icons and known saved dates, with date or untitled fallbacks and the count of further conversations, never a raw identifier;
-- a preview carrying a session identity opens that conversation's stored history directly in its reader [[run-view-33](run-view.md#run-view-33)], without choosing a project folder or starting a turn; an older preview without an identity remains text, and a preview whose session is no longer listed keeps the reader on Records with a Refresh instruction;
+- a task's conversation previews form a semantic list of up to three recent title excerpts with decorative chat-bubble icons and known saved dates, with date or untitled fallbacks and, once complete, the count of further conversations, never a raw identifier;
+- the count and previews refresh automatically as the project finishes reading [[core-service-186](core-service.md#core-service-186)];
+- a preview carrying a session identity opens that conversation's stored history directly in its reader [[run-view-33](run-view.md#run-view-33)], without choosing a project folder or starting a turn; an older preview without an identity remains text, and only confirmed absence after reading [[core-service-187](core-service.md#core-service-187)] keeps the reader on Records with a Refresh instruction;
 - different saved-record groups remain separate even when their project names match, and opening or locating a folder for one affects none of the others;
 - one chosen folder applies to every conversation held by that repository, with every previously used directory labelled explicitly rather than implied to be missing;
 - repairs stand before unfolded diagnostics, blocking ones first, then by session count descending, name and path, with no reordering while an editor is open; dismissed items stand in their own section [[space-124](#space-124)].
@@ -285,7 +286,7 @@ While this computer's reader has postponed a repair's folder choice, the core sh
 While saved-work diagnostics exist, the Records surface shall offer a review that distinguishes optional recovery from work requiring attention ([DR-194](../decisions/194-saved-work-is-a-choice-not-setup-debt.md)):
 
 - nonblocking review stays initially closed and neutral, opened by Files & history [[space-1](#space-1)] or a saved conversation's Back to Records action [[run-view-33](run-view.md#run-view-33)], with active folder tasks and their explanation under Locate project files, standalone active diagnostics under a separate Review notices heading, and dismissed items in their own section [[space-124](#space-124)];
-- one introduction above repository folder tasks says the conversation history is saved on this computer, that identified conversations can be read now and further project work needs the files; where no task contains conversations, it explains only the required files; where no preview can open history, it makes no read-now promise, and no version claims the project files are absent or repeats the explanation under each project [DR-214](../decisions/214-project-navigation-and-contextual-recovery.md);
+- one introduction above repository folder tasks says the conversation history is saved on this computer, that identified conversations can be read now and further project work needs the files; while a task is still being read [[space-46](#space-46)] the introduction draws no conclusion from a missing preview; where the completed tasks contain no conversations, it explains only the required files; where no preview can open history, it makes no read-now promise, and no version claims the project files are absent or repeats the explanation under each project [DR-214](../decisions/214-project-navigation-and-contextual-recovery.md);
 - a newly appearing blocking diagnostic opens review automatically and gives the panel the Needs attention heading and attention styling, without turning unrelated optional tasks into blockers; closing review keeps that blocker closed through a refresh while no new blocker arrives ([DR-211](../decisions/211-a-panel-carries-its-own-way-out.md));
 - review has a borderless Close cross at its first card's trailing header edge, or inside the Dismissed card outside its summary control for a dismissed-only review ([DR-212](../decisions/212-panel-dismissal-as-quiet-chrome.md)); Close and the nearest Escape close the view and return focus to its opener without dismissing a task or changing the unresolved count and warning [[space-1](#space-1)]; a pending repair or notice mutation keeps review visible and disables its Close and Files & history controls until response;
 - each task has one recognizable heading and its controls, separated by spacing or dividers rather than one large warning field;
@@ -404,6 +405,7 @@ When a transport runs, the core shall use the SSH command this computer's own Gi
 
 When the core starts, and when 30 seconds have passed since the last turn of a project or an authoring session ended or since the reader last saved a change of the global or a project's config [[core-service-44](core-service.md#core-service-44)], the core shall sync quietly: list the records repository's branches once, then sync each clone that has a branch and something to send or receive ([DR-275](../decisions/275-records-in-the-readers-git-repository.md)):
 
+- the round waits for each clone's sessions [[core-service-187](core-service.md#core-service-187)] before deciding what to sync there, applying the following checks at that time;
 - a clone is passed over while an operation or a turn of it runs, while its last turn ended less than 30 seconds ago, while a choice, separate histories, a pending merge or a blocking diagnostic stands, or where `spex` is not checked out or holds no commit;
 - it applies no deletion [[space-150](#space-150)], makes no choice and creates no removed branch again [[space-148](#space-148)], leaving each to the reader on its row;
 - its Git opens no window to sign in: it runs with `GCM_INTERACTIVE=never` for Git Credential Manager and with no askpass program;
@@ -944,6 +946,7 @@ When an integration suite syncs several clones of real cores at once, it shall a
 When an integration suite runs real cores with a shortened quiet wait, it shall assert the quiet sync:
 
 - a start lists the repository once and syncs only the clones one side of which moved [[space-149](#space-149)];
+- a clone still being read at start sends nothing until its sessions are accounted for, then joins that round if still eligible [[space-149](#space-149)];
 - a turn's work is sent once its project has rested, a project with no branch staying here, and a turn running or begun meanwhile keeps its project's records from it [[space-149](#space-149)];
 - a deletion, a choice and a removed branch wait for the reader over later rounds as they were [[space-150](#space-150)] [[space-14](#space-14)] [[space-148](#space-148)];
 - its Git is told to open no sign-in window and to ask no program for a password, and the reader's own sync's is not [[space-149](#space-149)];
@@ -1000,6 +1003,7 @@ Where the Records surface uses the production store over a controlled command co
 
 Where the Records surface renders over a controlled command connection reporting folder recovery and unfolded diagnostics, the integration suite shall assert the English and Chinese review flow:
 
+- an incomplete folder task shows reading in place of counts, with no false missing-session instruction, then shows its final count and previews without a manual refresh [[space-46](#space-46)];
 - optional recovery starts closed behind Files & history with the core's positive count and warning icon, its accessible name identifying that number as notices, a zero count leaving neutral Files & history with no icon, while only a blocking diagnostic opens attention-styled review [[space-1](#space-1)] [[space-55](#space-55)];
 - review explains location, reading and locating project files once above the tasks, without claiming that project files are absent, repeating per-project instructions or adding leave-for-later guidance; when all folder tasks report zero conversations, the introduction makes no saved-history or read-now claim [[space-55](#space-55)];
 - named projects have separate groups, including equal names at distinct identities, and unnamed history shows Earlier conversations with every previous folder; previews have conversation icons and known-date or untitled fallbacks [[space-46](#space-46)];

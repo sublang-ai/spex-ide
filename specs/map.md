@@ -210,6 +210,7 @@ meta.md       The spec of specs
 | [DR-278](decisions/278-a-regular-release-publishes-its-changelog-section.md) | 278-a-regular-release-publishes-its-changelog-section.md | A regular release publishes its dated changelog section, taken from [Unreleased], and is refused without one. A beta's notes stay generated. Every release's notes end with the source commit and a comparison link, a regular release's from the preceding regular release. |
 | [DR-279](decisions/279-jobs-no-runner-picked-up-are-re-run.md) | 279-jobs-no-runner-picked-up-are-re-run.md | An app release run that did not pass is re-run automatically, up to five attempts in all, where its only failures are jobs GitHub cancelled before a runner picked them up and validation's verdict on them, and no newer release run of the branch exists. A job that ran is never re-run automatically. |
 | [DR-280](decisions/280-a-projects-packages-and-playbooks-share-one-tab.md) | 280-a-projects-packages-and-playbooks-share-one-tab.md | The project’s Packages tab shows playbooks beneath their packages, then Authoring, Global playbooks, Example and Skill folders. A shared playbook appears once with its project package and retains “Same as global” for project overrides. |
+| [DR-281](decisions/281-the-ide-opens-before-its-sessions-are-read.md) | 281-the-ide-opens-before-its-sessions-are-read.md | Both shells open while the core reads sessions in the background, each conversation appears when ready, and each project enters the ledger once read |
 
 ## Packages
 
