@@ -261,12 +261,12 @@ When CI classifies a run for a pull request into `main` or for full app validati
   - Shared configuration or unknown source paths select all workspaces.
   - Other changes select affected dependents using committed, working-tree and renamed paths [[release-43](#release-43)].
   - The Windows checks, browser journeys and native browser acceptance are not selected.
-- Full app validation repeats every check any pull request runs, selecting all workspaces, and runs the browser journeys and native browser acceptance on both Linux and macOS alongside exactly these test rows ([DR-266](../decisions/266-macos-tests-on-one-node.md)):
+- Full app validation repeats every check any pull request runs, selecting all workspaces, and runs the browser journeys and native browser acceptance on both Linux and macOS in addition to exactly these test rows ([DR-266](../decisions/266-macos-tests-on-one-node.md)):
   - Linux on Node 22 and Linux on Node 24 each run the gates, the script tests and all workspace suites in four jobs for the core and one for the remaining suites and gates ([DR-229](../decisions/229-the-cores-suite-in-four-parts.md)).
   - macOS on Node 22 runs the same in two jobs, each taking half of the core's files, the second after the gates, the script tests and the remaining suites.
   - Windows on Node 22 runs the UI, core platform and Git cancellation checks in one job.
   - The journeys run in three shards on Linux and two on macOS; each journey job runs on Node 26, which meets the compiler's floor ([DR-081](../decisions/081-the-app-supplies-the-compiler.md)), and before its shard runs the core's test of the installed compiler through the compile job, set to fail there where it would skip.
-  - Native browser acceptance starts once every journey job has ended, whatever its result, so validation asks for at most four macOS runners at once.
+  - The journeys start once every test job has passed and native browser acceptance once every journey job has passed, so validation asks for at most two macOS runners at once and a release dispatch, with its Mac package [[release-39](#release-39)], for at most three.
 - Selected Linux suites requiring Git LFS run with Git LFS installed.
 - Failed classification or a missing selected result prevents merge through `checks` [[release-44](#release-44)].
 
@@ -471,8 +471,8 @@ When the repository-system audit reads the workflows and drives isolated Git fix
 - For documentation alone, an empty selection, each workspace and all workspaces, a pull request runs its checks on Linux with Node 22 alone and selects no Windows check, journey or native browser acceptance [[release-34](#release-34)].
 - Full validation contains every check each of those pull requests runs, compared by runner system, Node version and command, so a check added to pull requests alone or dropped from full validation fails the audit [[release-34](#release-34)].
 - No other workflow runs checks on the `pull_request` event [[release-34](#release-34)].
-- Full validation selects three journey shards on Linux, two on macOS and native browser acceptance on both, which waits for the journeys and runs whatever their result, each journey job on Node 26 running the installed compiler's test on the built core, required to run, before its shard [[release-34](#release-34)].
-- Counting the macOS test rows, the macOS journey shards and the Mac package, a release dispatch asks for five macOS runners at once, native browser acceptance waiting for the journeys [[release-34](#release-34)].
+- Full validation selects three journey shards on Linux, two on macOS and native browser acceptance on both, each journey job on Node 26 running the installed compiler's test on the built core, required to run, before its shard [[release-34](#release-34)].
+- The journeys wait for every test job to pass and native browser acceptance for every journey job, so that, counting the Mac package, a release dispatch asks for at most three macOS runners at once [[release-34](#release-34)].
 - The `checks` job waits for selected journeys and rejects a failed, cancelled, missing or skipped result, accepting only a skipped result for unselected journeys [[release-44](#release-44)].
 - A push cancels only the superseded pull-request run [[release-30](#release-30)].
 - Every CI job declares its specified time limit [[release-62](#release-62)].
