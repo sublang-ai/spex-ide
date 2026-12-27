@@ -49,12 +49,13 @@ import {
 import type { SpexCommandError } from "../lib/client.js";
 import { usePopover } from "../lib/usePopover.js";
 import { i18n } from "../i18n.js";
+import { RetryRead } from "./RetryRead.js";
 import { Icon } from "./Icon.js";
 import { InlineConfirm } from "./InlineConfirm.js";
 import { RunningMark } from "./RunningMark.js";
 import { PublishSetup } from "./PublishSetup.js";
 import { PublishControl } from "./PublishControl.js";
-import { RegistryAccount, RegistryRetry, registrySignInTitle, useRegistrySignIn } from "./RegistryAccount.js";
+import { RegistryAccount, registrySignInTitle, useRegistrySignIn } from "./RegistryAccount.js";
 import { MoreMenu, type MenuEntry } from "./MoreMenu.js";
 import { signingInLabel } from "./RegistrySignIn.js";
 import { PackageArtifacts, UnlistedRequest, hasArtifactLines } from "./PackageArtifacts.js";
@@ -487,7 +488,7 @@ function PackageRow({
       {error || (privately && account.error) ? (
         <p role="alert" data-testid={`env-package-error-${name}`} className={ERROR}>
           {error ?? account.error}
-          {!error && account.retry ? <RegistryRetry retry={account.retry} returnFocus={direct ? moreRef : standingRef} /> : null}
+          {!error && account.retry ? <RetryRead retry={account.retry} returnFocus={direct ? moreRef : standingRef} /> : null}
         </p>
       ) : null}
       {beneath}
@@ -534,12 +535,14 @@ function Receipt({ name, state }: { name: string; state: EnvironmentState | unde
 export function EnvironmentSection({
   repository,
   projectId,
+  onReloadLists,
   beneath,
 }: {
   repository: string;
   /** The project whose Packages tab this is; absent, the Playbooks
    * surface shows the global environment. */
   projectId?: string;
+  onReloadLists?: () => void;
   /** What stands beneath a package's row: the
    * playbooks it places. */
   beneath?: (name: string) => ReactNode;
@@ -547,6 +550,7 @@ export function EnvironmentSection({
   const store = useAppStore;
   const global = projectId === undefined;
   const explanationId = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const state = store((current) => current.environments[repository]);
   const registryAccounts = store((current) => current.registryAccounts);
   const target = publishTargetOf(state, registryAccounts);
@@ -614,6 +618,18 @@ export function EnvironmentSection({
   useEffect(() => {
     if (connected) void loadEnvironment(repository).catch(() => {});
   }, [connected, repository, loadEnvironment]);
+
+  async function retryEnvironment(): Promise<void> {
+    const heading = headingRef.current;
+    try {
+      await loadEnvironment(repository);
+    } catch {
+      // loadEnvironment records this repository's read failure in loadError.
+      return;
+    }
+    // Only the current page may replace the shared playbook list.
+    if (heading === headingRef.current && store.getState().environments[repository]?.registry) onReloadLists?.();
+  }
 
   /** Take every package to the newest version spex.yaml allows, and say
    * what moved (playbook-library-92). */
@@ -788,6 +804,12 @@ export function EnvironmentSection({
           <div className="flex flex-col gap-2">
             <p id={explanationId} role="alert" data-testid="environment-error" className={ERROR}>
               {state.error}
+              {!state.registry && !state.resetAvailable ? (
+                <>
+                  {loadError ? <span className="block">{loadError}</span> : null}
+                  <RetryRead retry={retryEnvironment} returnFocus={headingRef} />
+                </>
+              ) : null}
             </p>
             {global && state.resetAvailable === true ? (
               <div>
@@ -861,11 +883,11 @@ export function EnvironmentSection({
         {global ? (
           // The surface's own header (playbook-library-122): its global
           // packages are what it lists.
-          <h1 className="shrink-0 text-lg font-semibold">
+          <h1 key={repository} ref={headingRef} tabIndex={-1} className="shrink-0 text-lg font-semibold">
             {i18n._({ id: "Playbooks", comment: "the Playbooks page's heading: the global playbooks" })}
           </h1>
         ) : (
-          <h2 className="shrink-0 text-sm font-semibold text-neutral-700 dark:text-neutral-200">
+          <h2 key={repository} ref={headingRef} tabIndex={-1} className="shrink-0 text-sm font-semibold text-neutral-700 dark:text-neutral-200">
             {i18n._({ id: "Packages", comment: "a Packages tab heading: the packages the project's spex.yaml names" })}
           </h2>
         )}
@@ -1335,13 +1357,13 @@ function FolderTab({
 }) {
   const store = useAppStore;
   const preview = store((current) => current.previewFolderPackage);
-  const [path, setPath] = useState(PACKAGES_FOLDER);
+  const [path, setPath] = useState({ text: PACKAGES_FOLDER, retry: false });
   const [name, setName] = useState("");
   const [refusal, setRefusal] = useState<string>();
   const [read, setRead] = useState<FolderRead>({ phase: "idle" });
   const reads = useRef(0);
   const pathRef = useRef<HTMLInputElement>(null);
-  const typed = path.trim().replace(/\/+$/u, "");
+  const typed = path.text.trim().replace(/\/+$/u, "");
   const chosen = typed.length > 0 && `${typed}/` !== PACKAGES_FOLDER ? typed : "";
   // The desktop shell's picker reads this computer's folders (app-shell-4).
   const pickDirectory = window.spexNative?.pickDirectory;
@@ -1351,8 +1373,8 @@ function FolderTab({
     return () => clearTimeout(timer);
   }, []);
 
-  // The folder typed or picked is read once it rests; the newest read
-  // wins, a reply an edit overtook applying nothing.
+  // A retry reads immediately. An edit invalidates any earlier reply,
+  // even while the newly typed path is waiting to be read.
   useEffect(() => {
     const at = (reads.current += 1);
     if (!chosen) {
@@ -1360,7 +1382,7 @@ function FolderTab({
       return;
     }
     setRead({ phase: "reading", path: chosen });
-    const timer = setTimeout(() => {
+    const run = () => {
       preview(repository, chosen)
         .then((found) => {
           if (at === reads.current) setRead({ phase: "read", path: chosen, name: found.name, version: found.version });
@@ -1368,9 +1390,11 @@ function FolderTab({
         .catch((cause: Error) => {
           if (at === reads.current) setRead({ phase: "refused", path: chosen, message: cause.message });
         });
-    }, 250);
+    };
+    if (path.retry) return run();
+    const timer = setTimeout(run, 250);
     return () => clearTimeout(timer);
-  }, [chosen, repository, preview]);
+  }, [path, chosen, repository, preview]);
 
   const current = read.phase !== "idle" && read.path === chosen ? read : undefined;
   const found = current?.phase === "read" ? current.name : null;
@@ -1394,8 +1418,8 @@ function FolderTab({
               <input
                 ref={pathRef}
                 data-testid="folder-request-path"
-                value={path}
-                onChange={(event) => setPath(event.target.value)}
+                value={path.text}
+                onChange={(event) => setPath({ text: event.target.value, retry: false })}
                 spellCheck={false}
                 className={`${INPUT} min-w-0 flex-1 font-mono`}
               />
@@ -1419,7 +1443,7 @@ function FolderTab({
                         return;
                       }
                       setRefusal(undefined);
-                      setPath(inside);
+                      setPath({ text: inside, retry: false });
                     });
                   }}
                 >
@@ -1428,12 +1452,18 @@ function FolderTab({
               ) : null}
             </span>
             {refusal ? <span role="alert" className="text-red-600 dark:text-red-400">{refusal}</span> : null}
-            {current?.phase === "refused" ? (
-              <span role="alert" data-testid="folder-request-refusal" className="text-red-600 [overflow-wrap:anywhere] dark:text-red-400">
-                {current.message}
-              </span>
-            ) : null}
           </Field>
+          {current?.phase === "refused" ? (
+            <span role="alert" data-testid="folder-request-refusal" className="text-red-600 [overflow-wrap:anywhere] dark:text-red-400">
+              {current.message}{" "}
+              <button type="button" className="underline" onClick={() => {
+                pathRef.current?.focus();
+                setPath({ ...path, retry: true });
+              }}>
+                {i18n._("Retry")}
+              </button>
+            </span>
+          ) : null}
           {current?.phase === "reading" ? (
             <span data-testid="folder-request-reading" className="text-neutral-500">
               {i18n._({ id: "Reading meta.yaml…", comment: "Add…'s Folder tab: the chosen folder's meta.yaml is being read for the package's name and version; keep the file name as it is" })}

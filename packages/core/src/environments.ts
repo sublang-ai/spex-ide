@@ -189,9 +189,9 @@ interface CloneState {
    * until either file changed since and the lock answers the requests
    * (environments-14). `conflicts` is what one finding no solution
    * found, shown while `spex.yaml` still stands as read. */
-  unresolved: { requests: FileVersion; lock: FileVersion; conflicts: Conflict[] | null; error: string | null; refused: string[] | null } | null;
+  unresolved: { requests: FileVersion; lock: FileVersion; conflicts: Conflict[] | null; error: PackageFailure | null; refused: string[] | null } | null;
   /** The last installation's failure, or the unfinished migration's. */
-  error: string | null;
+  error: PackageFailure | null;
   /** The registry packages the failure in `error` found its registry
    * refusing, as for want of a grant (environments-14); null with any
    * other failure, and with none. */
@@ -272,18 +272,19 @@ function unreadablePhrase(file: "spex.yaml" | "spex.lock", error: unknown): stri
   if (file === "spex.yaml") {
     return format !== null
       ? i18n._({ id: "spex.yaml is from a newer Spex (format {format}) — update Spex", comment: "spex.yaml names a format a newer Spex writes; {format} is its number. 'update Spex' means install the newer Spex", values: { format: String(format) } })
-      : i18n._({ id: "spex.yaml cannot be read: {cause} — fix the file, then Retry", comment: "spex.yaml does not parse or holds a value Spex refuses; {cause} is the library's own words", values: { cause } });
+      : i18n._({ id: "spex.yaml cannot be read: {cause} — fix the file", comment: "spex.yaml does not parse or holds a value Spex refuses; {cause} is the library's own words", values: { cause } });
   }
   return format !== null
     ? i18n._({ id: "spex.lock is from a newer Spex (format {format}) — update Spex", comment: "spex.lock names a format a newer Spex writes; {format} is its number. 'update Spex' means install the newer Spex", values: { format: String(format) } })
     : i18n._({ id: "spex.lock cannot be read: {cause} — remove it, then Update", comment: "spex.lock does not parse; {cause} is the library's own words. Update is the Packages tab's control that writes spex.lock again", values: { cause } });
 }
 
-/** The reader's words for why an operation stopped (environments-12):
- * the library's own words carried as the cause, the step to take
- * closing it, a `spex.yaml` or a `spex.lock` that does not read said as
- * such. */
-function failurePhrase(stage: "resolve" | "install" | "publish", error: unknown): string {
+/** Keep a package action separate from its cause until we know which
+ * controls the reader has (environments-14). A remedy independent
+ * of those controls stands on its own. */
+type PackageFailure = string | { cause: string; update?: string };
+
+function operationFailure(error: unknown): PackageFailure {
   if (error instanceof RequestsError) return unreadablePhrase("spex.yaml", error);
   if (error instanceof LockError) return unreadablePhrase("spex.lock", error);
   const cause = error instanceof FormatError
@@ -291,13 +292,27 @@ function failurePhrase(stage: "resolve" | "install" | "publish", error: unknown)
     : error instanceof RegistryError && error.details?.length
       ? `${error.message}: ${listed(error.details.map((detail) => typeof detail === "object" && detail !== null && "message" in detail ? String((detail as { message: unknown }).message) : JSON.stringify(detail)))}`
       : error instanceof Error ? error.message : String(error);
-  switch (stage) {
-    case "resolve":
-      return i18n._({ id: "Updating stopped: {cause} — Retry", comment: "Choosing the versions spex.yaml allows and writing spex.lock failed, after Add, Remove or Update; {cause} is the library's or the registry's own words. Retry is the control that runs it again", values: { cause } });
+  return { cause };
+}
+
+function failurePhrase(failure: PackageFailure, action?: "update" | "install" | "reinstall" | "publish" | "preview"): string {
+  if (typeof failure === "string") return failure;
+  const { cause, update } = failure;
+  // Some failures require a new resolution even when Install is offered.
+  if (update && (action === "update" || action === "install" || action === "reinstall")) return update;
+  switch (action) {
+    case "update":
+      return i18n._({ id: "Updating stopped: {cause} — choose Update", comment: "Choosing the versions spex.yaml allows and writing spex.lock failed, after Add, Remove or Update; {cause} is the library's or the registry's own words", values: { cause } });
     case "install":
-      return i18n._({ id: "Installing stopped; the last files stay: {cause} — Retry", comment: "Installing a project's packages failed and kept the files installed before; {cause} is the library's or the registry's own words. Retry is the control that runs it again", values: { cause } });
+      return i18n._({ id: "Installing stopped; the last files stay: {cause} — choose Install", comment: "Installing a project's packages failed and kept the files installed before; {cause} is the library's or the registry's own words", values: { cause } });
+    case "reinstall":
+      return i18n._({ id: "Installing stopped: {cause} — choose Update", comment: "Update repeats installation when Install is unavailable or the lock is stale", values: { cause } });
+    case undefined:
+      return cause;
+    case "preview":
+      return i18n._({ id: "Publishing stopped: {cause} — choose Preview again or reopen Publish", comment: "An upload failed. Preview again starts a fresh review in the open dialog, Publish after it closes.", values: { cause } });
     case "publish":
-      return i18n._({ id: "Publishing stopped: {cause} — Retry", comment: "A publish to the registry failed; {cause} is the core's checks' or the registry's own words. Retry is the control that runs it again", values: { cause } });
+      return i18n._({ id: "Publishing stopped: {cause} — choose Publish", comment: "A publish to the registry failed; {cause} is the core's checks' or the registry's own words", values: { cause } });
   }
 }
 
@@ -458,7 +473,7 @@ function confinedPhrase(path: string, issue: OwnPathIssue): string {
     case "special":
       return i18n._({ id: "{path}: {entry} is no regular file or folder, so your global records do not sync it — remove it, or pick another folder", comment: "Refusal: a global package's folder holds a special file, such as a pipe or a socket; {entry} is its path in the records", values: { path, entry: issue.entry } });
     case "unreadable":
-      return i18n._({ id: "{path}: {entry} cannot be read to confirm it syncs with your global records — check its permissions, then Retry", comment: "Refusal: a folder inside a global package's folder, which Git does not ignore, cannot be read; {entry} is its path in the records", values: { path, entry: issue.entry } });
+      return i18n._({ id: "{path}: {entry} cannot be read to confirm it syncs with your global records — check its permissions", comment: "Refusal: a folder inside a global package's folder, which Git does not ignore, cannot be read; {entry} is its path in the records", values: { path, entry: issue.entry } });
   }
 }
 
@@ -488,9 +503,9 @@ function folderPhrase(error: ResolveError): string | null {
         ? i18n._({ id: "{name}: no folder at {path} — put the folder back, or Remove {name}", comment: "A package added from a folder whose folder is gone; {path} is that folder in the project. Remove is the package row's control", values: { name, path } })
         : i18n._({ id: "{name}: {path} has no meta.yaml, so it is no package — fix the folder, or Remove {name}", comment: "A package added from a folder that holds no meta.yaml; {path} is that folder in the project. Remove is the package row's control", values: { name, path } });
     case "not_a_package":
-      return i18n._({ id: "{name}: {path} is not a package: {issues} — fix its meta.yaml, then Retry", comment: "A package added from a folder whose meta.yaml does not pass the checks; {issues} are the checks' own words", values: { name, path, issues: issues ?? "" } });
+      return i18n._({ id: "{name}: {path} is not a package: {issues} — fix its meta.yaml", comment: "A package added from a folder whose meta.yaml does not pass the checks; {issues} are the checks' own words", values: { name, path, issues: issues ?? "" } });
     case "name_mismatch":
-      return i18n._({ id: "{name}: {path} holds {found} — fix the name in spex.yaml or in its meta.yaml, then Retry", comment: "A package added from a folder whose meta.yaml names another package, {found}", values: { name, path, found: found ?? "" } });
+      return i18n._({ id: "{name}: {path} holds {found} — fix the name in spex.yaml or in its meta.yaml", comment: "A package added from a folder whose meta.yaml names another package, {found}", values: { name, path, found: found ?? "" } });
     default:
       return null;
   }
@@ -679,7 +694,8 @@ export class EnvironmentManager {
    * credential its address carries is said. */
   private sourceFailure(repo: string, run: GitRun): string {
     const failure = classifyTransportFailure(run, shownSource(repo));
-    return this.sourceText(`${failure.message} ${failure.guidance}`, repo);
+    // The guidance belongs to Records, whose Retry repeats a sync.
+    return this.sourceText(failure.message, repo);
   }
 
   /** A registry by its name (core-service-145, DR-172): the display
@@ -701,9 +717,8 @@ export class EnvironmentManager {
    * itself, or the first an install met (environments-7) — said whole
    * with what to do: a package private, or not shared, where the
    * environment names its registry, a sign-in that expired, a registry
-   * not reached or down; else the stage's phrase carrying the library's
-   * words. */
-  private async failure(stage: "resolve" | "install", error: unknown, requests: Requests | undefined, origin: string, recovery: "update" | "reset" | "repeat" = "update"): Promise<string> {
+   * not reached or down; otherwise keep the library's cause. */
+  private async failure(error: unknown, requests: Requests | undefined, origin: string, recovery: "update" | "reset" | "repeat" = "update"): Promise<PackageFailure> {
     // A global package's folder your global records refuse, said as
     // when it was added (environments-32).
     const confined = error instanceof ResolveError && error.detail.confined && error.detail.path !== undefined
@@ -719,7 +734,7 @@ export class EnvironmentManager {
       if (request && isGitRequest(request)) error = new Error(this.sourceText(error.message, request.git));
     }
     const refusal = registryAnswer(error);
-    if (refusal === null) return failurePhrase(stage, error);
+    if (refusal === null) return operationFailure(error);
     const at = this.refusedAt(refusal, origin);
     const registry = this.registryName(at);
     // Only a project's own request reaches a resolution's registry: the
@@ -727,7 +742,10 @@ export class EnvironmentManager {
     if (lacksRetired(refusal)) return this.retired(refusal instanceof MissingDependencyError ? refusal.requiredBy.map(({ by }) => by) : [], false, registry);
     const name = refusal.packageName ?? (error instanceof InstallError ? error.packageName : undefined);
     if (name !== undefined && refusal.code === "suppressed") {
-      return i18n._({ id: "{name} is withdrawn at {registry} — Update picks another version", comment: "The registry's operator withdrew the version spex.lock records; {registry} is the registry's display name. Update is the Packages tab's control that picks the versions again", values: { name, registry } });
+      return {
+        cause: i18n._({ id: "{name} is withdrawn at {registry}", comment: "The registry withdrew the version spex.lock records", values: { name, registry } }),
+        update: i18n._({ id: "{name} is withdrawn at {registry} — Update picks another version", comment: "The registry's operator withdrew the version spex.lock records; {registry} is the registry's display name. Update is the Packages tab's control that picks the versions again", values: { name, registry } }),
+      };
     }
     if (name !== undefined && (refusal.kind === "forbidden" || refusal.kind === "not_found")) {
       const signedIn = await this.signedInAtRegistry(at);
@@ -741,7 +759,7 @@ export class EnvironmentManager {
           ? i18n._({ id: "{name} is not shared with you at {registry} — ask its owner", comment: "A private package this account may not read at the registry; {registry} is the registry's display name", values: { name, registry } })
           : i18n._({ id: "{name} is not at {registry}, or not shared with you — check the name, or ask its owner", comment: "A package the registry does not show this signed-in account, either never published or private to others; {registry} is the registry's display name", values: { name, registry } });
       }
-      return i18n._({ id: "{name} is not at {registry}, or private — check the name and your sign-in, then Retry", comment: "A package the registry does not show, when whether this computer is signed in there cannot be read now; {registry} is the registry's display name", values: { name, registry } });
+      return i18n._({ id: "{name} is not at {registry}, or private — check the name and your sign-in", comment: "A package the registry does not show, when whether this computer is signed in there cannot be read now; {registry} is the registry's display name", values: { name, registry } });
     }
     if (recovery === "repeat") {
       return i18n._({ id: "{registry} could not be reached — Spex keeps trying", comment: "The registry did not answer, and Spex asks it again by itself until the packages are installed; {registry} is the registry's display name as last read, else its host", values: { registry } });
@@ -750,18 +768,22 @@ export class EnvironmentManager {
       if (recovery === "reset") {
         return i18n._({ id: "{registry} could not be reached — check the connection, then choose Reset to default playbooks", comment: "Reset to default playbooks is the only package action in the global reset view", values: { registry } });
       }
-      return name === undefined
+      const update = name === undefined
         ? i18n._({ id: "{registry} could not be reached — check the connection, then choose Update", comment: "Update repeats the resolution in the packages heading", values: { registry } })
         : i18n._({ id: "{name}: {registry} could not be reached — check the connection, then choose Update", comment: "Update repeats the resolution that could not reach the registry for this package", values: { name, registry } });
+      const cause = name === undefined
+        ? i18n._({ id: "{registry} could not be reached — check the connection", comment: "The registry did not answer; {registry} is the registry's display name as last read, else its host", values: { registry } })
+        : i18n._({ id: "{name}: {registry} could not be reached — check the connection", comment: "An account or package action outside the packages heading cannot offer Update", values: { name, registry } });
+      return { cause, update };
     }
-    return this.registryPhrase(refusal, registry, name) ?? failurePhrase(stage, error);
+    return this.registryPhrase(refusal, registry, name) ?? operationFailure(error);
   }
 
   /** What to do about `sublang/playbooks`, `release` with its version
    * where one is locked, at a registry that does not hold it: change
    * what requires it, else drop the request — a project's by the reader,
    * the global environment's by an Update (environments-14, DR-271). */
-  private retired(requiredBy: readonly string[], own: boolean, registry: string, release = BUILTIN_PACKAGE_NAME): string {
+  private retired(requiredBy: readonly string[], own: boolean, registry: string, release = BUILTIN_PACKAGE_NAME): PackageFailure {
     if (requiredBy.length > 0) {
       return i18n._({
         id: "{release}, required by {packages}, is not at {registry} — remove or change {packages}",
@@ -769,17 +791,21 @@ export class EnvironmentManager {
         values: { release, packages: [...new Set(requiredBy)].sort().join(", "), registry },
       });
     }
-    return own
-      ? i18n._({
-        id: "{release} is not at {registry} — Update installs the packages that replace it",
-        comment: "{release} is the retired package sublang/playbooks with its version; {registry} is the registry's display name. Update is the control beside Add… in the heading above this message",
-        values: { release, registry },
-      })
-      : i18n._({
-        id: "{release} is not at {registry} — remove it from spex.yaml",
-        comment: "A project asks for the retired package sublang/playbooks, {release}, with its version where known; {registry} is the registry's display name. Keep the file name spex.yaml",
-        values: { release, registry },
-      });
+    if (own) {
+      return {
+        cause: i18n._({ id: "{release} is not at {registry}", comment: "The registry no longer holds this version of sublang/playbooks", values: { release, registry } }),
+        update: i18n._({
+          id: "{release} is not at {registry} — Update installs the packages that replace it",
+          comment: "{release} is the retired package sublang/playbooks with its version; {registry} is the registry's display name. Update is the control beside Add… in the heading above this message",
+          values: { release, registry },
+        }),
+      };
+    }
+    return i18n._({
+      id: "{release} is not at {registry} — remove it from spex.yaml",
+      comment: "A project asks for the retired package sublang/playbooks, {release}, with its version where known; {registry} is the registry's display name. Keep the file name spex.yaml",
+      values: { release, registry },
+    });
   }
 
   /** An outage can need guidance even when a gateway answered the
@@ -822,7 +848,7 @@ export class EnvironmentManager {
    * a sign-in it no longer accepts, where the grant is the registry's
    * own; one down, each after the package it was
    * asked for where it was asked for one; null for any other. */
-  private registryPhrase(refusal: RegistryError, registry: string, name = refusal.packageName): string | null {
+  private registryPhrase(refusal: RegistryError, registry: string, name = refusal.packageName): PackageFailure | null {
     if (refusal.cause instanceof CredentialChanged) return signInChanged();
     const status = (refusal as { status?: unknown }).status;
     if (refusal.kind === "unauthenticated") {
@@ -836,14 +862,16 @@ export class EnvironmentManager {
         : i18n._({ id: "{name}: spex.lock names no registry address for it — Update writes spex.lock again", comment: "spex.lock records the package's registry by a value that is not an address, so Spex asks it nothing; Update is the Packages tab's control that writes spex.lock again", values: { name } });
     }
     if (typeof status === "number" && status >= 500) {
-      return name === undefined
-        ? i18n._({ id: "{registry} is down ({status}) — Retry later", comment: "The registry answered that it cannot serve now; {registry} is its display name, {status} the HTTP status it answered, such as 503", values: { registry, status: String(status) } })
-        : i18n._({ id: "{name}: {registry} is down ({status}) — Retry later", comment: "The registry answered that it cannot serve the package {name} now; {registry} is its display name, {status} the HTTP status it answered, such as 503", values: { name, registry, status: String(status) } });
+      const cause = name === undefined
+        ? i18n._({ id: "{registry} is down ({status})", comment: "The registry answered that it cannot serve now; {registry} is its display name, {status} the HTTP status it answered, such as 503", values: { registry, status: String(status) } })
+        : i18n._({ id: "{name}: {registry} is down ({status})", comment: "The registry answered that it cannot serve the package {name} now; {registry} is its display name, {status} the HTTP status it answered, such as 503", values: { name, registry, status: String(status) } });
+      return { cause };
     }
     if (typeof status === "number") {
-      return name === undefined
-        ? i18n._({ id: "{registry} answered {status} — Retry later", comment: "The registry answered with an HTTP status Spex does not expect; {registry} is its display name, {status} the status, such as 429", values: { registry, status: String(status) } })
-        : i18n._({ id: "{name}: {registry} answered {status} — Retry later", comment: "The registry answered with an HTTP status Spex does not expect when asked for the package {name}; {registry} is its display name, {status} the status, such as 429", values: { name, registry, status: String(status) } });
+      const cause = name === undefined
+        ? i18n._({ id: "{registry} answered {status}", comment: "The registry answered with an HTTP status Spex does not expect; {registry} is its display name, {status} the status, such as 429", values: { registry, status: String(status) } })
+        : i18n._({ id: "{name}: {registry} answered {status}", comment: "The registry answered with an HTTP status Spex does not expect when asked for the package {name}; {registry} is its display name, {status} the status, such as 429", values: { name, registry, status: String(status) } });
+      return { cause };
     }
     return null;
   }
@@ -851,7 +879,8 @@ export class EnvironmentManager {
   /** The reader's words for why a publish stopped (environments-10),
    * each with what to do where the registry's answer tells it. */
   private publishFailure(error: unknown, origin: string, name: string, version: string, setup: boolean): string {
-    if (!(error instanceof RegistryError)) return failurePhrase("publish", error);
+    const action = setup ? "preview" : "publish";
+    if (!(error instanceof RegistryError)) return failurePhrase(operationFailure(error), action);
     const registry = this.registryName(this.refusedAt(error, origin));
     const status = (error as { status?: unknown }).status;
     if (error.code === "orgs_unavailable") {
@@ -869,12 +898,12 @@ export class EnvironmentManager {
       return i18n._({ id: "{org} is not yours to publish to at {registry} — claim it at {url}, or publish under one of your orgs", comment: "Refusal of Publish: the registry refuses this account the package's org, a package name's first half; {registry} is the registry's display name", values: { org: name.split("/")[0]!, registry, url: `${this.refusedAt(error, origin)}/account/orgs?scope=registry` } });
     }
     if (error.kind === "rejected" && status === 409) {
-      return i18n._({ id: "{name} {version} is already at {registry} — raise its version in meta.yaml, then Retry", comment: "Refusal of Publish: the registry holds this version already and never takes it twice; {registry} is the registry's display name", values: { name, version, registry } });
+      return i18n._({ id: "{name} {version} is already at {registry} — raise its version in meta.yaml", comment: "Refusal of Publish: the registry holds this version already and never takes it twice; {registry} is the registry's display name", values: { name, version, registry } });
     }
     if (error.kind === "rejected" && status === 413) {
-      return i18n._({ id: "{name} {version} is too large for {registry} — leave out what it does not need, then Retry", comment: "Refusal of Publish: the package is larger than the registry takes; {registry} is the registry's display name", values: { name, version, registry } });
+      return i18n._({ id: "{name} {version} is too large for {registry} — leave out what it does not need", comment: "Refusal of Publish: the package is larger than the registry takes; {registry} is the registry's display name", values: { name, version, registry } });
     }
-    return this.registryPhrase(error, registry) ?? failurePhrase("publish", error);
+    return failurePhrase(this.registryPhrase(error, registry) ?? operationFailure(error), action);
   }
 
   private shownConflicts(conflicts: readonly Conflict[], requests: Requests | null): Conflict[] {
@@ -924,7 +953,7 @@ export class EnvironmentManager {
     }
     const orgs = await remote.orgs(30_000);
     if (orgs === null) {
-      throw new CoreError("invalid_request", i18n._({ id: "Your orgs at {registry} could not be read — check the connection, then Retry", comment: "Refusal: the registry gave no answer listing the orgs this account may publish to; {registry} is its display name", values: { registry: this.registryName(origin) } }));
+      throw new CoreError("invalid_request", i18n._({ id: "Your orgs at {registry} could not be read — check the connection", comment: "Refusal: the registry gave no answer listing the orgs this account may publish to; {registry} is its display name", values: { registry: this.registryName(origin) } }));
     }
     return orgs;
   }
@@ -1085,13 +1114,13 @@ export class EnvironmentManager {
   }
 
   /** The reader's words for a project whose folder this computer does
-   * not hold (core-service-145): the folder it had, gone, chosen again;
+   * not hold (core-service-145): the folder it had, gone, restored;
    * none yet, the project opened here first. */
   private noFolderPhrase(key: string): string {
     const name = projectNameOf(key);
     const path = this.workingFolder(key);
     return path !== null
-      ? i18n._({ id: "The folder of {name} is missing at {path} — choose its folder, then Retry", comment: "Refusal: package work in a project whose project folder is gone from where Spex last found it; {name} is the project's name, {path} that folder", values: { name, path } })
+      ? i18n._({ id: "The folder of {name} is missing at {path} — restore the folder", comment: "Refusal: package work in a project whose project folder is gone from where Spex last found it; {name} is the project's name, {path} that folder", values: { name, path } })
       : i18n._({ id: "{name} has no project folder on this computer — choose its folder first", comment: "Refusal: package work in a project whose working folder this computer does not know, so its spex.yaml has no folder here; the Records surface's Choose folder… names it", values: { name } });
   }
 
@@ -1188,7 +1217,7 @@ export class EnvironmentManager {
         throw new CoreError("invalid_request", i18n._({
           id: "Could not reset to default playbooks: {cause}",
           comment: "The global reset failed before installation. The cause comes from the library or filesystem.",
-          values: { cause: error instanceof RegistryError ? await this.failure("resolve", error, requests, PUBLIC_REGISTRY_ORIGIN, "reset") : error instanceof Error ? error.message : String(error) },
+          values: { cause: error instanceof RegistryError ? failurePhrase(await this.failure(error, requests, PUBLIC_REGISTRY_ORIGIN, "reset")) : error instanceof Error ? error.message : String(error) },
         }));
       }
     });
@@ -1224,7 +1253,7 @@ export class EnvironmentManager {
       catch (error) {
         this.cloneState(own).unresolved = {
           requests: fileVersion(join(root, "spex.yaml")), lock: fileVersion(join(root, "spex.lock")),
-          conflicts: null, error: failurePhrase("resolve", error), refused: null,
+          conflicts: null, error: operationFailure(error), refused: null,
         };
       }
     }
@@ -1488,19 +1517,23 @@ export class EnvironmentManager {
   }
 
   /** The reader's words for why a replacement failed. */
-  private replacementFailure({ next }: Replacement, error: unknown, origin: string): Promise<string> | string {
-    return error instanceof KeptPackageError ? error.message : this.failure("resolve", error, next.requests, origin);
+  private async replacementFailure({ next }: Replacement, error: unknown, origin: string): Promise<PackageFailure> {
+    return error instanceof KeptPackageError ? error.message : this.failure(error, next.requests, origin);
   }
 
   /** Record a replacement that failed as a failed resolution while both
    * files stand as read (environments-14), and return its words. */
-  private keptOld(key: string, root: string, { read, locked }: Replacement, cause: string, error?: unknown): string {
+  private keptOld(key: string, root: string, { read, locked }: Replacement, failure: PackageFailure, error?: unknown): PackageFailure {
     // Records a sync brought may never have installed the old package here.
-    const phrase = !installedPackages(root, locked.lock).has(BUILTIN_PACKAGE_NAME) ? cause : i18n._({
-      id: "{cause}. The installed sublang/playbooks keeps running until Spex next starts or you choose Update.",
-      comment: "The retired package sublang/playbooks could not be replaced by the seven default playbooks yet; {cause} says why. Update is the control beside Add… in the heading above this message",
-      values: { cause },
-    });
+    const cause = failurePhrase(failure);
+    const phrase = !installedPackages(root, locked.lock).has(BUILTIN_PACKAGE_NAME) ? failure : {
+      cause,
+      update: i18n._({
+        id: "{cause}. The installed sublang/playbooks keeps running until Spex next starts or you choose Update.",
+        comment: "The retired package sublang/playbooks could not be replaced by the seven default playbooks yet; {cause} says why. Update is the control beside Add… in the heading above this message",
+        values: { cause },
+      }),
+    };
     if (!this.changedSince(join(root, "spex.yaml"), read.version, join(root, "spex.lock"), locked.version)) {
       this.cloneState(key).unresolved = { requests: read.version, lock: locked.version, conflicts: null, error: phrase, refused: refusedBy(error) };
     }
@@ -1567,7 +1600,7 @@ export class EnvironmentManager {
         replaced = false;
         if (!(error instanceof KeptPackageError)) {
           const phrase = this.keptOld(key, root, replacement, cause, error);
-          if (strict) throw new CoreError("invalid_request", phrase);
+          if (strict) throw new CoreError("invalid_request", failurePhrase(phrase, progress ? undefined : "update"));
           return;
         }
       }
@@ -1598,12 +1631,12 @@ export class EnvironmentManager {
         const unreached = this.unreached(error, target.origin);
         // Beside a lock the repeated attempt installs, and resolves nothing.
         if (unreached && this.needsSettle(state.key)) this.repeat(state, true);
-        const phrase = await this.failure("resolve", error, asked.requests, target.origin, unreached && locked === null ? "repeat" : "update");
+        const phrase = await this.failure(error, asked.requests, target.origin, unreached && locked === null ? "repeat" : "update");
         const changed = this.changedSince(requestsPath, read.version, lockPath, lockVersion);
         if (changed) return this.overtaken(changed, strict);
         if (!unreached && locked === null) this.repeat(state, false);
         state.unresolved = { requests: read.version, lock: lockVersion, conflicts: null, error: phrase, refused: refusedBy(error) };
-        if (strict) throw new CoreError("invalid_request", phrase);
+        if (strict) throw new CoreError("invalid_request", failurePhrase(phrase, progress ? undefined : "update"));
         return;
       }
       if (!result.ok) {
@@ -1633,10 +1666,10 @@ export class EnvironmentManager {
         }
       } catch (error) {
         if (error instanceof VersionConflictError) return this.overtaken(error, strict);
-        const phrase = await this.failure("resolve", error, asked.requests, target.origin);
+        const phrase = await this.failure(error, asked.requests, target.origin);
         if (locked === null) this.repeat(state, false);
         state.unresolved = { requests: read.version, lock: lockVersion, conflicts: null, error: phrase, refused: null };
-        if (strict) throw new CoreError("invalid_request", phrase);
+        if (strict) throw new CoreError("invalid_request", failurePhrase(phrase, progress ? undefined : "update"));
         return;
       }
       if (progress) progress.lockWritten = true;
@@ -1716,7 +1749,7 @@ export class EnvironmentManager {
       if (unreached) this.repeat(state, true);
       const phrase = left === undefined ? null
         : lacking ? this.retired(requiredBy, own, this.registryName(unserved ? this.refusedAt(unserved, target.origin) : target.origin), `${left} ${resolutionVersion(lock.packages[left]!)}`)
-          : await this.failure("install", unserved, read?.requests, target.origin, unreached ? "repeat" : "update");
+          : await this.failure(unserved, read?.requests, target.origin, unreached ? "repeat" : "update");
       obsolete = this.changedSince(requestsPath, read?.version ?? null, lockPath, lockVersion);
       if (!obsolete) {
         if (!unreached) this.repeat(state, false);
@@ -1731,18 +1764,21 @@ export class EnvironmentManager {
       if (this.stopped) return this.interrupted(strict);
       const unreached = this.unreached(error, target.origin);
       if (unreached) this.repeat(state, true);
-      const phrase = await this.failure("install", error, read?.requests, target.origin, unreached ? "repeat" : "update");
+      const phrase = await this.failure(error, read?.requests, target.origin, unreached ? "repeat" : "update");
       const changed = this.changedSince(requestsPath, read?.version ?? null, lockPath, lockVersion);
       if (changed) return this.overtaken(changed, strict);
       if (!unreached) this.repeat(state, false);
       state.error = phrase;
       state.refused = refusedBy(error);
-      if (strict) throw new CoreError("invalid_request", state.error);
+      if (strict) {
+        const action = progress || typeof phrase === "string" ? undefined : this.notInstalled(root, lock).length ? "install" : "reinstall";
+        throw new CoreError("invalid_request", failurePhrase(phrase, action));
+      }
       return;
     }
     if (altered) this.options.changed?.(state.key);
     if (obsolete) this.overtaken(obsolete, strict);
-    else if (strict && state.error) throw new CoreError("invalid_request", state.error);
+    else if (strict && state.error) throw new CoreError("invalid_request", failurePhrase(state.error, progress ? undefined : "install"));
   }
 
   /** The registry and Git sources of a lock not installed as it locks
@@ -1932,7 +1968,8 @@ export class EnvironmentManager {
   /** Resolve where the requests changed or no current lock stands, and
    * install, awaited, every failure thrown: the enabling path writes no
    * config before the module is there (playbook-library-69). What it
-   * wrote before a failure stands, recorded in `progress`. */
+   * wrote before a failure stands, recorded in `progress`. Its form
+   * offers Add, so its refusal carries no package heading action. */
   async installNow(key: string, requested: boolean, progress: SettleProgress): Promise<void> {
     this.cloneDir(key);
     const root = this.rootOf(key);
@@ -1997,12 +2034,12 @@ export class EnvironmentManager {
   uninstalledCause(): string | null {
     const own = this.store.home.own();
     if (!this.needsSettle(own)) return null;
-    const { error, unresolved, conflicts } = this.state(own);
+    const { error, unresolved, conflicts } = this.state(own, false);
     // Beside a conflict the resolution's words are only a hint to sign
     // in, which helps where the registry refused a package.
     const cause = conflicts && !unresolved?.refused ? this.conflictPhrase(conflicts) : unresolved?.error ?? error;
     if (this.busyOf(own) !== null) {
-      return i18n._({ id: "Spex is still installing the global packages — wait, then Retry", comment: "Refusal of a new session: no playbook runs yet, because the packages of the Playbooks page are still being installed" });
+      return i18n._({ id: "Spex is still installing the global packages", comment: "Refusal of a new session: no playbook runs yet, because the packages of the Playbooks page are still being installed" });
     }
     return cause === null ? null : i18n._({
       id: "The global packages are not installed: {cause}",
@@ -2185,7 +2222,7 @@ export class EnvironmentManager {
     } catch (error) {
       if (error instanceof FormatError) {
         throw new CoreError("invalid_request", i18n._({
-          id: "{path} is not a package Spex can publish: {issues} — fix them, then Retry",
+          id: "{path} is not a package Spex can publish: {issues} — fix them",
           comment: "Refusal of Publish: the folder fails the checks a package's meta.yaml and files must pass; {issues} are the checks' own words",
           values: { path, issues: listed(error.issues.map((issue) => (issue.path ? `${issue.path}: ${issue.message}` : issue.message))) },
         }));
@@ -2208,7 +2245,7 @@ export class EnvironmentManager {
     const missing = publishIssues({ ...manifest, ...options.publication });
     if (missing.length > 0) {
       throw new CoreError("invalid_request", i18n._({
-        id: "{path} cannot be published: {issues} — add them to meta.yaml, then Retry",
+        id: "{path} cannot be published: {issues} — add them to meta.yaml",
         comment: "Refusal of Publish: the package's meta.yaml lacks a field the registry requires, such as description or license; {issues} name each field in the checks' own words",
         values: { path, issues: listed(missing.map((issue) => `${issue.path}: ${issue.message}`)) },
       }));
@@ -2274,10 +2311,11 @@ export class EnvironmentManager {
       const registry = this.registryName(target.origin);
       const cause = error instanceof Error ? error.message : String(error);
       if (this.registryOutage(error, target.origin)) {
-        throw new CoreError("invalid_request", i18n._({ id: "{registry} could not be reached — check the connection, then Retry", comment: "The registry did not answer; {registry} is the registry's display name as last read, else its host", values: { registry } }));
+        throw new CoreError("invalid_request", i18n._({ id: "{registry} could not be reached — check the connection", comment: "The registry did not answer; {registry} is the registry's display name as last read, else its host", values: { registry } }));
       }
-      throw new CoreError("invalid_request", (error instanceof RegistryError ? this.registryPhrase(error, registry) : null)
-        ?? i18n._({ id: "Searching {registry} stopped: {cause} — Retry", comment: "A search of the registry's packages failed; {registry} is its display name, {cause} the library's or the registry's own words. Retry is the control that runs it again", values: { registry, cause } }));
+      const refusal = error instanceof RegistryError ? this.registryPhrase(error, registry) : null;
+      throw new CoreError("invalid_request", refusal ? failurePhrase(refusal)
+        : i18n._({ id: "Searching {registry} stopped: {cause}", comment: "A search of the registry's packages failed; {registry} is its display name, {cause} the library's or the registry's own words", values: { registry, cause } }));
     }
   }
 
@@ -2411,7 +2449,7 @@ export class EnvironmentManager {
   /** `environment.get`: the environment as the Playbooks surface lists
    * it, read from its files; the conflicts shown only while `spex.yaml`
    * still stands as the resolution that found them read it. */
-  state(key: string): EnvironmentState {
+  state(key: string, packageActions = true): EnvironmentState {
     this.cloneDir(key);
     const clone = this.cloneState(key);
     const envRoot = this.rootOf(key);
@@ -2438,7 +2476,7 @@ export class EnvironmentManager {
       refusal = cause;
       error = unreadablePhrase("spex.lock", cause);
     }
-    if (error && !this.isOwn(key)) error = projectGuidance(refusal, error);
+    if (typeof error === "string" && !this.isOwn(key)) error = projectGuidance(refusal, error);
     const resetAvailable = envRoot !== null && earlierInput(refusal) && this.resetVersions(key, envRoot) !== null;
     if (resetAvailable) error = resetExplanation();
     const installedNames = lock && envRoot !== null ? installedPackages(envRoot, lock) : new Set<string>();
@@ -2510,6 +2548,11 @@ export class EnvironmentManager {
     const unexported = clone.unexported !== null && clone.unexported.folder === this.workingFolder(key)
       ? { skipped: clone.unexported.skipped.map((entry) => ({ ...entry })), outside: [...clone.unexported.outside], missing: [...clone.unexported.missing] }
       : null;
+    // The files and their controls may have changed since the failure.
+    // A session start has neither package control.
+    const update = packageActions && !resetAvailable && (Object.keys(requestMap).length > 0 || stale !== null);
+    const install = packageActions && stale === null && packages.some((pkg) =>
+      !pkg.installed && !clone.refused?.includes(pkg.name) && !unresolved?.refused?.includes(pkg.name));
     return {
       repository: key,
       language: requests?.language ?? null,
@@ -2518,13 +2561,13 @@ export class EnvironmentManager {
       stale,
       conflicts: conflicts ? this.shownConflicts(conflicts, requests) : null,
       busy: this.busyOf(key),
-      error,
+      error: error === null ? null : failurePhrase(error, install ? "install" : update ? "reinstall" : undefined),
       ...(resetAvailable ? { resetAvailable: true } : {}),
       // Which packages the standing failure's registry refused, as for
       // want of a grant: listed only while that failure is the one shown
       // (environments-14).
       ...(error !== null && error === clone.error && clone.refused ? { refused: [...clone.refused] } : {}),
-      ...(unresolved?.error != null ? { unresolved: { error: unresolved.error, ...(unresolved.refused ? { refused: [...unresolved.refused] } : {}) } } : {}),
+      ...(unresolved?.error != null ? { unresolved: { error: failurePhrase(unresolved.error, update ? "update" : undefined), ...(unresolved.refused ? { refused: [...unresolved.refused] } : {}) } } : {}),
       ...(clone.publishError !== null ? { publishError: clone.publishError } : {}),
       published: clone.published ? { ...clone.published } : null,
       pathRoot,

@@ -307,7 +307,7 @@ test("environments-38, environments-5, environments-12, environments-3, environm
   await home.client.expectOk("environment.resolve", { repository: local });
   state = await environmentOf(home, local, (candidate) => candidate.error !== null);
   // The library's own words name the field; the core says what to do.
-  const unreadable = /^spex\.yaml cannot be read: registry: http on a host that is not loopback — check the registry address — fix the file, then Retry$/;
+  const unreadable = /^spex\.yaml cannot be read: registry: http on a host that is not loopback — check the registry address — fix the file$/;
   assert.match(state.error ?? "", unreadable, "[core-service-145]");
   // A search and a publish are then refused with that reason, never sent
   // to a registry (environments-2, environments-10, environments-17).
@@ -315,7 +315,11 @@ test("environments-38, environments-5, environments-12, environments-3, environm
   await home.client.expectError("environment.search", { repository: local, query: "search" }, "invalid_request", unreadable);
   await home.client.expectError("environment.publish", { repository: local, name: "acme/none", dryRun: true }, "invalid_request", unreadable);
   assert.equal(R1.script.requests.length, asked, "no registry is asked");
+  assert.equal(state.registry, undefined, "a refused spex.yaml names no registry");
   writeFileSync(localYaml, localText);
+  const repaired = await home.client.expectOk("environment.get", { repository: local });
+  assert.equal(repaired.error, null);
+  assert.equal(repaired.registry?.origin, first.url);
 
   // A second home whose project holds the lock the first home's project
   // wrote: a private release at the first's origin.

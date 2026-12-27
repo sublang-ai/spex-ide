@@ -6277,7 +6277,7 @@ msgstr "resume tokens for this computer's agent conversations; they work nowhere
 #: src/components/PublishSetup.tsx
 #: src/components/RecordsProjects.tsx
 #: src/components/RecordsSync.tsx
-#: src/components/RegistryAccount.tsx
+#: src/components/RetryRead.tsx
 #: src/components/RunView.tsx
 #: src/components/SettingsSurface.tsx
 #: src/components/SpecEditor.tsx
@@ -6310,7 +6310,7 @@ msgstr "Retry…"
 #. the Retry control, while the retry is in flight
 #: src/components/ParkedActions.tsx
 #: src/components/RecordsSync.tsx
-#: src/components/RegistryAccount.tsx
+#: src/components/RetryRead.tsx
 #: src/components/SettingsSurface.tsx
 msgid "Retrying…"
 msgstr "Retrying…"

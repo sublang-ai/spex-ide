@@ -168,7 +168,7 @@ test("environments-23, environments-101, environments-60, environments-14, core-
   assert.deepEqual([listed.own, listed.invalid, listed.refused], [[], undefined, undefined], "no entry reads as invalid");
   const entries = await home.client.expectOk("config.get", {});
   assert.ok(entries.status === "valid" && entries.summary.standsAside.some(({ playbook }) => playbook === "code"), "though the config holds them");
-  await home.client.expectError("session.create", { projectId: project.id }, "invalid_config", /^(The global packages are not installed: spex\.sublang\.ai could not be reached — Spex keeps trying|Spex is still installing the global packages — wait, then Retry)$/);
+  await home.client.expectError("session.create", { projectId: project.id }, "invalid_config", /^(The global packages are not installed: spex\.sublang\.ai could not be reached — Spex keeps trying|Spex is still installing the global packages)$/);
   const before = asked;
   await sleep(5 * REPEAT);
   assert.ok(asked > before, "it keeps trying");
@@ -183,7 +183,7 @@ test("environments-23, environments-101, environments-60, environments-14, core-
   const held = holding.hold((path) => path.endsWith("/download"));
   mode = "answers";
   await held.reached;
-  await home.client.expectError("session.create", { projectId: project.id }, "invalid_config", /^Spex is still installing the global packages — wait, then Retry$/);
+  await home.client.expectError("session.create", { projectId: project.id }, "invalid_config", /^Spex is still installing the global packages$/);
   const during = asked;
   await sleep(5 * REPEAT);
   assert.equal(asked, during);
@@ -195,6 +195,15 @@ test("environments-23, environments-101, environments-60, environments-14, core-
   const after = asked;
   await sleep(5 * REPEAT);
   assert.equal(asked, after, "nothing is left to try");
+});
+
+test("environments-23: a registry error names Update on Playbooks but not in a session refusal", async (t) => {
+  const home = await start(t, mkdtempSync(join(scratch, "gateway-")), async () => new Response("Bad Gateway", { status: 502 }), { starter: true, project: true });
+  await environmentsSettled(home.service);
+  const project = await home.client.expectOk("project.register", { path: home.projectDir });
+  assert.match((await stateOf(home)).unresolved?.error ?? "", /invalid error response \(502\) — choose Update$/);
+  await home.client.expectError("session.create", { projectId: project.id }, "invalid_config",
+    /^The global packages are not installed: .*invalid error response \(502\)$/);
 });
 
 test("environments-101: an expired sign-in the registry cannot renew while out of reach is no other failure, and the attempt is repeated", { timeout: 60_000 }, async (t) => {
@@ -324,6 +333,8 @@ test("environments-23, environments-14, environments-102: an installation says w
   assert.equal((await home.client.sync(OWN_KEY)).sync.phase, "done");
   const arrived = await until(home, OWN_KEY, (state) => state.error !== null);
   assert.deepEqual([arrived.error, arrived.refused, arrived.unresolved], ["sublang/playbooks 1.0.0 is not at spex.sublang.ai — Update installs the packages that replace it", undefined, undefined]);
+  await home.client.expectError("session.create", { projectId: project.id }, "invalid_config",
+    /^The global packages are not installed: sublang\/playbooks 1\.0\.0 is not at spex\.sublang\.ai$/);
   assert.deepEqual(files(home.dataDir), old);
   await home.client.expectOk("environment.resolve", { repository: OWN_KEY, wait: true });
   assert.deepEqual([requestsOf(home.dataDir), installed(home.dataDir)], [REPLACED, SEVEN]);
@@ -340,6 +351,10 @@ test("environments-23, environments-14, environments-102: an installation says w
     assert.equal(await home.client.expectError("environment.install", { repository, wait: true }, "invalid_request"), says);
     const state = await stateOf(home, repository);
     assert.deepEqual([state.error, state.refused], [says, undefined]);
+    if (repository === OWN_KEY) {
+      await home.client.expectError("session.create", { projectId: project.id }, "invalid_config",
+        /^The global packages are not installed: acme\/tool is withdrawn at spex\.sublang\.ai$/);
+    }
     await home.client.expectOk("environment.resolve", { repository, wait: true });
     const after = await stateOf(home, repository);
     assert.deepEqual([after.error, after.packages.map((pkg) => [pkg.version, pkg.installed])], [null, [["1.0.1", true]]]);
@@ -477,14 +492,45 @@ test("environments-23, environments-102, environments-14: a start whose registry
     }
     await home.stop();
   }
+});
 
-  // Records from another computer: nothing installed here keeps running.
-  const dataDir = await oldHome(install, `  ${OLD}:\n    version: ^1.0.0\n`);
-  rmSync(join(ownClone(dataDir), ".spex"), { recursive: true });
-  const home = await start(t, dataDir, unreachable);
-  await environmentsSettled(home.service);
-  assert.match((await stateOf(home)).unresolved?.error ?? "", /could not be reached/);
-  assert.doesNotMatch((await stateOf(home)).unresolved?.error ?? "", /keeps running/);
+test("environments-23, environments-102, core-service-147: a failed replacement names Update once on Playbooks and leaves it out of a session refusal", { timeout: 180_000 }, async (t) => {
+  const { install } = await publicRegistry(t);
+  for (const { registryFetch, cause } of [
+    { registryFetch: unreachable, cause: /spex\.sublang\.ai could not be reached — check the connection/ },
+    { registryFetch: async () => new Response("Bad Gateway", { status: 502 }), cause: /invalid error response \(502\)/ },
+  ]) {
+    const old = await oldHome(install, `  ${OLD}:\n    version: ^1.0.0\n`);
+    const checkNotice = (notice: string) => {
+      assert.match(notice, cause);
+      assert.equal(notice.match(/\bUpdate\b/g)?.length, 1, notice);
+      assert.doesNotMatch(notice, /\bRetry\b/);
+    };
+    for (const installedHere of [false, true]) {
+      // Records from another computer bring neither the old files nor a cache.
+      const dataDir = installedHere ? old : mkdtempSync(join(scratch, "synced-"));
+      if (!installedHere) {
+        mkdirSync(ownClone(dataDir), { recursive: true });
+        for (const file of ["spex.yaml", "spex.lock"]) cpSync(join(ownClone(old), file), join(ownClone(dataDir), file));
+      }
+      const home = await start(t, dataDir, registryFetch, { project: !installedHere });
+      await environmentsSettled(home.service);
+      const notice = (await stateOf(home)).unresolved?.error ?? "";
+      checkNotice(notice);
+      if (installedHere) {
+        assert.match(notice, KEEPS);
+        checkNotice(await home.client.expectError("environment.resolve", { repository: OWN_KEY, wait: true }, "invalid_request", KEEPS));
+      } else {
+        assert.match(notice, /choose Update$/);
+        assert.doesNotMatch(notice, /keeps running/);
+        const project = await home.client.expectOk("project.register", { path: home.projectDir });
+        const refusal = await home.client.expectError("session.create", { projectId: project.id }, "invalid_config", cause);
+        assert.match(refusal, /^The global packages are not installed: /);
+        assert.doesNotMatch(refusal, /\b(Retry|Update)\b/);
+      }
+      await home.stop();
+    }
+  }
 });
 
 test("environments-23, environments-102, environments-99, environments-14: a kept package that requires sublang/playbooks or conflicts with one of the seven keeps a start from replacing it and is named, and Update changes that package where a release fits and else names it to remove", { timeout: 240_000 }, async (t) => {

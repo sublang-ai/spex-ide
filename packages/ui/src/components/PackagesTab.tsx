@@ -302,6 +302,7 @@ export function PackagesTab({
         <EnvironmentSection
           repository={projectId}
           projectId={projectId}
+          onReloadLists={reloadLists}
           beneath={valid ? playbooksBeneath(projectRows, cardFor) : undefined}
         />
       </div>

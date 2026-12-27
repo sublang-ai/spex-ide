@@ -2011,7 +2011,7 @@ describe("playbook-library-111: what stands beneath the Add form by the project'
         : new Promise((resolve, reject) =>
             held.push(() => {
               if (lands === "as a failure") return reject(new Error("Spex Example could not be reached."));
-              const state = lands === "signed in" ? signedIn : { ...signedIn, account: null, error: "Spex Example could not be reached — check the connection, then Retry" };
+              const state = lands === "signed in" ? signedIn : { ...signedIn, account: null, error: "Spex Example could not be reached — check the connection" };
               deliverServerMessageForTests({ type: "registry.state", state });
               resolve(state);
             }),
@@ -2036,6 +2036,7 @@ describe("playbook-library-111: what stands beneath the Add form by the project'
     expect((await screen.findByTestId("publish-signin")).textContent).toBe(beneath);
     const alert = screen.getByTestId("publish-signin-error");
     expect(alert.textContent).toContain("Spex Example could not be reached");
+    expect(alert.textContent?.match(/Retry/g)).toHaveLength(1);
     expect(screen.queryByTestId("publish-button")).toBeNull();
     expect(commandMock).not.toHaveBeenCalledWith("registry.signin.start", expect.anything());
 
@@ -2176,8 +2177,9 @@ describe("playbook-library-121: publication setup owns publishing names and lice
     await vi.waitFor(() => expect(note()?.textContent).toBe("Loading…"));
     expect(screen.getByTestId("publish-org").getAttribute("list")).toBe("publish-orgs");
     fireEvent.change(screen.getByTestId("publish-org"), { target: { value: "manual-org" } });
-    await act(async () => held[0]!.reject(new Error("Registry unavailable")));
-    expect((await screen.findByRole("alert")).textContent).toContain("Registry unavailable");
+    const cause = "Your orgs at Spex Example could not be read — check the connection";
+    await act(async () => held[0]!.reject(new Error(cause)));
+    expect((await screen.findByRole("alert")).textContent).toBe(`${cause} Retry`);
     expect(screen.getByRole("link", { name: "Claim an org" }).getAttribute("href")).toBe("https://spex.example/account/orgs?scope=registry");
     fireEvent.click(screen.getByTestId("publish-orgs-retry"));
     await vi.waitFor(() => expect(note()?.textContent).toBe("Loading…"));

@@ -266,13 +266,13 @@ msgstr "{label} needs no choice — Sync again"
 
 #. Refusal of Publish: the registry holds this version already and never takes it twice; {registry} is the registry's display name
 #: src/environments.ts
-msgid "{name} {version} is already at {registry} — raise its version in meta.yaml, then Retry"
-msgstr "{name} {version} is already at {registry} — raise its version in meta.yaml, then Retry"
+msgid "{name} {version} is already at {registry} — raise its version in meta.yaml"
+msgstr "{name} {version} is already at {registry} — raise its version in meta.yaml"
 
 #. Refusal of Publish: the package is larger than the registry takes; {registry} is the registry's display name
 #: src/environments.ts
-msgid "{name} {version} is too large for {registry} — leave out what it does not need, then Retry"
-msgstr "{name} {version} is too large for {registry} — leave out what it does not need, then Retry"
+msgid "{name} {version} is too large for {registry} — leave out what it does not need"
+msgstr "{name} {version} is too large for {registry} — leave out what it does not need"
 
 #. A completed step of an Add: the package written into spex.yaml
 #: src/service.ts
@@ -327,8 +327,8 @@ msgstr "{name} is not at {registry}, or not shared with you — check the name, 
 
 #. A package the registry does not show, when whether this computer is signed in there cannot be read now; {registry} is the registry's display name
 #: src/environments.ts
-msgid "{name} is not at {registry}, or private — check the name and your sign-in, then Retry"
-msgstr "{name} is not at {registry}, or private — check the name and your sign-in, then Retry"
+msgid "{name} is not at {registry}, or private — check the name and your sign-in"
+msgstr "{name} is not at {registry}, or private — check the name and your sign-in"
 
 #. Refusal of Remove: the package is not one spex.yaml adds here, such as one another package requires
 #: src/environments.ts
@@ -365,6 +365,11 @@ msgstr "{name} is private or not at {registry} — Sign in to {registry}"
 msgid "{name} is still working in {project} — wait for it to finish, or abort it"
 msgstr "{name} is still working in {project} — wait for it to finish, or abort it"
 
+#. The registry withdrew the version spex.lock records
+#: src/environments.ts
+msgid "{name} is withdrawn at {registry}"
+msgstr "{name} is withdrawn at {registry}"
+
 #. The registry's operator withdrew the version spex.lock records; {registry} is the registry's display name. Update is the Packages tab's control that picks the versions again
 #: src/environments.ts
 msgid "{name} is withdrawn at {registry} — Update picks another version"
@@ -392,18 +397,23 @@ msgstr "{name}: {path} has no meta.yaml, so it is no package — fix the folder,
 
 #. A package added from a folder whose meta.yaml names another package, {found}
 #: src/environments.ts
-msgid "{name}: {path} holds {found} — fix the name in spex.yaml or in its meta.yaml, then Retry"
-msgstr "{name}: {path} holds {found} — fix the name in spex.yaml or in its meta.yaml, then Retry"
+msgid "{name}: {path} holds {found} — fix the name in spex.yaml or in its meta.yaml"
+msgstr "{name}: {path} holds {found} — fix the name in spex.yaml or in its meta.yaml"
 
 #. A package added from a folder whose meta.yaml does not pass the checks; {issues} are the checks' own words
 #: src/environments.ts
-msgid "{name}: {path} is not a package: {issues} — fix its meta.yaml, then Retry"
-msgstr "{name}: {path} is not a package: {issues} — fix its meta.yaml, then Retry"
+msgid "{name}: {path} is not a package: {issues} — fix its meta.yaml"
+msgstr "{name}: {path} is not a package: {issues} — fix its meta.yaml"
 
 #. The registry answered with an HTTP status Spex does not expect when asked for the package {name}; {registry} is its display name, {status} the status, such as 429
 #: src/environments.ts
-msgid "{name}: {registry} answered {status} — Retry later"
-msgstr "{name}: {registry} answered {status} — Retry later"
+msgid "{name}: {registry} answered {status}"
+msgstr "{name}: {registry} answered {status}"
+
+#. An account or package action outside the packages heading cannot offer Update
+#: src/environments.ts
+msgid "{name}: {registry} could not be reached — check the connection"
+msgstr "{name}: {registry} could not be reached — check the connection"
 
 #. Preview again in the open dialog or Publish after closing it starts a new review before upload
 #: src/environments.ts
@@ -422,8 +432,8 @@ msgstr "{name}: {registry} could not be reached — check the connection, then c
 
 #. The registry answered that it cannot serve the package {name} now; {registry} is its display name, {status} the HTTP status it answered, such as 503
 #: src/environments.ts
-msgid "{name}: {registry} is down ({status}) — Retry later"
-msgstr "{name}: {registry} is down ({status}) — Retry later"
+msgid "{name}: {registry} is down ({status})"
+msgstr "{name}: {registry} is down ({status})"
 
 #. A package added from a folder whose folder is gone; {path} is that folder in the project. Remove is the package row's control
 #: src/environments.ts
@@ -447,8 +457,8 @@ msgstr "{package} places {id}, but its files are not on this computer"
 
 #. Refusal of Publish: the package's meta.yaml lacks a field the registry requires, such as description or license; {issues} name each field in the checks' own words
 #: src/environments.ts
-msgid "{path} cannot be published: {issues} — add them to meta.yaml, then Retry"
-msgstr "{path} cannot be published: {issues} — add them to meta.yaml, then Retry"
+msgid "{path} cannot be published: {issues} — add them to meta.yaml"
+msgstr "{path} cannot be published: {issues} — add them to meta.yaml"
 
 #. Refusal: a global package's folder holds a file the records' Git ignores; {file} is that file's path in the records
 #: src/environments.ts
@@ -523,8 +533,8 @@ msgstr "{path} is not a folder inside your global records — pick a folder insi
 
 #. Refusal of Publish: the folder fails the checks a package's meta.yaml and files must pass; {issues} are the checks' own words
 #: src/environments.ts
-msgid "{path} is not a package Spex can publish: {issues} — fix them, then Retry"
-msgstr "{path} is not a package Spex can publish: {issues} — fix them, then Retry"
+msgid "{path} is not a package Spex can publish: {issues} — fix them"
+msgstr "{path} is not a package Spex can publish: {issues} — fix them"
 
 #. Config error; {path} is the config file's own field, ending in `skills`, refused because each agent finds the skills in its own folders by itself
 #: src/config.ts
@@ -619,8 +629,8 @@ msgstr "{path} must resolve an adapter"
 
 #. Refusal: a folder inside a global package's folder, which Git does not ignore, cannot be read; {entry} is its path in the records
 #: src/environments.ts
-msgid "{path}: {entry} cannot be read to confirm it syncs with your global records — check its permissions, then Retry"
-msgstr "{path}: {entry} cannot be read to confirm it syncs with your global records — check its permissions, then Retry"
+msgid "{path}: {entry} cannot be read to confirm it syncs with your global records — check its permissions"
+msgstr "{path}: {entry} cannot be read to confirm it syncs with your global records — check its permissions"
 
 #. Refusal: a global package's folder is, lies in or holds a folder holding .git; {entry} is that folder's path in the records
 #: src/environments.ts
@@ -733,8 +743,16 @@ msgstr "{path}.ultracode must be a boolean"
 
 #. The registry answered with an HTTP status Spex does not expect; {registry} is its display name, {status} the status, such as 429
 #: src/environments.ts
-msgid "{registry} answered {status} — Retry later"
-msgstr "{registry} answered {status} — Retry later"
+msgid "{registry} answered {status}"
+msgstr "{registry} answered {status}"
+
+#. The registry did not answer; {registry} is the registry's display name as last read, else its host
+#. The registry did not answer; {registry} is the registry's display name as last read, else its host
+#. The registry did not answer; {registry} is the registry's display name as last read, else its host
+#: src/environments.ts
+#: src/registry.ts
+msgid "{registry} could not be reached — check the connection"
+msgstr "{registry} could not be reached — check the connection"
 
 #. Reset to default playbooks is the only package action in the global reset view
 #: src/environments.ts
@@ -745,13 +763,6 @@ msgstr "{registry} could not be reached — check the connection, then choose Re
 #: src/environments.ts
 msgid "{registry} could not be reached — check the connection, then choose Update"
 msgstr "{registry} could not be reached — check the connection, then choose Update"
-
-#. The registry did not answer; {registry} is the registry's display name as last read, else its host
-#. The registry did not answer; {registry} is the registry's display name as last read, else its host
-#: src/environments.ts
-#: src/registry.ts
-msgid "{registry} could not be reached — check the connection, then Retry"
-msgstr "{registry} could not be reached — check the connection, then Retry"
 
 #. The registry did not answer, and Spex asks it again by itself until the packages are installed; {registry} is the registry's display name as last read, else its host
 #: src/environments.ts
@@ -765,8 +776,13 @@ msgstr "{registry} did not answer in time"
 
 #. The registry answered that it cannot serve now; {registry} is its display name, {status} the HTTP status it answered, such as 503
 #: src/environments.ts
-msgid "{registry} is down ({status}) — Retry later"
-msgstr "{registry} is down ({status}) — Retry later"
+msgid "{registry} is down ({status})"
+msgstr "{registry} is down ({status})"
+
+#. The registry no longer holds this version of sublang/playbooks
+#: src/environments.ts
+msgid "{release} is not at {registry}"
+msgstr "{release} is not at {registry}"
 
 #. A project asks for the retired package sublang/playbooks, {release}, with its version where known; {registry} is the registry's display name. Keep the file name spex.yaml
 #: src/environments.ts
@@ -1418,10 +1434,15 @@ msgstr "H1 identifier \"{identifier}\" disagrees with basename \"{basename}\""
 msgid "Install Node >= {major}.{minor} first; slc runs on it."
 msgstr "Install Node >= {major}.{minor} first; slc runs on it."
 
-#. Installing a project's packages failed and kept the files installed before; {cause} is the library's or the registry's own words. Retry is the control that runs it again
+#. Installing a project's packages failed and kept the files installed before; {cause} is the library's or the registry's own words
 #: src/environments.ts
-msgid "Installing stopped; the last files stay: {cause} — Retry"
-msgstr "Installing stopped; the last files stay: {cause} — Retry"
+msgid "Installing stopped; the last files stay: {cause} — choose Install"
+msgstr "Installing stopped; the last files stay: {cause} — choose Install"
+
+#. Update repeats installation when Install is unavailable or the lock is stale
+#: src/environments.ts
+msgid "Installing stopped: {cause} — choose Update"
+msgstr "Installing stopped: {cause} — choose Update"
 
 #. Attachment transfer or storage diagnostic
 #: src/app-storage.ts
@@ -2165,10 +2186,15 @@ msgstr "Project is unavailable."
 msgid "Published upload has a different byte length."
 msgstr "Published upload has a different byte length."
 
-#. A publish to the registry failed; {cause} is the core's checks' or the registry's own words. Retry is the control that runs it again
+#. An upload failed. Preview again starts a fresh review in the open dialog, Publish after it closes.
 #: src/environments.ts
-msgid "Publishing stopped: {cause} — Retry"
-msgstr "Publishing stopped: {cause} — Retry"
+msgid "Publishing stopped: {cause} — choose Preview again or reopen Publish"
+msgstr "Publishing stopped: {cause} — choose Preview again or reopen Publish"
+
+#. A publish to the registry failed; {cause} is the core's checks' or the registry's own words
+#: src/environments.ts
+msgid "Publishing stopped: {cause} — choose Publish"
+msgstr "Publishing stopped: {cause} — choose Publish"
 
 #. Storage diagnostic: one project's records appear in two pairs of home.yaml; {key} is their path
 #: src/home.ts
@@ -2242,10 +2268,10 @@ msgstr "Runs on {label}"
 msgid "scaffold failed running {command}: {output}"
 msgstr "scaffold failed running {command}: {output}"
 
-#. A search of the registry's packages failed; {registry} is its display name, {cause} the library's or the registry's own words. Retry is the control that runs it again
+#. A search of the registry's packages failed; {registry} is its display name, {cause} the library's or the registry's own words
 #: src/environments.ts
-msgid "Searching {registry} stopped: {cause} — Retry"
-msgstr "Searching {registry} stopped: {cause} — Retry"
+msgid "Searching {registry} stopped: {cause}"
+msgstr "Searching {registry} stopped: {cause}"
 
 #. Refusal: an investigation needs the specific run and action
 #: src/session.ts
@@ -2378,8 +2404,8 @@ msgstr "Spex is packaging {folder}; retry once it ends"
 
 #. Refusal of a new session: no playbook runs yet, because the packages of the Playbooks page are still being installed
 #: src/environments.ts
-msgid "Spex is still installing the global packages — wait, then Retry"
-msgstr "Spex is still installing the global packages — wait, then Retry"
+msgid "Spex is still installing the global packages"
+msgstr "Spex is still installing the global packages"
 
 #. Refusal: package work asked while Spex shuts down
 #: src/environments.ts
@@ -2423,8 +2449,8 @@ msgstr "spex.lock written"
 
 #. spex.yaml does not parse or holds a value Spex refuses; {cause} is the library's own words
 #: src/environments.ts
-msgid "spex.yaml cannot be read: {cause} — fix the file, then Retry"
-msgstr "spex.yaml cannot be read: {cause} — fix the file, then Retry"
+msgid "spex.yaml cannot be read: {cause} — fix the file"
+msgstr "spex.yaml cannot be read: {cause} — fix the file"
 
 #. The stale report: spex.yaml no longer matches spex.lock, the last installed files staying in use until Update; the Packages tab's chip reads it
 #: src/environments.ts
@@ -2574,8 +2600,8 @@ msgstr "The files of the applet {applet} are not on this computer — Install in
 
 #. Refusal: package work in a project whose project folder is gone from where Spex last found it; {name} is the project's name, {path} that folder
 #: src/environments.ts
-msgid "The folder of {name} is missing at {path} — choose its folder, then Retry"
-msgstr "The folder of {name} is missing at {path} — choose its folder, then Retry"
+msgid "The folder of {name} is missing at {path} — restore the folder"
+msgstr "The folder of {name} is missing at {path} — restore the folder"
 
 #. Refusal of a new session: no playbook runs, because the packages of the Playbooks page could not be installed; {cause} is that failure, itself a message
 #: src/environments.ts
@@ -3027,10 +3053,10 @@ msgstr "untitled authoring session"
 msgid "untitled session"
 msgstr "untitled session"
 
-#. Choosing the versions spex.yaml allows and writing spex.lock failed, after Add, Remove or Update; {cause} is the library's or the registry's own words. Retry is the control that runs it again
+#. Choosing the versions spex.yaml allows and writing spex.lock failed, after Add, Remove or Update; {cause} is the library's or the registry's own words
 #: src/environments.ts
-msgid "Updating stopped: {cause} — Retry"
-msgstr "Updating stopped: {cause} — Retry"
+msgid "Updating stopped: {cause} — choose Update"
+msgstr "Updating stopped: {cause} — choose Update"
 
 #. Media transfer refusal
 #: src/media-transfers.ts
@@ -3093,6 +3119,11 @@ msgstr "Your global playbooks were set up by an earlier version of Spex. “Rese
 msgid "Your merge is saved on this computer — Retry to send it"
 msgstr "Your merge is saved on this computer — Retry to send it"
 
+#. Refusal: the registry gave no answer listing the orgs this account may publish to; {registry} is its display name
+#: src/environments.ts
+msgid "Your orgs at {registry} could not be read — check the connection"
+msgstr "Your orgs at {registry} could not be read — check the connection"
+
 #. Preview again repeats the publishing rights check in the open dialog
 #: src/environments.ts
 msgid "Your orgs at {registry} could not be read — check the connection, then choose Preview again"
@@ -3102,11 +3133,6 @@ msgstr "Your orgs at {registry} could not be read — check the connection, then
 #: src/environments.ts
 msgid "Your orgs at {registry} could not be read — check the connection, then choose Publish"
 msgstr "Your orgs at {registry} could not be read — check the connection, then choose Publish"
-
-#. Refusal: the registry gave no answer listing the orgs this account may publish to; {registry} is its display name
-#: src/environments.ts
-msgid "Your orgs at {registry} could not be read — check the connection, then Retry"
-msgstr "Your orgs at {registry} could not be read — check the connection, then Retry"
 
 #. Refusal of a project whose code is in the repository connected for records; {name} is the project
 #: src/records-sync.ts

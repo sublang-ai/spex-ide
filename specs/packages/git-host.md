@@ -57,7 +57,7 @@ When a sign-in, a read of the account or a sign-out fails, the core shall report
 
 | Failure | Report |
 | --- | --- |
-| no answer | the registry could not be reached; check the connection, then Retry |
+| no answer | the registry could not be reached; check the connection, with Retry left to the account control [[playbook-library-137](playbook-library.md#playbook-library-137)] |
 | a sign-in denied, expired, cancelled or refused | the sign-in did not finish; sign in again |
 | a credential replaced meanwhile | the sign-in changed meanwhile; try again |
 | a sign-out that did not complete | the sign-out did not finish; check the connection, then sign out again |
@@ -82,6 +82,7 @@ When an integration suite signs in at the stand-in registry [[git-host-12](#git-
 - an access secret near its expiry, and one answered `token_expired`, is refreshed once before the call, two concurrent calls refreshing once, and a refused refresh or a revoked computer signs that registry's account out [[git-host-4](#git-host-4)];
 - with a refresh's answer, granted or refused, or a refusal held while another pair is stored, nothing is stored, removed or signed out and the call is refused as changed meanwhile [[git-host-4](#git-host-4)];
 - sign-out revokes the computer and removes its pair, an unreachable registry's included, another registry's pair kept; a malformed entry is removed unless a well-formed pair stands by then, and a file of another format stays byte for byte [[git-host-10](#git-host-10)];
+- an unanswered account read names the registry and advises checking the connection without repeating the button label [[git-host-11](#git-host-11)];
 - no secret enters a refusal, a warning, a log line, a diagnostic or a reply, a damaged credentials file named by its path alone [[git-host-11](#git-host-11)].
 
 ## References

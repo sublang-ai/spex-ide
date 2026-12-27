@@ -68,7 +68,7 @@ export class RegistryManager {
   signInOrigins(): string[] { return [...this.flows.keys()]; }
   /** A registry that gave no answer, with what to do. */
   private unreachable(origin: string): string {
-    return i18n._({ id: "{registry} could not be reached — check the connection, then Retry", comment: "The registry did not answer; {registry} is the registry's display name as last read, else its host", values: { registry: this.name(origin) } });
+    return i18n._({ id: "{registry} could not be reached — check the connection", comment: "The registry did not answer; {registry} is the registry's display name as last read, else its host", values: { registry: this.name(origin) } });
   }
   /** Why the stored sign-in could not be used, in the reader's words. */
   refusal(origin: string, error: unknown): string {

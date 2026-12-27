@@ -36,7 +36,7 @@ test("core-service-144: registry status distinguishes a failed read from a faile
   const { client } = home;
   const failed = await client.expectOk("registry.get", { origin });
   assert.equal(failed.errorSource, "read");
-  assert.match(failed.error ?? "", /could not be reached .* Retry$/);
+  assert.match(failed.error ?? "", /could not be reached — check the connection$/);
   await client.expectError("registry.signin.start", { origin }, "invalid_request", /Sign in again/);
   assert.ok(client.messages.some((message) => message.type === "registry.state" &&
     message.state.origin === origin && message.state.errorSource === "signIn"));
@@ -71,7 +71,7 @@ test("environments-66: explicit registry namespaces survive the suggestion timeo
   registry.script.delayOrgs(0);
   unavailable = true;
   const refused = await home.client.command("registry.orgs", { repository });
-  assert.equal(refused.ok, false);if (!refused.ok) assert.match(refused.error.message, /^Your orgs at .+ could not be read — check the connection, then Retry$/);
+  assert.equal(refused.ok, false);if (!refused.ok) assert.match(refused.error.message, /^Your orgs at .+ could not be read — check the connection$/);
   unavailable = false;
   registry.script.setOrgs(host.url, []);
   assert.deepEqual((await home.client.expectOk("registry.orgs", { repository })).orgs, []);

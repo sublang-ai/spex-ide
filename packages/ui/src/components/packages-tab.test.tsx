@@ -28,6 +28,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import type { CommandResults, EnvironmentPackage, EnvironmentState, RegistryState } from "@sublang/spex-core/protocol";
 
 import { EnvironmentSection } from "./EnvironmentSection.js";
+import { PlaybooksSurface } from "./PlaybooksSurface.js";
 import { PackagesTab } from "./PackagesTab.js";
 import { SpexCommandError } from "../lib/client.js";
 import { deliverServerMessageForTests, setClientForTests, useAppStore } from "../state/store.js";
@@ -127,6 +128,12 @@ function update(repository: string, state: EnvironmentState) {
   act(() => deliverServerMessageForTests({ type: "environment.state", repository, state }));
 }
 
+/** Retry is the action beside the cause, never also part of its prose. */
+function onlyRetry(notice: HTMLElement) {
+  expect(notice.textContent?.match(/Retry/g)).toHaveLength(1);
+  return within(notice).getByRole("button", { name: "Retry" });
+}
+
 /** Open a row's overflow and choose one of its entries. */
 function choose(section: ReturnType<typeof within>, name: string, entry: "remove" | "publish") {
   fireEvent.click(section.getByTestId(`env-more-${name}`));
@@ -195,7 +202,7 @@ afterEach(() => {
 describe("playbook-library-94: each heading and its rows", () => {
   test("playbook-library-130: the global reset waits while disconnected and becomes enabled once connected", async () => {
     environments[OWN_KEY] = {
-      ...environments[OWN_KEY]!,
+      ...environment({ repository: OWN_KEY }),
       error: "Your global playbooks were set up by an earlier version of Spex.",
       resetAvailable: true,
     };
@@ -204,10 +211,64 @@ describe("playbook-library-94: each heading and its rows", () => {
     const reset = globalSection().getByTestId("environment-reset") as HTMLButtonElement;
     // [playbook-library-122] the reset is the one package action.
     expect(globalSection().queryByTestId("environment-update")).toBeNull();
+    expect(globalSection().queryByRole("button", { name: "Retry" })).toBeNull();
     expect(reset.disabled).toBe(true);
     expect(commandMock).not.toHaveBeenCalledWith("environment.reset", expect.anything());
     act(() => useAppStore.setState({ connection: "open" }));
     await vi.waitFor(() => expect(reset.disabled).toBe(false));
+  });
+
+  test.each([
+    [PROJECT_ID, projectSection, "Packages", "acme/triage"],
+    [OWN_KEY, globalSection, "Playbooks", "sublang/code"],
+  ] as const)("Retry rereads %s after a spex.yaml refusal and restores the cards", async (repository, section, heading, name) => {
+    const repaired = environments[repository]!;
+    const error = "spex.yaml cannot be read: permission denied — fix the file";
+    environments[repository] = environment({ repository, error });
+    const base = commandMock.getMockImplementation()!;
+    commandMock.mockImplementation(async (type, params) => {
+      if (type === "environment.playbooks" && environments[repository]?.error) return { project: [], own: [] };
+      return base(type, params);
+    });
+    seed();
+    render(repository === PROJECT_ID ? <PackagesTab project={PROJECT} /> : <PlaybooksSurface />);
+    const alert = await section().findByTestId("environment-error");
+    expect(alert.textContent).toContain(error);
+    expect(section().queryByTestId("registry-chooser")).toBeNull();
+    const retry = onlyRetry(alert);
+    retry.focus();
+    commandMock.mockClear();
+    fireEvent.click(retry);
+    expect(retry.textContent).toBe("Retrying…");
+    await within(alert).findByRole("button", { name: "Retry" });
+    expect(document.activeElement).toBe(retry);
+
+    environments[repository] = repaired;
+    fireEvent.click(retry);
+    const row = await section().findByTestId(`env-package-${name}`);
+    await within(row).findByTestId(/^playbook-card-/);
+    expect(section().queryByTestId("environment-error")).toBeNull();
+    expect(document.activeElement).toBe(section().getByRole("heading", { name: heading }));
+    expect(commandMock.mock.calls.filter(([type]) => type.startsWith("environment."))).toEqual([
+      ["environment.get", { repository }],
+      ["environment.get", { repository }],
+      ["environment.playbooks", repository === PROJECT_ID ? { projectId: PROJECT_ID } : {}],
+    ]);
+  });
+
+  test("a repaired environment leaves focus where the reader moved it", async () => {
+    const repaired = environments[PROJECT_ID]!;
+    environments[PROJECT_ID] = environment({ repository: PROJECT_ID, error: "spex.yaml cannot be read" });
+    seed();
+    render(<PackagesTab project={PROJECT} />);
+    const retry = onlyRetry(await projectSection().findByTestId("environment-error"));
+    retry.focus();
+    environments[PROJECT_ID] = repaired;
+    fireEvent.click(retry);
+    const add = projectSection().getByTestId("add-open");
+    add.focus();
+    await projectSection().findByTestId("env-package-acme/triage");
+    expect(document.activeElement).toBe(add);
   });
 
   test.each([
@@ -777,7 +838,7 @@ describe("playbook-library-94: a row's artifacts", () => {
     let finish: () => void = () => {};
     const base = commandMock.getMockImplementation()!;
     commandMock.mockImplementation(async (type: string, params?: Record<string, unknown>) => {
-      if (type === "environment.search" && offline) throw new Error("Spex Example could not be reached — check the connection, then Retry");
+      if (type === "environment.search" && offline) throw new Error("Spex Example could not be reached — check the connection");
       if (type === "environment.request") return new Promise((resolve) => (finish = () => resolve({ accepted: true })));
       return base(type, params);
     });
@@ -813,7 +874,9 @@ describe("playbook-library-94: a row's artifacts", () => {
     const add = within(lines).getByTestId("env-waiting-add-acme/glossary-acme/tidy") as HTMLButtonElement;
     expect(add.title).toBe("Adds acme/tidy to spex.yaml and installs it");
     fireEvent.click(add);
-    expect(await within(lines).findByRole("button", { name: "Retry" })).toBe(add);
+    const waiting = within(lines).getByTestId("env-waiting-acme/glossary-acme/tidy");
+    expect((await within(waiting).findByRole("alert")).textContent).toBe("Spex Example could not be reached — check the connection");
+    expect(onlyRetry(waiting)).toBe(add);
     expect(commandMock).not.toHaveBeenCalledWith("environment.request", expect.anything());
     offline = false;
     add.focus();
@@ -1019,7 +1082,7 @@ describe("playbook-library-94: Add…", () => {
     const base = commandMock.getMockImplementation()!;
     let offline = true;
     commandMock.mockImplementation(async (type, params) => {
-      if (type === "environment.search" && offline) throw new Error("Spex Example could not be reached — check the connection, then Retry");
+      if (type === "environment.search" && offline) throw new Error("Spex Example could not be reached — check the connection");
       return base(type, params);
     });
     const query = "acme/tri";
@@ -1028,7 +1091,7 @@ describe("playbook-library-94: Add…", () => {
     fireEvent.change(projectSection().getByTestId("known-package-version"), { target: { value: "^1.2.3" } });
     offline = false;
     commandMock.mockClear();
-    const retry = within(alert).getByRole("button", { name: "Retry" });
+    const retry = onlyRetry(alert);
     retry.focus();
     fireEvent.click(retry);
     expect(document.activeElement).toBe(projectSection().getByTestId("registry-query"));
@@ -1161,6 +1224,30 @@ describe("playbook-library-94: Add…", () => {
     expect(projectSection().queryByTestId("add-note")).toBeNull();
   });
 
+  test("Retry reads a folder again after permissions change without adding it", async () => {
+    const path = "vendor/tools";
+    const folders = { [path]: new Error("Cannot read meta.yaml — check permissions") };
+    foldersRead(folders);
+    await renderTab();
+    openAdd(projectSection(), "folder");
+    const field = projectSection().getByTestId("folder-request-path") as HTMLInputElement;
+    fireEvent.change(field, { target: { value: path } });
+    const alert = await projectSection().findByTestId("folder-request-refusal");
+    expect(alert.textContent).toContain(folders[path].message);
+    const retry = onlyRetry(alert);
+    retry.focus();
+    foldersRead({ [path]: { name: "acme/tools", version: "1.0.0" } });
+    commandMock.mockClear();
+    fireEvent.click(retry);
+    expect(field.value).toBe(path);
+    expect(document.activeElement).toBe(field);
+    expect(projectSection().getByTestId("folder-request-reading")).toBeTruthy();
+    expect((await projectSection().findByTestId("folder-request-derived")).textContent).toBe("acme/tools");
+    expect(commandMock.mock.calls).toEqual([
+      ["environment.request", { repository: PROJECT_ID, request: { kind: "path", path }, dryRun: true }],
+    ]);
+  });
+
   test("the Folder tab starts from spex-packages/, reads the name and version from the folder's meta.yaml, asks for a name only where it names none, and refuses a bad name before anything is sent", async () => {
     foldersRead({
       "spex-packages/acme/tools": { name: "acme/tools", version: "0.1.0" },
@@ -1221,7 +1308,7 @@ describe("playbook-library-94: Add…", () => {
     commandMock.mockClear();
     openAdd(projectSection(), "folder");
     fireEvent.change(projectSection().getByTestId("folder-request-path"), { target: { value: "../out" } });
-    expect((await projectSection().findByTestId("folder-request-refusal")).textContent).toBe("../out is outside the project folder");
+    expect((await projectSection().findByTestId("folder-request-refusal")).textContent).toContain("../out is outside the project folder");
     expect(projectSection().queryByTestId("folder-request-name")).toBeNull();
     expect((projectSection().getByTestId("folder-request-submit") as HTMLButtonElement).disabled).toBe(true);
 
@@ -1539,6 +1626,25 @@ describe("playbook-library-94: one Update", () => {
     expect(projectSection().queryByTestId("update-note")).toBeNull();
   });
 
+  test("a 502 during Update points back to Update and clears after it succeeds", async () => {
+    await renderTab();
+    const clean = environments[PROJECT_ID]!;
+    const error = "Updating stopped: acme/triage: spex.sublang.ai returned an invalid error response (502) — choose Update";
+    const first = heldUpdate();
+    fireEvent.click(projectSection().getByRole("button", { name: "Update" }));
+    environments[PROJECT_ID] = { ...clean, unresolved: { error } };
+    first.end(new SpexCommandError("invalid_request", error));
+    expect((await projectSection().findByTestId("environment-unresolved")).textContent).toBe(error);
+    expect(projectSection().queryByRole("button", { name: "Retry" })).toBeNull();
+    const second = heldUpdate();
+    fireEvent.click(projectSection().getByRole("button", { name: "Update" }));
+    environments[PROJECT_ID] = clean;
+    second.end();
+    expect((await projectSection().findByTestId("update-note")).textContent).toBe("Up to date");
+    expect(projectSection().queryByTestId("environment-unresolved")).toBeNull();
+    expect(commandMock.mock.calls.filter(([type]) => type === "environment.resolve")).toHaveLength(2);
+  });
+
   test.each([
     ["a failed resolution", { unresolved: { error: reason } }, "environment-unresolved"],
     ["a failed installation", { error: failure }, "environment-error"],
@@ -1592,7 +1698,7 @@ describe("playbook-library-119: each heading's registry and the account there", 
       refused: ["private/notes"],
     };
     environments[OWN_KEY] = { ...environments[OWN_KEY]!, registry: { origin: OTHER_REGISTRY } };
-    const error = "Packages Example could not be reached — check the connection, then Retry";
+    const error = "Packages Example could not be reached — check the connection";
     const base = commandMock.getMockImplementation()!;
     let online = false;
     commandMock.mockImplementation(async (type, params) => {
@@ -1606,7 +1712,7 @@ describe("playbook-library-119: each heading's registry and the account there", 
     expect(alert.textContent).toContain(error);
     online = true;
     commandMock.mockClear();
-    const retry = within(alert).getByRole("button", { name: "Retry" });
+    const retry = onlyRetry(alert);
     retry.focus();
     fireEvent.click(retry);
     await vi.waitFor(() => expect(commandMock).toHaveBeenCalledWith("registry.get", { origin: OTHER_REGISTRY }));
@@ -2005,7 +2111,7 @@ describe("playbook-library-113: Publish a folder package from its row", () => {
     if (lands === "as a failure") {
       const alert = row().getByTestId("publish-signin-error");
       expect(alert.textContent).toContain("Spex Example could not be reached");
-      expect(within(alert).getByRole("button", { name: "Retry" })).toBeTruthy();
+      onlyRetry(alert);
     }
     expect(commandMock).not.toHaveBeenCalledWith("registry.signin.start", expect.anything());
     expect(dryRuns()).toHaveLength(0);
