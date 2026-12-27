@@ -7,16 +7,11 @@
 
 Accepted (2026-11-02); revised (2026-12-24).
 Amends [DR-032](032-session-players.md), [DR-058](058-chat-assisted-playbook-authoring.md), [DR-069](069-key-phrases-not-sentences.md), [DR-103](103-the-home-and-its-groups.md), [DR-104](104-spec-package-format-and-client-environments.md), [DR-105](105-playbook-17-5-0-adoption.md), [DR-165](165-one-package-manager-hosted-by-the-cli-and-the-app.md), [DR-172](172-surfaces-a-fresh-user-reads.md), [DR-174](174-what-a-package-provides-is-placed.md).
-Amended by [DR-218](218-write-a-playbook-before-publishing.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-271](271-playbooks-come-from-the-registry.md), [DR-274](274-the-skills-in-agents-folders-are-shown.md), [DR-276](276-agents-for-this-computer.md).
+Amended by [DR-218](218-write-a-playbook-before-publishing.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-271](271-playbooks-come-from-the-registry.md), [DR-274](274-the-skills-in-agents-folders-are-shown.md), [DR-276](276-agents-for-this-computer.md), [DR-280](280-a-projects-packages-and-playbooks-share-one-tab.md).
 
 ## Context
 
-- The project's Playbooks tab listed every playbook a session there could run, from the project's packages and the global ones, and let the reader enable each in either config.
-  A row under "Enabled" wore "Personal", offered "Enable for ⟨project⟩" as its primary act and, once pressed, "in ⟨project⟩" beside "Personal".
-  The built-ins were seeded into the global config at first run, so this was every built-in's row on every project: the fresh user's view.
-- One fact — which config holds the entry — was said three ways; "Personal" has no referent on a project page; the primary act wrote a file nobody needed written; and the rare act, a playbook for the team, outranked the daily one.
-- The root was global acts on a project page.
-  [DR-172](172-surfaces-a-fresh-user-reads.md) retired the global Playbooks entry so that no two pages competed for one job, and gave the project's tab both jobs.
+- Showing global actions on a project page made it hard to tell which changes applied to the project alone.
 - An entry does one thing: it binds a player per role.
   The runtime runs a playbook only with an entry, so "enabled" meant "has players somewhere", and Enable asked a question the defaults already answer.
 - A playbook meant for every project of yours had to be created inside one of them, and no project was the right one.
@@ -33,14 +28,14 @@ The app’s global Playbooks surface owns the global environment. Placed playboo
   Where an agent is set for this computer, the editor of a role it plays offers the player alone ([DR-276](276-agents-for-this-computer.md)).
 - Playbooks returns to the rail as the global page: the playbooks of your global packages, which run in every project of yours, on every device your records reach.
   It adds and removes a package, creates a playbook, and maps roles to players.
-- A project's Playbooks tab lists what runs in the project under two headings: ⟨project⟩, its packages' playbooks with their role → player mapping, and Global, the global playbooks as they come, each role overridable for this project.
-  Every act on the tab is the project's; every act on the global page is global.
-- The project's Packages tab holds the project's packages and no global one, with the project's skill folders shown beneath them ([DR-274](274-the-skills-in-agents-folders-are-shown.md)); the global packages are managed on the global page.
+- The project's Packages tab lists what runs in that project, with project playbooks beneath their packages and the remaining playbooks under "Global playbooks" ([DR-280](280-a-projects-packages-and-playbooks-share-one-tab.md)).
+  The tab manages only project packages and project bindings.
+  Global packages and bindings are managed on the global page.
 - The rail reads Dashboard, Projects, Playbooks, Records, Settings; a remembered Playbooks surface opens the global page.
 
 ### "Global" is the word
 
-- Global is the word, on every surface, for what applies to every project of yours: the global page, the Global heading, a global package, a global playbook.
+- Global is the word, on every surface, for what applies to every project of yours: the global page, the "Global playbooks" heading, a global package, a global playbook.
   It replaces "Personal" and "every project of yours" wherever a package's or a playbook's reach is named; the specs say the global environment and the global config where they speak of that reach, and the global records repository where they speak of the place.
 - The Chinese glossary gains 全局 for Global.
 - The command line is unchanged: it reads the folder it runs in and no home, as [DR-165](165-one-package-manager-hosted-by-the-cli-and-the-app.md) decided, and its `-g` stays later.
@@ -56,7 +51,8 @@ The app’s global Playbooks surface owns the global environment. Placed playboo
 - A player a binding names — by default or in a written entry — and your roster lacks plays on the Captain's agent and model, and Settings lists it as a player to set up; a session is never refused for it.
 - A written entry stands above the default: the project's entry in that project, else the global one.
   A written entry whose package is gone stands aside with a note, and blocks no session; it leaves the config when the row is removed.
-- A playbook both environments place, by one id, is one playbook: it runs the project's entry where one stands, else the global, and lists once, under Global.
+- When both environments place the same playbook id, the session uses the project's entry if present and otherwise the global entry.
+  The card appears once beneath its project package ([DR-280](280-a-projects-packages-and-playbooks-share-one-tab.md)).
   A name the project's lock provides is the project's even while its compiled files are not here, missing or never compiled, so the global package's playbook of that name stays out of the session.
 - One command, two playbooks: one runs — the project's over the global, a written entry over a default, else the first package by name — and the other's row reads that it stands aside, naming the package that runs.
 
@@ -65,14 +61,17 @@ The app’s global Playbooks surface owns the global environment. Placed playboo
 - A role line reads "⟨role⟩: ⟨player⟩, its mark, its agent and model, ✎"; roles one player plays are one line, "coder, reviewer: …", and no badge says so.
   That a player also plays in another playbook is said in the editor, where a change to it matters, not on the row.
 - On the global page ✎ edits the global entry, writing it where only the default stood: the player per role and its tuning.
-- On the project tab, under ⟨project⟩, ✎ edits the project's entry.
-  Under Global, ✎ offers "Same as global", the default, or a player for this project; a choice writes the project's entry, the other roles as the global one binds them, and a role set back to "Same as global" takes the global player again, the entry leaving once no role differs; a role whose project player differs from the global one carries a dot.
+- On the project's Packages tab, ✎ edits the project's entry.
+  For every playbook placed globally, including one also placed by the project ([DR-280](280-a-projects-packages-and-playbooks-share-one-tab.md)), ✎ offers "Same as global", the default, or a player for this project.
+  The first override writes the project's entry with the global players for the other roles.
+  "Same as global" restores the global player and removes the entry once no role differs.
+  A role whose project player differs from the global one carries a dot.
   A project's entry names players by name alone, so what a player runs on is set in one place; tuning stays in your players.
 
 ### The default playbooks are global packages added at install
 
 - The default playbooks are global packages: requested in the global environment once, when the home is made, and in no project's `spex.yaml` ([DR-271](271-playbooks-come-from-the-registry.md)).
-  A project that requested their former package before this change keeps the request, and the playbook lists once, under Global.
+  A project that requested their former package keeps that request until the reader removes it.
 - They are packages among the rest: their rows name them with their versions as every row does, and each can be updated, removed and added again.
   Removed, one is not requested again.
 - Nothing marks a playbook, a package or a source as built in.
@@ -87,8 +86,7 @@ The app’s global Playbooks surface owns the global environment. Placed playboo
 
 ## Consequences
 
-- Three implementation changes follow, each merged on green: the core — a placed playbook runs, the default binding, removal, the clash, a new home's requests, authoring in the global environment and what the catalog reports; the IDE — the rail, the global page, the project tab, the Packages tab, the catalogs and the journeys; the documentation.
 - One accepted loss: a project's playbook has no personal off switch.
-- DR-172's accepted loss "With no project open there is no package or playbook surface" closes: the global page stands before the first project.
+- The global page is available before the first project.
 - A home seeded before this change reads the same: its default playbooks' entries are written entries, above the default; the one visible change is that a project package's playbook nobody enabled now runs, with its default players.
 - A continued session whose playbook's package was removed reports the playbook gone, as it does today.

@@ -5,9 +5,9 @@
 
 ## Status
 
-Accepted.
+Accepted (2026-07-23).
 Amends [DR-011](011-project-workspace.md).
-Amended by [DR-058](058-chat-assisted-playbook-authoring.md), [DR-089](089-every-fresh-user-scenario-walked-for-real.md), [DR-104](104-spec-package-format-and-client-environments.md), [DR-140](140-reopen-the-removed-academy-example.md), [DR-158](158-a-legible-graph-and-outline.md), [DR-271](271-playbooks-come-from-the-registry.md).
+Amended by [DR-058](058-chat-assisted-playbook-authoring.md), [DR-089](089-every-fresh-user-scenario-walked-for-real.md), [DR-104](104-spec-package-format-and-client-environments.md), [DR-140](140-reopen-the-removed-academy-example.md), [DR-158](158-a-legible-graph-and-outline.md), [DR-271](271-playbooks-come-from-the-registry.md), [DR-280](280-a-projects-packages-and-playbooks-share-one-tab.md).
 
 ## Context
 
@@ -23,7 +23,8 @@ Amended by [DR-058](058-chat-assisted-playbook-authoring.md), [DR-089](089-every
 
 ### The slc demo example
 
-- A project's Playbooks tab shows an example adapted from slc's two-agent workflow demo as a read-only example card: source, normalized text, gears, and FSM, presented in the same pipeline grammar as compiled playbooks and crediting slc's demo ([DR-089](089-every-fresh-user-scenario-walked-for-real.md)).
+- The project's Packages tab ([DR-280](280-a-projects-packages-and-playbooks-share-one-tab.md)) shows a read-only example card adapted from slc's two-agent workflow demo.
+  It credits the demo and presents the source, normalized text, gears and FSM as for a compiled playbook ([DR-089](089-every-fresh-user-scenario-walked-for-real.md)).
 - A prefill action opens an authoring workspace with the example placed ([DR-058](058-chat-assisted-playbook-authoring.md)).
 - The example is display content owned by the UI; it does not touch config or protocol.
 
@@ -46,6 +47,6 @@ Amended by [DR-058](058-chat-assisted-playbook-authoring.md), [DR-089](089-every
 ## Consequences
 
 - The Academy corpus adds a sync burden, bounded by staging from its single source of truth.
-- The example card gives the Playbooks tab teaching content without inventing a second pipeline grammar.
+- The example card gives the Packages tab teaching content without inventing a second pipeline grammar.
 - Seeding Academy gives every fresh install a real project to open, browse in the spec view, and run `/code` against.
 - The legacy spec layout stops rendering; migration guidance replaces silent partial parses.

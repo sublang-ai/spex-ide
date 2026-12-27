@@ -5,9 +5,9 @@
 
 ## Status
 
-Accepted (2026-10-31) on the owner's direction to make every package and records operation easy to understand for a person who installed Spex today; revised (2026-12-24).
+Accepted (2026-10-31), revised (2026-12-24).
 Amends [DR-010](010-interface-craft.md), [DR-011](011-project-workspace.md), [DR-041](041-chrome-that-fits.md), [DR-057](057-space-surface.md), [DR-058](058-chat-assisted-playbook-authoring.md), [DR-069](069-key-phrases-not-sentences.md), [DR-078](078-the-interface-speaks-the-readers-language.md), [DR-103](103-the-home-and-its-groups.md), [DR-104](104-spec-package-format-and-client-environments.md), [DR-135](135-a-welcome-page-before-the-first-project.md), [DR-137](137-specs-first-welcome-and-distinct-project-paths.md), [DR-151](151-publish-local-spec-packages.md), [DR-165](165-one-package-manager-hosted-by-the-cli-and-the-app.md), [DR-168](168-independent-package-registry.md).
-Amended by [DR-174](174-what-a-package-provides-is-placed.md), [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md), [DR-189](189-repairs-explain-the-next-step.md), [DR-194](194-saved-work-is-a-choice-not-setup-debt.md), [DR-209](209-a-project-row-with-one-menu.md), [DR-218](218-write-a-playbook-before-publishing.md), [DR-225](225-bounded-surfaces-and-attached-records.md), [DR-226](226-project-names-align-with-their-actions.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-271](271-playbooks-come-from-the-registry.md), [DR-275](275-records-in-the-readers-git-repository.md).
+Amended by [DR-174](174-what-a-package-provides-is-placed.md), [DR-176](176-global-playbooks-and-a-placed-playbook-runs.md), [DR-189](189-repairs-explain-the-next-step.md), [DR-194](194-saved-work-is-a-choice-not-setup-debt.md), [DR-209](209-a-project-row-with-one-menu.md), [DR-218](218-write-a-playbook-before-publishing.md), [DR-225](225-bounded-surfaces-and-attached-records.md), [DR-226](226-project-names-align-with-their-actions.md), [DR-246](246-remove-groups-and-team-servers-from-the-clients.md), [DR-271](271-playbooks-come-from-the-registry.md), [DR-275](275-records-in-the-readers-git-repository.md), [DR-280](280-a-projects-packages-and-playbooks-share-one-tab.md).
 
 ## Context
 
@@ -20,7 +20,8 @@ A sync's conflict read "Needs your choice" on the row, its picker in a tab the r
 
 ## Decision
 
-The IDE exposes actions in the scope that owns them. A project’s Packages tab manages its environment and the Records surface manages its records.
+The IDE exposes actions in the scope that owns them.
+A project’s Packages tab manages its packages and playbooks, and the Records surface manages its records.
 
 ### Principles
 
@@ -61,12 +62,12 @@ The IDE exposes actions in the scope that owns them. A project’s Packages tab 
 
 ### The map
 
-- Amends [DR-011](011-project-workspace.md): a project's workspace holds the tabs Specs, Playbooks, Packages and Overview, then one per installed applet.
+- The project tab order follows [DR-011](011-project-workspace.md) and [DR-280](280-a-projects-packages-and-playbooks-share-one-tab.md).
 - Amends [DR-104](104-spec-package-format-and-client-environments.md) and [DR-165](165-one-package-manager-hosted-by-the-cli-and-the-app.md): the Packages tab holds the project's packages with add, update, remove and publish, and the registry the project's `spex.yaml` names with the person's sign-in there.
-- Amends [DR-058](058-chat-assisted-playbook-authoring.md): the Playbooks tab holds what a session in the project can run, with authoring and compile; nothing of packages or the registry.
+- The Packages tab also shows what a session in the project can run and hosts playbook authoring and compilation ([DR-058](058-chat-assisted-playbook-authoring.md), [DR-280](280-a-projects-packages-and-playbooks-share-one-tab.md)).
 - The Records surface holds the records repository, the records on this computer, the projects the repository holds beyond them, and Files & history; package management and registry sign-in never stand there ([DR-168](168-independent-package-registry.md)).
 - Settings holds agents, the language and the config; no accounts page and no registries page.
-- The command line is the Packages tab without an app, verb for verb, with the same words.
+- The command line and the Packages tab offer the same package operations under the same names.
 
 ### The Records surface
 
@@ -88,4 +89,5 @@ The IDE exposes actions in the scope that owns them. A project’s Packages tab 
 
 ## Consequences
 
-- The English and Chinese catalogs, the interface tests and the browser journeys follow each surface; the fit journey measures four pinned tabs at the narrowest width.
+- The English and Chinese catalogs, the interface tests and the browser journeys follow each surface.
+  The fit journey measures the three pinned tabs at the narrowest width.
