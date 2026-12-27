@@ -469,6 +469,10 @@ msgstr "{label} — where to notify"
 msgid "{label} ({count})"
 msgstr "{label} ({count})"
 
+#: src/components/SpecView.tsx
+msgid "{label} (Alt+Left)"
+msgstr "{label} (Alt+Left)"
+
 #. a phrase followed by the detail it stands on
 #: src/lib/failure-catalogue.ts
 msgid "{label}: {why}"
@@ -6293,10 +6297,6 @@ msgstr "Retry…"
 #: src/components/SettingsSurface.tsx
 msgid "Retrying…"
 msgstr "Retrying…"
-
-#: src/components/SpecView.tsx
-msgid "Return (Alt+Left)"
-msgstr "Return (Alt+Left)"
 
 #. a step: the reviewer reviews the change
 #: src/lib/step-words.ts
