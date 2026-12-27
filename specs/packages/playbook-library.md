@@ -215,7 +215,7 @@ While a project's Packages tab or the global Playbooks surface [[playbook-librar
 
 #### playbook-library-51
 
-When the user starts a new playbook — from "New playbook" at the foot of the authoring section [[playbook-library-50](#playbook-library-50)] on the Packages tab or Playbooks surface, or for the project from the Captain home’s slash menu ([DR-009](../decisions/009-at-hand-interaction.md)) — the form shall ask only for its "Command", captioned "Lowercase, becomes /⟨id⟩", and offer "Start writing", creating the authoring session and its local spec package [[playbook-library-70](#playbook-library-70)] on Enter or activation and opening its workspace [[playbook-library-52](#playbook-library-52)] ([DR-218](../decisions/218-write-a-playbook-before-publishing.md)):
+When the user starts a new playbook — from "New playbook" at the foot of the authoring section [[playbook-library-50](#playbook-library-50)] on the Packages tab or Playbooks surface, or for the project from the slash menu ([DR-009](../decisions/009-at-hand-interaction.md)) — the form shall ask only for its "Command", captioned "Lowercase, becomes /⟨id⟩", and offer "Start writing", creating the authoring session and its local spec package [[playbook-library-70](#playbook-library-70)] on Enter or activation and opening its workspace [[playbook-library-52](#playbook-library-52)] ([DR-218](../decisions/218-write-a-playbook-before-publishing.md)):
 
 - an id outside the Agent Skills name rule — `^[a-z0-9]+(-[a-z0-9]+)*$`, at most 64 characters — or one a playbook of the project's or the global environment holds, is refused in place naming the rule, and nothing is created;
 - an id naming an existing authoring session opens that session;
