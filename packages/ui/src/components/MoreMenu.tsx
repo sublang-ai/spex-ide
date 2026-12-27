@@ -9,7 +9,7 @@
 // beside its words; an entry whose words are short of its full name
 // carries that name as its title and accessible name (DR-041).
 
-import { useId, useRef, useState, type RefObject } from "react";
+import { useId, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { i18n } from "../i18n.js";
 import { usePopover } from "../lib/usePopover.js";
@@ -23,8 +23,7 @@ export interface MenuEntry {
   name?: string;
   /** What it does, as its title, where its name says less. */
   title?: string;
-  /** Words beside the label in the secondary tone: why a disabled
-   * entry is not offered now. */
+  /** Secondary text, such as the reason an entry is disabled. */
   hint?: string;
   testId: string;
   disabled?: boolean;
@@ -51,6 +50,48 @@ export function MoreMenu({
   /** The trigger, for a caller handing focus back to it. */
   buttonRef?: RefObject<HTMLButtonElement | null>;
 }) {
+  if (entries.length === 0) return null;
+  const name = i18n._({
+    id: "More for {name}",
+    values: { name: of },
+    comment: "the accessible name of the overflow control \"More\" on a row; {name} identifies the row",
+  });
+  return (
+    <span className="relative inline-flex shrink-0">
+      <MenuButton
+        entries={entries}
+        buttonRef={buttonRef}
+        data-testid={testId}
+        aria-label={name}
+        title={name}
+        className="min-h-6 min-w-6 shrink-0 rounded px-1 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-700 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-neutral-800 dark:hover:text-neutral-300"
+        menuWidth="w-max min-w-40 max-w-64"
+        disabled={disabled}
+      >
+        <span aria-hidden>⋯</span>
+        <span className="sr-only">{i18n._({ id: "More", comment: "the overflow control for a row" })}</span>
+      </MenuButton>
+    </span>
+  );
+}
+
+/** A menu below its positioned parent, either the trigger or its row. */
+export function MenuButton({
+  entries,
+  buttonRef,
+  menuWidth,
+  ...button
+}: {
+  entries: MenuEntry[];
+  buttonRef?: RefObject<HTMLButtonElement | null>;
+  menuWidth: string;
+  "data-testid": string;
+  "aria-label": string;
+  title: string;
+  className: string;
+  disabled?: boolean;
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const ownRef = useRef<HTMLButtonElement>(null);
   const anchorRef = buttonRef ?? ownRef;
@@ -60,38 +101,37 @@ export function MoreMenu({
     onClose: () => setOpen(false),
     menu: true,
   });
-  if (entries.length === 0) return null;
-  const name = i18n._({
-    id: "More for {name}",
-    values: { name: of },
-    comment: "the accessible name of the overflow control \"More\" on a row; {name} identifies the row",
-  });
   return (
-    <span className="relative inline-flex shrink-0">
+    <>
       <button
+        {...button}
         ref={anchorRef}
         type="button"
-        data-testid={testId}
-        aria-label={name}
-        title={name}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
-        className="min-h-6 min-w-6 shrink-0 rounded px-1 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-700 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-neutral-800 dark:hover:text-neutral-300"
-        disabled={disabled}
         onClick={() => setOpen((was) => !was)}
-      >
-        <span aria-hidden>⋯</span>
-        <span className="sr-only">{i18n._({ id: "More", comment: "the overflow control for a row" })}</span>
-      </button>
+      />
       {open ? (
         <div
           ref={menuRef}
           id={menuId}
           role="menu"
-          aria-label={name}
-          data-testid={`${testId}-menu`}
-          className="absolute right-0 top-full z-20 mt-0.5 flex w-max min-w-40 max-w-[16rem] flex-col rounded-md border border-neutral-200 bg-white p-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900"
+          aria-label={button["aria-label"]}
+          data-testid={`${button["data-testid"]}-menu`}
+          onBlur={({ currentTarget, relatedTarget }) => {
+            // Navigation can move focus without an outside click.
+            // A click on the trigger handles its own toggle.
+            if (relatedTarget && relatedTarget !== anchorRef.current && !currentTarget.contains(relatedTarget)) {
+              setOpen(false);
+            }
+          }}
+          onKeyDown={(event) => {
+            // Claim Escape before the enclosing view handles it.
+            // usePopover closes the menu when the key reaches window.
+            if (event.key === "Escape") event.preventDefault();
+          }}
+          className={`absolute right-0 top-full z-20 mt-0.5 flex ${menuWidth} flex-col rounded-md border border-neutral-200 bg-white p-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900`}
         >
           {entries.map((entry) => (
             <button
@@ -116,6 +156,6 @@ export function MoreMenu({
           ))}
         </div>
       ) : null}
-    </span>
+    </>
   );
 }

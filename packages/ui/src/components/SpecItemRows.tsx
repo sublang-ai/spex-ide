@@ -57,6 +57,7 @@ import {
 } from "./GuardRequests.js";
 import { Icon } from "./Icon.js";
 import { Markdown } from "./Markdown.js";
+import { MenuButton } from "./MoreMenu.js";
 
 // Group colors keep DR-011's three hues under DR-015's section-kind
 // groups: external sky, internal lime, test teal — outside the
@@ -156,12 +157,6 @@ function guardNamed(guard: SpecGuardInfo): string {
 /** The last segment of a path from the project's root. */
 function fileName(path: string): string {
   return path.slice(path.lastIndexOf("/") + 1);
-}
-
-/** The DOM id of an expanded item's guard rows, where its chip hands
- * focus (spec-view-68). */
-export function guardRowsDomId(id: string, prefix = "specv"): string {
-  return `${prefix}-guards-${id}`;
 }
 
 /** The DOM id of a link to a guard's file, where focus returns from
@@ -273,7 +268,6 @@ export function SpecItemRows({
   onOpenCitations,
   guards,
   guardedOnly,
-  onOpenGuards,
   onOpenGuardFile,
   guardHost,
   draftable,
@@ -325,8 +319,6 @@ export function SpecItemRows({
   /** The `Guarded only` lens, for the "shown despite filter" mark
    * (spec-view-72). */
   guardedOnly?: boolean;
-  /** Open an item onto its guard rows (spec-view-68). */
-  onOpenGuards?: (id: string) => void;
   /** Open a guard's file in the reader, focus returning to the link
    * with the DOM id given (spec-view-71), or a spec file at the line
    * given; without it file names are plain text. */
@@ -425,7 +417,6 @@ export function SpecItemRows({
         copiedText={copiedId}
         copyFailedText={copyFailedId}
         onCopyText={onCopy}
-        onOpenGuards={onOpenGuards ? () => onOpenGuards(item.id) : undefined}
         onOpenGuardFile={onOpenGuardFile}
       />,
     );
@@ -457,7 +448,6 @@ function ItemRow({
   copiedText,
   copyFailedText,
   onCopyText,
-  onOpenGuards,
   onOpenGuardFile,
   guardHost,
   draftable,
@@ -497,8 +487,6 @@ function ItemRow({
   copiedText?: string;
   copyFailedText?: string;
   onCopyText?: (text: string, said?: string) => void;
-  /** Expand onto the guard rows (spec-view-68). */
-  onOpenGuards?: () => void;
   onOpenGuardFile?: OpenGuardFile;
   guardHost?: GuardHost;
   draftable?: boolean;
@@ -509,7 +497,6 @@ function ItemRow({
   const ruleGuards = guards?.asRule.get(item.id) ?? [];
   const ownGuard = guards?.asItem.get(item.id);
   const naming = ownGuard ? [...ruleGuards, ownGuard] : ruleGuards;
-  const standing = worstStanding(naming);
   // The guards whose approval an edit of this item would undo, apart
   // from which guard protects it; a guard item's own guard says so in
   // its block (spec-view-85).
@@ -583,35 +570,7 @@ function ItemRow({
     );
   };
 
-  // A long id truncates rather than widening the row past the
-  // outline pane (spec-view-55); the whole id rides the tooltip and
-  // the accessible name the copy chip already carries.
-  // The chip's name says the standing in full and the check, each
-  // guard by ID on a rule and the rule on a guard item (spec-view-68).
-  const chipName =
-    ruleGuards.length > 0
-      ? i18n._({
-          id: "Guarded by {guards}",
-          values: {
-            guards: ruleGuards
-              .map(guardNamed)
-              .join(i18n._({ id: ", ", comment: "list separator" })),
-          },
-          comment: "a rule's guard chip: each guard naming it, with its standing",
-        })
-      : ownGuard
-        ? ownGuard.rule
-          ? i18n._({
-              id: "Guard of {rule} — {standing}",
-              values: { rule: ownGuard.rule.id, standing: standingWithCheck(ownGuard) },
-              comment: "a guard item's chip: the rule it guards, then its standing",
-            })
-          : i18n._({
-              id: "Guard, no rule read — {standing}",
-              values: { standing: standingWithCheck(ownGuard) },
-              comment: "a guard item's chip where the guard names no rule that could be read",
-            })
-        : "";
+  const jumpToPartner = (target: string) => onJump(`${item.id}:guard:${target}`, target, item.id);
 
   // An in-view link to an item from a guard row, in the item's group
   // colour, or its ID as plain text where the tree lacks it
@@ -630,7 +589,7 @@ function ItemRow({
         key={key}
         type="button"
         data-testid={`guard-link-${item.id}-${slot}-${target}`}
-        onClick={() => onJump(`${item.id}:guard:${target}`, target, item.id)}
+        onClick={() => jumpToPartner(target)}
         className={`-mx-1 -my-1 rounded px-1 py-1 font-mono text-xs hover:underline ${GROUP_TEXT[targetGroup]}`}
       >
         {target}
@@ -672,7 +631,7 @@ function ItemRow({
       {/* The row wraps before anything leaves it (DR-041's ladder):
           the first line owns the slack, and the row's action drops to
           a line of its own where the ID chip leaves it no room. */}
-      <div className="group/item flex flex-wrap items-center gap-2 py-0.5">
+      <div className="group/item relative flex flex-wrap items-center gap-2 py-0.5">
         {onCopy ? (
           <button
             type="button"
@@ -718,24 +677,14 @@ function ItemRow({
             </span>
           ) : null}
         </button>
-        {standing ? (
-          // The one at-a-glance mark of a guard (spec-view-68): a
-          // shield and a word in the standing's tone, the word yielding
-          // below 28rem while the glyph stays.
-          <button
-            type="button"
-            data-testid={`guard-chip-${item.id}`}
-            data-standing={standing}
-            aria-label={chipName}
-            title={chipName}
-            onClick={onOpenGuards}
-            className={`-my-0.5 flex shrink-0 items-center gap-1 rounded border px-1 py-0.5 text-xs font-medium ${GUARD_TONE[standing]} ${GUARD_CHIP_BORDER[standing]}`}
-          >
-            <Icon name="shield" className="h-3.5 w-3.5 shrink-0" />
-            <span data-testid={`guard-chip-word-${item.id}`} className="hidden @md:inline">
-              {chipWord(standing, ruleGuards.length > 0)}
-            </span>
-          </button>
+        {naming.length > 0 ? (
+          <GuardChip
+            id={item.id}
+            guards={naming}
+            isRule={ruleGuards.length > 0}
+            itemIndex={itemIndex}
+            onJump={jumpToPartner}
+          />
         ) : null}
         {hint && onOpenCitations && preview ? (
           // Its own control, so it can raise the summary card and open
@@ -873,12 +822,8 @@ function ItemRow({
                 // The guard relationship is its own rows beside the
                 // citations, in the same label column (spec-view-69).
                 <div
-                  id={guardRowsDomId(item.id, idPrefix)}
                   data-testid={`guard-rows-${item.id}`}
-                  // The chip hands focus here (spec-view-68).
-                  tabIndex={-1}
-                  aria-label={i18n._("Guards of {id}", { id: item.id })}
-                  className="flex flex-col gap-1 rounded outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+                  className="flex flex-col gap-1"
                 >
                   {ruleGuards.length > 0 ? (
                     <div
@@ -968,6 +913,88 @@ function ItemRow({
         </div>
       ) : null}
     </li>
+  );
+}
+
+/** All guards contribute to the standing. Only partners in the full
+ * tree contribute to the action (spec-view-68, spec-view-86). */
+function GuardChip({
+  id,
+  guards,
+  isRule,
+  itemIndex,
+  onJump,
+}: {
+  id: string;
+  guards: SpecGuardInfo[];
+  isRule: boolean;
+  itemIndex: Map<string, ItemLocation>;
+  onJump: (target: string) => void;
+}) {
+  const standing = worstStanding(guards);
+  if (!standing) return null;
+  const own = guards[0];
+  const description = isRule
+    ? i18n._({
+        id: "Guarded by {guards}",
+        values: {
+          guards: guards.map(guardNamed).join(i18n._({ id: ", ", comment: "list separator" })),
+        },
+        comment: "a rule's guard chip: each guard naming it, with its standing",
+      })
+    : own.rule
+      ? i18n._({
+          id: "Guard of {rule} — {standing}",
+          values: { rule: own.rule.id, standing: standingWithCheck(own) },
+          comment: "a guard item's chip: the rule it guards, then its standing",
+        })
+      : i18n._({
+          id: "Guard, no rule read — {standing}",
+          values: { standing: standingWithCheck(own) },
+          comment: "a guard item's chip where the guard names no rule that could be read",
+        });
+  const partners = guards.flatMap((guard) => {
+    const target = isRule ? guardItemId(guard) : guard.rule?.id;
+    return target && itemIndex.has(target) ? [{ target, guard }] : [];
+  });
+  const name = partners.length === 0
+    ? description
+    : partners.length === 1
+      ? i18n._("{description}. Go to {id}", { description, id: partners[0].target })
+      : i18n._("{description}. Choose a guard", { description });
+  const chip = {
+    "data-testid": `guard-chip-${id}`,
+    "data-standing": standing,
+    "aria-label": name,
+    title: name,
+    className: `-my-0.5 flex min-h-6 min-w-6 shrink-0 items-center justify-center gap-1 rounded border px-1 py-0.5 text-xs font-medium ${GUARD_TONE[standing]} ${GUARD_CHIP_BORDER[standing]}`,
+  };
+  const mark = (
+    <>
+      <Icon name="shield" className={`h-3.5 w-3.5 shrink-0 ${isRule ? "" : "fill-current"}`} />
+      <span data-testid={`guard-chip-word-${id}`} className="hidden @md:inline">
+        {chipWord(standing, isRule)}
+      </span>
+    </>
+  );
+  if (partners.length === 0) return <span {...chip} role="img">{mark}</span>;
+  if (partners.length === 1) {
+    return <button {...chip} type="button" onClick={() => onJump(partners[0].target)}>{mark}</button>;
+  }
+  return (
+    <MenuButton
+      {...chip}
+      menuWidth="w-64 max-w-full"
+      entries={partners.map(({ target, guard }) => ({
+        testId: `guard-choice-${id}-${target}`,
+        label: target,
+        hint: standingWithCheck(guard),
+        name: guardNamed(guard),
+        onSelect: () => onJump(target),
+      }))}
+    >
+      {mark}
+    </MenuButton>
   );
 }
 

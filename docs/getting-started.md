@@ -208,10 +208,14 @@ A guard checks that your code keeps one rule of your specs. An agent drafts
 it, you approve its words, and `spex verify` checks it. See the
 [guard guide](https://github.com/sublang-ai/spex/blob/main/docs/guards.md).
 
-In **Specs**, open the guarded rule and follow **guarded by** to its guard
-item. There you can read each item the approval covers, marked if it changed
-since the last approval, each case with its steps, and the binding's review
-note. The text of an item there is a preview and can leave words out. Choose
+In **Specs**, click the outlined shield on a rule to go to its guard item.
+If several guard items are available, choose one from the menu. The solid
+shield on a guard item leads to its rule. If the other item is missing,
+the shield just shows the guard's status.
+
+The guard item shows what the approval covers, what changed since the
+last approval, each case with its steps, and the binding's review note.
+The text of an item there is a preview and can leave words out. Choose
 **source** beside it to read what the approval records. The commands to run
 follow with the folder to run them in:
 

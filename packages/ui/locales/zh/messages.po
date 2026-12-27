@@ -354,6 +354,14 @@ msgstr "{count} 个运行中"
 msgid "{days}d ago"
 msgstr "{days} 天前"
 
+#: src/components/SpecItemRows.tsx
+msgid "{description}. Choose a guard"
+msgstr "{description}。选择守卫"
+
+#: src/components/SpecItemRows.tsx
+msgid "{description}. Go to {id}"
+msgstr "{description}。跳转到 {id}"
+
 #: src/components/PlaybookAuthoring.tsx
 msgid "{diagnostic} — delete the session, or repair the file and restart Spex"
 msgstr "{diagnostic} — 删除该会话，或修复文件后重启 Spex"
@@ -3757,10 +3765,6 @@ msgstr "所守规则"
 #: src/components/SpecView.tsx
 msgid "Guards"
 msgstr "守卫"
-
-#: src/components/SpecItemRows.tsx
-msgid "Guards of {id}"
-msgstr "{id} 的守卫"
 
 #. a delegation line: the Captain gave this call to the named player
 #: src/components/CallLines.tsx

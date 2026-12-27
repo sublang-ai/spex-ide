@@ -1104,13 +1104,16 @@ describe("SPECV-6: jump return chip", () => {
     expect(screen.getByTestId("jump-back").textContent).toBe(
       "←back to AUTH-2(2 steps)",
     );
-    // Pop lands back on AUTH-2 and uncovers the older origin.
+    // A return leaves an item folded if the reader folded it since leaving.
+    fireEvent.click(screen.getByTestId("item-toggle-AUTH-2"));
     fireEvent.click(screen.getByTestId("jump-back"));
     expect(document.activeElement).toBe(screen.getByTestId("item-AUTH-2"));
+    expect(screen.getByTestId("item-toggle-AUTH-2").getAttribute("aria-expanded")).toBe("false");
     expect(screen.getByTestId("jump-back").textContent).toBe("←back to CAT-1");
     // Alt+Left walks back as the control does (spec-view-6).
     fireEvent.keyDown(window, { key: "ArrowLeft", altKey: true });
     expect(document.activeElement).toBe(screen.getByTestId("item-CAT-1"));
+    expect(screen.getByTestId("item-toggle-CAT-1").getAttribute("aria-expanded")).toBe("true");
     // The stack is empty: the chip leaves.
     expect(screen.queryByTestId("jump-back")).toBeNull();
   });
@@ -3691,29 +3694,35 @@ describe("spec-view-77: guards in the spec view", () => {
   };
 
   test("each rule and guard item carries the chip of its standing; an unguarded row none", () => {
-    render(<Harness tree={GUARDED} />);
+    // Even with a broken binding the library can have read the rule.
+    const guards = GUARDED.guards!.map((entry) =>
+      entry.name === "gate-3" ? { ...entry, rule: at("lock-1", "lock", 8) } : entry,
+    );
+    render(<Harness tree={{ ...GUARDED, guards }} />);
     open("door", "lock", "gate", "plain");
     const expectations: [string, string, string, string, string][] = [
       // The word and tone report the approval; the name adds the
       // check after the standing, none where it is not shown.
-      ["door-1", "approved", "Guarded", "Guarded by door-2 — approved, checked", "text-neutral-800"],
-      ["door-2", "approved", "Guard", "Guard of door-1 — approved, checked", "text-neutral-800"],
+      ["door-1", "approved", "Guarded", "Guarded by door-2 — approved, checked. Go to door-2", "text-neutral-800"],
+      ["door-2", "approved", "Guard", "Guard of door-1 — approved, checked. Go to door-1", "text-neutral-800"],
       // The worse of its two guards (spec-view-68).
       [
         "lock-4",
         "changed",
         "Guard changed",
-        "Guarded by lock-10 — approved, code changed since check, lock-11 — changed since approval, not checked",
+        "Guarded by lock-10 — approved, code changed since check, lock-11 — changed since approval, not checked. Choose a guard",
         "text-amber-700",
       ],
-      ["lock-10", "approved", "Guard", "Guard of lock-4 — approved, code changed since check", "text-neutral-800"],
-      ["lock-11", "changed", "Guard changed", "Guard of lock-4 — changed since approval, not checked", "text-amber-700"],
-      ["gate-1", "none", "Not approved", "Guarded by gate-2 — not approved, model changed since check", "text-amber-700"],
-      ["gate-2", "none", "Not approved", "Guard of gate-1 — not approved, model changed since check", "text-amber-700"],
-      ["gate-3", "broken", "Guard broken", "Guard, no rule read — cannot be read", "text-red-700"],
+      ["lock-10", "approved", "Guard", "Guard of lock-4 — approved, code changed since check. Go to lock-4", "text-neutral-800"],
+      ["lock-11", "changed", "Guard changed", "Guard of lock-4 — changed since approval, not checked. Go to lock-4", "text-amber-700"],
+      ["gate-1", "none", "Not approved", "Guarded by gate-2 — not approved, model changed since check. Go to gate-2", "text-amber-700"],
+      ["gate-2", "none", "Not approved", "Guard of gate-1 — not approved, model changed since check. Go to gate-1", "text-amber-700"],
+      ["lock-1", "broken", "Guard broken", "Guarded by gate-3 — cannot be read. Go to gate-3", "text-red-700"],
+      ["gate-3", "broken", "Guard broken", "Guard of lock-1 — cannot be read. Go to lock-1", "text-red-700"],
     ];
     for (const [id, standing, word, name, tone] of expectations) {
       const chip = screen.getByTestId(`guard-chip-${id}`);
+      expect(chip.tagName).toBe("BUTTON");
       expect(chip.getAttribute("data-standing")).toBe(standing);
       expect(chip.textContent).toBe(word);
       expect(chip.getAttribute("aria-label")).toBe(name);
@@ -3721,20 +3730,118 @@ describe("spec-view-77: guards in the spec view", () => {
       expect(chip.className).toContain(tone);
       // The glyph leads; below 28rem the word yields and the glyph stays.
       expect(chip.firstElementChild?.tagName.toLowerCase()).toBe("svg");
+      const rule = name.startsWith("Guarded by");
+      expect(chip.firstElementChild?.classList.contains("fill-current")).toBe(!rule);
+      if (rule) expect(chip.firstElementChild?.getAttribute("fill")).toBe("none");
       expect(screen.getByTestId(`guard-chip-word-${id}`).className).toContain("hidden @md:inline");
       // After the item's first line.
       expect(before(screen.getByTestId(`item-toggle-${id}`), chip)).toBe(true);
     }
-    expect(screen.queryByTestId("guard-chip-lock-1")).toBeNull();
     expect(screen.queryByTestId("guard-chip-plain-1")).toBeNull();
   });
 
-  test("activating a chip expands its row and moves focus onto its guard rows", () => {
+  const expanded = (id: string) => screen.getByTestId(`item-toggle-${id}`).getAttribute("aria-expanded");
+
+  function checkJumpAndReturn(from: string, to: string, sourceOpen: boolean) {
+    expect(document.activeElement).toBe(screen.getByTestId(`item-${to}`));
+    expect(expanded(to)).toBe("true");
+    expect(expanded(from)).toBe(String(sourceOpen));
+    fireEvent.click(screen.getByRole("button", { name: `back to ${from}` }));
+    expect(document.activeElement).toBe(screen.getByTestId(`item-${from}`));
+    expect(expanded(from)).toBe(String(sourceOpen));
+    expect(screen.queryByTestId("jump-back")).toBeNull();
+  }
+
+  test("a chip jumps to the other item even through a filter, leaving its own row as it was", () => {
+    render(<Harness tree={GUARDED} />);
+    open("door");
+    fireEvent.click(screen.getByTestId("filter-test"));
+    expect(screen.queryByTestId("item-door-2")).toBeNull();
+    fireEvent.click(screen.getByTestId("guard-chip-door-1"));
+    expect(within(screen.getByTestId("item-door-2")).getByText("shown despite filter")).toBeTruthy();
+    checkJumpAndReturn("door-1", "door-2", false);
+    fireEvent.click(screen.getByTestId("filter-test"));
+    fireEvent.click(screen.getByTestId("guard-chip-door-2"));
+    checkJumpAndReturn("door-2", "door-1", true);
+  });
+
+  test("missing partners remain named but only partners in the tree offer a jump", () => {
+    const missing = ["door-2", "gate-1", "lock-11"];
+    const files = GUARDED.files.map((file) => ({
+      ...file,
+      items: file.items.filter((item) => !missing.includes(item.id)),
+    }));
+    render(<Harness tree={{ ...GUARDED, files }} />);
+    open("door", "gate", "lock");
+    for (const [id, word, name] of [
+      ["door-1", "Guarded", "Guarded by door-2 — approved, checked"],
+      ["gate-2", "Not approved", "Guard of gate-1 — not approved, model changed since check"],
+      ["gate-3", "Guard broken", "Guard, no rule read — cannot be read"],
+    ] as const) {
+      const mark = screen.getByRole("img", { name });
+      expect(mark).toBe(screen.getByTestId(`guard-chip-${id}`));
+      expect(mark.title).toBe(name);
+      expect(mark.textContent).toBe(word);
+      expect(mark.tabIndex).toBe(-1);
+      fireEvent.click(mark);
+      expect(expanded(id)).toBe("false");
+    }
+    const name = "Guarded by lock-10 — approved, code changed since check, lock-11 — changed since approval, not checked. Go to lock-10";
+    const chip = screen.getByRole("button", { name });
+    expect(chip.title).toBe(name);
+    expect(chip.textContent).toBe("Guard changed");
+    fireEvent.click(chip);
+    checkJumpAndReturn("lock-4", "lock-10", false);
+    expandItem("lock-4");
+    expect(screen.getByTestId("guard-entry-lock-11").textContent).toContain("lock-11");
+    expect(screen.queryByTestId("guard-link-lock-4-guarded-by-lock-11")).toBeNull();
+  });
+
+  test("a rule offers its guards in order, with focus returning on Escape and one jump per choice", () => {
+    const absent = guard({ name: "lock-12", item: at("lock-12", "lock", 40), rule: at("lock-4", "lock", 12) });
+    render(<Harness tree={{ ...GUARDED, guards: [...GUARDED.guards!, absent] }} />);
+    open("lock", "plain");
+    const chip = screen.getByTestId("guard-chip-lock-4");
+    const choices = () => within(screen.getByRole("menu")).getAllByRole("menuitem");
+    fireEvent.click(chip);
+    const items = choices();
+    expect(items.map((item) => item.textContent)).toEqual([
+      expect.stringMatching(/lock-10.*approved.*code changed since check/),
+      expect.stringMatching(/lock-11.*changed since approval.*not checked/),
+    ]);
+    expect(expanded("lock-4")).toBe("false");
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(items[0]!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(items[1]);
+    fireEvent.keyDown(items[1]!, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(items[0]!, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(chip);
+    expect(screen.getByTestId("file-toggle-plain").getAttribute("aria-current")).toBe("true");
+    fireEvent.click(chip);
+    fireEvent.pointerDown(document.body);
+    fireEvent.mouseDown(document.body);
+    fireEvent.click(document.body);
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(screen.queryByTestId("jump-back")).toBeNull();
+    for (const [index, id] of ["lock-10", "lock-11"].entries()) {
+      fireEvent.click(chip);
+      fireEvent.click(choices()[index]!);
+      expect(screen.queryByRole("menu")).toBeNull();
+      checkJumpAndReturn("lock-4", id, false);
+      expect(screen.getByTestId("file-toggle-plain").getAttribute("aria-current")).toBe("true");
+    }
+  });
+
+  test("returning while choosing a guard dismisses the menu and leaves focus at the origin", () => {
     render(<Harness tree={GUARDED} />);
     open("lock");
+    fireEvent.click(screen.getByTestId("guard-chip-lock-10"));
     fireEvent.click(screen.getByTestId("guard-chip-lock-4"));
-    expect(screen.getByTestId("item-toggle-lock-4").getAttribute("aria-expanded")).toBe("true");
-    expect(document.activeElement).toBe(screen.getByTestId("guard-rows-lock-4"));
+    fireEvent.keyDown(screen.getAllByRole("menuitem")[0]!, { key: "ArrowLeft", altKey: true });
+    expect(document.activeElement).toBe(screen.getByTestId("item-lock-10"));
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 
   test("the citation block holds guarded by and guards rows beside unchanged citations", () => {
@@ -3950,7 +4057,7 @@ describe("spec-view-77: guards in the spec view", () => {
     expect(screen.queryByTestId("guard-check-door-2")).toBeNull();
     expandItem("door-1");
     expect(screen.queryByTestId("guard-entry-check-door-2")).toBeNull();
-    expect(screen.getByTestId("guard-chip-door-1").getAttribute("aria-label")).toBe("Guarded by door-2 — approved");
+    expect(screen.getByTestId("guard-chip-door-1").getAttribute("aria-label")).toBe("Guarded by door-2 — approved. Go to door-2");
     expandItem("gate-3");
     expect(screen.queryByTestId("guard-check-gate-3")).toBeNull();
   });

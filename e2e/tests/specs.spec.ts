@@ -20,6 +20,7 @@
 
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
+import { seedGuardFixture } from "@sublang/spex-core/testing";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -261,6 +262,32 @@ test("spec-view-46: the Specs tab reads the seeded tree", async ({ page, app }) 
 test.describe("with a guard", () => {
   test.use({ appOptions: { project: true, guard: true } });
 
+  test("spec-view-77: choose a guard by keyboard from a narrow row", async ({ page, app }) => {
+    // Point the fixture's second guard at the same rule as the first.
+    const { rule, guard, second, secondRule, paths, spec } = GUARD_FIXTURE;
+    seedGuardFixture(app.projectDir, { guards: [second], approve: false });
+    writeFileSync(
+      join(app.projectDir, paths.spec),
+      spec.replace(`on [[${secondRule}](#${secondRule})]`, `on [[${rule}](#${rule})]`),
+    );
+    await open(page, app);
+    await page.getByRole("tab", { name: "Specs" }).click();
+    await page.getByTestId("file-toggle-lock").click();
+    await page.getByRole("button", { name: "Collapse the sidebar" }).click();
+    await page.setViewportSize({ width: 320, height: 800 });
+    const chip = page.getByTestId(`guard-chip-${rule}`);
+    await chip.press("Enter");
+    const menu = page.getByRole("menu");
+    await expect(menu.getByRole("menuitem", { name: new RegExp(second) })).toBeFocused();
+    await expect(menu).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("ArrowDown");
+    await expect(menu.getByRole("menuitem", { name: new RegExp(guard) })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(menu).toHaveCount(0);
+    await expect(page.getByTestId(`item-${guard}`)).toBeFocused();
+    await expect(page.getByTestId(`item-toggle-${rule}`)).toHaveAttribute("aria-expanded", "false");
+  });
+
   test("spec-view-78: guards read through the page", async ({ page, app }) => {
     const { guard, rule } = GUARD_FIXTURE;
     await open(page, app);
@@ -285,19 +312,49 @@ test.describe("with a guard", () => {
 
     // The rule's row carries `Guarded`; its package counts one guard.
     await page.getByTestId("file-toggle-lock").click();
-    const chip = page.getByRole("button", { name: `Guarded by ${guard} — approved, checked` });
+    const chipName = `Guarded by ${guard} — approved, checked. Go to ${guard}`;
+    const chip = page.getByRole("button", { name: chipName, exact: true });
+    const guardChip = page.getByTestId(`guard-chip-${guard}`);
     await expect(chip).toBeVisible();
-    await expect(chip).toHaveText("Guarded");
-    await expect(page.getByTestId(`guard-chip-${guard}`)).toHaveText("Guard");
+    await expect(chip).toHaveAttribute("title", chipName);
+    await expect(chip).toHaveText("Guarded", { useInnerText: true });
+    await expect(guardChip).toHaveText("Guard", { useInnerText: true });
     const count = page.getByTestId("guard-count-lock");
     await expect(count).toHaveText("Guards (1)");
     await expect(count).toHaveAttribute("aria-label", "1 guard: 1 approved");
 
-    // The chip expands the rule and hands focus to its guard rows:
-    // `guarded by` with the guard as approved, its link landing on the
-    // guard item.
+    // Below 28rem the shields alone distinguish the two roles.
+    const viewport = page.viewportSize()!;
+    await page.getByRole("button", { name: "Collapse the sidebar" }).click();
+    await page.setViewportSize({ ...viewport, width: 320 });
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      for (const mark of [chip, guardChip]) {
+        await expect(mark).toHaveText("", { useInnerText: true });
+        const shield = mark.locator("svg path");
+        await expect(shield).toBeVisible();
+        const ink = await mark.evaluate((el) => getComputedStyle(el).color);
+        await expect(shield).toHaveCSS("stroke", ink);
+        await expect(shield).toHaveCSS("fill", mark === chip ? "none" : ink);
+      }
+    }
+    await page.emulateMedia({ colorScheme: null });
+    await page.setViewportSize(viewport);
+
+    // Follow the chip and return without ever opening the rule.
+    const ruleToggle = page.getByTestId(`item-toggle-${rule}`);
+    const guardItem = page.getByTestId(`item-${guard}`);
+    await expect(ruleToggle).toHaveAttribute("aria-expanded", "false");
     await chip.click();
-    await expect(page.getByTestId(`guard-rows-${rule}`)).toBeFocused();
+    await expect(guardItem).toBeFocused();
+    await expect(page.getByTestId(`item-toggle-${guard}`)).toHaveAttribute("aria-expanded", "true");
+    await expect(ruleToggle).toHaveAttribute("aria-expanded", "false");
+    await page.getByTestId("jump-back").click();
+    await expect(page.getByTestId(`item-${rule}`)).toBeFocused();
+    await expect(ruleToggle).toHaveAttribute("aria-expanded", "false");
+
+    // Opening the rule reveals the separate link in its guarded by row.
+    await ruleToggle.click();
     const guardedBy = page.getByTestId(`guarded-by-${rule}`);
     await expect(guardedBy).toContainText("guarded by");
     const entry = page.getByTestId(`guard-entry-${guard}`);
@@ -305,7 +362,6 @@ test.describe("with a guard", () => {
     await expect(page.getByTestId(`guard-entry-check-${guard}`)).toHaveText("checked");
     await expect(entry).toContainText("2 permitted · 1 forbidden");
     await entry.getByRole("button", { name: guard }).click();
-    const guardItem = page.getByTestId(`item-${guard}`);
     await expect(guardItem).toBeFocused();
     await expect(page.getByTestId(`item-toggle-${guard}`)).toHaveAttribute("aria-expanded", "true");
 
@@ -386,10 +442,12 @@ test.describe("with a guard", () => {
     expect(edited).not.toBe(text);
     writeFileSync(specPath, edited);
     await block.getByRole("button", { name: "Refresh specs" }).click();
+    const changedName = `Guarded by ${guard} — changed since approval, model changed since check. Go to ${guard}`;
     const changed = page.getByTestId(`guard-chip-${rule}`);
     await expect(changed).toHaveText("Guard changed");
-    await expect(changed).toHaveAttribute("aria-label", `Guarded by ${guard} — changed since approval, model changed since check`);
-    await expect(page.getByTestId(`guard-chip-${guard}`)).toHaveText("Guard changed");
+    await expect(changed).toHaveAccessibleName(changedName);
+    await expect(changed).toHaveAttribute("title", changedName);
+    await expect(guardChip).toHaveText("Guard changed");
     // The rule is part of the model, so the check record no longer
     // holds of it: the row says so, and an
     // approval is due for the rule as it now reads.
