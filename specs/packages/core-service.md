@@ -566,7 +566,7 @@ When a client sends `ledger.get`, the core service shall reply with the cross-pr
 
 | Part | Content |
 | --- | --- |
-| `reading` | the project IDs still being read [[core-service-186](#core-service-186)], those projects omitted from the entire fold until complete, including their lanes, attention entries and contribution to the badge |
+| `reading` | IDs of projects still being read [[core-service-186](#core-service-186)]. The fold omits those projects entirely, including their lanes, attention entries and contribution to the badge. Omission says nothing about their intents, dispatches or queues. |
 | Attention entries | two bands — intents standing interrupted on the Boss (a pending question or an unacknowledged failure among their turns), then intents finished and awaiting a verdict — each band ordered longest waiting first by condition onset, and no entry from a project whose stored state refuses the acts that would end it [[core-service-86](#core-service-86)] ([DR-066](../decisions/066-every-summons-has-a-door.md)) |
 | Run stats | each finished entry carries stats folded from its intent's attributed turns [[core-service-47](#core-service-47)]: turn count, elapsed time, and the review rounds when any |
 | Session stand-ins | a session bound to no intent enters the same bands for its own question, failure, or finished turn past the viewed marker [[core-service-48](#core-service-48)], titled from the turn that opened that work ([DR-119](../decisions/119-an-answer-continues-its-intent.md)) |
@@ -930,8 +930,9 @@ When the core package reads a session whose runtime it does not hold [[core-serv
 - a validation of the same files in flight is awaited, never repeated beside it;
 - the continuation check [[core-service-73](#core-service-73)] keeps its last answer while the session's files, the project's folder and the execution it would continue with stand as then checked, and a check of the same three in flight is awaited, never repeated beside it;
 - while the files stand, both continuation and retained-adapter reporting [[core-service-32](#core-service-32)] reuse the stored structure Playbook read, including where structural drift refused execution before contextual validation;
-- repeated listings with unchanged inputs reuse the whole assessment, including refusals and retained adapters, without repeating Playbook reads, project composition or execution projection.
-  A change of binding, configuration, tuning or ownership invalidates affected readings, and an unprovable input never authorizes continuation [[core-service-73](#core-service-73)].
+- repeated listings with unchanged inputs reuse the whole assessment, including refusals and retained adapters, without repeating Playbook reads, project composition or execution projection;
+- changes to binding, tuning, ownership or any input to composition [[core-service-2](#core-service-2)] invalidate affected readings, including changes to either installed environment or its playbook modules even when config files stand unchanged;
+- an unprovable input never authorizes continuation [[core-service-73](#core-service-73)].
 
 ### Runtime Composition
 
@@ -1257,11 +1258,12 @@ Where a fixture session — a manifest naming a registered project's directory a
 
 #### core-service-160
 
-Where a session this core ran stands saved and continuable in a project's clone, with the clones watched, the test suite shall count Playbook's manifest reads and validations of each session, each step waiting for the watch, or the look at a held session's replay, to report the changes it made, and assert:
+Where a session this core ran stands saved and continuable in a project's clone, with the clones watched, the test suite shall count Playbook's manifest reads and validations of each session, waiting for the watch or the look at a held session's replay to report session file changes, and assert:
 
 - while a second session of the project runs a turn, publishing its record more than once, the saved session is not validated [[core-service-158](#core-service-158)];
 - two reads of every session afterwards validate neither session, and both still list as continuable [[core-service-159](#core-service-159)];
 - with a structural refusal and a retained adapter also represented, unchanged listings repeat no manifest read, validation, project composition or execution projection, preserving each answer until a change to its inputs refreshes it [[core-service-159](#core-service-159)];
+- with config, lock and session files unchanged, removing a required playbook module makes the next listing report the session as history-only with the reason and restoring it makes the next listing report it as continuable again, each repeated listing reusing that answer [[core-service-159](#core-service-159)];
 - with the saved session's continuation answer dropped and its validation held, two simultaneous listings share one check and both list it as continuable after release [[core-service-159](#core-service-159)];
 - while another host appends to a session of its own, the saved session is not validated [[core-service-158](#core-service-158)];
 - with that session's first read held at its validation, a second append queued to be read behind it and two more reported while that read waits, the release is followed by one more validation of it and no further, its subscriber receiving each appended record once, in order [[core-service-158](#core-service-158)].

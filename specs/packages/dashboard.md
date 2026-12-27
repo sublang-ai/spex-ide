@@ -277,7 +277,11 @@ Where a band or menu of the Dashboard lists a spec record, the row shall present
 
 #### dashboard-30
 
-Where a Sources row names an issue, pull request, or open intent record with no open intent sourced from that artifact, the row shall carry Queue as its one intent action — no sibling Start — capturing a queued intent for the project with editable seeded text and the source's URL and labels kept as provenance ([DR-038](../decisions/038-history-is-done-work.md), [DR-077](../decisions/077-up-next-is-a-committed-queue.md)):
+Where a Sources row names an issue, pull request or open intent record, the row shall derive its intent action from the project's ledger [[core-service-49](core-service.md#core-service-49)] ([DR-038](../decisions/038-history-is-done-work.md), [DR-077](../decisions/077-up-next-is-a-committed-queue.md)):
+
+- until the ledger has reported that project on this connection, including while `reading` names it, the source stays accessible without Queue or an intent state;
+- an open intent sourced from that artifact replaces Queue with its derived state until it closes;
+- only a reading showing no such intent offers Queue as the sole intent action, capturing a queued intent with the source's URL and labels as provenance and the editable seed below.
 
 | Source | First line |
 | --- | --- |
@@ -286,8 +290,7 @@ Where a Sources row names an issue, pull request, or open intent record with no 
 | Intent record IR-N | `Resume IR-<N>: <title>` |
 
 - an issue seed dispatches `/dev` with the issue, so the playbooks branch, code, open the pull request, and merge ([DR-059](../decisions/059-issue-delivery-through-dev.md)); it carries no delivery instructions;
-- issue and pull-request seeds end with the canonical source URL on its own line, separated from an issue's first line by a blank line;
-- a row whose source artifact already has an open intent shows that intent's derived state in place of the control, and regains the control when that intent closes.
+- issue and pull-request seeds end with the canonical source URL on its own line, separated from an issue's first line by a blank line.
 
 #### dashboard-31
 
@@ -545,7 +548,11 @@ Where fixture ledger replies publish next intents spanning every scheduling stan
 
 #### dashboard-37
 
-Where a fixture Sources row lists issue #7 and the project already holds a next intent, when the user activates the source row's sole intent action Queue, the test suite shall assert that no sibling Start is offered, that a queued intent is captured with the exact editable issue seed and provenance and no turn dispatched [[dashboard-30](#dashboard-30)], that the Up next band reveals and briefly highlights the captured later row with `Queued` but no scheduling standing or Start [[dashboard-31](#dashboard-31)], that the issue row shows the open intent's derived state in place of its Queue control [[dashboard-30](#dashboard-30)], and that the row regains the control when the intent closes [[dashboard-30](#dashboard-30)].
+Where a fixture Sources row lists issue #7 and the project already holds a next intent, when the user activates Queue, the test suite shall verify the capture through reconnection:
+
+- the row offers no sibling Start and captures the exact editable issue seed and provenance without dispatch [[dashboard-30](#dashboard-30)];
+- Up next reveals and briefly highlights the captured later row with `Queued` but no scheduling standing or Start [[dashboard-31](#dashboard-31)];
+- on reconnect with that issue already queued, its link works and Queue stays absent before the first ledger reply, while `reading` names the project and when its queued state returns, with Queue restored only after the intent closes [[dashboard-30](#dashboard-30)].
 
 ### Sources Coverage
 

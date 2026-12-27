@@ -6,7 +6,7 @@
 ## Status
 
 Accepted (2026-12-27).
-Amends [DR-029](029-session-history-home.md), [DR-035](035-intent-ledger.md), [DR-036](036-file-state-store.md).
+Amends [DR-010](010-interface-craft.md), [DR-029](029-session-history-home.md), [DR-035](035-intent-ledger.md), [DR-036](036-file-state-store.md), [DR-181](181-owned-session-start-wait.md).
 
 ## Context
 
@@ -27,6 +27,8 @@ Repeating the listing with unchanged files spent another 3.4 seconds checking co
   A named conversation can open before its neighbours.
   A decision about a whole clone waits for that clone, including which files a sync may send.
   Starting work still checks who holds the project and whose work a new session might take over.
+- Apply [DR-181](181-owned-session-start-wait.md) to requests that depend on an unread session.
+  The interface sends each once and waits without a UI deadline for the reply, refusal or disconnect, with no automatic resend.
 - Withhold a project's ledger until its sessions are accounted for.
   A dispatch whose conversation has yet to appear could otherwise look released and run twice.
 - Reuse the reading in memory while its inputs stand, including the structure of a session refused before the continuation check reaches Playbook.

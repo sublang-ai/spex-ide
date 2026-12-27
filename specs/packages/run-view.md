@@ -555,9 +555,10 @@ While End run [[run-view-207](#run-view-207)] is offered on either park, the int
 
 #### run-view-211
 
-When the reader activates End run [[run-view-207](#run-view-207)], the interface shall ask for confirmation inline ([DR-010](../decisions/010-interface-craft.md), [DR-263](../decisions/263-controls-for-a-parked-run.md)):
+While End run [[run-view-207](#run-view-207)] is offered, the interface shall require inline confirmation based on the run's current intent link ([DR-010](../decisions/010-interface-craft.md), [DR-263](../decisions/263-controls-for-a-parked-run.md)):
 
-- Close any open Retry… or More options list for that row [[run-view-208](#run-view-208)] before showing the confirmation.
+- Until the ledger reports the project on this connection [[core-service-49](core-service.md#core-service-49)], keep End run disabled and withhold confirmation, leaving independent recovery choices available.
+- On activation, close any open Retry… or More options list for that row [[run-view-208](#run-view-208)] before showing the confirmation.
 - Explain that the run cannot resume and any linked open intent will close as dropped [[run-view-112](#run-view-112)], alongside the retained work and auto-merge notice [[run-view-210](#run-view-210)].
 - Focus Keep.
 - Keep or Escape sends nothing and returns focus to End run.
@@ -598,7 +599,7 @@ When the reader commits a recovery choice [[run-view-204](#run-view-204)], after
 
 #### run-view-112
 
-When the reader confirms End run [[run-view-211](#run-view-211)], the interface shall end that run as the session's next turn with one command ([DR-263](../decisions/263-controls-for-a-parked-run.md)):
+When the reader confirms End run [[run-view-211](#run-view-211)], the interface shall end that run as the session's next turn with one command chosen from the project's completed ledger reading [[core-service-49](core-service.md#core-service-49)] ([DR-263](../decisions/263-controls-for-a-parked-run.md)):
 
 | The session serves | The one command |
 | --- | --- |
@@ -1096,8 +1097,9 @@ When Start is activated on a queued intent, the run view shall stage the intent'
 
 #### run-view-87
 
-While a dispatched intent stands finished [[core-service-49](core-service.md#core-service-49)], the run view shall render the intent's delivery card at the end of its attributed turns in the Captain thread — a first-class settled card carrying the intent's title, its provenance chip where the intent carries a source, a run-stats line, and a primary Confirm control ([DR-035](../decisions/035-intent-ledger.md)):
+While a dispatched intent stands finished or awaits a fresh reading of that status [[core-service-49](core-service.md#core-service-49)], the run view shall render its delivery card at the end of its attributed turns in the Captain thread with the intent's title, its provenance chip where the intent carries a source, a run-stats line and a primary Confirm control while awaiting a verdict ([DR-035](../decisions/035-intent-ledger.md)):
 
+- on reconnect, keep a retained card pending until the ledger reports its project [[core-service-49](core-service.md#core-service-49)], with no verdict or queue actions and no claim of settlement or an empty queue;
 - beside Confirm, offer Drop only when the intent has no parked run. A parked follow-up instead takes End run with the same ownership, recovery and history restrictions as the working line [[run-view-113](#run-view-113)], the retained-work line [[run-view-210](#run-view-210)] and inline confirmation [[run-view-211](#run-view-211)]. The confirmed ending targets the linked run [[run-view-112](#run-view-112)]. A refusal leaves the card open with the reason.
 - the run-stats line folds from the intent's own turns — its review rounds foremost, omitted when zero, then its turn count and its elapsed time from dispatch to the last turn's end, in the duration vocabulary [[run-view-145](#run-view-145)] — so the verdict is informed before the click;
 - the provenance chip with a canonical URL is a link that opens outside the page — a new browsing context, with no referrer — so the session never navigates away, and the same chip is the one the bound turn's bubble wears [[run-view-89](#run-view-89)];
@@ -1571,6 +1573,7 @@ Where fixture projects hold a manually startable queued intent and a current con
 
 Where a replayed fixture stream dispatches a queued intent whose turn then ends finished, the test suite shall assert the delivery flow:
 
+- reconnecting with the project in `reading` leaves an unconfirmed card pending, with no settlement, empty-queue message or action, and the completed ledger restores Confirm for a still-open intent or resolves the card for a verdict given meanwhile [[run-view-87](#run-view-87)];
 - the bound turn's bubble wears the intent's source chip, and a trailing line repeating the source's URL leaves the bubble [[run-view-89](#run-view-89)];
 - while the intent is open, the working line above the composer names it [[run-view-90](#run-view-90)];
 - with no parked run, Drop on the working line asks its inline confirm, Keep leaves it open with focus back on the control, success sends one close-as-dropped command and hands focus to the enabled composer or its outcome notice, readiness taking focus from that notice only while it retains focus, another chosen control keeping focus and a refusal preserving the line with its reason [[run-view-113](#run-view-113)];
@@ -1743,6 +1746,7 @@ Where the harness boots with the demo project registered, when the journey break
 
 Where the harness renders a session with a dispatched queued intent through the served page or the real run view and intent store, when the reader takes the working line's verdict or ending control, the test suite shall verify the handoff:
 
+- during a partial read of the project, End run stays disabled without blocking an advertised retry [[run-view-211](#run-view-211)], then confirmation sends only the dropped verdict for a linked run or only the ending control for an unlinked one [[run-view-112](#run-view-112)];
 - the served-page journey with the demo project asserts Drop for a verdict without a parked run and uses the real Captain shell with substitute agents for failed and question parks. It verifies End run, the retained-work line [[run-view-210](#run-view-210)], cannot-resume finality and a linked dropped verdict on the ending, Keep returning focus to End run [[run-view-211](#run-view-211)], and success removing the line with the outcome announced in its place and focus in the enabled composer or the outcome notice while busy [[run-view-113](#run-view-113)] [[run-view-112](#run-view-112)];
 - the real run view sends the published run identity with the single close or unlinked ending [[run-view-112](#run-view-112)]. Escape cancels without sending and restores focus to End run [[run-view-211](#run-view-211)].
 - with no attention entry or cached controls, both the working line and the notice send the recorded run identity on confirmation [[run-view-112](#run-view-112)]. Refusal returns focus to the initiating End run button [[run-view-211](#run-view-211)].
