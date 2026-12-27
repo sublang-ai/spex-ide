@@ -17,8 +17,9 @@ Amended by [DR-266](266-macos-tests-on-one-node.md).
 
 ## Decision
 
-- Amends [DR-185](185-the-suites-a-change-reaches.md) and [DR-199](199-release-gated-full-validation.md) to shorten pull requests whose change reaches the core: the selected suites and gates are unchanged, and a Linux or macOS row reaching the core spreads them over five runners, running every test it ran before.
-- A Linux or macOS row whose selection reaches the core runs as five jobs, each building: four run a part of the core's suite, and the fifth runs the script tests, every other selected suite and the type and spec gates.
+- Amends [DR-185](185-the-suites-a-change-reaches.md) and [DR-199](199-release-gated-full-validation.md) to shorten pull requests whose change reaches the core: the selected suites and gates are unchanged, and a Linux row reaching the core spreads them over five runners, running every test it ran before.
+- A Linux row whose selection reaches the core runs as five jobs, each building: four run a part of the core's suite, and the fifth runs the script tests, every other selected suite and the type and spec gates.
+- The macOS row runs as two jobs ([DR-266](266-macos-tests-on-one-node.md)).
 - A part's files are the core's test files sorted by compiled size, largest first, dealt to the parts in turn.
   Size stands in for duration, so no recorded timing needs keeping current, and each file falls in exactly one part by construction.
 - Windows rows, rows not reaching the core and local `npm run test:affected` keep one run; the `checks` gate is unchanged, the matrix job's result covering every part.
@@ -28,5 +29,4 @@ Amended by [DR-266](266-macos-tests-on-one-node.md).
 
 - A pull request reaching the core takes about ten minutes, bounded by the heaviest file; splitting that file is the next lever.
 - Splitting a row adds setup on four runners, about a minute each.
-  During App Release, the macOS test parts compete with journeys, native acceptance and packaging for macOS runners.
 - A file whose duration departs far from its size unbalances its part until it is split or the measure revisited.
