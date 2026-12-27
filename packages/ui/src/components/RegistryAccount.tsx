@@ -197,11 +197,23 @@ export function useRegistrySignIn(origin: string | undefined, { read = false }: 
 
 /** Retry the read beside its cause, including in controls that normally
  * receive the account through the heading's broadcast. */
-export function RegistryRetry({ retry }: { retry: () => Promise<void> }) {
+export function RegistryRetry({ retry, returnFocus }: {
+  retry: () => Promise<void>;
+  returnFocus: RefObject<HTMLButtonElement | null>;
+}) {
   const [pending, setPending] = useState(false);
+  // Keep the keyboard stop during the read. Only hand it off if Retry
+  // still owns focus when it leaves, after React mounts the new action.
+  const buttonRef = useCallback((button: HTMLButtonElement | null) => {
+    if (!button) return;
+    return () => {
+      if (document.activeElement === button) queueMicrotask(() => returnFocus.current?.focus());
+    };
+  }, [returnFocus]);
   return (
-    <button type="button" className="ml-1 underline disabled:opacity-50" disabled={pending}
+    <button ref={buttonRef} type="button" className="ml-1 underline aria-disabled:opacity-50" aria-disabled={pending}
       onClick={() => {
+        if (pending) return;
         setPending(true);
         void retry().finally(() => setPending(false));
       }}>
@@ -386,7 +398,7 @@ function RegistryHeading({ repository, origin }: { repository: string; origin: s
           {failure ? (
             <span role="alert" data-testid="registry-account-error" className={ALERT}>
               {failure}
-              {!refusal && account.retry ? <RegistryRetry retry={account.retry} /> : null}
+              {!refusal && account.retry ? <RegistryRetry retry={account.retry} returnFocus={chooserRef} /> : null}
             </span>
           ) : null}
         </span>

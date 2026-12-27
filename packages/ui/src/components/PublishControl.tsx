@@ -9,7 +9,7 @@
 // and Cancel; signed out, one button "Sign in to publish", neither
 // judged before the account there is read; success "Published <version>"
 // linking its page at the registry.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import type { EnvironmentState, PublishPreview } from "@sublang/spex-core/protocol";
 import { publishTargetAt, type PublishTarget } from "../lib/environments.js";
 import type { PublicationOptions } from "../state/store.js";
@@ -72,6 +72,7 @@ export function PublishControl(props: PublishProps) {
 }
 
 function PublishRead({ choseSignIn, ...props }: PublishProps & { choseSignIn: boolean }) {
+  const actionRef = useRef<HTMLButtonElement>(null);
   // Nothing judges signed in or out before the account at the registry
   // is read (playbook-library-113): where no state of it stands, it is
   // read here, its answer judging and a failed read standing as signed
@@ -97,6 +98,7 @@ function PublishRead({ choseSignIn, ...props }: PublishProps & { choseSignIn: bo
       target={target}
       choseSignIn={choseSignIn}
       account={read}
+      actionRef={actionRef}
     />
   );
 }
@@ -115,7 +117,12 @@ function LoadingRegistry() {
  * place, its flow reading beneath it. Chosen as a row's own "Sign in to
  * publish" (playbook-library-113), the sign-in starts at once, once per
  * choice. */
-function PublishSignIn({ target, autoStart, account }: { target: PublishTarget; autoStart: boolean; account: ReturnType<typeof useRegistrySignIn> }) {
+function PublishSignIn({ target, autoStart, account, actionRef }: {
+  target: PublishTarget;
+  autoStart: boolean;
+  account: ReturnType<typeof useRegistrySignIn>;
+  actionRef: RefObject<HTMLButtonElement | null>;
+}) {
   useEffect(() => {
     if (!autoStart) return;
     void account.start();
@@ -127,6 +134,7 @@ function PublishSignIn({ target, autoStart, account }: { target: PublishTarget; 
       <div>
         <button
           type="button"
+          ref={actionRef}
           data-testid="publish-signin"
           disabled={account.busy || account.running !== undefined}
           title={registrySignInTitle()}
@@ -142,7 +150,7 @@ function PublishSignIn({ target, autoStart, account }: { target: PublishTarget; 
       {account.error ? (
         <p role="alert" data-testid="publish-signin-error" className={ERROR}>
           {account.error}
-          {account.retry ? <RegistryRetry retry={account.retry} /> : null}
+          {account.retry ? <RegistryRetry retry={account.retry} returnFocus={actionRef} /> : null}
         </p>
       ) : null}
     </div>
@@ -169,7 +177,12 @@ function PublishAttempt({
   onClose,
   choseSignIn = false,
   account,
-}: PublishProps & { choseSignIn?: boolean; account: ReturnType<typeof useRegistrySignIn> }) {
+  actionRef,
+}: PublishProps & {
+  choseSignIn?: boolean;
+  account: ReturnType<typeof useRegistrySignIn>;
+  actionRef: RefObject<HTMLButtonElement | null>;
+}) {
   const store = useAppStore;
   const environment = store((state) => state.environments[repository]);
   const previewPublish = store((state) => state.previewPublish);
@@ -204,7 +217,7 @@ function PublishAttempt({
   const reading = !judged;
   if (reading && !(opened && autoAsk)) return <LoadingRegistry />;
   if (target.signedIn === false) {
-    return <PublishSignIn target={target} autoStart={opened && autoAsk && choseSignIn} account={account} />;
+    return <PublishSignIn target={target} autoStart={opened && autoAsk && choseSignIn} account={account} actionRef={actionRef} />;
   }
 
   const publishing = environment?.busy === "publishing";
@@ -331,6 +344,7 @@ function PublishAttempt({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            ref={actionRef}
             data-testid="publish-button"
             disabled={checking || pending !== undefined || publishing}
             title={i18n._({

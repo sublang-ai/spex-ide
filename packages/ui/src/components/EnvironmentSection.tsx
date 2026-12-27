@@ -233,6 +233,7 @@ function PackageRow({
   const [publishing, setPublishing] = useState(0);
   const [autoAsk, setAutoAsk] = useState(false);
   const moreRef = useRef<HTMLButtonElement>(null);
+  const standingRef = useRef<HTMLButtonElement>(null);
   const request = state.requests[name];
   const direct = request !== undefined || pkg?.direct === true;
   const publishable = request?.kind === "path" && state.pathRoot !== null;
@@ -319,6 +320,7 @@ function PackageRow({
         </span>
         <button
           type="button"
+          ref={standingRef}
           data-testid={`env-signin-${name}`}
           disabled={account.busy || account.running !== undefined}
           title={registrySignInTitle()}
@@ -351,6 +353,7 @@ function PackageRow({
         </span>
         <button
           type="button"
+          ref={standingRef}
           data-testid={`env-install-${name}`}
           disabled={installing}
           title={installTitle()}
@@ -484,7 +487,7 @@ function PackageRow({
       {error || (privately && account.error) ? (
         <p role="alert" data-testid={`env-package-error-${name}`} className={ERROR}>
           {error ?? account.error}
-          {!error && account.retry ? <RegistryRetry retry={account.retry} /> : null}
+          {!error && account.retry ? <RegistryRetry retry={account.retry} returnFocus={direct ? moreRef : standingRef} /> : null}
         </p>
       ) : null}
       {beneath}
@@ -1149,7 +1152,10 @@ function RegistryTab({
       {error && settled ? (
         <p role="alert" data-testid="registry-error" className={ERROR}>
           {error}{" "}
-          <button type="button" className="underline" onClick={() => setQuery({ ...query, retry: true })}>
+          <button type="button" className="underline" onClick={() => {
+            inputRef.current?.focus();
+            setQuery({ ...query, retry: true });
+          }}>
             {i18n._("Retry")}
           </button>
         </p>

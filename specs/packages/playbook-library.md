@@ -44,7 +44,7 @@ When the Playbooks surface is shown — the rail's Playbooks entry [[run-view-67
 When a client requests `environment.reset` for a repository, the core shall reset the global environment only if every refusal concerns earlier inputs (format 1 requests, requests retaining `select` or a format 1 lock) [[12]] ([DR-267](../decisions/267-adopting-spec-package-format-3.md)):
 
 - Recheck eligibility and refuse a project, a current environment or an unrelated error, including a newer format, without writing.
-- Resolve a new home’s format 2 requests alone [[environments-11](environments.md#environments-11)] before replacing either file, preserving both and refusing with the cause on resolution failure, an unreachable registry included.
+- Resolve a new home’s format 2 requests alone [[environments-11](environments.md#environments-11)] before replacing either file, preserving both and refusing with the cause on resolution failure, naming “Reset to default playbooks” as the next action if the registry cannot be reached.
 - Keep the replaced files, byte for byte, as `spex.yaml` and `spex.lock` in a new folder of the home's `local/environment-reset/` [[storage-1](storage.md#storage-1)].
 - Write the requests and their format 2 lock under the versions read, then reply `{ accepted: true }` without awaiting the installation, which runs as `environment.install` does [[environments-60](environments.md#environments-60)], reporting the outcome through environment state [[environments-14](environments.md#environments-14)].
 
@@ -85,7 +85,8 @@ While a project's Packages tab shows its list, the tab shall begin with a “Pac
 | "Add…" | one, opening one popover whose three tabs request through `environment.request` [[environments-15](environments.md#environments-15)]: Registry, a search over the registry of the environment listing each result with its versions, each read "1.2.0 exactly" or "1.2.0 and newer 1.x" for an exact or a caret requirement [[6]], and a typed `org/name` the registry does not list reading as one row "⟨name⟩ · not listed publicly" with a version taking an exact, caret or tilde requirement and Add, requesting it as typed ([DR-152](../decisions/152-install-a-known-package.md)); Folder, a folder inside the path root the state names [[environments-14](environments.md#environments-14)], offered while it names one, picked or typed from the prefill `spex-packages/<org>/<pkg>` where a package under development lies [[environments-10](environments.md#environments-10)], its name and version read from its `meta.yaml` by a dry run [[environments-15](environments.md#environments-15)] and a name field shown only where none is found; Git, a repository at a branch or tag with the spec package's name |
 
 - after an Add, the receipt reads "Added ⟨name⟩ ⟨version⟩ · ⟨what it provides⟩", a playbook it provides running at once [[core-service-2](core-service.md#core-service-2)];
-- the resolution and installation failures the state reports [[environments-14](environments.md#environments-14)] stand above the rows, an Update that ends in one of them adding no second copy;
+- the resolution, installation and publication failures the state reports [[environments-14](environments.md#environments-14)] stand above the rows, an Update that ends in one of them adding no second copy;
+- for an unreachable registry, the notice names the available action — Update for a failed resolution or Publish for the package [[playbook-library-113](#playbook-library-113)] [[playbook-library-93](#playbook-library-93)] — unless Spex keeps trying [[environments-101](environments.md#environments-101)];
 - the heading names no spex repository ([DR-172](../decisions/172-surfaces-a-fresh-user-reads.md));
 - a change the core refuses shows its cause in place; a sync of that spex repository, or an update or install the core runs, disables no control, the core's own work reading in place as progress ([DR-111](../decisions/111-the-core-coordinates-as-git-does.md)).
 - Add…'s popover carries Cancel in all three tabs, with Cancel, Escape and an outside click closing it and returning focus to Add…; a submitted add disables dismissal, its opener, tab switching and fields until its outcome, success closing the popover and refusal retaining its selected tab and values beside the cause, without blocking unrelated environment work ([DR-211](../decisions/211-a-panel-carries-its-own-way-out.md)).
@@ -96,10 +97,11 @@ While the packages heading is shown on a project's Packages tab or the global Pl
 
 #### playbook-library-137
 
-While the interface shows a failed registry account read or a failed search in Add…’s Registry tab, it shall offer Retry beside the notice to repeat that read in place and replace the notice with the result ([DR-010](../decisions/010-interface-craft.md)):
+While the interface shows a failed registry account read or a failed package search, it shall offer Retry beside the notice to repeat the failed action in place, keeping keyboard focus on the relevant controls [[run-view-50](run-view.md#run-view-50)] ([DR-010](../decisions/010-interface-craft.md)):
 
-- in a project or global heading [[playbook-library-119](#playbook-library-119)], a private package row [[playbook-library-92](#playbook-library-92)] or a publishing sign-in prompt [[playbook-library-93](#playbook-library-93)], read the same registry's account again [[core-service-143](core-service.md#core-service-143)] without starting sign-in or publication;
-- in Add…'s Registry tab, repeat the current query immediately, keeping the version entered for a name that remains unlisted [[playbook-library-92](#playbook-library-92)].
+- in a project or global heading [[playbook-library-119](#playbook-library-119)], a private package row [[playbook-library-92](#playbook-library-92)] or a publishing sign-in prompt [[playbook-library-93](#playbook-library-93)], read the same registry's account again [[core-service-143](core-service.md#core-service-143)] without starting sign-in or publication, handing focus from a departing Retry to the registry chooser, the row’s menu or remaining action, or the publishing control respectively;
+- in Add…'s Registry tab, focus the search field and repeat the current query immediately, keeping the version entered for a name that remains unlisted [[playbook-library-92](#playbook-library-92)];
+- on a waiting link, Retry repeats the Add whose lookup failed [[playbook-library-92](#playbook-library-92)].
 
 #### playbook-library-113
 
@@ -371,7 +373,7 @@ While an authoring session's last compile succeeded and the home holds a registr
 
 - "Its package" appears beside Publish only if the session’s environment lists that package, and returns to the list [[playbook-library-52](#playbook-library-52)] with its row in view on the project’s Packages tab [[playbook-library-92](#playbook-library-92)] or the global Playbooks surface [[playbook-library-122](#playbook-library-122)] according to the session’s scope;
 - a preview checks publishing rights at the selected registry [[10]]; one reporting unchecked rights names the need to sign in and disables Publish, preserving Cancel;
-- a refusal from the core's checks or the registry shows its issues in place with Preview again and Edit details for an authored release; a refused confirmation discards its old preview and requires a fresh review [[environments-10](environments.md#environments-10)], while success reads the published version with a link to its page at the registry;
+- a refusal from the core's checks or the registry shows its issues in place with Preview again and Edit details for an authored release, naming Preview again for an unreachable registry or unreadable publishing rights; a refused confirmation discards its old preview and requires a fresh review [[environments-10](environments.md#environments-10)], while success reads the published version with a link to its page at the registry;
 - a retained receipt from a previous publish does not establish success of a later attempt, and a later settled refusal remains visible even when its text repeats an earlier refusal ([DR-151](../decisions/151-publish-local-spec-packages.md));
 - a home without that registry grant shows one button "Sign in to publish" in place of Publish, starting the registry sign-in in place [[playbook-library-119](#playbook-library-119)], the grant judged only once the account there is read, "Loading registry…" standing until then and a failed read standing as no grant with its cause.
 
@@ -705,8 +707,9 @@ When an integration suite drives a project's Packages tab, the global Playbooks 
 
 | Case | Assertions |
 | --- | --- |
-| Failed account read in either heading or a private package row | Retry asks the selected registry for its account again, and a successful reply clears the notices and shows the account without starting sign-in [[playbook-library-137](#playbook-library-137)]. An unfinished sign-in retains Sign in without a read retry [[playbook-library-119](#playbook-library-119)]. |
-| Failed registry search in Add… | Retry shows progress immediately, repeats the same query and replaces the failure with the results, keeping the typed version for a name still unlisted [[playbook-library-137](#playbook-library-137)]. |
+| Failed account read in either heading or a private package row | Retry asks the selected registry for its account again, and a successful reply clears the notices, shows the account without starting sign-in and returns focus to the chooser or the row’s menu [[playbook-library-137](#playbook-library-137)]. An unfinished sign-in retains Sign in without a read retry [[playbook-library-119](#playbook-library-119)]. |
+| Failed registry search in Add… | Retry returns focus to the search field, shows progress immediately, repeats the same query and replaces the failure with the results, keeping the typed version for a name still unlisted [[playbook-library-137](#playbook-library-137)]. |
+| Failed lookup for a waiting link | Retry repeats Add for that link and requests the package on a successful lookup [[playbook-library-137](#playbook-library-137)]. |
 | Registry sign-in and sign-out | The account beside the chooser changes and the records state does not [[playbook-library-119](#playbook-library-119)]. |
 | Registry selected from the chooser or through "Other…" | The project's `spex.yaml` names it and the chooser lists it, checked, after the public registry [[playbook-library-119](#playbook-library-119)]. |
 | Browser sign-in with the native opener absent, successful, refusing or rejecting | The available opener receives the complete sign-in URL once on starting; in every case, manual activation follows the ordinary link's complete URL without cancelling navigation or invoking the bridge again [[playbook-library-119](#playbook-library-119)]. |
@@ -818,6 +821,7 @@ Where one environment's module advertises an artifact schema the installed engin
 
 Where a scratch home holds a project whose environment requests two spec packages from the stand-in registry — the first requiring the second and providing the playbooks `triage` and `check`, the latter with a written project entry and command `/inspect`, the second providing a spec that cites a third package by address — its working folder holding a scaffolded `specs/`, and the global environment requests the default playbooks, when the project's Packages tab renders and the suite drives its controls, the test suite shall assert:
 
+- an outage during Update or Publish leaves the named control available to repeat the operation, Publish starting at its preview [[playbook-library-92](#playbook-library-92)] [[playbook-library-113](#playbook-library-113)];
 - the Packages tab heads the project's spec packages "Packages", carrying the registry chooser, naming no spex repository, with one "Add…", and lists no package of the global environment under any heading [[playbook-library-92](#playbook-library-92)] [[playbook-library-119](#playbook-library-119)];
 - format 1 project requests and a format 1 project lock each show the library’s explanation and the applicable CLI guidance without a reset action [[playbook-library-92](#playbook-library-92)];
 - each row reads its name, version, source glyph with its tooltip, what it provides and its standing, the required spec package standing under the one requiring it, a state naming a package's files missing reads "Files missing" with Install sending `environment.install`, and one listing a package the registry refused for want of a grant reads "Not installed · private" with "Sign in" starting the registry sign-in while a failure listing none reads "Not installed" [[playbook-library-92](#playbook-library-92)];
@@ -861,7 +865,7 @@ When the integration suite exercises refused environments and the global reset, 
 - With an unresolved project entry beside a global playbook of the same id, the Packages tab shows the refusal separately after the package rows only for that entry, offers no Remove [[playbook-library-2](#playbook-library-2)] and opens the available playbooks’ role editors [[playbook-library-1](#playbook-library-1)] [[playbook-library-4](#playbook-library-4)].
 - With a stale global lock, the Playbooks surface shows the unresolved global entry with its remedy and no Remove [[playbook-library-2](#playbook-library-2)] and offers no reset [[playbook-library-122](#playbook-library-122)].
 - The action disappears [[playbook-library-122](#playbook-library-122)] and repeating the command against the current home is refused without writing [[playbook-library-129](#playbook-library-129)].
-- A project reset is refused with both inputs unchanged, and with the registry unreachable the global reset is refused with the cause and replaces neither input [[playbook-library-129](#playbook-library-129)].
+- A project reset is refused with both inputs unchanged, and with the registry unreachable the global reset is refused with the cause and the “Reset to default playbooks” action and replaces neither input [[playbook-library-129](#playbook-library-129)].
 
 #### playbook-library-136
 
@@ -999,6 +1003,7 @@ Where the Packages tab and global Playbooks surface render over a real store and
 - only Command and Start writing appear at creation, its caption follows the command, and no defaults or publishing-org read occurs [[playbook-library-51](#playbook-library-51)];
 - Enter and the example prefill create without org or license, while an invalid command creates nothing [[playbook-library-51](#playbook-library-51)] [[playbook-library-35](#playbook-library-35)];
 - Publish opens org and license setup with delayed defaults preserving manual input, loading, empty, denied and failed authorization shown distinctly, Retry reading again and the claim link selecting the registry account [[playbook-library-121](#playbook-library-121)];
+- when publishing rights could not be read, the notice names Preview again and that control repeats the check without uploading [[playbook-library-93](#playbook-library-93)];
 - Preview sends the selected metadata and session identity, Cancel uploads nothing and restores focus, and the preview names the chosen package, license, registry and account [[playbook-library-121](#playbook-library-121)] [[playbook-library-93](#playbook-library-93)];
 - with the package and playbook replies delayed in either order after Add, the list brings the newly rendered card into view once both arrive [[playbook-library-61](#playbook-library-61)], and the card's success line names its actual local package folder as code, persists after highlighting, and is absent on a global session's card [[playbook-library-61](#playbook-library-61)].
 
@@ -1011,7 +1016,7 @@ Where the Add tab renders a compiled authoring session with an explicit registry
 | signed in, package absent | Publish without "Its package" |
 | signed out | "Sign in to publish", starting the registry sign-in in place without leaving the tab |
 | registry state absent, or its account not yet read | Loading registry…, with neither Publish nor "Sign in to publish", until the read lands |
-| read failed | "Sign in to publish" with the read's cause and Retry, which restores Publish on a signed-in reply without starting sign-in or publishing [[playbook-library-137](#playbook-library-137)] |
+| read failed | "Sign in to publish" with the read's cause and Retry, which restores and focuses Publish on a signed-in reply without starting sign-in or publishing [[playbook-library-137](#playbook-library-137)] |
 | signed in, project or global session already added among several packages | "Its package" beside Publish returns to the project's Packages list or global Playbooks list respectively, bringing that session's exact package row into view [[playbook-library-93](#playbook-library-93)] and leaving the session available to reopen [[playbook-library-52](#playbook-library-52)] |
 
 #### playbook-library-88

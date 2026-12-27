@@ -816,6 +816,8 @@ source; run source with `npm ci` and `npm start` (desktop) or
 
 ### Fixed
 
+- At startup, Spex shows **Loading…** until the project list arrives, so you no longer see a flash of “No projects yet” when you have projects.
+- If the package registry is unreachable, **Retry** checks your account again or repeats your search in **Add…**. For **Update** and **Publish**, the notice tells you how to try the action again.
 - In the spec view, jumping to an item or going back now shows its ID and first line, even when the item is taller than the window. **Back** stays in view while there’s a place to return to.
 - On macOS and Linux, `Ctrl+C` in `npm start` lets Spex release its home even during startup, without asking about a running turn. Quitting and repeated interrupts share one shutdown. Its 30-second timer needs the app's event loop to run. An open confirmation can delay signal handling, and synchronous startup work can delay the timer even after Spex handles the signal. The launcher independently waits 35 seconds from forwarding the signal, then kills the app if it is still running. On Windows the interrupt ends the app immediately. The next start recovers any lease left behind.
 - The quit confirmation now names the projects with running turns.

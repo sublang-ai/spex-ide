@@ -525,7 +525,8 @@ test("playbook-library-130, environments-62: reset accepts only earlier global i
   writeFileSync(requestsPath, selected);
   const before = pair(root);
   await registry.close();
-  await core.client.expectError("environment.reset", { repository: own }, "invalid_request", /could not be reached/);
+  const failedReset = await core.client.expectError("environment.reset", { repository: own }, "invalid_request", /could not be reached.*Reset to default playbooks/);
+  assert.doesNotMatch(failedReset, /Retry/);
   assert.deepEqual(pair(root), before, "an unreachable registry replaces neither file");
 });
 
@@ -3125,7 +3126,11 @@ test("environments-36: terminal waits retain their own conflict beside immediate
     main: ["skills/wait-kit"],
   }, { "skills/wait-kit/SKILL.md": "---\nname: wait-kit\ndescription: A waiting skill\n---\nRead the fixture.\n" });
   await publishRelease(registry.publisher("acme"), release);
-  const held = holdingFetch();
+  let offline = false;
+  const held = holdingFetch(async (input, init) => {
+    if (offline && String(input).endsWith("/acme/wait-kit")) throw new TypeError("offline");
+    return fetch(input, init);
+  });
   const dir = scratchDir("spex-wait-core-");
   const core = await startCore(dir, { hostUrl: registry.url, extra: { registryFetch: held.fetch } });
   t.after(() => core.stop());
@@ -3144,7 +3149,13 @@ test("environments-36: terminal waits retain their own conflict beside immediate
   await core.client.environment(key, mark, (state) => state.busy === null && /acme\/missing/.test(state.unresolved?.error ?? ""));
   assert.deepEqual(await core.client.expectOk("environment.remove", { repository: key, name: "acme/missing", wait: true }), { completed: true });
   assert.deepEqual(await core.client.expectOk("environment.install", { repository: key, wait: true }), { completed: true });
+  offline = true;
+  const failedUpdate = await core.client.expectError("environment.resolve", { repository: key, wait: true }, "invalid_request", /could not be reached.*\bUpdate\b/);
+  assert.doesNotMatch(failedUpdate, /Retry/);
+  assert.equal((await core.client.expectOk("environment.get", { repository: key })).unresolved?.error, failedUpdate);
+  offline = false;
   assert.deepEqual(await core.client.expectOk("environment.resolve", { repository: key, wait: true }), { completed: true });
+  assert.equal((await core.client.expectOk("environment.get", { repository: key })).unresolved, undefined);
   const requestFile = join(working, "spex.yaml");
   const requested = parseYaml(readFileSync(requestFile, "utf8"));
   requested.packages["acme/wait-kit"] = { version: "^2.0.0" };
@@ -3159,7 +3170,11 @@ test("environments-37: publication waits return their own receipt and disconnect
   const dir = scratchDir("spex-publish-wait-core-");
   signedInHome(join(dir, "state"), registry.url, "fixture-publisher");
   registry.script.setOrgs("fixture-publisher", [{ name: "acme", path: "acme", role: "owner" }]);
-  const held = holdingFetch();
+  let failUpload = true;
+  const held = holdingFetch(async (input, init) => {
+    if (failUpload && init?.method === "PUT") throw new TypeError("offline");
+    return fetch(input, init);
+  });
   const core = await startCore(dir, { hostUrl: registry.url, extra: { registryFetch: held.fetch } });
   t.after(() => core.stop());
   const working = gitFolder(join(dir, "project"));
@@ -3172,7 +3187,15 @@ test("environments-37: publication waits return their own receipt and disconnect
   assert.equal(preview.preview?.instance.origin, registry.url);
   assert.ok(preview.preview?.instance.name);
   assert.equal(registry.script.requests.filter((request) => request.startsWith("PUT ")).length, 0);
+  const failedUpload = await core.client.expectError("environment.publish", { repository: key, name: "acme/receipt", wait: true }, "invalid_request", /could not be reached.*\bPublish\b/);
+  assert.doesNotMatch(failedUpload, /Retry/);
+  assert.equal((await core.client.expectOk("environment.get", { repository: key })).publishError, failedUpload);
+  await core.client.expectError("environment.publish", {
+    repository: key, name: "acme/receipt", publication: { org: "acme", license: "Apache-2.0" }, wait: true,
+  }, "invalid_request", /could not be reached.*Preview again or reopen Publish/);
+  failUpload = false;
   const published = await core.client.expectOk("environment.publish", { repository: key, name: "acme/receipt", wait: true });
+  assert.equal((await core.client.expectOk("environment.get", { repository: key })).publishError, undefined);
   assert.deepEqual(published, { completed: true, published: { instance: preview.preview?.instance, name: "acme/receipt", version: "1.0.0", url: `${registry.url}/acme/receipt` } });
   await core.client.expectError("environment.publish", { repository: key, name: "acme/receipt", wait: true }, "invalid_request");
   const state = await core.client.expectOk("environment.get", { repository: key });
@@ -3262,14 +3285,18 @@ test("publishing checks current org rights before previews and uploads", async (
   ]) {
     orgsAnswer = answer;
     for (const dryRun of [true, false]) {
-      await core.client.expectError("environment.publish", { repository: key, name: "acme/checked", dryRun, wait: true }, "invalid_request", /^Your orgs at .+ could not be read — check the connection, then Retry$/);
+      await core.client.expectError("environment.publish", { repository: key, name: "acme/checked", dryRun, wait: true }, "invalid_request", /^Your orgs at .+ could not be read — check the connection, then choose Publish$/);
       assert.deepEqual(uploads(), []);
     }
   }
   orgsAnswer = undefined;
+  registry.script.unavailable(1);
+  await core.client.expectError("environment.publish", {
+    repository: key, name: "acme/checked", publication: { org: "acme", license: "Apache-2.0" }, dryRun: true,
+  }, "invalid_request", /could not be read.*Preview again$/);
   for (const dryRun of [true, false]) {
     registry.script.unavailable(1);
-    await core.client.expectError("environment.publish", { repository: key, name: "acme/checked", dryRun, wait: true }, "invalid_request", /^Your orgs at .+ could not be read — check the connection, then Retry$/);
+    await core.client.expectError("environment.publish", { repository: key, name: "acme/checked", dryRun, wait: true }, "invalid_request", /^Your orgs at .+ could not be read — check the connection, then choose Publish$/);
     assert.deepEqual(uploads(), []);
   }
   registry.script.setOrgs("fixture-publisher", [{ name: "acme", path: "acme", role: "Owner" }]);
